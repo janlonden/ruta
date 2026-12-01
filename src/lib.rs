@@ -33,6 +33,7 @@ pub mod kit;
 mod list;
 mod list_view;
 mod look;
+mod markdown_view;
 mod menu;
 mod menu_bar;
 mod menu_view;

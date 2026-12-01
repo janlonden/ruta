@@ -32,6 +32,7 @@ mod config;
 mod fields;
 mod font_size;
 mod joining_characters;
+mod markdown;
 mod menu;
 mod minimized;
 mod mouse;

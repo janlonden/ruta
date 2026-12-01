@@ -25,7 +25,10 @@ fn root(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option
 
 /// The entries of the sidebar's current view, as `<area> <path>` for a change and the path for
 /// a file.
-fn entries(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn entries(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> Vec<String> {
     window
         .read_with(cx, |this, cx| {
             let sidebar = this.sidebar(cx);
@@ -77,7 +80,10 @@ fn terminal_has_keyboard(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestC
     has_keyboard(window, id, cx)
 }
 
-fn preview_has_keyboard(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> bool {
+pub(super) fn preview_has_keyboard(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> bool {
     window
         .update(cx, |this, window, cx| this.preview_has_keyboard(window, cx))
         .unwrap()

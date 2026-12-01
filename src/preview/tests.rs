@@ -70,3 +70,41 @@ fn the_preview_calls_its_close_action_close_and_the_others_by_their_labels() {
         Command::OpenInEditor.label()
     );
 }
+
+#[test]
+fn a_file_ending_in_md_or_markdown_in_any_case_renders() {
+    for name in [
+        "README.md",
+        "notes.MD",
+        "guide.markdown",
+        "a/b/Changes.Markdown",
+    ] {
+        assert_eq!(
+            of_file(Path::new(name), b"# Title\n"),
+            Preview::Markdown {
+                text: "# Title\n".into()
+            },
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn mdx_and_a_file_without_an_extension_stay_source() {
+    for name in ["page.mdx", "README", "md"] {
+        assert!(
+            matches!(of_file(Path::new(name), b"# Title\n"), Preview::Text { .. }),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_markdown_file_over_the_limits_is_too_large_to_show() {
+    let too_large = Preview::Message("The file is too large to show.".into());
+    let path = Path::new("big.md");
+    let bytes = vec![b'a'; MAX_TEXT_BYTES as usize + 1];
+    assert_eq!(of_file(path, &bytes), too_large);
+    let lines = "a\n".repeat(MAX_TEXT_LINES + 1);
+    assert_eq!(of_file(path, lines.as_bytes()), too_large);
+}

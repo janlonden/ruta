@@ -1,6 +1,6 @@
-//! The preview over the grid: a file's text with highlighting, an image, or a change's unified
-//! diff. This module is in the shell. GPUI Kit draws the read-only editor and the diff, and
-//! GPUI's `img` draws images.
+//! The preview over the grid: a file's text with highlighting, Rendered Markdown, an image, or a
+//! change's unified diff. This module is in the shell. GPUI Kit draws the read-only editor and
+//! the diff, `markdown_view` draws Rendered Markdown, and GPUI's `img` draws images.
 
 use std::path::Path;
 
@@ -18,6 +18,7 @@ use crate::look::{
     self, BAR_ITEM_GAP, CORNER_RADIUS, PADDING, PADDING_BOTTOM, PREVIEW_NAME_GAP,
     PREVIEW_TITLE_ROW_HEIGHT,
 };
+use crate::markdown_view::MarkdownView;
 use crate::preview::{self, Preview, TitleRow};
 use crate::sidebar::Target;
 
@@ -51,6 +52,7 @@ pub(crate) enum Search {
 /// The Kit view that shows the preview, when it needs one.
 enum Shown {
     Text(Entity<EditorState>),
+    Markdown(Entity<MarkdownView>),
     Diff(Entity<DiffState>),
 }
 
@@ -115,6 +117,7 @@ impl PreviewView {
     pub(crate) fn keyboard_handle(&self, cx: &App) -> FocusHandle {
         match &self.shown {
             Some(Shown::Text(editor)) => editor.read(cx).focus_handle(cx),
+            Some(Shown::Markdown(view)) => view.read(cx).focus_handle(cx),
             Some(Shown::Diff(diff)) => diff.read(cx).focus_handle(cx),
             None => self.focus_handle.clone(),
         }
@@ -126,11 +129,20 @@ impl PreviewView {
         self.text().map(|editor| editor.read(cx).focus_handle(cx))
     }
 
+    /// The text that the Rendered Markdown shows, or `None` for a preview without it.
+    #[cfg(test)]
+    pub(crate) fn rendered_text(&self, cx: &App) -> Option<String> {
+        match &self.shown {
+            Some(Shown::Markdown(view)) => Some(view.read(cx).rendered_text(cx)),
+            Some(Shown::Text(_) | Shown::Diff(_)) | None => None,
+        }
+    }
+
     /// The editor of the text preview, or `None` for a preview without text.
     fn text(&self) -> Option<&Entity<EditorState>> {
         match &self.shown {
             Some(Shown::Text(editor)) => Some(editor),
-            Some(Shown::Diff(_)) | None => None,
+            Some(Shown::Markdown(_) | Shown::Diff(_)) | None => None,
         }
     }
 
@@ -166,6 +178,9 @@ impl PreviewView {
                         .default_value(patch.clone())
                 }))),
             },
+            Preview::Markdown { text } => {
+                Some(Shown::Markdown(cx.new(|cx| MarkdownView::new(text, cx))))
+            }
             Preview::Image(_) | Preview::Message(_) => None,
         };
         if self.focus_handle.contains_focused(window, cx) {
@@ -194,6 +209,7 @@ impl PreviewView {
                 .bordered(false)
                 .size_full()
                 .into_any_element(),
+            (Some(Shown::Markdown(view)), _) => view.clone().into_any_element(),
             (Some(Shown::Diff(diff)), _) => Diff::new(diff).size_full().into_any_element(),
             (None, Some(Preview::Image(path))) => img(path.clone())
                 .object_fit(ObjectFit::Contain)
@@ -214,10 +230,11 @@ impl PreviewView {
                 .size_full()
                 .into_any_element(),
             (None, Some(Preview::Message(text))) => message(text.clone()),
-            // The editor or the diff view of a text or a diff is made after the preview arrives.
-            (None, None | Some(Preview::Text { .. } | Preview::Diff(_))) => {
-                message("Loading…".into())
-            }
+            // The view of a text, Rendered Markdown or a diff is made after the preview arrives.
+            (
+                None,
+                None | Some(Preview::Text { .. } | Preview::Diff(_) | Preview::Markdown { .. }),
+            ) => message("Loading…".into()),
         }
     }
 }

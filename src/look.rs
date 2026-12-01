@@ -153,6 +153,13 @@ const KEY_SYMBOL_GAP: f32 = 3.6;
 pub(crate) const PREVIEW_TITLE_ROW_HEIGHT: f32 = 40.;
 /// The space between the file's name and its folder in the preview.
 pub(crate) const PREVIEW_NAME_GAP: f32 = 10.;
+/// The widest line of Rendered Markdown, in character cells of the font (`docs/design.md`,
+/// Look). A narrower preview wraps the lines at its own width.
+pub(crate) const MARKDOWN_LINE_CELLS: f32 = 100.;
+/// The size of a level 1 heading of Rendered Markdown, as a multiple of the font size.
+const MARKDOWN_H1_SCALE: f32 = 1.5;
+/// The size of a level 2 heading of Rendered Markdown, as a multiple of the font size.
+const MARKDOWN_H2_SCALE: f32 = 1.25;
 
 /// How much of the text color a selected entry's background has.
 const SELECTION_STRENGTH: f32 = 0.06;
@@ -258,6 +265,17 @@ pub(crate) fn font_size(cx: &App) -> f32 {
         settings::config(cx).font_size,
         settings::font_size_change(cx),
     )
+}
+
+/// The font size of a heading of Rendered Markdown at `level`, from 1 to 6. The headings
+/// below level 2 have the font size (`docs/design.md`, Look).
+pub(crate) fn markdown_heading_size(level: u8, cx: &App) -> f32 {
+    let scale = match level {
+        1 => MARKDOWN_H1_SCALE,
+        2 => MARKDOWN_H2_SCALE,
+        _ => 1.,
+    };
+    font_size(cx) * scale
 }
 
 /// The length of a part of the layout that grows with the font size: `at_default` pixels

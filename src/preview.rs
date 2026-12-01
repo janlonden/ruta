@@ -1,4 +1,5 @@
-//! What the preview shows for a file or a change: text, an image, a diff or a message. This
+//! What the preview shows for a file or a change: text, Rendered Markdown, an image, a diff or
+//! a message. This
 //! module is in the pure core, and `preview/read.rs` in the edge reads the file or runs git.
 
 use std::path::{Path, PathBuf};
@@ -15,6 +16,10 @@ pub(crate) use read::load;
 const MAX_TEXT_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_TEXT_LINES: usize = 50_000;
 
+/// The extensions of a file that opens as Rendered Markdown, in lower case (`docs/design.md`,
+/// Rendered Markdown). `.mdx` isn't one, as its JSX shows as source.
+const MARKDOWN_EXTENSIONS: [&str; 2] = ["md", "markdown"];
+
 /// The extensions that GPUI's `img` element decodes.
 const IMAGE_EXTENSIONS: [&str; 22] = [
     "avif", "jpg", "jpeg", "png", "gif", "webp", "tif", "tiff", "tga", "dds", "bmp", "ico", "hdr",
@@ -29,6 +34,10 @@ pub(crate) enum Preview {
     Text {
         text: String,
         language: String,
+    },
+    /// Rendered Markdown, from the file's source text.
+    Markdown {
+        text: String,
     },
     Image(PathBuf),
     /// A unified diff from git.
@@ -48,6 +57,9 @@ fn of_file(path: &Path, bytes: &[u8]) -> Preview {
     if bytes.len() as u64 > MAX_TEXT_BYTES || text.lines().count() > MAX_TEXT_LINES {
         return Preview::Message("The file is too large to show.".into());
     }
+    if is_markdown(path) {
+        return Preview::Markdown { text };
+    }
     let language = path
         .extension()
         .or_else(|| path.file_name())
@@ -65,9 +77,19 @@ fn of_diff(diff: String) -> Preview {
 }
 
 fn is_image(path: &Path) -> bool {
+    has_extension(path, &IMAGE_EXTENSIONS)
+}
+
+fn is_markdown(path: &Path) -> bool {
+    has_extension(path, &MARKDOWN_EXTENSIONS)
+}
+
+/// Whether the extension of `path`, in any case, is one of `extensions`.
+fn has_extension(path: &Path, extensions: &[&str]) -> bool {
     path.extension().is_some_and(|extension| {
-        let extension = extension.to_string_lossy().to_lowercase();
-        IMAGE_EXTENSIONS.contains(&extension.as_str())
+        extensions
+            .iter()
+            .any(|known| extension.eq_ignore_ascii_case(known))
     })
 }
 
