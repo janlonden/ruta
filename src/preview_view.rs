@@ -9,7 +9,7 @@ use gpui::{
     IntoElement, MouseButton, ObjectFit, Render, Window, div, img, prelude::*, px,
 };
 use gpui_kit::component::diff::{Diff, DiffFile, DiffState};
-use gpui_kit::component::input::{Editor, EditorState};
+use gpui_kit::component::input::{self, Editor, EditorState};
 
 use crate::actions::{self, ClosePreview, PREVIEW_CONTEXT, SIDEBAR_CONTEXT, ToggleMarkdownSource};
 use crate::command::Command;
@@ -188,6 +188,19 @@ impl PreviewView {
         self.switch_markdown(window, cx);
     }
 
+    /// Shows Rendered Markdown as source with the search open. Kit's editor takes the search key
+    /// while it has the keyboard, so the key reaches this listener only from elsewhere in the
+    /// preview (`docs/design.md`, Rendered Markdown).
+    fn search_rendered(&mut self, _: &input::Search, window: &mut Window, cx: &mut Context<Self>) {
+        if self.markdown_form() != Some(MarkdownForm::Rendered) {
+            return;
+        }
+        self.switch_markdown(window, cx);
+        if let Some(editor) = self.text() {
+            editor.update(cx, |editor, cx| editor.open_search(false, cx));
+        }
+    }
+
     /// Shows a Markdown file in the form it doesn't show now. The switch lasts while the file is
     /// in the preview, because the window makes a new preview for every file (`docs/design.md`,
     /// Rendered Markdown).
@@ -355,6 +368,7 @@ impl Render for PreviewView {
                     .track_focus(&self.focus_handle)
                     .on_action(cx.listener(Self::close))
                     .on_action(cx.listener(Self::toggle_markdown_source))
+                    .on_action(cx.listener(Self::search_rendered))
                     .size_full()
                     .flex()
                     .flex_col()

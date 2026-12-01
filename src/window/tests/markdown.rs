@@ -3,9 +3,10 @@
 
 use gpui::{Modifiers, MouseButton, TestAppContext, point};
 
-use super::sidebar::{entries, preview_has_keyboard};
+use super::sidebar::{entries, preview_has_keyboard, search};
 use super::toolbar::app_with_real_text;
 use super::*;
+use crate::preview_view::Search;
 
 /// Waits for the file tree to list `files`, and opens the first one, which is Markdown.
 fn open_rendered(window: &WindowHandle<RutaWindow>, files: &[&str], cx: &mut VisualTestContext) {
@@ -76,6 +77,30 @@ fn the_switch_key_shows_the_source_and_then_the_rendered_markdown_again(cx: &mut
     });
     assert_eq!(source_text(&window, &mut cx), None);
     assert!(preview_has_keyboard(&window, &mut cx));
+}
+
+#[gpui::test]
+fn cmd_f_on_rendered_markdown_shows_the_source_with_the_search_open(cx: &mut TestAppContext) {
+    let source = "# Ruta\n\nA grid of terminals.\n";
+    let repo = testing::repo("markdown-search", &[("README.md", source)]);
+    let (window, mut cx) = open(&repo, cx);
+    open_rendered(&window, &["README.md"], &mut cx);
+
+    // Kit binds the key, so it isn't one of Ruta's commands that `test_keys` knows.
+    cx.simulate_keystrokes(&label("cmd-f", "ctrl-f"));
+    cx.run_until_parked();
+    assert_eq!(source_text(&window, &mut cx).as_deref(), Some(source));
+    assert_eq!(
+        search(&window, &mut cx),
+        Some(Search::Open { replacing: false })
+    );
+
+    // Esc closes the search and leaves the source, and a second Esc closes the preview.
+    press("escape", &mut cx);
+    assert_eq!(search(&window, &mut cx), Some(Search::Closed));
+    assert_eq!(source_text(&window, &mut cx).as_deref(), Some(source));
+    press("escape", &mut cx);
+    assert_eq!(preview(&window, &mut cx), None);
 }
 
 /// How far the Rendered Markdown has scrolled, how far it can scroll, and the height of its
