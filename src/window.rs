@@ -8,22 +8,19 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, AnyView, App, Bounds, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
-    IntoElement, MouseButton, MouseDownEvent, Pixels, Render, SharedString, Subscription, Task,
-    TitlebarOptions, Window, WindowBounds, WindowOptions, deferred, div, point, prelude::*, px,
-    relative, size,
+    Action, AnyElement, AnyView, App, Bounds, Context, Div, Entity, EventEmitter, FocusHandle,
+    Focusable, IntoElement, MouseButton, MouseDownEvent, Pixels, Render, SharedString,
+    Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, deferred, div, point,
+    prelude::*, px, relative, size,
 };
 
 use crate::actions::{
-    About, CloseTerminal, CommandPalette, DecreaseFontSize, DistributeEvenly, Focus,
-    IncreaseFontSize, MinimizeWindow, NewTerminal, OpenConfig, ResetFontSize, Resize,
-    SplitOneAboveTheOther, SplitSideBySide, Swap, ToggleFullScreen, WINDOW_CONTEXT, ZoomTerminal,
-    ZoomWindow, action, shown_key,
+    About, CommandPalette, MinimizeWindow, WINDOW_CONTEXT, ZoomWindow, action, shown_key,
 };
 use crate::arrangement::Arrangement;
-use crate::command::Platform;
+use crate::command::{Command, Platform};
 use crate::file_search_view::FileSearchView;
-use crate::grid::{Rect, Split, TerminalId};
+use crate::grid::{Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove, Keyboard};
 use crate::look::{
     self, BAR_ITEM_GAP, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP,
@@ -47,6 +44,8 @@ pub(crate) struct RutaWindow {
     preview: Option<sidebar::OpenPreview>,
     drag: Option<crate::pointer::Drag>,
     sidebar: sidebar::WindowSidebar,
+    /// The commands from `commands::plain_window_commands`.
+    plain_commands: Vec<(Command, Box<dyn Action>)>,
     /// The title the window last gave the system, so that a render asks the system again only
     /// when the focused terminal's title changed.
     window_title: String,
@@ -157,6 +156,7 @@ impl RutaWindow {
             preview: None,
             drag: None,
             sidebar: sidebar::WindowSidebar::new(window, cx),
+            plain_commands: commands::plain_window_commands(),
             window_title: crate::APP_NAME.into(),
             focus_handle: cx.focus_handle(),
             _appearance: appearance,
@@ -414,7 +414,7 @@ impl RutaWindow {
     /// Opens the config file in the editor in a new terminal in the file's folder. The app
     /// makes the folder so that the editor can save the file, and never writes the file
     /// (`docs/design.md`, Config).
-    fn open_config(_: &mut Self, _: &OpenConfig, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_config(window: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = settings::config_path(cx).map(Path::to_path_buf) else {
             return;
         };
@@ -453,7 +453,7 @@ impl RutaWindow {
         }
     }
 
-    fn open_palette(&mut self, _: &CommandPalette, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let minimized = self.arrangement.minimized_terminals();
         let entries = palette::entries(settings::config(cx), Platform::current(), &minimized);
         let returns_to = self.keyboard_before_box(window, cx);
@@ -551,43 +551,28 @@ impl RutaWindow {
         self.focused_view()?.read(cx).pty().folder()
     }
 
-    fn new_terminal(&mut self, _: &NewTerminal, window: &mut Window, cx: &mut Context<Self>) {
-        self.split_focused(Split::LongerSide, window, cx);
-    }
-
-    fn split_side_by_side(
-        &mut self,
-        _: &SplitSideBySide,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.split_focused(Split::SideBySide, window, cx);
-    }
-
-    fn split_one_above_the_other(
-        &mut self,
-        _: &SplitOneAboveTheOther,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.split_focused(Split::OneAboveTheOther, window, cx);
-    }
-
     /// Adds a terminal that splits the focused one and runs the shell in its folder.
-    fn split_focused(&mut self, split: Split, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn split_focused(
+        &mut self,
+        split: Split,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let folder = self.focused_folder(cx).unwrap_or_else(home_folder);
         self.split_terminal(split, &folder, window, cx);
     }
 
-    fn close_terminal(&mut self, _: &CloseTerminal, window: &mut Window, cx: &mut Context<Self>) {
+    /// Closes the focused terminal, after asking when a command runs in it.
+    pub(super) fn close_focused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(id) = self.arrangement.focused() {
             self.close_with_confirmation(id, window, cx);
         }
     }
 
-    fn focus_towards(
+    /// Moves the keyboard as the focus key towards `direction` does.
+    pub(super) fn focus_towards(
         &mut self,
-        &Focus(direction): &Focus,
+        direction: Direction,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -604,38 +589,8 @@ impl RutaWindow {
         }
     }
 
-    fn swap_towards(
-        &mut self,
-        &Swap(direction): &Swap,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.change_arrangement(
-            |arrangement| arrangement.swap_towards(direction).ok(),
-            window,
-            cx,
-        );
-    }
-
-    fn resize(&mut self, &Resize(direction): &Resize, window: &mut Window, cx: &mut Context<Self>) {
-        self.change_arrangement(|arrangement| arrangement.resize(direction).ok(), window, cx);
-    }
-
-    fn distribute_evenly(
-        &mut self,
-        _: &DistributeEvenly,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.change_arrangement(
-            |arrangement| Some(arrangement.distribute_evenly()),
-            window,
-            cx,
-        );
-    }
-
     /// Draws the focused terminal over the whole grid, or ends that, and gives it the keyboard.
-    fn zoom_terminal(&mut self, _: &ZoomTerminal, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn toggle_zoom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // A zoom hides the edges and the other titles, so a drag that started before it has
         // nothing left to move.
         self.drag = None;
@@ -850,30 +805,11 @@ impl Render for RutaWindow {
             .size_full()
             .key_context(WINDOW_CONTEXT)
             .track_focus(&self.focus_handle)
-            .on_action(cx.listener(Self::new_terminal))
-            .on_action(cx.listener(Self::split_side_by_side))
-            .on_action(cx.listener(Self::split_one_above_the_other))
-            .on_action(cx.listener(Self::close_terminal))
-            .on_action(cx.listener(Self::focus_towards))
-            .on_action(cx.listener(Self::swap_towards))
-            .on_action(cx.listener(Self::resize))
-            .on_action(cx.listener(Self::distribute_evenly))
-            .on_action(cx.listener(Self::zoom_terminal))
-            // The font size commands change every window, so they don't touch this one.
-            .on_action(|_: &IncreaseFontSize, _, cx| settings::increase_font_size(cx))
-            .on_action(|_: &DecreaseFontSize, _, cx| settings::decrease_font_size(cx))
-            .on_action(|_: &ResetFontSize, _, cx| settings::reset_font_size(cx))
-            .on_action(cx.listener(Self::open_palette))
-            .on_action(cx.listener(Self::open_config))
+            .map(|root| self.on_commands(root, cx))
+            // The menu bar's own items, which no key runs.
             .on_action(Self::about)
             .on_action(cx.listener(|_, _: &MinimizeWindow, window, _| window.minimize_window()))
             .on_action(cx.listener(|_, _: &ZoomWindow, window, _| window.zoom_window()))
-            .on_action(cx.listener(|_, _: &ToggleFullScreen, window, _| {
-                window.toggle_fullscreen();
-            }))
-            .map(|root| Self::on_minimized_actions(root, cx))
-            .map(|root| Self::on_sidebar_actions(root, cx))
-            .on_action(cx.listener(Self::find_file))
             .bg(look::hsla(theme.window_background))
             .map(|root| look::root_text(root, cx))
             .flex()
@@ -915,6 +851,7 @@ pub(crate) fn home_folder() -> PathBuf {
 }
 
 mod attention;
+mod commands;
 mod file_search;
 mod menu;
 mod minimized;

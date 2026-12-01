@@ -314,3 +314,17 @@ fn showing_in_the_file_manager_and_opening_with_the_default_app_work_in_the_side
         Scope::Sidebar,
     );
 }
+
+#[test]
+fn the_window_runs_its_own_commands_and_the_sidebars_commands_on_a_path() {
+    let runs = |command: Command| command.runs_in_window();
+    assert!(runs(Command::NewTerminal));
+    assert!(runs(Command::Focus(Direction::Left)));
+    assert!(runs(Command::CopyPath));
+    assert!(runs(Command::OpenWithDefaultApp));
+    assert!(!runs(Command::Copy));
+    assert!(!runs(Command::SidebarSelectNext));
+    assert!(!runs(Command::PaletteRun));
+    assert!(!runs(Command::ClosePreview));
+    assert!(!runs(Command::Quit));
+}

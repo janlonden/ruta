@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use super::{OpenBox, RutaWindow};
-use crate::actions::{MinimizeTerminal, RenameTerminal, RestoreMinimized, shown_key};
+use crate::actions::{RestoreMinimized, shown_key};
 use crate::arrangement::Arrangement;
 use crate::colors::Theme;
 use crate::grid::TerminalId;
@@ -67,21 +67,16 @@ impl RutaWindow {
     }
 
     /// Minimizes the focused terminal.
-    pub(super) fn minimize_focused(
-        &mut self,
-        _: &MinimizeTerminal,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn minimize_focused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(id) = self.arrangement.focused() {
             self.minimize(id, window, cx);
         }
     }
 
     /// Restores the terminal at a position in the minimized bar, counted from 0.
-    pub(super) fn restore_minimized(
+    pub(super) fn restore_at(
         &mut self,
-        &RestoreMinimized(position): &RestoreMinimized,
+        position: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -92,12 +87,7 @@ impl RutaWindow {
 
     /// Opens the field that edits the focused terminal's title, filled with its current
     /// rename.
-    pub(super) fn rename_focused(
-        &mut self,
-        _: &RenameTerminal,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn rename_focused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.arrangement.focused() else {
             return;
         };
@@ -150,13 +140,6 @@ impl RutaWindow {
         }
         window.set_window_title(title);
         self.window_title = title.to_string();
-    }
-
-    /// Adds the handlers of minimizing, restoring and renaming to the window's root element.
-    pub(super) fn on_minimized_actions(root: Div, cx: &Context<Self>) -> Div {
-        root.on_action(cx.listener(Self::minimize_focused))
-            .on_action(cx.listener(Self::rename_focused))
-            .on_action(cx.listener(Self::restore_minimized))
     }
 
     /// The row above a terminal's text: its mark, and its title or the field that edits it.

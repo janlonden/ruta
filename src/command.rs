@@ -324,6 +324,23 @@ impl Command {
         }
     }
 
+    /// Whether the window runs the command when its action reaches the window. The sidebar's
+    /// commands on a path run in the window too, because they act on the file in the preview
+    /// as well, and the palette and the context menu run them.
+    pub(crate) fn runs_in_window(self) -> bool {
+        match self.scope() {
+            Scope::Window => true,
+            Scope::Sidebar => matches!(
+                self,
+                Command::CopyPath
+                    | Command::OpenInEditor
+                    | Command::ShowInFileManager
+                    | Command::OpenWithDefaultApp
+            ),
+            Scope::App | Scope::Terminal | Scope::Palette | Scope::Preview => false,
+        }
+    }
+
     /// The name, the label, and the default keys on macOS and on Linux. Linux uses Ctrl+Shift
     /// where macOS uses Cmd. Swapping uses Super on Linux, because Ctrl+Shift+Alt and an
     /// arrow moves the focus there.

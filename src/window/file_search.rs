@@ -4,7 +4,6 @@
 use gpui::{AppContext, Context, Window};
 
 use super::{OpenBox, RutaWindow};
-use crate::actions::FindFile;
 use crate::file_search_view::{FileSearchEvent, FileSearchView};
 use crate::keyboard::Opener;
 use crate::sidebar::Target;
@@ -22,7 +21,7 @@ impl RutaWindow {
     /// Opens the file search over the grid, on the root of the file tree and with the
     /// git-ignored files only when the tree shows them. The sidebar follows the focused
     /// terminal also while it is hidden, so this works either way.
-    pub(super) fn find_file(&mut self, _: &FindFile, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn find_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let sidebar = self.sidebar(cx);
         let Some(location) = sidebar.location().cloned() else {
             return;

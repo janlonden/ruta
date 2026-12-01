@@ -10,10 +10,6 @@ use gpui::{
 };
 
 use super::{Overlay, RutaWindow};
-use crate::actions::{
-    CloseAllFolders, CopyPath, OpenInEditor, OpenWithDefaultApp, ShowChangesList, ShowFileTree,
-    ShowIgnoredFiles, ShowInFileManager, ToggleSidebar,
-};
 use crate::editor;
 use crate::keyboard::{self, Keyboard, Opener};
 use crate::look::{self, GAP, SIDEBAR_WIDTH};
@@ -152,7 +148,9 @@ impl RutaWindow {
             .is_some_and(|view| view.read(cx).focus_handle(cx).contains_focused(window, cx))
     }
 
-    fn toggle_sidebar(&mut self, _: &ToggleSidebar, window: &mut Window, cx: &mut Context<Self>) {
+    /// Shows the sidebar, or hides it and gives the keyboard to the focused terminal when the
+    /// sidebar had it.
+    pub(super) fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let shown = !self.sidebar_state(cx).shown;
         self.sidebar
             .view
@@ -166,7 +164,7 @@ impl RutaWindow {
     /// Shows the sidebar with `wanted` and gives it the keyboard. When that view has the
     /// keyboard already, it does nothing, so the folder, the selection and the scroll stay
     /// where the user left them.
-    fn show_view(&mut self, wanted: View, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_view(&mut self, wanted: View, window: &mut Window, cx: &mut Context<Self>) {
         let current = self.sidebar_state(cx).view;
         if keyboard::view_has_keyboard(self.keyboard(window, cx), current, wanted) {
             return;
@@ -189,27 +187,6 @@ impl RutaWindow {
             .focus_handle(cx)
             .focus(window, cx);
         cx.notify();
-    }
-
-    fn show_file_tree(&mut self, _: &ShowFileTree, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_view(View::FileTree, window, cx);
-    }
-
-    fn show_changes_list(
-        &mut self,
-        _: &ShowChangesList,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.show_view(View::ChangesList, window, cx);
-    }
-
-    fn show_ignored_files(&mut self, _: &ShowIgnoredFiles, _: &mut Window, cx: &mut Context<Self>) {
-        self.sidebar.view.update(cx, SidebarView::toggle_ignored);
-    }
-
-    fn close_all_folders(&mut self, _: &CloseAllFolders, _: &mut Window, cx: &mut Context<Self>) {
-        self.sidebar.view.update(cx, SidebarView::close_all_folders);
     }
 
     /// The root of the file tree, once the sidebar has found it.
@@ -268,7 +245,9 @@ impl RutaWindow {
         }
     }
 
-    fn copy_path(&mut self, _: &CopyPath, _: &mut Window, cx: &mut Context<Self>) {
+    /// Puts the path of the file in the preview, or of the selected entry of the sidebar, on
+    /// the clipboard.
+    pub(super) fn copy_current_path(&mut self, cx: &mut Context<Self>) {
         if let Some(path) = self.current_path(cx) {
             Self::copy_path_of(&path, cx);
         }
@@ -280,7 +259,7 @@ impl RutaWindow {
     }
 
     /// Hands the file in the preview, or the selected entry of the sidebar, to the system.
-    fn hand_off_current(&mut self, kind: Handoff, cx: &mut Context<Self>) {
+    pub(super) fn hand_off_current(&mut self, kind: Handoff, cx: &mut Context<Self>) {
         if let Some(path) = self.current_path(cx) {
             hand_off(kind, &path, cx);
         }
@@ -288,7 +267,7 @@ impl RutaWindow {
 
     /// Types the editor command and the path into a new terminal, as `editor::open_in_editor`
     /// gives them.
-    fn open_in_editor(&mut self, _: &OpenInEditor, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_current_in_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(path) = self.current_path(cx) {
             self.open_in_editor_at(&path, window, cx);
         }
@@ -323,23 +302,6 @@ impl RutaWindow {
         if let Some(view) = self.terminal(id) {
             view.read(cx).pty().write(line.into_bytes());
         }
-    }
-
-    /// Adds the handlers of the sidebar's commands to the window's root element.
-    pub(super) fn on_sidebar_actions(root: Div, cx: &Context<Self>) -> Div {
-        root.on_action(cx.listener(Self::toggle_sidebar))
-            .on_action(cx.listener(Self::show_file_tree))
-            .on_action(cx.listener(Self::show_changes_list))
-            .on_action(cx.listener(Self::show_ignored_files))
-            .on_action(cx.listener(Self::close_all_folders))
-            .on_action(cx.listener(Self::copy_path))
-            .on_action(cx.listener(Self::open_in_editor))
-            .on_action(cx.listener(|this, _: &ShowInFileManager, _, cx| {
-                this.hand_off_current(Handoff::ShowInFileManager, cx);
-            }))
-            .on_action(cx.listener(|this, _: &OpenWithDefaultApp, _, cx| {
-                this.hand_off_current(Handoff::OpenWithDefaultApp, cx);
-            }))
     }
 
     /// The sidebar, or `None` while it is hidden.

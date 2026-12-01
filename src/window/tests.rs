@@ -15,6 +15,7 @@ use image::RgbaImage;
 
 use super::sidebar::FOLDER_INTERVAL;
 use super::*;
+use crate::actions::{Focus, NewTerminal, Resize};
 use crate::command::Platform;
 use crate::config::{COLUMNS, Config, ROWS};
 use crate::grid::Rect;
