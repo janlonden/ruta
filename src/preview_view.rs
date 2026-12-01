@@ -272,7 +272,7 @@ impl PreviewView {
         let (Some(form), Some(preview)) = (self.markdown_form(), self.preview.as_ref()) else {
             return;
         };
-        let shown = Self::view_of(preview, &self.title_row.path, form.switched(), window, cx);
+        let shown = Self::view_of(preview, form.switched(), window, cx);
         self.replace_shown(shown, window, cx);
     }
 
@@ -290,21 +290,14 @@ impl PreviewView {
     }
 
     fn show(&mut self, preview: Preview, window: &mut Window, cx: &mut Context<Self>) {
-        let shown = Self::view_of(
-            &preview,
-            &self.title_row.path,
-            MarkdownForm::Rendered,
-            window,
-            cx,
-        );
+        let shown = Self::view_of(&preview, MarkdownForm::Rendered, window, cx);
         self.preview = Some(preview);
         self.replace_shown(shown, window, cx);
     }
 
-    /// The Kit view of `preview` of the file at `file`, with a Markdown file in `form`.
+    /// The Kit view of `preview`, with a Markdown file in `form`.
     fn view_of(
         preview: &Preview,
-        file: &Path,
         form: MarkdownForm,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -326,9 +319,9 @@ impl PreviewView {
                 // they show as text.
                 Err(_) => Some(Shown::Text(editor(patch, "diff", cx))),
             },
-            Preview::Markdown { text } => match form {
+            Preview::Markdown { text, images } => match form {
                 MarkdownForm::Rendered => {
-                    let view = cx.new(|cx| MarkdownView::new(text, file, cx));
+                    let view = cx.new(|cx| MarkdownView::new(text, images, cx));
                     // The subscription ends with the view, when the preview shows something else.
                     cx.subscribe_in(&view, window, Self::follow_link).detach();
                     Some(Shown::Markdown(view))

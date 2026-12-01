@@ -29,7 +29,7 @@ fn load_file(path: &Path, root: &Path) -> Preview {
         return Preview::Image(path.to_path_buf());
     }
     match read_start(path) {
-        Ok(bytes) => of_file(path, &bytes),
+        Ok(bytes) => of_file(path, &bytes, Path::is_file),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => of_missing(path, root),
         Err(_) => Preview::Message("The file can't be read.".into()),
     }

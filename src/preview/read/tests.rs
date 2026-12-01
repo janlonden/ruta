@@ -1,5 +1,7 @@
 //! These tests read files and diffs from scratch git repos.
 
+use std::sync::Arc;
+
 use super::*;
 use crate::git::{self, Area};
 use crate::markdown::link::Found;
@@ -35,6 +37,26 @@ fn an_image_file_is_shown_as_an_image() {
         load(&Target::File(path.clone()), &folder),
         Preview::Image(path)
     );
+}
+
+#[test]
+fn a_markdown_file_comes_with_the_local_images_that_exist() {
+    let folder = testing::folder("preview-markdown-images");
+    write(
+        &folder,
+        "docs/a.md",
+        "![shot](img/shot.png) ![gone](gone.png) ![badge](https://example.com/b.png)\n",
+    );
+    write_bytes(&folder, "docs/img/shot.png", b"\x89PNG");
+    let Preview::Markdown { images, .. } = load(&Target::File(folder.join("docs/a.md")), &folder)
+    else {
+        panic!("not Rendered Markdown");
+    };
+    assert_eq!(
+        images.file("img/shot.png").map(Arc::as_ref),
+        Some(folder.join("docs/img/shot.png").as_path())
+    );
+    assert_eq!(images.file("gone.png").map(Arc::as_ref), None);
 }
 
 #[test]

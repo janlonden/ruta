@@ -2,13 +2,15 @@
 //! how far, and in its children, which image shows its file (`image`) and where a link leads
 //! (`link`). This module is in the pure core, and `markdown_view` in the shell draws the text.
 
+use markdown::mdast::Node;
+
 use crate::keys::{KeyPress, Modifiers};
 
 mod image;
 pub(crate) mod link;
 mod url;
 
-pub(crate) use image::{Image, image, path as image_path};
+pub(crate) use image::Images;
 
 /// How a key scrolls Rendered Markdown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,6 +49,22 @@ pub(crate) fn scroll(press: &KeyPress) -> Option<Scroll> {
         "end" => Some(Scroll::Bottom),
         _ => None,
     }
+}
+
+/// The syntax tree of the Markdown `source`, read as Rendered Markdown reads it: GitHub's
+/// Markdown with frontmatter.
+fn syntax_tree(source: &str) -> Option<Node> {
+    let mut options = markdown::ParseOptions::gfm();
+    // Rendered Markdown reads frontmatter, so its fences aren't a heading's underline.
+    options.constructs.frontmatter = true;
+    markdown::to_mdast(source, &options).ok()
+}
+
+/// `node` and every node under it, in the order of the source.
+fn nodes(node: &Node) -> Vec<&Node> {
+    std::iter::once(node)
+        .chain(node.children().into_iter().flatten().flat_map(nodes))
+        .collect()
 }
 
 #[cfg(test)]

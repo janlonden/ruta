@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use markdown::mdast::Node;
 
 use super::url::{local_path, percent_decoded, scheme};
+use super::{nodes, syntax_tree};
 
 /// Where a link leads.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,34 +72,24 @@ fn remote(link: &str) -> Link {
 /// the heading's text in lower case, without punctuation and with a hyphen for each space, and
 /// a repeated anchor gets `-1`, `-2` and on, as GitHub writes them.
 pub(crate) fn heading(source: &str, anchor: &str) -> Option<Range<usize>> {
-    let mut options = markdown::ParseOptions::gfm();
-    // Rendered Markdown reads frontmatter, so its fences aren't a heading's underline.
-    options.constructs.frontmatter = true;
-    let root = markdown::to_mdast(source, &options).ok()?;
+    let root = syntax_tree(source)?;
     let anchor = anchor.to_lowercase();
     let mut seen: HashMap<String, usize> = HashMap::new();
-    headings(&root).into_iter().find_map(|node| {
-        let slug = slug(&node.to_string());
-        let count = seen.entry(slug.clone()).or_default();
-        let numbered = if *count == 0 {
-            slug
-        } else {
-            format!("{slug}-{count}")
-        };
-        *count += 1;
-        let position = node.position()?;
-        (numbered == anchor).then_some(position.start.offset..position.end.offset)
-    })
-}
-
-/// The headings under `node`, in the order of the source.
-fn headings(node: &Node) -> Vec<&Node> {
-    match node {
-        Node::Heading(_) => vec![node],
-        _ => node
-            .children()
-            .map_or_default(|children| children.iter().flat_map(headings).collect()),
-    }
+    nodes(&root)
+        .into_iter()
+        .filter(|node| matches!(node, Node::Heading(_)))
+        .find_map(|node| {
+            let slug = slug(&node.to_string());
+            let count = seen.entry(slug.clone()).or_default();
+            let numbered = if *count == 0 {
+                slug
+            } else {
+                format!("{slug}-{count}")
+            };
+            *count += 1;
+            let position = node.position()?;
+            (numbered == anchor).then_some(position.start.offset..position.end.offset)
+        })
 }
 
 /// The anchor of a heading with `text`.

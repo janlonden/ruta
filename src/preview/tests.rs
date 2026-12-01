@@ -8,17 +8,23 @@ use crate::sidebar::Target;
 
 use super::*;
 
+/// What the preview shows for the file at `path` that starts with `bytes`, in a folder without
+/// files.
+fn shown(path: &Path, bytes: &[u8]) -> Preview {
+    of_file(path, bytes, |_| false)
+}
+
 #[test]
 fn a_file_over_2_mb_or_50000_lines_is_too_large_to_show() {
     let too_large = Preview::Message("The file is too large to show.".into());
     let path = Path::new("big.txt");
     let bytes = vec![b'a'; MAX_TEXT_BYTES as usize + 1];
-    assert_eq!(of_file(path, &bytes), too_large);
+    assert_eq!(shown(path, &bytes), too_large);
     let lines = "a\n".repeat(MAX_TEXT_LINES + 1);
-    assert_eq!(of_file(path, lines.as_bytes()), too_large);
+    assert_eq!(shown(path, lines.as_bytes()), too_large);
     let lines = "a\n".repeat(MAX_TEXT_LINES);
     assert!(matches!(
-        of_file(path, lines.as_bytes()),
+        shown(path, lines.as_bytes()),
         Preview::Text { .. }
     ));
 }
@@ -80,9 +86,10 @@ fn a_file_ending_in_md_or_markdown_in_any_case_renders() {
         "a/b/Changes.Markdown",
     ] {
         assert_eq!(
-            of_file(Path::new(name), b"# Title\n"),
+            shown(Path::new(name), b"# Title\n"),
             Preview::Markdown {
-                text: "# Title\n".into()
+                text: "# Title\n".into(),
+                images: Images::default(),
             },
             "{name}"
         );
@@ -93,7 +100,7 @@ fn a_file_ending_in_md_or_markdown_in_any_case_renders() {
 fn mdx_and_a_file_without_an_extension_stay_source() {
     for name in ["page.mdx", "README", "md"] {
         assert!(
-            matches!(of_file(Path::new(name), b"# Title\n"), Preview::Text { .. }),
+            matches!(shown(Path::new(name), b"# Title\n"), Preview::Text { .. }),
             "{name}"
         );
     }
@@ -104,9 +111,9 @@ fn a_markdown_file_over_the_limits_is_too_large_to_show() {
     let too_large = Preview::Message("The file is too large to show.".into());
     let path = Path::new("big.md");
     let bytes = vec![b'a'; MAX_TEXT_BYTES as usize + 1];
-    assert_eq!(of_file(path, &bytes), too_large);
+    assert_eq!(shown(path, &bytes), too_large);
     let lines = "a\n".repeat(MAX_TEXT_LINES + 1);
-    assert_eq!(of_file(path, lines.as_bytes()), too_large);
+    assert_eq!(shown(path, lines.as_bytes()), too_large);
 }
 
 #[test]

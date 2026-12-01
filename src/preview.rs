@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::command::Command;
 use crate::git;
+use crate::markdown::Images;
 use crate::sidebar::Target;
 
 mod read;
@@ -35,9 +36,10 @@ pub(crate) enum Preview {
         text: String,
         language: String,
     },
-    /// Rendered Markdown, from the file's source text.
+    /// Rendered Markdown, from the file's source text and its images.
     Markdown {
         text: String,
+        images: Images,
     },
     Image(PathBuf),
     /// A unified diff from git.
@@ -48,8 +50,8 @@ pub(crate) enum Preview {
 
 /// What the preview shows for the file at `path` that starts with `bytes`. The caller reads
 /// at most one byte more than `MAX_TEXT_BYTES`, which is enough to tell that the file is too
-/// large.
-fn of_file(path: &Path, bytes: &[u8]) -> Preview {
+/// large. `is_file` checks the disk for the local images of a Markdown file.
+fn of_file(path: &Path, bytes: &[u8], is_file: impl Fn(&Path) -> bool) -> Preview {
     if git::marks_binary(bytes, 0) {
         return Preview::Message("This is a binary file.".into());
     }
@@ -58,7 +60,9 @@ fn of_file(path: &Path, bytes: &[u8]) -> Preview {
         return Preview::Message("The file is too large to show.".into());
     }
     if is_markdown(path) {
-        return Preview::Markdown { text };
+        let folder = path.parent().unwrap_or(Path::new(""));
+        let images = Images::of(&text, folder, is_file);
+        return Preview::Markdown { text, images };
     }
     let language = path
         .extension()
