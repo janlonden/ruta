@@ -1,5 +1,6 @@
-//! Which key scrolls Rendered Markdown how far (`docs/design.md`, Rendered Markdown). This
-//! module is in the pure core, and `markdown_view` scrolls Kit's text view.
+//! The decisions of Rendered Markdown (`docs/design.md`, Rendered Markdown): which key scrolls
+//! how far, and in its children, which image shows its file (`image`) and where a link leads
+//! (`link`). This module is in the pure core, and `markdown_view` in the shell draws the text.
 
 use crate::keys::{KeyPress, Modifiers};
 
