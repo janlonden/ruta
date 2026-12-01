@@ -103,10 +103,10 @@ impl TerminalView {
             pty,
             focus_handle,
             cell: CellSize {
-                width: 8.,
-                height: 16.,
+                width: f32::from(INITIAL_SIZE.cell_width),
+                height: f32::from(INITIAL_SIZE.cell_height),
             },
-            size: (80, 24),
+            size: (INITIAL_SIZE.columns, INITIAL_SIZE.lines),
             click_anchor: None,
             mouse: crate::mouse::TextMouse::default(),
             text_origin: Point::default(),

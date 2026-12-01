@@ -11,7 +11,7 @@ use crate::sidebar::Target;
 impl RutaWindow {
     /// The file search, while it is open.
     #[cfg(test)]
-    pub(crate) fn file_search(&self) -> Option<&gpui::Entity<FileSearchView>> {
+    pub(super) fn file_search(&self) -> Option<&gpui::Entity<FileSearchView>> {
         match &self.over_grid.as_ref()?.open {
             OpenBox::FileSearch(overlay) => Some(&overlay.view),
             OpenBox::Palette(_) | OpenBox::Menu(_) | OpenBox::Rename(_) => None,

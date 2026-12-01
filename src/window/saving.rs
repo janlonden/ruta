@@ -52,15 +52,10 @@ impl RutaWindow {
         };
         let sidebar = self.sidebar_state(cx);
         SavedWindow::new(&self.arrangement, Some(bounds), sidebar, |id| {
-            let terminal = self.terminals.get(&id);
-            let folder = terminal
+            self.terminals
+                .get(&id)
                 .and_then(|terminal| terminal.view.read(cx).pty().folder())
-                .unwrap_or_else(home_folder);
-            let name = self
-                .arrangement
-                .status(id)
-                .and_then(|status| status.name().map(str::to_string));
-            (folder, name)
+                .unwrap_or_else(home_folder)
         })
     }
 }

@@ -100,12 +100,6 @@ fn assert_edits(name: &str, keys: &str, expected: &str, cx: &mut TestAppContext)
     assert_eq!(edited(name, keys, cx), [expected; 3], "{keys}");
 }
 
-fn title(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestContext) -> String {
-    window
-        .read_with(cx, |this, _| this.status(id).unwrap().title().to_string())
-        .unwrap()
-}
-
 #[gpui::test]
 fn a_rename_opens_with_its_text_selected_and_typing_replaces_it(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("field-selected"), cx);

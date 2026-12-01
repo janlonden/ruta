@@ -78,7 +78,7 @@ fn the_window_takes_the_focused_terminals_title() {
     let renamed = arrangement.rename(first, "api").unwrap();
     assert_eq!(renamed.window_title(), Some("zsh"));
     assert_eq!(renamed.focus(first).unwrap().window_title(), Some("api"));
-    let (empty, _) = arrangement.close(first).unwrap().0.close(second).unwrap();
+    let empty = arrangement.close(first).unwrap().close(second).unwrap();
     assert_eq!(empty.window_title(), None);
 }
 
@@ -140,7 +140,7 @@ fn seeing_the_focused_terminal_removes_its_mark_and_its_notification() {
 fn closing_a_terminal_with_the_attention_mark_removes_its_notification() {
     let (arrangement, first, _) = two_started();
     let rung = arrangement.ring(first, true).unwrap().arrangement;
-    let (closed, _) = rung.close(first).unwrap();
+    let closed = rung.close(first).unwrap();
     assert_eq!(closed.status(first), None);
     assert_eq!(closed.effects_since(&rung).dismissed, [first]);
 }

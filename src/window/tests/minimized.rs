@@ -110,13 +110,6 @@ fn a_minimized_terminal_whose_shell_exits_leaves_the_bar(cx: &mut TestAppContext
     assert_eq!(rects(&window, &mut cx).len(), 1);
 }
 
-/// The title of terminal `id`.
-fn title(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestContext) -> String {
-    window
-        .read_with(cx, |this, _| this.status(id).unwrap().title().to_string())
-        .unwrap()
-}
-
 #[gpui::test]
 fn rename_sets_the_title_and_an_empty_rename_returns_to_the_automatic_one(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("rename"), cx);

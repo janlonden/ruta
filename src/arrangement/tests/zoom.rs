@@ -53,10 +53,10 @@ fn every_other_change_of_the_arrangement_ends_the_zoom() {
         ),
         ("a new terminal", zoomed.open().unwrap().0),
         ("a split", zoomed.split(Split::SideBySide).unwrap().0),
-        ("a close", zoomed.close(first).unwrap().0),
+        ("a close", zoomed.close(first).unwrap()),
         (
             "a close of a minimized terminal",
-            zoomed.close(third).unwrap().0,
+            zoomed.close(third).unwrap(),
         ),
         ("a minimize", zoomed.minimize(first, None).unwrap()),
         ("a restore", zoomed.restore(third).unwrap()),
@@ -101,14 +101,14 @@ fn a_shell_exit_behind_the_zoom_keeps_it_and_an_exit_of_the_zoomed_terminal_ends
         .toggle_zoom()
         .unwrap();
 
-    let (after_behind, _) = zoomed.exit(first).unwrap();
+    let after_behind = zoomed.exit(first).unwrap();
     assert_eq!(after_behind.zoomed(), Some(second));
     assert_eq!(on_grid(&after_behind), vec![second]);
 
-    let (after_minimized, _) = zoomed.exit(third).unwrap();
+    let after_minimized = zoomed.exit(third).unwrap();
     assert_eq!(after_minimized.zoomed(), Some(second));
 
-    let (after_zoomed, _) = zoomed.exit(second).unwrap();
+    let after_zoomed = zoomed.exit(second).unwrap();
     assert_eq!(after_zoomed.zoomed(), None);
 }
 

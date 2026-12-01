@@ -165,35 +165,33 @@ impl Arrangement {
         Ok((opened, id))
     }
 
-    /// The arrangement without a terminal of the grid or the minimized bar, and the
-    /// rectangle the terminal covered.
+    /// The arrangement without a terminal of the grid or the minimized bar.
     #[must_use]
-    pub(crate) fn close(&self, id: TerminalId) -> Option<(Arrangement, Rect)> {
-        let (closed, rect) = if let Some(taken) = self.take_out(id) {
+    pub(crate) fn close(&self, id: TerminalId) -> Option<Arrangement> {
+        let closed = if let Some((taken, _)) = self.take_out(id) {
             taken
-        } else {
-            let rect = self.minimized_rect(id)?;
-            let closed = Arrangement {
+        } else if self.minimized_rect(id).is_some() {
+            Arrangement {
                 minimized: self.minimized_without(id),
                 zoomed: false,
                 ..self.with_grid(self.grid.clone())
-            };
-            (closed, rect)
+            }
+        } else {
+            return None;
         };
         let mut statuses = BTreeMap::clone(&closed.statuses);
         statuses.remove(&id);
-        Some((closed.with_statuses(statuses), rect))
+        Some(closed.with_statuses(statuses))
     }
 
-    /// The arrangement after the shell of terminal `id` exited, and the rectangle the terminal
-    /// covered. It closes the terminal as `close` does, except that the zoom stays when another
-    /// terminal is zoomed, because only a change the user makes ends a zoom
-    /// (`docs/design.md`, Grid and terminals).
+    /// The arrangement after the shell of terminal `id` exited. It closes the terminal as
+    /// `close` does, except that the zoom stays when another terminal is zoomed, because only a
+    /// change the user makes ends a zoom (`docs/design.md`, Grid and terminals).
     #[must_use]
-    pub(crate) fn exit(&self, id: TerminalId) -> Option<(Arrangement, Rect)> {
-        let (closed, rect) = self.close(id)?;
+    pub(crate) fn exit(&self, id: TerminalId) -> Option<Arrangement> {
+        let closed = self.close(id)?;
         let zoomed = self.zoomed().is_some_and(|zoomed| zoomed != id);
-        Some((Arrangement { zoomed, ..closed }, rect))
+        Some(Arrangement { zoomed, ..closed })
     }
 
     /// The arrangement without a terminal of the grid, and the rectangle the terminal

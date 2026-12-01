@@ -1,13 +1,14 @@
 //! The font size: the `font.size` setting plus a change that the font size commands make. This
 //! module is in the pure core. `docs/design.md`, section "Look", holds the rules.
 
-/// The smallest and the largest font size, in pixels.
-const MIN: f32 = 6.;
+/// The smallest font size, in pixels.
+pub(crate) const MIN: f32 = 6.;
 /// The largest font size, in pixels.
 pub(crate) const MAX: f32 = 72.;
 
-/// The font size at which the layout has the pixel sizes that the design lists.
-const BASE: f32 = 12.;
+/// The font size when the config file sets none, in pixels. The layout has the pixel sizes
+/// that the design lists at this size.
+pub(crate) const DEFAULT: f32 = 12.;
 
 /// The toolbar never gets below this height, because the macOS window buttons need it.
 pub(crate) const TOOLBAR_MINIMUM: f32 = 40.;
@@ -43,7 +44,7 @@ fn moved(setting: f32, change: i32, step: f32) -> i32 {
 
 /// How much larger than the layout of the design the layout is at `font_size`.
 pub(crate) fn scale(font_size: f32) -> f32 {
-    font_size / BASE
+    font_size / DEFAULT
 }
 
 /// The height of the toolbar at `font_size`.

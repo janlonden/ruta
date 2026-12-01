@@ -57,7 +57,8 @@ pub(crate) fn two_windows() -> Vec<SavedWindow> {
     ]
 }
 
-/// Three terminals side by side, the second focused, and the third minimized.
+/// Three terminals side by side, the second focused, and the third minimized and renamed
+/// "server".
 fn arrangement() -> Arrangement {
     let arrangement = Arrangement::new(GridSize::new(24, 12).unwrap());
     let (arrangement, first) = arrangement.open().unwrap();
@@ -70,14 +71,14 @@ fn arrangement() -> Arrangement {
     arrangement
         .minimize(third, None)
         .unwrap()
+        .started(third, "zsh", Some("server"))
+        .unwrap()
         .focus(second)
         .unwrap()
 }
 
-fn folder_and_name(id: TerminalId) -> (PathBuf, Option<String>) {
-    let folder = PathBuf::from(format!("/folder-{}", id.0));
-    let name = (id == TerminalId(3)).then(|| "server".to_string());
-    (folder, name)
+fn folder(id: TerminalId) -> PathBuf {
+    PathBuf::from(format!("/folder-{}", id.0))
 }
 
 #[test]
@@ -92,7 +93,7 @@ fn a_saved_window_has_the_grid_size_rectangles_folders_names_minimized_terminals
         shown: false,
         view: View::ChangesList,
     };
-    let saved = SavedWindow::new(&arrangement(), Some(bounds), sidebar, folder_and_name);
+    let saved = SavedWindow::new(&arrangement(), Some(bounds), sidebar, folder);
     assert_eq!(
         saved,
         SavedWindow {
@@ -116,9 +117,7 @@ fn a_rebuilt_window_has_the_saved_rectangles_focus_folders_names_and_minimized_b
     for id in 1..=3 {
         std::fs::create_dir_all(folder(TerminalId(id))).unwrap();
     }
-    let saved = SavedWindow::new(&arrangement(), None, SidebarState::default(), |id| {
-        (folder(id), folder_and_name(id).1)
-    });
+    let saved = SavedWindow::new(&arrangement(), None, SidebarState::default(), folder);
 
     let restored = saved.rebuild(
         GridSize::new(24, 12).unwrap(),
@@ -163,8 +162,8 @@ fn a_rebuilt_window_has_the_saved_rectangles_focus_folders_names_and_minimized_b
 
 #[test]
 fn a_restored_terminal_starts_with_its_rename_and_minimized_as_it_was() {
-    let saved = SavedWindow::new(&arrangement(), None, SidebarState::default(), |id| {
-        (PathBuf::from("/"), folder_and_name(id).1)
+    let saved = SavedWindow::new(&arrangement(), None, SidebarState::default(), |_| {
+        PathBuf::from("/")
     });
     let restored = saved.rebuild(GridSize::new(24, 12).unwrap(), Path::new("/"), |_| true);
     let started =

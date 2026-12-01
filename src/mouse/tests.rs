@@ -178,19 +178,6 @@ fn a_move_without_a_press_reports_motion_only_to_a_program_in_mouse_mode() {
 }
 
 #[test]
-fn a_move_with_no_button_held_ends_a_press_whose_release_went_elsewhere() {
-    let follow = after_move(Some(REPORTED), Held::Nothing, SGR, false);
-    assert_eq!(
-        follow,
-        Follow::End {
-            release: Some(Button::Left)
-        }
-    );
-    let follow = after_move(Some(LEFT), Held::Nothing, SGR, false);
-    assert_eq!(follow, Follow::End { release: None });
-}
-
-#[test]
 fn a_release_of_the_pressed_button_ends_the_press() {
     assert_eq!(
         after_release(Some(REPORTED), Button::Left),
@@ -216,35 +203,6 @@ fn motion_within_the_cell_of_the_last_report_is_left_out() {
         (3, 4),
         Some((3, 4))
     ));
-}
-
-#[test]
-fn the_wheel_keeps_the_part_of_a_line_it_has_not_turned_yet() {
-    let (remainder, turned) = wheel(0.25, 0.5, TermMode::empty(), false);
-    assert_eq!(turned, Wheel::Nothing);
-    assert!((remainder - 0.75).abs() < f32::EPSILON);
-    let (remainder, turned) = wheel(0.75, 1.5, TermMode::empty(), false);
-    assert_eq!(turned, Wheel::Scrollback(2));
-    assert!((remainder - 0.25).abs() < f32::EPSILON);
-}
-
-#[test]
-fn the_wheel_goes_to_a_program_in_mouse_mode_once_per_line() {
-    assert_eq!(
-        wheel(0., 3., SGR, false).1,
-        Wheel::Report {
-            kind: ReportKind::WheelUp,
-            count: 3
-        }
-    );
-    assert_eq!(
-        wheel(0., -2., SGR, false).1,
-        Wheel::Report {
-            kind: ReportKind::WheelDown,
-            count: 2
-        }
-    );
-    assert_eq!(wheel(0., 3., SGR, true).1, Wheel::Scrollback(3));
 }
 
 #[test]
@@ -324,25 +282,48 @@ fn a_left_press_outside_a_mouse_mode_selects_and_a_drag_extends_the_selection() 
 }
 
 #[test]
-fn a_move_with_no_button_ends_a_press_whose_release_went_elsewhere() {
+fn a_move_with_no_button_held_ends_a_press_whose_release_went_elsewhere() {
     let (mouse, _) = TextMouse::default()
         .down(Button::Left, 1, (1, 1), NO_KEYS, DRAG)
         .unwrap();
     let (mouse, step) = mouse.moved(Held::Nothing, (9, 9), NO_KEYS, DRAG);
     assert_eq!(written(&step), b"\x1b[<0;10;10m");
     assert!(!mouse.is_pressed());
-}
 
-#[test]
-fn the_wheel_keeps_the_part_of_a_line_for_the_next_turn() {
-    let (mouse, step) = TextMouse::default().wheel(0.6, (0, 0), NO_KEYS, TermMode::empty());
+    // A press that selected has no release to report, also when the program has asked for
+    // the mouse since.
+    let (mouse, _) = TextMouse::default()
+        .down(Button::Left, 1, (1, 1), NO_KEYS, TermMode::empty())
+        .unwrap();
+    let (mouse, step) = mouse.moved(Held::Nothing, (9, 9), NO_KEYS, SGR);
     assert_eq!(step, Step::Nothing);
-    let (_, step) = mouse.wheel(0.6, (0, 0), NO_KEYS, TermMode::empty());
-    assert_eq!(step, Step::Scrollback(1));
+    assert!(!mouse.is_pressed());
 }
 
 #[test]
-fn the_wheel_in_a_program_with_mouse_mode_sends_one_report_per_line() {
-    let (_, step) = TextMouse::default().wheel(2., (0, 0), NO_KEYS, SGR);
-    assert_eq!(written(&step), b"\x1b[<64;1;1M\x1b[<64;1;1M");
+fn the_wheel_keeps_the_part_of_a_line_it_has_not_turned_yet() {
+    let turn =
+        |mouse: TextMouse, delta: f32| mouse.wheel(delta, (0, 0), NO_KEYS, TermMode::empty());
+    let (mouse, step) = turn(TextMouse::default(), 0.25);
+    assert_eq!(step, Step::Nothing);
+    let (mouse, step) = turn(mouse, 0.5);
+    assert_eq!(step, Step::Nothing);
+    assert!((mouse.wheel_remainder - 0.75).abs() < f32::EPSILON);
+    let (mouse, step) = turn(mouse, 1.5);
+    assert_eq!(step, Step::Scrollback(2));
+    assert!((mouse.wheel_remainder - 0.25).abs() < f32::EPSILON);
+}
+
+#[test]
+fn the_wheel_goes_to_a_program_in_mouse_mode_once_per_line() {
+    let (_, step) = TextMouse::default().wheel(3., (0, 0), NO_KEYS, SGR);
+    assert_eq!(written(&step), b"\x1b[<64;1;1M".repeat(3));
+    let (_, step) = TextMouse::default().wheel(-2., (0, 0), NO_KEYS, SGR);
+    assert_eq!(written(&step), b"\x1b[<65;1;1M".repeat(2));
+    let shift = Modifiers {
+        shift: true,
+        ..NO_KEYS
+    };
+    let (_, step) = TextMouse::default().wheel(3., (0, 0), shift, SGR);
+    assert_eq!(step, Step::Scrollback(3));
 }
