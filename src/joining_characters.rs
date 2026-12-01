@@ -53,8 +53,33 @@ pub(crate) enum Shape {
     Fill(Rect),
     /// A rectangle in the text color at the opacity of a shade.
     Shade(Rect, Shade),
-    /// A closed outline in the full text color, for arcs, diagonals and triangles.
-    Polygon(Vec<Point>),
+    /// A closed outline in the full text color, for arcs, diagonals and arrows.
+    Polygon(Polygon),
+}
+
+/// The closed outline of a joining character. It holds its points in place, or the numbers
+/// that give them, because the paint draws the joining characters of every visible cell on
+/// every frame (`docs/rust-standards.md`, "Ownership and speed").
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Polygon {
+    /// A solid Powerline arrow.
+    Triangle([Point; 3]),
+    /// A thin Powerline arrow or a box-drawing diagonal.
+    Hexagon([Point; 6]),
+    /// A box-drawing arc.
+    Arc(box_drawing::Arc),
+}
+
+impl Polygon {
+    /// The corners of the outline in order around it.
+    pub(crate) fn points(&self) -> impl Iterator<Item = Point> + '_ {
+        let (corners, arc): (&[Point], _) = match self {
+            Polygon::Triangle(corners) => (corners, None),
+            Polygon::Hexagon(corners) => (corners, None),
+            Polygon::Arc(arc) => (&[], Some(arc.points())),
+        };
+        corners.iter().copied().chain(arc.into_iter().flatten())
+    }
 }
 
 /// Where the character cells of one terminal are and how joining characters are drawn in them.
