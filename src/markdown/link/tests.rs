@@ -82,6 +82,22 @@ fn a_url_encoded_character_is_decoded() {
 }
 
 #[test]
+fn a_percent_sign_without_two_hex_digits_stays_as_written() {
+    for (written, file) in [
+        ("100%.md", "/repo/docs/100%.md"),
+        ("a%2.md", "/repo/docs/a%2.md"),
+        ("a%+1.md", "/repo/docs/a%+1.md"),
+        ("%%41.md", "/repo/docs/%A.md"),
+    ] {
+        assert_eq!(
+            resolved(written, &[file], &[]),
+            Link::File(PathBuf::from(file)),
+            "{written}"
+        );
+    }
+}
+
+#[test]
 fn an_absolute_path_is_kept() {
     assert_eq!(
         resolved("/etc/hosts", &["/etc/hosts"], &[]),

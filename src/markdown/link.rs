@@ -119,22 +119,23 @@ pub(super) fn scheme(link: &str) -> Option<&str> {
 /// `text` with each `%` and two hex digits replaced by the byte they stand for, as a link
 /// writes a space as `%20`. Text that doesn't decode to UTF-8 stays as written.
 fn percent_decoded(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        let byte = bytes
-            .get(index + 1..index + 3)
-            .filter(|_| bytes[index] == b'%')
-            .and_then(|hex| u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok());
-        if let Some(byte) = byte {
-            decoded.push(byte);
-            index += 3;
-        } else {
-            decoded.push(bytes[index]);
-            index += 1;
-        }
-    }
+    // Each piece after the first followed a `%`.
+    let decoded: Vec<u8> = text
+        .split('%')
+        .enumerate()
+        .flat_map(|(index, piece)| {
+            let byte = piece
+                .get(..2)
+                .filter(|hex| index > 0 && hex.bytes().all(|digit| digit.is_ascii_hexdigit()))
+                .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+            let (first, rest) = match (index, byte) {
+                (0, _) => (None, piece),
+                (_, Some(byte)) => (Some(byte), &piece[2..]),
+                (_, None) => (Some(b'%'), piece),
+            };
+            first.into_iter().chain(rest.bytes())
+        })
+        .collect();
     String::from_utf8(decoded).unwrap_or_else(|_| text.to_string())
 }
 
