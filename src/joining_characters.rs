@@ -2,7 +2,17 @@
 //! font, so that they meet across lines and columns (`docs/design.md`, Look). This module is in
 //! the pure core, so its pixels are GPUI's logical pixels as plain numbers.
 
+mod block_elements;
+mod box_drawing;
+
 use crate::cells::CellSize;
+
+/// A point in logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Point {
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+}
 
 /// A rectangle in logical pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,19 +52,22 @@ pub(crate) enum Shape {
     Fill(Rect),
     /// A rectangle in the text color at the opacity of a shade.
     Shade(Rect, Shade),
+    /// A closed outline in the full text color, for arcs, diagonals and triangles.
+    Polygon(Vec<Point>),
 }
 
 /// Where the character cells of one terminal are and how joining characters are drawn in them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Pen {
-    /// The top left corner of the terminal's first character cell.
+    /// The left edge of the terminal's first character cell.
     pub(crate) left: f32,
+    /// The top edge of the terminal's first character cell.
     pub(crate) top: f32,
     pub(crate) cell: CellSize,
     /// The thickness of a light box-drawing line.
     pub(crate) line: f32,
-    /// The device pixels in one logical pixel. Every edge lands on a whole device pixel, so
-    /// that the shapes of neighbouring character cells meet with no seam.
+    /// The device pixels in one logical pixel. Every straight edge lands on a whole device
+    /// pixel, so that the shapes of neighbouring character cells meet with no seam.
     pub(crate) scale: f32,
 }
 
@@ -65,58 +78,13 @@ pub(crate) fn draw(
     column: usize,
     row: usize,
     pen: &Pen,
-    emit: impl FnMut(Shape),
+    mut emit: impl FnMut(Shape),
 ) -> bool {
     let cell = CellPen { pen, column, row };
-    draw_block(character, &cell, emit)
+    block_elements::draw(character, &cell, &mut emit) || box_drawing::draw(character, &cell, emit)
 }
 
-/// The quadrants of each quadrant character from U+2596 to U+259F, one bit for each in the
-/// order upper left, upper right, lower left, lower right.
-const QUADRANTS: [u8; 10] = [
-    0b0100, 0b1000, 0b0001, 0b1101, 0b1001, 0b0111, 0b1011, 0b0010, 0b0110, 0b1110,
-];
-
-/// The left, top, right and bottom of each quadrant, in eighths of the character cell.
-const QUADRANT_EIGHTHS: [[u8; 4]; 4] = [[0, 0, 4, 4], [4, 0, 8, 4], [0, 4, 4, 8], [4, 4, 8, 8]];
-
-/// Draws a block element, from U+2580 to U+259F. The block elements divide the character
-/// cell in eighths.
-fn draw_block(character: char, cell: &CellPen, mut emit: impl FnMut(Shape)) -> bool {
-    let code = character as u32;
-    let mut eighths = |left: u32, top: u32, right: u32, bottom: u32| {
-        emit(Shape::Fill(cell.eighths(left, top, right, bottom)));
-    };
-    match code {
-        0x2580 => eighths(0, 0, 8, 4),
-        0x2581..=0x2588 => eighths(0, 0x2588 - code, 8, 8),
-        0x2589..=0x258f => eighths(0, 0, 8 - (code - 0x2588), 8),
-        0x2590 => eighths(4, 0, 8, 8),
-        0x2591..=0x2593 => {
-            let shade = match code {
-                0x2591 => Shade::Light,
-                0x2592 => Shade::Medium,
-                _ => Shade::Dark,
-            };
-            emit(Shape::Shade(cell.eighths(0, 0, 8, 8), shade));
-        }
-        0x2594 => eighths(0, 0, 8, 1),
-        0x2595 => eighths(7, 0, 8, 8),
-        0x2596..=0x259f => {
-            let quadrants = QUADRANTS[(code - 0x2596) as usize];
-            for (bit, [left, top, right, bottom]) in QUADRANT_EIGHTHS.into_iter().enumerate() {
-                if quadrants & (1 << bit) != 0 {
-                    eighths(left.into(), top.into(), right.into(), bottom.into());
-                }
-            }
-        }
-        _ => return false,
-    }
-    true
-}
-
-/// One character cell of a terminal, which turns positions in the cell into logical pixels
-/// on whole device pixels.
+/// One character cell of a terminal, which turns positions in the cell into logical pixels.
 struct CellPen<'a> {
     pen: &'a Pen,
     column: usize,
@@ -124,28 +92,55 @@ struct CellPen<'a> {
 }
 
 impl CellPen<'_> {
-    /// The x of a position `fraction` of the way across the cell. A cell's right edge is the
-    /// next cell's left edge to the bit, because both come from the same sum.
+    /// The x of a position `fraction` of the way across the cell, on a whole device pixel. A
+    /// cell's right edge is the next cell's left edge to the bit, because both come from the
+    /// same sum.
     fn x(&self, fraction: f32) -> f32 {
-        let pen = self.pen;
-        self.snap(pen.left + pen.cell.width * (self.column as f32 + fraction))
+        self.snap(self.unsnapped_x(fraction))
     }
 
-    /// The y of a position `fraction` of the way down the cell.
+    /// The y of a position `fraction` of the way down the cell, on a whole device pixel.
     fn y(&self, fraction: f32) -> f32 {
-        let pen = self.pen;
-        self.snap(pen.top + pen.cell.height * (self.row as f32 + fraction))
+        self.snap(self.unsnapped_y(fraction))
     }
 
-    /// The rectangle with edges in eighths of the cell.
-    fn eighths(&self, left: u32, top: u32, right: u32, bottom: u32) -> Rect {
-        let eighth = |value: u32| value as f32 / 8.;
+    fn unsnapped_x(&self, fraction: f32) -> f32 {
+        let pen = self.pen;
+        pen.left + pen.cell.width * (self.column as f32 + fraction)
+    }
+
+    fn unsnapped_y(&self, fraction: f32) -> f32 {
+        let pen = self.pen;
+        pen.top + pen.cell.height * (self.row as f32 + fraction)
+    }
+
+    /// The rectangle between two fractions of the cell's width and two of its height.
+    fn fractions(&self, left: f32, top: f32, right: f32, bottom: f32) -> Rect {
         Rect {
-            left: self.x(eighth(left)),
-            top: self.y(eighth(top)),
-            right: self.x(eighth(right)),
-            bottom: self.y(eighth(bottom)),
+            left: self.x(left),
+            top: self.y(top),
+            right: self.x(right),
+            bottom: self.y(bottom),
         }
+    }
+
+    /// Half the thickness of a light line. The line is a whole number of device pixels and at
+    /// least one, so that every light line in the terminal is equally thick.
+    fn half_line(&self) -> f32 {
+        let scale = self.pen.scale;
+        (self.pen.line * scale).round().max(1.) / scale / 2.
+    }
+
+    /// The x that lies `halves` half light lines right of the cell's middle, on a whole device
+    /// pixel. Every vertical line goes through here, so the lines of one column line up.
+    fn middle_x(&self, halves: i32) -> f32 {
+        self.snap(self.unsnapped_x(0.5) + halves as f32 * self.half_line())
+    }
+
+    /// The y that lies `halves` half light lines below the cell's middle, on a whole device
+    /// pixel.
+    fn middle_y(&self, halves: i32) -> f32 {
+        self.snap(self.unsnapped_y(0.5) + halves as f32 * self.half_line())
     }
 
     /// `value` rounded to the nearest whole device pixel.

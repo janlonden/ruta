@@ -7,9 +7,9 @@ use alacritty_terminal::vte::ansi::CursorShape;
 use gpui::{
     App, Bounds, ContentMask, CursorStyle, Element, ElementId, ElementInputHandler, Entity, Font,
     FontStyle, FontWeight, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
-    LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine,
-    SharedString, StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle, Window, fill,
-    outline, point, px, relative, size,
+    LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, PathBuilder, Pixels, Point,
+    ShapedLine, SharedString, StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle,
+    Window, fill, outline, point, px, relative, size,
 };
 
 use super::TerminalView;
@@ -309,6 +309,19 @@ impl Element for TerminalElement {
                     Shape::Fill(rect) => window.paint_quad(fill(bounds_of(rect), color)),
                     Shape::Shade(rect, shade) => {
                         window.paint_quad(fill(bounds_of(rect), color.opacity(shade.opacity())));
+                    }
+                    Shape::Polygon(points) => {
+                        let points: Vec<Point<Pixels>> = points
+                            .iter()
+                            .map(|corner| point(px(corner.x), px(corner.y)))
+                            .collect();
+                        let mut path = PathBuilder::fill();
+                        path.add_polygon(&points, true);
+                        // A polygon that fails to build is missing from this frame only, as a
+                        // line of text that fails to paint is.
+                        if let Ok(path) = path.build() {
+                            window.paint_path(path, color);
+                        }
                     }
                 }
             }

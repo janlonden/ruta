@@ -97,3 +97,40 @@ fn full_blocks_meet_across_lines_and_columns() {
         "columns between blocks without the block's color"
     );
 }
+
+/// Whether the device pixels in `run` that have the color follow each other with no gap.
+fn unbroken(run: impl Iterator<Item = bool>) -> bool {
+    let colored: Vec<usize> = run
+        .enumerate()
+        .filter(|&(_, colored)| colored)
+        .map(|(index, _)| index)
+        .collect();
+    match (colored.first(), colored.last()) {
+        (Some(first), Some(last)) => last - first + 1 == colored.len(),
+        _ => false,
+    }
+}
+
+#[test]
+fn the_sides_of_a_box_meet_across_lines_and_columns() {
+    let (mut cx, window) = screenshot_window(&testing::folder("shot-joining-box"));
+    let blue = Theme::light().ansi[4];
+    print(
+        &mut cx,
+        window,
+        "\x1b[?25l\x1b[2J\x1b[5;3H\x1b[34m╭────╮\x1b[6;3H│    │\x1b[7;3H│    │\x1b[8;3H╰────╯\x1b[0m\x1b[H",
+    );
+    let image = screenshot(&mut cx, window);
+    dump(&image, "joining-box");
+
+    let (xs, ys) = extent(&image, blue);
+    assert!(ys.len() > 2 * 18, "the box spans {xs:?} by {ys:?}");
+    for x in [xs.start, xs.end - 1] {
+        let side = ys.clone().map(|y| has_color(&image, x, y, blue));
+        assert!(unbroken(side), "the side at x {x} has a gap");
+    }
+    for y in [ys.start, ys.end - 1] {
+        let side = xs.clone().map(|x| has_color(&image, x, y, blue));
+        assert!(unbroken(side), "the side at y {y} has a gap");
+    }
+}
