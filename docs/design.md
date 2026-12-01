@@ -67,6 +67,9 @@ A terminal runs the user's login shell with `TERM=xterm-256color` and `COLORTERM
 
 - Minimizing takes a terminal out of the grid. Its process keeps running, and its neighbours share its cells.
 - The minimized bar at the right end of the toolbar lists the minimized terminals. It is empty when no terminal is minimized.
+- The minimized bar takes at most half of the toolbar's width right of the sidebar's labels. A title longer than 24 characters ends in an ellipsis. The mark and the key never shorten.
+- The bar shows as many whole entries as fit, from the start, and leaves out the rest from the end. A terminal keeps its position and its restore key when the bar leaves it out, and a terminal minimized into a full bar is left out at once.
+- A "+N" entry at the end counts the terminals the bar leaves out. Its mark is the most urgent of their marks: attention, then ended, then running, then idle. A click on it opens the command palette, which lists the minimized terminals first. A right-click on it does nothing.
 - Restoring a terminal gives it back its old rectangle, cut out of the terminals that grew into it. When that isn't possible, it splits the focused terminal.
 
 ## Toolbar
@@ -74,6 +77,16 @@ A terminal runs the user's login shell with `TERM=xterm-256color` and `COLORTERM
 - The toolbar is the top 40 pixels of the window. On macOS it takes the place of the title bar, and the system's close, minimize and zoom buttons sit at its left end.
 - Above the sidebar the toolbar has the sidebar's two labels. In the middle it shows the focused terminal's folder, with `~` for the home folder, then the branch of its repo, and the "Commands" label. At its right end it has the minimized bar.
 - The branch is dim, like the folder. A detached HEAD shows the first 7 characters of its commit hash, a repo without commits shows the branch it will commit to, and a folder outside a repo shows no branch. The sidebar reads the branch with the changes, from one `git status`, so a `git switch` shows when the changes list updates.
+- The middle keeps at least the whole "Commands" label with its key, 12 characters of the folder and 16 characters of the branch. A branch that is too long ends in an ellipsis. A folder that is too long starts with one, as in `…/ruta.worktrees/toolbar-fix`, because the end names the folder. There are no tooltips. The palette shows the full titles, and the sidebar's file tree shows the folder.
+- As the window narrows, the toolbar gives up space in this order. No two items overlap, and none passes the window's edge.
+  1. The minimized bar shrinks to its cap.
+  2. The branch shortens down to 16 characters.
+  3. The folder shortens down to 12 characters.
+  4. The minimized bar leaves out entries from the end until only "+N" is left.
+  5. The branch hides.
+  6. The folder hides.
+  7. The "Commands" label drops its key, and then hides.
+- The widths of 12, 16 and 24 characters are those of SF Mono at 12 pixels, and they grow with the font size like the other toolbar sizes.
 - Dragging the toolbar moves the window.
 
 ## Sidebar

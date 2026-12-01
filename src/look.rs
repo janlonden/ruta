@@ -7,7 +7,7 @@ use std::sync::Arc;
 use alacritty_terminal::vte::ansi::Rgb;
 use gpui::{
     App, BoxShadow, Div, Font, FontFallbacks, FontWeight, Global, Hsla, IntoElement, ParentElement,
-    Pixels, Rgba, SharedString, Styled, WindowAppearance, div, point, px,
+    Pixels, Rgba, SharedString, Styled, TextRun, Window, WindowAppearance, div, point, px,
 };
 
 use crate::colors::{Theme, mix};
@@ -60,8 +60,18 @@ pub(crate) const WINDOW_BUTTONS_WIDTH: f32 = WINDOW_BUTTONS_X + WINDOW_BUTTONS_S
 pub(crate) const BAR_ITEM_GAP: f32 = 20.;
 /// The space between the minimized bar's ends and its entries.
 pub(crate) const MINIMIZED_BAR_PADDING: f32 = 16.;
-/// The largest part of the toolbar's width that the minimized bar takes.
-pub(crate) const MINIMIZED_BAR_MAX_WIDTH: f32 = 0.6;
+/// The largest part of the toolbar's width right of the sidebar's labels that the minimized
+/// bar takes.
+pub(crate) const MINIMIZED_BAR_MAX_WIDTH: f32 = 0.5;
+/// The widest a minimized terminal's title gets in the minimized bar at the default font size:
+/// 24 characters of SF Mono at 12 pixels, which are 178.03 wide.
+pub(crate) const MINIMIZED_TITLE_MAX_WIDTH: f32 = 179.;
+/// The width the toolbar keeps of the folder before it hides it, at the default font size:
+/// 12 characters of SF Mono at 12 pixels, which are 89.02 wide.
+pub(crate) const FOLDER_FLOOR: f32 = 90.;
+/// The width the toolbar keeps of the branch before it hides it, at the default font size:
+/// 16 characters of SF Mono at 12 pixels, which are 118.69 wide.
+pub(crate) const BRANCH_FLOOR: f32 = 119.;
 /// The width and height of a terminal's mark.
 pub(crate) const MARK_SIZE: f32 = 7.;
 /// How much of the accent covers a terminal that a dragged title would swap with.
@@ -305,6 +315,33 @@ pub(crate) fn key_label(label: &KeyLabel, theme: &Theme, cx: &App) -> Div {
                 .font_weight(FontWeight::MEDIUM)
                 .child(SharedString::from(label.key())),
         )
+}
+
+/// The width of `text` in the one font at the font size and `weight`, as a text element draws
+/// it.
+pub(crate) fn text_width(text: &str, weight: FontWeight, window: &Window, cx: &App) -> f32 {
+    let run = TextRun {
+        len: text.len(),
+        font: Font { weight, ..font(cx) },
+        color: Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let layout = window
+        .text_system()
+        .layout_line(text, px(font_size(cx)), &[run], None);
+    f32::from(layout.width)
+}
+
+/// The width of what `key_label` draws for `label`.
+pub(crate) fn key_label_width(label: &KeyLabel, window: &Window, cx: &App) -> f32 {
+    let width = |text: &str, weight| text_width(text, weight, window, cx);
+    let symbols: f32 = label
+        .symbols()
+        .map(|symbol| width(symbol, FontWeight::NORMAL) + scaled(KEY_SYMBOL_GAP, cx))
+        .sum();
+    width(label.plain(), FontWeight::NORMAL) + symbols + width(label.key(), FontWeight::MEDIUM)
 }
 
 /// A label in dim text with its key after it, which a click runs: the toolbar's "Commands"

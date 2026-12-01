@@ -1,0 +1,254 @@
+//! The layout of the toolbar from `docs/design.md`, sections "Toolbar" and "Minimized
+//! terminals": which items show and how wide each one is, from the widths the items want and
+//! the room the window gives. This module is in the pure core.
+
+use crate::status::{Mark, MinimizedTerminal};
+
+/// The widths the toolbar's items take when they have all the room they want, in logical
+/// pixels.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Wanted {
+    /// The focused terminal's folder, or `None` when there is none.
+    pub(crate) folder: Option<f32>,
+    /// The branch, or `None` when the folder is outside a repo.
+    pub(crate) branch: Option<f32>,
+    /// The "Commands" label without its key.
+    pub(crate) commands: f32,
+    /// What the palette's key adds to the "Commands" label, with the space before it. It is
+    /// zero when the palette has no key.
+    pub(crate) commands_key: f32,
+    /// Each entry of the minimized bar, in the bar's order.
+    pub(crate) entries: Vec<f32>,
+    /// The "+N" entry with the most digits it can have.
+    pub(crate) more: f32,
+}
+
+/// The sizes of the toolbar that don't come from its text, in logical pixels at the current
+/// font size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Sizes {
+    /// The width right of the sidebar's labels.
+    pub(crate) room: f32,
+    /// The width a folder that shows keeps at least.
+    pub(crate) folder_floor: f32,
+    /// The width a branch that shows keeps at least.
+    pub(crate) branch_floor: f32,
+    /// The space between two items of the middle and between two entries of the bar.
+    pub(crate) gap: f32,
+    /// The space at the two ends of the middle together.
+    pub(crate) middle_padding: f32,
+    /// The space at the two ends of the minimized bar together.
+    pub(crate) bar_padding: f32,
+    /// The widest the minimized bar gets, as a part of `room`.
+    pub(crate) bar_max_width: f32,
+}
+
+/// How the "Commands" label shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Commands {
+    /// The label and the palette's key.
+    WithKey,
+    /// The label alone.
+    WithoutKey,
+    /// Nothing.
+    Hidden,
+}
+
+/// What the toolbar shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Fit {
+    /// The width of the folder, or `None` when it hides.
+    pub(crate) folder: Option<f32>,
+    /// The width of the branch, or `None` when it hides.
+    pub(crate) branch: Option<f32>,
+    /// How the "Commands" label shows.
+    pub(crate) commands: Commands,
+    /// How many minimized entries show from the start. A "+N" entry counts the rest.
+    pub(crate) shown_entries: usize,
+}
+
+/// The toolbar's items that fit in `sizes.room`.
+#[must_use]
+pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
+    let capped = entries_within(wanted, sizes, sizes.room * sizes.bar_max_width);
+    let fits = |middle: Middle, entries: usize| {
+        middle.floor_width(wanted, sizes) <= sizes.room - bar_width(wanted, sizes, entries)
+    };
+    if let Some(entries) = (0..=capped)
+        .rev()
+        .find(|&entries| fits(Middle::ALL, entries))
+    {
+        return place(wanted, sizes, Middle::ALL, entries);
+    }
+    let middle = Middle::HIDING
+        .into_iter()
+        .find(|&middle| fits(middle, 0))
+        .unwrap_or(Middle::NOTHING);
+    place(wanted, sizes, middle, 0)
+}
+
+/// The items of the middle that the toolbar may show.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Middle {
+    folder: bool,
+    branch: bool,
+    commands: Commands,
+}
+
+impl Middle {
+    /// Every item of the middle.
+    const ALL: Middle = Middle {
+        folder: true,
+        branch: true,
+        commands: Commands::WithKey,
+    };
+
+    /// The middle with fewer and fewer items, in the order the toolbar hides them once the
+    /// minimized bar has only its "+N" entry left.
+    const HIDING: [Middle; 4] = [
+        Middle {
+            folder: true,
+            branch: false,
+            commands: Commands::WithKey,
+        },
+        Middle {
+            folder: false,
+            branch: false,
+            commands: Commands::WithKey,
+        },
+        Middle {
+            folder: false,
+            branch: false,
+            commands: Commands::WithoutKey,
+        },
+        Middle::NOTHING,
+    ];
+
+    /// The middle with no items, the last step of `HIDING`.
+    const NOTHING: Middle = Middle {
+        folder: false,
+        branch: false,
+        commands: Commands::Hidden,
+    };
+
+    /// The widths of the folder, the branch and the "Commands" label that show, with all
+    /// the room they want.
+    fn wanted(self, wanted: &Wanted) -> [Option<f32>; 3] {
+        let commands = match self.commands {
+            Commands::WithKey => Some(wanted.commands + wanted.commands_key),
+            Commands::WithoutKey => Some(wanted.commands),
+            Commands::Hidden => None,
+        };
+        [
+            wanted.folder.filter(|_| self.folder),
+            wanted.branch.filter(|_| self.branch),
+            commands,
+        ]
+    }
+
+    /// The width of the middle with the folder and the branch at their floors.
+    fn floor_width(self, wanted: &Wanted, sizes: &Sizes) -> f32 {
+        let [folder, branch, commands] = self.wanted(wanted);
+        let items = [
+            folder.map(|folder| folder.min(sizes.folder_floor)),
+            branch.map(|branch| branch.min(sizes.branch_floor)),
+            commands,
+        ];
+        middle_width(items, sizes)
+    }
+}
+
+/// The width of the middle with the items that show.
+fn middle_width(items: [Option<f32>; 3], sizes: &Sizes) -> f32 {
+    sizes.middle_padding + row_width(items.into_iter().flatten(), sizes.gap)
+}
+
+/// The toolbar with the items of `middle` and `entries` minimized entries. The branch and
+/// then the folder give up what the middle needs beyond the room the bar leaves it, each down
+/// to its floor.
+fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, entries: usize) -> Fit {
+    let items = middle.wanted(wanted);
+    let [folder, branch, _] = items;
+    let width = middle_width(items, sizes);
+    let room = sizes.room - bar_width(wanted, sizes, entries);
+    let excess = (width - room).max(0.);
+    let branch_cut = branch.map_or(0., |branch| {
+        excess.min(branch - branch.min(sizes.branch_floor))
+    });
+    let folder_cut = folder.map_or(0., |folder| {
+        (excess - branch_cut).min(folder - folder.min(sizes.folder_floor))
+    });
+    Fit {
+        folder: folder.map(|folder| folder - folder_cut),
+        branch: branch.map(|branch| branch - branch_cut),
+        commands: middle.commands,
+        shown_entries: entries,
+    }
+}
+
+/// The most entries that show from the start with the minimized bar no wider than `limit`,
+/// or none, which leaves the "+N" entry alone.
+fn entries_within(wanted: &Wanted, sizes: &Sizes, limit: f32) -> usize {
+    (0..=wanted.entries.len())
+        .rev()
+        .find(|&shown| bar_width(wanted, sizes, shown) <= limit)
+        .unwrap_or(0)
+}
+
+/// The width of the minimized bar with `shown` entries from the start, and the "+N" entry
+/// when that leaves some out.
+fn bar_width(wanted: &Wanted, sizes: &Sizes, shown: usize) -> f32 {
+    let more = (shown < wanted.entries.len()).then_some(wanted.more);
+    let items = wanted.entries[..shown].iter().copied().chain(more);
+    sizes.bar_padding + row_width(items, sizes.gap)
+}
+
+/// The width of items in a row with `gap` between each two.
+fn row_width(items: impl Iterator<Item = f32>, gap: f32) -> f32 {
+    let (count, sum) = items.fold((0_usize, 0.), |(count, sum), width| {
+        (count + 1, sum + width)
+    });
+    sum + gap * count.saturating_sub(1) as f32
+}
+
+/// The "+N" entry at the end of the minimized bar: how many minimized terminals the bar
+/// leaves out, and the most urgent of their marks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct More {
+    /// How many minimized terminals the bar leaves out.
+    pub(crate) count: usize,
+    /// The most urgent mark among them.
+    pub(crate) mark: Mark,
+}
+
+/// The text of the "+N" entry for `count` minimized terminals.
+pub(crate) fn more_label(count: usize) -> String {
+    format!("+{count}")
+}
+
+/// The "+N" entry for the minimized terminals the bar leaves out, or `None` when it shows
+/// them all.
+#[must_use]
+pub(crate) fn more(hidden: &[MinimizedTerminal]) -> Option<More> {
+    let mark = hidden
+        .iter()
+        .map(|terminal| terminal.mark)
+        .max_by_key(|&mark| urgency(mark))?;
+    Some(More {
+        count: hidden.len(),
+        mark,
+    })
+}
+
+/// How much a mark asks for the user, which picks the mark of the "+N" entry.
+fn urgency(mark: Mark) -> u8 {
+    match mark {
+        Mark::Idle => 0,
+        Mark::Running => 1,
+        Mark::Ended => 2,
+        Mark::Attention => 3,
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -4,28 +4,25 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
     Action, AnyElement, AnyView, App, Bounds, Context, Div, Entity, EventEmitter, FocusHandle,
-    Focusable, IntoElement, MouseButton, MouseDownEvent, Pixels, Render, SharedString,
-    Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, deferred, div, point,
-    prelude::*, px, relative, size,
+    Focusable, IntoElement, MouseButton, MouseDownEvent, Pixels, Render, Subscription, Task,
+    TitlebarOptions, Window, WindowBounds, WindowOptions, deferred, div, point, prelude::*, px,
+    relative, size,
 };
 
-use crate::actions::{
-    About, CommandPalette, MinimizeWindow, WINDOW_CONTEXT, ZoomWindow, action, shown_key,
-};
+use crate::actions::{About, MinimizeWindow, WINDOW_CONTEXT, ZoomWindow, action};
 use crate::arrangement::Arrangement;
 use crate::command::{Command, Platform};
 use crate::file_search_view::FileSearchView;
 use crate::grid::{Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove, Keyboard};
 use crate::look::{
-    self, BAR_ITEM_GAP, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP,
-    LIST_OVER_GRID_TOP, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM,
-    WINDOW_BUTTONS_WIDTH, WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
+    self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_OVER_GRID_TOP,
+    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, WINDOW_BUTTONS_X,
+    WINDOW_BUTTONS_Y,
 };
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
@@ -643,81 +640,6 @@ impl RutaWindow {
             .into_any_element()
     }
 
-    /// The toolbar at the top of the window: the sidebar's two labels above the sidebar, the
-    /// focused terminal's folder in the middle, and the minimized bar at the right end. A drag
-    /// on it moves the window, and a double click does what the system does for a title bar.
-    fn render_toolbar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let dim = look::hsla(look::theme(cx).dim);
-        // The folder and the branch look alike (`docs/design.md`, Toolbar), and each truncates
-        // when the toolbar is narrow.
-        let dim_label = || div().min_w_0().truncate().text_color(dim);
-        let sidebar_shown = self.sidebar_state(cx).shown;
-        // In full screen macOS hides its three buttons.
-        let inset = if cfg!(target_os = "macos") && !window.is_fullscreen() {
-            WINDOW_BUTTONS_WIDTH
-        } else {
-            PADDING + GAP
-        };
-        div()
-            .flex_none()
-            .h(px(look::toolbar_height(cx)))
-            .flex()
-            .items_center()
-            .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
-                if event.click_count == 2 {
-                    window.titlebar_double_click();
-                } else {
-                    window.start_window_move();
-                }
-            })
-            .child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(BAR_ITEM_GAP))
-                    .pl(px(inset))
-                    .when(sidebar_shown, |left| {
-                        left.w(px(look::scaled(look::SIDEBAR_WIDTH, cx)))
-                            .children(self.render_sidebar_labels(cx))
-                    }),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(BAR_ITEM_GAP))
-                    .px(px(PADDING))
-                    .child(dim_label().children(self.focused_folder_label(cx)))
-                    .children(
-                        self.branch_label(cx).map(|branch| {
-                            dim_label().child(SharedString::from(Arc::clone(branch)))
-                        }),
-                    )
-                    .child(Self::render_commands_label(window, cx)),
-            )
-            .child(self.render_minimized_bar(window, cx))
-    }
-
-    /// The "Commands" label of the toolbar, with the palette's key. A click on it opens the
-    /// command palette.
-    fn render_commands_label(window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let key = shown_key(&CommandPalette, None, window);
-        look::action_label("Commands", key.as_ref(), look::theme(cx), cx)
-            .debug_selector(|| "commands-label".into())
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|_, _, window, cx| {
-                    // The toolbar under the label would start to move the window.
-                    cx.stop_propagation();
-                    window.dispatch_action(Box::new(CommandPalette), cx);
-                }),
-            )
-    }
-
     /// The palette or the file search near the top of the window, over the grid. A click
     /// beside it closes it.
     fn render_list_over_grid(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
@@ -857,6 +779,7 @@ mod menu;
 mod minimized;
 mod mouse;
 mod sidebar;
+mod toolbar;
 pub(crate) use attention::start_notifications;
 pub(crate) use minimized::STATUS_INTERVAL;
 
