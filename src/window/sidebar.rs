@@ -150,9 +150,12 @@ impl RutaWindow {
             .is_focused(window)
     }
 
-    /// The part of the window that has the keyboard.
+    /// The part of the window that has the keyboard. While a box over the grid has it, this is
+    /// the part the box opened from, where the keyboard goes back when the box closes.
     pub(super) fn keyboard(&self, window: &Window, cx: &Context<Self>) -> Keyboard {
-        if self.preview_has_keyboard(window, cx) {
+        if let Some(open) = &self.over_grid {
+            open.returns_to
+        } else if self.preview_has_keyboard(window, cx) {
             Keyboard::Preview
         } else if self.sidebar_has_keyboard(window, cx) {
             Keyboard::Sidebar
