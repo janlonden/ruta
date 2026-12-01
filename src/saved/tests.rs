@@ -308,6 +308,85 @@ fn a_minimized_terminal_saved_on_half_the_grid_restores_to_the_same_share() {
     );
 }
 
+/// The window that `saved` rebuilds on a grid of 24 by 12 with the home folder `/home`.
+fn rebuilt_on_the_saved_size(saved: &SavedWindow) -> Restored {
+    saved.rebuild(GridSize::new(24, 12).unwrap(), Path::new("/home"), |_| true)
+}
+
+/// Asserts that `restored` is the window of a first launch: one terminal over the whole
+/// grid in the home folder `/home`.
+fn assert_first_launch(restored: &Restored) {
+    let arrangement = &restored.arrangement;
+    assert_eq!(
+        arrangement.grid().terminals().collect::<Vec<_>>(),
+        vec![(TerminalId(1), rect(0, 0, 24, 12))]
+    );
+    assert_eq!(arrangement.minimized(), vec![]);
+    assert_eq!(arrangement.focused(), Some(TerminalId(1)));
+    assert_eq!(
+        restored.terminals,
+        vec![RestoredTerminal {
+            id: TerminalId(1),
+            folder: PathBuf::from("/home"),
+            name: None,
+        }]
+    );
+}
+
+/// A window saved on a grid of 24 by 12 with `terminals` and `minimized`.
+fn saved_with(terminals: Vec<SavedTerminal>, minimized: Vec<SavedTerminal>) -> SavedWindow {
+    SavedWindow {
+        bounds: None,
+        grid: Some(GridSize::new(24, 12).unwrap()),
+        terminals,
+        minimized,
+        focused: Some(0),
+        sidebar: SidebarState::default(),
+    }
+}
+
+#[test]
+fn a_saved_terminal_whose_right_edge_overflows_opens_the_window_of_a_first_launch() {
+    let saved = saved_with(
+        vec![
+            terminal(rect(0, 0, 12, 12), "/tmp", None),
+            terminal(rect(65533, 0, 4, 12), "/tmp", Some("logs")),
+        ],
+        vec![],
+    );
+    assert_first_launch(&rebuilt_on_the_saved_size(&saved));
+}
+
+#[test]
+fn a_saved_terminal_outside_the_saved_grid_opens_the_window_of_a_first_launch() {
+    let saved = saved_with(
+        vec![
+            terminal(rect(0, 0, 12, 12), "/tmp", None),
+            terminal(rect(20, 0, 8, 12), "/tmp", None),
+        ],
+        vec![],
+    );
+    assert_first_launch(&rebuilt_on_the_saved_size(&saved));
+}
+
+#[test]
+fn a_minimized_terminal_outside_the_saved_grid_opens_the_window_of_a_first_launch() {
+    let saved = saved_with(
+        vec![terminal(rect(0, 0, 24, 12), "/tmp", None)],
+        vec![terminal(rect(0, 65534, 4, 2), "/tmp", None)],
+    );
+    assert_first_launch(&rebuilt_on_the_saved_size(&saved));
+}
+
+#[test]
+fn a_saved_terminal_outside_the_largest_grid_opens_a_first_launch_when_no_grid_was_saved() {
+    let saved = SavedWindow {
+        grid: None,
+        ..saved_with(vec![terminal(rect(65533, 0, 4, 12), "/tmp", None)], vec![])
+    };
+    assert_first_launch(&rebuilt_on_the_saved_size(&saved));
+}
+
 #[test]
 fn a_saved_grid_smaller_than_one_terminal_is_dropped_and_its_window_kept() {
     let saved = Saved {

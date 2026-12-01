@@ -2,6 +2,7 @@
 //! from `docs/design.md`, section "Keyboard". This module is in the pure core.
 
 use crate::arrangement::Arrangement;
+use crate::command::Command;
 use crate::grid::Direction;
 use crate::sidebar::View;
 
@@ -72,6 +73,66 @@ pub(crate) fn back_to(was: Keyboard, sidebar_shown: bool, preview_open: bool) ->
         Keyboard::Sidebar if sidebar_shown => Keyboard::Sidebar,
         Keyboard::Preview if preview_open => Keyboard::Preview,
         Keyboard::Grid | Keyboard::Sidebar | Keyboard::Preview => Keyboard::Grid,
+    }
+}
+
+/// Whether a window command closes an open preview before it runs. A command that changes the
+/// arrangement or moves the keyboard to a terminal or the sidebar closes it, because the
+/// preview covers the grid and would stay drawn without the keyboard. The focus keys do
+/// nothing in the preview, and the other commands act on the preview's file, open a box that
+/// returns to it, or leave the keyboard where it is (`docs/design.md`, Keyboard). "Open in
+/// editor" and "Open the config file" close the preview once their terminal opens.
+pub(crate) fn closes_preview(command: Command) -> bool {
+    match command {
+        Command::NewTerminal
+        | Command::SplitSideBySide
+        | Command::SplitOneAboveTheOther
+        | Command::CloseTerminal
+        | Command::Swap(_)
+        | Command::Resize(_)
+        | Command::DistributeEvenly
+        | Command::MinimizeTerminal
+        | Command::ZoomTerminal
+        | Command::RestoreMinimized(_)
+        | Command::RenameTerminal
+        | Command::ShowFileTree
+        | Command::ShowChangesList => true,
+        Command::CommandPalette
+        | Command::Focus(_)
+        | Command::IncreaseFontSize
+        | Command::DecreaseFontSize
+        | Command::ResetFontSize
+        | Command::ToggleFullScreen
+        | Command::OpenConfig
+        | Command::Copy
+        | Command::Paste
+        | Command::SelectAll
+        | Command::ClearScrollback
+        | Command::ScrollPageUp
+        | Command::ScrollPageDown
+        | Command::ScrollToTop
+        | Command::ScrollToBottom
+        | Command::NewWindow
+        | Command::Quit
+        | Command::ToggleSidebar
+        | Command::ShowIgnoredFiles
+        | Command::CloseAllFolders
+        | Command::FindFile
+        | Command::CopyPath
+        | Command::OpenInEditor
+        | Command::ShowInFileManager
+        | Command::OpenWithDefaultApp
+        | Command::SidebarSelectNext
+        | Command::SidebarSelectPrevious
+        | Command::SidebarOpenFolder
+        | Command::SidebarCloseFolder
+        | Command::SidebarOpenEntry
+        | Command::SidebarLeave
+        | Command::PaletteSelectNext
+        | Command::PaletteSelectPrevious
+        | Command::PaletteRun
+        | Command::PaletteDismiss
+        | Command::ClosePreview => false,
     }
 }
 

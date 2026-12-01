@@ -130,6 +130,14 @@ fn a_grid_with_terminals_refuses_an_invalid_arrangement() {
         Some(Refusal::OutsideGrid)
     );
     assert_eq!(
+        refused(vec![(A, rect(65533, 0, 4, 12))]),
+        Some(Refusal::OutsideGrid)
+    );
+    assert_eq!(
+        refused(vec![(A, rect(0, 65534, 24, 2))]),
+        Some(Refusal::OutsideGrid)
+    );
+    assert_eq!(
         refused(vec![(A, rect(0, 0, 3, 12))]),
         Some(Refusal::BelowSmallestSize)
     );
