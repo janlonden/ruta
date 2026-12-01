@@ -567,7 +567,7 @@ mod screenshots {
                 .display_iter
                 .any(|cell| cell.point.line.0 == 0 && cell.bg == Color::Spec(RED))
         });
-        cx.run_until_parked();
+        repaint(&mut cx, window);
         let image = screenshot(&mut cx, window);
         // The text starts after the toolbar, the gaps and the title row, near (18, 73).
         assert_eq!(pixel(&image, 30., 82.), RED);

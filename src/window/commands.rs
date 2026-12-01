@@ -73,7 +73,7 @@ impl RutaWindow {
     /// closes next when `keyboard::closes_preview` says so, for the same reason.
     fn run_command(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         self.close_box(window, cx);
-        if keyboard::closes_preview(command) {
+        if keyboard::closes_preview(command, self.keyboard(window, cx)) {
             self.close_preview(window, cx);
         }
         match command {

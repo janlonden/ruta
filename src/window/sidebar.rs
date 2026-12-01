@@ -242,11 +242,12 @@ impl RutaWindow {
 
     /// Closes the preview and gives the keyboard back to where the preview opened from.
     pub(super) fn close_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let keyboard = self.keyboard(window, cx);
         let Some(open) = self.preview.take() else {
             return;
         };
         let shown = self.sidebar_state(cx).shown;
-        if keyboard::preview_returns_to_sidebar(shown, open.opener) {
+        if keyboard::preview_returns_to_sidebar(keyboard, shown, open.opener) {
             self.sidebar
                 .view
                 .update(cx, |view, cx| view.take_keyboard(window, cx));

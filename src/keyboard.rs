@@ -56,12 +56,19 @@ pub(crate) fn focus_towards(
     }
 }
 
-/// Whether the keyboard goes back to the sidebar when the preview closes: the preview opened
-/// from it and the sidebar is still shown. Otherwise the focused terminal gets it.
-pub(crate) fn preview_returns_to_sidebar(sidebar_shown: bool, opener: Opener) -> bool {
-    match opener {
-        Opener::Sidebar => sidebar_shown,
-        Opener::FileSearch => false,
+/// Whether the sidebar has the keyboard after the preview closes: the sidebar has it already,
+/// or the preview opened from it and the sidebar is still shown. Otherwise the focused
+/// terminal gets it. A command that closes the preview from the sidebar then runs from the
+/// sidebar.
+pub(crate) fn preview_returns_to_sidebar(
+    keyboard: Keyboard,
+    sidebar_shown: bool,
+    opener: Opener,
+) -> bool {
+    match (keyboard, opener) {
+        (Keyboard::Sidebar, Opener::Sidebar | Opener::FileSearch) => true,
+        (Keyboard::Grid | Keyboard::Preview, Opener::Sidebar) => sidebar_shown,
+        (Keyboard::Grid | Keyboard::Preview, Opener::FileSearch) => false,
     }
 }
 
@@ -76,14 +83,23 @@ pub(crate) fn back_to(was: Keyboard, sidebar_shown: bool, preview_open: bool) ->
     }
 }
 
-/// Whether a window command closes an open preview before it runs. A command that changes the
-/// arrangement or moves the keyboard to a terminal or the sidebar closes it, because the
-/// preview covers the grid and would stay drawn without the keyboard. The focus keys do
-/// nothing in the preview, and the other commands act on the preview's file, open a box that
-/// returns to it, or leave the keyboard where it is (`docs/design.md`, Keyboard). "Open in
-/// editor" and "Open the config file" close the preview once their terminal opens.
-pub(crate) fn closes_preview(command: Command) -> bool {
+/// Whether a window command closes an open preview before it runs, with `keyboard` where the
+/// keyboard is. A command that changes the arrangement or moves the keyboard to a terminal or
+/// the sidebar closes it, because the preview covers the grid and would stay drawn without
+/// the keyboard. While the sidebar has the keyboard, Focus right and hiding the sidebar give
+/// it to a terminal, so they close the preview too. The focus keys do nothing in the preview,
+/// and the other commands act on the preview's file, open a box that returns to it, or leave
+/// the keyboard where it is (`docs/design.md`, Keyboard). "Open in editor" and "Open the
+/// config file" close the preview once their terminal opens.
+pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
     match command {
+        Command::Focus(direction) => match keyboard {
+            Keyboard::Sidebar => direction == Direction::Right,
+            // A terminal has the keyboard while the preview is drawn, so any move ends that.
+            Keyboard::Grid => true,
+            Keyboard::Preview => false,
+        },
+        Command::ToggleSidebar => keyboard == Keyboard::Sidebar,
         Command::NewTerminal
         | Command::SplitSideBySide
         | Command::SplitOneAboveTheOther
@@ -98,7 +114,6 @@ pub(crate) fn closes_preview(command: Command) -> bool {
         | Command::ShowFileTree
         | Command::ShowChangesList => true,
         Command::CommandPalette
-        | Command::Focus(_)
         | Command::IncreaseFontSize
         | Command::DecreaseFontSize
         | Command::ResetFontSize
@@ -114,7 +129,6 @@ pub(crate) fn closes_preview(command: Command) -> bool {
         | Command::ScrollToBottom
         | Command::NewWindow
         | Command::Quit
-        | Command::ToggleSidebar
         | Command::ShowIgnoredFiles
         | Command::CloseAllFolders
         | Command::FindFile

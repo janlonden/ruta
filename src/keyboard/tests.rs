@@ -74,14 +74,30 @@ fn the_other_focus_keys_in_the_sidebar_and_every_focus_key_in_the_preview_do_not
 
 #[test]
 fn a_closed_preview_gives_the_keyboard_back_to_the_shown_sidebar_it_opened_from() {
-    assert!(preview_returns_to_sidebar(true, Opener::Sidebar));
+    assert!(preview_returns_to_sidebar(
+        Keyboard::Preview,
+        true,
+        Opener::Sidebar
+    ));
 }
 
 #[test]
 fn a_closed_preview_gives_the_keyboard_to_the_focused_terminal_otherwise() {
-    assert!(!preview_returns_to_sidebar(false, Opener::Sidebar));
-    assert!(!preview_returns_to_sidebar(true, Opener::FileSearch));
-    assert!(!preview_returns_to_sidebar(false, Opener::FileSearch));
+    assert!(!preview_returns_to_sidebar(
+        Keyboard::Preview,
+        false,
+        Opener::Sidebar
+    ));
+    assert!(!preview_returns_to_sidebar(
+        Keyboard::Preview,
+        true,
+        Opener::FileSearch
+    ));
+    assert!(!preview_returns_to_sidebar(
+        Keyboard::Preview,
+        false,
+        Opener::FileSearch
+    ));
 }
 
 #[test]
@@ -140,7 +156,12 @@ fn a_window_key_that_changes_the_arrangement_or_moves_the_keyboard_closes_the_pr
         Command::ShowFileTree,
         Command::ShowChangesList,
     ] {
-        assert!(closes_preview(command), "{command:?}");
+        for keyboard in [Keyboard::Preview, Keyboard::Sidebar] {
+            assert!(
+                closes_preview(command, keyboard),
+                "{command:?} {keyboard:?}"
+            );
+        }
     }
 }
 
@@ -162,6 +183,32 @@ fn the_focus_keys_and_the_keys_that_keep_the_keyboard_in_the_preview_leave_it_op
         Command::IncreaseFontSize,
         Command::ToggleFullScreen,
     ] {
-        assert!(!closes_preview(command), "{command:?}");
+        assert!(!closes_preview(command, Keyboard::Preview), "{command:?}");
     }
+}
+
+#[test]
+fn focus_right_and_cmd_b_in_the_sidebar_close_the_preview_because_a_terminal_gets_the_keyboard() {
+    assert!(closes_preview(
+        Command::Focus(Direction::Right),
+        Keyboard::Sidebar
+    ));
+    assert!(closes_preview(Command::ToggleSidebar, Keyboard::Sidebar));
+}
+
+#[test]
+fn the_focus_keys_that_do_nothing_in_the_sidebar_leave_the_preview_open() {
+    for direction in [Direction::Left, Direction::Up, Direction::Down] {
+        let command = Command::Focus(direction);
+        assert!(!closes_preview(command, Keyboard::Sidebar), "{direction:?}");
+    }
+}
+
+#[test]
+fn a_closed_preview_leaves_the_keyboard_in_the_sidebar_that_has_it() {
+    assert!(preview_returns_to_sidebar(
+        Keyboard::Sidebar,
+        true,
+        Opener::FileSearch
+    ));
 }
