@@ -247,6 +247,46 @@ fn a_launch_from_a_file_without_a_change_has_the_font_size_of_the_config(cx: &mu
 }
 
 #[gpui::test]
+fn the_first_window_opens_with_the_grid_size_and_font_of_the_config_file(cx: &mut TestAppContext) {
+    let scratch = testing::folder("launch-config");
+    let config_path = scratch.join("ruta").join("config.toml");
+    testing::write(
+        &scratch,
+        "ruta/config.toml",
+        "[grid]\ncolumns = 30\n[font]\nfamily = \"Menlo\"\n",
+    );
+    let saved_path = scratch.join("windows.json");
+    cx.executor().allow_parking();
+    cx.update(|cx| {
+        settings::watch(
+            config_path,
+            move |cx| start_with(Some(saved_path), sh(), cx),
+            cx,
+        );
+    });
+    // The file is read off the main thread, so no window opens, and none draws a frame, with
+    // the defaults in the meantime.
+    assert_eq!(ruta_windows(cx).len(), 0);
+    assert_eq!(
+        cx.update(|cx| settings::config(cx).grid.columns()),
+        crate::config::COLUMNS
+    );
+
+    wait_for("the first window", cx, |cx| !ruta_windows(cx).is_empty());
+    let window = ruta_windows(cx)[0];
+    let (columns, family) = window
+        .read_with(cx, |this, cx| {
+            (
+                this.arrangement().grid().columns(),
+                crate::look::font_family(cx),
+            )
+        })
+        .unwrap();
+    assert_eq!(columns, 30);
+    assert_eq!(family.as_ref(), "Menlo");
+}
+
+#[gpui::test]
 fn a_first_launch_opens_one_window_with_one_terminal(cx: &mut TestAppContext) {
     let path = testing::folder("first").join("windows.json");
     let windows = start(&path, cx);
