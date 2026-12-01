@@ -20,6 +20,30 @@ pub(crate) enum Line {
     },
 }
 
+/// Where the selected entry is drawn: its view, and its position among that view's lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SelectedLine {
+    pub(crate) view: View,
+    pub(crate) line: usize,
+}
+
+impl SelectedLine {
+    /// The line the list scrolls to when the selection went from `before` to `after`, or
+    /// `None` when it stays where it was. A key, a click or a listing that moves the selected
+    /// entry to another line scrolls the list. A listing that leaves it on its line keeps the
+    /// scroll that the wheel set, so the list doesn't jump back while a build writes files
+    /// (`docs/design.md`, Sidebar).
+    #[must_use]
+    pub(crate) fn scroll_target(
+        before: Option<SelectedLine>,
+        after: Option<SelectedLine>,
+    ) -> Option<usize> {
+        after
+            .filter(|after| before != Some(*after))
+            .map(|after| after.line)
+    }
+}
+
 /// What an entry shows. The texts are shared, because the sidebar draws its rows on every
 /// frame, a hot path, and a view takes them without a copy.
 #[derive(Clone, Debug, PartialEq)]
@@ -59,12 +83,18 @@ impl Sidebar {
         &self.changes_label.0
     }
 
-    /// The position of the selected entry among `lines`, which the list scrolls to.
-    pub(crate) fn selected_line(&self) -> Option<usize> {
+    /// The view and the position among its `lines` of the selected entry, which the list
+    /// scrolls to.
+    pub(crate) fn selected_line(&self) -> Option<SelectedLine> {
         let selected = self.selected()?;
-        self.lines()
+        let line = self
+            .lines()
             .iter()
-            .position(|line| matches!(line, Line::Entry { index, .. } if *index == selected))
+            .position(|line| matches!(line, Line::Entry { index, .. } if *index == selected))?;
+        Some(SelectedLine {
+            view: self.view(),
+            line,
+        })
     }
 
     /// The sidebar with the lines of both views and the label of the changes list built
