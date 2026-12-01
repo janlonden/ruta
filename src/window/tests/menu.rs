@@ -239,3 +239,44 @@ fn the_menu_bar_lists_the_commands_and_the_minimized_terminals(cx: &mut TestAppC
     assert_eq!(after[4].1.len(), 5);
     assert!(after[4].1[2].starts_with("Restore "), "{:?}", after[4].1);
 }
+
+#[gpui::test]
+fn the_window_menu_follows_a_title_that_a_minimized_program_sets(cx: &mut TestAppContext) {
+    let (window, mut cx, _) = two_terminals("menu-bar-title", cx);
+    if !cfg!(target_os = "macos") {
+        return;
+    }
+    let restore_items = |cx: &mut VisualTestContext| -> Vec<String> {
+        cx.update(|_, cx| cx.get_menus())
+            .unwrap()
+            .into_iter()
+            .flat_map(|menu| menu.items)
+            .filter_map(|item| match item {
+                gpui::OwnedMenuItem::Action { name, .. } if name.starts_with("Restore ") => {
+                    Some(name)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    let second = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-m"));
+    assert_eq!(restore_items(&mut cx), ["Restore sh"]);
+    window
+        .read_with(&cx, |this, cx| {
+            this.terminal(second)
+                .unwrap()
+                .read(cx)
+                .pty()
+                .write(b"printf '\\033]2;remote\\007'\r".to_vec());
+        })
+        .unwrap();
+    wait_for(
+        "the minimized terminal takes the program's title",
+        &mut cx,
+        |cx| minimized(&window, cx)[0].title == "remote",
+    );
+    assert_eq!(restore_items(&mut cx), ["Restore remote"]);
+}

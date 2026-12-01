@@ -73,8 +73,12 @@ impl SidebarAndPreview {
                 SidebarEvent::Leave => this.focus_terminal(window, cx),
             });
         let sidebar_changes = cx.observe(&view, |_, _, cx| cx.notify());
-        let folder_timer =
-            RutaWindow::every(FOLDER_INTERVAL, RutaWindow::follow_focused_folder, cx);
+        let folder_timer = RutaWindow::every(
+            FOLDER_INTERVAL,
+            |this, _, cx| this.follow_focused_folder(cx),
+            window,
+            cx,
+        );
         SidebarAndPreview {
             view,
             preview: None,

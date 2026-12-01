@@ -149,7 +149,7 @@ impl RutaWindow {
 
     /// Asks each terminal for its command in the foreground and updates the titles and marks
     /// that changed.
-    pub(super) fn update_statuses(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn update_statuses(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let changed: Vec<(TerminalId, Status)> = self
             .terminals
             .iter()
@@ -166,6 +166,8 @@ impl RutaWindow {
                 terminal.status = status;
             }
         }
+        // The Window menu names the minimized terminals by their titles.
+        self.refresh_menu_bar(window, cx);
         cx.notify();
     }
 
@@ -174,6 +176,7 @@ impl RutaWindow {
         &mut self,
         id: TerminalId,
         title: Option<&str>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) {
         let Some(terminal) = self.terminals.get_mut(&id) else {
@@ -181,6 +184,8 @@ impl RutaWindow {
         };
         if let Some(status) = terminal.status.set_program_title(title) {
             terminal.status = status;
+            // The Window menu names the minimized terminals by their titles.
+            self.refresh_menu_bar(window, cx);
             cx.notify();
         }
     }

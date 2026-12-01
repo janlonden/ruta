@@ -131,7 +131,7 @@ impl RutaWindow {
             }
         });
         let settings = cx.observe_global::<settings::Settings>(RutaWindow::follow_settings);
-        let status_timer = Self::every(STATUS_INTERVAL, RutaWindow::update_statuses, cx);
+        let status_timer = Self::every(STATUS_INTERVAL, RutaWindow::update_statuses, window, cx);
         saving::ask_before_closing(window, cx);
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             this.refresh_menu_bar(window, cx);
@@ -162,13 +162,14 @@ impl RutaWindow {
     /// Runs `poll` on the window once per `interval` until the window closes.
     fn every(
         interval: Duration,
-        poll: fn(&mut Self, &mut Context<Self>),
+        poll: fn(&mut Self, &mut Window, &mut Context<Self>),
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<()> {
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(interval).await;
-                if this.update(cx, poll).is_err() {
+                if this.update_in(cx, poll).is_err() {
                     break;
                 }
             }
@@ -277,7 +278,7 @@ impl RutaWindow {
                     }
                     TerminalEvent::Bell => this.ring(id, window, cx),
                     TerminalEvent::Title(title) => {
-                        this.set_program_title(id, title.as_deref(), cx);
+                        this.set_program_title(id, title.as_deref(), window, cx);
                     }
                 },
             ),
