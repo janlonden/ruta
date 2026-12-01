@@ -11,7 +11,7 @@ use gpui::{
 use gpui_kit::component::diff::{Diff, DiffFile, DiffState};
 use gpui_kit::component::input::{Editor, EditorState};
 
-use crate::actions::{self, ClosePreview, PREVIEW_CONTEXT, SIDEBAR_CONTEXT};
+use crate::actions::{self, ClosePreview, PREVIEW_CONTEXT, SIDEBAR_CONTEXT, ToggleMarkdownSource};
 use crate::command::Command;
 use crate::kit;
 use crate::look::{
@@ -19,7 +19,7 @@ use crate::look::{
     PREVIEW_TITLE_ROW_HEIGHT,
 };
 use crate::markdown_view::MarkdownView;
-use crate::preview::{self, Preview, TitleRow};
+use crate::preview::{self, MarkdownForm, Preview, TitleRow};
 use crate::sidebar::Target;
 
 /// What the preview asks of the window.
@@ -49,10 +49,15 @@ pub(crate) enum Search {
     Open { replacing: bool },
 }
 
+/// The name of Markdown in Kit's highlighter, for `.md` and `.markdown` files alike.
+const MARKDOWN_LANGUAGE: &str = "markdown";
+
 /// The Kit view that shows the preview, when it needs one.
 enum Shown {
     Text(Entity<EditorState>),
     Markdown(Entity<MarkdownView>),
+    /// The source of a Markdown file, as the text preview shows it.
+    MarkdownSource(Entity<EditorState>),
     Diff(Entity<DiffState>),
 }
 
@@ -118,6 +123,7 @@ impl PreviewView {
         match &self.shown {
             Some(Shown::Text(editor)) => editor.read(cx).focus_handle(cx),
             Some(Shown::Markdown(view)) => view.read(cx).focus_handle(cx),
+            Some(Shown::MarkdownSource(editor)) => editor.read(cx).focus_handle(cx),
             Some(Shown::Diff(diff)) => diff.read(cx).focus_handle(cx),
             None => self.focus_handle.clone(),
         }
@@ -129,12 +135,19 @@ impl PreviewView {
         self.text().map(|editor| editor.read(cx).focus_handle(cx))
     }
 
+    /// The text that the editor shows, or `None` for a preview without it.
+    #[cfg(test)]
+    pub(crate) fn source_text(&self, cx: &App) -> Option<String> {
+        self.text()
+            .map(|editor| editor.read(cx).value().to_string())
+    }
+
     /// The text that the Rendered Markdown shows, or `None` for a preview without it.
     #[cfg(test)]
     pub(crate) fn rendered_text(&self, cx: &App) -> Option<String> {
         match &self.shown {
             Some(Shown::Markdown(view)) => Some(view.read(cx).rendered_text(cx)),
-            Some(Shown::Text(_) | Shown::Diff(_)) | None => None,
+            Some(Shown::Text(_) | Shown::MarkdownSource(_) | Shown::Diff(_)) | None => None,
         }
     }
 
@@ -144,16 +157,46 @@ impl PreviewView {
     pub(crate) fn markdown_scroll(&self, cx: &App) -> Option<(f32, f32, f32)> {
         match &self.shown {
             Some(Shown::Markdown(view)) => Some(view.read(cx).scroll(cx)),
+            Some(Shown::Text(_) | Shown::MarkdownSource(_) | Shown::Diff(_)) | None => None,
+        }
+    }
+
+    /// The editor of the text preview or of a Markdown file's source, or `None` for a preview
+    /// without text.
+    fn text(&self) -> Option<&Entity<EditorState>> {
+        match &self.shown {
+            Some(Shown::Text(editor) | Shown::MarkdownSource(editor)) => Some(editor),
+            Some(Shown::Markdown(_) | Shown::Diff(_)) | None => None,
+        }
+    }
+
+    /// How the preview shows its Markdown file, or `None` for a preview of another kind.
+    fn markdown_form(&self) -> Option<MarkdownForm> {
+        match &self.shown {
+            Some(Shown::Markdown(_)) => Some(MarkdownForm::Rendered),
+            Some(Shown::MarkdownSource(_)) => Some(MarkdownForm::Source),
             Some(Shown::Text(_) | Shown::Diff(_)) | None => None,
         }
     }
 
-    /// The editor of the text preview, or `None` for a preview without text.
-    fn text(&self) -> Option<&Entity<EditorState>> {
-        match &self.shown {
-            Some(Shown::Text(editor)) => Some(editor),
-            Some(Shown::Markdown(_) | Shown::Diff(_)) | None => None,
-        }
+    fn toggle_markdown_source(
+        &mut self,
+        _: &ToggleMarkdownSource,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.switch_markdown(window, cx);
+    }
+
+    /// Shows a Markdown file in the form it doesn't show now. The switch lasts while the file is
+    /// in the preview, because the window makes a new preview for every file (`docs/design.md`,
+    /// Rendered Markdown).
+    fn switch_markdown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(form), Some(preview)) = (self.markdown_form(), self.preview.as_ref()) else {
+            return;
+        };
+        let shown = Self::view_of(preview, form.switched(), window, cx);
+        self.replace_shown(shown, window, cx);
     }
 
     /// Closes the search of the text when it is open, and the preview otherwise. Kit's search
@@ -170,33 +213,54 @@ impl PreviewView {
     }
 
     fn show(&mut self, preview: Preview, window: &mut Window, cx: &mut Context<Self>) {
-        self.shown = match &preview {
-            // Kit's code editor has its search on, so `⌘F` finds text in the preview
-            // (`docs/design.md`, Sidebar).
-            Preview::Text { text, language } => Some(Shown::Text(cx.new(|cx| {
+        let shown = Self::view_of(&preview, MarkdownForm::Rendered, window, cx);
+        self.preview = Some(preview);
+        self.replace_shown(shown, window, cx);
+    }
+
+    /// The Kit view of `preview`, with a Markdown file in `form`.
+    fn view_of(
+        preview: &Preview,
+        form: MarkdownForm,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Shown> {
+        // Kit's code editor has its search on, so `⌘F` finds text in the preview
+        // (`docs/design.md`, Sidebar).
+        let mut editor = |text: &str, language: &str, cx: &mut Context<Self>| {
+            cx.new(|cx| {
                 EditorState::new(window, cx)
-                    .language(language.clone())
-                    .default_value(text.clone())
-            }))),
+                    .language(language.to_string())
+                    .default_value(text.to_string())
+            })
+        };
+        match preview {
+            Preview::Text { text, language } => Some(Shown::Text(editor(text, language, cx))),
             Preview::Diff(patch) => match DiffFile::parse(patch) {
                 Ok(files) => Some(Shown::Diff(cx.new(|cx| DiffState::new(files, cx)))),
                 // Kit can't read some patches, such as the combined diff of a conflict, so
                 // they show as text.
-                Err(_) => Some(Shown::Text(cx.new(|cx| {
-                    EditorState::new(window, cx)
-                        .language("diff")
-                        .default_value(patch.clone())
-                }))),
+                Err(_) => Some(Shown::Text(editor(patch, "diff", cx))),
             },
-            Preview::Markdown { text } => {
-                Some(Shown::Markdown(cx.new(|cx| MarkdownView::new(text, cx))))
-            }
+            Preview::Markdown { text } => match form {
+                MarkdownForm::Rendered => {
+                    Some(Shown::Markdown(cx.new(|cx| MarkdownView::new(text, cx))))
+                }
+                MarkdownForm::Source => {
+                    Some(Shown::MarkdownSource(editor(text, MARKDOWN_LANGUAGE, cx)))
+                }
+            },
             Preview::Image(_) | Preview::Message(_) => None,
-        };
-        if self.focus_handle.contains_focused(window, cx) {
+        }
+    }
+
+    /// Shows `shown`, and moves the keyboard into it when the preview had the keyboard.
+    fn replace_shown(&mut self, shown: Option<Shown>, window: &mut Window, cx: &mut Context<Self>) {
+        let had_keyboard = self.focus_handle.contains_focused(window, cx);
+        self.shown = shown;
+        if had_keyboard {
             self.keyboard_handle(cx).focus(window, cx);
         }
-        self.preview = Some(preview);
         cx.notify();
     }
 
@@ -213,7 +277,7 @@ impl PreviewView {
                 .into_any_element()
         };
         match (&self.shown, &self.preview) {
-            (Some(Shown::Text(editor)), _) => Editor::new(editor)
+            (Some(Shown::Text(editor) | Shown::MarkdownSource(editor)), _) => Editor::new(editor)
                 .readonly(true)
                 // No hairline is drawn anywhere (`docs/design.md`, Look).
                 .bordered(false)
@@ -290,6 +354,7 @@ impl Render for PreviewView {
                     .key_context(PREVIEW_CONTEXT)
                     .track_focus(&self.focus_handle)
                     .on_action(cx.listener(Self::close))
+                    .on_action(cx.listener(Self::toggle_markdown_source))
                     .size_full()
                     .flex()
                     .flex_col()

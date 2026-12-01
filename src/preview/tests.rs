@@ -108,3 +108,9 @@ fn a_markdown_file_over_the_limits_is_too_large_to_show() {
     let lines = "a\n".repeat(MAX_TEXT_LINES + 1);
     assert_eq!(of_file(path, lines.as_bytes()), too_large);
 }
+
+#[test]
+fn the_switch_turns_rendered_markdown_into_source_and_back() {
+    assert_eq!(MarkdownForm::Rendered.switched(), MarkdownForm::Source);
+    assert_eq!(MarkdownForm::Source.switched(), MarkdownForm::Rendered);
+}

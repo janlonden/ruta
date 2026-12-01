@@ -47,6 +47,37 @@ fn a_readme_from_the_file_tree_shows_as_rendered_markdown(cx: &mut TestAppContex
     assert!(preview_has_keyboard(&window, &mut cx));
 }
 
+/// The source text that the preview's editor shows, or `None` without it.
+fn source_text(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<String> {
+    window
+        .read_with(cx, |this, cx| {
+            this.preview()
+                .and_then(|view| view.read(cx).source_text(cx))
+        })
+        .unwrap()
+}
+
+#[gpui::test]
+fn the_switch_key_shows_the_source_and_then_the_rendered_markdown_again(cx: &mut TestAppContext) {
+    let source = "# Ruta\n\nA **grid** of terminals.\n";
+    let repo = testing::repo("markdown-switch", &[("README.md", source)]);
+    let (window, mut cx) = open(&repo, cx);
+    open_rendered(&window, &["README.md"], &mut cx);
+    assert_eq!(source_text(&window, &mut cx), None);
+
+    press("cmd-shift-v", &mut cx);
+    assert_eq!(source_text(&window, &mut cx).as_deref(), Some(source));
+    assert_eq!(rendered_text(&window, &mut cx), None);
+    assert!(preview_has_keyboard(&window, &mut cx));
+
+    press("cmd-shift-v", &mut cx);
+    wait_for("the Markdown is rendered again", &mut cx, |cx| {
+        rendered_text(&window, cx).as_deref() == Some("Ruta\nA grid of terminals.\n")
+    });
+    assert_eq!(source_text(&window, &mut cx), None);
+    assert!(preview_has_keyboard(&window, &mut cx));
+}
+
 /// How far the Rendered Markdown has scrolled, how far it can scroll, and the height of its
 /// page, in pixels.
 fn scrolled(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> (f32, f32, f32) {

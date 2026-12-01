@@ -93,6 +93,25 @@ fn has_extension(path: &Path, extensions: &[&str]) -> bool {
     })
 }
 
+/// How the preview shows a Markdown file. Every file opens rendered (`docs/design.md`, Rendered
+/// Markdown).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MarkdownForm {
+    Rendered,
+    Source,
+}
+
+impl MarkdownForm {
+    /// The form that the switch between rendered and source shows next.
+    #[must_use]
+    pub(crate) fn switched(self) -> MarkdownForm {
+        match self {
+            MarkdownForm::Rendered => MarkdownForm::Source,
+            MarkdownForm::Source => MarkdownForm::Rendered,
+        }
+    }
+}
+
 /// What the preview's title row shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TitleRow {
