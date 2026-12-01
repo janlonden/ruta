@@ -1,3 +1,5 @@
+<img src="macos/icon.svg" width="96" height="96" alt="The Ruta app icon">
+
 # Ruta
 
 Ruta is a desktop app that arranges terminals on a grid and shows the files and git changes of the focused terminal's folder. Each terminal covers a rectangle of whole cells on the grid, and terminals never overlap. A sidebar lists the files and the git changes of the focused terminal's folder, and a preview shows a file or its diff. Ruta runs on macOS and Linux.
