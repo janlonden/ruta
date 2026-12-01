@@ -73,14 +73,17 @@ pub(super) fn parse_branch(output: &[u8]) -> Option<Arc<str>> {
 }
 
 /// Reads the root and the git dir from `git rev-parse --show-toplevel --git-dir`, one per
-/// line, or `None` when the output has fewer lines.
+/// line, or `None` when the output has fewer lines. The paths keep their bytes, because
+/// `git -C` and the read of the tree need the exact folder.
 pub(super) fn parse_location(output: &[u8]) -> Option<Location> {
-    let text = String::from_utf8_lossy(output);
-    let mut lines = text.lines();
+    let mut lines = output.split(|&byte| byte == b'\n');
     let (root, git_dir) = (lines.next()?, lines.next()?);
+    if git_dir.is_empty() {
+        return None;
+    }
     Some(Location {
-        root: root.into(),
-        git_dir: Some(git_dir.into()),
+        root: path_from(root),
+        git_dir: Some(path_from(git_dir)),
     })
 }
 
