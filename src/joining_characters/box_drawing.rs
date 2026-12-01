@@ -3,7 +3,7 @@
 //! whole number of half light lines from the cell's middle, so lines of neighbouring cells
 //! line up and corners close.
 
-use super::{CellPen, Point, Rect, Shape};
+use super::{CellPen, Point, Polygon, Rect, Shape};
 
 /// The weight of one arm of a box-drawing character, a line from the cell's middle to an edge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,11 +103,11 @@ pub(super) fn draw(character: char, cell: &CellPen, mut emit: impl FnMut(Shape))
         0x256e => draw_arc(cell, Direction::Left, Direction::Down, &mut emit),
         0x256f => draw_arc(cell, Direction::Left, Direction::Up, &mut emit),
         0x2570 => draw_arc(cell, Direction::Right, Direction::Up, &mut emit),
-        0x2571 => emit(Shape::Polygon(rising_diagonal(cell))),
-        0x2572 => emit(Shape::Polygon(falling_diagonal(cell))),
+        0x2571 => emit(Shape::Polygon(Polygon::Hexagon(rising_diagonal(cell)))),
+        0x2572 => emit(Shape::Polygon(Polygon::Hexagon(falling_diagonal(cell)))),
         0x2573 => {
-            emit(Shape::Polygon(rising_diagonal(cell)));
-            emit(Shape::Polygon(falling_diagonal(cell)));
+            emit(Shape::Polygon(Polygon::Hexagon(rising_diagonal(cell))));
+            emit(Shape::Polygon(Polygon::Hexagon(falling_diagonal(cell))));
         }
         _ => draw_arms(cell, parse(ARMS[(code - 0x2500) as usize]), &mut emit),
     }
@@ -310,18 +310,45 @@ fn draw_arc(cell: &CellPen, across: Direction, down: Direction, emit: &mut impl 
     let start = (-sign_y).atan2(0.);
     let clockwise = (across == Direction::Left) == (down == Direction::Down);
     let turn = if clockwise { 1. } else { -1. } * std::f32::consts::FRAC_PI_2;
-    let at = |radius: f32, step: usize| {
-        let angle = start + turn * step as f32 / ARC_SEGMENTS as f32;
-        Point {
-            x: center.x + radius * angle.cos(),
-            y: center.y + radius * angle.sin(),
-        }
-    };
-    let outer = (0..=ARC_SEGMENTS).map(|step| at(radius + half_line, step));
-    let inner = (0..=ARC_SEGMENTS)
-        .rev()
-        .map(|step| at(radius - half_line, step));
-    emit(Shape::Polygon(outer.chain(inner).collect()));
+    emit(Shape::Polygon(Polygon::Arc(Arc {
+        center,
+        radius,
+        half_line,
+        start,
+        turn,
+    })));
+}
+
+/// The outline of a light arc: a quarter of a ring as thick as a light line. It keeps the
+/// numbers that give its points instead of the points, so that a shape needs no list.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Arc {
+    center: Point,
+    /// The radius of the middle of the line.
+    radius: f32,
+    half_line: f32,
+    /// The angle where the arc starts, in radians.
+    start: f32,
+    /// The angle the arc turns through, a quarter turn either way.
+    turn: f32,
+}
+
+impl Arc {
+    /// The points along the outer edge from the start, then back along the inner edge.
+    pub(super) fn points(self) -> impl Iterator<Item = Point> {
+        let at = move |radius: f32, step: usize| {
+            let angle = self.start + self.turn * step as f32 / ARC_SEGMENTS as f32;
+            Point {
+                x: self.center.x + radius * angle.cos(),
+                y: self.center.y + radius * angle.sin(),
+            }
+        };
+        let outer = (0..=ARC_SEGMENTS).map(move |step| at(self.radius + self.half_line, step));
+        let inner = (0..=ARC_SEGMENTS)
+            .rev()
+            .map(move |step| at(self.radius - self.half_line, step));
+        outer.chain(inner)
+    }
 }
 
 /// The corners of the cell on whole device pixels: left, top, right, bottom.
@@ -341,7 +368,7 @@ fn diagonal_reach(cell: &CellPen) -> (f32, f32) {
 
 /// The light diagonal from the lower left corner to the upper right one, cut at the cell's
 /// edges.
-fn rising_diagonal(cell: &CellPen) -> Vec<Point> {
+fn rising_diagonal(cell: &CellPen) -> [Point; 6] {
     let (left, top, right, bottom) = corners(cell);
     let (along_x, along_y) = diagonal_reach(cell);
     [
@@ -353,12 +380,11 @@ fn rising_diagonal(cell: &CellPen) -> Vec<Point> {
         (left, bottom - along_y),
     ]
     .map(|(x, y)| Point { x, y })
-    .to_vec()
 }
 
 /// The light diagonal from the upper left corner to the lower right one, cut at the cell's
 /// edges.
-fn falling_diagonal(cell: &CellPen) -> Vec<Point> {
+fn falling_diagonal(cell: &CellPen) -> [Point; 6] {
     let (left, top, right, bottom) = corners(cell);
     let (along_x, along_y) = diagonal_reach(cell);
     [
@@ -370,5 +396,4 @@ fn falling_diagonal(cell: &CellPen) -> Vec<Point> {
         (left, top + along_y),
     ]
     .map(|(x, y)| Point { x, y })
-    .to_vec()
 }

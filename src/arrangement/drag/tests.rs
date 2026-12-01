@@ -40,6 +40,24 @@ fn an_edge_dragged_past_the_smallest_size_stops_at_it() {
 }
 
 #[test]
+fn an_edge_drag_step_keeps_the_titles_without_copying_them() {
+    let (arrangement, left, right) = two();
+    let arrangement = arrangement.started(left, "zsh", None).unwrap();
+    let arrangement = arrangement.started(right, "fish", Some("logs")).unwrap();
+    // The first step moves the edge in one go, and the second goes one cell at a time
+    // because the right terminal would shrink below its smallest size.
+    let moved = arrangement
+        .move_edge_to(left, Direction::Right, 16)
+        .unwrap();
+    let stopped = moved.move_edge_to(left, Direction::Right, 23).unwrap();
+    for after in [&moved, &stopped] {
+        assert!(after.shares_statuses_with(&arrangement));
+        assert_eq!(after.status(left), arrangement.status(left));
+        assert_eq!(after.status(right), arrangement.status(right));
+    }
+}
+
+#[test]
 fn an_edge_dragged_to_its_own_line_does_not_move() {
     let (arrangement, left, _) = two();
     assert_eq!(arrangement.move_edge_to(left, Direction::Right, 12), None);

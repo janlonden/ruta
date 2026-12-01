@@ -4,6 +4,7 @@
 //! on this type.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use crate::grid::{Direction, Grid, GridSize, Rect, Refusal, Split, TerminalId};
 use crate::status::Status;
@@ -24,8 +25,10 @@ pub(crate) struct Arrangement {
     /// rectangles.
     zoomed: bool,
     /// The title and mark of each terminal, on the grid or minimized, from the moment its
-    /// shell started.
-    statuses: BTreeMap<TerminalId, Status>,
+    /// shell started. A change to the grid shares them with the arrangement before it,
+    /// because each step of an edge drag makes a new arrangement, and a step of a resize is a
+    /// hot path (`docs/rust-standards.md`, "Ownership and speed").
+    statuses: Rc<BTreeMap<TerminalId, Status>>,
 }
 
 impl Arrangement {
@@ -37,7 +40,7 @@ impl Arrangement {
             next_id: 1,
             minimized: Vec::new(),
             zoomed: false,
-            statuses: BTreeMap::new(),
+            statuses: Rc::default(),
         }
     }
 
@@ -62,7 +65,7 @@ impl Arrangement {
             next_id,
             minimized: Vec::new(),
             zoomed: false,
-            statuses: BTreeMap::new(),
+            statuses: Rc::default(),
         })
     }
 
@@ -177,7 +180,7 @@ impl Arrangement {
             };
             (closed, rect)
         };
-        let mut statuses = closed.statuses.clone();
+        let mut statuses = BTreeMap::clone(&closed.statuses);
         statuses.remove(&id);
         Some((closed.with_statuses(statuses), rect))
     }
@@ -218,7 +221,7 @@ impl Arrangement {
         let (mut minimized, rect) = self.take_out(id)?;
         minimized.minimized.push((id, rect));
         if let Some(status) = self.statuses.get(&id) {
-            minimized.statuses.insert(id, status.minimize_with(command));
+            Rc::make_mut(&mut minimized.statuses).insert(id, status.minimize_with(command));
         }
         Some(minimized)
     }
@@ -233,7 +236,7 @@ impl Arrangement {
     pub(crate) fn restore(&self, id: TerminalId) -> Result<Arrangement, Refusal> {
         let rect = self.minimized_rect(id).ok_or(Refusal::UnknownTerminal)?;
         let grid = self.grid.restore(id, rect, self.focused)?;
-        let mut statuses = self.statuses.clone();
+        let mut statuses = BTreeMap::clone(&self.statuses);
         if let Some(status) = statuses.get_mut(&id) {
             *status = status.restore();
         }
@@ -348,7 +351,7 @@ impl Arrangement {
             next_id: self.next_id,
             minimized: self.minimized.clone(),
             zoomed: false,
-            statuses: self.statuses.clone(),
+            statuses: Rc::clone(&self.statuses),
         }
     }
 
@@ -361,8 +364,15 @@ impl Arrangement {
             next_id: self.next_id,
             minimized: self.minimized.clone(),
             zoomed: self.zoomed,
-            statuses,
+            statuses: Rc::new(statuses),
         }
+    }
+
+    /// Whether this arrangement and `other` hold one copy of the titles and marks between
+    /// them, which a step of a drag keeps as it is.
+    #[cfg(test)]
+    pub(crate) fn shares_statuses_with(&self, other: &Arrangement) -> bool {
+        Rc::ptr_eq(&self.statuses, &other.statuses)
     }
 
     /// The minimized bar without terminal `id`.
