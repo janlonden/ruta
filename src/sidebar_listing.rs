@@ -151,23 +151,42 @@ impl SidebarListing {
         }));
     }
 
-    /// Watches the root for changes, as `watch::root` says.
+    /// Watches the root for changes, as `watch::root` says. The watch is set up off the main
+    /// thread, because on Linux a recursive watch adds a watch to every folder of the tree,
+    /// `target` and `node_modules` too, before it returns.
     fn watch(&mut self, cx: &mut Context<Self>) {
         self.watcher = None;
         self.watching = None;
         let Some(location) = self.sidebar.location().cloned() else {
             return;
         };
-        let (watcher, mut events) = watch::root(&location);
-        match watcher {
-            Ok(watcher) => self.watcher = Some(watcher),
-            Err(error) => {
-                eprintln!("ruta: {} is not watched: {error}", location.root.display());
+        self.watching = Some(cx.spawn(async move |this, cx| {
+            let (watcher, mut events) = cx
+                .background_spawn({
+                    let location = location.clone();
+                    async move { watch::root(&location) }
+                })
+                .await;
+            let watcher = match watcher {
+                Ok(watcher) => watcher,
+                Err(error) => {
+                    // The sidebar still lists the root when it moves there and when it is
+                    // asked to, so only changes on disk go unseen. The message says why, such
+                    // as the inotify limit on Linux.
+                    eprintln!("ruta: {} is not watched: {error}", location.root.display());
+                    return;
+                }
+            };
+            // A listing may have finished before the watch was ready, so the open folders
+            // are watched here too.
+            let ready = this.update(cx, |this, _| {
+                this.watcher = Some(watcher);
+                this.watch_open_folders();
+            });
+            if ready.is_err() {
                 return;
             }
-        }
-        let git_dir = location.git_dir;
-        self.watching = Some(cx.spawn(async move |this, cx| {
+            let git_dir = location.git_dir;
             while let Some(event) = events.next().await {
                 if !watch::matters(&event, git_dir.as_deref()) {
                     continue;
