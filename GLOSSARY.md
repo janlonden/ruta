@@ -57,7 +57,7 @@ The row at the top of the window with the **Sidebar**'s two labels, the **Focuse
 _Avoid_: Title bar, header, tab bar
 
 **Minimized bar**:
-The right end of the **Toolbar**, which lists the minimized terminals.
+The right end of the **Toolbar**, which lists the minimized terminals that fit in it and counts the rest.
 _Avoid_: Dock, tray, taskbar
 
 **Distribute evenly**:

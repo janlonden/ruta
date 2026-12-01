@@ -1,0 +1,241 @@
+use super::*;
+use crate::grid::TerminalId;
+
+/// Sizes with round numbers: a gap of 20 between items, 24 of padding around the middle and
+/// 32 around the minimized bar, a folder that keeps 90 and a branch that keeps 120.
+fn sizes(room: f32) -> Sizes {
+    Sizes {
+        room,
+        folder_floor: 90.,
+        branch_floor: 120.,
+        gap: 20.,
+        middle_padding: 24.,
+        bar_padding: 32.,
+        bar_max_width: 0.5,
+    }
+}
+
+/// A folder of 300, a branch of 400, a "Commands" label of 60 whose key adds 36, four
+/// minimized entries of 300 and a "+N" entry of 30. The middle wants 860 and the whole bar
+/// 1292.
+fn wanted() -> Wanted {
+    Wanted {
+        folder: Some(300.),
+        branch: Some(400.),
+        commands: 60.,
+        commands_key: 36.,
+        entries: vec![300.; 4],
+        more: 30.,
+    }
+}
+
+#[test]
+fn a_wide_toolbar_shows_everything_but_the_entries_past_the_bars_cap() {
+    // The cap is 1000. Two entries and "+N" take 702, and a third would make 1022.
+    assert_eq!(
+        fit(&wanted(), &sizes(2000.)),
+        Fit {
+            folder: Some(300.),
+            branch: Some(400.),
+            commands: Commands::WithKey,
+            shown_entries: 2,
+        }
+    );
+}
+
+#[test]
+fn the_branch_truncates_once_the_bar_is_at_its_cap() {
+    // The cap is 550, which holds one entry and "+N" in 382. That leaves the middle 718 of
+    // the 860 it wants, and the branch gives up the 142.
+    assert_eq!(
+        fit(&wanted(), &sizes(1100.)),
+        Fit {
+            folder: Some(300.),
+            branch: Some(258.),
+            commands: Commands::WithKey,
+            shown_entries: 1,
+        }
+    );
+}
+
+#[test]
+fn the_folder_truncates_once_the_branch_is_at_its_floor() {
+    // The cap of 450 still holds one entry and "+N" in 382, which leaves the middle 518. The
+    // branch gives up 280 of the 342 and keeps its floor of 120, and the folder gives up 62.
+    assert_eq!(
+        fit(&wanted(), &sizes(900.)),
+        Fit {
+            folder: Some(238.),
+            branch: Some(120.),
+            commands: Commands::WithKey,
+            shown_entries: 1,
+        }
+    );
+}
+
+/// The items of `wanted` with entries of 100, so the bar takes 32 for its padding, 120 per
+/// entry and 30 for "+N".
+fn short_entries() -> Wanted {
+    Wanted {
+        entries: vec![100.; 4],
+        ..wanted()
+    }
+}
+
+#[test]
+fn the_bar_drops_entries_below_its_cap_until_only_the_more_entry_is_left() {
+    // The middle at its floors takes 370.
+    let wanted = short_entries();
+    // The cap of 325 holds two entries in 302, which leaves the middle 348. One entry
+    // leaves it 468, and the branch and the folder give up the 392 beyond that.
+    assert_eq!(
+        fit(&wanted, &sizes(650.)),
+        Fit {
+            folder: Some(188.),
+            branch: Some(120.),
+            commands: Commands::WithKey,
+            shown_entries: 1,
+        }
+    );
+    // "+N" alone takes 62 and leaves the middle 438.
+    assert_eq!(
+        fit(&wanted, &sizes(500.)),
+        Fit {
+            folder: Some(158.),
+            branch: Some(120.),
+            commands: Commands::WithKey,
+            shown_entries: 0,
+        }
+    );
+}
+
+#[test]
+fn the_branch_hides_once_only_the_more_entry_is_left() {
+    // "+N" alone leaves the middle 338, less than the 370 of its floors. Without the branch
+    // the middle wants 440, and the folder gives up the 102 beyond 338.
+    assert_eq!(
+        fit(&short_entries(), &sizes(400.)),
+        Fit {
+            folder: Some(198.),
+            branch: None,
+            commands: Commands::WithKey,
+            shown_entries: 0,
+        }
+    );
+}
+
+#[test]
+fn the_folder_hides_after_the_branch() {
+    // "+N" alone leaves the middle 188, less than the 230 it takes with the folder at its
+    // floor.
+    assert_eq!(
+        fit(&short_entries(), &sizes(250.)),
+        Fit {
+            folder: None,
+            branch: None,
+            commands: Commands::WithKey,
+            shown_entries: 0,
+        }
+    );
+}
+
+#[test]
+fn the_commands_label_drops_its_key_and_then_hides() {
+    let commands = |room| fit(&short_entries(), &sizes(room)).commands;
+    // The middle takes 120 with the key and 84 without it, and "+N" takes 62.
+    assert_eq!(commands(182.), Commands::WithKey);
+    assert_eq!(commands(170.), Commands::WithoutKey);
+    assert_eq!(commands(146.), Commands::WithoutKey);
+    assert_eq!(commands(140.), Commands::Hidden);
+    assert_eq!(commands(20.), Commands::Hidden);
+}
+
+/// A minimized terminal with id `id` and `mark`.
+fn minimized(id: u64, mark: Mark) -> MinimizedTerminal {
+    MinimizedTerminal {
+        id: TerminalId(id),
+        title: format!("sh {id}"),
+        mark,
+    }
+}
+
+#[test]
+fn a_terminal_minimized_into_a_full_bar_raises_the_more_entrys_count_and_brings_its_mark() {
+    let mut terminals: Vec<MinimizedTerminal> = [Mark::Idle, Mark::Running, Mark::Idle, Mark::Idle]
+        .into_iter()
+        .zip(1..)
+        .map(|(mark, id)| minimized(id, mark))
+        .collect();
+    // The room of 1100 holds one entry of 300 and "+N".
+    let shown = fit(&wanted(), &sizes(1100.)).shown_entries;
+    assert_eq!(
+        more(&terminals[shown..]),
+        Some(More {
+            count: 3,
+            mark: Mark::Running
+        })
+    );
+
+    terminals.push(minimized(5, Mark::Attention));
+    let wanted = Wanted {
+        entries: vec![300.; 5],
+        ..wanted()
+    };
+    let shown = fit(&wanted, &sizes(1100.)).shown_entries;
+    assert_eq!(shown, 1);
+    assert_eq!(
+        more(&terminals[shown..]),
+        Some(More {
+            count: 4,
+            mark: Mark::Attention
+        })
+    );
+}
+
+#[test]
+fn the_more_entry_shows_attention_then_ended_then_running_then_idle() {
+    let mark = |marks: &[Mark]| {
+        let terminals: Vec<MinimizedTerminal> = marks
+            .iter()
+            .zip(1..)
+            .map(|(&mark, id)| minimized(id, mark))
+            .collect();
+        more(&terminals).map(|more| more.mark)
+    };
+    assert_eq!(mark(&[Mark::Idle, Mark::Idle]), Some(Mark::Idle));
+    assert_eq!(mark(&[Mark::Idle, Mark::Running]), Some(Mark::Running));
+    assert_eq!(
+        mark(&[Mark::Running, Mark::Ended, Mark::Idle]),
+        Some(Mark::Ended)
+    );
+    assert_eq!(
+        mark(&[Mark::Ended, Mark::Attention, Mark::Running]),
+        Some(Mark::Attention)
+    );
+    assert_eq!(mark(&[]), None);
+}
+
+#[test]
+fn the_items_never_take_more_than_the_room_until_everything_but_the_more_entry_hides() {
+    for wanted in [wanted(), short_entries()] {
+        for room in (0..2400).step_by(7).map(|room| room as f32) {
+            let fit = fit(&wanted, &sizes(room));
+            let bar = bar_width(&wanted, &sizes(room), fit.shown_entries);
+            let commands = match fit.commands {
+                Commands::WithKey => Some(wanted.commands + wanted.commands_key),
+                Commands::WithoutKey => Some(wanted.commands),
+                Commands::Hidden => None,
+            };
+            let middle = middle_width([fit.folder, fit.branch, commands], &sizes(room));
+            let everything_hidden = fit.commands == Commands::Hidden && fit.shown_entries == 0;
+            assert!(
+                middle + bar <= room || everything_hidden,
+                "{middle} + {bar} passes {room}: {fit:?}"
+            );
+            assert!(
+                bar <= room * 0.5 || fit.shown_entries == 0,
+                "{fit:?} at {room}"
+            );
+        }
+    }
+}

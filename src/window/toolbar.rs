@@ -1,0 +1,197 @@
+//! The toolbar at the top of the window, from `docs/design.md`, section "Toolbar". This
+//! module is in the shell. It measures the text of the toolbar's items, asks `toolbar::fit`
+//! which of them show and how wide, and draws them.
+
+use std::sync::Arc;
+
+use gpui::{
+    Context, Div, FontWeight, IntoElement, MouseButton, MouseDownEvent, SharedString, Window, div,
+    prelude::*, px,
+};
+
+use super::RutaWindow;
+use crate::actions::{CommandPalette, RestoreMinimized, shown_key};
+use crate::look::{
+    self, BAR_ITEM_GAP, BRANCH_FLOOR, FOLDER_FLOOR, GAP, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH,
+    MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, PADDING, PART_GAP, SIDEBAR_WIDTH,
+    WINDOW_BUTTONS_WIDTH,
+};
+use crate::status::MinimizedTerminal;
+use crate::toolbar::{self, Commands, Fit, Sizes, Wanted};
+
+impl RutaWindow {
+    /// The toolbar at the top of the window: the sidebar's two labels above the sidebar, the
+    /// focused terminal's folder in the middle, and the minimized bar at the right end. A
+    /// drag on it moves the window, and a double click does what the system does for a title
+    /// bar.
+    pub(super) fn render_toolbar(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let dim = look::hsla(look::theme(cx).dim);
+        let sidebar_shown = self.sidebar_state(cx).shown;
+        // In full screen macOS hides its three buttons.
+        let inset = if cfg!(target_os = "macos") && !window.is_fullscreen() {
+            WINDOW_BUTTONS_WIDTH
+        } else {
+            PADDING + GAP
+        };
+        let left_width = if sidebar_shown {
+            look::scaled(SIDEBAR_WIDTH, cx)
+        } else {
+            inset
+        };
+        let folder = self.focused_folder_label(cx);
+        let branch = self.branch_label(cx).map(Arc::clone);
+        let minimized = self.arrangement.minimized_terminals();
+        let room = f32::from(window.viewport_size().width) - left_width;
+        let fit = measured_fit(
+            folder.as_deref(),
+            branch.as_deref(),
+            &minimized,
+            room,
+            window,
+            cx,
+        );
+        // The folder and the branch look alike (`docs/design.md`, Toolbar). `toolbar::fit`
+        // gives each its width, and the flex layout may take a little more off a label whose
+        // measured width is off by a fraction of a pixel.
+        let dim_label = |width: f32| {
+            div()
+                .min_w_0()
+                .max_w(px(width))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_color(dim)
+        };
+        div()
+            .flex_none()
+            .h(px(look::toolbar_height(cx)))
+            .flex()
+            .items_center()
+            .overflow_hidden()
+            .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
+                if event.click_count == 2 {
+                    window.titlebar_double_click();
+                } else {
+                    window.start_window_move();
+                }
+            })
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(BAR_ITEM_GAP))
+                    .pl(px(inset))
+                    .when(sidebar_shown, |left| {
+                        left.w(px(left_width))
+                            .children(self.render_sidebar_labels(cx))
+                    }),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(BAR_ITEM_GAP))
+                    .px(px(PADDING))
+                    .children(fit.folder.zip(folder).map(|(width, folder)| {
+                        // The end of a path names the folder, so the start gives way.
+                        dim_label(width)
+                            .text_ellipsis_start()
+                            .debug_selector(|| "toolbar-folder".into())
+                            .child(folder)
+                    }))
+                    .children(fit.branch.zip(branch).map(|(width, branch)| {
+                        dim_label(width)
+                            .text_ellipsis()
+                            .debug_selector(|| "toolbar-branch".into())
+                            .child(SharedString::from(branch))
+                    }))
+                    .children(Self::render_commands_label(fit.commands, window, cx)),
+            )
+            .child(Self::render_minimized_bar(
+                minimized,
+                fit.shown_entries,
+                window,
+                cx,
+            ))
+    }
+
+    /// The "Commands" label of the toolbar, with the palette's key while `commands` keeps it.
+    /// A click on it opens the command palette.
+    fn render_commands_label(
+        commands: Commands,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement> {
+        let key = match commands {
+            Commands::WithKey => shown_key(&CommandPalette, None, window),
+            Commands::WithoutKey => None,
+            Commands::Hidden => return None,
+        };
+        let label = look::action_label("Commands", key.as_ref(), look::theme(cx), cx)
+            .debug_selector(|| "commands-label".into());
+        Some(Self::opens_palette(label, cx))
+    }
+
+    /// `element`, which a click opens the command palette from: the "Commands" label and the
+    /// "+N" entry of the minimized bar.
+    pub(super) fn opens_palette(element: Div, cx: &mut Context<Self>) -> Div {
+        element.on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|_, _, window, cx| {
+                // The toolbar under the element would start to move the window.
+                cx.stop_propagation();
+                window.dispatch_action(Box::new(CommandPalette), cx);
+            }),
+        )
+    }
+}
+
+/// What the toolbar shows in `room`, the width right of the sidebar's labels, from the
+/// measured widths of its items.
+fn measured_fit(
+    folder: Option<&str>,
+    branch: Option<&str>,
+    minimized: &[MinimizedTerminal],
+    room: f32,
+    window: &Window,
+    cx: &Context<RutaWindow>,
+) -> Fit {
+    let width = |text: &str| look::text_width(text, FontWeight::NORMAL, window, cx);
+    let key_width = |key: Option<crate::config::KeyLabel>| {
+        key.map_or(0., |key| PART_GAP + look::key_label_width(&key, window, cx))
+    };
+    let title_max = look::scaled(MINIMIZED_TITLE_MAX_WIDTH, cx);
+    let entries = minimized
+        .iter()
+        .enumerate()
+        .map(|(position, terminal)| {
+            let key = shown_key(&RestoreMinimized(position), None, window);
+            MARK_SIZE + PART_GAP + width(&terminal.title).min(title_max) + key_width(key)
+        })
+        .collect();
+    let wanted = Wanted {
+        folder: folder.map(width),
+        branch: branch.map(width),
+        commands: width("Commands"),
+        commands_key: key_width(shown_key(&CommandPalette, None, window)),
+        entries,
+        more: MARK_SIZE + PART_GAP + width(&toolbar::more_label(minimized.len())),
+    };
+    let sizes = Sizes {
+        room,
+        folder_floor: look::scaled(FOLDER_FLOOR, cx),
+        branch_floor: look::scaled(BRANCH_FLOOR, cx),
+        gap: BAR_ITEM_GAP,
+        middle_padding: 2. * PADDING,
+        bar_padding: 2. * MINIMIZED_BAR_PADDING,
+        bar_max_width: MINIMIZED_BAR_MAX_WIDTH,
+    };
+    toolbar::fit(&wanted, &sizes)
+}

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Context, Div, Entity, FontWeight, IntoElement, MouseButton, MouseDownEvent,
-    Subscription, Window, div, prelude::*, px, relative,
+    SharedString, Subscription, Window, div, prelude::*, px,
 };
 
 use super::{OpenBox, RutaWindow};
@@ -15,11 +15,12 @@ use crate::arrangement::Arrangement;
 use crate::colors::Theme;
 use crate::grid::TerminalId;
 use crate::look::{
-    self, BAR_ITEM_GAP, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH, MINIMIZED_BAR_PADDING, PADDING,
+    self, BAR_ITEM_GAP, MARK_SIZE, MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, PADDING,
     PART_GAP, TITLE_ROW_HEIGHT,
 };
 use crate::rename_field::{RenameEvent, RenameField};
-use crate::status::{Mark, Status};
+use crate::status::{Mark, MinimizedTerminal, Status};
+use crate::toolbar;
 
 /// How often the window asks each PTY for the command in the foreground. Nothing signals a
 /// change of the foreground process group, so the window polls it.
@@ -177,17 +178,20 @@ impl RutaWindow {
             .child(title)
     }
 
-    /// The minimized bar at the right end of the toolbar. It is empty while no terminal is
-    /// minimized. A click on an entry restores its terminal.
+    /// The minimized bar at the right end of the toolbar, with the first `shown` of the
+    /// `minimized` terminals and a "+N" entry that counts the rest. It is empty while no
+    /// terminal is minimized. A click on an entry restores its terminal, and a click on "+N"
+    /// opens the command palette, which lists every minimized terminal first.
     pub(super) fn render_minimized_bar(
-        &self,
+        mut minimized: Vec<MinimizedTerminal>,
+        shown: usize,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = look::theme(cx).clone();
-        let entries: Vec<_> = self
-            .arrangement
-            .minimized_terminals()
+        let title_max = px(look::scaled(MINIMIZED_TITLE_MAX_WIDTH, cx));
+        let hidden = minimized.split_off(shown.min(minimized.len()));
+        let entries: Vec<_> = minimized
             .into_iter()
             .enumerate()
             .map(|(position, terminal)| {
@@ -200,7 +204,12 @@ impl RutaWindow {
                     .gap(px(PART_GAP))
                     .debug_selector(move || format!("minimized-{position}"))
                     .child(render_mark(terminal.mark, &theme))
-                    .child(terminal.title)
+                    .child(
+                        div()
+                            .max_w(title_max)
+                            .truncate()
+                            .child(SharedString::from(terminal.title)),
+                    )
                     .children(key.map(|key| look::key_label(&key, &theme, cx)))
                     .cursor_pointer()
                     .on_mouse_down(
@@ -222,15 +231,26 @@ impl RutaWindow {
                     )
             })
             .collect();
+        let more = toolbar::more(&hidden).map(|more| {
+            let entry = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(PART_GAP))
+                .debug_selector(|| "minimized-more".into())
+                .child(render_mark(more.mark, &theme))
+                .child(toolbar::more_label(more.count))
+                .cursor_pointer();
+            Self::opens_palette(entry, cx)
+        });
         div()
             .flex()
             .flex_none()
             .items_center()
             .gap(px(BAR_ITEM_GAP))
             .px(px(MINIMIZED_BAR_PADDING))
-            .max_w(relative(MINIMIZED_BAR_MAX_WIDTH))
-            .overflow_hidden()
             .children(entries)
+            .children(more)
     }
 }
 
