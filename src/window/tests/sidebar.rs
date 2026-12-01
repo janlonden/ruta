@@ -333,6 +333,41 @@ fn the_focus_keys_do_nothing_in_the_preview(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn focus_right_in_a_palette_over_the_preview_changes_no_focus(cx: &mut TestAppContext) {
+    let repo = testing::repo("focus-palette-preview", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    // The focused terminal is the left one, with a neighbour to the right.
+    cx.simulate_keystrokes(&crate::test_keys("cmd-d cmd-alt-left"));
+    let terminal = focused(&window, &mut cx);
+    open_text_preview(&window, &["a.txt"], &mut cx);
+    cx.dispatch_action(CommandPalette);
+    assert!(palette_has_keyboard(&window, &mut cx));
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-right"));
+    assert_eq!(focused(&window, &mut cx), terminal);
+    assert!(!palette_is_open(&window, &mut cx));
+    assert!(preview_has_keyboard(&window, &mut cx));
+}
+
+#[gpui::test]
+fn the_preview_keeps_the_keyboard_when_the_shell_of_another_terminal_exits(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("preview-exit", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    let first = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    open_text_preview(&window, &["a.txt"], &mut cx);
+
+    exit_shell(&window, first, &mut cx);
+    wait_for("the other terminal closes", &mut cx, |cx| {
+        rects(&window, cx).len() == 1
+    });
+    assert!(preview(&window, &mut cx).is_some());
+    assert!(preview_has_keyboard(&window, &mut cx));
+}
+
+#[gpui::test]
 fn focus_left_from_the_palette_moves_the_keyboard_to_the_sidebar(cx: &mut TestAppContext) {
     let repo = testing::repo("focus-sidebar-palette", &[("a.txt", "a\n")]);
     let (window, mut cx) = open(&repo, cx);

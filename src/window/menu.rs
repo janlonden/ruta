@@ -89,7 +89,7 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let returns_to = self.keyboard_before_box(window, cx);
+        let returns_to = self.keyboard(window, cx);
         let view = cx.new(|cx| MenuView::new(menu, cx));
         let overlay =
             Self::open_overlay(view, window, cx, |this, event: &MenuEvent, window, cx| {
