@@ -197,8 +197,8 @@ impl RutaWindow {
         cx.notify();
     }
 
-    /// Gives the keyboard to the shown sidebar. It skips `take_keyboard`, so the view, the
-    /// selection and the scroll stay where the user left them.
+    /// Gives the keyboard to the shown sidebar. It skips `take_keyboard`, so a sidebar with no
+    /// selection doesn't get its first entry selected.
     pub(super) fn focus_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sidebar
             .view

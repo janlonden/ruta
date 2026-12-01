@@ -1,4 +1,6 @@
-//! The mouse in the sidebar, the toolbar and the preview.
+//! The mouse in the sidebar, the toolbar, the preview, the palette and the file search, the
+//! sidebar's scroll, and the sizes of the sidebar's rows and the preview's header at larger
+//! font sizes.
 
 use gpui::{
     Modifiers, MouseButton, MouseDownEvent, Point, ScrollDelta, ScrollEvent, TestAppContext,

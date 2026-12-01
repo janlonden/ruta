@@ -12,7 +12,8 @@ use crate::pointer::{Area, Position};
 /// What an item does when it runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Choice {
-    /// A command for the focused terminal, which a right-click on a title has focused.
+    /// A command, which runs from where the keyboard returns, as its key would there. In the
+    /// menu of a title row it acts on the focused terminal, which the right-click has focused.
     Command(Command),
     /// Restores this minimized terminal.
     Restore(TerminalId),

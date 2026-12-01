@@ -98,7 +98,8 @@ impl TerminalView {
         cx.notify();
     }
 
-    /// The character cell under a window position, and the half of the character cell it is in.
+    /// The character cell under `position`, relative to the top left corner of the text, and
+    /// the half of the character cell it is in.
     pub(super) fn point_at(&self, position: Point<Pixels>) -> (cells::Point, Side) {
         let display_offset = self.pty.term().lock().grid().display_offset();
         self.cell.point_at(
