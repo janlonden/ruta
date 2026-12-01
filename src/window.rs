@@ -65,8 +65,9 @@ struct Terminal {
     _subscriptions: [Subscription; 2],
 }
 
-/// A box over the grid while it is open. It has the keyboard until it closes, and one box
-/// opening closes the other.
+/// The palette, the file search, the context menu or the rename field while it is open. These
+/// are the boxes over the grid that have the keyboard until they close, and one of them opening
+/// closes the other.
 struct BoxOverGrid {
     open: OpenBox,
     /// Where the keyboard was when the first of a run of boxes opened. It goes back there
@@ -75,15 +76,17 @@ struct BoxOverGrid {
 }
 
 enum OpenBox {
-    Palette(Overlay<PaletteView>),
-    FileSearch(Overlay<FileSearchView>),
+    Palette(GridBox<PaletteView>),
+    FileSearch(GridBox<FileSearchView>),
     Menu(menu::OpenMenu),
     Rename(minimized::Renaming),
 }
 
-/// A view over the grid while it is open: the palette, the file search, the preview or the
-/// context menu. Dropping it ends the window's subscription to the view's events.
-struct Overlay<V> {
+/// The view of the palette, the file search, the context menu or the preview while it is
+/// open, with the window's subscription to its events. The preview is not a box over the grid,
+/// but it is drawn over the grid and takes the keyboard the same way. Dropping it ends the
+/// subscription.
+struct GridBox<V> {
     view: Entity<V>,
     _events: Subscription,
 }
@@ -238,7 +241,7 @@ impl RutaWindow {
     #[cfg(test)]
     fn palette(&self) -> Option<&Entity<PaletteView>> {
         match &self.over_grid.as_ref()?.open {
-            OpenBox::Palette(overlay) => Some(&overlay.view),
+            OpenBox::Palette(grid_box) => Some(&grid_box.view),
             OpenBox::FileSearch(_) | OpenBox::Menu(_) | OpenBox::Rename(_) => None,
         }
     }
@@ -482,7 +485,7 @@ impl RutaWindow {
         let entries = palette::entries(settings::config(cx), Platform::current(), &minimized);
         let returns_to = self.keyboard(window, cx);
         let view = cx.new(|cx| PaletteView::new(entries, window, cx));
-        let palette = Self::open_overlay(
+        let palette = Self::open_grid_box(
             view,
             window,
             cx,
@@ -496,13 +499,13 @@ impl RutaWindow {
         self.open_box(OpenBox::Palette(palette), returns_to, cx);
     }
 
-    /// Opens `view` over the window. It takes the keyboard, and `on_event` gets its events.
-    fn open_overlay<V, E>(
+    /// Opens `view` over the grid. It takes the keyboard, and `on_event` gets its events.
+    fn open_grid_box<V, E>(
         view: Entity<V>,
         window: &mut Window,
         cx: &mut Context<Self>,
         on_event: impl Fn(&mut Self, &E, &mut Window, &mut Context<Self>) + 'static,
-    ) -> Overlay<V>
+    ) -> GridBox<V>
     where
         V: Focusable + EventEmitter<E>,
         E: 'static,
@@ -511,7 +514,7 @@ impl RutaWindow {
             on_event(this, event, window, cx);
         });
         view.read(cx).focus_handle(cx).focus(window, cx);
-        Overlay {
+        GridBox {
             view,
             _events: events,
         }
@@ -535,7 +538,7 @@ impl RutaWindow {
             Keyboard::Sidebar => self.focus_sidebar(window, cx),
             Keyboard::Preview => {
                 if let Some(open) = &self.preview {
-                    open.overlay
+                    open.grid_box
                         .view
                         .read(cx)
                         .keyboard_handle(cx)
@@ -640,7 +643,7 @@ impl RutaWindow {
                     .flex_col()
                     .child(Self::title_handle(
                         id,
-                        self.render_header(id, focused, cx),
+                        self.render_title_row(id, focused, cx),
                         cx,
                     ))
                     .child(
@@ -736,8 +739,8 @@ impl RutaWindow {
     /// beside it closes it.
     fn render_list_over_grid(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let view: AnyView = match &self.over_grid.as_ref()?.open {
-            OpenBox::Palette(overlay) => overlay.view.clone().into(),
-            OpenBox::FileSearch(overlay) => overlay.view.clone().into(),
+            OpenBox::Palette(grid_box) => grid_box.view.clone().into(),
+            OpenBox::FileSearch(grid_box) => grid_box.view.clone().into(),
             OpenBox::Menu(_) | OpenBox::Rename(_) => return None,
         };
         Some(deferred(

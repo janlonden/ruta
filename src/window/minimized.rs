@@ -15,8 +15,8 @@ use crate::arrangement::Arrangement;
 use crate::colors::Theme;
 use crate::grid::TerminalId;
 use crate::look::{
-    self, BAR_ITEM_GAP, HEADER_HEIGHT, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH, MINIMIZED_BAR_PADDING,
-    PADDING, PART_GAP,
+    self, BAR_ITEM_GAP, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH, MINIMIZED_BAR_PADDING, PADDING,
+    PART_GAP, TITLE_ROW_HEIGHT,
 };
 use crate::rename_field::{RenameEvent, RenameField};
 use crate::status::{Mark, Status};
@@ -144,7 +144,7 @@ impl RutaWindow {
 
     /// The row above a terminal's text: its mark, and its title or the field that edits it.
     /// The title of a terminal without the focus is dim.
-    pub(super) fn render_header(
+    pub(super) fn render_title_row(
         &self,
         id: TerminalId,
         focused: bool,
@@ -171,7 +171,7 @@ impl RutaWindow {
             .flex_none()
             .items_center()
             .gap(px(PART_GAP))
-            .h(px(look::scaled(HEADER_HEIGHT, cx)))
+            .h(px(look::scaled(TITLE_ROW_HEIGHT, cx)))
             .px(px(PADDING))
             .child(render_mark(mark, theme))
             .child(title)

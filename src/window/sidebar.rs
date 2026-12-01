@@ -9,7 +9,7 @@ use gpui::{
     SharedString, Subscription, Task, Window, div, prelude::*, px,
 };
 
-use super::{Overlay, RutaWindow};
+use super::{GridBox, RutaWindow};
 use crate::editor;
 use crate::keyboard::{self, Keyboard, Opener};
 use crate::look::{self, GAP, SIDEBAR_WIDTH};
@@ -45,7 +45,7 @@ pub(super) struct WindowSidebar {
 
 /// The preview while it is open.
 pub(super) struct OpenPreview {
-    pub(super) overlay: Overlay<PreviewView>,
+    pub(super) grid_box: GridBox<PreviewView>,
     /// The list the preview opened from. The sidebar gets the keyboard back when the preview
     /// closes.
     opener: Opener,
@@ -128,7 +128,7 @@ impl RutaWindow {
 
     /// The preview, while it is open.
     pub(super) fn preview(&self) -> Option<&Entity<PreviewView>> {
-        self.preview.as_ref().map(|open| &open.overlay.view)
+        self.preview.as_ref().map(|open| &open.grid_box.view)
     }
 
     /// Moves the sidebar to the folder of the focused terminal's foreground process.
@@ -228,7 +228,7 @@ impl RutaWindow {
             return;
         };
         let view = cx.new(|cx| PreviewView::new(target, &root, window, cx));
-        let overlay = Self::open_overlay(
+        let grid_box = Self::open_grid_box(
             view,
             window,
             cx,
@@ -236,7 +236,7 @@ impl RutaWindow {
                 PreviewEvent::Close => this.close_preview(window, cx),
             },
         );
-        self.preview = Some(OpenPreview { overlay, opener });
+        self.preview = Some(OpenPreview { grid_box, opener });
         cx.notify();
     }
 
@@ -259,7 +259,7 @@ impl RutaWindow {
     /// The file in the preview, or the selected entry of the sidebar.
     fn current_path(&self, cx: &Context<Self>) -> Option<std::path::PathBuf> {
         match &self.preview {
-            Some(open) => Some(open.overlay.view.read(cx).path().to_path_buf()),
+            Some(open) => Some(open.grid_box.view.read(cx).path().to_path_buf()),
             None => self.sidebar(cx).selected_path(),
         }
     }
@@ -396,7 +396,7 @@ impl RutaWindow {
     /// The preview, over the whole grid. The window's background under it hides the terminals
     /// in the gap around the preview.
     pub(super) fn render_preview(&self, cx: &App) -> Option<impl IntoElement> {
-        let overlay = &self.preview.as_ref()?.overlay;
+        let grid_box = &self.preview.as_ref()?.grid_box;
         Some(
             div()
                 .absolute()
@@ -404,7 +404,7 @@ impl RutaWindow {
                 .p(px(GAP))
                 .bg(look::hsla(look::theme(cx).window_background))
                 .occlude()
-                .child(overlay.view.clone()),
+                .child(grid_box.view.clone()),
         )
     }
 }

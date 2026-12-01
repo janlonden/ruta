@@ -38,7 +38,7 @@ impl TerminalView {
         cx.notify();
     }
 
-    /// Extends the selection to the cell under `position`.
+    /// Extends the selection to the character cell under `position`.
     pub(super) fn mouse_drag(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         let (point, side) = self.point_at(position);
         let mut term = self.pty.term().lock();
@@ -98,7 +98,7 @@ impl TerminalView {
         cx.notify();
     }
 
-    /// The cell under a window position, and the half of the cell it is in.
+    /// The character cell under a window position, and the half of the character cell it is in.
     pub(super) fn point_at(&self, position: Point<Pixels>) -> (cells::Point, Side) {
         let display_offset = self.pty.term().lock().grid().display_offset();
         self.cell.point_at(

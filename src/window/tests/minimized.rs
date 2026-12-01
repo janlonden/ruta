@@ -211,8 +211,8 @@ mod screenshots {
     const BAR_X: Range<f32> = 300.0..470.0;
     const BAR_Y: Range<f32> = 10.0..30.0;
     // The first terminal's mark in its title row is near (22, 58.5).
-    const HEADER_MARK_X: Range<f32> = 16.0..28.0;
-    const HEADER_MARK_Y: Range<f32> = 52.0..65.0;
+    const TITLE_ROW_MARK_X: Range<f32> = 16.0..28.0;
+    const TITLE_ROW_MARK_Y: Range<f32> = 52.0..65.0;
 
     #[test]
     fn the_minimized_bar_is_empty_until_a_terminal_is_minimized() {
@@ -256,8 +256,8 @@ mod screenshots {
         let idle = screenshot(&mut cx, window);
         assert!(!area_has(
             &idle,
-            HEADER_MARK_X,
-            HEADER_MARK_Y,
+            TITLE_ROW_MARK_X,
+            TITLE_ROW_MARK_Y,
             is(Theme::light().accent)
         ));
 
@@ -280,8 +280,8 @@ mod screenshots {
         dump(&running, "running");
         assert!(area_has(
             &running,
-            HEADER_MARK_X,
-            HEADER_MARK_Y,
+            TITLE_ROW_MARK_X,
+            TITLE_ROW_MARK_Y,
             is(Theme::light().accent)
         ));
 

@@ -111,8 +111,8 @@ impl TerminalView {
         }
     }
 
-    /// The visible cell under `position`, relative to the top left corner of the text. Mouse
-    /// reports count visible lines, so the scrollback offset stays out.
+    /// The visible character cell under `position`, relative to the top left corner of the text.
+    /// Mouse reports count visible lines, so the scrollback offset stays out.
     fn cell_at(&self, position: Point<Pixels>) -> (usize, usize) {
         let (point, _) =
             self.cell

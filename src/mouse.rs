@@ -12,7 +12,7 @@ pub(crate) struct TextMouse {
     /// The button held down since a press in the text. Moves and the release belong to the
     /// terminal only while it is set, so a drag that started elsewhere passes over the text.
     press: Option<Press>,
-    /// The cell of the last report, so that motion is reported once per cell.
+    /// The character cell of the last report, so that motion is reported once per character cell.
     reported_cell: Option<(usize, usize)>,
     /// The part of a line that the wheel turned and that no step has used yet.
     wheel_remainder: f32,
@@ -154,7 +154,8 @@ impl TextMouse {
         }
     }
 
-    /// The report of `kind` in `cell`. Motion within the cell of the last report is left out.
+    /// The report of `kind` in `cell`. Motion within the character cell of the last report is left
+    /// out.
     fn report(
         &self,
         kind: ReportKind,
@@ -196,21 +197,21 @@ pub(crate) enum Button {
 enum ReportKind {
     Press(Button),
     Release(Button),
-    /// The mouse moved to another cell, with this button held down or none.
+    /// The mouse moved to another character cell, with this button held down or none.
     Motion(Option<Button>),
     WheelUp,
     WheelDown,
 }
 
-/// One mouse event in the cell at `column` and `line`, counted from 0 at the top left of the
-/// visible text.
+/// One mouse event in the character cell at `column` and `line`, counted from 0 at the top left of
+/// the visible text.
 #[derive(Clone, Copy, Debug)]
 struct Report {
     /// What happened.
     kind: ReportKind,
-    /// The column of the cell, from 0.
+    /// The column of the character cell, from 0.
     column: usize,
-    /// The line of the cell, from 0.
+    /// The line of the character cell, from 0.
     line: usize,
     /// The modifier keys held down.
     modifiers: Modifiers,
@@ -300,8 +301,8 @@ fn after_release(press: Option<Press>, button: Button) -> Follow {
     }
 }
 
-/// Whether a report of `kind` in `cell` repeats the last report's cell, so a motion is
-/// reported once per cell.
+/// Whether a report of `kind` in `cell` repeats the last report's character cell, so a motion is
+/// reported once per character cell.
 fn repeats_cell(kind: ReportKind, cell: (usize, usize), last: Option<(usize, usize)>) -> bool {
     matches!(kind, ReportKind::Motion(_)) && last == Some(cell)
 }

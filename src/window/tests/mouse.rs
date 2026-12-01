@@ -4,7 +4,7 @@
 use gpui::{ExternalPaths, FileDropEvent, Modifiers, MouseButton, Point, TestAppContext, point};
 
 use super::*;
-use crate::look::{HEADER_HEIGHT, TOOLBAR_HEIGHT};
+use crate::look::{TITLE_ROW_HEIGHT, TOOLBAR_HEIGHT};
 
 fn rect_of(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestContext) -> Rect {
     window
@@ -33,7 +33,7 @@ const LINE: f32 = 18.;
 fn text_point(x: f32, line: f32) -> Point<Pixels> {
     // The grid's gap and the terminal's gap, then the padding or the title row.
     let left = 2. * GAP + PADDING;
-    let top = TOOLBAR_HEIGHT + GAP + HEADER_HEIGHT;
+    let top = TOOLBAR_HEIGHT + GAP + TITLE_ROW_HEIGHT;
     point(px(left + x), px(top + (line + 0.5) * LINE))
 }
 
@@ -121,7 +121,7 @@ fn dragging_a_title_onto_another_terminal_swaps_the_two(cx: &mut TestAppContext)
     assert_eq!(left_rect, rect(0, 0, 14, 12));
 
     // The title row is the top of the terminal, inside its gap.
-    let title = grid_point(4., 0., &mut cx) + point(px(0.), px(GAP + HEADER_HEIGHT / 2.));
+    let title = grid_point(4., 0., &mut cx) + point(px(0.), px(GAP + TITLE_ROW_HEIGHT / 2.));
     let target = grid_point(20., 6., &mut cx);
     drag(title, target, Modifiers::default(), &mut cx);
     assert_eq!(rect_of(&window, left, &mut cx), right_rect);
@@ -135,7 +135,7 @@ fn a_title_dropped_on_its_own_terminal_changes_nothing(cx: &mut TestAppContext) 
     cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
     let right = focused(&window, &mut cx);
     let before = rect_of(&window, right, &mut cx);
-    let title = grid_point(16., 0., &mut cx) + point(px(0.), px(GAP + HEADER_HEIGHT / 2.));
+    let title = grid_point(16., 0., &mut cx) + point(px(0.), px(GAP + TITLE_ROW_HEIGHT / 2.));
     let inside = grid_point(18., 8., &mut cx);
     drag(title, inside, Modifiers::default(), &mut cx);
     assert_eq!(rect_of(&window, right, &mut cx), before);

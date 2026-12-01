@@ -39,9 +39,9 @@ pub(crate) struct Size {
     pub(crate) columns: u16,
     /// The lines of text.
     pub(crate) lines: u16,
-    /// The width of a cell in pixels.
+    /// The width of a character cell in pixels.
     pub(crate) cell_width: u16,
-    /// The height of a cell in pixels.
+    /// The height of a character cell in pixels.
     pub(crate) cell_height: u16,
 }
 

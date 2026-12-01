@@ -1,5 +1,5 @@
-//! The view of one terminal: it paints the cells, sends keys and pasted text to the shell,
-//! selects and copies text, and scrolls back. This module is in the shell. Its children are
+//! The view of one terminal: it paints the character cells, sends keys and pasted text to the
+//! shell, selects and copies text, and scrolls back. This module is in the shell. Its children are
 //! `paint`, `input`, `mouse_events` and `selection`.
 
 use alacritty_terminal::grid::Scroll;
@@ -46,7 +46,7 @@ pub(crate) enum TerminalEvent {
 pub(crate) struct TerminalView {
     pty: Pty,
     focus_handle: FocusHandle,
-    /// The cell size and the terminal size from the last paint.
+    /// The character cell size and the terminal size from the last paint.
     cell: CellSize,
     size: (u16, u16),
     /// Where a single click went down, so that dragging from there starts a selection.
@@ -56,7 +56,7 @@ pub(crate) struct TerminalView {
     text_origin: Point<Pixels>,
     /// Text that an input method or a dead key is composing, shown at the cursor.
     marked_text: String,
-    /// The cursor cell in window coordinates, where an input method opens its window.
+    /// The cursor's character cell in window coordinates, where an input method opens its window.
     cursor_bounds: Option<Bounds<Pixels>>,
     _events: Task<()>,
     _focus: [Subscription; 2],

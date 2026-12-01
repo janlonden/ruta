@@ -6,7 +6,7 @@ use gpui::{
 };
 
 use super::*;
-use crate::look::{self, HEADER_HEIGHT, ROW_HEIGHT};
+use crate::look::{self, ROW_HEIGHT, TITLE_ROW_HEIGHT};
 use crate::sidebar::{Entry, View};
 use crate::testing::write;
 
@@ -319,7 +319,7 @@ fn at_72_pixels_the_sidebar_row_and_the_preview_header_hold_their_text(cx: &mut 
     });
     let close = cx.debug_bounds("preview-Close").unwrap();
     let toolbar = cx.update(|_, cx| look::toolbar_height(cx));
-    let header = cx.update(|_, cx| look::scaled(HEADER_HEIGHT, cx));
-    assert!(f32::from(close.size.height) <= header);
-    assert!(f32::from(close.bottom()) <= toolbar + look::GAP + header + 2.);
+    let title_row = cx.update(|_, cx| look::scaled(TITLE_ROW_HEIGHT, cx));
+    assert!(f32::from(close.size.height) <= title_row);
+    assert!(f32::from(close.bottom()) <= toolbar + look::GAP + title_row + 2.);
 }
