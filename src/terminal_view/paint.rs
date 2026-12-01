@@ -362,11 +362,12 @@ impl Element for TerminalElement {
                 if !phase.bubble() || !hitbox.is_hovered(window) {
                     return;
                 }
-                // The first click on a terminal that doesn't have the keyboard only gives it
-                // the keyboard. It selects nothing and reaches no program.
+                // The first click on a terminal that doesn't have the keyboard, with any
+                // button, only gives it the keyboard. It selects nothing and reaches no
+                // program.
                 let had_focus = focus_handle.is_focused(window);
                 focus_handle.focus(window, cx);
-                if !had_focus && event.button == gpui::MouseButton::Left {
+                if !had_focus {
                     cx.stop_propagation();
                     return;
                 }

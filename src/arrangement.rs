@@ -303,16 +303,25 @@ impl Arrangement {
     }
 
     /// The arrangement with another number of columns and rows, as `Grid::set_size` gives.
+    /// The rectangles of the minimized terminals scale along, so a restore gives back the
+    /// same share of the grid (`docs/design.md`, Minimized terminals).
     ///
     /// # Errors
     ///
     /// Refuses a size that the terminals don't fit at their smallest size.
     pub(crate) fn set_grid_size(&self, size: GridSize) -> Result<Arrangement, Refusal> {
+        let grid = self.grid.set_size(size)?;
+        let minimized = self
+            .minimized
+            .iter()
+            .map(|(id, rect)| (*id, rect.scaled(self.grid.size(), size)))
+            .collect();
         // The window asks for the size on every reload of the config file, and the zoomed
         // terminal covers the grid at any size.
         Ok(Arrangement {
             zoomed: self.zoomed,
-            ..self.with_grid(self.grid.set_size(size)?)
+            minimized,
+            ..self.with_grid(grid)
         })
     }
 

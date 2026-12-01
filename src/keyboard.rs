@@ -75,6 +75,13 @@ pub(crate) fn back_to(was: Keyboard, sidebar_shown: bool, preview_open: bool) ->
     }
 }
 
+/// Whether the keyboard stays where it is when a terminal leaves the grid, because a box over
+/// the grid or the preview has it. Both are drawn over the grid, so they keep it until they
+/// close. Otherwise the focused terminal gets it.
+pub(crate) fn keeps_keyboard_when_terminal_leaves(keyboard: Keyboard, box_open: bool) -> bool {
+    box_open || keyboard == Keyboard::Preview
+}
+
 /// Whether the keyboard must leave the sidebar, because the sidebar that has it is hidden.
 pub(crate) fn leaves_hidden_sidebar(keyboard: Keyboard, sidebar_shown: bool) -> bool {
     keyboard == Keyboard::Sidebar && !sidebar_shown

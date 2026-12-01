@@ -99,7 +99,11 @@ impl SavedWindow {
         let arrangement = scaled
             .or_else(|| Arrangement::with_terminals(size, rects.clone(), focused).ok())
             .unwrap_or_else(|| open_one_by_one(size, rects, focused))
-            .with_minimized(minimized.iter().map(|(id, saved)| (*id, saved.rect)));
+            .with_minimized(
+                minimized
+                    .iter()
+                    .map(|(id, terminal)| (*id, self.rect_on(terminal.rect, size))),
+            );
         let terminals = on_grid
             .iter()
             .chain(&minimized)
@@ -117,6 +121,12 @@ impl SavedWindow {
             arrangement,
             terminals,
         }
+    }
+
+    /// The saved rectangle `rect` scaled from the saved grid to a grid of `size`, or as it
+    /// is when the file has no saved grid.
+    fn rect_on(&self, rect: Rect, size: GridSize) -> Rect {
+        self.grid.map_or(rect, |saved| rect.scaled(saved, size))
     }
 }
 

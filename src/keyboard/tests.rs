@@ -111,3 +111,13 @@ fn a_box_gives_the_keyboard_to_the_terminal_when_its_part_closed_in_the_meantime
     assert_eq!(back_to(Keyboard::Sidebar, false, true), Keyboard::Grid);
     assert_eq!(back_to(Keyboard::Preview, true, false), Keyboard::Grid);
 }
+
+#[test]
+fn a_box_and_the_preview_keep_the_keyboard_when_a_terminal_leaves() {
+    let keeps = keeps_keyboard_when_terminal_leaves;
+    assert!(keeps(Keyboard::Grid, true));
+    assert!(keeps(Keyboard::Sidebar, true));
+    assert!(keeps(Keyboard::Preview, false));
+    assert!(!keeps(Keyboard::Grid, false));
+    assert!(!keeps(Keyboard::Sidebar, false));
+}
