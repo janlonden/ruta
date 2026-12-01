@@ -134,3 +134,35 @@ fn the_sides_of_a_box_meet_across_lines_and_columns() {
         assert!(unbroken(side), "the side at y {y} has a gap");
     }
 }
+
+#[test]
+fn a_powerline_arrow_carries_on_from_the_background_beside_it_to_a_point() {
+    let (mut cx, window) = screenshot_window(&testing::folder("shot-joining-powerline"));
+    let blue = Theme::light().ansi[4];
+    // A prompt segment with a blue background, then an arrow in the same blue.
+    print(
+        &mut cx,
+        window,
+        "\x1b[?25l\x1b[2J\x1b[5;3H\x1b[44m    \x1b[0;34m\u{e0b0}\x1b[0m\x1b[H",
+    );
+    let image = screenshot(&mut cx, window);
+    dump(&image, "joining-powerline");
+
+    let (xs, ys) = extent(&image, blue);
+    for y in ys.clone() {
+        let row = xs.clone().map(|x| has_color(&image, x, y, blue));
+        assert!(unbroken(row), "the row at y {y} has a gap");
+    }
+    let tip = xs.end - 1;
+    let tip_rows: Vec<u32> = ys
+        .clone()
+        .filter(|&y| has_color(&image, tip, y, blue))
+        .collect();
+    let third = ys.len() as u32 / 3;
+    assert!(
+        tip_rows
+            .iter()
+            .all(|&y| ys.start + third <= y && y < ys.end - third),
+        "the point is at rows {tip_rows:?} of {ys:?}"
+    );
+}

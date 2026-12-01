@@ -560,3 +560,84 @@ fn box_lines_land_on_whole_device_pixels_and_meet_their_neighbours() {
     assert_eq!(lowest(&line('│', 3, 5)), highest(&line('│', 3, 6)));
     assert_eq!(line('│', 3, 5)[0].left, line('│', 3, 6)[0].left);
 }
+
+#[test]
+fn a_solid_powerline_arrow_fills_the_cell_from_one_edge_to_a_point_on_the_other() {
+    #[rustfmt::skip]
+    assert_eq!(picture('\u{e0b0}'), [
+        "#........",
+        "###......",
+        "#####....",
+        "#######..",
+        "#########",
+        "#######..",
+        "#####....",
+        "###......",
+        "#........",
+    ]);
+    #[rustfmt::skip]
+    assert_eq!(picture('\u{e0b2}'), [
+        "........#",
+        "......###",
+        "....#####",
+        "..#######",
+        "#########",
+        "..#######",
+        "....#####",
+        "......###",
+        "........#",
+    ]);
+}
+
+#[test]
+fn a_thin_powerline_arrow_is_a_light_line_from_the_corners_to_the_point() {
+    #[rustfmt::skip]
+    assert_eq!(picture('\u{e0b1}'), [
+        "#........",
+        ".##......",
+        "...##....",
+        ".....##..",
+        ".......##",
+        ".....##..",
+        "...##....",
+        ".##......",
+        "#........",
+    ]);
+    #[rustfmt::skip]
+    assert_eq!(picture('\u{e0b3}'), [
+        "........#",
+        "......##.",
+        "....##...",
+        "..##.....",
+        "##.......",
+        "..##.....",
+        "....##...",
+        "......##.",
+        "........#",
+    ]);
+}
+
+#[test]
+fn every_powerline_arrow_stays_inside_its_cell() {
+    let (column, row) = (7, 2);
+    let full = rect(&shapes_at('█', column, row, &SF_MONO).unwrap()[0]);
+    for character in '\u{e0b0}'..='\u{e0b3}' {
+        let shapes = shapes_at(character, column, row, &SF_MONO).expect("a joining character");
+        for shape in shapes {
+            let Shape::Polygon(points) = shape else {
+                panic!("U+{:04X} draws {shape:?}", character as u32);
+            };
+            for point in points {
+                assert!(
+                    full.left <= point.x
+                        && point.x <= full.right
+                        && full.top <= point.y
+                        && point.y <= full.bottom,
+                    "U+{:04X} reaches {point:?} outside {full:?}",
+                    character as u32
+                );
+            }
+        }
+    }
+    assert_eq!(shapes_at('\u{e0b4}', 0, 0, &PEN), None);
+}

@@ -4,6 +4,7 @@
 
 mod block_elements;
 mod box_drawing;
+mod powerline;
 
 use crate::cells::CellSize;
 
@@ -81,7 +82,9 @@ pub(crate) fn draw(
     mut emit: impl FnMut(Shape),
 ) -> bool {
     let cell = CellPen { pen, column, row };
-    block_elements::draw(character, &cell, &mut emit) || box_drawing::draw(character, &cell, emit)
+    block_elements::draw(character, &cell, &mut emit)
+        || box_drawing::draw(character, &cell, &mut emit)
+        || powerline::draw(character, &cell, emit)
 }
 
 /// One character cell of a terminal, which turns positions in the cell into logical pixels.
