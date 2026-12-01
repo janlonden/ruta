@@ -19,7 +19,19 @@ fn a_relative_path_shows_the_file_in_the_markdown_files_folder() {
     );
     assert_eq!(
         found("../logo.svg"),
-        Image::File(PathBuf::from("/repo/docs/../logo.svg"))
+        Image::File(PathBuf::from("/repo/logo.svg"))
+    );
+}
+
+#[test]
+fn an_image_path_resolves_as_a_link_path_does() {
+    assert_eq!(
+        found("my%20pic.png"),
+        Image::File(PathBuf::from("/repo/docs/my pic.png"))
+    );
+    assert_eq!(
+        found("./img/../shot.png#part"),
+        Image::File(PathBuf::from("/repo/docs/shot.png"))
     );
 }
 

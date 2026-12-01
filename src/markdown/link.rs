@@ -3,9 +3,11 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use markdown::mdast::Node;
+
+use super::url::{local_path, percent_decoded, scheme};
 
 /// Where a link leads.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,30 +35,35 @@ pub(crate) enum Found {
 }
 
 /// Where `link`, as written in the Markdown file at `file`, leads. `found` says what the file
-/// system has at a path, and is the caller's I/O. A relative path resolves against the file's
-/// folder, and an anchor after a path is left out.
+/// system has at a path, and is the caller's I/O. A path resolves as `url::local_path` says.
 pub(crate) fn resolve(link: &str, file: &Path, found: impl FnOnce(&Path) -> Found) -> Link {
     if let Some(anchor) = link.strip_prefix('#') {
         return Link::Anchor(percent_decoded(anchor));
     }
-    if let Some(scheme) = scheme(link) {
-        return if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
-            Link::Web(link.to_string())
-        } else {
-            Link::Other(link.to_string())
-        };
-    }
-    let written = link.split_once('#').map_or(link, |(path, _)| path);
-    let path = without_dots(
-        &file
-            .parent()
-            .unwrap_or(Path::new(""))
-            .join(percent_decoded(written)),
-    );
+    let folder = file.parent().unwrap_or(Path::new(""));
+    let Some(path) = local_path(link, folder) else {
+        return remote(link);
+    };
     match found(&path) {
         Found::File => Link::File(path),
         Found::Folder => Link::Folder(path),
         Found::Nothing => Link::Missing(path),
+    }
+}
+
+/// Where `link`, a URL that isn't a local path, leads. A URL that starts with `//` has no
+/// scheme, and opens over `https` as on GitHub.
+fn remote(link: &str) -> Link {
+    if link.starts_with("//") {
+        return Link::Web(format!("https:{link}"));
+    }
+    match scheme(link) {
+        Some(scheme)
+            if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") =>
+        {
+            Link::Web(link.to_string())
+        }
+        Some(_) | None => Link::Other(link.to_string()),
     }
 }
 
@@ -101,60 +108,6 @@ fn slug(text: &str) -> String {
         .filter(|character| character.is_alphanumeric() || matches!(character, ' ' | '-' | '_'))
         .map(|character| if character == ' ' { '-' } else { character })
         .collect()
-}
-
-/// The scheme of `link`, such as `https`: a letter, then letters, digits, `+`, `-` or `.`, up
-/// to the first colon (RFC 3986, section 3.1). A path such as `./a:b.md` has none.
-pub(super) fn scheme(link: &str) -> Option<&str> {
-    let (scheme, _) = link.split_once(':')?;
-    let mut characters = scheme.chars();
-    let starts_with_letter = characters
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic());
-    let rest_fits =
-        characters.all(|character| character.is_ascii_alphanumeric() || "+-.".contains(character));
-    (starts_with_letter && rest_fits).then_some(scheme)
-}
-
-/// `text` with each `%` and two hex digits replaced by the byte they stand for, as a link
-/// writes a space as `%20`. Text that doesn't decode to UTF-8 stays as written.
-fn percent_decoded(text: &str) -> String {
-    // Each piece after the first followed a `%`.
-    let decoded: Vec<u8> = text
-        .split('%')
-        .enumerate()
-        .flat_map(|(index, piece)| {
-            let byte = piece
-                .get(..2)
-                .filter(|hex| index > 0 && hex.bytes().all(|digit| digit.is_ascii_hexdigit()))
-                .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-            let (first, rest) = match (index, byte) {
-                (0, _) => (None, piece),
-                (_, Some(byte)) => (Some(byte), &piece[2..]),
-                (_, None) => (Some(b'%'), piece),
-            };
-            first.into_iter().chain(rest.bytes())
-        })
-        .collect();
-    String::from_utf8(decoded).unwrap_or_else(|_| text.to_string())
-}
-
-/// `path` without its `.` parts, and with each `..` taking away the part before it, so the
-/// title row can show the path relative to the root.
-fn without_dots(path: &Path) -> PathBuf {
-    path.components()
-        .fold(PathBuf::new(), |mut parts, component| {
-            match component {
-                Component::CurDir => {}
-                Component::ParentDir => {
-                    parts.pop();
-                }
-                Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
-                    parts.push(component);
-                }
-            }
-            parts
-        })
 }
 
 #[cfg(test)]

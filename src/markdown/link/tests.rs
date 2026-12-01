@@ -117,6 +117,14 @@ fn http_and_https_in_any_case_are_web_urls() {
 }
 
 #[test]
+fn a_url_without_its_scheme_is_a_web_url_over_https() {
+    assert_eq!(
+        resolved("//example.com/a", &[], &[]),
+        Link::Web("https://example.com/a".into())
+    );
+}
+
+#[test]
 fn another_scheme_goes_to_the_system_as_written() {
     for url in [
         "mailto:jan@example.com",

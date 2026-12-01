@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::link::scheme;
+use super::url::local_path;
 
 /// What Rendered Markdown shows for an image.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,13 +28,9 @@ pub(crate) fn image(url: &str, folder: &Path, is_file: impl Fn(&Path) -> bool) -
 }
 
 /// The path of the image at `url` in a Markdown file in `folder`, or `None` for a remote
-/// image. A relative path resolves against `folder`, and an absolute one stays as it is.
+/// image. The path resolves as a link's does (`url::local_path`).
 pub(crate) fn path(url: &str, folder: &Path) -> Option<PathBuf> {
-    // `//host/a.png` is a URL without its scheme, which a browser loads over the network.
-    if url.starts_with("//") || scheme(url).is_some() {
-        return None;
-    }
-    Some(folder.join(url))
+    local_path(url, folder)
 }
 
 #[cfg(test)]

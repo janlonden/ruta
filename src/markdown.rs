@@ -6,6 +6,7 @@ use crate::keys::{KeyPress, Modifiers};
 
 mod image;
 pub(crate) mod link;
+mod url;
 
 pub(crate) use image::{Image, image, path as image_path};
 
