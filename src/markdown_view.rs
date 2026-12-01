@@ -177,13 +177,18 @@ impl MarkdownPlugin for AltText {
         node: &markdown_ast::Node,
         _: &MarkdownParseContext<'_>,
     ) -> Option<MarkdownNode> {
-        let markdown_ast::Node::Image(image) = node else {
-            return None;
+        let (url, alt) = match node {
+            markdown_ast::Node::Image(image) => (image.url.as_str(), &image.alt),
+            markdown_ast::Node::ImageReference(reference) => (
+                self.images.definition(&reference.identifier)?,
+                &reference.alt,
+            ),
+            _ => return None,
         };
         self.images
-            .file(&image.url)
+            .file(url)
             .is_none()
-            .then(|| MarkdownNode::new(ALT_TEXT, ()).text(image.alt.clone()))
+            .then(|| MarkdownNode::new(ALT_TEXT, ()).text(alt.clone()))
     }
 
     /// `None` draws the node's text in the paragraph's style.
@@ -198,9 +203,9 @@ impl MarkdownPlugin for AltText {
     }
 }
 
-/// The source of the image at `url`: the file that the preview found for it. A remote image
-/// reaches this only through a reference (`![alt][name]`), which `AltText` can't see, and it
-/// loads nothing.
+/// The source of the image at `url`: the file that the preview found for it. `AltText` puts
+/// the alt text in place of every other image, so the fallback loads nothing and is only there
+/// for an image that Kit's parse finds and Ruta's doesn't.
 fn image_source(url: &SharedUri, images: &Images) -> ImageSource {
     images.file(url).map_or_else(
         || {

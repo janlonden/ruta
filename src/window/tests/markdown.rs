@@ -81,7 +81,7 @@ fn a_readme_with_remote_and_missing_images_shows_their_alt_text_and_makes_no_req
     cx.run_until_parked();
     assert_eq!(
         rendered_text(&window, &mut cx).as_deref(),
-        Some("Build status\nLogo: the logo here.\n")
+        Some("Build status\nLogo: the logo here.\nCoverage\n")
     );
     assert_eq!(requests.load(Ordering::SeqCst), 0);
 }

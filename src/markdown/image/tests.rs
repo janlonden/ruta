@@ -130,4 +130,10 @@ fn a_reference_style_image_shows_the_file_of_its_definition() {
     );
     // CommonMark uses the first definition of a name.
     assert_eq!(images.file("img/second.png").map(Arc::as_ref), None);
+    assert_eq!(images.definition("logo"), Some("img/logo.png"));
+    assert_eq!(
+        images.definition("badge"),
+        Some("https://example.com/badge.png")
+    );
+    assert_eq!(images.definition("other"), None);
 }

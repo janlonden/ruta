@@ -18,6 +18,9 @@ pub(crate) struct Images {
     /// The file that each image shows, by the image's URL as the Markdown file writes it. An
     /// image without a file shows its alt text.
     files: HashMap<String, Arc<Path>>,
+    /// The URL of each definition that a reference-style image (`![alt][name]`) names, by the
+    /// definition's name.
+    definitions: HashMap<String, String>,
 }
 
 impl Images {
@@ -41,26 +44,43 @@ impl Images {
                 definitions.entry(identifier).or_insert(url);
                 definitions
             });
+        let referenced: HashMap<String, String> = nodes
+            .iter()
+            .filter_map(|node| match node {
+                Node::ImageReference(reference) => {
+                    let url = definitions.get(reference.identifier.as_str())?;
+                    Some((reference.identifier.clone(), (*url).to_string()))
+                }
+                _ => None,
+            })
+            .collect();
         let files = nodes
             .iter()
             .filter_map(|node| match node {
                 Node::Image(image) => Some(image.url.as_str()),
-                Node::ImageReference(reference) => {
-                    definitions.get(reference.identifier.as_str()).copied()
-                }
                 _ => None,
             })
+            .chain(referenced.values().map(String::as_str))
             .filter_map(|url| match image(url, folder, &is_file) {
                 Image::File(path) => Some((url.to_string(), path.into())),
                 Image::Remote | Image::Missing => None,
             })
             .collect();
-        Images { files }
+        Images {
+            files,
+            definitions: referenced,
+        }
     }
 
     /// The file that the image at `url` shows, or `None` for an image that shows its alt text.
     pub(crate) fn file(&self, url: &str) -> Option<&Arc<Path>> {
         self.files.get(url)
+    }
+
+    /// The URL of the definition that a reference-style image names by `identifier`, the name
+    /// as the Markdown parser normalizes it.
+    pub(crate) fn definition(&self, identifier: &str) -> Option<&str> {
+        self.definitions.get(identifier).map(String::as_str)
     }
 }
 
