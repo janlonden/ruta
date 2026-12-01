@@ -13,7 +13,7 @@ use gpui::{
 };
 
 use super::TerminalView;
-use crate::cells::CellSize;
+use crate::character_cells::CharacterCellSize;
 use crate::colors::{CellColors, Theme};
 use crate::joining_characters::{self, Pen, Rect, Shape};
 use crate::look::{
@@ -102,29 +102,29 @@ impl Element for TerminalElement {
             .advance(font_id, font_size, 'm')
             .map_or(px(FALLBACK_CELL_WIDTH), |advance| advance.width);
         let cell_height = (font_size * LINE_HEIGHT).round();
-        let cell = CellSize {
+        let character_cell = CharacterCellSize {
             width: f32::from(cell_width),
             height: f32::from(cell_height),
         };
-        let (columns, rows) =
-            cell.terminal_size(f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let (columns, rows) = character_cell
+            .terminal_size(f32::from(bounds.size.width), f32::from(bounds.size.height));
 
         self.view.update(cx, |view, _| {
-            view.cell = cell;
+            view.character_cell = character_cell;
             view.size = (columns, rows);
             view.text_origin = bounds.origin;
             view.pty.resize(Size {
                 columns,
                 lines: rows,
-                cell_width: cell.width as u16,
-                cell_height: cell.height as u16,
+                cell_width: character_cell.width as u16,
+                cell_height: character_cell.height as u16,
             });
         });
 
         let pen = Pen {
             left: f32::from(bounds.origin.x),
             top: f32::from(bounds.origin.y),
-            cell,
+            character_cell,
             line: look::scaled(TEXT_LINE_THICKNESS, cx),
             scale: window.scale_factor(),
         };

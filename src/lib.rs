@@ -1,8 +1,8 @@
 //! Ruta arranges terminals on a grid and shows the files and git changes of the focused
 //! terminal's folder. Each module is in one layer of `docs/rust-standards.md`:
 //!
-//! - The pure core has no GPUI types and no I/O: `arrangement`, `cells`, `colors`, `command`,
-//!   `config`, `confirmation`, `editor`, `file_search`, `file_tree`, `font_size`,
+//! - The pure core has no GPUI types and no I/O: `arrangement`, `character_cells`, `colors`,
+//!   `command`, `config`, `confirmation`, `editor`, `file_search`, `file_tree`, `font_size`,
 //!   `git/parse.rs`, `grid`, `joining_characters`, `keyboard`, `keys`, `list`, `menu`,
 //!   `mouse`, `palette`, `pointer`, `preview`, `saved`, `shell_quoting`, `sidebar` and
 //!   `status`.
@@ -13,7 +13,7 @@
 
 mod actions;
 mod arrangement;
-mod cells;
+mod character_cells;
 mod colors;
 mod command;
 pub mod config;

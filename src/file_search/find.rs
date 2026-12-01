@@ -37,7 +37,7 @@ pub(crate) fn find(
             // its type can't be read and it is skipped.
             match entry(
                 full.symlink_metadata().ok().map(|meta| meta.file_type()),
-                &full,
+                || full.is_dir(),
             ) {
                 // Git lists a submodule or a repo inside the repo as one entry. The file tree
                 // shows the files inside it, and git ignores none of them.
@@ -75,7 +75,7 @@ fn walk<F: FnMut(Vec<PathBuf>) -> bool>(
                 continue;
             }
             let path = folder.join(child.file_name());
-            match entry(child.file_type().ok(), &child.path()) {
+            match entry(child.file_type().ok(), || child.path().is_dir()) {
                 Entry::Folder => folders.push(path),
                 Entry::File => batches.push(path)?,
                 Entry::Skipped => {}
@@ -94,13 +94,14 @@ enum Entry {
     Skipped,
 }
 
-/// What the search does with the entry at `full`, whose type `kind` was read without
-/// following a link, or is `None` when it can't be read. A link to a folder is skipped,
-/// because one to a parent folder would list the tree again or loop.
-fn entry(kind: Option<FileType>, full: &Path) -> Entry {
+/// What the search does with an entry whose type `kind` was read without following a link,
+/// or is `None` when it can't be read. `links_to_folder` follows the entry, and is called only
+/// for a link, so the walk builds no path for the other entries. A link to a folder is
+/// skipped, because one to a parent folder would list the tree again or loop.
+fn entry(kind: Option<FileType>, links_to_folder: impl FnOnce() -> bool) -> Entry {
     match kind {
         Some(kind) if kind.is_dir() => Entry::Folder,
-        Some(kind) if kind.is_symlink() && full.is_dir() => Entry::Skipped,
+        Some(kind) if kind.is_symlink() && links_to_folder() => Entry::Skipped,
         Some(_) => Entry::File,
         None => Entry::Skipped,
     }

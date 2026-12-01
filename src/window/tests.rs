@@ -312,7 +312,7 @@ fn dispatch(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, actio
 }
 
 /// Runs a screenshot window until a condition that a shell, git or a loading preview makes
-/// true holds. The clock moves too, so the folder and status polls fire.
+/// true holds, and paints it again. The clock moves too, so the folder and status polls fire.
 fn wait_until(
     what: &str,
     cx: &mut HeadlessAppContext,
@@ -326,6 +326,16 @@ fn wait_until(
             .read_with(cx, |this, cx| condition(this, cx))
             .unwrap()
     });
+    repaint(cx, window);
+}
+
+/// Paints the window again. A screenshot shows the last painted frame, and a shell's output
+/// reaches the terminal's screen on the PTY's thread before the window learns of it, so a
+/// condition can hold on a screen that no frame shows yet.
+fn repaint(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) {
+    cx.update_window(window.into(), |_, window, _| window.refresh())
+        .unwrap();
+    cx.run_until_parked();
 }
 
 fn screenshot(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) -> RgbaImage {
@@ -384,9 +394,7 @@ fn print(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, bytes: &
             processor.advance(&mut *term, bytes.as_bytes());
         })
         .unwrap();
-    cx.update_window(window.into(), |_, window, _| window.refresh())
-        .unwrap();
-    cx.run_until_parked();
+    repaint(cx, window);
 }
 
 /// The smallest rectangle of device pixels, as ranges of x and y, that holds every pixel of

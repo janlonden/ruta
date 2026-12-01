@@ -1,5 +1,5 @@
 //! The mouse in the sidebar, the toolbar, the preview, the palette and the file search, the
-//! sidebar's scroll, and the sizes of the sidebar's rows and the preview's header at larger
+//! sidebar's scroll, and the sizes of the sidebar's rows and the preview's title row at larger
 //! font sizes.
 
 use gpui::{
@@ -163,6 +163,42 @@ fn a_click_on_an_entry_replaces_an_open_preview(cx: &mut TestAppContext) {
     assert!(sidebar_has_keyboard(&window, &mut cx));
 }
 
+/// A window with the preview of a.txt open and the keyboard in the sidebar, after a click on
+/// the folder above it.
+fn preview_with_the_keyboard_in_the_sidebar(
+    name: &str,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext) {
+    let (window, mut cx, _) = window_in_repo(name, cx);
+    click("sidebar-entry-1", 2, &mut cx);
+    click("sidebar-entry-0", 1, &mut cx);
+    assert_eq!(preview_path(&window, &mut cx).as_deref(), Some("a.txt"));
+    assert!(sidebar_has_keyboard(&window, &mut cx));
+    (window, cx)
+}
+
+#[gpui::test]
+fn focus_right_from_the_sidebar_closes_the_preview_and_the_terminal_has_the_keyboard(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = preview_with_the_keyboard_in_the_sidebar("click-preview-focus", cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-right"));
+    assert_eq!(preview_path(&window, &mut cx), None);
+    let terminal = focused(&window, &mut cx);
+    assert!(has_keyboard(&window, terminal, &mut cx));
+}
+
+#[gpui::test]
+fn cmd_b_from_the_sidebar_closes_the_preview_and_the_terminal_has_the_keyboard(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = preview_with_the_keyboard_in_the_sidebar("click-preview-hide", cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-b"));
+    assert_eq!(preview_path(&window, &mut cx), None);
+    let terminal = focused(&window, &mut cx);
+    assert!(has_keyboard(&window, terminal, &mut cx));
+}
+
 /// A repo with more files than the sidebar shows at once, and a window with them listed and
 /// the first one selected by a click.
 fn window_with_many_files(
@@ -309,7 +345,7 @@ fn the_sidebar_row_height_and_width_grow_with_the_font_size(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn at_72_pixels_the_sidebar_row_and_the_preview_header_hold_their_text(cx: &mut TestAppContext) {
+fn at_72_pixels_the_sidebar_row_and_the_preview_title_row_hold_their_text(cx: &mut TestAppContext) {
     let (window, mut cx, _) = window_in_repo("font-72", cx);
     change_config("[font]\nsize = 72", &mut cx);
     let entry = cx.debug_bounds("sidebar-entry-0").unwrap();

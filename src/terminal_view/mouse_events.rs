@@ -26,11 +26,11 @@ impl TerminalView {
             return false;
         };
         let mode = *self.pty.term().lock().mode();
-        let cell = self.cell_at(position);
+        let character_cell = self.character_cell_at(position);
         let modifiers = modifiers(event.modifiers);
-        let Some((mouse, step)) = self
-            .mouse
-            .down(button, event.click_count, cell, modifiers, mode)
+        let Some((mouse, step)) =
+            self.mouse
+                .down(button, event.click_count, character_cell, modifiers, mode)
         else {
             return false;
         };
@@ -53,10 +53,10 @@ impl TerminalView {
             Some(MouseButton::Left) => Held::Left,
             Some(_) => Held::Other,
         };
-        let cell = self.cell_at(position);
-        let (mouse, step) = self
-            .mouse
-            .moved(held, cell, modifiers(event.modifiers), mode);
+        let character_cell = self.character_cell_at(position);
+        let (mouse, step) =
+            self.mouse
+                .moved(held, character_cell, modifiers(event.modifiers), mode);
         self.mouse = mouse;
         self.take_step(step, position, cx);
     }
@@ -72,24 +72,24 @@ impl TerminalView {
             return;
         };
         let mode = *self.pty.term().lock().mode();
-        let cell = self.cell_at(position);
+        let character_cell = self.character_cell_at(position);
         let (mouse, step) = self
             .mouse
-            .up(button, cell, modifiers(event.modifiers), mode);
+            .up(button, character_cell, modifiers(event.modifiers), mode);
         self.mouse = mouse;
         self.take_step(step, position, cx);
     }
 
     /// Scrolls back or forward, or reports the wheel to a program in a mouse mode.
     pub(super) fn scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let line_height = px(self.cell.height);
+        let line_height = px(self.character_cell.height);
         let delta = event.delta.pixel_delta(line_height).y / line_height;
         let mode = *self.pty.term().lock().mode();
         let position = event.position - self.text_origin;
-        let cell = self.cell_at(position);
-        let (mouse, step) = self
-            .mouse
-            .wheel(delta, cell, modifiers(event.modifiers), mode);
+        let character_cell = self.character_cell_at(position);
+        let (mouse, step) =
+            self.mouse
+                .wheel(delta, character_cell, modifiers(event.modifiers), mode);
         self.mouse = mouse;
         self.take_step(step, position, cx);
     }
@@ -113,10 +113,13 @@ impl TerminalView {
 
     /// The visible character cell under `position`, relative to the top left corner of the text.
     /// Mouse reports count visible lines, so the scrollback offset stays out.
-    fn cell_at(&self, position: Point<Pixels>) -> (usize, usize) {
-        let (point, _) =
-            self.cell
-                .point_at(f32::from(position.x), f32::from(position.y), self.size, 0);
+    fn character_cell_at(&self, position: Point<Pixels>) -> (usize, usize) {
+        let (point, _) = self.character_cell.point_at(
+            f32::from(position.x),
+            f32::from(position.y),
+            self.size,
+            0,
+        );
         (point.column.0, point.line.0.max(0) as usize)
     }
 }

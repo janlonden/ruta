@@ -2,7 +2,7 @@
 
 use super::*;
 
-const CELL: CellSize = CellSize {
+const CELL: CharacterCellSize = CharacterCellSize {
     width: 8.,
     height: 16.,
 };

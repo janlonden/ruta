@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use crate::actions::{ScrollPageDown, ScrollPageUp, ScrollToBottom, ScrollToTop, TERMINAL_CONTEXT};
-use crate::cells::{self, CellSize, Side};
+use crate::character_cells::{self, CharacterCellSize, Side};
 use crate::keys;
 use crate::look;
 use crate::pty::{Event, Pty, Size};
@@ -47,10 +47,10 @@ pub(crate) struct TerminalView {
     pty: Pty,
     focus_handle: FocusHandle,
     /// The character cell size and the terminal size from the last paint.
-    cell: CellSize,
+    character_cell: CharacterCellSize,
     size: (u16, u16),
     /// Where a single click went down, so that dragging from there starts a selection.
-    click_anchor: Option<(cells::Point, Side)>,
+    click_anchor: Option<(character_cells::Point, Side)>,
     mouse: crate::mouse::TextMouse,
     /// The top left corner of the text in window coordinates, from the last paint.
     text_origin: Point<Pixels>,
@@ -102,7 +102,7 @@ impl TerminalView {
         TerminalView {
             pty,
             focus_handle,
-            cell: CellSize {
+            character_cell: CharacterCellSize {
                 width: f32::from(INITIAL_SIZE.cell_width),
                 height: f32::from(INITIAL_SIZE.cell_height),
             },

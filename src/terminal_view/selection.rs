@@ -8,7 +8,7 @@ use gpui::{Context, Pixels, Point, Window};
 
 use super::TerminalView;
 use crate::actions::{ClearScrollback, SelectAll};
-use crate::cells::{self, SelectionPress, Side};
+use crate::character_cells::{self, SelectionPress, Side};
 
 impl TerminalView {
     /// Starts, extends or clears the selection for a left press at `position`, relative to
@@ -22,7 +22,7 @@ impl TerminalView {
     ) {
         let (point, side) = self.point_at(position);
         let mut term = self.pty.term().lock();
-        let press = cells::selection_press(term.selection.as_ref(), shift, click_count);
+        let press = character_cells::selection_press(term.selection.as_ref(), shift, click_count);
         match (press, term.selection.as_mut()) {
             (SelectionPress::Extend, Some(selection)) => selection.update(point, side),
             (SelectionPress::Anchor | SelectionPress::Extend, _) => {
@@ -44,7 +44,7 @@ impl TerminalView {
         let mut term = self.pty.term().lock();
         if let Some((anchor, anchor_side)) = self.click_anchor.take() {
             term.selection = Some(Selection::new(
-                cells::SelectionType::Simple,
+                character_cells::SelectionType::Simple,
                 anchor,
                 anchor_side,
             ));
@@ -59,7 +59,7 @@ impl TerminalView {
     /// Selects every line of the scrollback and the screen, as a triple click selects one.
     pub(super) fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
         let mut term = self.pty.term().lock();
-        term.selection = Some(cells::all_lines(
+        term.selection = Some(character_cells::all_lines(
             term.topmost_line(),
             term.bottommost_line(),
         ));
@@ -88,7 +88,7 @@ impl TerminalView {
     ) {
         let mut term = self.pty.term().lock();
         let cursor = term.grid().cursor.point;
-        let lift = cells::lines_above_cursor(cursor.line, *term.mode());
+        let lift = character_cells::lines_above_cursor(cursor.line, *term.mode());
         if lift > 0 {
             term.scroll_up(lift);
             term.goto(0, cursor.column.0);
@@ -100,9 +100,9 @@ impl TerminalView {
 
     /// The character cell under `position`, relative to the top left corner of the text, and
     /// the half of the character cell it is in.
-    pub(super) fn point_at(&self, position: Point<Pixels>) -> (cells::Point, Side) {
+    pub(super) fn point_at(&self, position: Point<Pixels>) -> (character_cells::Point, Side) {
         let display_offset = self.pty.term().lock().grid().display_offset();
-        self.cell.point_at(
+        self.character_cell.point_at(
             f32::from(position.x),
             f32::from(position.y),
             self.size,

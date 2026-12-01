@@ -1,4 +1,4 @@
-//! Tests of what the preview decides to show and its header.
+//! Tests of what the preview decides to show and its title row.
 
 use std::path::Path;
 
@@ -32,16 +32,16 @@ fn a_change_without_a_diff_gets_a_message() {
 }
 
 #[test]
-fn the_header_names_a_file_and_its_folder_inside_the_root() {
+fn the_title_row_names_a_file_and_its_folder_inside_the_root() {
     let target = Target::File("/repo/src/grid/mod.rs".into());
-    let header = Header::of(&target, Path::new("/repo"));
-    assert_eq!(header.path, Path::new("/repo/src/grid/mod.rs"));
-    assert_eq!(header.name, "mod.rs");
-    assert_eq!(header.folder, "src/grid");
+    let title_row = TitleRow::of(&target, Path::new("/repo"));
+    assert_eq!(title_row.path, Path::new("/repo/src/grid/mod.rs"));
+    assert_eq!(title_row.name, "mod.rs");
+    assert_eq!(title_row.folder, "src/grid");
 }
 
 #[test]
-fn the_header_of_a_change_joins_its_path_to_the_root() {
+fn the_title_row_of_a_change_joins_its_path_to_the_root() {
     let change = Change {
         area: Area::Unstaged,
         path: "README.md".into(),
@@ -49,16 +49,16 @@ fn the_header_of_a_change_joins_its_path_to_the_root() {
         from: None,
         lines: None,
     };
-    let header = Header::of(&Target::Change(change), Path::new("/repo"));
-    assert_eq!(header.path, Path::new("/repo/README.md"));
-    assert_eq!(header.name, "README.md");
-    assert_eq!(header.folder, "");
+    let title_row = TitleRow::of(&Target::Change(change), Path::new("/repo"));
+    assert_eq!(title_row.path, Path::new("/repo/README.md"));
+    assert_eq!(title_row.name, "README.md");
+    assert_eq!(title_row.folder, "");
 }
 
 #[test]
 fn a_file_outside_the_root_shows_its_whole_folder() {
-    let header = Header::of(&Target::File("/notes/today.md".into()), Path::new("/repo"));
-    assert_eq!(header.folder, "/notes");
+    let title_row = TitleRow::of(&Target::File("/notes/today.md".into()), Path::new("/repo"));
+    assert_eq!(title_row.folder, "/notes");
 }
 
 #[test]

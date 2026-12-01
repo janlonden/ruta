@@ -3,8 +3,6 @@
 //! is in the pure core. `Status` decides the title and mark of one terminal, and this module
 //! keeps one per terminal in step with the minimized bar and the focus.
 
-use std::collections::BTreeMap;
-
 use super::Arrangement;
 use crate::grid::TerminalId;
 use crate::status::{MinimizedTerminal, Place, Status};
@@ -64,11 +62,8 @@ impl Arrangement {
                 Some((*id, self.statuses.get(id)?.update(command.as_deref())?))
             })
             .collect();
-        (!changed.is_empty()).then(|| {
-            let mut statuses = BTreeMap::clone(&self.statuses);
-            statuses.extend(changed);
-            self.with_statuses(statuses)
-        })
+        (!changed.is_empty())
+            .then(|| self.with_statuses_changed(|statuses| statuses.extend(changed)))
     }
 
     /// Takes the title that the program in terminal `id` set, or `None` when it reset it, as
@@ -158,12 +153,5 @@ impl Arrangement {
             minimized_titles_changed: titles(before) != titles(self),
             dismissed,
         }
-    }
-
-    /// The arrangement with `status` as the status of terminal `id`.
-    fn with_status(&self, id: TerminalId, status: Status) -> Self {
-        let mut statuses = BTreeMap::clone(&self.statuses);
-        statuses.insert(id, status);
-        self.with_statuses(statuses)
     }
 }

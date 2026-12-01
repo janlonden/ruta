@@ -53,11 +53,21 @@ pub(crate) struct RutaWindow {
     /// The title the window last gave the system, so that a render asks the system again only
     /// when the focused terminal's title changed.
     window_title: String,
+    /// What the window shows as wrong, built when the settings change, because the window
+    /// draws it on every frame.
+    problems: Option<Problems>,
     focus_handle: FocusHandle,
     _appearance: Subscription,
     _activation: Subscription,
     _settings: Subscription,
     _status_timer: Task<()>,
+}
+
+/// The problems that the window shows over the bottom of the grid, with the heading above
+/// them.
+struct Problems {
+    heading: SharedString,
+    lines: Vec<SharedString>,
 }
 
 struct Terminal {
@@ -76,17 +86,16 @@ struct BoxOverGrid {
 }
 
 enum OpenBox {
-    Palette(GridBox<PaletteView>),
-    FileSearch(GridBox<FileSearchView>),
+    Palette(SubscribedView<PaletteView>),
+    FileSearch(SubscribedView<FileSearchView>),
     Menu(menu::OpenMenu),
     Rename(minimized::Renaming),
 }
 
 /// The view of the palette, the file search, the context menu or the preview while it is
-/// open, with the window's subscription to its events. The preview is not a box over the grid,
-/// but it is drawn over the grid and takes the keyboard the same way. Dropping it ends the
-/// subscription.
-struct GridBox<V> {
+/// open, with the window's subscription to its events. Each of them takes the keyboard when it
+/// opens. Dropping it ends the subscription.
+struct SubscribedView<V> {
     view: Entity<V>,
     _events: Subscription,
 }
@@ -156,6 +165,7 @@ impl RutaWindow {
         cx.on_release(move |this: &mut Self, cx| this.dismiss_all(window_id, cx))
             .detach();
         RutaWindow {
+            problems: problems(&arrangement, cx),
             arrangement,
             terminals: HashMap::new(),
             shell,
@@ -241,19 +251,17 @@ impl RutaWindow {
     #[cfg(test)]
     fn palette(&self) -> Option<&Entity<PaletteView>> {
         match &self.over_grid.as_ref()?.open {
-            OpenBox::Palette(grid_box) => Some(&grid_box.view),
+            OpenBox::Palette(subscribed) => Some(&subscribed.view),
             OpenBox::FileSearch(_) | OpenBox::Menu(_) | OpenBox::Rename(_) => None,
         }
     }
 
-    /// What this window shows as wrong: the config file's problems, and why the grid kept
-    /// its size.
-    fn problems(&self, cx: &App) -> Vec<String> {
-        settings::problems(cx)
-            .iter()
-            .cloned()
-            .chain(self.arrangement.grid_problem(settings::config(cx).grid))
-            .collect()
+    /// The lines of the problems that this window shows.
+    #[cfg(test)]
+    fn problem_lines(&self) -> Vec<String> {
+        self.problems.as_ref().map_or_else(Vec::new, |problems| {
+            problems.lines.iter().map(ToString::to_string).collect()
+        })
     }
 
     /// Whether any terminal of this window has a command in the foreground.
@@ -419,6 +427,7 @@ impl RutaWindow {
             window,
             cx,
         );
+        self.problems = problems(&self.arrangement, cx);
         cx.notify();
     }
 
@@ -485,7 +494,7 @@ impl RutaWindow {
         let entries = palette::entries(settings::config(cx), Platform::current(), &minimized);
         let returns_to = self.keyboard(window, cx);
         let view = cx.new(|cx| PaletteView::new(entries, window, cx));
-        let palette = Self::open_grid_box(
+        let palette = Self::open_subscribed_view(
             view,
             window,
             cx,
@@ -499,13 +508,14 @@ impl RutaWindow {
         self.open_box(OpenBox::Palette(palette), returns_to, cx);
     }
 
-    /// Opens `view` over the grid. It takes the keyboard, and `on_event` gets its events.
-    fn open_grid_box<V, E>(
+    /// Opens `view`, which takes the keyboard, and gives its events to `on_event`. The caller
+    /// draws it.
+    fn open_subscribed_view<V, E>(
         view: Entity<V>,
         window: &mut Window,
         cx: &mut Context<Self>,
         on_event: impl Fn(&mut Self, &E, &mut Window, &mut Context<Self>) + 'static,
-    ) -> GridBox<V>
+    ) -> SubscribedView<V>
     where
         V: Focusable + EventEmitter<E>,
         E: 'static,
@@ -514,7 +524,7 @@ impl RutaWindow {
             on_event(this, event, window, cx);
         });
         view.read(cx).focus_handle(cx).focus(window, cx);
-        GridBox {
+        SubscribedView {
             view,
             _events: events,
         }
@@ -538,7 +548,7 @@ impl RutaWindow {
             Keyboard::Sidebar => self.focus_sidebar(window, cx),
             Keyboard::Preview => {
                 if let Some(open) = &self.preview {
-                    open.grid_box
+                    open.subscribed
                         .view
                         .read(cx)
                         .keyboard_handle(cx)
@@ -740,8 +750,8 @@ impl RutaWindow {
     /// beside it closes it.
     fn render_list_over_grid(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let view: AnyView = match &self.over_grid.as_ref()?.open {
-            OpenBox::Palette(grid_box) => grid_box.view.clone().into(),
-            OpenBox::FileSearch(grid_box) => grid_box.view.clone().into(),
+            OpenBox::Palette(subscribed) => subscribed.view.clone().into(),
+            OpenBox::FileSearch(subscribed) => subscribed.view.clone().into(),
             OpenBox::Menu(_) | OpenBox::Rename(_) => return None,
         };
         Some(deferred(
@@ -778,19 +788,8 @@ impl RutaWindow {
 
     /// The problems with the config file, over the bottom of the grid until they are fixed.
     fn render_problems(&self, cx: &App) -> Option<impl IntoElement> {
-        let problems = self.problems(cx);
-        if problems.is_empty() {
-            return None;
-        }
-        let theme = look::theme(cx);
-        let red = theme.red();
-        // `settings::watch` names the path before its first read, so only a window that runs
-        // without it, as in a test, has no path to show.
-        let file = settings::config_path(cx).map_or_else(
-            || "The config file".to_string(),
-            |path| path.display().to_string(),
-        );
-        let heading = format!("{file} has a problem, so the last good settings stay:");
+        let problems = self.problems.as_ref()?;
+        let red = look::theme(cx).red();
         Some(
             look::problems_box(cx)
                 .absolute()
@@ -799,10 +798,39 @@ impl RutaWindow {
                 .bottom(px(GAP))
                 .px(px(PADDING))
                 .py(px(PADDING_BOTTOM))
-                .child(div().text_color(look::hsla(red)).child(heading))
-                .children(problems.into_iter().map(|problem| div().child(problem))),
+                .child(
+                    div()
+                        .text_color(look::hsla(red))
+                        .child(problems.heading.clone()),
+                )
+                .children(problems.lines.iter().map(|line| div().child(line.clone()))),
         )
     }
+}
+
+/// What a window with `arrangement` shows as wrong: the config file's problems, and why the
+/// grid kept its size. `None` means nothing is wrong.
+fn problems(arrangement: &Arrangement, cx: &App) -> Option<Problems> {
+    let lines: Vec<SharedString> = settings::problems(cx)
+        .iter()
+        .cloned()
+        .chain(arrangement.grid_problem(settings::config(cx).grid))
+        .map(SharedString::from)
+        .collect();
+    if lines.is_empty() {
+        return None;
+    }
+    // `settings::watch` names the path before its first read, so only a window that runs
+    // without it, as in a test, has no path to show.
+    let file = settings::config_path(cx).map_or_else(
+        || "The config file".to_string(),
+        |path| path.display().to_string(),
+    );
+    let heading = format!("{file} has a problem, so the last good settings stay:");
+    Some(Problems {
+        heading: heading.into(),
+        lines,
+    })
 }
 
 impl Focusable for RutaWindow {

@@ -3,10 +3,10 @@
 //! point in the middle of the other, so it is as high as the background beside it. This module
 //! is in the pure core.
 
-use super::{CellPen, Point, Polygon, Shape};
+use super::{CharacterCellPen, Point, Polygon, Shape};
 
 /// Draws a Powerline separator, and returns false for any other character.
-pub(super) fn draw(character: char, cell: &CellPen, mut emit: impl FnMut(Shape)) -> bool {
+pub(super) fn draw(character: char, cell: &CharacterCellPen, mut emit: impl FnMut(Shape)) -> bool {
     let polygon = match character {
         '\u{e0b0}' => Polygon::Triangle(solid(cell)),
         '\u{e0b1}' => Polygon::Hexagon(thin(cell)),
@@ -19,12 +19,12 @@ pub(super) fn draw(character: char, cell: &CellPen, mut emit: impl FnMut(Shape))
 }
 
 /// The character cell's left, top, right and bottom edges on whole device pixels.
-fn edges(cell: &CellPen) -> (f32, f32, f32, f32) {
+fn edges(cell: &CharacterCellPen) -> (f32, f32, f32, f32) {
     (cell.x(0.), cell.y(0.), cell.x(1.), cell.y(1.))
 }
 
 /// The arrow that points right, filled.
-fn solid(cell: &CellPen) -> [Point; 3] {
+fn solid(cell: &CharacterCellPen) -> [Point; 3] {
     let (left, top, right, bottom) = edges(cell);
     let middle = f32::midpoint(top, bottom);
     [(left, top), (right, middle), (left, bottom)].map(|(x, y)| Point { x, y })
@@ -33,7 +33,7 @@ fn solid(cell: &CellPen) -> [Point; 3] {
 /// The arrow that points right as a light line from the left corners to the point. The inner
 /// edge runs at a light line's thickness from the outer one, and the line ends square at the
 /// left edge.
-fn thin(cell: &CellPen) -> [Point; 6] {
+fn thin(cell: &CharacterCellPen) -> [Point; 6] {
     let (left, top, right, bottom) = edges(cell);
     let middle = f32::midpoint(top, bottom);
     let (width, half_height) = (right - left, middle - top);
@@ -54,7 +54,7 @@ fn thin(cell: &CellPen) -> [Point; 6] {
 }
 
 /// The arrow turned to point left.
-fn mirror<const N: usize>(cell: &CellPen, points: [Point; N]) -> [Point; N] {
+fn mirror<const N: usize>(cell: &CharacterCellPen, points: [Point; N]) -> [Point; N] {
     let (left, _, right, _) = edges(cell);
     points.map(|point| Point {
         x: left + right - point.x,

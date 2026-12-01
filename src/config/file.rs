@@ -9,7 +9,7 @@ use super::{Config, ConfigError, file_path};
 use crate::command::Platform;
 
 /// Where the config file lives: `$XDG_CONFIG_HOME/ruta/config.toml`, or
-/// `~/.config/ruta/config.toml` when `XDG_CONFIG_HOME` is not set.
+/// `~/.config/ruta/config.toml` when `XDG_CONFIG_HOME` is not set or empty.
 pub fn path() -> PathBuf {
     file_path(
         std::env::var_os("HOME"),

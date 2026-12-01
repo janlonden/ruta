@@ -13,7 +13,7 @@ impl RutaWindow {
     #[cfg(test)]
     pub(super) fn file_search(&self) -> Option<&gpui::Entity<FileSearchView>> {
         match &self.over_grid.as_ref()?.open {
-            OpenBox::FileSearch(grid_box) => Some(&grid_box.view),
+            OpenBox::FileSearch(subscribed) => Some(&subscribed.view),
             OpenBox::Palette(_) | OpenBox::Menu(_) | OpenBox::Rename(_) => None,
         }
     }
@@ -29,7 +29,7 @@ impl RutaWindow {
         let show_ignored = sidebar.show_ignored();
         let returns_to = self.keyboard(window, cx);
         let view = cx.new(|cx| FileSearchView::new(location, show_ignored, window, cx));
-        let search = Self::open_grid_box(
+        let search = Self::open_subscribed_view(
             view,
             window,
             cx,

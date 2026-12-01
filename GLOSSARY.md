@@ -17,7 +17,7 @@ One unit of the grid. Every edge of a terminal lies on a cell boundary.
 _Avoid_: Slot, square
 
 **Character cell**:
-The space that one character takes in a terminal, as opposed to a **Cell** of the grid. Identifiers keep alacritty's word "cell" for it, such as `CellSize` and `cell_width`, because they sit beside alacritty's `Cell` and `WindowSize`. Comments say "character cell".
+The space that one character takes in a terminal, as opposed to a **Cell** of the grid. Only the PTY's `cell_width` and `cell_height` keep alacritty's word "cell" for it, because they mirror the fields of alacritty's `WindowSize`. Other identifiers and comments say "character cell".
 _Avoid_: Cell, when it means this
 
 **Joining character**:
@@ -101,7 +101,7 @@ The staged, unstaged and untracked files, with their added and removed line coun
 _Avoid_: Git panel, status
 
 **Preview**:
-The view that covers the **Grid** and shows a file or a diff from the **Sidebar**, or a file from the **File search**. It is not a **Box over the grid**.
+The view that covers the **Grid** and shows a file or a diff from the **Sidebar**, or a file from the **File search**. Its title row shows the file's name and folder and the labels of its actions. It is not a **Box over the grid**.
 _Avoid_: Viewer, popup
 
 **Context menu**:
