@@ -30,6 +30,7 @@ mod click;
 mod config;
 mod fields;
 mod font_size;
+mod joining_characters;
 mod menu;
 mod minimized;
 mod mouse;

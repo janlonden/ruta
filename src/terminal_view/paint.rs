@@ -15,6 +15,7 @@ use gpui::{
 use super::TerminalView;
 use crate::cells::CellSize;
 use crate::colors::{CellColors, Theme};
+use crate::joining_characters::{self, Pen, Rect, Shape};
 use crate::look::{
     self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, FALLBACK_CELL_WIDTH, LINE_HEIGHT,
     SELECTED_TEXT_ACCENT, TEXT_LINE_THICKNESS,
@@ -31,6 +32,8 @@ pub(super) struct TerminalElement {
 pub(super) struct Frame {
     backgrounds: Vec<PaintQuad>,
     cursor: Option<PaintQuad>,
+    /// The joining characters, which Ruta draws itself instead of taking them from the font.
+    joining: Vec<(Hsla, Shape)>,
     shaped_lines: Vec<(Point<Pixels>, ShapedLine)>,
     line_height: Pixels,
     hitbox: Hitbox,
@@ -118,6 +121,14 @@ impl Element for TerminalElement {
             });
         });
 
+        let pen = Pen {
+            left: f32::from(bounds.origin.x),
+            top: f32::from(bounds.origin.y),
+            cell,
+            line: look::scaled(TEXT_LINE_THICKNESS, cx),
+            scale: window.scale_factor(),
+        };
+
         let cell_origin = |column: usize, row: usize| {
             point(
                 bounds.origin.x + cell_width * column as f32,
@@ -136,6 +147,7 @@ impl Element for TerminalElement {
         let content = term.renderable_content();
         let display_offset = content.display_offset as i32;
         let mut backgrounds = Vec::new();
+        let mut joining = Vec::new();
         let mut segments: Vec<Vec<Segment>> = (0..rows).map(|_| Vec::new()).collect();
 
         for grid_cell in content.display_iter {
@@ -167,6 +179,13 @@ impl Element for TerminalElement {
             }
 
             let color = look::hsla(fg);
+            // A joining character leaves the row's segment, so the next character starts a
+            // new one.
+            if joining_characters::draw(cell.c, column, row, &pen, |shape| {
+                joining.push((color, shape));
+            }) {
+                continue;
+            }
             let style = style_flags(cell.flags);
             let row_segments = &mut segments[row];
             match row_segments.last_mut() {
@@ -261,6 +280,7 @@ impl Element for TerminalElement {
         Frame {
             backgrounds,
             cursor,
+            joining,
             shaped_lines: shaped,
             line_height: cell_height,
             hitbox,
@@ -283,6 +303,14 @@ impl Element for TerminalElement {
             }
             if let Some(cursor) = frame.cursor.take() {
                 window.paint_quad(cursor);
+            }
+            for (color, shape) in frame.joining.drain(..) {
+                match shape {
+                    Shape::Fill(rect) => window.paint_quad(fill(bounds_of(rect), color)),
+                    Shape::Shade(rect, shade) => {
+                        window.paint_quad(fill(bounds_of(rect), color.opacity(shade.opacity())));
+                    }
+                }
             }
             // A line that fails to paint leaves a gap in this frame only, and the next frame
             // paints it again.
@@ -351,6 +379,13 @@ impl Element for TerminalElement {
             }
         });
     }
+}
+
+fn bounds_of(rect: Rect) -> Bounds<Pixels> {
+    Bounds::from_corners(
+        point(px(rect.left), px(rect.top)),
+        point(px(rect.right), px(rect.bottom)),
+    )
 }
 
 fn text_run(base_font: &Font, color: Hsla, flags: Flags) -> TextRun {

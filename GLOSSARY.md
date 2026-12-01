@@ -16,6 +16,14 @@ _Avoid_: Canvas, layout
 One unit of the grid. Every edge of a terminal lies on a cell boundary.
 _Avoid_: Slot, square
 
+**Character cell**:
+The space that one character takes in a terminal, as opposed to a **Cell** of the grid.
+_Avoid_: Cell, when it means this
+
+**Joining character**:
+A character made to meet its neighbours on every side of a **Character cell**: a block element, a box-drawing line, corner or arc, or a Powerline separator. Braille is not one, because its dots never touch a neighbour.
+_Avoid_: Box character, special glyph, sprite
+
 **Font size**:
 The one size, in pixels, that draws all text in every window. It is the size in the config file plus a saved change that the font size commands make.
 _Avoid_: Zoom, text size, scale

@@ -3,8 +3,8 @@
 //!
 //! - The pure core has no GPUI types and no I/O: `arrangement`, `cells`, `colors`, `command`,
 //!   `config`, `confirmation`, `editor`, `file_search`, `file_tree`, `font_size`,
-//!   `git/parse.rs`, `grid`, `keyboard`, `keys`, `list`, `menu`, `mouse`, `palette`, `pointer`,
-//!   `preview`, `saved`, `sidebar` and `status`.
+//!   `git/parse.rs`, `grid`, `joining_characters`, `keyboard`, `keys`, `list`, `menu`,
+//!   `mouse`, `palette`, `pointer`, `preview`, `saved`, `sidebar` and `status`.
 //! - The edge does I/O without GPUI: `git`, `process`, `pty`, `watch`, and the files
 //!   `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`, `preview/read.rs` and
 //!   `saved/file.rs`.
@@ -25,6 +25,7 @@ mod file_tree;
 mod font_size;
 mod git;
 mod grid;
+mod joining_characters;
 mod keyboard;
 mod keys;
 pub mod kit;
