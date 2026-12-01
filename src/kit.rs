@@ -1,16 +1,18 @@
-//! GPUI Kit, which draws the read-only editor and the diff in the preview, and the text
-//! fields. This module is in the shell. Kit binds its own keys when it starts, and
+//! GPUI Kit, which draws the read-only editor, Rendered Markdown and the diff in the preview,
+//! and the text fields. This module is in the shell. Kit binds its own keys when it starts, and
 //! `actions::bind_keys` clears every binding when the config file changes, so this module keeps
 //! Kit's bindings and hands them back.
 
 use gpui::{App, Global, KeyBinding};
-use gpui_kit::component::input::DeleteToPreviousWordStart;
+use gpui_kit::component::input::{Copy, DeleteToPreviousWordStart};
 use gpui_kit::component::{Theme, ThemeMode};
 
 use crate::look;
 
 /// The key context of Kit's text field and editor.
 pub(crate) const FIELD_CONTEXT: &str = "Input";
+/// The key context of Kit's text view, which draws Rendered Markdown.
+const TEXT_VIEW_CONTEXT: &str = "TextView";
 
 struct KitKeys(Vec<KeyBinding>);
 
@@ -32,23 +34,30 @@ pub fn init(cx: &mut App) {
         .skip(before)
         .filter(|binding| binding.predicate().is_some())
         .cloned()
-        .chain(field_keys())
+        .chain(own_keys())
         .collect();
     cx.set_global(KitKeys(keys));
 }
 
-/// The keys that Ruta's text fields add to Kit's. They come after Kit's, so they win.
-fn field_keys() -> Vec<KeyBinding> {
-    // Kit deletes one character with Ctrl+Backspace on macOS, and `docs/design.md`, section
-    // "Keyboard", has it delete the word before the caret on both platforms.
+/// The keys that Ruta's text fields and Rendered Markdown add to Kit's. They come after Kit's,
+/// so they win.
+fn own_keys() -> Vec<KeyBinding> {
     if cfg!(target_os = "macos") {
+        // Kit deletes one character with Ctrl+Backspace on macOS, and `docs/design.md`,
+        // section "Keyboard", has it delete the word before the caret on both platforms.
         vec![KeyBinding::new(
             "ctrl-backspace",
             DeleteToPreviousWordStart,
             Some(FIELD_CONTEXT),
         )]
     } else {
-        Vec::new()
+        // Kit's text view copies with Ctrl+C on Linux, and Rendered Markdown copies with the
+        // terminal's copy key (`docs/design.md`, Rendered Markdown).
+        vec![KeyBinding::new(
+            "ctrl-shift-c",
+            Copy,
+            Some(TEXT_VIEW_CONTEXT),
+        )]
     }
 }
 

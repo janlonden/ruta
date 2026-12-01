@@ -33,7 +33,7 @@ const ITEMS: [&str; 10] = [
 ];
 
 /// A test app whose windows lay text out with the platform's fonts, as the app does.
-fn app_with_real_text() -> TestAppContext {
+pub(super) fn app_with_real_text() -> TestAppContext {
     TestAppContext::build_with_text_system(TestDispatcher::new(0), None, crate::test_text_system())
 }
 

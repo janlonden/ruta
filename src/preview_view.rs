@@ -138,6 +138,16 @@ impl PreviewView {
         }
     }
 
+    /// How far the Rendered Markdown has scrolled, how far it can scroll and the height of its
+    /// page, or `None` for a preview without it.
+    #[cfg(test)]
+    pub(crate) fn markdown_scroll(&self, cx: &App) -> Option<(f32, f32, f32)> {
+        match &self.shown {
+            Some(Shown::Markdown(view)) => Some(view.read(cx).scroll(cx)),
+            Some(Shown::Text(_) | Shown::Diff(_)) | None => None,
+        }
+    }
+
     /// The editor of the text preview, or `None` for a preview without text.
     fn text(&self) -> Option<&Entity<EditorState>> {
         match &self.shown {

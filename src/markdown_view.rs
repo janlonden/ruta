@@ -1,14 +1,18 @@
 //! Rendered Markdown in the preview (`docs/design.md`, Rendered Markdown), drawn by GPUI Kit's
-//! `TextView`. This module is in the shell.
+//! `TextView`. This module is in the shell, and `markdown` in the pure core decides how a key
+//! scrolls.
 
 use gpui::{
-    App, ClickEvent, Context, Entity, FocusHandle, FontWeight, IntoElement, Render, SharedString,
-    StyleRefinement, Window, div, prelude::*, px, relative,
+    App, ClickEvent, Context, Entity, FocusHandle, FontWeight, IntoElement, KeyDownEvent,
+    ListOffset, Render, SharedString, StyleRefinement, Window, div, prelude::*, px, relative,
 };
+use gpui_kit::base::TextSelectionLayer;
 use gpui_kit::base::text::{MarkdownExtensions, TextView, TextViewState, TextViewStyle};
 use gpui_kit::component::text::FrontmatterPlugin;
 
+use crate::keys::{KeyPress, Modifiers};
 use crate::look::{self, LINE_HEIGHT, MARKDOWN_LINE_CELLS};
+use crate::markdown::{self, Scroll};
 
 /// The Rendered Markdown of one file.
 pub(crate) struct MarkdownView {
@@ -42,6 +46,47 @@ impl MarkdownView {
     #[cfg(test)]
     pub(crate) fn rendered_text(&self, cx: &App) -> String {
         self.state.read(cx).rendered_text().as_str().to_string()
+    }
+
+    /// How far the view has scrolled, how far it can scroll and the height of its page.
+    #[cfg(test)]
+    pub(crate) fn scroll(&self, cx: &App) -> (f32, f32, f32) {
+        let list = self.state.read(cx).list_state();
+        (
+            -f32::from(list.scroll_px_offset_for_scrollbar().y),
+            f32::from(list.max_offset_for_scrollbar().y),
+            f32::from(list.viewport_bounds().size.height),
+        )
+    }
+
+    /// Scrolls by the key of `event`, when it is one of the scroll keys.
+    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let keystroke = &event.keystroke;
+        let press = KeyPress {
+            key: &keystroke.key,
+            modifiers: Modifiers {
+                control: keystroke.modifiers.control,
+                alt: keystroke.modifiers.alt,
+                shift: keystroke.modifiers.shift,
+                platform: keystroke.modifiers.platform,
+            },
+        };
+        let Some(scroll) = markdown::scroll(&press) else {
+            return;
+        };
+        let list = self.state.read(cx).list_state().clone();
+        let line = px(look::font_size(cx) * LINE_HEIGHT);
+        let page = list.viewport_bounds().size.height;
+        match scroll {
+            Scroll::LineUp => list.scroll_by(-line),
+            Scroll::LineDown => list.scroll_by(line),
+            Scroll::PageUp => list.scroll_by(-page),
+            Scroll::PageDown => list.scroll_by(page),
+            Scroll::Top => list.scroll_to(ListOffset::default()),
+            Scroll::Bottom => list.scroll_to_end(),
+        }
+        cx.stop_propagation();
+        cx.notify();
     }
 
     /// A click on a link does nothing yet. Ticket 03 opens the link from here.
@@ -83,15 +128,22 @@ impl Render for MarkdownView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let line_width =
             look::text_width("0", FontWeight::NORMAL, window, cx) * MARKDOWN_LINE_CELLS;
-        div().size_full().child(
-            TextView::new(&self.state)
-                .style(style(cx))
-                .markdown_extensions(self.extensions.clone())
-                .scrollable(true)
-                .selectable(true)
-                .on_link_click(Self::follow_link)
-                .line_height(relative(LINE_HEIGHT))
-                .max_w(px(line_width)),
-        )
+        div()
+            .size_full()
+            .debug_selector(|| "markdown".into())
+            .on_key_down(cx.listener(Self::key_down))
+            // The mouse selects text in Kit's text view only under a selection layer, and
+            // no other view of the window needs one.
+            .child(TextSelectionLayer)
+            .child(
+                TextView::new(&self.state)
+                    .style(style(cx))
+                    .markdown_extensions(self.extensions.clone())
+                    .scrollable(true)
+                    .selectable(true)
+                    .on_link_click(Self::follow_link)
+                    .line_height(relative(LINE_HEIGHT))
+                    .max_w(px(line_width)),
+            )
     }
 }
