@@ -1,6 +1,7 @@
 //! Reading the files of the file search off the main thread: the file system and the `git`
 //! binary. This module is in the edge layer, and `FileSearch` ranks what it hands over.
 
+use std::fs::FileType;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -32,15 +33,17 @@ pub(crate) fn find(
     let ended = match location.git_dir {
         Some(_) => git::list_files(root, show_ignored, |path| {
             let full = root.join(&path);
-            // Git lists a submodule or a repo inside the repo as one entry. The file tree
-            // shows the files inside it, and git ignores none of them.
-            if full.is_dir() {
-                walk(root, path, &mut batches)
-            // Git lists a tracked file that was deleted, which the file tree doesn't show.
-            } else if full.symlink_metadata().is_ok() {
-                batches.push(path)
-            } else {
-                Ok(())
+            // Git lists a tracked file that was deleted, which the file tree doesn't show, so
+            // its type can't be read and it is skipped.
+            match entry(
+                full.symlink_metadata().ok().map(|meta| meta.file_type()),
+                &full,
+            ) {
+                // Git lists a submodule or a repo inside the repo as one entry. The file tree
+                // shows the files inside it, and git ignores none of them.
+                Entry::Folder => walk(root, path, &mut batches),
+                Entry::File => batches.push(path),
+                Entry::Skipped => Ok(()),
             }
         }),
         None => walk(root, PathBuf::new(), &mut batches),
@@ -72,15 +75,35 @@ fn walk<F: FnMut(Vec<PathBuf>) -> bool>(
                 continue;
             }
             let path = folder.join(child.file_name());
-            match child.file_type() {
-                Ok(kind) if kind.is_dir() => folders.push(path),
-                Ok(kind) if kind.is_symlink() && child.path().is_dir() => {}
-                Ok(_) => batches.push(path)?,
-                Err(_) => {}
+            match entry(child.file_type().ok(), &child.path()) {
+                Entry::Folder => folders.push(path),
+                Entry::File => batches.push(path)?,
+                Entry::Skipped => {}
             }
         }
     }
     Ok(())
+}
+
+/// What the search does with an entry of the file system.
+enum Entry {
+    /// A folder, whose files the search lists.
+    Folder,
+    File,
+    /// A link to a folder, or an entry whose type can't be read.
+    Skipped,
+}
+
+/// What the search does with the entry at `full`, whose type `kind` was read without
+/// following a link, or is `None` when it can't be read. A link to a folder is skipped,
+/// because one to a parent folder would list the tree again or loop.
+fn entry(kind: Option<FileType>, full: &Path) -> Entry {
+    match kind {
+        Some(kind) if kind.is_dir() => Entry::Folder,
+        Some(kind) if kind.is_symlink() && full.is_dir() => Entry::Skipped,
+        Some(_) => Entry::File,
+        None => Entry::Skipped,
+    }
 }
 
 /// Why `find` stopped before it had read every file.
