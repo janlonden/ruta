@@ -1,5 +1,6 @@
-//! The mouse in a window: edge drags, title drags, the minimized bar, and clicks and drags
-//! inside a terminal's text.
+//! The mouse in a window: edge drags, title drags, the minimized bar, clicks and drags inside
+//! a terminal's text, the first click on a terminal that isn't focused, and files and sidebar
+//! entries dropped on a terminal.
 
 use gpui::{ExternalPaths, FileDropEvent, Modifiers, MouseButton, Point, TestAppContext, point};
 

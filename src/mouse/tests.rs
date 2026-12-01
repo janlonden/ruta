@@ -1,4 +1,5 @@
-//! Tests of the mouse reports a program in a mouse mode gets.
+//! Tests of the mouse in a terminal's text: the reports a program in a mouse mode gets, the
+//! press and the drag that select, and the wheel.
 
 use super::*;
 

@@ -149,8 +149,8 @@ actions!(palette, [SelectNext, SelectPrevious, Confirm, Dismiss]);
 pub(crate) const WINDOW_CONTEXT: &str = "Ruta";
 /// The key context of a terminal.
 pub(crate) const TERMINAL_CONTEXT: &str = "Terminal";
-/// The key context of the command palette, and of the file search, which takes the same
-/// keys.
+/// The key context of the command palette, and of the file search and the context menu,
+/// which take the same keys.
 pub(crate) const PALETTE_CONTEXT: &str = "Palette";
 /// The key context of the sidebar, and of the preview over the grid.
 pub(crate) const SIDEBAR_CONTEXT: &str = "Sidebar";

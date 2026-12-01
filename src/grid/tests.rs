@@ -1,6 +1,6 @@
 //! Tests of the grid: splits, holes, restores, resizes, swaps, neighbours and new sizes, and a
 //! test that runs thousands of random operations. The builders here are `pub(crate)` for the
-//! tests of the arrangement and of `grid/even.rs`.
+//! tests of the other modules that place terminals on a grid.
 
 use std::collections::BTreeSet;
 

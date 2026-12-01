@@ -96,7 +96,7 @@ pub(crate) enum Scope {
     Terminal,
     /// In the sidebar, and in the preview over the grid.
     Sidebar,
-    /// In the command palette.
+    /// In the command palette, the file search and the context menu.
     Palette,
     /// In the preview, which is inside `Sidebar`.
     Preview,
@@ -248,9 +248,10 @@ impl Command {
 
     /// Whether the command palette lists the command. It leaves out itself and the commands
     /// that restore a position in the minimized bar, because the entry of the terminal at that
-    /// position runs the same and shows its key. It leaves out the commands that move inside
-    /// the palette, the sidebar or the preview, because the palette runs a command
-    /// from the focused terminal.
+    /// position runs the same and shows its key. It leaves out the commands that work only
+    /// inside the palette, the sidebar or the preview. The palette closes before an entry runs,
+    /// and the entry runs from where the keyboard returns, so these would do nothing unless the
+    /// palette opened from that place, where their keys already work.
     pub(crate) fn in_palette(self) -> bool {
         !matches!(
             self,
