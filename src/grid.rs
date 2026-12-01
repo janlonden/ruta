@@ -109,11 +109,19 @@ impl Rect {
         }
     }
 
+    /// The right and bottom sides as `right` and `bottom` give them, summed in u32, so a
+    /// rectangle from a damaged state file can't overflow.
+    fn wide_right_and_bottom(self) -> (u32, u32) {
+        (
+            u32::from(self.x) + u32::from(self.width),
+            u32::from(self.y) + u32::from(self.height),
+        )
+    }
+
     /// Whether every cell of the rectangle lies on a grid of `size`.
     pub(crate) fn lies_in(self, size: GridSize) -> bool {
-        // Summed in u32, so a rectangle from a damaged state file can't overflow here.
-        u32::from(self.x) + u32::from(self.width) <= u32::from(size.columns)
-            && u32::from(self.y) + u32::from(self.height) <= u32::from(size.rows)
+        let (right, bottom) = self.wide_right_and_bottom();
+        right <= u32::from(size.columns) && bottom <= u32::from(size.rows)
     }
 
     fn overlaps(self, other: Rect) -> bool {
@@ -129,19 +137,11 @@ impl Rect {
     /// when it lay outside `from`, and a restore then splits the focused terminal instead.
     #[must_use]
     pub(crate) fn scaled(self, from: GridSize, to: GridSize) -> Rect {
-        // Summed in u32, so a rectangle from a damaged state file can't overflow here.
+        let (right, bottom) = self.wide_right_and_bottom();
         let x = scaled_edge(self.x.into(), from.columns, to.columns);
-        let right = scaled_edge(
-            u32::from(self.x) + u32::from(self.width),
-            from.columns,
-            to.columns,
-        );
+        let right = scaled_edge(right, from.columns, to.columns);
         let y = scaled_edge(self.y.into(), from.rows, to.rows);
-        let bottom = scaled_edge(
-            u32::from(self.y) + u32::from(self.height),
-            from.rows,
-            to.rows,
-        );
+        let bottom = scaled_edge(bottom, from.rows, to.rows);
         Rect {
             x,
             y,

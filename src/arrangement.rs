@@ -179,9 +179,9 @@ impl Arrangement {
         } else {
             return None;
         };
-        let mut statuses = BTreeMap::clone(&closed.statuses);
-        statuses.remove(&id);
-        Some(closed.with_statuses(statuses))
+        Some(closed.with_statuses_changed(|statuses| {
+            statuses.remove(&id);
+        }))
     }
 
     /// The arrangement after the shell of terminal `id` exited. It closes the terminal as
@@ -218,10 +218,10 @@ impl Arrangement {
     pub(crate) fn minimize(&self, id: TerminalId, command: Option<&str>) -> Option<Arrangement> {
         let (mut minimized, rect) = self.take_out(id)?;
         minimized.minimized.push((id, rect));
-        if let Some(status) = self.statuses.get(&id) {
-            Rc::make_mut(&mut minimized.statuses).insert(id, status.minimize_with(command));
-        }
-        Some(minimized)
+        Some(match self.statuses.get(&id) {
+            Some(status) => minimized.with_status(id, status.minimize_with(command)),
+            None => minimized,
+        })
     }
 
     /// The arrangement with a minimized terminal back on its old rectangle, cut out of the
@@ -234,14 +234,15 @@ impl Arrangement {
     pub(crate) fn restore(&self, id: TerminalId) -> Result<Arrangement, Refusal> {
         let rect = self.minimized_rect(id).ok_or(Refusal::UnknownTerminal)?;
         let grid = self.grid.restore(id, rect, self.focused)?;
-        let mut statuses = BTreeMap::clone(&self.statuses);
-        if let Some(status) = statuses.get_mut(&id) {
-            *status = status.restore();
-        }
+        let restored = self.with_grid(grid);
+        let restored = match self.statuses.get(&id) {
+            Some(status) => restored.with_status(id, status.restore()),
+            None => restored,
+        };
         Ok(Arrangement {
             focused: Some(id),
             minimized: self.minimized_without(id),
-            ..self.with_grid(grid).with_statuses(statuses)
+            ..restored
         })
     }
 
@@ -353,9 +354,23 @@ impl Arrangement {
         }
     }
 
-    /// The arrangement with `statuses` in place of the titles and marks.
+    /// The arrangement with `status` as the status of terminal `id`.
     #[must_use]
-    fn with_statuses(&self, statuses: BTreeMap<TerminalId, Status>) -> Arrangement {
+    fn with_status(&self, id: TerminalId, status: Status) -> Arrangement {
+        self.with_statuses_changed(|statuses| {
+            statuses.insert(id, status);
+        })
+    }
+
+    /// The arrangement with the titles and marks that `change` makes of a copy of these. Every
+    /// change of the statuses comes through here, because earlier arrangements share them.
+    #[must_use]
+    fn with_statuses_changed(
+        &self,
+        change: impl FnOnce(&mut BTreeMap<TerminalId, Status>),
+    ) -> Arrangement {
+        let mut statuses = BTreeMap::clone(&self.statuses);
+        change(&mut statuses);
         Arrangement {
             grid: self.grid.clone(),
             focused: self.focused,

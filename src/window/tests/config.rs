@@ -15,7 +15,9 @@ fn grid_size(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> (
 }
 
 fn problems(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<String> {
-    window.read_with(cx, RutaWindow::problems).unwrap()
+    window
+        .read_with(cx, |this, _| this.problem_lines())
+        .unwrap()
 }
 
 #[gpui::test]
