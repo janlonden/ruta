@@ -114,3 +114,35 @@ fn the_switch_turns_rendered_markdown_into_source_and_back() {
     assert_eq!(MarkdownForm::Rendered.switched(), MarkdownForm::Source);
     assert_eq!(MarkdownForm::Source.switched(), MarkdownForm::Rendered);
 }
+
+#[test]
+fn the_title_row_names_the_form_that_the_switch_shows_and_only_for_markdown() {
+    let labels = |markdown| {
+        title_row_actions(markdown)
+            .map(|(_, label)| label)
+            .collect::<Vec<_>>()
+    };
+    let copy = Command::CopyPath.label();
+    let open = Command::OpenInEditor.label();
+    assert_eq!(labels(None), [copy, open, "Close"]);
+    assert_eq!(
+        labels(Some(MarkdownForm::Rendered)),
+        [copy, open, "Source", "Close"]
+    );
+    assert_eq!(
+        labels(Some(MarkdownForm::Source)),
+        [copy, open, "Rendered", "Close"]
+    );
+    let commands: Vec<Command> = title_row_actions(Some(MarkdownForm::Source))
+        .map(|(command, _)| command)
+        .collect();
+    assert_eq!(
+        commands,
+        [
+            Command::CopyPath,
+            Command::OpenInEditor,
+            Command::ToggleMarkdownSource,
+            Command::ClosePreview
+        ]
+    );
+}

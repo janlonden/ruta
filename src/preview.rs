@@ -145,9 +145,29 @@ impl TitleRow {
     }
 }
 
+/// The actions of the preview's title row in order, with their labels. A Markdown file has the
+/// switch between rendered and source, labelled with the form it shows next (`docs/design.md`,
+/// Rendered Markdown).
+pub(crate) fn title_row_actions(
+    markdown: Option<MarkdownForm>,
+) -> impl Iterator<Item = (Command, &'static str)> {
+    let switch = markdown.map(|form| {
+        let label = match form.switched() {
+            MarkdownForm::Rendered => "Rendered",
+            MarkdownForm::Source => "Source",
+        };
+        (Command::ToggleMarkdownSource, label)
+    });
+    [Command::CopyPath, Command::OpenInEditor]
+        .map(|command| (command, action_label(command)))
+        .into_iter()
+        .chain(switch)
+        .chain([(Command::ClosePreview, action_label(Command::ClosePreview))])
+}
+
 /// The label of an action in the preview's title row. The design names "Close preview" just
 /// "Close" there, as the preview is what it closes.
-pub(crate) fn action_label(command: Command) -> &'static str {
+fn action_label(command: Command) -> &'static str {
     if command == Command::ClosePreview {
         "Close"
     } else {

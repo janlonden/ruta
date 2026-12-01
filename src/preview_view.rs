@@ -121,9 +121,10 @@ impl PreviewView {
     /// takes it, so the arrow keys move in it.
     pub(crate) fn keyboard_handle(&self, cx: &App) -> FocusHandle {
         match &self.shown {
-            Some(Shown::Text(editor)) => editor.read(cx).focus_handle(cx),
+            Some(Shown::Text(editor) | Shown::MarkdownSource(editor)) => {
+                editor.read(cx).focus_handle(cx)
+            }
             Some(Shown::Markdown(view)) => view.read(cx).focus_handle(cx),
-            Some(Shown::MarkdownSource(editor)) => editor.read(cx).focus_handle(cx),
             Some(Shown::Diff(diff)) => diff.read(cx).focus_handle(cx),
             None => self.focus_handle.clone(),
         }
@@ -338,20 +339,21 @@ impl Render for PreviewView {
         // time, as a change to the font size or the config file may come while it is open.
         kit::follow_look(cx);
         let theme = look::theme(cx).clone();
-        let button = |command: Command| {
+        let button = |(command, label): (Command, &'static str)| {
             let action = actions::action(command);
             let key = actions::shown_key(action.as_ref(), Some(&self.focus_handle), window);
-            // The preview closes through its own event, so the label works whichever element has
-            // the keyboard.
+            // The preview closes and switches through its own entity, so these labels work
+            // whichever element has the keyboard. A click in the sidebar gives it the keyboard
+            // with the preview open, and an action dispatched from there misses the preview.
             let this = cx.entity();
-            let close = command == Command::ClosePreview;
-            let label = preview::action_label(command);
             look::action_label(label, key.as_ref(), &theme, cx)
                 .id(label)
                 .debug_selector(move || format!("preview-{label}"))
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    if close {
+                    if command == Command::ClosePreview {
                         this.update(cx, |_, cx| cx.emit(PreviewEvent::Close));
+                    } else if command == Command::ToggleMarkdownSource {
+                        this.update(cx, |this, cx| this.switch_markdown(window, cx));
                     } else {
                         window.dispatch_action(action.boxed_clone(), cx);
                     }
@@ -403,9 +405,7 @@ impl Render for PreviewView {
                                             .child(self.title_row.folder.clone()),
                                     ),
                             )
-                            .child(button(Command::CopyPath))
-                            .child(button(Command::OpenInEditor))
-                            .child(button(Command::ClosePreview)),
+                            .children(preview::title_row_actions(self.markdown_form()).map(button)),
                     )
                     // Absolute, so an image's own size can't stretch the preview.
                     .child(
