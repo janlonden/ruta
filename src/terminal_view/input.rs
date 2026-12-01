@@ -11,7 +11,8 @@ use gpui::{
 use super::TerminalView;
 use crate::actions::{Copy, Paste};
 use crate::command::Platform;
-use crate::keys::{self, KeyPress, Modifiers};
+use crate::keys;
+use crate::typing;
 
 impl TerminalView {
     /// Sends the bytes of a key that types no text to the shell.
@@ -21,16 +22,7 @@ impl TerminalView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let keystroke = &event.keystroke;
-        let press = KeyPress {
-            key: &keystroke.key,
-            modifiers: Modifiers {
-                control: keystroke.modifiers.control,
-                alt: keystroke.modifiers.alt,
-                shift: keystroke.modifiers.shift,
-                platform: keystroke.modifiers.platform,
-            },
-        };
+        let press = typing::pressed(event);
         let mode = *self.pty.term().lock().mode();
         // A key the encoder leaves alone types text, and the input handler writes it.
         let option = crate::settings::config(cx).option_key;

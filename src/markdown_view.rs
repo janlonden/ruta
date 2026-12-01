@@ -18,10 +18,10 @@ use gpui_kit::component::text::FrontmatterPlugin;
 use gpui_kit::component::tooltip::Tooltip;
 
 use crate::colors::Theme;
-use crate::keys::{KeyPress, Modifiers};
 use crate::look::{self, FRONTMATTER_KEY_GAP, LINE_HEIGHT, MARKDOWN_LINE_CELLS};
 use crate::markdown::{self, Images, Scroll, link};
 use crate::settings;
+use crate::typing;
 
 /// The name of the node that holds the keys and values of YAML frontmatter.
 const FRONTMATTER: &str = "frontmatter";
@@ -158,17 +158,7 @@ impl MarkdownView {
 
     /// Scrolls by the key of `event`, when it is one of the scroll keys.
     fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let keystroke = &event.keystroke;
-        let press = KeyPress {
-            key: &keystroke.key,
-            modifiers: Modifiers {
-                control: keystroke.modifiers.control,
-                alt: keystroke.modifiers.alt,
-                shift: keystroke.modifiers.shift,
-                platform: keystroke.modifiers.platform,
-            },
-        };
-        let Some(scroll) = markdown::scroll(&press) else {
+        let Some(scroll) = markdown::scroll(&typing::pressed(event)) else {
             return;
         };
         let list = self.state.read(cx).list_state().clone();
