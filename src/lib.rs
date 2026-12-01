@@ -47,6 +47,7 @@ mod saved;
 pub mod settings;
 mod shell_quoting;
 mod sidebar;
+mod sidebar_listing;
 mod sidebar_view;
 mod status;
 mod terminal_view;

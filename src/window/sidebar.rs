@@ -17,6 +17,7 @@ use crate::menu::Handoff;
 use crate::preview_view::{PreviewEvent, PreviewView};
 use crate::settings;
 use crate::sidebar::{self, Sidebar, SidebarState, View};
+use crate::sidebar_listing::SidebarListing;
 use crate::sidebar_view::{SidebarEvent, SidebarView};
 
 /// How often the window asks the focused terminal for its folder. Nothing signals a `cd`, so
@@ -34,6 +35,7 @@ impl gpui::Global for Handoffs {}
 
 /// The sidebar of a window.
 pub(super) struct WindowSidebar {
+    listing: Entity<SidebarListing>,
     view: Entity<SidebarView>,
     _sidebar_events: Subscription,
     /// The toolbar shows the sidebar's view, its number of changes and its folder.
@@ -52,7 +54,8 @@ pub(super) struct OpenPreview {
 impl WindowSidebar {
     /// The sidebar of a new window, which follows the focused terminal's folder.
     pub(super) fn new(window: &mut Window, cx: &mut Context<RutaWindow>) -> WindowSidebar {
-        let view = cx.new(SidebarView::new);
+        let listing = cx.new(|_| SidebarListing::new());
+        let view = cx.new(|cx| SidebarView::new(listing.clone(), cx));
         let sidebar_events =
             cx.subscribe_in(&view, window, |this, _, event, window, cx| match event {
                 SidebarEvent::Open(target) => {
@@ -74,6 +77,7 @@ impl WindowSidebar {
             cx,
         );
         WindowSidebar {
+            listing,
             view,
             _sidebar_events: sidebar_events,
             _sidebar_changes: sidebar_changes,
@@ -84,22 +88,37 @@ impl WindowSidebar {
 
 impl RutaWindow {
     /// The view of the sidebar.
+    #[cfg(test)]
     pub(crate) fn sidebar_view(&self) -> &Entity<SidebarView> {
         &self.sidebar.view
     }
 
+    /// What the sidebar lists, and the folder it follows.
+    pub(crate) fn sidebar_listing(&self) -> &Entity<SidebarListing> {
+        &self.sidebar.listing
+    }
+
+    /// Changes the sidebar's entries, selection or state as `change` says.
+    pub(super) fn change_sidebar(
+        &mut self,
+        change: impl FnOnce(Sidebar) -> Sidebar,
+        cx: &mut Context<Self>,
+    ) {
+        self.sidebar
+            .listing
+            .update(cx, |listing, cx| listing.change(change, cx));
+    }
+
     /// The window with the sidebar hidden, so the grid takes the whole width.
     #[cfg(test)]
-    pub(crate) fn without_sidebar(self, cx: &mut Context<Self>) -> Self {
-        self.sidebar
-            .view
-            .update(cx, |view, cx| view.set_shown(false, cx));
+    pub(crate) fn without_sidebar(mut self, cx: &mut Context<Self>) -> Self {
+        self.change_sidebar(|sidebar| sidebar.set_shown(false), cx);
         self
     }
 
     /// The sidebar's entries, selection and state, without the view around them.
     pub(crate) fn sidebar<'a>(&self, cx: &'a App) -> &'a Sidebar {
-        self.sidebar.view.read(cx).sidebar()
+        self.sidebar.listing.read(cx).sidebar()
     }
 
     /// Whether the sidebar is shown and which view it has.
@@ -118,8 +137,8 @@ impl RutaWindow {
             return;
         };
         self.sidebar
-            .view
-            .update(cx, |view, cx| view.follow(folder, cx));
+            .listing
+            .update(cx, |listing, cx| listing.follow(folder, cx));
     }
 
     /// Whether the sidebar has the keyboard.
@@ -152,9 +171,7 @@ impl RutaWindow {
     /// sidebar had it.
     pub(super) fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let shown = !self.sidebar_state(cx).shown;
-        self.sidebar
-            .view
-            .update(cx, |view, cx| view.set_shown(shown, cx));
+        self.change_sidebar(|sidebar| sidebar.set_shown(shown), cx);
         if keyboard::leaves_hidden_sidebar(self.keyboard(window, cx), shown) {
             self.focus_terminal(window, cx);
         }
@@ -170,11 +187,10 @@ impl RutaWindow {
             return;
         }
         self.follow_focused_folder(cx);
-        self.sidebar.view.update(cx, |view, cx| {
-            view.set_shown(true, cx);
-            view.switch_to(wanted, cx);
-            view.take_keyboard(window, cx);
-        });
+        self.change_sidebar(|sidebar| sidebar.set_shown(true).switch_to(wanted), cx);
+        self.sidebar
+            .view
+            .update(cx, |view, cx| view.take_keyboard(window, cx));
         cx.notify();
     }
 
@@ -241,7 +257,7 @@ impl RutaWindow {
     fn current_path(&self, cx: &Context<Self>) -> Option<std::path::PathBuf> {
         match &self.preview {
             Some(open) => Some(open.overlay.view.read(cx).path().to_path_buf()),
-            None => self.sidebar.view.read(cx).selected_path(),
+            None => self.sidebar(cx).selected_path(),
         }
     }
 
@@ -350,9 +366,7 @@ impl RutaWindow {
                         cx.listener(move |this, _, _, cx| {
                             // The toolbar under the label would start to move the window.
                             cx.stop_propagation();
-                            this.sidebar
-                                .view
-                                .update(cx, |sidebar, cx| sidebar.switch_to(view, cx));
+                            this.change_sidebar(|sidebar| sidebar.switch_to(view), cx);
                         }),
                     )
                     .child(text)
@@ -363,7 +377,7 @@ impl RutaWindow {
     /// The folder of the focused terminal as the toolbar shows it, with `~` for the home
     /// folder.
     pub(super) fn focused_folder_label(&self, cx: &App) -> Option<String> {
-        let folder = self.sidebar.view.read(cx).folder()?;
+        let folder = self.sidebar.listing.read(cx).folder()?;
         Some(sidebar::folder_label(folder, &super::home_folder()))
     }
 

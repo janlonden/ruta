@@ -1,0 +1,193 @@
+//! The sidebar's entries, kept current with the folder on disk, from `docs/design.md`, section
+//! "Sidebar". This module is in the shell. It finds the repo or worktree root of the folder
+//! that the window hands it, lists the changes and the file tree of the root off the main
+//! thread, and lists again when files change. It holds no view, so a test runs it on a folder
+//! without a window.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use futures::StreamExt;
+use gpui::{Context, Task, prelude::*};
+
+use crate::file_tree;
+use crate::git;
+use crate::sidebar::{Effect, Sidebar};
+use crate::watch;
+
+/// How long the listing waits after a file changes before it lists again, because a change
+/// such as a checkout or a build writes many files.
+const SETTLE: Duration = Duration::from_millis(150);
+
+/// The sidebar's entries, selection and state, with the listing and the file watcher behind
+/// them.
+pub(crate) struct SidebarListing {
+    sidebar: Sidebar,
+    /// The folder the sidebar follows, which may be below the root.
+    folder: Option<PathBuf>,
+    locating: Option<Task<()>>,
+    /// Present while the changes and the tree are listed.
+    listing: Option<Task<()>>,
+    /// Whether something changed while a listing ran, so it must run again.
+    relist_again: bool,
+    watcher: Option<notify::RecommendedWatcher>,
+    /// Present while the root is watched.
+    watching: Option<Task<()>>,
+}
+
+impl SidebarListing {
+    /// A listing that follows no folder yet.
+    pub(crate) fn new() -> SidebarListing {
+        SidebarListing {
+            sidebar: Sidebar::default(),
+            folder: None,
+            locating: None,
+            listing: None,
+            relist_again: false,
+            watcher: None,
+            watching: None,
+        }
+    }
+
+    /// The entries, the selection and the state.
+    pub(crate) fn sidebar(&self) -> &Sidebar {
+        &self.sidebar
+    }
+
+    /// The folder the sidebar follows, which is the focused terminal's folder.
+    pub(crate) fn folder(&self) -> Option<&Path> {
+        self.folder.as_deref()
+    }
+
+    /// Moves the sidebar to `folder`, and to its repo or worktree root.
+    pub(crate) fn follow(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        if self.folder.as_ref() == Some(&folder) {
+            return;
+        }
+        self.folder = Some(folder.clone());
+        self.locating = Some(cx.spawn(async move |this, cx| {
+            let location = cx
+                .background_spawn(async move { git::locate(&folder) })
+                .await;
+            // The update fails only once the window is closed, and then nothing shows the
+            // sidebar.
+            this.update(cx, |this, cx| {
+                let (sidebar, moved) = std::mem::take(&mut this.sidebar).follow(location);
+                this.sidebar = sidebar;
+                if moved {
+                    // A listing of the old root would be dropped anyway.
+                    this.listing = None;
+                    this.relist_again = false;
+                    this.watch(cx);
+                    this.relist(cx);
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    /// Replaces the sidebar with what `change` makes of it.
+    pub(crate) fn change(
+        &mut self,
+        change: impl FnOnce(Sidebar) -> Sidebar,
+        cx: &mut Context<Self>,
+    ) {
+        self.sidebar = change(std::mem::take(&mut self.sidebar));
+        cx.notify();
+    }
+
+    /// Replaces the sidebar with what `change` makes of it, and lists again when the change
+    /// asks for it. Returns the effect, whose other cases the view carries out.
+    pub(crate) fn act(
+        &mut self,
+        change: impl FnOnce(Sidebar) -> (Sidebar, Effect),
+        cx: &mut Context<Self>,
+    ) -> Effect {
+        let (sidebar, effect) = change(std::mem::take(&mut self.sidebar));
+        self.sidebar = sidebar;
+        if effect == Effect::Relist {
+            self.relist(cx);
+        }
+        cx.notify();
+        effect
+    }
+
+    /// Lists the changes and the tree of the root again, off the main thread.
+    fn relist(&mut self, cx: &mut Context<Self>) {
+        if self.listing.is_some() {
+            self.relist_again = true;
+            return;
+        }
+        let Some(location) = self.sidebar.location().cloned() else {
+            return;
+        };
+        let expanded = self.sidebar.expanded().clone();
+        let show_ignored = self.sidebar.show_ignored();
+        self.listing = Some(cx.spawn(async move |this, cx| {
+            let listed = location.clone();
+            let (status, files) = cx
+                .background_spawn(async move {
+                    let status = match listed.git_dir {
+                        Some(_) => git::status(&listed.root),
+                        None => git::RepoStatus::default(),
+                    };
+                    (status, file_tree::list(&listed, &expanded, show_ignored))
+                })
+                .await;
+            // The update fails only once the window is closed, and then nothing shows the
+            // listing.
+            this.update(cx, |this, cx| {
+                this.listing = None;
+                this.sidebar =
+                    std::mem::take(&mut this.sidebar).set_contents(&location, status, files);
+                this.watch_open_folders();
+                cx.notify();
+                if std::mem::take(&mut this.relist_again) {
+                    this.relist(cx);
+                }
+            })
+            .ok();
+        }));
+    }
+
+    /// Watches the root for changes, as `watch::root` says.
+    fn watch(&mut self, cx: &mut Context<Self>) {
+        self.watcher = None;
+        self.watching = None;
+        let Some(location) = self.sidebar.location().cloned() else {
+            return;
+        };
+        let (watcher, mut events) = watch::root(&location);
+        match watcher {
+            Ok(watcher) => self.watcher = Some(watcher),
+            Err(error) => {
+                eprintln!("ruta: {} is not watched: {error}", location.root.display());
+                return;
+            }
+        }
+        let git_dir = location.git_dir;
+        self.watching = Some(cx.spawn(async move |this, cx| {
+            while let Some(event) = events.next().await {
+                if !watch::matters(&event, git_dir.as_deref()) {
+                    continue;
+                }
+                cx.background_executor().timer(SETTLE).await;
+                while events.try_recv().is_ok() {}
+                if this.update(cx, SidebarListing::relist).is_err() {
+                    break;
+                }
+            }
+        }));
+    }
+
+    /// Outside a repo, adds a watch on each open folder.
+    fn watch_open_folders(&mut self) {
+        if let (Some(watcher), Some(location)) = (&mut self.watcher, self.sidebar.location()) {
+            watch::open_folders(watcher, location, self.sidebar.expanded());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

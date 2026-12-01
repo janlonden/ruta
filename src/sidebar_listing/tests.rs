@@ -1,0 +1,98 @@
+//! Tests of the listing on a scratch git repo, without a window or a shell.
+
+use gpui::{Entity, TestAppContext};
+
+use super::*;
+use crate::sidebar::{Entry, View};
+use crate::testing::{self, write, write_bytes};
+
+/// A listing that follows `folder`.
+fn follow(folder: &Path, cx: &mut TestAppContext) -> Entity<SidebarListing> {
+    cx.executor().allow_parking();
+    let listing = cx.new(|_| SidebarListing::new());
+    listing.update(cx, |listing, cx| listing.follow(folder.to_path_buf(), cx));
+    listing
+}
+
+/// Runs the app until a condition that git or the file watcher makes true holds. The clock
+/// moves too, so the wait after a change ends.
+fn wait_for(
+    what: &str,
+    cx: &mut TestAppContext,
+    mut condition: impl FnMut(&mut TestAppContext) -> bool,
+) {
+    testing::wait_for(what, || {
+        cx.executor().advance_clock(SETTLE);
+        cx.run_until_parked();
+        condition(cx)
+    });
+}
+
+/// The entries of the current view, as `<area> <path>` for a change and the path for a file.
+fn entries(listing: &Entity<SidebarListing>, cx: &mut TestAppContext) -> Vec<String> {
+    listing.read_with(cx, |listing, _| {
+        listing
+            .sidebar()
+            .entries()
+            .iter()
+            .map(|entry| match entry {
+                Entry::Change(change) => format!("{:?} {}", change.area, change.path.display()),
+                Entry::File { file, .. } => file.path.display().to_string(),
+            })
+            .collect()
+    })
+}
+
+#[gpui::test]
+fn the_listing_finds_the_root_of_a_folder_below_it_and_lists_the_tree(cx: &mut TestAppContext) {
+    let repo = testing::repo("listing-root", &[("a.txt", "a\n"), ("src/b.rs", "b\n")]);
+    let listing = follow(&repo.join("src"), cx);
+    wait_for("the tree is listed", cx, |cx| {
+        entries(&listing, cx) == ["src", "a.txt"]
+    });
+    let root = listing.read_with(cx, |listing, _| {
+        listing
+            .sidebar()
+            .location()
+            .map(|location| location.root.clone())
+    });
+    assert_eq!(root, Some(repo.canonicalize().unwrap()));
+    assert_eq!(
+        listing.read_with(cx, |listing, _| listing.folder().map(Path::to_path_buf)),
+        Some(repo.join("src"))
+    );
+}
+
+#[gpui::test]
+fn the_listing_lists_a_file_written_after_it_listed(cx: &mut TestAppContext) {
+    let repo = testing::repo("listing-watch", &[("a.txt", "a\n")]);
+    let listing = follow(&repo, cx);
+    wait_for("the tree is listed", cx, |cx| {
+        entries(&listing, cx) == ["a.txt"]
+    });
+    write(&repo, "b.txt", "new\n");
+    wait_for("the new file is listed", cx, |cx| {
+        entries(&listing, cx) == ["a.txt", "b.txt"]
+    });
+    listing.update(cx, |listing, cx| {
+        listing.change(|sidebar| sidebar.switch_to(View::ChangesList), cx);
+    });
+    wait_for("the changes list has the new file", cx, |cx| {
+        entries(&listing, cx) == ["Untracked b.txt"]
+    });
+}
+
+#[gpui::test]
+fn showing_git_ignored_files_lists_the_tree_again(cx: &mut TestAppContext) {
+    let repo = testing::repo("listing-ignored", &[(".gitignore", "*.log\n")]);
+    write_bytes(&repo, "debug.log", b"");
+    let listing = follow(&repo, cx);
+    wait_for("the ignored file is hidden", cx, |cx| {
+        entries(&listing, cx) == [".gitignore"]
+    });
+    let effect = listing.update(cx, |listing, cx| listing.act(Sidebar::toggle_ignored, cx));
+    assert_eq!(effect, Effect::Relist);
+    wait_for("the ignored file is listed", cx, |cx| {
+        entries(&listing, cx) == [".gitignore", "debug.log"]
+    });
+}

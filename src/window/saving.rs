@@ -28,8 +28,7 @@ impl RutaWindow {
             let name = terminal.name.as_deref();
             this.start_shell(terminal.id, &terminal.folder, name, window, cx);
         }
-        this.sidebar_view()
-            .update(cx, |view, cx| view.set_state(saved.sidebar, cx));
+        this.change_sidebar(|sidebar| sidebar.set_state(saved.sidebar), cx);
         this.focus_terminal(window, cx);
         this
     }

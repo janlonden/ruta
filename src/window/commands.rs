@@ -10,8 +10,7 @@ use crate::command::Command;
 use crate::grid::Split;
 use crate::menu::Handoff;
 use crate::settings;
-use crate::sidebar::View;
-use crate::sidebar_view::SidebarView;
+use crate::sidebar::{Sidebar, View};
 
 /// The commands that the window runs and whose action carries no value, each with its
 /// action. The window makes them once, because its root element listens for them on every
@@ -113,11 +112,12 @@ impl RutaWindow {
             Command::ShowFileTree => self.show_view(View::FileTree, window, cx),
             Command::ShowChangesList => self.show_view(View::ChangesList, window, cx),
             Command::ShowIgnoredFiles => {
-                self.sidebar_view().update(cx, SidebarView::toggle_ignored);
+                self.sidebar_listing().update(cx, |listing, cx| {
+                    listing.act(Sidebar::toggle_ignored, cx);
+                });
             }
             Command::CloseAllFolders => {
-                self.sidebar_view()
-                    .update(cx, SidebarView::close_all_folders);
+                self.change_sidebar(Sidebar::close_all_folders, cx);
             }
             Command::FindFile => self.find_file(window, cx),
             Command::CopyPath => self.copy_current_path(cx),

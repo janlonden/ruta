@@ -1,17 +1,14 @@
 //! The sidebar, on the left of the window under the toolbar, from `docs/design.md`, section
-//! "Sidebar". This module is in the shell. The view follows the folder that the window hands
-//! it, lists the folder's root when the root or the files change, and emits what Enter opens,
-//! which the window shows in the preview.
+//! "Sidebar". This module is in the shell. The view draws the entries that `SidebarListing`
+//! keeps, takes the sidebar's keys and clicks, and emits what Enter opens, which the window
+//! shows in the preview.
 
-use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
-use futures::StreamExt;
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, Hsla, IntoElement, KeyDownEvent,
-    MouseButton, MouseDownEvent, Pixels, Point, Render, ScrollStrategy, SharedString, Task,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, IntoElement, KeyDownEvent,
+    MouseButton, MouseDownEvent, Pixels, Point, Render, ScrollStrategy, SharedString, Subscription,
     UniformListScrollHandle, Window, div, point, prelude::*, px, uniform_list,
 };
 
@@ -19,19 +16,13 @@ use crate::actions::{
     CloseFolder, LeaveSidebar, OpenEntry, OpenFolder, SIDEBAR_CONTEXT, SelectNextEntry,
     SelectPreviousEntry,
 };
-use crate::file_tree;
-use crate::git;
 use crate::look::{
     self, ENTRY_CORNER_RADIUS, ENTRY_PADDING, PART_GAP, ROW_HEIGHT, SIDEBAR_INDENT, SIDEBAR_INSET,
 };
 use crate::pointer::Position;
-use crate::sidebar::{Effect, Line, Press, ShownEntry, Sidebar, SidebarState, Target, View};
+use crate::sidebar::{Effect, Line, Press, ShownEntry, Sidebar, Target};
+use crate::sidebar_listing::SidebarListing;
 use crate::typing::typed;
-use crate::watch;
-
-/// How long the view waits after a file changes before it lists again, because a change
-/// such as a checkout or a build writes many files.
-const SETTLE: Duration = Duration::from_millis(150);
 
 /// A sidebar entry while it is dragged, which a drop on a terminal types as a path
 /// (`docs/design.md`, Mouse). GPUI takes the value of every row on every frame, so it shares
@@ -66,44 +57,31 @@ pub(crate) enum SidebarEvent {
     Leave,
 }
 
-/// The sidebar with the listing and the file watcher behind it.
+/// The sidebar's list of entries, its keys and its scroll. `SidebarListing` holds what it
+/// lists.
 pub(crate) struct SidebarView {
-    sidebar: Sidebar,
-    /// The folder the view follows, which may be below the root.
-    folder: Option<PathBuf>,
+    listing: Entity<SidebarListing>,
     focus_handle: FocusHandle,
     scroll: UniformListScrollHandle,
-    locating: Option<Task<()>>,
-    /// Present while the changes and the tree are listed.
-    listing: Option<Task<()>>,
-    /// Whether something changed while a listing ran, so it must run again.
-    relist_again: bool,
-    watcher: Option<notify::RecommendedWatcher>,
-    /// Present while the root is watched.
-    watching: Option<Task<()>>,
+    _listing_changes: Subscription,
 }
 
 impl EventEmitter<SidebarEvent> for SidebarView {}
 
 impl SidebarView {
-    /// An empty sidebar that follows no folder yet.
-    pub(crate) fn new(cx: &mut Context<Self>) -> SidebarView {
+    /// The view of `listing`. It keeps the selected entry in sight whenever the listing
+    /// changes.
+    pub(crate) fn new(listing: Entity<SidebarListing>, cx: &mut Context<Self>) -> SidebarView {
+        let listing_changes = cx.observe(&listing, |this, _, cx| {
+            this.scroll_to_selection(cx);
+            cx.notify();
+        });
         SidebarView {
-            sidebar: Sidebar::default(),
-            folder: None,
+            listing,
             focus_handle: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
-            locating: None,
-            listing: None,
-            relist_again: false,
-            watcher: None,
-            watching: None,
+            _listing_changes: listing_changes,
         }
-    }
-
-    /// The entries, the selection and the state.
-    pub(crate) fn sidebar(&self) -> &Sidebar {
-        &self.sidebar
     }
 
     /// How far the list has scrolled, in pixels.
@@ -112,193 +90,44 @@ impl SidebarView {
         -f32::from(self.scroll.0.borrow().base_handle.offset().y)
     }
 
-    /// The folder the view follows, which is the focused terminal's folder.
-    pub(crate) fn folder(&self) -> Option<&Path> {
-        self.folder.as_deref()
-    }
-
-    /// The absolute path of the selected entry.
-    pub(crate) fn selected_path(&self) -> Option<PathBuf> {
-        self.sidebar.selected_path()
-    }
-
-    /// Moves the view to `folder`, and to its repo or worktree root.
-    pub(crate) fn follow(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
-        if self.folder.as_ref() == Some(&folder) {
-            return;
-        }
-        self.folder = Some(folder.clone());
-        self.locating = Some(cx.spawn(async move |this, cx| {
-            let location = cx
-                .background_spawn(async move { git::locate(&folder) })
-                .await;
-            // The update fails only once the window is closed, and then nothing shows the
-            // sidebar.
-            this.update(cx, |this, cx| {
-                let (sidebar, moved) = std::mem::take(&mut this.sidebar).follow(location);
-                this.sidebar = sidebar;
-                if moved {
-                    // A listing of the old root would be dropped anyway.
-                    this.listing = None;
-                    this.relist_again = false;
-                    this.watch(cx);
-                    this.relist(cx);
-                }
-                cx.notify();
-            })
-            .ok();
-        }));
-    }
-
-    /// Shows or hides the sidebar with the view it has.
-    pub(crate) fn set_shown(&mut self, shown: bool, cx: &mut Context<Self>) {
-        self.change(|sidebar| sidebar.set_shown(shown));
-        cx.notify();
-    }
-
-    /// Shows or hides the sidebar and switches to the view in `state`.
-    pub(crate) fn set_state(&mut self, state: SidebarState, cx: &mut Context<Self>) {
-        self.change(|sidebar| sidebar.set_state(state));
-        self.apply(Effect::None, cx);
-    }
-
-    /// Switches to another view. It does not show a hidden sidebar.
-    pub(crate) fn switch_to(&mut self, view: View, cx: &mut Context<Self>) {
-        self.change(|sidebar| sidebar.switch_to(view));
-        self.apply(Effect::None, cx);
-    }
-
     /// Gives the sidebar the keyboard, with the first entry selected when none is.
     pub(crate) fn take_keyboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.change(Sidebar::select_first_if_none);
-        self.scroll_to_selection();
+        self.change(Sidebar::select_first_if_none, cx);
         self.focus_handle.focus(window, cx);
-        cx.notify();
-    }
-
-    /// Shows or hides git-ignored files and lists the tree again.
-    pub(crate) fn toggle_ignored(&mut self, cx: &mut Context<Self>) {
-        self.act(Sidebar::toggle_ignored, cx);
-    }
-
-    /// Closes every folder of the file tree.
-    pub(crate) fn close_all_folders(&mut self, cx: &mut Context<Self>) {
-        self.act(|sidebar| (sidebar.close_all_folders(), Effect::None), cx);
-    }
-
-    /// Lists the changes and the tree of the root again, off the main thread.
-    fn relist(&mut self, cx: &mut Context<Self>) {
-        if self.listing.is_some() {
-            self.relist_again = true;
-            return;
-        }
-        let Some(location) = self.sidebar.location().cloned() else {
-            return;
-        };
-        let expanded = self.sidebar.expanded().clone();
-        let show_ignored = self.sidebar.show_ignored();
-        self.listing = Some(cx.spawn(async move |this, cx| {
-            let listed = location.clone();
-            let (status, files) = cx
-                .background_spawn(async move {
-                    let status = match listed.git_dir {
-                        Some(_) => git::status(&listed.root),
-                        None => git::RepoStatus::default(),
-                    };
-                    (status, file_tree::list(&listed, &expanded, show_ignored))
-                })
-                .await;
-            // The update fails only once the window is closed, and then nothing shows the
-            // listing.
-            this.update(cx, |this, cx| {
-                this.listing = None;
-                this.change(|sidebar| sidebar.set_contents(&location, status, files));
-                this.watch_open_folders();
-                this.scroll_to_selection();
-                cx.notify();
-                if std::mem::take(&mut this.relist_again) {
-                    this.relist(cx);
-                }
-            })
-            .ok();
-        }));
-    }
-
-    /// Watches the root for changes, as `watch::root` says.
-    fn watch(&mut self, cx: &mut Context<Self>) {
-        self.watcher = None;
-        self.watching = None;
-        let Some(location) = self.sidebar.location().cloned() else {
-            return;
-        };
-        let (watcher, mut events) = watch::root(&location);
-        match watcher {
-            Ok(watcher) => self.watcher = Some(watcher),
-            Err(error) => {
-                eprintln!("ruta: {} is not watched: {error}", location.root.display());
-                return;
-            }
-        }
-        let git_dir = location.git_dir;
-        self.watching = Some(cx.spawn(async move |this, cx| {
-            while let Some(event) = events.next().await {
-                if !watch::matters(&event, git_dir.as_deref()) {
-                    continue;
-                }
-                cx.background_executor().timer(SETTLE).await;
-                while events.try_recv().is_ok() {}
-                if this.update(cx, SidebarView::relist).is_err() {
-                    break;
-                }
-            }
-        }));
-    }
-
-    /// Outside a repo, adds a watch on each open folder.
-    fn watch_open_folders(&mut self) {
-        if let (Some(watcher), Some(location)) = (&mut self.watcher, self.sidebar.location()) {
-            watch::open_folders(watcher, location, self.sidebar.expanded());
-        }
     }
 
     /// Replaces the sidebar with what `change` makes of it.
-    fn change(&mut self, change: impl FnOnce(Sidebar) -> Sidebar) {
-        self.sidebar = change(std::mem::take(&mut self.sidebar));
+    fn change(&mut self, change: impl FnOnce(Sidebar) -> Sidebar, cx: &mut Context<Self>) {
+        self.listing
+            .update(cx, |listing, cx| listing.change(change, cx));
     }
 
     /// Replaces the sidebar with what `change` makes of it, and carries out the effect.
     fn act(&mut self, change: impl FnOnce(Sidebar) -> (Sidebar, Effect), cx: &mut Context<Self>) {
-        let (sidebar, effect) = change(std::mem::take(&mut self.sidebar));
-        self.sidebar = sidebar;
-        self.apply(effect, cx);
-    }
-
-    fn apply(&mut self, effect: Effect, cx: &mut Context<Self>) {
+        let effect = self
+            .listing
+            .update(cx, |listing, cx| listing.act(change, cx));
         match effect {
-            Effect::None => {}
-            Effect::Relist => self.relist(cx),
+            // The listing lists again by itself.
+            Effect::None | Effect::Relist => {}
             Effect::Open(target) => cx.emit(SidebarEvent::Open(target)),
             Effect::Clicked(target) => cx.emit(SidebarEvent::Clicked(target)),
             Effect::Menu(at) => cx.emit(SidebarEvent::Menu(point(px(at.x), px(at.y)))),
         }
-        self.scroll_to_selection();
-        cx.notify();
     }
 
-    fn scroll_to_selection(&self) {
-        if let Some(line) = self.sidebar.selected_line() {
+    fn scroll_to_selection(&self, cx: &App) {
+        if let Some(line) = self.listing.read(cx).sidebar().selected_line() {
             self.scroll.scroll_to_item(line, ScrollStrategy::Nearest);
         }
     }
 
     fn select_next(&mut self, _: &SelectNextEntry, _: &mut Window, cx: &mut Context<Self>) {
-        self.change(Sidebar::select_next);
-        self.apply(Effect::None, cx);
+        self.change(Sidebar::select_next, cx);
     }
 
     fn select_previous(&mut self, _: &SelectPreviousEntry, _: &mut Window, cx: &mut Context<Self>) {
-        self.change(Sidebar::select_previous);
-        self.apply(Effect::None, cx);
+        self.change(Sidebar::select_previous, cx);
     }
 
     fn open_folder(&mut self, _: &OpenFolder, _: &mut Window, cx: &mut Context<Self>) {
@@ -327,8 +156,7 @@ impl SidebarView {
             return;
         };
         let now = cx.background_executor().now();
-        self.change(|sidebar| sidebar.type_text(text, now));
-        self.apply(Effect::None, cx);
+        self.change(|sidebar| sidebar.type_text(text, now), cx);
         cx.stop_propagation();
     }
 }
@@ -343,8 +171,9 @@ impl Render for SidebarView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
         let focused = self.focus_handle.contains_focused(window, cx);
-        let lines = Rc::clone(self.sidebar.lines());
-        let selected = self.sidebar.selected();
+        let sidebar = self.listing.read(cx).sidebar();
+        let lines = Rc::clone(sidebar.lines());
+        let selected = sidebar.selected();
         // The selected entry has a faint fill, and the focused terminal's background while the
         // sidebar has the keyboard (`docs/design.md`, Look).
         let selection = if focused {

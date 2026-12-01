@@ -75,7 +75,7 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(path) = self.sidebar_view().read(cx).selected_path() else {
+        let Some(path) = self.sidebar(cx).selected_path() else {
             return;
         };
         let menu = Menu::for_sidebar_entry(path, settings::config(cx), Platform::current());
