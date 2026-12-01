@@ -1,7 +1,7 @@
 //! The box-drawing characters, from U+2500 to U+257F: lines from the middle of the character
 //! cell to its edges, dashed lines, arcs and diagonals. Every position across a line is a whole
 //! number of half light lines from the character cell's middle, so lines of neighbouring
-//! character cells line up and corners close.
+//! character cells line up and corners close. This module is in the pure core.
 
 use super::{CellPen, Point, Polygon, Rect, Shape};
 
