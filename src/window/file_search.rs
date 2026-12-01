@@ -28,24 +28,19 @@ impl RutaWindow {
             return;
         };
         let show_ignored = sidebar.show_ignored();
+        self.list_returns_to = self.keyboard_before_list(window, cx);
         let view = cx.new(|cx| FileSearchView::new(location, show_ignored, window, cx));
         let search = Self::open_overlay(
             view,
             window,
             cx,
-            |this, event: &FileSearchEvent, window, cx| {
-                this.list = None;
-                match event {
-                    FileSearchEvent::Open(path) => {
-                        this.open_preview(
-                            Target::File(path.clone()),
-                            Opener::FileSearch,
-                            window,
-                            cx,
-                        );
-                    }
-                    FileSearchEvent::Dismiss => this.focus_terminal(window, cx),
+            |this, event: &FileSearchEvent, window, cx| match event {
+                FileSearchEvent::Open(path) => {
+                    this.list = None;
+                    this.list_returns_to = None;
+                    this.open_preview(Target::File(path.clone()), Opener::FileSearch, window, cx);
                 }
+                FileSearchEvent::Dismiss => this.close_list(window, cx),
             },
         );
         self.list = Some(ListOverGrid::FileSearch(search));

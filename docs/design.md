@@ -159,6 +159,8 @@ On Linux, Alt and a key that types a character send ESC and that character, so `
 
 `⌘⇧P` opens the palette. It lists every command with its key, and one entry per minimized terminal. The entry of a minimized terminal restores it and shows the key that restores its position in the minimized bar, so the restore commands appear as these entries and not on their own. The palette leaves out the commands that work only inside the palette, the sidebar, or the preview.
 
+Esc closes the palette, and the keyboard returns to where it was when the palette opened: a terminal, the sidebar or the preview. An entry runs from there too, as its key would. The file search and the context menu return the keyboard the same way.
+
 ## Find a file
 
 - `⌘P` opens the file search over the grid. It works whether the sidebar is shown or hidden.

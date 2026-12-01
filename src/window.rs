@@ -44,6 +44,8 @@ pub(crate) struct RutaWindow {
     shell: Shell,
     /// Present while the command palette or the file search is open.
     list: Option<ListOverGrid>,
+    /// Where the keyboard was when the list opened, and where it returns when the list closes.
+    list_returns_to: Option<FocusHandle>,
     renaming: Option<minimized::Renaming>,
     drag: Option<crate::pointer::Drag>,
     /// Present while the context menu is open.
@@ -146,6 +148,7 @@ impl RutaWindow {
             terminals: HashMap::new(),
             shell,
             list: None,
+            list_returns_to: None,
             renaming: None,
             drag: None,
             menu: None,
@@ -411,6 +414,7 @@ impl RutaWindow {
     fn open_palette(&mut self, _: &CommandPalette, window: &mut Window, cx: &mut Context<Self>) {
         let minimized = self.minimized_terminals();
         let entries = palette::entries(settings::config(cx), Platform::current(), &minimized);
+        self.list_returns_to = self.keyboard_before_list(window, cx);
         let view = cx.new(|cx| PaletteView::new(entries, window, cx));
         let palette = Self::open_overlay(
             view,
@@ -448,10 +452,36 @@ impl RutaWindow {
         }
     }
 
-    /// Closes the palette or the file search and gives the keyboard to the focused terminal.
+    /// Where the keyboard returns when a list that opens now closes. A list that replaces an
+    /// open one returns it to where the open one would have.
+    fn keyboard_before_list(&mut self, window: &Window, cx: &App) -> Option<FocusHandle> {
+        if self.list.is_some() {
+            self.list_returns_to.take()
+        } else {
+            window.focused(cx)
+        }
+    }
+
+    /// Closes the palette or the file search and gives the keyboard back to where it was when
+    /// the list opened.
     fn close_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.list = None;
-        self.focus_terminal(window, cx);
+        let returns_to = self.list_returns_to.take();
+        self.return_keyboard(returns_to, window, cx);
+    }
+
+    /// Gives the keyboard to `handle`, or to the focused terminal when there is none.
+    fn return_keyboard(
+        &mut self,
+        handle: Option<FocusHandle>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match handle {
+            Some(handle) => handle.focus(window, cx),
+            None => self.focus_terminal(window, cx),
+        }
+        cx.notify();
     }
 
     /// Runs an entry of the palette from the focused terminal, so that a command reaches the

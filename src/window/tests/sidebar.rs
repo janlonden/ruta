@@ -868,3 +868,29 @@ fn esc_closes_the_file_search_and_a_preview_from_it_with_the_sidebar_shown(
     assert_eq!(preview(&window, &mut cx), None);
     assert!(terminal_has_keyboard(&window, &mut cx));
 }
+
+#[gpui::test]
+fn esc_closes_a_palette_over_the_preview_and_the_keyboard_returns_to_the_preview(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("files-palette-over-preview", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    wait_for("the sidebar follows the repo", &mut cx, |cx| {
+        root(&window, cx) == Some(repo.clone())
+    });
+    cx.simulate_keystrokes(&crate::test_keys("cmd-p"));
+    wait_for("the search finds the file", &mut cx, |cx| {
+        search_selection(&window, cx).as_deref() == Some("a.txt")
+    });
+    cx.simulate_keystrokes(&crate::test_keys("enter"));
+    wait_for("the preview shows the file", &mut cx, |cx| {
+        preview(&window, cx).is_some()
+    });
+    assert!(preview_has_keyboard(&window, &mut cx));
+    cx.dispatch_action(CommandPalette);
+    assert!(palette_is_open(&window, &mut cx));
+    cx.simulate_keystrokes(&crate::test_keys("escape"));
+    assert!(!palette_is_open(&window, &mut cx));
+    assert!(preview(&window, &mut cx).is_some());
+    assert!(preview_has_keyboard(&window, &mut cx));
+}

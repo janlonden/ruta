@@ -109,11 +109,7 @@ impl RutaWindow {
         let Some(open) = self.menu.take() else {
             return;
         };
-        match open.returns_to {
-            Some(handle) => handle.focus(window, cx),
-            None => self.focus_terminal(window, cx),
-        }
-        cx.notify();
+        self.return_keyboard(open.returns_to, window, cx);
     }
 
     fn run_choice(&mut self, choice: Choice, window: &mut Window, cx: &mut Context<Self>) {
