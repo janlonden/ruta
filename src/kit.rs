@@ -4,9 +4,10 @@
 //! Kit's bindings and hands them back.
 
 use gpui::{App, Global, KeyBinding};
-use gpui_kit::component::input::{Copy, DeleteToPreviousWordStart};
+use gpui_kit::component::input::{Copy, DeleteToPreviousWordStart, Search};
 use gpui_kit::component::{Theme, ThemeMode};
 
+use crate::actions::PREVIEW_CONTEXT;
 use crate::look;
 
 /// The key context of Kit's text field and editor.
@@ -39,26 +40,35 @@ pub fn init(cx: &mut App) {
     cx.set_global(KitKeys(keys));
 }
 
-/// The keys that Ruta's text fields and Rendered Markdown add to Kit's. They come after Kit's,
-/// so they win.
+/// The keys that Ruta's text fields, the preview and Rendered Markdown add to Kit's. They come
+/// after Kit's, so they win.
 fn own_keys() -> Vec<KeyBinding> {
-    if cfg!(target_os = "macos") {
+    let (search, platform_key) = if cfg!(target_os = "macos") {
         // Kit deletes one character with Ctrl+Backspace on macOS, and `docs/design.md`,
         // section "Keyboard", has it delete the word before the caret on both platforms.
-        vec![KeyBinding::new(
-            "ctrl-backspace",
-            DeleteToPreviousWordStart,
-            Some(FIELD_CONTEXT),
-        )]
+        (
+            "cmd-f",
+            KeyBinding::new(
+                "ctrl-backspace",
+                DeleteToPreviousWordStart,
+                Some(FIELD_CONTEXT),
+            ),
+        )
     } else {
         // Kit's text view copies with Ctrl+C on Linux, and Rendered Markdown copies with the
         // terminal's copy key (`docs/design.md`, Rendered Markdown).
-        vec![KeyBinding::new(
-            "ctrl-shift-c",
-            Copy,
-            Some(TEXT_VIEW_CONTEXT),
-        )]
-    }
+        (
+            "ctrl-f",
+            KeyBinding::new("ctrl-shift-c", Copy, Some(TEXT_VIEW_CONTEXT)),
+        )
+    };
+    // Kit's editor binds its search key only while it has the keyboard. Elsewhere in the
+    // preview the key reaches the preview, which shows Rendered Markdown as source with the
+    // search open (`docs/design.md`, Rendered Markdown).
+    vec![
+        platform_key,
+        KeyBinding::new(search, Search, Some(PREVIEW_CONTEXT)),
+    ]
 }
 
 /// Kit's key bindings, or none before `init`.

@@ -328,3 +328,14 @@ fn the_window_runs_its_own_commands_and_the_sidebars_commands_on_a_path() {
     assert!(!runs(Command::ClosePreview));
     assert!(!runs(Command::Quit));
 }
+
+#[test]
+fn switching_markdown_between_rendered_and_source_works_in_the_preview_and_not_the_palette() {
+    let command = Command::from_name("toggle-markdown-source").unwrap();
+    assert_eq!(command.default_keys(Platform::MacOs), "cmd-shift-v");
+    // Ctrl+Shift+V pastes in a terminal.
+    assert_eq!(command.default_keys(Platform::Linux), "ctrl-shift-alt-v");
+    assert_eq!(command.scope(), Scope::Preview);
+    assert!(!command.in_palette());
+    assert!(!command.runs_in_window());
+}

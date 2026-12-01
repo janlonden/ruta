@@ -140,6 +140,8 @@ actions!(
         /// Gives the keyboard back to the focused terminal.
         LeaveSidebar,
         ClosePreview,
+        /// Switches a Markdown file in the preview between rendered and source.
+        ToggleMarkdownSource,
     ]
 );
 
@@ -209,6 +211,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::SidebarOpenEntry => Box::new(OpenEntry),
         Command::SidebarLeave => Box::new(LeaveSidebar),
         Command::ClosePreview => Box::new(ClosePreview),
+        Command::ToggleMarkdownSource => Box::new(ToggleMarkdownSource),
     }
 }
 
