@@ -2,11 +2,29 @@
 
 Ruta is a desktop app that arranges terminals on a grid and shows the files and git changes of the focused terminal's folder. Each terminal covers a rectangle of whole cells on the grid, and terminals never overlap. A sidebar lists the files and the git changes of the focused terminal's folder, and a preview shows a file or its diff. Ruta runs on macOS and Linux.
 
-Ruta is at version 0.0.0. It has no releases, installer or code signing, so you build it from source.
+## Install
 
-## Build and run
+On an Apple Silicon Mac, or on x86_64 Linux with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later):
 
-Ruta needs a Rust toolchain that supports the 2024 edition.
+    curl -fsSL https://github.com/janlonden/ruta/releases/latest/download/install.sh | sh
+
+On macOS the script puts `Ruta.app` in `/Applications`, or in `~/Applications` when your account can't write to `/Applications`. On Linux it puts the binary in `~/.local/bin` and the launcher entry in `~/.local/share/applications`, or in `$XDG_BIN_HOME` and `$XDG_DATA_HOME/applications` when those are set. Linux needs a Vulkan driver, which desktop distributions install by default.
+
+The app has an ad-hoc signature and Apple hasn't notarized it. The script downloads it with curl, which doesn't mark the file as downloaded, so macOS opens it without a warning. `docs/adr/0004-releases-with-an-install-script.md` has the reasons for this setup.
+
+Running the command again updates Ruta to the latest release. Ruta doesn't update itself.
+
+To uninstall, delete the app and, if you want, its config and saved windows. The commands below use the default folders:
+
+    # macOS
+    rm -rf /Applications/Ruta.app ~/.config/ruta ~/Library/Application\ Support/ruta
+
+    # Linux
+    rm -rf ~/.local/bin/ruta ~/.local/share/applications/ruta.desktop ~/.config/ruta ~/.local/state/ruta
+
+## Build from source
+
+Other machines build Ruta from source. It needs a Rust toolchain that supports the 2024 edition.
 
     cargo run --release
 
@@ -27,6 +45,7 @@ All settings live in `~/.config/ruta/config.toml`: the grid size, the keys, the 
 - `GLOSSARY.md` defines the terms.
 - `docs/adr/` records the decisions that are hard to reverse.
 - `docs/rust-standards.md` holds the rules for the code and the three commands that gate a change.
+- `docs/releasing.md` says how to publish a release.
 
 ## License
 

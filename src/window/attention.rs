@@ -14,7 +14,7 @@ use crate::status::Place;
 
 /// The bundle identifier of `Ruta.app`, from `macos/Info.plist`. macOS ties the permission to
 /// post notifications to it.
-const APP_IDENTIFIER: &str = "local.ruta";
+const APP_IDENTIFIER: &str = "io.github.janlonden.ruta";
 
 /// Gives the app the name that its notifications show, and makes a click on a notification
 /// focus the terminal that posted it. The app calls this once, before it opens a window.

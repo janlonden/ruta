@@ -95,6 +95,9 @@ impl RutaWindow {
                 traffic_light_position: Some(point(px(WINDOW_BUTTONS_X), px(WINDOW_BUTTONS_Y))),
             }),
             window_min_size: Some(size(px(MIN_WINDOW_WIDTH), px(MIN_WINDOW_HEIGHT))),
+            // On Linux the desktop matches the window to the launcher entry `ruta.desktop`,
+            // which install.sh writes, by this name. macOS ignores it.
+            app_id: Some("ruta".into()),
             ..Default::default()
         }
     }

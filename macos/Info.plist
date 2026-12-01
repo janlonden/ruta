@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>local.ruta</string>
+	<string>io.github.janlonden.ruta</string>
 	<key>CFBundleName</key>
 	<string>Ruta</string>
 	<key>CFBundleDisplayName</key>
@@ -17,9 +17,9 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.0.0</string>
+	<string>0.1.0</string>
 	<key>CFBundleVersion</key>
-	<string>0.0.0</string>
+	<string>0.1.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

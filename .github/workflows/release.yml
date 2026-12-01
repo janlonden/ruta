@@ -1,0 +1,79 @@
+# Builds a release when a tag such as v0.1.0 is pushed. docs/releasing.md has the steps.
+#
+# The release starts as a draft, and each build uploads its archive and the archive's
+# checksum to it. The last job publishes it, so `releases/latest/download` in install.sh
+# never points at a release with a file missing.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # A tag that names another version than the app would publish a release whose
+      # "About Ruta" and Info.plist disagree with its name.
+      - name: Check that the tag matches the version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          plist=$(grep -c "<string>$version</string>" macos/Info.plist || true)
+          [ "$TAG" = "v$version" ] || { echo "The tag $TAG doesn't match version $version in Cargo.toml."; exit 1; }
+          [ "$plist" = 2 ] || { echo "macos/Info.plist doesn't have version $version twice."; exit 1; }
+      - run: gh release create "$TAG" install.sh --draft --title "Ruta ${TAG#v}" --generate-notes
+
+  macos:
+    needs: draft
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup update stable --no-self-update && rustup default stable
+      # `--locked` stops the build when Cargo.lock doesn't match Cargo.toml, so the release
+      # has the dependencies that the gate tested. bundle.sh then finds the build done.
+      - run: cargo build --release --locked
+      - run: macos/bundle.sh
+      - name: Upload Ruta.app
+        run: |
+          archive=ruta-macos-aarch64.tar.gz
+          tar -czf "$archive" -C target/release Ruta.app
+          shasum -a 256 "$archive" >"$archive.sha256"
+          gh release upload "$TAG" "$archive" "$archive.sha256"
+
+  linux:
+    needs: draft
+    # The oldest Ubuntu runner, because the binary needs a glibc at least as new as the one
+    # it was built against.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      # The build dependencies from linux/Dockerfile, without the tools that drive the app.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake pkg-config \
+            libfontconfig-dev libfreetype-dev libssl-dev libzstd-dev \
+            libvulkan-dev libwayland-dev libx11-dev libx11-xcb-dev libxcb1-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo build --release --locked
+      - name: Upload the binary
+        run: |
+          archive=ruta-linux-x86_64.tar.gz
+          tar -czf "$archive" -C target/release ruta
+          sha256sum "$archive" >"$archive.sha256"
+          gh release upload "$TAG" "$archive" "$archive.sha256"
+
+  publish:
+    needs: [macos, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

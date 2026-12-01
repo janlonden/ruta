@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the release binary and wraps it in target/release/Ruta.app with the bundle
-# identifier local.ruta, signed ad hoc. macOS posts notifications only for an app bundle,
+# identifier io.github.janlonden.ruta, signed ad hoc. macOS posts notifications only for an app bundle,
 # as docs/adr/0003-a-local-app-bundle-for-notifications-on-macos.md says.
 set -eu
 

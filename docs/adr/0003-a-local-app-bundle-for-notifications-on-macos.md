@@ -1,8 +1,8 @@
 # A local app bundle for notifications on macOS
 
-On macOS, Ruta posts its notifications from `Ruta.app`, a bundle that `macos/bundle.sh` builds around the release binary with the bundle identifier `local.ruta` and signs ad hoc (`codesign -s -`). Jan decided this on 2026-12-01. GPUI posts notifications through UNUserNotificationCenter, which works only for a bundled and signed app. It is the only option where the notification shows Ruta's name and a click comes back to Ruta, so the click can focus the terminal that rang.
+On macOS, Ruta posts its notifications from `Ruta.app`, a bundle that `macos/bundle.sh` builds around the release binary with a bundle identifier and signs ad hoc (`codesign -s -`). Jan decided this on 2026-12-01. GPUI posts notifications through UNUserNotificationCenter, which works only for a bundled and signed app. It is the only option where the notification shows Ruta's name and a click comes back to Ruta, so the click can focus the terminal that rang.
 
-An ad-hoc signature needs no certificate and no Apple account, so this keeps the rule that version 1 has no installer and no code signing for distribution.
+An ad-hoc signature needs no certificate and no Apple account. On the day of the decision this kept the rule that version 1 has no installer and no code signing for distribution. ADR 0004 later shipped the same bundle in releases and changed its identifier from `local.ruta` to `io.github.janlonden.ruta`.
 
 ## Considered options
 
@@ -13,5 +13,5 @@ An ad-hoc signature needs no certificate and no Apple account, so this keeps the
 ## Consequences
 
 - Notifications need the app to be started with `open target/release/Ruta.app`. Started with `cargo run`, the app logs that notifications are off and only bounces the Dock icon.
-- macOS ties the notification permission to the bundle identifier. Changing `local.ruta` asks for the permission again. Whether a rebuild with a new ad-hoc signature keeps the permission was not known on the day of the decision.
+- macOS ties the notification permission to the bundle identifier. Changing the identifier asks for the permission again. Whether a rebuild with a new ad-hoc signature keeps the permission was not known on the day of the decision.
 - Linux needs no bundle. GPUI posts through D-Bus, and `set_app_identity` gives the notification the name "Ruta".

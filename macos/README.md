@@ -1,6 +1,6 @@
 # Ruta.app on macOS
 
-macOS posts notifications only for an app bundle. `bundle.sh` builds the release binary and writes `target/release/Ruta.app` around it, with the bundle identifier `local.ruta`, the name "Ruta" and the icon. It signs the bundle ad hoc with `codesign --force -s -`, which needs no certificate and no Apple account. `docs/adr/0003-a-local-app-bundle-for-notifications-on-macos.md` has the reasons.
+macOS posts notifications only for an app bundle. `bundle.sh` builds the release binary and writes `target/release/Ruta.app` around it, with the bundle identifier `io.github.janlonden.ruta`, the name "Ruta" and the icon. It signs the bundle ad hoc with `codesign --force -s -`, which needs no certificate and no Apple account. `docs/adr/0003-a-local-app-bundle-for-notifications-on-macos.md` has the reasons.
 
 ## Build and start
 

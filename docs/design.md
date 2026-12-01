@@ -60,7 +60,7 @@ A terminal runs the user's login shell with `TERM=xterm-256color` and `COLORTERM
 - The app also asks for the window's attention. The Dock icon bounces once on macOS, X11 gets the urgency hint, and Wayland gets nothing.
 - A click on the notification activates the terminal's window and makes the terminal the focused terminal. A minimized terminal is restored first. On Wayland the window may stay behind, marked as demanding attention. When the terminal is gone, the click only activates the app.
 - The app removes the notification when the mark clears or the terminal closes.
-- macOS posts notifications only from an app bundle. `macos/bundle.sh` builds `Ruta.app` with the bundle identifier `local.ruta` and signs it ad hoc, and `open` starts it. Started with `cargo run`, the app posts no notification and only bounces the Dock icon. `docs/adr/0003-a-local-app-bundle-for-notifications-on-macos.md` has the reasons.
+- macOS posts notifications only from an app bundle. `macos/bundle.sh` builds `Ruta.app` with the bundle identifier `io.github.janlonden.ruta` and signs it ad hoc, and `open` starts it. Started with `cargo run`, the app posts no notification and only bounces the Dock icon. `docs/adr/0003-a-local-app-bundle-for-notifications-on-macos.md` has the reasons.
 - Claude Code rings the bell when it waits for the user only with `"preferredNotifChannel": "terminal_bell"` in its settings. By default it sends nothing to a terminal it doesn't recognise.
 
 ## Minimized terminals
@@ -222,7 +222,8 @@ The look is variant C of the look prototype, with the hairlines taken out as in 
 ## Platforms and distribution
 
 - macOS and Linux are the supported targets. Windows stays possible through the library choices and is untested.
-- Ruta is a personal tool, built from source with `cargo`. Version 1 has no installer, code signing or auto-update.
+- Each GitHub Release has a prebuilt `Ruta.app` for Apple Silicon Macs and a binary for x86_64 Linux. `install.sh` installs the latest one, and running it again updates Ruta. There is no auto-update and no signing beyond the ad-hoc signature. `docs/adr/0004-releases-with-an-install-script.md` has the reasons, and `docs/releasing.md` the steps.
+- Other machines build Ruta from source with `cargo`.
 - On macOS, `macos/bundle.sh` wraps the release build in `Ruta.app` and signs it ad hoc (`codesign -s -`), which needs no certificate. The bundle exists because macOS posts notifications only for a bundle. Its icon is `macos/icon.svg`, dark lines on a light plate, and the Dock shows it in light and in dark mode. Started with `cargo run`, the app has the system's default icon. Linux needs no bundle and has no icon.
 
 ## Stack
