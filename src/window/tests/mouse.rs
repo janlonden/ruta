@@ -405,6 +405,45 @@ fn the_first_click_on_an_unfocused_terminal_does_not_reach_a_program(cx: &mut Te
     );
 }
 
+#[gpui::test]
+fn a_first_middle_or_right_click_on_an_unfocused_terminal_does_not_reach_a_program(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, left) = two_terminals("first-click-buttons", cx);
+    // GPUI tells the window about a click's focus only while the window is active, so the
+    // arrangement follows the click.
+    window
+        .update(&mut cx, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-left"));
+    start_mouse_program(&window, left, &mut cx);
+    let position = text_point(1., 1.);
+    let click = |button, cx: &mut VisualTestContext| {
+        cx.simulate_mouse_down(position, button, Modifiers::default());
+        cx.simulate_mouse_up(position, button, Modifiers::default());
+        cx.run_until_parked();
+    };
+
+    for button in [MouseButton::Middle, MouseButton::Right] {
+        cx.simulate_keystrokes(&crate::test_keys("cmd-alt-right"));
+        assert!(!has_keyboard(&window, left, &mut cx));
+        click(button, &mut cx);
+        assert!(has_keyboard(&window, left, &mut cx), "{button:?}");
+        assert_eq!(focused(&window, &mut cx), left, "{button:?}");
+    }
+
+    // Once it has the keyboard, a middle click is reported, and it is the only report: the
+    // program read nothing from the two first clicks before it.
+    click(MouseButton::Middle, &mut cx);
+    wait_for(
+        "the program prints the press and the release",
+        &mut cx,
+        |cx| screen_text(&window, left, cx).contains("^[[<1;1;2M^[[<1;1;2m"),
+    );
+    let text = screen_text(&window, left, &mut cx);
+    assert_eq!(text.matches("^[[<").count(), 2, "{text}");
+}
+
 /// Drags `paths` from another app over the window to `to` and drops them there. The pointer
 /// first crosses the window on its way to the other app, as it does for a person. GPUI hovers
 /// nothing while the last input was a key, and a drag of files doesn't change that.

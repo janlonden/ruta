@@ -112,7 +112,7 @@ fn editing_the_file_reloads_it(cx: &mut TestAppContext) {
     let folder = testing::folder("watch");
     let path = folder.join("ruta").join("config.toml");
     let (window, mut cx) = open(&folder, cx);
-    cx.update(|_, cx| settings::watch(path.clone(), cx));
+    cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
     cx.run_until_parked();
     assert_eq!(grid_size(&window, &mut cx), (24, 12));
 

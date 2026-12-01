@@ -274,6 +274,48 @@ fn a_saved_minimized_terminal_restores_to_its_rectangle_and_new_ids_come_after_i
 }
 
 #[test]
+fn a_minimized_terminal_restores_to_the_same_share_of_a_grid_with_twice_the_columns() {
+    // Two terminals on the left half, so a restore that falls back to a split gives a
+    // quarter of the grid and not the right half.
+    let (arrangement, top) = arrangement().open().unwrap();
+    let (arrangement, right) = arrangement.open().unwrap();
+    let (arrangement, _) = arrangement
+        .focus(top)
+        .unwrap()
+        .split(Split::OneAboveTheOther)
+        .unwrap();
+    let arrangement = arrangement
+        .minimize(right, None)
+        .unwrap()
+        .set_grid_size(GridSize::new(48, 12).unwrap())
+        .unwrap();
+    let arrangement = arrangement.restore(right).unwrap();
+    assert_eq!(arrangement.grid().rect(right), Some(rect(24, 0, 24, 12)));
+}
+
+#[test]
+fn a_minimized_terminal_that_scales_below_the_smallest_size_restores_as_a_split() {
+    // On 8 of 25 columns, columns 9 to 13 become 3 to 4, one cell wide.
+    let arrangement = Arrangement::with_terminals(
+        GridSize::new(25, 12).unwrap(),
+        [(TerminalId(1), rect(0, 0, 25, 12))],
+        Some(TerminalId(1)),
+    )
+    .unwrap()
+    .with_minimized([(TerminalId(2), rect(9, 0, 4, 12))])
+    .set_grid_size(GridSize::new(8, 12).unwrap())
+    .unwrap();
+    let arrangement = arrangement.restore(TerminalId(2)).unwrap();
+    assert_eq!(
+        arrangement.grid().terminals().collect::<Vec<_>>(),
+        vec![
+            (TerminalId(1), rect(0, 0, 8, 6)),
+            (TerminalId(2), rect(0, 6, 8, 6))
+        ]
+    );
+}
+
+#[test]
 fn a_split_side_by_side_gives_the_new_terminal_the_right_half_and_the_focus() {
     let arrangement = Arrangement::new(GridSize::new(12, 24).unwrap());
     // The first terminal is higher than wide, so "new terminal" would stack the halves.

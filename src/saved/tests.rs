@@ -286,6 +286,30 @@ fn a_window_saved_on_another_grid_size_scales_its_rectangles_to_the_new_size() {
 }
 
 #[test]
+fn a_minimized_terminal_saved_on_half_the_grid_restores_to_the_same_share() {
+    let scratch = testing::folder("scaled-minimized");
+    // The terminals on the grid are full width, so a restore that falls back to a split
+    // gives a quarter of the grid and not the right half.
+    let saved = SavedWindow {
+        bounds: None,
+        grid: Some(GridSize::new(24, 12).unwrap()),
+        terminals: vec![
+            terminal(rect(0, 0, 24, 6), "/", None),
+            terminal(rect(0, 6, 24, 6), "/", None),
+        ],
+        minimized: vec![terminal(rect(12, 0, 12, 12), "/", None)],
+        focused: Some(1),
+        sidebar: SidebarState::default(),
+    };
+    let restored = saved.rebuild(GridSize::new(48, 12).unwrap(), &scratch, Path::is_dir);
+    let arrangement = restored.arrangement.restore(TerminalId(3)).unwrap();
+    assert_eq!(
+        arrangement.grid().rect(TerminalId(3)),
+        Some(rect(24, 0, 24, 12))
+    );
+}
+
+#[test]
 fn a_saved_grid_smaller_than_one_terminal_is_dropped_and_its_window_kept() {
     let saved = Saved {
         windows: two_windows(),
