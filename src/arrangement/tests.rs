@@ -67,7 +67,7 @@ fn a_refused_new_terminal_keeps_the_arrangement() {
 fn ids_are_not_reused_after_a_close() {
     let (arrangement, first) = arrangement().open().unwrap();
     let (arrangement, second) = arrangement.open().unwrap();
-    let (arrangement, _) = arrangement.close(second).unwrap();
+    let arrangement = arrangement.close(second).unwrap();
     let (_, third) = arrangement.open().unwrap();
     assert_ne!(third, second);
     assert_ne!(third, first);
@@ -88,7 +88,7 @@ fn closing_the_focused_terminal_focuses_the_one_that_took_its_place() {
         Some(TerminalId(2)),
     )
     .unwrap();
-    let (arrangement, _) = arrangement.close(TerminalId(2)).unwrap();
+    let arrangement = arrangement.close(TerminalId(2)).unwrap();
     // Terminal 1 grows right into the cells of terminal 2.
     assert_eq!(
         arrangement.grid().rect(TerminalId(1)),
@@ -102,15 +102,18 @@ fn closing_a_terminal_without_the_focus_keeps_the_focus() {
     let (arrangement, first) = arrangement().open().unwrap();
     let (arrangement, second) = arrangement.open().unwrap();
     let arrangement = arrangement.focus(first).unwrap();
-    let (arrangement, closed) = arrangement.close(second).unwrap();
-    assert_eq!(closed, rect(12, 0, 12, 12));
+    let arrangement = arrangement.close(second).unwrap();
+    assert_eq!(
+        arrangement.grid().terminals().collect::<Vec<_>>(),
+        vec![(first, rect(0, 0, 24, 12))]
+    );
     assert_eq!(arrangement.focused(), Some(first));
 }
 
 #[test]
 fn closing_the_last_terminal_leaves_no_focus() {
     let (arrangement, first) = arrangement().open().unwrap();
-    let (arrangement, _) = arrangement.close(first).unwrap();
+    let arrangement = arrangement.close(first).unwrap();
     assert_eq!(arrangement.focused(), None);
     assert!(arrangement.is_empty());
 }
@@ -240,7 +243,7 @@ fn closing_a_minimized_terminal_takes_it_off_the_minimized_bar() {
     let (arrangement, first) = arrangement().open().unwrap();
     let (arrangement, second) = arrangement.open().unwrap();
     let arrangement = arrangement.minimize(second, None).unwrap();
-    let (arrangement, _) = arrangement.close(second).unwrap();
+    let arrangement = arrangement.close(second).unwrap();
     assert_eq!(arrangement.minimized(), Vec::new());
     assert_eq!(arrangement.restore(second), Err(Refusal::UnknownTerminal));
     assert_eq!(arrangement.focused(), Some(first));
@@ -264,7 +267,7 @@ fn a_saved_minimized_terminal_restores_to_its_rectangle_and_new_ids_come_after_i
     let (arrangement, new) = arrangement.open().unwrap();
     assert_eq!(new, TerminalId(8));
 
-    let (arrangement, _) = arrangement.close(new).unwrap();
+    let arrangement = arrangement.close(new).unwrap();
     let arrangement = arrangement.restore(TerminalId(7)).unwrap();
     assert_eq!(
         arrangement.grid().rect(TerminalId(7)),
@@ -403,7 +406,7 @@ fn thousands_of_random_commands_keep_every_terminal_once_the_focus_on_the_grid_a
                     } else {
                         Arrangement::exit
                     };
-                    let closed = close(&arrangement, id).map(|(closed, _)| closed);
+                    let closed = close(&arrangement, id);
                     assert_eq!(closed.is_some(), open.remove(&id));
                     minimized.retain(|minimized| *minimized != id);
                     if let (13, Some(closed)) = (operation, &closed) {

@@ -5,11 +5,6 @@ use gpui::TestAppContext;
 
 use super::*;
 
-fn press(keys: &str, cx: &mut VisualTestContext) {
-    cx.simulate_keystrokes(&crate::test_keys(keys));
-    cx.run_until_parked();
-}
-
 fn zoomed(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<TerminalId> {
     window
         .read_with(cx, |this, _| this.arrangement().zoomed())

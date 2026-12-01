@@ -23,7 +23,7 @@ use crate::status::{Mark, Status};
 
 /// How often the window asks each PTY for the command in the foreground. Nothing signals a
 /// change of the foreground process group, so the window polls it.
-pub(crate) const STATUS_INTERVAL: Duration = Duration::from_millis(500);
+pub(super) const STATUS_INTERVAL: Duration = Duration::from_millis(500);
 
 /// The field that edits a terminal's title, while it is open.
 pub(super) struct Renaming {
@@ -39,7 +39,7 @@ impl RutaWindow {
     }
 
     /// Takes a terminal out of the grid. Its shell keeps running.
-    pub(crate) fn minimize(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn minimize(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
         let command = self
             .terminal(id)
             .and_then(|view| view.read(cx).pty().foreground_command());
@@ -50,7 +50,7 @@ impl RutaWindow {
     }
 
     /// Puts a minimized terminal back on the grid and gives it the keyboard.
-    pub(crate) fn restore(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn restore(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
         if self.change_arrangement(|arrangement| arrangement.restore(id).ok(), window, cx) {
             self.focus_terminal(window, cx);
         }
@@ -58,7 +58,7 @@ impl RutaWindow {
 
     /// Kit's field in the open rename field, or `None` while it is closed.
     #[cfg(test)]
-    pub(crate) fn rename_input(
+    pub(super) fn rename_input(
         &self,
         cx: &App,
     ) -> Option<Entity<gpui_kit::component::input::InputState>> {

@@ -236,7 +236,7 @@ impl RutaWindow {
 
     /// The command palette, while it is open.
     #[cfg(test)]
-    pub(crate) fn palette(&self) -> Option<&Entity<PaletteView>> {
+    fn palette(&self) -> Option<&Entity<PaletteView>> {
         match &self.over_grid.as_ref()?.open {
             OpenBox::Palette(overlay) => Some(&overlay.view),
             OpenBox::FileSearch(_) | OpenBox::Menu(_) | OpenBox::Rename(_) => None,
@@ -245,7 +245,7 @@ impl RutaWindow {
 
     /// What this window shows as wrong: the config file's problems, and why the grid kept
     /// its size.
-    pub(crate) fn problems(&self, cx: &App) -> Vec<String> {
+    fn problems(&self, cx: &App) -> Vec<String> {
         settings::problems(cx)
             .iter()
             .cloned()
@@ -307,7 +307,7 @@ impl RutaWindow {
             Ok(spawned) => spawned,
             Err(error) => {
                 eprintln!("ruta: could not start {}: {error:#}", self.shell.program);
-                self.change_arrangement(|arrangement| Some(arrangement.close(id)?.0), window, cx);
+                self.change_arrangement(|arrangement| arrangement.close(id), window, cx);
                 return false;
             }
         };
@@ -360,11 +360,11 @@ impl RutaWindow {
     fn remove_terminal(
         &mut self,
         id: TerminalId,
-        take_out: fn(&Arrangement, TerminalId) -> Option<(Arrangement, Rect)>,
+        take_out: fn(&Arrangement, TerminalId) -> Option<Arrangement>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.change_arrangement(|arrangement| Some(take_out(arrangement, id)?.0), window, cx);
+        self.change_arrangement(|arrangement| take_out(arrangement, id), window, cx);
         if let Some(terminal) = self.terminals.remove(&id) {
             // The last painted frame keeps the view alive until the next frame, so the PTY
             // would only drop then.
@@ -780,10 +780,13 @@ impl RutaWindow {
         }
         let theme = look::theme(cx);
         let red = theme.red();
-        let heading = format!(
-            "{} has a problem, so the last good settings stay:",
-            crate::config::path().display()
+        // `settings::watch` names the path before its first read, so only a window that runs
+        // without it, as in a test, has no path to show.
+        let file = settings::config_path(cx).map_or_else(
+            || "The config file".to_string(),
+            |path| path.display().to_string(),
         );
+        let heading = format!("{file} has a problem, so the last good settings stay:");
         Some(
             look::problems_box(cx)
                 .absolute()
@@ -872,7 +875,7 @@ mod minimized;
 mod mouse;
 mod sidebar;
 pub(crate) use attention::start_notifications;
-pub(crate) use minimized::STATUS_INTERVAL;
+use minimized::STATUS_INTERVAL;
 
 mod saving;
 

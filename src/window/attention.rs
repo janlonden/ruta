@@ -19,7 +19,7 @@ const APP_IDENTIFIER: &str = "io.github.janlonden.ruta";
 /// Gives the app the name that its notifications show, and makes a click on a notification
 /// focus the terminal that posted it. The app calls this once, before it opens a window.
 pub(crate) fn start_notifications(cx: &mut App) {
-    cx.set_app_identity(APP_IDENTIFIER, "Ruta");
+    cx.set_app_identity(APP_IDENTIFIER, crate::APP_NAME);
     if cfg!(target_os = "macos") && !runs_from_app_bundle() {
         eprintln!(
             "ruta: notifications are off, because macOS posts them only for an app bundle. \

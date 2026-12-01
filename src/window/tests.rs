@@ -99,6 +99,19 @@ fn change_config(text: &str, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
+/// Presses `keys` and waits until the window has handled them.
+fn press(keys: &str, cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes(&crate::test_keys(keys));
+    cx.run_until_parked();
+}
+
+/// The title of terminal `id`.
+fn title(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestContext) -> String {
+    window
+        .read_with(cx, |this, _| this.status(id).unwrap().title().to_string())
+        .unwrap()
+}
+
 /// Types a line into the view that has the keyboard and presses Enter.
 fn type_line(line: &str, cx: &mut VisualTestContext) {
     cx.simulate_input(line);

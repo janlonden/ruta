@@ -56,12 +56,12 @@ pub(crate) fn focus_towards(
     }
 }
 
-/// Where the keyboard goes when the preview closes: back to the sidebar when the preview
-/// opened from it and the sidebar is still shown, and to the focused terminal otherwise.
-pub(crate) fn after_preview(sidebar_shown: bool, opener: Opener) -> Keyboard {
+/// Whether the keyboard goes back to the sidebar when the preview closes: the preview opened
+/// from it and the sidebar is still shown. Otherwise the focused terminal gets it.
+pub(crate) fn preview_returns_to_sidebar(sidebar_shown: bool, opener: Opener) -> bool {
     match opener {
-        Opener::Sidebar if sidebar_shown => Keyboard::Sidebar,
-        Opener::Sidebar | Opener::FileSearch => Keyboard::Grid,
+        Opener::Sidebar => sidebar_shown,
+        Opener::FileSearch => false,
     }
 }
 

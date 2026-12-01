@@ -22,13 +22,13 @@ use crate::sidebar_view::{SidebarEvent, SidebarView};
 
 /// How often the window asks the focused terminal for its folder. Nothing signals a `cd`, so
 /// the window polls it.
-pub(crate) const FOLDER_INTERVAL: Duration = Duration::from_millis(250);
+pub(super) const FOLDER_INTERVAL: Duration = Duration::from_millis(250);
 
 /// The handoffs of a test. GPUI's test platform has no file manager and no default apps, and
 /// panics when asked, so a test records the handoff instead.
 #[cfg(test)]
 #[derive(Default)]
-pub(crate) struct Handoffs(pub(crate) Vec<(Handoff, std::path::PathBuf)>);
+pub(super) struct Handoffs(pub(super) Vec<(Handoff, std::path::PathBuf)>);
 
 #[cfg(test)]
 impl gpui::Global for Handoffs {}
@@ -89,12 +89,12 @@ impl WindowSidebar {
 impl RutaWindow {
     /// The view of the sidebar.
     #[cfg(test)]
-    pub(crate) fn sidebar_view(&self) -> &Entity<SidebarView> {
+    pub(super) fn sidebar_view(&self) -> &Entity<SidebarView> {
         &self.sidebar.view
     }
 
     /// What the sidebar lists, and the folder it follows.
-    pub(crate) fn sidebar_listing(&self) -> &Entity<SidebarListing> {
+    pub(super) fn sidebar_listing(&self) -> &Entity<SidebarListing> {
         &self.sidebar.listing
     }
 
@@ -111,13 +111,13 @@ impl RutaWindow {
 
     /// The window with the sidebar hidden, so the grid takes the whole width.
     #[cfg(test)]
-    pub(crate) fn without_sidebar(mut self, cx: &mut Context<Self>) -> Self {
+    pub(super) fn without_sidebar(mut self, cx: &mut Context<Self>) -> Self {
         self.change_sidebar(|sidebar| sidebar.set_shown(false), cx);
         self
     }
 
     /// The sidebar's entries, selection and state, without the view around them.
-    pub(crate) fn sidebar<'a>(&self, cx: &'a App) -> &'a Sidebar {
+    pub(super) fn sidebar<'a>(&self, cx: &'a App) -> &'a Sidebar {
         self.sidebar.listing.read(cx).sidebar()
     }
 
@@ -127,7 +127,7 @@ impl RutaWindow {
     }
 
     /// The preview, while it is open.
-    pub(crate) fn preview(&self) -> Option<&Entity<PreviewView>> {
+    pub(super) fn preview(&self) -> Option<&Entity<PreviewView>> {
         self.preview.as_ref().map(|open| &open.overlay.view)
     }
 
@@ -246,12 +246,12 @@ impl RutaWindow {
             return;
         };
         let shown = self.sidebar_state(cx).shown;
-        match keyboard::after_preview(shown, open.opener) {
-            Keyboard::Sidebar => self
-                .sidebar
+        if keyboard::preview_returns_to_sidebar(shown, open.opener) {
+            self.sidebar
                 .view
-                .update(cx, |view, cx| view.take_keyboard(window, cx)),
-            Keyboard::Grid | Keyboard::Preview => self.focus_terminal(window, cx),
+                .update(cx, |view, cx| view.take_keyboard(window, cx));
+        } else {
+            self.focus_terminal(window, cx);
         }
         cx.notify();
     }

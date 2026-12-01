@@ -15,11 +15,6 @@ fn change(cx: &mut VisualTestContext) -> i32 {
     cx.update(|_, cx| settings::font_size_change(cx))
 }
 
-fn press(keys: &str, cx: &mut VisualTestContext) {
-    cx.simulate_keystrokes(&crate::test_keys(keys));
-    cx.run_until_parked();
-}
-
 /// The columns and rows of text that a window's focused terminal has.
 fn text_size(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> (usize, usize) {
     let id = window

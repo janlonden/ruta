@@ -14,6 +14,7 @@ use serde::Deserialize;
 
 use crate::colors::{Theme, rgb};
 use crate::command::{Command, Platform};
+use crate::font_size;
 use crate::grid::GridSize;
 use crate::keys::OptionKey;
 
@@ -34,7 +35,6 @@ const FONT_FAMILY_MACOS: &str = ".AppleSystemUIFontMonospaced";
 // GPUI on Linux matches a family by its exact name and falls back to a proportional font,
 // so the default is a monospace font that nearly every distribution installs.
 const FONT_FAMILY_LINUX: &str = "DejaVu Sans Mono";
-const FONT_SIZE: f32 = 12.;
 
 /// The settings of the app, checked.
 #[derive(Clone, Debug, PartialEq)]
@@ -85,7 +85,7 @@ impl Config {
             }
             .into(),
             font_fallbacks: Arc::default(),
-            font_size: FONT_SIZE,
+            font_size: font_size::DEFAULT,
             light: Theme::light(),
             dark: Theme::dark(),
             editor: None,
@@ -142,8 +142,9 @@ impl Config {
             config.font_fallbacks = Arc::new(fallbacks);
         }
         if let Some(size) = font.size {
-            if !(6. ..=72.).contains(&size) {
-                problems.push(format!("font.size must be from 6 to 72, not {size}"));
+            let (min, max) = (font_size::MIN, font_size::MAX);
+            if !(f64::from(min)..=f64::from(max)).contains(&size) {
+                problems.push(format!("font.size must be from {min} to {max}, not {size}"));
             }
             config.font_size = size as f32;
         }

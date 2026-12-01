@@ -36,17 +36,20 @@ pub(crate) struct SavedWindow {
 }
 
 impl SavedWindow {
-    /// A window's arrangement and sidebar as a launch would restore them. `terminal` gives
-    /// a terminal's folder and its rename.
+    /// A window's arrangement and sidebar as a launch would restore them. `folder` gives a
+    /// terminal's folder, and the arrangement gives its rename.
     pub(crate) fn new(
         arrangement: &Arrangement,
         bounds: Option<WindowBounds>,
         sidebar: SidebarState,
-        mut terminal: impl FnMut(TerminalId) -> (PathBuf, Option<String>),
+        mut folder: impl FnMut(TerminalId) -> PathBuf,
     ) -> SavedWindow {
-        let mut save = |id: TerminalId, rect: Rect| {
-            let (folder, name) = terminal(id);
-            SavedTerminal { rect, folder, name }
+        let mut save = |id: TerminalId, rect: Rect| SavedTerminal {
+            rect,
+            folder: folder(id),
+            name: arrangement
+                .status(id)
+                .and_then(|status| status.name().map(str::to_string)),
         };
         let on_grid: Vec<(TerminalId, Rect)> = arrangement.grid().terminals().collect();
         let focused = on_grid

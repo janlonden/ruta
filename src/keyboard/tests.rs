@@ -74,14 +74,14 @@ fn the_other_focus_keys_in_the_sidebar_and_every_focus_key_in_the_preview_do_not
 
 #[test]
 fn a_closed_preview_gives_the_keyboard_back_to_the_shown_sidebar_it_opened_from() {
-    assert_eq!(after_preview(true, Opener::Sidebar), Keyboard::Sidebar);
+    assert!(preview_returns_to_sidebar(true, Opener::Sidebar));
 }
 
 #[test]
 fn a_closed_preview_gives_the_keyboard_to_the_focused_terminal_otherwise() {
-    assert_eq!(after_preview(false, Opener::Sidebar), Keyboard::Grid);
-    assert_eq!(after_preview(true, Opener::FileSearch), Keyboard::Grid);
-    assert_eq!(after_preview(false, Opener::FileSearch), Keyboard::Grid);
+    assert!(!preview_returns_to_sidebar(false, Opener::Sidebar));
+    assert!(!preview_returns_to_sidebar(true, Opener::FileSearch));
+    assert!(!preview_returns_to_sidebar(false, Opener::FileSearch));
 }
 
 #[test]
