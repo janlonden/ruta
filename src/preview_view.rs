@@ -20,6 +20,8 @@ use crate::look::{
 };
 use crate::markdown::link::{self, Link};
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
+#[cfg(test)]
+use crate::markdown_view::{ScrollPosition, TopBlock};
 use crate::preview::{self, MarkdownForm, Preview, TitleRow};
 use crate::sidebar::Target;
 
@@ -199,20 +201,14 @@ impl PreviewView {
     /// The text that the Rendered Markdown shows, or `None` for a preview without it.
     #[cfg(test)]
     pub(crate) fn rendered_text(&self, cx: &App) -> Option<String> {
-        match &self.shown {
-            Some(Shown::Markdown(view)) => Some(view.read(cx).rendered_text(cx)),
-            Some(Shown::Text(_) | Shown::MarkdownSource(_) | Shown::Diff(_)) | None => None,
-        }
+        self.markdown().map(|view| view.read(cx).rendered_text(cx))
     }
 
-    /// How far the Rendered Markdown has scrolled, how far it can scroll and the height of its
-    /// page, or `None` for a preview without it.
+    /// How far the Rendered Markdown has scrolled, or `None` for a preview without it.
     #[cfg(test)]
-    pub(crate) fn markdown_scroll(&self, cx: &App) -> Option<(f32, f32, f32)> {
-        match &self.shown {
-            Some(Shown::Markdown(view)) => Some(view.read(cx).scroll(cx)),
-            Some(Shown::Text(_) | Shown::MarkdownSource(_) | Shown::Diff(_)) | None => None,
-        }
+    pub(crate) fn markdown_scroll_position(&self, cx: &App) -> Option<ScrollPosition> {
+        self.markdown()
+            .map(|view| view.read(cx).scroll_position(cx))
     }
 
     /// The editor of the text preview or of a Markdown file's source, or `None` for a preview
@@ -221,6 +217,15 @@ impl PreviewView {
         match &self.shown {
             Some(Shown::Text(editor) | Shown::MarkdownSource(editor)) => Some(editor),
             Some(Shown::Markdown(_) | Shown::Diff(_)) | None => None,
+        }
+    }
+
+    /// The Rendered Markdown, or `None` for a preview without it.
+    #[cfg(test)]
+    fn markdown(&self) -> Option<&Entity<MarkdownView>> {
+        match &self.shown {
+            Some(Shown::Markdown(view)) => Some(view),
+            Some(Shown::Text(_) | Shown::MarkdownSource(_) | Shown::Diff(_)) | None => None,
         }
     }
 
@@ -233,14 +238,11 @@ impl PreviewView {
         }
     }
 
-    /// The block at the top of the Rendered Markdown's page and how far it is scrolled past the
-    /// top, or `None` for a preview without it.
+    /// The block at the top of the Rendered Markdown's page, or `None` for a preview without
+    /// it.
     #[cfg(test)]
-    pub(crate) fn markdown_top_block(&self, cx: &App) -> Option<(usize, f32)> {
-        match &self.shown {
-            Some(Shown::Markdown(view)) => Some(view.read(cx).top_block(cx)),
-            Some(Shown::Text(_) | Shown::MarkdownSource(_) | Shown::Diff(_)) | None => None,
-        }
+    pub(crate) fn markdown_top_block(&self, cx: &App) -> Option<TopBlock> {
+        self.markdown().map(|view| view.read(cx).top_block(cx))
     }
 
     fn toggle_markdown_source(

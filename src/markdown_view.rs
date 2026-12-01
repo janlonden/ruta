@@ -92,6 +92,28 @@ impl Look {
     }
 }
 
+/// How far Rendered Markdown has scrolled, in pixels, as a test reads it.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ScrollPosition {
+    /// How far the page is below the top of the file.
+    pub(crate) offset: f32,
+    /// The largest `offset`, at the end of the file.
+    pub(crate) end: f32,
+    /// The height of the page.
+    pub(crate) page: f32,
+}
+
+/// The block of Rendered Markdown at the top of the page, as a test reads it.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TopBlock {
+    /// The block's index from the start of the file.
+    pub(crate) index: usize,
+    /// How far the block is scrolled past the top of the page, in pixels.
+    pub(crate) past_top: f32,
+}
+
 impl EventEmitter<MarkdownEvent> for MarkdownView {}
 
 impl MarkdownView {
@@ -127,23 +149,25 @@ impl MarkdownView {
         self.state.read(cx).rendered_text().as_str().to_string()
     }
 
-    /// How far the view has scrolled, how far it can scroll and the height of its page.
+    /// How far the view has scrolled.
     #[cfg(test)]
-    pub(crate) fn scroll(&self, cx: &App) -> (f32, f32, f32) {
+    pub(crate) fn scroll_position(&self, cx: &App) -> ScrollPosition {
         let list = self.state.read(cx).list_state();
-        (
-            -f32::from(list.scroll_px_offset_for_scrollbar().y),
-            f32::from(list.max_offset_for_scrollbar().y),
-            f32::from(list.viewport_bounds().size.height),
-        )
+        ScrollPosition {
+            offset: -f32::from(list.scroll_px_offset_for_scrollbar().y),
+            end: f32::from(list.max_offset_for_scrollbar().y),
+            page: f32::from(list.viewport_bounds().size.height),
+        }
     }
 
-    /// The block at the top of the page, by its index from the start of the file, and how far
-    /// it is scrolled past the top.
+    /// The block at the top of the page.
     #[cfg(test)]
-    pub(crate) fn top_block(&self, cx: &App) -> (usize, f32) {
+    pub(crate) fn top_block(&self, cx: &App) -> TopBlock {
         let top = self.state.read(cx).list_state().logical_scroll_top();
-        (top.item_ix, f32::from(top.offset_in_item))
+        TopBlock {
+            index: top.item_ix,
+            past_top: f32::from(top.offset_in_item),
+        }
     }
 
     /// The style and the widest line for the look of now, made again only when it changed.

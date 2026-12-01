@@ -6,6 +6,7 @@ use gpui::{Modifiers, MouseButton, TestAppContext, point};
 use super::sidebar::{entries, preview_has_keyboard, search};
 use super::toolbar::app_with_real_text;
 use super::*;
+use crate::markdown_view::{ScrollPosition, TopBlock};
 use crate::menu::Handoff;
 use crate::preview_view::Search;
 use crate::window::sidebar::Handoffs;
@@ -230,13 +231,12 @@ fn cmd_f_on_rendered_markdown_shows_the_source_with_the_search_open(cx: &mut Tes
     assert_eq!(preview(&window, &mut cx), None);
 }
 
-/// How far the Rendered Markdown has scrolled, how far it can scroll, and the height of its
-/// page, in pixels.
-fn scrolled(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> (f32, f32, f32) {
+/// How far the Rendered Markdown has scrolled.
+fn scrolled(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> ScrollPosition {
     window
         .read_with(cx, |this, cx| {
             this.preview()
-                .and_then(|view| view.read(cx).markdown_scroll(cx))
+                .and_then(|view| view.read(cx).markdown_scroll_position(cx))
         })
         .unwrap()
         .unwrap()
@@ -249,12 +249,16 @@ fn the_keys_scroll_a_line_a_page_and_to_either_end(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&repo, cx);
     open_rendered(&window, &["long.md"], &mut cx);
     let line = cx.update(|_, cx| crate::look::font_size(cx) * crate::look::LINE_HEIGHT);
-    let (top, bottom, page) = scrolled(&window, &mut cx);
+    let ScrollPosition {
+        offset: top,
+        end: bottom,
+        page,
+    } = scrolled(&window, &mut cx);
     assert_eq!(top, 0.);
     assert!(bottom > 3. * page && page > line, "{bottom} {page}");
     let after = |keys: &str, cx: &mut VisualTestContext| {
         press(keys, cx);
-        scrolled(&window, cx).0
+        scrolled(&window, cx).offset
     };
     assert_eq!(after("down", &mut cx), line);
     assert_eq!(after("down", &mut cx), 2. * line);
@@ -457,7 +461,11 @@ fn a_hash_link_scrolls_its_heading_to_the_top() {
     };
     // The link's paragraph and a hundred paragraphs come before the heading.
     wait_for("the heading is at the top", &mut cx, |cx| {
-        top_block(cx) == Some((101, 0.))
+        top_block(cx)
+            == Some(TopBlock {
+                index: 101,
+                past_top: 0.,
+            })
     });
 }
 
