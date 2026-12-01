@@ -550,6 +550,23 @@ fn open_in_editor_runs_the_editor_command_in_a_new_terminal(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn open_in_editor_on_a_terminal_too_small_to_split_keeps_the_preview_and_its_keyboard(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("files-editor-refused", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    change_config("[grid]\ncolumns = 4\nrows = 2\n", &mut cx);
+    open_text_preview(&window, &["a.txt"], &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-o"));
+    assert_eq!(rects(&window, &mut cx).len(), 1);
+    assert!(matches!(
+        preview(&window, &mut cx),
+        Some(Preview::Text { .. })
+    ));
+    assert!(preview_has_keyboard(&window, &mut cx));
+}
+
+#[gpui::test]
 fn showing_git_ignored_files_from_the_palette_lists_them(cx: &mut TestAppContext) {
     let repo = testing::repo("files-ignored", &[(".gitignore", "*.log\n")]);
     write_bytes(&repo, "debug.log", b"");
