@@ -12,7 +12,7 @@ The look was tried in a second prototype. Jan chose its variant C on 2026-12-01.
 
 The key labels were tried in a third prototype. Jan chose its "two tone" style on 2026-12-01. The prototype draws it in the system font at 14 pixels, and the app draws it in its own font at the font size.
 
-The look without hairlines was tried in a fourth prototype. Jan chose its variant AB on 2026-12-01: no hairlines, a background on every terminal, and faded text in the terminals without the focus.
+The look without hairlines was tried in a fourth prototype. Jan chose its variant AB on 2026-12-01: no hairlines, a background on every terminal, and faded text in the terminals without the focus. Jan dropped the faded text later the same day, so a terminal without the focus draws its text like the focused one.
 
 The app icon was tried in a fifth prototype, over eight rounds. Jan chose T2 of round 7 on 2026-12-01, without color: a square on its corner, with a prompt sign and a dash inside it.
 
@@ -209,7 +209,7 @@ The look is variant C of the look prototype, with the hairlines taken out as in 
 - The title row, the sidebar width, the sidebar row height and the toolbar height scale with the font size divided by 12, and the toolbar is never below 40 pixels because of the macOS window buttons. The gaps, corners and padding keep their pixel sizes.
 - No hairline is drawn anywhere. Gray backgrounds set the parts of the window apart.
 - Every terminal has a background and corners of 8 pixels. A terminal without the focus is one step brighter than the window, and the focused terminal is two steps brighter. Terminals are 6 pixels apart.
-- In a terminal without the focus the title is dim, and everything under the title row is drawn at 55% opacity.
+- In a terminal without the focus the title is dim. Everything under the title row is drawn at full opacity, as in the focused terminal.
 - The toolbar and the sidebar have the window's background, and no line separates them from the grid.
 - Nothing is drawn during a resize: no grid lines and no size. The terminals follow the edge and stop at the cells.
 - The accent color marks a running terminal, the selected text, and the terminal that a dragged title would swap with.

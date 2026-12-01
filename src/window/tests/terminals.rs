@@ -495,40 +495,30 @@ mod screenshots {
     }
 
     #[test]
-    fn a_terminal_without_the_focus_has_a_dim_title_and_faded_text() {
-        let (mut cx, window) = two_terminals("shot-fade");
+    fn a_terminal_without_the_focus_has_a_dim_title_and_text_in_the_text_color() {
+        let (mut cx, window) = two_terminals("shot-dim-title");
         let theme = Theme::light();
         let image = screenshot(&mut cx, window);
-        // The prompt and the cursor of the focused terminal have the text color.
         assert!(area_has(
             &image,
             RIGHT,
             UNDER_TITLE_ROW,
             is(theme.foreground)
         ));
-        assert!(!area_has(
-            &image,
-            LEFT,
-            UNDER_TITLE_ROW,
-            is(theme.foreground)
-        ));
-        // 55% of the text color #1d1d1f over the background #fafafc is #808082.
-        let red_below = |limit: u8| move |pixel: Rgb| pixel.r < limit;
-        assert!(area_has(&image, LEFT, UNDER_TITLE_ROW, red_below(0x86)));
-        assert!(!area_has(&image, LEFT, UNDER_TITLE_ROW, red_below(0x7a)));
-        // The title is dim and isn't faded.
-        assert!(area_has(&image, LEFT, TITLE_ROW, is(theme.dim)));
-        assert!(!area_has(&image, LEFT, TITLE_ROW, is(theme.foreground)));
-
-        dispatch(&mut cx, window, Focus(Direction::Left));
-        let image = screenshot(&mut cx, window);
         assert!(area_has(
             &image,
             LEFT,
             UNDER_TITLE_ROW,
             is(theme.foreground)
         ));
-        assert!(!area_has(
+        assert!(area_has(&image, LEFT, TITLE_ROW, is(theme.dim)));
+        assert!(!area_has(&image, LEFT, TITLE_ROW, is(theme.foreground)));
+
+        dispatch(&mut cx, window, Focus(Direction::Left));
+        let image = screenshot(&mut cx, window);
+        assert!(area_has(&image, RIGHT, TITLE_ROW, is(theme.dim)));
+        assert!(!area_has(&image, RIGHT, TITLE_ROW, is(theme.foreground)));
+        assert!(area_has(
             &image,
             RIGHT,
             UNDER_TITLE_ROW,

@@ -28,7 +28,7 @@ use crate::keyboard::{self, FocusMove};
 use crate::look::{
     self, BAR_ITEM_GAP, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP,
     LIST_OVER_GRID_TOP, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM,
-    UNFOCUSED_TERMINAL_OPACITY, WINDOW_BUTTONS_WIDTH, WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
+    WINDOW_BUTTONS_WIDTH, WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
 };
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
@@ -588,9 +588,6 @@ impl RutaWindow {
                             .min_h_0()
                             .px(px(PADDING))
                             .pb(px(PADDING_BOTTOM))
-                            // The fade covers everything the terminal's view paints: the text,
-                            // the cell backgrounds, the selection and the cursor.
-                            .when(!focused, |body| body.opacity(UNFOCUSED_TERMINAL_OPACITY))
                             .children(view),
                     )
                     .map(|terminal| self.mark_drop_target(id, terminal, cx))

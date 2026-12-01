@@ -66,8 +66,6 @@ pub(crate) const MINIMIZED_BAR_MAX_WIDTH: f32 = 0.6;
 pub(crate) const MARK_SIZE: f32 = 7.;
 /// How much of the accent covers a terminal that a dragged title would swap with.
 pub(crate) const DROP_TARGET_OPACITY: f32 = 0.15;
-/// How opaque everything under the title row of a terminal without the focus is.
-pub(crate) const UNFOCUSED_TERMINAL_OPACITY: f32 = 0.55;
 
 /// The width of a cell when the font has no advance for "m".
 pub(crate) const FALLBACK_CELL_WIDTH: f32 = 8.;
