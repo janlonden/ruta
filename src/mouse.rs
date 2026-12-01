@@ -24,8 +24,8 @@ pub(crate) enum Step {
     Nothing,
     /// The bytes go to the program: a mouse report, or arrow keys from the wheel.
     Write(Vec<u8>),
-    /// A left press starts, extends or clears the selection, as `character_cells::selection_press`
-    /// says for its click count and Shift.
+    /// A left press starts, extends or clears the selection, as
+    /// `character_cells::selection_press` says for its click count and Shift.
     Select {
         click_count: usize,
         shift: bool,

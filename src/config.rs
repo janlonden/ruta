@@ -53,7 +53,8 @@ pub(crate) struct Config {
     pub(crate) light: Theme,
     /// The colors in dark mode.
     pub(crate) dark: Theme,
-    /// The command that opens a file. `None` means `$EDITOR`.
+    /// The command that opens a file. `None` means `${EDITOR:-vi}`, which the login shell
+    /// expands.
     pub(crate) editor: Option<String>,
     /// What Option and a character key send on macOS, from `option-as-meta`.
     pub(crate) option_key: OptionKey,
