@@ -1,5 +1,5 @@
 //! What a launch restores, from `docs/design.md`, section "Windows and quitting": each window's
-//! bounds, arrangement, folders, titles and sidebar, and the change to the font size. This
+//! bounds, arrangement, folders, renames and sidebar, and the change to the font size. This
 //! module is in the pure core, and `saved/file.rs` in the edge reads and writes the JSON file
 //! in the platform's state folder.
 
@@ -177,9 +177,11 @@ fn first_launch(size: GridSize, home: &Path) -> Restored {
     }
 }
 
-/// Opens the terminals as new terminals when the grid refuses their saved rectangles, for
-/// example after the grid became smaller. Once the grid refuses one, it and the rest go to
-/// the minimized bar. The ids must count up from 1, as `Arrangement::open` gives them.
+/// Opens the terminals as new terminals when a grid of `size` refuses their rectangles,
+/// both scaled from the saved grid and as saved. That happens when the terminals don't fit
+/// `size` at their smallest size, or when a file without a saved grid holds rectangles that
+/// `size` doesn't fit. Once the grid refuses one, it and the rest go to the minimized bar.
+/// The ids must count up from 1, as `Arrangement::open` gives them.
 fn open_one_by_one(
     size: GridSize,
     terminals: impl IntoIterator<Item = (TerminalId, Rect)>,

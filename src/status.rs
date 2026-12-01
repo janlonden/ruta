@@ -107,7 +107,9 @@ impl Status {
     }
 
     /// Takes the name of the command in the foreground, or `None` when the shell is idle.
-    /// Returns the new status, or `None` when neither the title nor the mark changed.
+    /// Returns the new status, or `None` when the command stayed the same. A new command
+    /// returns `Some` even when the title and the mark stay the same, as behind a rename while
+    /// one command follows another.
     #[must_use]
     pub(crate) fn update(&self, command: Option<&str>) -> Option<Status> {
         if self.command.as_deref() == command {

@@ -54,7 +54,8 @@ impl Arrangement {
     }
 
     /// Takes the command in the foreground of each terminal in `commands`, or `None` for an
-    /// idle shell. Returns `None` when no title and no mark changed.
+    /// idle shell. Returns `None` when no terminal's command changed. A changed command
+    /// returns `Some` even when no title and no mark changed, as `Status::update` says.
     #[must_use]
     pub(crate) fn poll(&self, commands: &[(TerminalId, Option<String>)]) -> Option<Self> {
         let changed: Vec<(TerminalId, Status)> = commands

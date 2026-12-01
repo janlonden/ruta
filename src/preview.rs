@@ -76,7 +76,7 @@ fn is_image(path: &Path) -> bool {
 pub(crate) struct Header {
     /// The absolute path of the file, for "copy path" and "open in editor".
     pub(crate) path: PathBuf,
-    /// The file's name and its folder relative to the root.
+    /// The file's name, without its folder.
     pub(crate) name: String,
     /// The file's folder relative to the root, empty for a file in the root.
     pub(crate) folder: String,

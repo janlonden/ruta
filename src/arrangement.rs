@@ -1,7 +1,7 @@
-//! The terminals of one window on the grid, the minimized ones, which one has the focus, and
-//! each one's title and mark. This module is in the pure core and knows nothing about
-//! processes. The commands of `docs/design.md`, section "Keyboard", that change the grid work
-//! on this type.
+//! The terminals of one window on the grid, the minimized ones, which one has the focus,
+//! whether it is zoomed, and each one's title and mark. This module is in the pure core and
+//! knows nothing about processes. The commands of `docs/design.md`, section "Keyboard", that
+//! change the grid work on this type.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -9,8 +9,8 @@ use std::rc::Rc;
 use crate::grid::{Direction, Grid, GridSize, Rect, Refusal, Split, TerminalId};
 use crate::status::Status;
 
-/// The grid of a window, its minimized terminals, its focused terminal, and the title and mark
-/// of each terminal whose shell has started. Each change
+/// The grid of a window, its minimized terminals, its focused terminal, whether that terminal
+/// is zoomed, and the title and mark of each terminal whose shell has started. Each change
 /// returns a new arrangement and leaves the old one as it was, so a refused change needs no
 /// undo.
 #[derive(Clone, Debug, PartialEq)]
