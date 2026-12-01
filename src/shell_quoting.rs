@@ -1,7 +1,7 @@
-//! The text that a drop of files on a terminal types: each path quoted for a POSIX shell. This
-//! module is in the pure core.
+//! Paths quoted for a POSIX shell, as a drop of files on a terminal and "Open in editor" type
+//! them. This module is in the pure core.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The text that a drop of `paths` on a terminal types, which `keys::paste` then sends
 /// (`docs/design.md`, Mouse), or `None` for a drop of no paths. A space follows the last path,
@@ -10,12 +10,12 @@ pub(crate) fn dropped_paths(paths: &[PathBuf]) -> Option<String> {
     if paths.is_empty() {
         return None;
     }
-    Some(
-        paths
-            .iter()
-            .map(|path| quoted(path.as_os_str().as_encoded_bytes()) + " ")
-            .collect(),
-    )
+    Some(paths.iter().map(|path| quoted_path(path) + " ").collect())
+}
+
+/// `path` as a POSIX shell reads it, byte for byte.
+pub(crate) fn quoted_path(path: &Path) -> String {
+    quoted(path.as_os_str().as_encoded_bytes())
 }
 
 /// The path `bytes` as a POSIX shell reads it. A path of plain characters stays as it is, and
