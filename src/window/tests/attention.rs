@@ -156,6 +156,24 @@ fn a_click_on_the_notification_restores_and_focuses_a_minimized_terminal(cx: &mu
 }
 
 #[gpui::test]
+fn a_click_on_the_notification_closes_an_open_palette_first(cx: &mut TestAppContext) {
+    let folder = testing::folder("bell-palette");
+    let (window, mut cx) = open(&folder, cx);
+    activate(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    let id = focused(&window, &mut cx);
+    ring_on_signal(&folder, 1, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-left cmd-shift-p"));
+    cx.deactivate_window();
+
+    ring(&folder, &window, id, &mut cx);
+    click(&notifications(&cx)[0], &mut cx);
+    assert!(!palette_is_open(&window, &mut cx));
+    assert_eq!(focused(&window, &mut cx), id);
+    assert!(has_keyboard(&window, id, &mut cx));
+}
+
+#[gpui::test]
 fn closing_a_terminal_with_the_attention_mark_removes_its_notification(cx: &mut TestAppContext) {
     let folder = testing::folder("bell-close");
     let (window, mut cx) = open(&folder, cx);

@@ -95,7 +95,7 @@ impl RutaWindow {
             return;
         };
         let name = status.name().unwrap_or_default().to_string();
-        let returns_to = self.keyboard_before_box(window, cx);
+        let returns_to = self.keyboard(window, cx);
         let field = cx.new(|cx| RenameField::new(&name, window, cx));
         let done = cx.subscribe_in(&field, window, move |this, _, event, window, cx| {
             if let RenameEvent::Confirm(name) = event {

@@ -27,7 +27,7 @@ impl RutaWindow {
             return;
         };
         let show_ignored = sidebar.show_ignored();
-        let returns_to = self.keyboard_before_box(window, cx);
+        let returns_to = self.keyboard(window, cx);
         let view = cx.new(|cx| FileSearchView::new(location, show_ignored, window, cx));
         let search = Self::open_overlay(
             view,

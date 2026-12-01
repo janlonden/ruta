@@ -282,6 +282,10 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) -> Option<TerminalId> {
         let (arrangement, id) = self.arrangement.split(split).ok()?;
+        // The new terminal takes the keyboard. The config file's terminal opens after a task, so
+        // a box may have opened in the meantime, and it closes rather than stay drawn without
+        // the keyboard.
+        self.close_box(window, cx);
         self.set_arrangement(arrangement, window, cx);
         let started = self.start_shell(id, folder, None, window, cx);
         self.focus_terminal(window, cx);
@@ -370,7 +374,12 @@ impl RutaWindow {
             window.remove_window();
             return;
         }
-        self.focus_terminal(window, cx);
+        let box_open = self.over_grid.is_some();
+        if keyboard::keeps_keyboard_when_terminal_leaves(self.keyboard(window, cx), box_open) {
+            self.follow_focus(window, cx);
+        } else {
+            self.focus_terminal(window, cx);
+        }
     }
 
     /// Gives the keyboard to the terminal the arrangement has focused.
@@ -380,6 +389,12 @@ impl RutaWindow {
             Some(view) => view.read(cx).focus_handle(cx).focus(window, cx),
             None => self.focus_handle.focus(window, cx),
         }
+        self.follow_focus(window, cx);
+    }
+
+    /// Does what a change of the focused terminal asks of the window besides the keyboard: the
+    /// attention mark goes, and the sidebar follows the terminal's folder.
+    fn follow_focus(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.see_focused(window, cx);
         self.follow_focused_folder(cx);
         cx.notify();
@@ -465,7 +480,7 @@ impl RutaWindow {
     pub(super) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let minimized = self.arrangement.minimized_terminals();
         let entries = palette::entries(settings::config(cx), Platform::current(), &minimized);
-        let returns_to = self.keyboard_before_box(window, cx);
+        let returns_to = self.keyboard(window, cx);
         let view = cx.new(|cx| PaletteView::new(entries, window, cx));
         let palette = Self::open_overlay(
             view,
@@ -499,16 +514,6 @@ impl RutaWindow {
         Overlay {
             view,
             _events: events,
-        }
-    }
-
-    /// Where the keyboard goes back to when a box that opens now closes. A box that replaces an
-    /// open one sends it where the open one would have. Call this before the new box takes the
-    /// keyboard.
-    fn keyboard_before_box(&self, window: &Window, cx: &Context<Self>) -> Keyboard {
-        match &self.over_grid {
-            Some(open) => open.returns_to,
-            None => self.keyboard(window, cx),
         }
     }
 

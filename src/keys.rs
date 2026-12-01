@@ -64,6 +64,9 @@ pub(crate) fn encode(
     if alt_is_meta && let Some(bytes) = meta(press) {
         return Some(bytes);
     }
+    if let Some(bytes) = option_word_motion(press, platform) {
+        return Some(bytes.to_vec());
+    }
     if let Some(letter) = cursor_key_letter(press.key) {
         return Some(cursor_key(letter, modifiers, mode));
     }
@@ -174,15 +177,26 @@ pub(crate) fn wheel_arrows(lines: i32, mode: TermMode) -> Vec<u8> {
     cursor_key(letter, Modifiers::default(), mode).repeat(lines.unsigned_abs() as usize)
 }
 
-fn cursor_key(letter: u8, modifiers: Modifiers, mode: TermMode) -> Vec<u8> {
-    // macOS terminals send the readline word motions for Option+Left and Option+Right, and
-    // zsh binds those by default but not the xterm form.
-    let only_alt = modifiers.alt && !modifiers.shift && !modifiers.control;
-    match letter {
-        b'D' if only_alt => return b"\x1bb".to_vec(),
-        b'C' if only_alt => return b"\x1bf".to_vec(),
-        _ => {}
+/// The readline word motions for Option+Left and Option+Right on macOS.
+fn option_word_motion(press: &KeyPress, platform: Platform) -> Option<&'static [u8]> {
+    // macOS terminals send these, and zsh binds them by default but not the xterm form.
+    // GNOME Terminal and Konsole send the xterm form for Alt and an arrow, so Linux falls
+    // through to it.
+    let only_alt = Modifiers {
+        alt: true,
+        ..Modifiers::default()
+    };
+    if platform != Platform::MacOs || press.modifiers != only_alt {
+        return None;
     }
+    match press.key {
+        "left" => Some(b"\x1bb"),
+        "right" => Some(b"\x1bf"),
+        _ => None,
+    }
+}
+
+fn cursor_key(letter: u8, modifiers: Modifiers, mode: TermMode) -> Vec<u8> {
     match xterm_modifier(modifiers) {
         // The parameter is from 2 to 8, so it is one digit.
         Some(parameter) => vec![0x1b, b'[', b'1', b';', b'0' + parameter, letter],
