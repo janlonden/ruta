@@ -4,7 +4,7 @@
 use super::*;
 use crate::grid::tests::rect;
 use crate::sidebar::View;
-use crate::status::{Mark, Status};
+use crate::status::Mark;
 use crate::testing;
 
 /// A saved terminal in `folder`, with the title `name` from a rename.
@@ -67,7 +67,11 @@ fn arrangement() -> Arrangement {
         (first, second, third),
         (TerminalId(1), TerminalId(2), TerminalId(3))
     );
-    arrangement.minimize(third).unwrap().focus(second).unwrap()
+    arrangement
+        .minimize(third, None)
+        .unwrap()
+        .focus(second)
+        .unwrap()
 }
 
 fn folder_and_name(id: TerminalId) -> (PathBuf, Option<String>) {
@@ -142,19 +146,16 @@ fn a_rebuilt_window_has_the_saved_rectangles_focus_folders_names_and_minimized_b
                 id: TerminalId(1),
                 folder: folder(TerminalId(1)),
                 name: None,
-                minimized: false
             },
             RestoredTerminal {
                 id: TerminalId(2),
                 folder: folder(TerminalId(2)),
                 name: None,
-                minimized: false
             },
             RestoredTerminal {
                 id: TerminalId(3),
                 folder: folder(TerminalId(3)),
                 name: Some("server".into()),
-                minimized: true
             },
         ]
     );
@@ -166,20 +167,29 @@ fn a_restored_terminal_starts_with_its_rename_and_minimized_as_it_was() {
         (PathBuf::from("/"), folder_and_name(id).1)
     });
     let restored = saved.rebuild(GridSize::new(24, 12).unwrap(), Path::new("/"), |_| true);
-    let started = Status::new("zsh");
+    let started =
+        restored
+            .terminals
+            .iter()
+            .fold(restored.arrangement.clone(), |arrangement, terminal| {
+                arrangement
+                    .started(terminal.id, "zsh", terminal.name.as_deref())
+                    .unwrap()
+            });
     // A minimized terminal gets the ended mark when its command ends, and one on the grid
     // does not.
-    let after_a_command = |status: Status| {
-        let running = status.update(Some("sleep")).unwrap();
-        running.update(None).unwrap()
+    let after_a_command = |id: TerminalId| {
+        let running = started.poll(&[(id, Some("sleep".into()))]).unwrap();
+        let ended = running.poll(&[(id, None)]).unwrap();
+        ended.status(id).unwrap().clone()
     };
 
-    let on_grid = restored.terminals[0].status(&started);
-    assert_eq!(on_grid.name(), None);
+    let on_grid = restored.terminals[0].id;
+    assert_eq!(started.status(on_grid).unwrap().name(), None);
     assert_eq!(after_a_command(on_grid).mark(), Mark::Idle);
 
-    let minimized = restored.terminals[2].status(&started);
-    assert_eq!(minimized.name(), Some("server"));
+    let minimized = restored.terminals[2].id;
+    assert_eq!(started.status(minimized).unwrap().name(), Some("server"));
     assert_eq!(after_a_command(minimized).mark(), Mark::Ended);
 }
 

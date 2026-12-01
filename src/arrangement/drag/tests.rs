@@ -66,7 +66,7 @@ fn swap_exchanges_two_rectangles_and_keeps_the_focus() {
 #[test]
 fn swap_with_a_minimized_terminal_is_refused() {
     let (arrangement, left, right) = two();
-    let arrangement = arrangement.minimize(right).unwrap();
+    let arrangement = arrangement.minimize(right, None).unwrap();
     assert!(arrangement.swap(left, right).is_err());
     assert_eq!(arrangement.grid().rect(left), Some(rect(0, 0, 24, 12)));
 }

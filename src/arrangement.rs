@@ -1,10 +1,15 @@
-//! The terminals of one window on the grid, the minimized ones, and which one has the focus.
-//! This module is in the pure core and knows nothing about processes. The commands of
-//! `docs/design.md`, section "Keyboard", that change the grid work on this type.
+//! The terminals of one window on the grid, the minimized ones, which one has the focus, and
+//! each one's title and mark. This module is in the pure core and knows nothing about
+//! processes. The commands of `docs/design.md`, section "Keyboard", that change the grid work
+//! on this type.
+
+use std::collections::BTreeMap;
 
 use crate::grid::{Direction, Grid, GridSize, Rect, Refusal, Split, TerminalId};
+use crate::status::Status;
 
-/// The grid of a window, its minimized terminals and its focused terminal. Each change
+/// The grid of a window, its minimized terminals, its focused terminal, and the title and mark
+/// of each terminal whose shell has started. Each change
 /// returns a new arrangement and leaves the old one as it was, so a refused change needs no
 /// undo.
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +23,9 @@ pub(crate) struct Arrangement {
     /// Whether the focused terminal covers the whole grid while the others keep their
     /// rectangles.
     zoomed: bool,
+    /// The title and mark of each terminal, on the grid or minimized, from the moment its
+    /// shell started.
+    statuses: BTreeMap<TerminalId, Status>,
 }
 
 impl Arrangement {
@@ -29,6 +37,7 @@ impl Arrangement {
             next_id: 1,
             minimized: Vec::new(),
             zoomed: false,
+            statuses: BTreeMap::new(),
         }
     }
 
@@ -53,6 +62,7 @@ impl Arrangement {
             next_id,
             minimized: Vec::new(),
             zoomed: false,
+            statuses: BTreeMap::new(),
         })
     }
 
@@ -156,18 +166,20 @@ impl Arrangement {
     /// rectangle the terminal covered.
     #[must_use]
     pub(crate) fn close(&self, id: TerminalId) -> Option<(Arrangement, Rect)> {
-        if let Some(taken) = self.take_out(id) {
-            return Some(taken);
-        }
-        let rect = self.minimized_rect(id)?;
-        let closed = Arrangement {
-            grid: self.grid.clone(),
-            focused: self.focused,
-            next_id: self.next_id,
-            minimized: self.minimized_without(id),
-            zoomed: false,
+        let (closed, rect) = if let Some(taken) = self.take_out(id) {
+            taken
+        } else {
+            let rect = self.minimized_rect(id)?;
+            let closed = Arrangement {
+                minimized: self.minimized_without(id),
+                zoomed: false,
+                ..self.with_grid(self.grid.clone())
+            };
+            (closed, rect)
         };
-        Some((closed, rect))
+        let mut statuses = closed.statuses.clone();
+        statuses.remove(&id);
+        Some((closed.with_statuses(statuses), rect))
     }
 
     /// The arrangement after the shell of terminal `id` exited, and the rectangle the terminal
@@ -198,11 +210,16 @@ impl Arrangement {
     }
 
     /// The arrangement with a terminal taken out of the grid and added to the end of the
-    /// minimized bar. Its neighbours share its cells.
+    /// minimized bar. Its neighbours share its cells. `command` is the command in its
+    /// foreground, which a command typed just before minimizing makes newer than the last
+    /// poll.
     #[must_use]
-    pub(crate) fn minimize(&self, id: TerminalId) -> Option<Arrangement> {
+    pub(crate) fn minimize(&self, id: TerminalId, command: Option<&str>) -> Option<Arrangement> {
         let (mut minimized, rect) = self.take_out(id)?;
         minimized.minimized.push((id, rect));
+        if let Some(status) = self.statuses.get(&id) {
+            minimized.statuses.insert(id, status.minimize_with(command));
+        }
         Some(minimized)
     }
 
@@ -216,12 +233,14 @@ impl Arrangement {
     pub(crate) fn restore(&self, id: TerminalId) -> Result<Arrangement, Refusal> {
         let rect = self.minimized_rect(id).ok_or(Refusal::UnknownTerminal)?;
         let grid = self.grid.restore(id, rect, self.focused)?;
+        let mut statuses = self.statuses.clone();
+        if let Some(status) = statuses.get_mut(&id) {
+            *status = status.restore();
+        }
         Ok(Arrangement {
-            grid,
             focused: Some(id),
-            next_id: self.next_id,
             minimized: self.minimized_without(id),
-            zoomed: false,
+            ..self.with_grid(grid).with_statuses(statuses)
         })
     }
 
@@ -320,6 +339,20 @@ impl Arrangement {
             next_id: self.next_id,
             minimized: self.minimized.clone(),
             zoomed: false,
+            statuses: self.statuses.clone(),
+        }
+    }
+
+    /// The arrangement with `statuses` in place of the titles and marks.
+    #[must_use]
+    fn with_statuses(&self, statuses: BTreeMap<TerminalId, Status>) -> Arrangement {
+        Arrangement {
+            grid: self.grid.clone(),
+            focused: self.focused,
+            next_id: self.next_id,
+            minimized: self.minimized.clone(),
+            zoomed: self.zoomed,
+            statuses,
         }
     }
 
@@ -338,6 +371,7 @@ impl Arrangement {
 }
 
 mod drag;
+mod titles;
 
 #[cfg(test)]
 mod tests;

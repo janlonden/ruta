@@ -25,9 +25,8 @@ impl RutaWindow {
         let restored = saved.rebuild(config.grid, &home_folder(), Path::is_dir);
         let mut this = RutaWindow::with_arrangement(shell, restored.arrangement, window, cx);
         for terminal in restored.terminals {
-            if let Some(started) = this.start_shell(terminal.id, &terminal.folder, window, cx) {
-                started.status = terminal.status(&started.status);
-            }
+            let name = terminal.name.as_deref();
+            this.start_shell(terminal.id, &terminal.folder, name, window, cx);
         }
         this.sidebar_view()
             .update(cx, |view, cx| view.set_state(saved.sidebar, cx));
@@ -58,7 +57,10 @@ impl RutaWindow {
             let folder = terminal
                 .and_then(|terminal| terminal.view.read(cx).pty().folder())
                 .unwrap_or_else(home_folder);
-            let name = terminal.and_then(|terminal| terminal.status.name().map(str::to_string));
+            let name = self
+                .arrangement
+                .status(id)
+                .and_then(|status| status.name().map(str::to_string));
             (folder, name)
         })
     }

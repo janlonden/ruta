@@ -142,7 +142,8 @@ fn a_launch_restores_both_windows_with_their_sidebars_and_idle_shells_in_their_f
             (
                 arrangement.grid().terminals().collect::<Vec<_>>(),
                 arrangement.focused(),
-                this.minimized_terminals()
+                this.arrangement()
+                    .minimized_terminals()
                     .into_iter()
                     .map(|terminal| terminal.title)
                     .collect::<Vec<_>>(),

@@ -1,6 +1,6 @@
 //! A terminal's title and its mark, from `docs/design.md`, section "Titles and marks". This
-//! module is in the pure core. The window asks the PTY for the command in the foreground and
-//! passes it to `Status::update`.
+//! module is in the pure core. The arrangement keeps one status per terminal, and the window
+//! asks each PTY for the command in the foreground and passes it to `Arrangement::poll`.
 
 use crate::grid::TerminalId;
 

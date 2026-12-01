@@ -198,7 +198,7 @@ fn distribute_evenly_gives_equal_widths() {
 fn minimizing_takes_a_terminal_out_of_the_grid_and_lists_it() {
     let (arrangement, first) = arrangement().open().unwrap();
     let (arrangement, second) = arrangement.open().unwrap();
-    let arrangement = arrangement.minimize(second).unwrap();
+    let arrangement = arrangement.minimize(second, None).unwrap();
     assert_eq!(arrangement.grid().rect(second), None);
     assert_eq!(arrangement.grid().rect(first), Some(rect(0, 0, 24, 12)));
     assert_eq!(arrangement.minimized(), &[second]);
@@ -214,7 +214,7 @@ fn restoring_returns_every_terminal_to_its_earlier_rectangle_and_focuses_it() {
     let (arrangement, fourth) = arrangement.open().unwrap();
     let before: Vec<_> = arrangement.grid().terminals().collect();
 
-    let arrangement = arrangement.minimize(second).unwrap();
+    let arrangement = arrangement.minimize(second, None).unwrap();
     let arrangement = arrangement.focus(first).unwrap();
     let arrangement = arrangement.restore(second).unwrap();
     assert_eq!(arrangement.grid().terminals().collect::<Vec<_>>(), before);
@@ -226,7 +226,7 @@ fn restoring_returns_every_terminal_to_its_earlier_rectangle_and_focuses_it() {
 #[test]
 fn the_last_terminal_can_be_minimized_and_restored() {
     let (arrangement, first) = arrangement().open().unwrap();
-    let arrangement = arrangement.minimize(first).unwrap();
+    let arrangement = arrangement.minimize(first, None).unwrap();
     assert_eq!(arrangement.grid().terminals().count(), 0);
     assert_eq!(arrangement.focused(), None);
     assert!(!arrangement.is_empty());
@@ -239,7 +239,7 @@ fn the_last_terminal_can_be_minimized_and_restored() {
 fn closing_a_minimized_terminal_takes_it_off_the_minimized_bar() {
     let (arrangement, first) = arrangement().open().unwrap();
     let (arrangement, second) = arrangement.open().unwrap();
-    let arrangement = arrangement.minimize(second).unwrap();
+    let arrangement = arrangement.minimize(second, None).unwrap();
     let (arrangement, _) = arrangement.close(second).unwrap();
     assert_eq!(arrangement.minimized(), Vec::new());
     assert_eq!(arrangement.restore(second), Err(Refusal::UnknownTerminal));
@@ -371,7 +371,7 @@ fn thousands_of_random_commands_keep_every_terminal_once_the_focus_on_the_grid_a
                     closed
                 }
                 (2, Some(id)) => {
-                    let changed = arrangement.minimize(id);
+                    let changed = arrangement.minimize(id, None);
                     assert!(changed.is_some());
                     minimized.push(id);
                     changed
@@ -479,4 +479,5 @@ fn thousands_of_random_commands_keep_every_terminal_once_the_focus_on_the_grid_a
     }
 }
 
+mod titles;
 mod zoom;

@@ -41,7 +41,7 @@ fn the_window_shows_only_the_zoomed_terminal_over_the_whole_grid() {
 fn every_other_change_of_the_arrangement_ends_the_zoom() {
     let (arrangement, first, second) = two_terminals();
     let (with_minimized, third) = arrangement.open().unwrap();
-    let with_minimized = with_minimized.minimize(third).unwrap();
+    let with_minimized = with_minimized.minimize(third, None).unwrap();
     let zoomed = with_minimized.toggle_zoom().unwrap();
     assert_eq!(zoomed.zoomed(), Some(second));
 
@@ -58,7 +58,7 @@ fn every_other_change_of_the_arrangement_ends_the_zoom() {
             "a close of a minimized terminal",
             zoomed.close(third).unwrap().0,
         ),
-        ("a minimize", zoomed.minimize(first).unwrap()),
+        ("a minimize", zoomed.minimize(first, None).unwrap()),
         ("a restore", zoomed.restore(third).unwrap()),
         ("a swap", zoomed.swap_towards(Direction::Left).unwrap()),
         ("a resize", zoomed.resize(Direction::Left).unwrap()),
@@ -96,7 +96,7 @@ fn a_shell_exit_behind_the_zoom_keeps_it_and_an_exit_of_the_zoomed_terminal_ends
     let (arrangement, first, second) = two_terminals();
     let (with_minimized, third) = arrangement.open().unwrap();
     let zoomed = with_minimized
-        .minimize(third)
+        .minimize(third, None)
         .unwrap()
         .toggle_zoom()
         .unwrap();

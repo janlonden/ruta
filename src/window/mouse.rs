@@ -187,20 +187,20 @@ impl RutaWindow {
                 });
                 window.on_mouse_event({
                     let this = this.clone();
-                    move |event: &MouseMoveEvent, phase, _, cx| {
+                    move |event: &MouseMoveEvent, phase, window, cx| {
                         if !phase.capture() || this.read(cx).drag.is_none() {
                             return;
                         }
                         // A move with no button down means the release went elsewhere.
                         this.update(cx, |this, cx| match event.pressed_button {
-                            Some(_) => this.drag_to(event.position, bounds, cx),
-                            None => this.end_drag(cx),
+                            Some(_) => this.drag_to(event.position, bounds, window, cx),
+                            None => this.end_drag(window, cx),
                         });
                     }
                 });
-                window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
                     if phase.capture() && this.read(cx).drag.is_some() {
-                        this.update(cx, RutaWindow::end_drag);
+                        this.update(cx, |this, cx| this.end_drag(window, cx));
                     }
                 });
             },
@@ -223,7 +223,13 @@ impl RutaWindow {
     }
 
     /// Follows the pointer at `position` in window coordinates over the grid at `bounds`.
-    fn drag_to(&mut self, position: Point<Pixels>, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
+    fn drag_to(
+        &mut self,
+        position: Point<Pixels>,
+        bounds: Bounds<Pixels>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(drag) = self.drag else {
             return;
         };
@@ -236,14 +242,14 @@ impl RutaWindow {
         ) {
             Moved::Nothing => return,
             Moved::Drag(drag) => self.drag = Some(drag),
-            Moved::Arrangement(arrangement) => self.arrangement = arrangement,
+            Moved::Arrangement(arrangement) => self.set_arrangement(arrangement, window, cx),
         }
         cx.notify();
     }
 
-    fn end_drag(&mut self, cx: &mut Context<Self>) {
+    fn end_drag(&mut self, window: &Window, cx: &mut Context<Self>) {
         if let Some(drag) = self.drag.take() {
-            self.change_arrangement(|arrangement| drag.dropped(arrangement));
+            self.change_arrangement(|arrangement| drag.dropped(arrangement), window, cx);
         }
         cx.notify();
     }

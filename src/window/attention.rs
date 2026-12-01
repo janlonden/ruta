@@ -1,16 +1,16 @@
 //! The bell, the attention mark and the OS notification, from `docs/design.md`, sections
-//! "Titles and marks" and "Notifications". This module is in the shell. `Status` decides the
-//! mark, and this module reads the window's focus and activation, and posts and removes the
-//! notification.
+//! "Titles and marks" and "Notifications". This module is in the shell. The arrangement decides
+//! the mark, and this module reads the window's activation and posts the notification. A
+//! change of the arrangement removes it.
 
 use std::path::Path;
 
 use gpui::{App, Context, SystemNotification, SystemNotificationResponse, Window, WindowId};
 
 use super::{RutaWindow, home_folder};
+use crate::arrangement::Arrangement;
 use crate::grid::TerminalId;
 use crate::sidebar;
-use crate::status::Place;
 
 /// The bundle identifier of `Ruta.app`, from `macos/Info.plist`. macOS ties the permission to
 /// post notifications to it.
@@ -77,65 +77,44 @@ fn answer_click(response: &SystemNotificationResponse, cx: &mut App) {
 }
 
 impl RutaWindow {
-    /// Takes a bell from terminal `id`. `Status::ring` decides whether it gets the attention
-    /// mark and posts a notification, and a notification also asks for the window's attention.
+    /// Takes a bell from terminal `id`. `Arrangement::ring` decides whether it gets the
+    /// attention mark and posts a notification, and a notification also asks for the window's
+    /// attention.
     pub(super) fn ring(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
-        let place = match (
-            window.is_window_active(),
-            self.arrangement.focused() == Some(id),
-        ) {
-            (true, true) => Place::Focused,
-            (true, false) => Place::InActiveWindow,
-            (false, _) => Place::InInactiveWindow,
-        };
-        let Some(terminal) = self.terminals.get_mut(&id) else {
+        let Some(rung) = self.arrangement.ring(id, window.is_window_active()) else {
             return;
         };
-        let Some(bell) = terminal.status.ring(place) else {
+        self.set_arrangement(rung.arrangement, window, cx);
+        if !rung.notifies {
             return;
-        };
-        terminal.status = bell.status;
-        if bell.notifies {
-            let folder = terminal.view.read(cx).pty().folder();
-            cx.show_system_notification(SystemNotification {
-                tag: tag(window.window_handle().window_id(), id).into(),
-                title: terminal.status.title().to_string().into(),
-                body: folder
-                    .map_or_default(|folder| sidebar::folder_label(&folder, &home_folder()))
-                    .into(),
-                actions: Vec::new(),
-            });
-            window.request_attention();
         }
-        cx.notify();
+        let title = self.status(id).map(|status| status.title().to_string());
+        let folder = self
+            .terminal(id)
+            .and_then(|view| view.read(cx).pty().folder());
+        cx.show_system_notification(SystemNotification {
+            tag: tag(window.window_handle().window_id(), id).into(),
+            title: title.unwrap_or_default().into(),
+            body: folder
+                .map_or_default(|folder| sidebar::folder_label(&folder, &home_folder()))
+                .into(),
+            actions: Vec::new(),
+        });
+        window.request_attention();
     }
 
-    /// Clears the attention mark of the focused terminal while the window is active, and
-    /// removes its notification.
+    /// Clears the attention mark of the focused terminal while the window is active. The
+    /// change removes its notification.
     pub(super) fn see_focused(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if !window.is_window_active() {
-            return;
+        if window.is_window_active() {
+            self.change_arrangement(Arrangement::see_focused, window, cx);
         }
-        let Some(id) = self.arrangement.focused() else {
-            return;
-        };
-        let Some(terminal) = self.terminals.get_mut(&id) else {
-            return;
-        };
-        let Some(status) = terminal.status.see() else {
-            return;
-        };
-        terminal.status = status;
-        dismiss(window.window_handle().window_id(), id, cx);
-        cx.notify();
     }
 
     /// Removes the notifications of the terminals that have the attention mark.
     pub(super) fn dismiss_all(&self, window_id: WindowId, cx: &App) {
-        for (&id, terminal) in &self.terminals {
-            if terminal.status.has_attention() {
-                dismiss(window_id, id, cx);
-            }
+        for id in self.arrangement.with_attention() {
+            dismiss(window_id, id, cx);
         }
     }
 
@@ -148,7 +127,7 @@ impl RutaWindow {
         window.activate_window();
         if self.arrangement.minimized().contains(&id) {
             self.restore(id, window, cx);
-        } else if self.change_arrangement(|arrangement| arrangement.focus(id)) {
+        } else if self.change_arrangement(|arrangement| arrangement.focus(id), window, cx) {
             self.focus_terminal(window, cx);
         }
     }

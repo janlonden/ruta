@@ -11,6 +11,7 @@ use gpui::{
 
 use super::RutaWindow;
 use crate::actions::{MinimizeTerminal, RenameTerminal, RestoreMinimized, shown_key};
+use crate::arrangement::Arrangement;
 use crate::colors::Theme;
 use crate::grid::TerminalId;
 use crate::look::{
@@ -18,7 +19,7 @@ use crate::look::{
     PADDING, PART_GAP,
 };
 use crate::rename_field::{RenameEvent, RenameField};
-use crate::status::{Mark, MinimizedTerminal, Status};
+use crate::status::{Mark, Status};
 
 /// How often the window asks each PTY for the command in the foreground. Nothing signals a
 /// change of the foreground process group, so the window polls it.
@@ -34,49 +35,25 @@ pub(super) struct Renaming {
 impl RutaWindow {
     /// The title and mark of terminal `id`.
     pub(crate) fn status(&self, id: TerminalId) -> Option<&Status> {
-        self.terminals.get(&id).map(|terminal| &terminal.status)
-    }
-
-    /// The minimized terminals in the order of the minimized bar. The palette restores one
-    /// with `restore`.
-    pub(crate) fn minimized_terminals(&self) -> Vec<MinimizedTerminal> {
-        self.arrangement
-            .minimized()
-            .into_iter()
-            .filter_map(|id| {
-                let status = self.status(id)?;
-                Some(MinimizedTerminal {
-                    id,
-                    title: status.title().to_string(),
-                    mark: status.mark(),
-                })
-            })
-            .collect()
+        self.arrangement.status(id)
     }
 
     /// Takes a terminal out of the grid. Its shell keeps running.
     pub(crate) fn minimize(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.change_arrangement(|arrangement| arrangement.minimize(id)) {
-            return;
+        let command = self
+            .terminal(id)
+            .and_then(|view| view.read(cx).pty().foreground_command());
+        let minimize = |arrangement: &Arrangement| arrangement.minimize(id, command.as_deref());
+        if self.change_arrangement(minimize, window, cx) {
+            self.focus_terminal(window, cx);
         }
-        if let Some(terminal) = self.terminals.get_mut(&id) {
-            let command = terminal.view.read(cx).pty().foreground_command();
-            terminal.status = terminal.status.minimize_with(command.as_deref());
-        }
-        self.refresh_menu_bar(window, cx);
-        self.focus_terminal(window, cx);
     }
 
     /// Puts a minimized terminal back on the grid and gives it the keyboard.
     pub(crate) fn restore(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.change_arrangement(|arrangement| arrangement.restore(id).ok()) {
-            return;
+        if self.change_arrangement(|arrangement| arrangement.restore(id).ok(), window, cx) {
+            self.focus_terminal(window, cx);
         }
-        if let Some(terminal) = self.terminals.get_mut(&id) {
-            terminal.status = terminal.status.restore();
-        }
-        self.refresh_menu_bar(window, cx);
-        self.focus_terminal(window, cx);
     }
 
     /// Kit's field in the open rename field, or `None` while it is closed.
@@ -131,10 +108,8 @@ impl RutaWindow {
         let name = status.name().unwrap_or_default().to_string();
         let field = cx.new(|cx| RenameField::new(&name, window, cx));
         let done = cx.subscribe_in(&field, window, move |this, _, event, window, cx| {
-            if let (RenameEvent::Confirm(name), Some(terminal)) =
-                (event, this.terminals.get_mut(&id))
-            {
-                terminal.status = terminal.status.rename(name);
+            if let RenameEvent::Confirm(name) = event {
+                this.change_arrangement(|arrangement| arrangement.rename(id, name), window, cx);
             }
             this.renaming = None;
             this.focus_terminal(window, cx);
@@ -150,55 +125,19 @@ impl RutaWindow {
     /// Asks each terminal for its command in the foreground and updates the titles and marks
     /// that changed.
     pub(super) fn update_statuses(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let changed: Vec<(TerminalId, Status)> = self
+        let commands: Vec<(TerminalId, Option<String>)> = self
             .terminals
             .iter()
-            .filter_map(|(&id, terminal)| {
-                let command = terminal.view.read(cx).pty().foreground_command();
-                Some((id, terminal.status.update(command.as_deref())?))
-            })
+            .map(|(&id, terminal)| (id, terminal.view.read(cx).pty().foreground_command()))
             .collect();
-        if changed.is_empty() {
-            return;
-        }
-        for (id, status) in changed {
-            if let Some(terminal) = self.terminals.get_mut(&id) {
-                terminal.status = status;
-            }
-        }
-        // The Window menu names the minimized terminals by their titles.
-        self.refresh_menu_bar(window, cx);
-        cx.notify();
-    }
-
-    /// Takes the title that the program in terminal `id` set, or `None` when it reset it.
-    pub(super) fn set_program_title(
-        &mut self,
-        id: TerminalId,
-        title: Option<&str>,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(terminal) = self.terminals.get_mut(&id) else {
-            return;
-        };
-        if let Some(status) = terminal.status.set_program_title(title) {
-            terminal.status = status;
-            // The Window menu names the minimized terminals by their titles.
-            self.refresh_menu_bar(window, cx);
-            cx.notify();
-        }
+        self.change_arrangement(|arrangement| arrangement.poll(&commands), window, cx);
     }
 
     /// Gives the window the focused terminal's title, so that the Window menu, Mission Control
     /// and the task bar name the window by it. The window asks the system only when the title
     /// changed, because every render calls this.
     pub(super) fn follow_window_title(&mut self, window: &mut Window) {
-        let title = self
-            .arrangement
-            .focused()
-            .and_then(|id| self.status(id))
-            .map_or(crate::APP_NAME, Status::title);
+        let title = self.arrangement.window_title().unwrap_or(crate::APP_NAME);
         if self.window_title == title {
             return;
         }
@@ -257,6 +196,7 @@ impl RutaWindow {
     ) -> impl IntoElement {
         let theme = look::theme(cx).clone();
         let entries: Vec<_> = self
+            .arrangement
             .minimized_terminals()
             .into_iter()
             .enumerate()

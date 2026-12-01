@@ -10,7 +10,6 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::arrangement::Arrangement;
 use crate::grid::{GridSize, Rect, TerminalId};
 use crate::sidebar::SidebarState;
-use crate::status::Status;
 
 mod file;
 
@@ -101,8 +100,6 @@ impl SavedWindow {
             .or_else(|| Arrangement::with_terminals(size, rects.clone(), focused).ok())
             .unwrap_or_else(|| open_one_by_one(size, rects, focused))
             .with_minimized(minimized.iter().map(|(id, saved)| (*id, saved.rect)));
-        // The grid may have refused saved rectangles into the minimized bar too.
-        let minimized_ids = arrangement.minimized();
         let terminals = on_grid
             .iter()
             .chain(&minimized)
@@ -114,7 +111,6 @@ impl SavedWindow {
                     home.to_path_buf()
                 },
                 name: saved.name.clone(),
-                minimized: minimized_ids.contains(id),
             })
             .collect();
         Restored {
@@ -187,25 +183,6 @@ pub(crate) struct RestoredTerminal {
     pub(crate) folder: PathBuf,
     /// The title given by a rename.
     pub(crate) name: Option<String>,
-    /// Whether the terminal starts in the minimized bar.
-    pub(crate) minimized: bool,
-}
-
-impl RestoredTerminal {
-    /// The status of the terminal once its shell has started with `started`: with its
-    /// rename, and minimized when it starts in the minimized bar.
-    #[must_use]
-    pub(crate) fn status(&self, started: &Status) -> Status {
-        let renamed = match &self.name {
-            Some(name) => started.rename(name),
-            None => started.clone(),
-        };
-        if self.minimized {
-            renamed.minimize()
-        } else {
-            renamed
-        }
-    }
 }
 
 /// Where a window was on screen, in pixels.

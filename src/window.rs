@@ -34,7 +34,6 @@ use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
 use crate::pty::{Pty, Shell};
 use crate::settings;
-use crate::status::Status;
 use crate::terminal_view::{INITIAL_SIZE, TerminalEvent, TerminalView};
 
 /// One window: its terminals, the sidebar and the lists and menus over the grid.
@@ -63,7 +62,6 @@ pub(crate) struct RutaWindow {
 
 struct Terminal {
     view: Entity<TerminalView>,
-    status: Status,
     _subscriptions: [Subscription; 2],
 }
 
@@ -132,7 +130,8 @@ impl RutaWindow {
                 cx.refresh_windows();
             }
         });
-        let settings = cx.observe_global::<settings::Settings>(RutaWindow::follow_settings);
+        let settings =
+            cx.observe_global_in::<settings::Settings>(window, RutaWindow::follow_settings);
         let status_timer = Self::every(STATUS_INTERVAL, RutaWindow::update_statuses, window, cx);
         saving::ask_before_closing(window, cx);
         let activation = cx.observe_window_activation(window, |this, window, cx| {
@@ -190,12 +189,35 @@ impl RutaWindow {
     fn change_arrangement(
         &mut self,
         change: impl FnOnce(&Arrangement) -> Option<Arrangement>,
+        window: &Window,
+        cx: &mut Context<Self>,
     ) -> bool {
         let Some(arrangement) = change(&self.arrangement) else {
             return false;
         };
-        self.arrangement = arrangement;
+        self.set_arrangement(arrangement, window, cx);
         true
+    }
+
+    /// Replaces the arrangement, and does what the change asks of the window outside it.
+    /// Every change of the arrangement comes through here, so no handler has to remember
+    /// the menu bar or the notifications.
+    fn set_arrangement(
+        &mut self,
+        arrangement: Arrangement,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let before = std::mem::replace(&mut self.arrangement, arrangement);
+        let effects = self.arrangement.effects_since(&before);
+        if effects.minimized_titles_changed {
+            self.refresh_menu_bar(window, cx);
+        }
+        let window_id = window.window_handle().window_id();
+        for id in effects.dismissed {
+            attention::dismiss(window_id, id, cx);
+        }
+        cx.notify();
     }
 
     /// The view of terminal `id`, on the grid or minimized.
@@ -246,27 +268,29 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) -> Option<TerminalId> {
         let (arrangement, id) = self.arrangement.split(split).ok()?;
-        self.arrangement = arrangement;
-        let started = self.start_shell(id, folder, window, cx).is_some();
+        self.set_arrangement(arrangement, window, cx);
+        let started = self.start_shell(id, folder, None, window, cx);
         self.focus_terminal(window, cx);
         started.then_some(id)
     }
 
-    /// Starts the shell of a terminal that the arrangement already has. When the shell
-    /// can't start, the terminal leaves the arrangement.
+    /// Starts the shell of a terminal that the arrangement already has, with `name` as its
+    /// rename. When the shell can't start, the terminal leaves the arrangement. Says whether
+    /// the shell started.
     fn start_shell(
         &mut self,
         id: TerminalId,
         folder: &Path,
+        name: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<&mut Terminal> {
+    ) -> bool {
         let (pty, events) = match Pty::spawn(&self.shell, folder, INITIAL_SIZE) {
             Ok(spawned) => spawned,
             Err(error) => {
                 eprintln!("ruta: could not start {}: {error:#}", self.shell.program);
-                self.change_arrangement(|arrangement| Some(arrangement.close(id)?.0));
-                return None;
+                self.change_arrangement(|arrangement| Some(arrangement.close(id)?.0), window, cx);
+                return false;
             }
         };
         let view = cx.new(|cx| TerminalView::new(pty, events, window, cx));
@@ -281,23 +305,35 @@ impl RutaWindow {
                     }
                     TerminalEvent::Bell => this.ring(id, window, cx),
                     TerminalEvent::Title(title) => {
-                        this.set_program_title(id, title.as_deref(), window, cx);
+                        this.change_arrangement(
+                            |arrangement| arrangement.set_program_title(id, title.as_deref()),
+                            window,
+                            cx,
+                        );
                     }
                 },
             ),
             // A click moves the keyboard to a terminal, and the arrangement follows it.
             cx.on_focus(&focus_handle, window, move |this, window, cx| {
-                this.change_arrangement(|arrangement| arrangement.focus(id));
+                this.change_arrangement(|arrangement| arrangement.focus(id), window, cx);
                 this.see_focused(window, cx);
                 cx.notify();
             }),
         ];
-        let terminal = Terminal {
-            view,
-            status: Status::new(self.shell.name()),
-            _subscriptions: subscriptions,
-        };
-        Some(self.terminals.entry(id).insert_entry(terminal).into_mut())
+        self.terminals.insert(
+            id,
+            Terminal {
+                view,
+                _subscriptions: subscriptions,
+            },
+        );
+        let shell = self.shell.name().to_string();
+        self.change_arrangement(
+            |arrangement| arrangement.started(id, &shell, name),
+            window,
+            cx,
+        );
+        true
     }
 
     /// Takes terminal `id` out of the window. `take_out` is `Arrangement::close` for a close
@@ -310,15 +346,11 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.change_arrangement(|arrangement| Some(take_out(arrangement, id)?.0));
-        self.refresh_menu_bar(window, cx);
+        self.change_arrangement(|arrangement| Some(take_out(arrangement, id)?.0), window, cx);
         if let Some(terminal) = self.terminals.remove(&id) {
             // The last painted frame keeps the view alive until the next frame, so the PTY
             // would only drop then.
             terminal.view.read(cx).pty().hang_up();
-            if terminal.status.has_attention() {
-                attention::dismiss(window.window_handle().window_id(), id, cx);
-            }
         }
         if self.arrangement.is_empty() {
             window.remove_window();
@@ -341,16 +373,20 @@ impl RutaWindow {
 
     /// Focuses terminal `id` and gives it the keyboard, as a press on its title does.
     fn focus_on(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
-        if self.change_arrangement(|arrangement| arrangement.focus(id)) {
+        if self.change_arrangement(|arrangement| arrangement.focus(id), window, cx) {
             self.focus_terminal(window, cx);
         }
     }
 
     /// Changes the grid size when the config file asks for another. When the terminals don't
     /// fit, the grid keeps its size and `problems` says why.
-    fn follow_settings(&mut self, cx: &mut Context<Self>) {
+    fn follow_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let size = settings::config(cx).grid;
-        self.change_arrangement(|arrangement| arrangement.set_grid_size(size).ok());
+        self.change_arrangement(
+            |arrangement| arrangement.set_grid_size(size).ok(),
+            window,
+            cx,
+        );
         cx.notify();
     }
 
@@ -403,6 +439,7 @@ impl RutaWindow {
     pub(super) fn refresh_menu_bar(&self, window: &Window, cx: &mut App) {
         if window.is_window_active() {
             let titles = self
+                .arrangement
                 .minimized_terminals()
                 .into_iter()
                 .map(|terminal| terminal.title)
@@ -412,7 +449,7 @@ impl RutaWindow {
     }
 
     fn open_palette(&mut self, _: &CommandPalette, window: &mut Window, cx: &mut Context<Self>) {
-        let minimized = self.minimized_terminals();
+        let minimized = self.arrangement.minimized_terminals();
         let entries = palette::entries(settings::config(cx), Platform::current(), &minimized);
         self.list_returns_to = self.keyboard_before_list(window, cx);
         let view = cx.new(|cx| PaletteView::new(entries, window, cx));
@@ -549,28 +586,41 @@ impl RutaWindow {
             FocusMove::Stay => {}
             FocusMove::FocusedTerminal => self.focus_terminal(window, cx),
             FocusMove::Terminal(arrangement) => {
-                self.arrangement = arrangement;
+                self.set_arrangement(arrangement, window, cx);
                 self.focus_terminal(window, cx);
             }
             FocusMove::Sidebar => self.focus_sidebar(window, cx),
         }
     }
 
-    fn swap_towards(&mut self, &Swap(direction): &Swap, _: &mut Window, cx: &mut Context<Self>) {
-        if self.change_arrangement(|arrangement| arrangement.swap_towards(direction).ok()) {
-            cx.notify();
-        }
+    fn swap_towards(
+        &mut self,
+        &Swap(direction): &Swap,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.change_arrangement(
+            |arrangement| arrangement.swap_towards(direction).ok(),
+            window,
+            cx,
+        );
     }
 
-    fn resize(&mut self, &Resize(direction): &Resize, _: &mut Window, cx: &mut Context<Self>) {
-        if self.change_arrangement(|arrangement| arrangement.resize(direction).ok()) {
-            cx.notify();
-        }
+    fn resize(&mut self, &Resize(direction): &Resize, window: &mut Window, cx: &mut Context<Self>) {
+        self.change_arrangement(|arrangement| arrangement.resize(direction).ok(), window, cx);
     }
 
-    fn distribute_evenly(&mut self, _: &DistributeEvenly, _: &mut Window, cx: &mut Context<Self>) {
-        self.arrangement = self.arrangement.distribute_evenly();
-        cx.notify();
+    fn distribute_evenly(
+        &mut self,
+        _: &DistributeEvenly,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.change_arrangement(
+            |arrangement| Some(arrangement.distribute_evenly()),
+            window,
+            cx,
+        );
     }
 
     /// Draws the focused terminal over the whole grid, or ends that, and gives it the keyboard.
@@ -578,7 +628,7 @@ impl RutaWindow {
         // A zoom hides the edges and the other titles, so a drag that started before it has
         // nothing left to move.
         self.drag = None;
-        if self.change_arrangement(Arrangement::toggle_zoom) {
+        if self.change_arrangement(Arrangement::toggle_zoom, window, cx) {
             self.focus_terminal(window, cx);
         }
     }

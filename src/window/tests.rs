@@ -151,7 +151,7 @@ fn minimized(
     cx: &mut VisualTestContext,
 ) -> Vec<MinimizedTerminal> {
     window
-        .read_with(cx, |this, _| this.minimized_terminals())
+        .read_with(cx, |this, _| this.arrangement().minimized_terminals())
         .unwrap()
 }
 
