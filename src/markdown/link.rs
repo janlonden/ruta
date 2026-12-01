@@ -105,7 +105,7 @@ fn slug(text: &str) -> String {
 
 /// The scheme of `link`, such as `https`: a letter, then letters, digits, `+`, `-` or `.`, up
 /// to the first colon (RFC 3986, section 3.1). A path such as `./a:b.md` has none.
-fn scheme(link: &str) -> Option<&str> {
+pub(super) fn scheme(link: &str) -> Option<&str> {
     let (scheme, _) = link.split_once(':')?;
     let mut characters = scheme.chars();
     let starts_with_letter = characters

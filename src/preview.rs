@@ -107,6 +107,25 @@ fn has_extension(path: &Path, extensions: &[&str]) -> bool {
     })
 }
 
+/// How the preview shows a Markdown file. Every file opens rendered (`docs/design.md`, Rendered
+/// Markdown).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MarkdownForm {
+    Rendered,
+    Source,
+}
+
+impl MarkdownForm {
+    /// The form that the switch between rendered and source shows next.
+    #[must_use]
+    pub(crate) fn switched(self) -> MarkdownForm {
+        match self {
+            MarkdownForm::Rendered => MarkdownForm::Source,
+            MarkdownForm::Source => MarkdownForm::Rendered,
+        }
+    }
+}
+
 /// What the preview's title row shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TitleRow {
@@ -140,9 +159,29 @@ impl TitleRow {
     }
 }
 
+/// The actions of the preview's title row in order, with their labels. A Markdown file has the
+/// switch between rendered and source, labelled with the form it shows next (`docs/design.md`,
+/// Rendered Markdown).
+pub(crate) fn title_row_actions(
+    markdown: Option<MarkdownForm>,
+) -> impl Iterator<Item = (Command, &'static str)> {
+    let switch = markdown.map(|form| {
+        let label = match form.switched() {
+            MarkdownForm::Rendered => "Rendered",
+            MarkdownForm::Source => "Source",
+        };
+        (Command::ToggleMarkdownSource, label)
+    });
+    [Command::CopyPath, Command::OpenInEditor]
+        .map(|command| (command, action_label(command)))
+        .into_iter()
+        .chain(switch)
+        .chain([(Command::ClosePreview, action_label(Command::ClosePreview))])
+}
+
 /// The label of an action in the preview's title row. The design names "Close preview" just
 /// "Close" there, as the preview is what it closes.
-pub(crate) fn action_label(command: Command) -> &'static str {
+fn action_label(command: Command) -> &'static str {
     if command == Command::ClosePreview {
         "Close"
     } else {

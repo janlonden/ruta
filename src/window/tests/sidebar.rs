@@ -573,7 +573,10 @@ fn escape_in_the_text_closes_an_open_search_before_the_preview(cx: &mut TestAppC
 }
 
 /// The search of the text preview, or `None` without a text preview.
-fn search(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<Search> {
+pub(super) fn search(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> Option<Search> {
     window
         .read_with(cx, |this, cx| {
             this.preview().and_then(|view| view.read(cx).search(cx))
