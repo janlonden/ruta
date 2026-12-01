@@ -104,6 +104,10 @@ _Avoid_: Git panel, status
 The view that covers the **Grid** and shows a file or a diff from the **Sidebar**, or a file from the **File search**. Its title row shows the file's name and folder and the labels of its actions. It is not a **Box over the grid**.
 _Avoid_: Viewer, popup
 
+**Rendered Markdown**:
+A Markdown file in the **Preview** drawn with its headings, lists, links and images instead of its source text. A diff of a Markdown file is never rendered.
+_Avoid_: Markdown preview, formatted view, reader mode
+
 **Context menu**:
 The list that opens at the pointer on a right-click of a **Terminal**'s title, of a minimized terminal in the **Minimized bar**, or of a **Sidebar** entry, and offers the actions for that target.
 _Avoid_: Popup, dropdown, right-click menu

@@ -99,9 +99,9 @@ A terminal runs the user's login shell with `TERM=xterm-256color` and `COLORTERM
 - The changes list shows staged, unstaged and untracked files with their added and removed line counts.
 - Typing a letter in either view selects the next visible entry whose name starts with the typed text. Each letter extends the text, and a pause of one second starts it over. Typing filters nothing out and opens no folder. In the changes list the name is the file name without its folder.
 - The sidebar is read-only. It has no staging, committing, discarding or editing.
-- A file and a diff open in the preview, which covers the grid, and Esc closes it. Text has syntax highlighting, images are shown, Markdown is shown as source, and a diff is unified.
-- `⌘F` on macOS and `Ctrl+F` on Linux open the search of a text preview, which GPUI Kit's editor draws. Enter moves to the next match. Esc closes the search, also while the keyboard is in the text, and a second Esc closes the preview. The search has no replace field, because the preview is read-only. A diff and an image have no search.
-- The preview has two actions: "copy path" and "open in editor". The editor command is a setting, it runs in a new terminal, and its default is `${EDITOR:-vi}`, which the login shell expands, so an `EDITOR` set in the shell's startup files counts.
+- A file and a diff open in the preview, which covers the grid, and Esc closes it. Text has syntax highlighting, images are shown, Markdown is rendered (see "Rendered Markdown"), and a diff is unified, also for a Markdown file.
+- `⌘F` on macOS and `Ctrl+F` on Linux open the search of a text preview, which GPUI Kit's editor draws. On rendered Markdown the key first switches the preview to source. Enter moves to the next match. Esc closes the search, also while the keyboard is in the text, and a second Esc closes the preview. The search has no replace field, because the preview is read-only. A diff and an image have no search.
+- The preview has two actions: "copy path" and "open in editor". A Markdown file has a third, which switches between rendered and source. The editor command is a setting, it runs in a new terminal, and its default is `${EDITOR:-vi}`, which the login shell expands, so an `EDITOR` set in the shell's startup files counts.
 - "Show in file manager" selects the file in Finder on macOS, and asks the file manager over the desktop portal on Linux. "Open with default app" opens the file with the system's app for its type. Both act on the file in the preview or the selected sidebar entry, and the preview shows no label for them.
 
 ## Keyboard
@@ -138,10 +138,11 @@ The app uses direct chords and no leader key. Every binding is changeable in the
 | Scroll to the top or the bottom of the scrollback | `⌘Home`, `⌘End` | `Ctrl+Shift+Home`, `Ctrl+Shift+End` |
 | Copy path, in the sidebar or the preview | `⌘⇧C` | `Ctrl+Shift+Alt+C` |
 | Open in editor, in the sidebar or the preview | `⌘O` | `Ctrl+Shift+O` |
+| Switch a Markdown file between rendered and source, in the preview | `⌘⇧V` | `Ctrl+Shift+Alt+V` |
 | New window | `⌘N` | `Ctrl+Shift+N` |
 | Quit | `⌘Q` | `Ctrl+Shift+Q` |
 
-On Linux the defaults use Ctrl+Shift where macOS uses Cmd, with nine exceptions. Swapping uses Super, because Ctrl+Shift+Alt and an arrow moves the focus. Restoring uses Ctrl+Alt and a digit, because GPUI on Linux reports Ctrl+Shift+1 as the symbol that Shift and 1 type, such as `ctrl-!`, so the config check refuses Shift with a digit there. The three font size keys use Ctrl+Alt for the same reason, because `Ctrl+Shift+0` would be refused, and the other two follow it. Showing the file tree and moving the keyboard there uses `Ctrl+Shift+Super+E`, because `Ctrl+Shift+E` distributes evenly. Splitting one above the other uses `Ctrl+Shift+Super+D`, because `Ctrl+Shift+D` splits side by side. Copying a path uses `Ctrl+Shift+Alt+C`, because `Ctrl+Shift+C` copies in a terminal. Finding a file uses `Ctrl+Shift+Alt+P`, because `Ctrl+Shift+P` opens the command palette. Full screen uses F11, as GNOME Terminal and Konsole do, so F11 doesn't reach a program in a terminal there. Opening the config file uses `Ctrl+Alt+,`, like the font size keys.
+On Linux the defaults use Ctrl+Shift where macOS uses Cmd, with ten exceptions. Swapping uses Super, because Ctrl+Shift+Alt and an arrow moves the focus. Restoring uses Ctrl+Alt and a digit, because GPUI on Linux reports Ctrl+Shift+1 as the symbol that Shift and 1 type, such as `ctrl-!`, so the config check refuses Shift with a digit there. The three font size keys use Ctrl+Alt for the same reason, because `Ctrl+Shift+0` would be refused, and the other two follow it. Showing the file tree and moving the keyboard there uses `Ctrl+Shift+Super+E`, because `Ctrl+Shift+E` distributes evenly. Splitting one above the other uses `Ctrl+Shift+Super+D`, because `Ctrl+Shift+D` splits side by side. Copying a path uses `Ctrl+Shift+Alt+C`, because `Ctrl+Shift+C` copies in a terminal. Switching a Markdown file between rendered and source uses `Ctrl+Shift+Alt+V`, because `Ctrl+Shift+V` pastes in a terminal. Finding a file uses `Ctrl+Shift+Alt+P`, because `Ctrl+Shift+P` opens the command palette. Full screen uses F11, as GNOME Terminal and Konsole do, so F11 doesn't reach a program in a terminal there. Opening the config file uses `Ctrl+Alt+,`, like the font size keys.
 
 Renaming a terminal, showing git-ignored files, closing all folders, showing a file in the file manager and opening it with the default app have no default key. The command palette runs them.
 
@@ -182,6 +183,25 @@ Esc closes the palette, and the keyboard returns to where it was when the palett
 - Files are read in the background and results appear as they are found. The search stops at 100,000 files and says so.
 - Enter opens the file in the preview. Esc on that preview gives the keyboard back to the focused terminal.
 
+## Rendered Markdown
+
+- A file whose extension is `.md` or `.markdown`, in any case, opens rendered when it comes from the file tree or the file search. An `.mdx` file and a file without an extension open as source. A diff of a Markdown file is a unified diff, as for any file.
+- Rendered Markdown has the text preview's limits. A file over 2 MB or 50,000 lines gets the same message.
+- The preview doesn't reload a file that changes on disk, rendered or not.
+- `⌘⇧V` on macOS and `Ctrl+Shift+Alt+V` on Linux switch between rendered and source. The title row shows the action as "Source" while the file is rendered and as "Rendered" while it shows source. Every file opens rendered, and the switch lasts while that file is in the preview. The palette leaves the command out, as it does the other preview commands.
+- On rendered Markdown, `⌘F` on macOS and `Ctrl+F` on Linux switch to source and open the search. The file stays as source after Esc closes the search.
+- The arrows scroll one line. `PageUp`, `PageDown` and Space scroll one page. `Home`, `End`, `⌘↑` and `⌘↓` scroll to the top or the bottom.
+- The mouse selects text, and `⌘C` on macOS and `Ctrl+Shift+C` on Linux copy it as plain text.
+- A link to an `http` or `https` URL opens in the default browser. A relative link to a file opens that file in the preview: rendered when it is Markdown, and otherwise as a text, an image or a message, as from the file tree. A link to a missing file shows "The file `<path>` doesn't exist." A link to a folder opens it in the file manager. A `#heading` link scrolls to the heading. Other schemes, such as `mailto:`, go to the system's app for the scheme. A relative link resolves against the Markdown file's folder.
+- Following a link replaces what the preview shows. The preview keeps no history, and Esc closes it. The sidebar selection doesn't change.
+- The pointer cursor shows over a link, and a tooltip with the link's target shows after the hover delay.
+- An image with a relative path resolves against the Markdown file's folder. A remote image isn't loaded, and its alt text shows in its place, so opening a file never reaches the network. An image wider than the line width scales down to fit, and a smaller image shows at its own size.
+- A code block has the text preview's syntax highlighting and colors.
+- YAML frontmatter shows as a list of its keys and values at the top.
+- A task list item shows a checkbox, and a click doesn't change it, because the preview is read-only.
+- HTML in a Markdown file shows as its source text.
+- GPUI Component's `TextView::markdown` draws rendered Markdown. GPUI Kit already brings in GPUI Component.
+
 ## Mouse
 
 The mouse can do everything the keyboard can, except the sidebar's letter jump and the keys that dragging replaces (resize and swap). Renaming is in the context menu and the palette. Showing git-ignored files is only in the palette.
@@ -195,7 +215,7 @@ The mouse can do everything the keyboard can, except the sidebar's letter jump a
 - On macOS the menu bar lists the commands with their keys. The app menu has About Ruta, Settings… and Quit. Settings… is "Open the config file". File has New window, New terminal, Split side by side, Split one above the other and Close terminal. Edit has Copy, Paste, Select all and Clear scrollback. Copy and Paste act on a text field while it has the keyboard. View has Show or hide the sidebar, Show file tree, Show changes list, Command palette, Find a file, Distribute evenly, Increase font size, Decrease font size, Reset font size and Enter or leave full screen. Window has Minimize terminal, Zoom terminal, one entry per minimized terminal, and the system's Minimize and Zoom. The config file doesn't change the menu bar. Linux has no menu bar.
 - In the sidebar a click selects an entry and moves the keyboard to the sidebar. A double click opens the preview of a file or the diff of a change. A click on a folder's arrow, or a double click on its name, opens or closes it, as Enter does. Dragging an entry onto a terminal types its path. The wheel scrolls. The sidebar scrolls the selected entry into view only when the selection moves: by a key, by a click, or because a new listing moved the entry to another line. A new listing that leaves the selected entry on its line keeps the scroll the wheel set, so the sidebar doesn't jump back while a build writes files.
 - The toolbar has a "Commands" label to the right of the focused terminal's folder, with the palette's key. A click on it opens the command palette.
-- The preview has a "close" label beside "copy path" and "open in editor", with `Esc` as its key. A click on a sidebar entry while the preview is open replaces the preview with that entry's.
+- The preview has a "close" label beside "copy path" and "open in editor", with `Esc` as its key. A Markdown file also has the label that switches between rendered and source. A click on a sidebar entry while the preview is open replaces the preview with that entry's.
 - The confirmation dialog has "Close" and "Cancel" buttons, and Enter and Esc still work. A click on a palette or file search entry runs or opens it, and a click outside closes the list.
 - The pointer cursor shows over clickable labels and menu entries. The entry under the pointer in the context menu, the palette, the file search and the sidebar has the faint gray background of a selected entry. Nothing else reacts to hover.
 
@@ -216,7 +236,7 @@ All settings live in one TOML file, `~/.config/ruta/config.toml`, or `$XDG_CONFI
 
 The look is variant C of the look prototype, with the hairlines taken out as in variant AB of the borderless prototype.
 
-- One monospace font at one size draws everything. The default is 12 pixels, in SF Mono on macOS and DejaVu Sans Mono on Linux. The only other weight is medium, on the titles of the terminals, on the current label of the sidebar and on the last key of a key label. A line of terminal text is 1.5 times the font size high.
+- One monospace font at one size draws everything, except the headings of rendered Markdown. The default is 12 pixels, in SF Mono on macOS and DejaVu Sans Mono on Linux. The only other weight is medium, on the titles of the terminals, on the current label of the sidebar, on the last key of a key label and on the headings of rendered Markdown. A line of terminal text is 1.5 times the font size high.
 - Ruta draws joining characters itself so that they meet across lines and columns, and takes every other character from the font. They are the block elements, the box-drawing characters and the Powerline arrows. Their straight edges land on whole device pixels, a light line is 1 pixel thick at the default font size and grows with the font size, a heavy line is twice that, and bold text doesn't change them. The shades fill the character cell with the text color at 25, 50 and 75 percent opacity.
 - `font.fallbacks` lists families that draw a character the font lacks, such as an emoji or a Nerd Font icon, tried in order before the platform's own fallback. It is empty by default. The platform skips a family that isn't installed, and the config check doesn't call it a problem, because the same file often moves between machines with different fonts. In a terminal a fallback character takes the cells that its width says. GPUI Kit's diff view measures the width of its lines without the fallbacks, so a line with an emoji may measure a little short.
 - A key label, such as `⇧⌘P` beside a palette entry, has two tones. The modifiers are dim, and the last key has the text color and medium weight. On macOS a small gap, 0.3 times the font size, follows each modifier symbol, as in the key labels prototype. The palette, the context menu, the minimized bar, the "Commands" label and the preview draw their keys this way.
@@ -232,6 +252,7 @@ The look is variant C of the look prototype, with the hairlines taken out as in 
 - A selected entry of the sidebar, the palette or the file search has a faint gray background. While the sidebar has the keyboard, its selected entry has the focused terminal's background.
 - The palette, the file search, the context menu, the rename field, the confirmation and the problems with the config file are boxes over the grid. The rename field takes the place of the title in the terminal's title row. Each of the other five is a box with a shadow under it. In dark mode the box is one step brighter than the focused terminal, and in light mode it is white like the focused terminal.
 - The preview has the focused terminal's background and covers the whole grid.
+- Rendered Markdown uses the app's font. An h1 heading is 1.5 times the font size, an h2 heading 1.25 times, and the lower headings are the font size, all three in medium weight. The rest is the font size, and the font size commands scale it all. Lines wrap at the preview's width, or at 100 character cells when the preview is wider, left-aligned under the title row.
 - Space takes the place of a line under the field of the palette and the file search, and under the preview's row with the file's name.
 - Light or dark follows the system setting.
 
