@@ -8,14 +8,14 @@ use alacritty_terminal::term::TermMode;
 
 /// The size of one character cell, in pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct CellSize {
+pub(crate) struct CharacterCellSize {
     /// The width of a character cell in pixels.
     pub(crate) width: f32,
     /// The height of a character cell in pixels, which is the height of a line.
     pub(crate) height: f32,
 }
 
-impl CellSize {
+impl CharacterCellSize {
     /// The columns and lines that fit in an area of this many pixels.
     pub(crate) fn terminal_size(self, width: f32, height: f32) -> (u16, u16) {
         let columns = (width / self.width).floor().max(2.) as u16;

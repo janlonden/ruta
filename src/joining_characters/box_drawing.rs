@@ -3,7 +3,7 @@
 //! number of half light lines from the character cell's middle, so lines of neighbouring
 //! character cells line up and corners close. This module is in the pure core.
 
-use super::{CellPen, Point, Polygon, Rect, Shape};
+use super::{CharacterCellPen, Point, Polygon, Rect, Shape};
 
 /// The weight of one arm of a box-drawing character, a line from the character cell's middle to an
 /// edge.
@@ -87,7 +87,7 @@ const ARMS: [&str; 128] = [
 const ARC_SEGMENTS: usize = 16;
 
 /// Draws a box-drawing character, and returns false for any other character.
-pub(super) fn draw(character: char, cell: &CellPen, mut emit: impl FnMut(Shape)) -> bool {
+pub(super) fn draw(character: char, cell: &CharacterCellPen, mut emit: impl FnMut(Shape)) -> bool {
     let code = character as u32;
     if !(0x2500..=0x257f).contains(&code) {
         return false;
@@ -128,7 +128,7 @@ fn parse(letters: &str) -> Arms {
     arms
 }
 
-fn draw_arms(cell: &CellPen, arms: Arms, emit: &mut impl FnMut(Shape)) {
+fn draw_arms(cell: &CharacterCellPen, arms: Arms, emit: &mut impl FnMut(Shape)) {
     for direction in Direction::ALL {
         let Some(weight) = arm(arms, direction) else {
             continue;
@@ -188,7 +188,7 @@ fn double_start(near: Option<Weight>, far: Option<Weight>) -> i32 {
 /// The rectangle of an arm toward `direction` that starts `start` half light lines past the
 /// middle and runs to the edge, between `across.0` and `across.1` half light lines from the
 /// middle across it.
-fn arm_rect(cell: &CellPen, direction: Direction, start: i32, across: (i32, i32)) -> Rect {
+fn arm_rect(cell: &CharacterCellPen, direction: Direction, start: i32, across: (i32, i32)) -> Rect {
     let (from, to) = across;
     match direction {
         Direction::Up => Rect {
@@ -239,7 +239,7 @@ fn dashed_line(index: u32) -> (Axis, Weight) {
 /// Draws `count` dashes spread evenly over the character cell, each half of its share, with half a
 /// gap at each edge so that dashed lines keep their rhythm across character cells.
 fn draw_dashes(
-    cell: &CellPen,
+    cell: &CharacterCellPen,
     (axis, weight): (Axis, Weight),
     count: u32,
     emit: &mut impl FnMut(Shape),
@@ -269,7 +269,12 @@ fn draw_dashes(
 /// Draws a light arc from the edge toward `across` to the edge toward `down`. A quarter circle
 /// joins the middles of the two light lines, as wide as the nearer edge allows, and straight
 /// lines carry on to the edges.
-fn draw_arc(cell: &CellPen, across: Direction, down: Direction, emit: &mut impl FnMut(Shape)) {
+fn draw_arc(
+    cell: &CharacterCellPen,
+    across: Direction,
+    down: Direction,
+    emit: &mut impl FnMut(Shape),
+) {
     let middle_x = f32::midpoint(cell.middle_x(-1), cell.middle_x(1));
     let middle_y = f32::midpoint(cell.middle_y(-1), cell.middle_y(1));
     let half_line = (cell.middle_x(1) - cell.middle_x(-1)) / 2.;
@@ -353,13 +358,13 @@ impl Arc {
 }
 
 /// The corners of the character cell on whole device pixels: left, top, right, bottom.
-fn corners(cell: &CellPen) -> (f32, f32, f32, f32) {
+fn corners(cell: &CharacterCellPen) -> (f32, f32, f32, f32) {
     (cell.x(0.), cell.y(0.), cell.x(1.), cell.y(1.))
 }
 
 /// How far a light diagonal from corner to corner reaches along the top and bottom edges and
 /// along the left and right edges, from the corner it runs through.
-fn diagonal_reach(cell: &CellPen) -> (f32, f32) {
+fn diagonal_reach(cell: &CharacterCellPen) -> (f32, f32) {
     let (left, top, right, bottom) = corners(cell);
     let (width, height) = (right - left, bottom - top);
     let length = width.hypot(height);
@@ -369,7 +374,7 @@ fn diagonal_reach(cell: &CellPen) -> (f32, f32) {
 
 /// The light diagonal from the lower left corner to the upper right one, cut at the character
 /// cell's edges.
-fn rising_diagonal(cell: &CellPen) -> [Point; 6] {
+fn rising_diagonal(cell: &CharacterCellPen) -> [Point; 6] {
     let (left, top, right, bottom) = corners(cell);
     let (along_x, along_y) = diagonal_reach(cell);
     [
@@ -385,7 +390,7 @@ fn rising_diagonal(cell: &CellPen) -> [Point; 6] {
 
 /// The light diagonal from the upper left corner to the lower right one, cut at the character
 /// cell's edges.
-fn falling_diagonal(cell: &CellPen) -> [Point; 6] {
+fn falling_diagonal(cell: &CharacterCellPen) -> [Point; 6] {
     let (left, top, right, bottom) = corners(cell);
     let (along_x, along_y) = diagonal_reach(cell);
     [

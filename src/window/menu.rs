@@ -6,7 +6,7 @@ use gpui::{
     prelude::*, px,
 };
 
-use super::{GridBox, OpenBox, RutaWindow, sidebar};
+use super::{OpenBox, RutaWindow, SubscribedView, sidebar};
 use crate::actions::action;
 use crate::arrangement::Arrangement;
 use crate::command::Platform;
@@ -20,7 +20,7 @@ use crate::settings;
 
 /// The menu while it is open.
 pub(super) struct OpenMenu {
-    grid_box: GridBox<MenuView>,
+    subscribed: SubscribedView<MenuView>,
     /// Where the right-click was, in window coordinates.
     position: Position,
 }
@@ -29,7 +29,7 @@ impl RutaWindow {
     /// The context menu, while it is open.
     #[cfg(test)]
     pub(super) fn menu(&self) -> Option<&gpui::Entity<MenuView>> {
-        self.open_menu().map(|open| &open.grid_box.view)
+        self.open_menu().map(|open| &open.subscribed.view)
     }
 
     fn open_menu(&self) -> Option<&OpenMenu> {
@@ -91,15 +91,15 @@ impl RutaWindow {
     ) {
         let returns_to = self.keyboard(window, cx);
         let view = cx.new(|cx| MenuView::new(menu, cx));
-        let grid_box =
-            Self::open_grid_box(view, window, cx, |this, event: &MenuEvent, window, cx| {
+        let subscribed =
+            Self::open_subscribed_view(view, window, cx, |this, event: &MenuEvent, window, cx| {
                 this.close_box(window, cx);
                 if let MenuEvent::Run(choice) = event {
                     this.run_choice(choice.clone(), window, cx);
                 }
             });
         let open = OpenMenu {
-            grid_box,
+            subscribed,
             position: Position {
                 x: f32::from(position.x),
                 y: f32::from(position.y),
@@ -160,7 +160,7 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement> {
         let open = self.open_menu()?;
-        let view = &open.grid_box.view;
+        let view = &open.subscribed.view;
         let size = Area {
             width: menu_view::width(cx),
             height: menu_view::height(view.read(cx).menu().items().len(), cx),

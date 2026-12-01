@@ -1,5 +1,5 @@
 //! The mouse in the sidebar, the toolbar, the preview, the palette and the file search, the
-//! sidebar's scroll, and the sizes of the sidebar's rows and the preview's header at larger
+//! sidebar's scroll, and the sizes of the sidebar's rows and the preview's title row at larger
 //! font sizes.
 
 use gpui::{
@@ -345,7 +345,7 @@ fn the_sidebar_row_height_and_width_grow_with_the_font_size(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn at_72_pixels_the_sidebar_row_and_the_preview_header_hold_their_text(cx: &mut TestAppContext) {
+fn at_72_pixels_the_sidebar_row_and_the_preview_title_row_hold_their_text(cx: &mut TestAppContext) {
     let (window, mut cx, _) = window_in_repo("font-72", cx);
     change_config("[font]\nsize = 72", &mut cx);
     let entry = cx.debug_bounds("sidebar-entry-0").unwrap();

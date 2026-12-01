@@ -6,7 +6,7 @@ mod block_elements;
 mod box_drawing;
 mod powerline;
 
-use crate::cells::CellSize;
+use crate::character_cells::CharacterCellSize;
 
 /// A point in logical pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -89,7 +89,7 @@ pub(crate) struct Pen {
     pub(crate) left: f32,
     /// The top edge of the terminal's first character cell.
     pub(crate) top: f32,
-    pub(crate) cell: CellSize,
+    pub(crate) character_cell: CharacterCellSize,
     /// The thickness of a light box-drawing line.
     pub(crate) line: f32,
     /// The device pixels in one logical pixel. Every straight edge lands on a whole device
@@ -106,20 +106,20 @@ pub(crate) fn draw(
     pen: &Pen,
     mut emit: impl FnMut(Shape),
 ) -> bool {
-    let cell = CellPen { pen, column, row };
+    let cell = CharacterCellPen { pen, column, row };
     block_elements::draw(character, &cell, &mut emit)
         || box_drawing::draw(character, &cell, &mut emit)
         || powerline::draw(character, &cell, emit)
 }
 
 /// One character cell of a terminal, which turns positions in it into logical pixels.
-struct CellPen<'a> {
+struct CharacterCellPen<'a> {
     pen: &'a Pen,
     column: usize,
     row: usize,
 }
 
-impl CellPen<'_> {
+impl CharacterCellPen<'_> {
     /// The x of a position `fraction` of the way across the character cell, on a whole device
     /// pixel. A character cell's right edge is the next character cell's left edge to the bit,
     /// because both come from the same sum.
@@ -134,12 +134,12 @@ impl CellPen<'_> {
 
     fn unsnapped_x(&self, fraction: f32) -> f32 {
         let pen = self.pen;
-        pen.left + pen.cell.width * (self.column as f32 + fraction)
+        pen.left + pen.character_cell.width * (self.column as f32 + fraction)
     }
 
     fn unsnapped_y(&self, fraction: f32) -> f32 {
         let pen = self.pen;
-        pen.top + pen.cell.height * (self.row as f32 + fraction)
+        pen.top + pen.character_cell.height * (self.row as f32 + fraction)
     }
 
     /// The rectangle between two fractions of the character cell's width and two of its height.

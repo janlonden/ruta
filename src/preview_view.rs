@@ -15,10 +15,10 @@ use crate::actions::{self, ClosePreview, PREVIEW_CONTEXT, SIDEBAR_CONTEXT};
 use crate::command::Command;
 use crate::kit;
 use crate::look::{
-    self, BAR_ITEM_GAP, CORNER_RADIUS, PADDING, PADDING_BOTTOM, PREVIEW_HEADER_HEIGHT,
-    PREVIEW_NAME_GAP,
+    self, BAR_ITEM_GAP, CORNER_RADIUS, PADDING, PADDING_BOTTOM, PREVIEW_NAME_GAP,
+    PREVIEW_TITLE_ROW_HEIGHT,
 };
-use crate::preview::{self, Header, Preview};
+use crate::preview::{self, Preview, TitleRow};
 use crate::sidebar::Target;
 
 /// What the preview asks of the window.
@@ -28,7 +28,7 @@ pub(crate) enum PreviewEvent {
 
 /// The preview over the grid.
 pub(crate) struct PreviewView {
-    header: Header,
+    title_row: TitleRow,
     /// `None` while the file or the diff loads.
     preview: Option<Preview>,
     shown: Option<Shown>,
@@ -65,7 +65,7 @@ impl PreviewView {
         cx: &mut Context<Self>,
     ) -> Self {
         kit::follow_look(cx);
-        let header = Header::of(&target, root);
+        let title_row = TitleRow::of(&target, root);
         let root = root.to_path_buf();
         let loading = cx.spawn_in(window, async move |this, cx| {
             let preview = cx
@@ -76,7 +76,7 @@ impl PreviewView {
                 .ok();
         });
         PreviewView {
-            header,
+            title_row,
             preview: None,
             shown: None,
             focus_handle: cx.focus_handle(),
@@ -86,7 +86,7 @@ impl PreviewView {
 
     /// The absolute path of the file.
     pub(crate) fn path(&self) -> &Path {
-        &self.header.path
+        &self.title_row.path
     }
 
     /// What the preview shows, once it has loaded.
@@ -270,7 +270,7 @@ impl Render for PreviewView {
                     .child(
                         div()
                             .flex_none()
-                            .h(px(look::scaled(PREVIEW_HEADER_HEIGHT, cx)))
+                            .h(px(look::scaled(PREVIEW_TITLE_ROW_HEIGHT, cx)))
                             .px(px(PADDING))
                             .flex()
                             .items_center()
@@ -287,14 +287,14 @@ impl Render for PreviewView {
                                         div()
                                             .flex_none()
                                             .font_weight(FontWeight::MEDIUM)
-                                            .child(self.header.name.clone()),
+                                            .child(self.title_row.name.clone()),
                                     )
                                     .child(
                                         div()
                                             .min_w_0()
                                             .truncate()
                                             .text_color(look::hsla(theme.dim))
-                                            .child(self.header.folder.clone()),
+                                            .child(self.title_row.folder.clone()),
                                     ),
                             )
                             .child(button(Command::CopyPath))

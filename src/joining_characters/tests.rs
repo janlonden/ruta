@@ -6,7 +6,7 @@ use super::*;
 const PEN: Pen = Pen {
     left: 0.,
     top: 0.,
-    cell: CellSize {
+    character_cell: CharacterCellSize {
         width: 8.,
         height: 16.,
     },
@@ -18,7 +18,7 @@ const PEN: Pen = Pen {
 const SF_MONO: Pen = Pen {
     left: 13.3,
     top: 41.7,
-    cell: CellSize {
+    character_cell: CharacterCellSize {
         width: 7.418_0,
         height: 18.,
     },
@@ -190,7 +190,7 @@ fn every_block_element_stays_inside_its_full_block() {
 const SQUARE: Pen = Pen {
     left: 0.,
     top: 0.,
-    cell: CellSize {
+    character_cell: CharacterCellSize {
         width: 9.,
         height: 9.,
     },

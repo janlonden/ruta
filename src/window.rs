@@ -86,17 +86,16 @@ struct BoxOverGrid {
 }
 
 enum OpenBox {
-    Palette(GridBox<PaletteView>),
-    FileSearch(GridBox<FileSearchView>),
+    Palette(SubscribedView<PaletteView>),
+    FileSearch(SubscribedView<FileSearchView>),
     Menu(menu::OpenMenu),
     Rename(minimized::Renaming),
 }
 
 /// The view of the palette, the file search, the context menu or the preview while it is
-/// open, with the window's subscription to its events. The preview is not a box over the grid,
-/// but it is drawn over the grid and takes the keyboard the same way. Dropping it ends the
-/// subscription.
-struct GridBox<V> {
+/// open, with the window's subscription to its events. Each of them takes the keyboard when it
+/// opens. Dropping it ends the subscription.
+struct SubscribedView<V> {
     view: Entity<V>,
     _events: Subscription,
 }
@@ -252,7 +251,7 @@ impl RutaWindow {
     #[cfg(test)]
     fn palette(&self) -> Option<&Entity<PaletteView>> {
         match &self.over_grid.as_ref()?.open {
-            OpenBox::Palette(grid_box) => Some(&grid_box.view),
+            OpenBox::Palette(subscribed) => Some(&subscribed.view),
             OpenBox::FileSearch(_) | OpenBox::Menu(_) | OpenBox::Rename(_) => None,
         }
     }
@@ -495,7 +494,7 @@ impl RutaWindow {
         let entries = palette::entries(settings::config(cx), Platform::current(), &minimized);
         let returns_to = self.keyboard(window, cx);
         let view = cx.new(|cx| PaletteView::new(entries, window, cx));
-        let palette = Self::open_grid_box(
+        let palette = Self::open_subscribed_view(
             view,
             window,
             cx,
@@ -509,13 +508,14 @@ impl RutaWindow {
         self.open_box(OpenBox::Palette(palette), returns_to, cx);
     }
 
-    /// Opens `view` over the grid. It takes the keyboard, and `on_event` gets its events.
-    fn open_grid_box<V, E>(
+    /// Opens `view`, which takes the keyboard, and gives its events to `on_event`. The caller
+    /// draws it.
+    fn open_subscribed_view<V, E>(
         view: Entity<V>,
         window: &mut Window,
         cx: &mut Context<Self>,
         on_event: impl Fn(&mut Self, &E, &mut Window, &mut Context<Self>) + 'static,
-    ) -> GridBox<V>
+    ) -> SubscribedView<V>
     where
         V: Focusable + EventEmitter<E>,
         E: 'static,
@@ -524,7 +524,7 @@ impl RutaWindow {
             on_event(this, event, window, cx);
         });
         view.read(cx).focus_handle(cx).focus(window, cx);
-        GridBox {
+        SubscribedView {
             view,
             _events: events,
         }
@@ -548,7 +548,7 @@ impl RutaWindow {
             Keyboard::Sidebar => self.focus_sidebar(window, cx),
             Keyboard::Preview => {
                 if let Some(open) = &self.preview {
-                    open.grid_box
+                    open.subscribed
                         .view
                         .read(cx)
                         .keyboard_handle(cx)
@@ -750,8 +750,8 @@ impl RutaWindow {
     /// beside it closes it.
     fn render_list_over_grid(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let view: AnyView = match &self.over_grid.as_ref()?.open {
-            OpenBox::Palette(grid_box) => grid_box.view.clone().into(),
-            OpenBox::FileSearch(grid_box) => grid_box.view.clone().into(),
+            OpenBox::Palette(subscribed) => subscribed.view.clone().into(),
+            OpenBox::FileSearch(subscribed) => subscribed.view.clone().into(),
             OpenBox::Menu(_) | OpenBox::Rename(_) => return None,
         };
         Some(deferred(

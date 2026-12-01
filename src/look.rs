@@ -138,9 +138,9 @@ pub(crate) const PART_GAP: f32 = 6.;
 /// `⇧⌘P`, at the default font size: 0.3 times the font size.
 const KEY_SYMBOL_GAP: f32 = 3.6;
 
-/// The height of the preview's row with the file's name and the actions, at the default
-/// font size.
-pub(crate) const PREVIEW_HEADER_HEIGHT: f32 = 40.;
+/// The height of the preview's title row, with the file's name and the actions, at the
+/// default font size.
+pub(crate) const PREVIEW_TITLE_ROW_HEIGHT: f32 = 40.;
 /// The space between the file's name and its folder in the preview.
 pub(crate) const PREVIEW_NAME_GAP: f32 = 10.;
 

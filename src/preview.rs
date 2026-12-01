@@ -71,9 +71,9 @@ fn is_image(path: &Path) -> bool {
     })
 }
 
-/// What the preview's header shows.
+/// What the preview's title row shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Header {
+pub(crate) struct TitleRow {
     /// The absolute path of the file, for "copy path" and "open in editor".
     pub(crate) path: PathBuf,
     /// The file's name, without its folder.
@@ -82,9 +82,9 @@ pub(crate) struct Header {
     pub(crate) folder: String,
 }
 
-impl Header {
-    /// The header of `target` in the file tree rooted at `root`.
-    pub(crate) fn of(target: &Target, root: &Path) -> Header {
+impl TitleRow {
+    /// The title row of `target` in the file tree rooted at `root`.
+    pub(crate) fn of(target: &Target, root: &Path) -> TitleRow {
         let path = match target {
             Target::File(path) => path.clone(),
             Target::Change(change) => root.join(&change.path),
@@ -100,11 +100,11 @@ impl Header {
             .unwrap_or(Path::new(""))
             .display()
             .to_string();
-        Header { path, name, folder }
+        TitleRow { path, name, folder }
     }
 }
 
-/// The label of an action in the preview's header. The design names "Close preview" just
+/// The label of an action in the preview's title row. The design names "Close preview" just
 /// "Close" there, as the preview is what it closes.
 pub(crate) fn action_label(command: Command) -> &'static str {
     if command == Command::ClosePreview {
