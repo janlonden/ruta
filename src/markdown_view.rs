@@ -19,7 +19,7 @@ use gpui_kit::component::text::FrontmatterPlugin;
 use gpui_kit::component::tooltip::Tooltip;
 
 use crate::keys::{KeyPress, Modifiers};
-use crate::look::{self, LINE_HEIGHT, MARKDOWN_LINE_CELLS, PREVIEW_NAME_GAP};
+use crate::look::{self, FRONTMATTER_KEY_GAP, LINE_HEIGHT, MARKDOWN_LINE_CELLS};
 use crate::markdown::{self, Image, Scroll, link};
 
 /// The name of the node that Kit's frontmatter plugin parses.
@@ -227,7 +227,7 @@ fn frontmatter(node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoEl
             let (key, value) = line.split_once(": ").unwrap_or((line, ""));
             div()
                 .flex()
-                .gap(px(PREVIEW_NAME_GAP))
+                .gap(px(FRONTMATTER_KEY_GAP))
                 .child(div().flex_none().text_color(dim).child(key.to_string()))
                 .child(div().min_w_0().child(value.to_string()))
         }))

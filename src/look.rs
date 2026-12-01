@@ -153,6 +153,8 @@ const KEY_SYMBOL_GAP: f32 = 3.6;
 pub(crate) const PREVIEW_TITLE_ROW_HEIGHT: f32 = 40.;
 /// The space between the file's name and its folder in the preview.
 pub(crate) const PREVIEW_NAME_GAP: f32 = 10.;
+/// The space between a key and its value in the frontmatter of Rendered Markdown.
+pub(crate) const FRONTMATTER_KEY_GAP: f32 = 10.;
 /// The widest line of Rendered Markdown, in character cells of the font (`docs/design.md`,
 /// Look). A narrower preview wraps the lines at its own width.
 pub(crate) const MARKDOWN_LINE_CELLS: f32 = 100.;
