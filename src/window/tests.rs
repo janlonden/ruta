@@ -26,6 +26,7 @@ use crate::status::MinimizedTerminal;
 use crate::testing::{self, sh};
 
 mod attention;
+mod boxes;
 mod click;
 mod config;
 mod fields;
@@ -183,6 +184,16 @@ fn sidebar_has_keyboard(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestCo
 fn palette_is_open(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> bool {
     window
         .read_with(cx, |this, _| this.palette().is_some())
+        .unwrap()
+}
+
+/// Whether the palette, or a part of it such as its query, has the keyboard.
+fn palette_has_keyboard(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> bool {
+    window
+        .update(cx, |this, window, cx| {
+            this.palette()
+                .is_some_and(|view| view.read(cx).focus_handle(cx).contains_focused(window, cx))
+        })
         .unwrap()
 }
 
