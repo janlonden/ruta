@@ -234,6 +234,9 @@ impl RutaWindow {
             cx,
             |this, event: &PreviewEvent, window, cx| match event {
                 PreviewEvent::Close => this.close_preview(window, cx),
+                PreviewEvent::ShowInFileManager(path) => {
+                    hand_off(Handoff::ShowInFileManager, path, cx);
+                }
             },
         );
         self.preview = Some(OpenPreview { subscribed, opener });

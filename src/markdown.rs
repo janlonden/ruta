@@ -3,6 +3,8 @@
 
 use crate::keys::{KeyPress, Modifiers};
 
+pub(crate) mod link;
+
 /// How a key scrolls Rendered Markdown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Scroll {

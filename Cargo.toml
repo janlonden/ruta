@@ -33,6 +33,8 @@ gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features =
 alacritty_terminal = "=0.26.0"
 # The read-only editor with syntax highlighting and the diff view of files and changes.
 gpui-kit = { version = "=0.12.0", features = ["syntect"] }
+# The Markdown parser that GPUI Kit's text view uses, so a `#heading` link finds the headings that Rendered Markdown draws. Pinned to Kit's version.
+markdown = "=1.0.0"
 # The errors of the edge layer, with the context of what the app was doing.
 anyhow = "1"
 # The channels that carry the PTY's events, file changes and background results to the main thread.

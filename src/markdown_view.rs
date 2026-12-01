@@ -3,21 +3,28 @@
 //! scrolls.
 
 use gpui::{
-    App, ClickEvent, Context, Entity, FocusHandle, FontWeight, IntoElement, KeyDownEvent,
-    ListOffset, Render, SharedString, StyleRefinement, Window, div, prelude::*, px, relative,
+    App, Context, Entity, EventEmitter, FocusHandle, FontWeight, IntoElement, KeyDownEvent,
+    ListOffset, Render, SharedString, StyleRefinement, Task, Window, div, prelude::*, px, relative,
 };
 use gpui_kit::base::TextSelectionLayer;
 use gpui_kit::base::text::{
     MarkdownExtensions, MarkdownNode, TextView, TextViewState, TextViewStyle,
 };
 use gpui_kit::component::text::FrontmatterPlugin;
+use gpui_kit::component::tooltip::Tooltip;
 
 use crate::keys::{KeyPress, Modifiers};
 use crate::look::{self, LINE_HEIGHT, MARKDOWN_LINE_CELLS, PREVIEW_NAME_GAP};
-use crate::markdown::{self, Scroll};
+use crate::markdown::{self, Scroll, link};
 
 /// The name of the node that Kit's frontmatter plugin parses.
 const FRONTMATTER: &str = "frontmatter";
+
+/// What the Rendered Markdown asks of the preview.
+pub(crate) enum MarkdownEvent {
+    /// A click on a link, as the link is written in the file.
+    FollowLink(SharedString),
+}
 
 /// The Rendered Markdown of one file.
 pub(crate) struct MarkdownView {
@@ -25,7 +32,11 @@ pub(crate) struct MarkdownView {
     state: Entity<TextViewState>,
     /// Made once, because the text view parses the file again when they change.
     extensions: MarkdownExtensions,
+    /// The search for the heading of the last `#heading` link.
+    finding_heading: Task<()>,
 }
+
+impl EventEmitter<MarkdownEvent> for MarkdownView {}
 
 impl MarkdownView {
     /// Rendered Markdown of `text`, the source of a Markdown file.
@@ -39,6 +50,7 @@ impl MarkdownView {
                 .raw_html(false)
                 .plugin(FrontmatterPlugin::new())
                 .block_renderer(FRONTMATTER, frontmatter),
+            finding_heading: Task::ready(()),
         }
     }
 
@@ -63,6 +75,14 @@ impl MarkdownView {
             f32::from(list.max_offset_for_scrollbar().y),
             f32::from(list.viewport_bounds().size.height),
         )
+    }
+
+    /// The block at the top of the page, by its index from the start of the file, and how far
+    /// it is scrolled past the top.
+    #[cfg(test)]
+    pub(crate) fn top_block(&self, cx: &App) -> (usize, f32) {
+        let top = self.state.read(cx).list_state().logical_scroll_top();
+        (top.item_ix, f32::from(top.offset_in_item))
     }
 
     /// Scrolls by the key of `event`, when it is one of the scroll keys.
@@ -95,9 +115,33 @@ impl MarkdownView {
         cx.notify();
     }
 
-    /// A click on a link does nothing yet. Without a handler Kit would hand every link to the
-    /// system, relative paths too. Ticket 03 of `rendered-markdown` opens the link from here.
-    fn follow_link(_url: &SharedString, _: &ClickEvent, _: &mut Window, _: &mut App) {}
+    /// Scrolls the heading that `anchor` names to the top, and does nothing when no heading has
+    /// that anchor. The search parses the file again, so it runs in the background.
+    pub(crate) fn scroll_to_heading(&mut self, anchor: &str, cx: &mut Context<Self>) {
+        let rendered = self.state.read(cx).rendered_text();
+        let source = rendered.source().to_string();
+        let anchor = anchor.to_string();
+        self.finding_heading = cx.spawn(async move |this, cx| {
+            let found = cx
+                .background_spawn(async move { link::heading(&source, &anchor) })
+                .await;
+            let Some(range) = found.and_then(|source| rendered.range_for_source(source)) else {
+                return;
+            };
+            // The update fails only once the view is gone, and then nothing shows the heading.
+            this.update(cx, |this, cx| {
+                this.state.update(cx, |state, cx| {
+                    // Kit scrolls a block below the page to the page's bottom edge, and a block
+                    // above it to the top, so the scroll starts from the end.
+                    state.list_state().scroll_to_end();
+                    // An error means the range isn't in the text any more, because the text
+                    // changed, and then there is no heading to show.
+                    state.reveal_range(range, cx).ok();
+                });
+            })
+            .ok();
+        });
+    }
 }
 
 /// The keys and values of YAML frontmatter, from the text of the node that Kit's frontmatter
@@ -171,7 +215,20 @@ impl Render for MarkdownView {
                         .markdown_extensions(self.extensions.clone())
                         .scrollable(true)
                         .selectable(true)
-                        .on_link_click(Self::follow_link)
+                        .on_link_click({
+                            let this = cx.weak_entity();
+                            move |url, event, _, cx| {
+                                // Only the left button follows a link, as a click does elsewhere.
+                                if event.standard_click() {
+                                    // The update fails only once the view is gone.
+                                    this.update(cx, |_, cx| {
+                                        cx.emit(MarkdownEvent::FollowLink(url.clone()));
+                                    })
+                                    .ok();
+                                }
+                            }
+                        })
+                        .link_tooltip(|url, window, cx| Tooltip::new(url.clone()).build(window, cx))
                         .line_height(relative(LINE_HEIGHT)),
                 ),
             )

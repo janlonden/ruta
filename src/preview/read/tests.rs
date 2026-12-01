@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::git::{self, Area};
+use crate::markdown::link::Found;
 use crate::testing::{self, write, write_bytes};
 
 #[test]
@@ -37,17 +38,36 @@ fn an_image_file_is_shown_as_an_image() {
 }
 
 #[test]
-fn a_binary_or_missing_file_gets_a_message() {
+fn a_binary_file_gets_a_message() {
     let folder = testing::folder("preview-binary");
     write_bytes(&folder, "app.bin", b"\x7fELF\0\0\0");
     assert!(matches!(
         load(&Target::File(folder.join("app.bin")), &folder),
         Preview::Message(_)
     ));
-    assert!(matches!(
-        load(&Target::File(folder.join("gone.txt")), &folder),
-        Preview::Message(_)
-    ));
+}
+
+#[test]
+fn a_missing_file_gets_a_message_with_its_path_from_the_root() {
+    let folder = testing::folder("preview-missing");
+    assert_eq!(
+        load(&Target::File(folder.join("docs/gone.md")), &folder),
+        Preview::Message("The file `docs/gone.md` doesn't exist.".into())
+    );
+    let outside = testing::folder("preview-missing-outside").join("gone.md");
+    assert_eq!(
+        load(&Target::File(outside.clone()), &folder),
+        Preview::Message(format!("The file `{}` doesn't exist.", outside.display()))
+    );
+}
+
+#[test]
+fn found_tells_a_file_from_a_folder_and_from_nothing() {
+    let folder = testing::folder("preview-found");
+    write(&folder, "docs/a.md", "# A\n");
+    assert_eq!(found(&folder.join("docs/a.md")), Found::File);
+    assert_eq!(found(&folder.join("docs")), Found::Folder);
+    assert_eq!(found(&folder.join("gone")), Found::Nothing);
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //! change's unified diff. This module is in the shell. GPUI Kit draws the read-only editor and
 //! the diff, `markdown_view` draws Rendered Markdown, and GPUI's `img` draws images.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
@@ -18,23 +18,30 @@ use crate::look::{
     self, BAR_ITEM_GAP, CORNER_RADIUS, PADDING, PADDING_BOTTOM, PREVIEW_NAME_GAP,
     PREVIEW_TITLE_ROW_HEIGHT,
 };
-use crate::markdown_view::MarkdownView;
+use crate::markdown::link::{self, Link};
+use crate::markdown_view::{MarkdownEvent, MarkdownView};
 use crate::preview::{self, Preview, TitleRow};
 use crate::sidebar::Target;
 
 /// What the preview asks of the window.
 pub(crate) enum PreviewEvent {
     Close,
+    /// A link in Rendered Markdown leads to this folder.
+    ShowInFileManager(PathBuf),
 }
 
 /// The preview over the grid.
 pub(crate) struct PreviewView {
+    /// The root of the file tree, which the title row shows the path from.
+    root: PathBuf,
     title_row: TitleRow,
     /// `None` while the file or the diff loads.
     preview: Option<Preview>,
     shown: Option<Shown>,
     focus_handle: FocusHandle,
-    _loading: gpui::Task<()>,
+    loading: gpui::Task<()>,
+    /// The link being followed, while the file system says what is at its path.
+    following: gpui::Task<()>,
 }
 
 /// The state of the search in the text preview, as a test reads it. Kit doesn't export the
@@ -67,9 +74,35 @@ impl PreviewView {
         cx: &mut Context<Self>,
     ) -> Self {
         kit::follow_look(cx);
-        let title_row = TitleRow::of(&target, root);
-        let root = root.to_path_buf();
-        let loading = cx.spawn_in(window, async move |this, cx| {
+        let mut view = PreviewView {
+            root: root.to_path_buf(),
+            title_row: TitleRow::of(&target, root),
+            preview: None,
+            shown: None,
+            focus_handle: cx.focus_handle(),
+            loading: gpui::Task::ready(()),
+            following: gpui::Task::ready(()),
+        };
+        view.load(target, window, cx);
+        view
+    }
+
+    /// Shows `target` in place of what the preview shows, once it loads in the background.
+    fn open(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
+        // The keyboard stays in the preview while the view that had it goes away.
+        if self.focus_handle.contains_focused(window, cx) {
+            self.focus_handle.focus(window, cx);
+        }
+        self.title_row = TitleRow::of(&target, &self.root);
+        self.preview = None;
+        self.shown = None;
+        self.load(target, window, cx);
+        cx.notify();
+    }
+
+    fn load(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root.clone();
+        self.loading = cx.spawn_in(window, async move |this, cx| {
             let preview = cx
                 .background_spawn(async move { preview::load(&target, &root) })
                 .await;
@@ -77,13 +110,38 @@ impl PreviewView {
             this.update_in(cx, |this, window, cx| this.show(preview, window, cx))
                 .ok();
         });
-        PreviewView {
-            title_row,
-            preview: None,
-            shown: None,
-            focus_handle: cx.focus_handle(),
-            _loading: loading,
-        }
+    }
+
+    /// Follows a link in the Rendered Markdown of `view` (`docs/design.md`, Rendered
+    /// Markdown). Whether the path is a file or a folder is read in the background.
+    fn follow_link(
+        &mut self,
+        view: &Entity<MarkdownView>,
+        event: &MarkdownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let MarkdownEvent::FollowLink(written) = event;
+        let written = written.clone();
+        let file = self.path().to_path_buf();
+        let view = view.clone();
+        self.following = cx.spawn_in(window, async move |this, cx| {
+            let link = cx
+                .background_spawn(async move { link::resolve(&written, &file, preview::found) })
+                .await;
+            // The update fails only once the preview is closed, and then nothing follows it.
+            this.update_in(cx, |this, window, cx| match link {
+                Link::Web(url) | Link::Other(url) => cx.open_url(&url),
+                Link::File(path) | Link::Missing(path) => {
+                    this.open(Target::File(path), window, cx);
+                }
+                Link::Folder(path) => cx.emit(PreviewEvent::ShowInFileManager(path)),
+                Link::Anchor(anchor) => {
+                    view.update(cx, |view, cx| view.scroll_to_heading(&anchor, cx));
+                }
+            })
+            .ok();
+        });
     }
 
     /// The absolute path of the file.
@@ -148,6 +206,16 @@ impl PreviewView {
         }
     }
 
+    /// The block at the top of the Rendered Markdown's page and how far it is scrolled past the
+    /// top, or `None` for a preview without it.
+    #[cfg(test)]
+    pub(crate) fn markdown_top_block(&self, cx: &App) -> Option<(usize, f32)> {
+        match &self.shown {
+            Some(Shown::Markdown(view)) => Some(view.read(cx).top_block(cx)),
+            Some(Shown::Text(_) | Shown::Diff(_)) | None => None,
+        }
+    }
+
     /// The editor of the text preview, or `None` for a preview without text.
     fn text(&self) -> Option<&Entity<EditorState>> {
         match &self.shown {
@@ -189,7 +257,10 @@ impl PreviewView {
                 }))),
             },
             Preview::Markdown { text } => {
-                Some(Shown::Markdown(cx.new(|cx| MarkdownView::new(text, cx))))
+                let view = cx.new(|cx| MarkdownView::new(text, cx));
+                // The subscription ends with the view, when the preview shows something else.
+                cx.subscribe_in(&view, window, Self::follow_link).detach();
+                Some(Shown::Markdown(view))
             }
             Preview::Image(_) | Preview::Message(_) => None,
         };

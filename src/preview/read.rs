@@ -4,15 +4,16 @@
 use std::io::Read;
 use std::path::Path;
 
-use super::{MAX_TEXT_BYTES, Preview, is_image, of_diff, of_file};
+use super::{MAX_TEXT_BYTES, Preview, is_image, of_diff, of_file, of_missing};
 use crate::git;
+use crate::markdown::link::Found;
 use crate::sidebar::Target;
 
 /// Reads what the preview shows for `target`. It runs git and reads files, so call it off
 /// the main thread.
 pub(crate) fn load(target: &Target, root: &Path) -> Preview {
     match target {
-        Target::File(path) => load_file(path),
+        Target::File(path) => load_file(path, root),
         Target::Change(change) => {
             let path = root.join(&change.path);
             if is_image(&path) && path.is_file() {
@@ -23,13 +24,24 @@ pub(crate) fn load(target: &Target, root: &Path) -> Preview {
     }
 }
 
-fn load_file(path: &Path) -> Preview {
+fn load_file(path: &Path, root: &Path) -> Preview {
     if is_image(path) {
         return Preview::Image(path.to_path_buf());
     }
     match read_start(path) {
         Ok(bytes) => of_file(path, &bytes),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => of_missing(path, root),
         Err(_) => Preview::Message("The file can't be read.".into()),
+    }
+}
+
+/// What the file system has at `path`, for a link in Rendered Markdown. A path whose type
+/// can't be read counts as nothing, and following it shows why.
+pub(crate) fn found(path: &Path) -> Found {
+    match std::fs::metadata(path) {
+        Ok(metadata) if metadata.is_dir() => Found::Folder,
+        Ok(_) => Found::File,
+        Err(_) => Found::Nothing,
     }
 }
 

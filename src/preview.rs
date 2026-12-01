@@ -10,7 +10,7 @@ use crate::sidebar::Target;
 
 mod read;
 
-pub(crate) use read::load;
+pub(crate) use read::{found, load};
 
 /// The editor view handles text up to about 50,000 lines, so larger files get a message.
 const MAX_TEXT_BYTES: u64 = 2 * 1024 * 1024;
@@ -67,6 +67,20 @@ fn of_file(path: &Path, bytes: &[u8]) -> Preview {
     Preview::Text { text, language }
 }
 
+/// What the preview shows for a file at `path` that doesn't exist, such as the target of a
+/// link in Rendered Markdown (`docs/design.md`, Rendered Markdown).
+fn of_missing(path: &Path, root: &Path) -> Preview {
+    Preview::Message(format!(
+        "The file `{}` doesn't exist.",
+        shown_path(path, root).display()
+    ))
+}
+
+/// `path` relative to `root`, or the whole path for a file outside it.
+fn shown_path<'a>(path: &'a Path, root: &Path) -> &'a Path {
+    path.strip_prefix(root).unwrap_or(path)
+}
+
 /// What the preview shows for the unified diff of a change.
 fn of_diff(diff: String) -> Preview {
     if diff.is_empty() {
@@ -111,7 +125,7 @@ impl TitleRow {
             Target::File(path) => path.clone(),
             Target::Change(change) => root.join(&change.path),
         };
-        let shown = path.strip_prefix(root).unwrap_or(&path);
+        let shown = shown_path(&path, root);
         let name = shown
             .file_name()
             .unwrap_or_default()
