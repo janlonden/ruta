@@ -1,4 +1,4 @@
-//! Tests of the map between pixels and cells.
+//! Tests of the map between pixels and character cells.
 
 use super::*;
 
@@ -7,7 +7,7 @@ const CELL: CellSize = CellSize {
     height: 16.,
 };
 
-/// A selection of one cell at the top left.
+/// A selection of one character cell at the top left.
 fn selection() -> Selection {
     let point = Point::new(Line(0), Column(0));
     Selection::new(SelectionType::Simple, point, Side::Left)

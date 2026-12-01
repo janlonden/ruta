@@ -31,7 +31,7 @@ pub(crate) const PADDING_BOTTOM: f32 = 10.;
 pub(crate) const TOOLBAR_HEIGHT: f32 = font_size::TOOLBAR_MINIMUM;
 /// The height of the row above a terminal's text with its mark and title at the default font
 /// size.
-pub(crate) const HEADER_HEIGHT: f32 = 30.;
+pub(crate) const TITLE_ROW_HEIGHT: f32 = 30.;
 
 /// The width of a new window that has no saved bounds.
 pub(crate) const DEFAULT_WINDOW_WIDTH: f32 = 1100.;
@@ -67,7 +67,7 @@ pub(crate) const MARK_SIZE: f32 = 7.;
 /// How much of the accent covers a terminal that a dragged title would swap with.
 pub(crate) const DROP_TARGET_OPACITY: f32 = 0.15;
 
-/// The width of a cell when the font has no advance for "m".
+/// The width of a character cell when the font has no advance for "m".
 pub(crate) const FALLBACK_CELL_WIDTH: f32 = 8.;
 /// The thickness of an underline and a strikethrough in a terminal's text.
 pub(crate) const TEXT_LINE_THICKNESS: f32 = 1.;
@@ -130,7 +130,7 @@ pub(crate) const SIDEBAR_INDENT: f32 = 14.;
 /// The space between the left or right edge of a sidebar entry or heading and its content.
 pub(crate) const ENTRY_PADDING: f32 = 8.;
 /// The space between the parts of a title, an entry or an action: a mark, a text, a key and
-/// each line count of a change. It holds in a terminal's header, in the minimized bar, in the
+/// each line count of a change. It holds in a terminal's title row, in the minimized bar, in the
 /// toolbar's "Commands" label, in the sidebar's entries and in the preview's actions.
 pub(crate) const PART_GAP: f32 = 6.;
 /// The space after each modifier symbol of a key label on macOS, such as after `⇧` and `⌘` in

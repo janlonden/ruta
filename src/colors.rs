@@ -1,8 +1,8 @@
-//! The light and dark color sets, and how a terminal cell's color resolves to RGB. This module
-//! is in the pure core. The defaults come from variant C of the look prototype, with grays
-//! close to the ones macOS uses and its blue as the accent. The grays of the terminals and of
-//! the boxes over the grid come from variant AB of the borderless prototype. The `[colors]`
-//! table of the config file overrides them.
+//! The light and dark color sets, and how the color of a character cell resolves to RGB. This
+//! module is in the pure core. The defaults come from variant C of the look prototype, with grays
+//! close to the ones macOS uses and its blue as the accent. The grays of the terminals and of the
+//! boxes over the grid come from variant AB of the borderless prototype. The `[colors]` table of
+//! the config file overrides them.
 
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::color::Colors;
@@ -17,8 +17,9 @@ pub(crate) struct Theme {
     pub(crate) unfocused_terminal_background: Rgb,
     /// The focused terminal and the preview, two steps brighter than the window.
     pub(crate) terminal_background: Rgb,
-    /// A box over the grid: the palette, the file search, the context menu, the confirmation
-    /// and the problems with the config file.
+    /// The palette, the file search, the context menu, the confirmation and the problems with
+    /// the config file. The rename field, the sixth box over the grid, sits in a terminal's
+    /// title row on the terminal's background.
     pub(crate) box_background: Rgb,
     /// Text, and the parts of a label that matter most.
     pub(crate) foreground: Rgb,
@@ -110,7 +111,8 @@ impl Theme {
         }
     }
 
-    /// Resolves a cell color, preferring a color the program set with an OSC sequence.
+    /// Resolves the color of a character cell, preferring a color the program set with an OSC
+    /// sequence.
     pub(crate) fn resolve(&self, color: Color, colors: &Colors) -> Rgb {
         match color {
             Color::Spec(rgb) => rgb,
@@ -155,10 +157,10 @@ impl Theme {
         mix(self.accent, background, accent_share)
     }
 
-    /// The colors that `cell` is drawn in: inverse swaps its text and background, dim
-    /// dims its text, and hidden text takes the background's color. A `selected` cell gets
-    /// `accent_share` of the accent mixed into its background. The terminal's paint calls it
-    /// for every cell on every frame, so it returns a `Copy` value and allocates nothing.
+    /// The colors that `cell` is drawn in: inverse swaps its text and background, dim dims its
+    /// text, and hidden text takes the background's color. A `selected` character cell gets
+    /// `accent_share` of the accent mixed into its background. The terminal's paint calls it for
+    /// every character cell on every frame, so it returns a `Copy` value and allocates nothing.
     pub(crate) fn cell_colors(
         &self,
         cell: &Cell,
@@ -237,7 +239,7 @@ impl Theme {
     }
 }
 
-/// The text and background colors of one cell.
+/// The text and background colors of one character cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct CellColors {
     /// The color of the character.

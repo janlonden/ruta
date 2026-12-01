@@ -37,13 +37,13 @@ impl RutaWindow {
     /// Wraps a terminal's title row so that a press on it can start a title drag.
     pub(super) fn title_handle(
         id: TerminalId,
-        header: impl IntoElement,
+        title_row: impl IntoElement,
         cx: &Context<Self>,
     ) -> Div {
         div()
             .flex_none()
             .debug_selector(move || format!("title-{}", id.0))
-            .child(header)
+            .child(title_row)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -163,7 +163,7 @@ impl RutaWindow {
                         if !phase.bubble() || event.button != MouseButton::Left {
                             return;
                         }
-                        // A band hidden behind an overlay is not hovered.
+                        // A band hidden behind a box over the grid or the preview is not hovered.
                         if !zones.iter().any(|(_, hitbox)| hitbox.is_hovered(window)) {
                             return;
                         }

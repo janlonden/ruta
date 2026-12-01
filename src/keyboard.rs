@@ -65,9 +65,9 @@ pub(crate) fn preview_returns_to_sidebar(sidebar_shown: bool, opener: Opener) ->
     }
 }
 
-/// Where the keyboard goes when a box over the grid closes: the palette, the file search, the
-/// context menu or the rename field. It goes back to `was`, where it was when the box opened,
-/// unless that part closed in the meantime, and then to the focused terminal.
+/// Where the keyboard goes when the palette, the file search, the context menu or the rename
+/// field closes. It goes back to `was`, where it was when the box opened, unless that part
+/// closed in the meantime, and then to the focused terminal.
 pub(crate) fn back_to(was: Keyboard, sidebar_shown: bool, preview_open: bool) -> Keyboard {
     match was {
         Keyboard::Sidebar if sidebar_shown => Keyboard::Sidebar,

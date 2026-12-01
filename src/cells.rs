@@ -9,9 +9,9 @@ use alacritty_terminal::term::TermMode;
 /// The size of one character cell, in pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct CellSize {
-    /// The width of a cell in pixels.
+    /// The width of a character cell in pixels.
     pub(crate) width: f32,
-    /// The height of a cell in pixels, which is the height of a line.
+    /// The height of a character cell in pixels, which is the height of a line.
     pub(crate) height: f32,
 }
 
@@ -24,7 +24,7 @@ impl CellSize {
     }
 
     /// The terminal point under a position relative to the terminal's top left corner, and
-    /// the half of the cell it is in. `size` is the terminal's columns and lines, and
+    /// the half of the character cell it is in. `size` is the terminal's columns and lines, and
     /// `display_offset` the number of lines the view is scrolled back.
     pub(crate) fn point_at(
         self,

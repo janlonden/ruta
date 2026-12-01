@@ -1,4 +1,4 @@
-//! Tests of how a terminal cell's color resolves to RGB.
+//! Tests of how the color of a character cell resolves to RGB.
 
 // A color reads as the six digits of `#rrggbb`, as in the themes of `colors.rs`.
 #![allow(clippy::unreadable_literal)]
@@ -120,7 +120,7 @@ fn mixing_moves_a_color_toward_another() {
     assert_eq!(mix(rgb(0xc86400), rgb(0x000000), 0.5), rgb(0x643200));
 }
 
-/// A cell with gray text on black and `flags`.
+/// A character cell with gray text on black and `flags`.
 fn gray_on_black(flags: Flags) -> Cell {
     Cell {
         fg: Color::Spec(rgb(0x969696)),

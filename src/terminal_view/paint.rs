@@ -1,5 +1,5 @@
-//! Paints the visible cells of a terminal, the cursor and the text an input method composes,
-//! and passes mouse events in the text to the view. This module is in the shell.
+//! Paints the visible character cells of a terminal, the cursor and the text an input method
+//! composes, and passes mouse events in the text to the view. This module is in the shell.
 
 use alacritty_terminal::term::TermMode;
 use alacritty_terminal::term::cell::{Cell, Flags};
@@ -22,7 +22,7 @@ use crate::look::{
 };
 use crate::pty::Size;
 
-/// Paints the visible cells of one terminal and resizes the PTY to fit.
+/// Paints the visible character cells of one terminal and resizes the PTY to fit.
 pub(super) struct TerminalElement {
     /// The view whose terminal the element paints.
     pub(super) view: Entity<TerminalView>,
@@ -46,13 +46,13 @@ struct Segment {
     end: usize,
     text: String,
     color: Hsla,
-    /// The flags of the cells that shape their text run, as `style_flags` keeps them.
+    /// The flags of the character cells that shape their text run, as `style_flags` keeps them.
     style: Flags,
 }
 
 impl Segment {
-    /// Appends the text of one character cell. The paint runs for every cell on every frame,
-    /// so the segment's text grows in place and its text run is made once, before shaping.
+    /// Appends the text of one character cell. The paint runs for every character cell on every
+    /// frame, so the segment's text grows in place and its text run is made once, before shaping.
     fn push(&mut self, cell: &Cell) {
         self.text.push(cell.c);
         self.text.extend(cell.zerowidth().into_iter().flatten());
@@ -440,7 +440,7 @@ fn text_run(base_font: &Font, color: Hsla, flags: Flags) -> TextRun {
 }
 
 /// The flags that `text_run` reads, with every kind of underline but the curly one kept as
-/// `UNDERLINE`. Cells of one color with the same style flags get the same text run.
+/// `UNDERLINE`. Character cells of one color with the same style flags get the same text run.
 fn style_flags(flags: Flags) -> Flags {
     let underline = if flags.intersects(Flags::ALL_UNDERLINES) {
         Flags::UNDERLINE

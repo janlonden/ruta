@@ -37,7 +37,7 @@ pub(crate) enum Preview {
     Message(String),
 }
 
-/// What the overlay shows for the file at `path` that starts with `bytes`. The caller reads
+/// What the preview shows for the file at `path` that starts with `bytes`. The caller reads
 /// at most one byte more than `MAX_TEXT_BYTES`, which is enough to tell that the file is too
 /// large.
 fn of_file(path: &Path, bytes: &[u8]) -> Preview {
@@ -55,7 +55,7 @@ fn of_file(path: &Path, bytes: &[u8]) -> Preview {
     Preview::Text { text, language }
 }
 
-/// What the overlay shows for the unified diff of a change.
+/// What the preview shows for the unified diff of a change.
 fn of_diff(diff: String) -> Preview {
     if diff.is_empty() {
         Preview::Message("Git shows no differences for this file.".into())

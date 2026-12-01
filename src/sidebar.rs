@@ -88,7 +88,7 @@ pub(crate) enum Entry<'a> {
     },
 }
 
-/// What Enter opens in the overlay.
+/// What Enter opens in the preview.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     /// A file's preview, by its absolute path.

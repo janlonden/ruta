@@ -57,8 +57,8 @@ pub(crate) enum Shape {
     Polygon(Polygon),
 }
 
-/// The closed outline of a joining character. It holds its points in place, or the numbers
-/// that give them, because the paint draws the joining characters of every visible cell on
+/// The closed outline of a joining character. It holds its points in place, or the numbers that
+/// give them, because the paint draws the joining characters of every visible character cell on
 /// every frame (`docs/rust-standards.md`, "Ownership and speed").
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Polygon {
@@ -112,7 +112,7 @@ pub(crate) fn draw(
         || powerline::draw(character, &cell, emit)
 }
 
-/// One character cell of a terminal, which turns positions in the cell into logical pixels.
+/// One character cell of a terminal, which turns positions in it into logical pixels.
 struct CellPen<'a> {
     pen: &'a Pen,
     column: usize,
@@ -120,14 +120,14 @@ struct CellPen<'a> {
 }
 
 impl CellPen<'_> {
-    /// The x of a position `fraction` of the way across the cell, on a whole device pixel. A
-    /// cell's right edge is the next cell's left edge to the bit, because both come from the
-    /// same sum.
+    /// The x of a position `fraction` of the way across the character cell, on a whole device
+    /// pixel. A character cell's right edge is the next character cell's left edge to the bit,
+    /// because both come from the same sum.
     fn x(&self, fraction: f32) -> f32 {
         self.snap(self.unsnapped_x(fraction))
     }
 
-    /// The y of a position `fraction` of the way down the cell, on a whole device pixel.
+    /// The y of a position `fraction` of the way down the character cell, on a whole device pixel.
     fn y(&self, fraction: f32) -> f32 {
         self.snap(self.unsnapped_y(fraction))
     }
@@ -142,7 +142,7 @@ impl CellPen<'_> {
         pen.top + pen.cell.height * (self.row as f32 + fraction)
     }
 
-    /// The rectangle between two fractions of the cell's width and two of its height.
+    /// The rectangle between two fractions of the character cell's width and two of its height.
     fn fractions(&self, left: f32, top: f32, right: f32, bottom: f32) -> Rect {
         Rect {
             left: self.x(left),
@@ -159,14 +159,14 @@ impl CellPen<'_> {
         (self.pen.line * scale).round().max(1.) / scale / 2.
     }
 
-    /// The x that lies `halves` half light lines right of the cell's middle, on a whole device
-    /// pixel. Every vertical line goes through here, so the lines of one column line up.
+    /// The x that lies `halves` half light lines right of the character cell's middle, on a whole
+    /// device pixel. Every vertical line goes through here, so the lines of one column line up.
     fn middle_x(&self, halves: i32) -> f32 {
         self.snap(self.unsnapped_x(0.5) + halves as f32 * self.half_line())
     }
 
-    /// The y that lies `halves` half light lines below the cell's middle, on a whole device
-    /// pixel.
+    /// The y that lies `halves` half light lines below the character cell's middle, on a whole
+    /// device pixel.
     fn middle_y(&self, halves: i32) -> f32 {
         self.snap(self.unsnapped_y(0.5) + halves as f32 * self.half_line())
     }

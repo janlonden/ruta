@@ -1,6 +1,6 @@
-//! The Powerline separators, from U+E0B0 to U+E0B3: solid and thin arrows that point right
-//! and left between the colored parts of a prompt. A solid arrow fills the cell from one edge
-//! to a point in the middle of the other, so it is as high as the background beside it.
+//! The Powerline separators, from U+E0B0 to U+E0B3: solid and thin arrows that point right and left
+//! between the colored parts of a prompt. A solid arrow fills the character cell from one edge to a
+//! point in the middle of the other, so it is as high as the background beside it.
 
 use super::{CellPen, Point, Polygon, Shape};
 
@@ -17,7 +17,7 @@ pub(super) fn draw(character: char, cell: &CellPen, mut emit: impl FnMut(Shape))
     true
 }
 
-/// The cell's left, top, right and bottom edges on whole device pixels.
+/// The character cell's left, top, right and bottom edges on whole device pixels.
 fn edges(cell: &CellPen) -> (f32, f32, f32, f32) {
     (cell.x(0.), cell.y(0.), cell.x(1.), cell.y(1.))
 }

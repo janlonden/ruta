@@ -150,8 +150,8 @@ fn at_72_pixels_the_toolbar_and_the_title_row_hold_their_text(cx: &mut TestAppCo
         f32::from(label.bottom()) <= toolbar && f32::from(label.top()) >= 0.,
         "{label:?} in a toolbar {toolbar} high"
     );
-    let header = cx.update(|_, cx| look::scaled(look::HEADER_HEIGHT, cx));
-    assert_eq!(header, 180.);
+    let title_row = cx.update(|_, cx| look::scaled(look::TITLE_ROW_HEIGHT, cx));
+    assert_eq!(title_row, 180.);
 }
 
 #[gpui::test]
@@ -160,7 +160,7 @@ fn the_toolbar_stays_40_pixels_or_more_at_a_small_font(cx: &mut TestAppContext) 
     change_config("[font]\nsize = 6", &mut cx);
     assert_eq!(cx.update(|_, cx| look::toolbar_height(cx)), 40.);
     assert_eq!(
-        cx.update(|_, cx| look::scaled(look::HEADER_HEIGHT, cx)),
+        cx.update(|_, cx| look::scaled(look::TITLE_ROW_HEIGHT, cx)),
         15.
     );
 }

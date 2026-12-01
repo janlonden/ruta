@@ -86,9 +86,9 @@ A terminal runs the user's login shell with `TERM=xterm-256color` and `COLORTERM
 - The changes list shows staged, unstaged and untracked files with their added and removed line counts.
 - Typing a letter in either view selects the next visible entry whose name starts with the typed text. Each letter extends the text, and a pause of one second starts it over. Typing filters nothing out and opens no folder. In the changes list the name is the file name without its folder.
 - The sidebar is read-only. It has no staging, committing, discarding or editing.
-- A file preview and a diff open as an overlay over the grid, and Esc closes it. Text has syntax highlighting, images are shown, Markdown is shown as source, and a diff is unified.
+- A file and a diff open in the preview, which covers the grid, and Esc closes it. Text has syntax highlighting, images are shown, Markdown is shown as source, and a diff is unified.
 - `⌘F` on macOS and `Ctrl+F` on Linux open the search of a text preview, which GPUI Kit's editor draws. Enter moves to the next match. Esc closes the search, also while the keyboard is in the text, and a second Esc closes the preview. The search has no replace field, because the preview is read-only. A diff and an image have no search.
-- The overlay has two actions: "copy path" and "open in editor". The editor command is a setting, it runs in a new terminal, and its default is `$EDITOR`.
+- The preview has two actions: "copy path" and "open in editor". The editor command is a setting, it runs in a new terminal, and its default is `$EDITOR`.
 - "Show in file manager" selects the file in Finder on macOS, and asks the file manager over the desktop portal on Linux. "Open with default app" opens the file with the system's app for its type. Both act on the file in the preview or the selected sidebar entry, and the preview shows no label for them.
 
 ## Keyboard
@@ -217,7 +217,7 @@ The look is variant C of the look prototype, with the hairlines taken out as in 
 - Nothing is drawn during a resize: no grid lines and no size. The terminals follow the edge and stop at the cells.
 - The accent color marks a running terminal, the selected text, and the terminal that a dragged title would swap with.
 - A selected entry of the sidebar, the palette or the file search has a faint gray background. While the sidebar has the keyboard, its selected entry has the focused terminal's background.
-- The palette, the file search, the context menu, the confirmation and the problems with the config file are boxes over the grid. A box has a shadow under it. In dark mode it is one step brighter than the focused terminal, and in light mode it is white like the focused terminal.
+- The palette, the file search, the context menu, the rename field, the confirmation and the problems with the config file are boxes over the grid. The rename field takes the place of the title in the terminal's title row. Each of the other five is a box with a shadow under it. In dark mode the box is one step brighter than the focused terminal, and in light mode it is white like the focused terminal.
 - The preview has the focused terminal's background and covers the whole grid.
 - Space takes the place of a line under the field of the palette and the file search, and under the preview's row with the file's name.
 - Light or dark follows the system setting.

@@ -14,7 +14,7 @@ const PEN: Pen = Pen {
     scale: 1.,
 };
 
-/// The cells of SF Mono at 12 pixels on a 2x screen, from an origin off the pixel grid.
+/// The character cells of SF Mono at 12 pixels on a 2x screen, from an origin off the pixel grid.
 const SF_MONO: Pen = Pen {
     left: 13.3,
     top: 41.7,
@@ -26,8 +26,8 @@ const SF_MONO: Pen = Pen {
     scale: 2.,
 };
 
-/// The shapes of `character` in the cell at `column` and `row`, or `None` when it is not a
-/// joining character.
+/// The shapes of `character` in the character cell at `column` and `row`, or `None` when it is not
+/// a joining character.
 fn shapes_at(character: char, column: usize, row: usize, pen: &Pen) -> Option<Vec<Shape>> {
     let mut shapes = Vec::new();
     draw(character, column, row, pen, |shape| shapes.push(shape)).then_some(shapes)
@@ -223,8 +223,8 @@ fn covers(shape: &Shape, x: f32, y: f32) -> bool {
     }
 }
 
-/// The character drawn in a `SQUARE` cell, one line of text for each row of pixels, with `#`
-/// for a pixel whose middle a shape covers.
+/// The character drawn in a `SQUARE` character cell, one line of text for each row of pixels, with
+/// `#` for a pixel whose middle a shape covers.
 fn picture(character: char) -> Vec<String> {
     let shapes = shapes_at(character, 0, 0, &SQUARE).expect("a joining character");
     (0..9)
@@ -645,7 +645,7 @@ fn every_powerline_arrow_stays_inside_its_cell() {
 
 #[test]
 fn a_shape_holds_its_points_in_place_so_drawing_one_allocates_nothing() {
-    // The paint draws the joining characters of every visible cell on every frame
+    // The paint draws the joining characters of every visible character cell on every frame
     // (`docs/rust-standards.md`, "Ownership and speed"). A type that owns heap memory needs a
     // drop, so this fails for a shape with a `Vec` or a `Box` in it.
     assert!(!std::mem::needs_drop::<Shape>());

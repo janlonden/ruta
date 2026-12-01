@@ -8,7 +8,7 @@ use super::{MAX_TEXT_BYTES, Preview, is_image, of_diff, of_file};
 use crate::git;
 use crate::sidebar::Target;
 
-/// Reads what the overlay shows for `target`. It runs git and reads files, so call it off
+/// Reads what the preview shows for `target`. It runs git and reads files, so call it off
 /// the main thread.
 pub(crate) fn load(target: &Target, root: &Path) -> Preview {
     match target {

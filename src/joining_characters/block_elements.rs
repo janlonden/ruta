@@ -44,7 +44,7 @@ pub(super) fn draw(character: char, cell: &CellPen, mut emit: impl FnMut(Shape))
     true
 }
 
-/// The rectangle whose left, top, right and bottom edges are `edges` eighths of the cell.
+/// The rectangle whose left, top, right and bottom edges are `edges` eighths of the character cell.
 fn eighths(cell: &CellPen, edges: [u32; 4]) -> Rect {
     let [left, top, right, bottom] = edges.map(|edge| edge as f32 / 8.);
     cell.fractions(left, top, right, bottom)

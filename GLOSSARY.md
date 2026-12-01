@@ -17,7 +17,7 @@ One unit of the grid. Every edge of a terminal lies on a cell boundary.
 _Avoid_: Slot, square
 
 **Character cell**:
-The space that one character takes in a terminal, as opposed to a **Cell** of the grid.
+The space that one character takes in a terminal, as opposed to a **Cell** of the grid. Identifiers keep alacritty's word "cell" for it, such as `CellSize` and `cell_width`, because they sit beside alacritty's `Cell` and `WindowSize`. Comments say "character cell".
 _Avoid_: Cell, when it means this
 
 **Joining character**:
@@ -85,7 +85,7 @@ The list over the **Grid** that finds a file of the **Focused terminal**'s file 
 _Avoid_: Quick open, fuzzy finder, go to file
 
 **Box over the grid**:
-The **Command palette**, the **File search**, the **Context menu** or the field that renames a **Terminal**, while it has the keyboard. Opening one closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
+One of six things the window draws over the **Grid**: the **Command palette**, the **File search**, the **Context menu**, the field that renames a **Terminal**, the confirmation before a running command ends, and the problems with the config file. The first four have the keyboard while they are open. Opening one of those four closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
 _Avoid_: Popup, modal, overlay
 
 **Sidebar**:
@@ -101,7 +101,7 @@ The staged, unstaged and untracked files, with their added and removed line coun
 _Avoid_: Git panel, status
 
 **Preview**:
-The overlay over the **Grid** that shows a file or a diff from the **Sidebar**, or a file from the **File search**.
+The view that covers the **Grid** and shows a file or a diff from the **Sidebar**, or a file from the **File search**. It is not a **Box over the grid**.
 _Avoid_: Viewer, popup
 
 **Context menu**:
