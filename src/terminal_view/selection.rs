@@ -1,57 +1,28 @@
-//! Selecting text with the mouse and with select all, scrolling back with the wheel, and
-//! clearing the scrollback. This module is in the shell.
+//! Selecting text with the mouse and with select all, scrolling the scrollback, and clearing
+//! it. This module is in the shell.
 
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::selection::Selection;
 use alacritty_terminal::vte::ansi::{ClearMode, Handler};
-use gpui::{Context, MouseDownEvent, Pixels, Point, ScrollEvent, Window, px};
+use gpui::{Context, Pixels, Point, Window};
 
 use super::TerminalView;
 use crate::actions::{ClearScrollback, SelectAll};
 use crate::cells::{self, SelectionPress, Side};
-use crate::keys;
-use crate::mouse::{self, Wheel};
 
 impl TerminalView {
-    /// Scrolls back or forward, or reports the wheel to a program in a mouse mode.
-    pub(super) fn scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let line_height = px(self.cell.height);
-        let delta = event.delta.pixel_delta(line_height).y / line_height;
-        let mode = *self.pty.term().lock().mode();
-        let (remainder, wheel) =
-            mouse::wheel(self.scroll_remainder, delta, mode, event.modifiers.shift);
-        self.scroll_remainder = remainder;
-        match wheel {
-            Wheel::Nothing => {}
-            Wheel::Report { kind, count } => {
-                let position = event.position - self.text_origin;
-                for _ in 0..count {
-                    self.report(kind, position, event.modifiers, mode);
-                }
-            }
-            Wheel::Arrows(lines) => self.pty.write(keys::wheel_arrows(lines, mode)),
-            Wheel::Scrollback(lines) => {
-                self.pty.term().lock().scroll_display(Scroll::Delta(lines));
-                cx.notify();
-            }
-        }
-    }
-
     /// Starts, extends or clears the selection for a left press at `position`, relative to
     /// the top left corner of the text.
     pub(super) fn select_from(
         &mut self,
         position: Point<Pixels>,
-        event: &MouseDownEvent,
+        click_count: usize,
+        shift: bool,
         cx: &mut Context<Self>,
     ) {
         let (point, side) = self.point_at(position);
         let mut term = self.pty.term().lock();
-        let press = cells::selection_press(
-            term.selection.as_ref(),
-            event.modifiers.shift,
-            event.click_count,
-        );
+        let press = cells::selection_press(term.selection.as_ref(), shift, click_count);
         match (press, term.selection.as_mut()) {
             (SelectionPress::Extend, Some(selection)) => selection.update(point, side),
             (SelectionPress::Anchor | SelectionPress::Extend, _) => {

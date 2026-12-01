@@ -1,13 +1,16 @@
-//! Presses, moves and releases of the mouse in a terminal's text: reports to a program that
-//! asked for them with its mouse modes, or the start of a selection. This module is in the
-//! shell.
+//! Presses, moves and releases of the mouse in a terminal's text, and the wheel. This module is
+//! in the shell. `mouse::TextMouse` decides what each event does, and this module carries out
+//! its step: a report to the program, the selection or the scrollback.
 
-use alacritty_terminal::term::TermMode;
-use gpui::{Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point};
+use alacritty_terminal::grid::Scroll;
+use gpui::{
+    Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent,
+    Window, px,
+};
 
 use super::TerminalView;
 use crate::keys::Modifiers;
-use crate::mouse::{self, Follow, Held, Report, ReportKind};
+use crate::mouse::{self, Held, Step};
 
 impl TerminalView {
     /// Handles a press in the text, at `position` relative to its top left corner. Returns
@@ -23,15 +26,16 @@ impl TerminalView {
             return false;
         };
         let mode = *self.pty.term().lock().mode();
-        let Some(press) = mouse::press(button, mode, event.modifiers.shift) else {
+        let cell = self.cell_at(position);
+        let modifiers = modifiers(event.modifiers);
+        let Some((mouse, step)) = self
+            .mouse
+            .down(button, event.click_count, cell, modifiers, mode)
+        else {
             return false;
         };
-        self.press = Some(press);
-        if press.reported {
-            self.report(ReportKind::Press(button), position, event.modifiers, mode);
-        } else {
-            self.select_from(position, event, cx);
-        }
+        self.mouse = mouse;
+        self.take_step(step, position, cx);
         true
     }
 
@@ -49,8 +53,12 @@ impl TerminalView {
             Some(MouseButton::Left) => Held::Left,
             Some(_) => Held::Other,
         };
-        let follow = mouse::after_move(self.press, held, mode, event.modifiers.shift);
-        self.follow(follow, position, event.modifiers, mode, cx);
+        let cell = self.cell_at(position);
+        let (mouse, step) = self
+            .mouse
+            .moved(held, cell, modifiers(event.modifiers), mode);
+        self.mouse = mouse;
+        self.take_step(step, position, cx);
     }
 
     /// Ends a press in the text: reports the release to the program or ends the selection.
@@ -63,66 +71,53 @@ impl TerminalView {
         let Some(button) = mouse_button(event.button) else {
             return;
         };
-        let follow = mouse::after_release(self.press, button);
         let mode = *self.pty.term().lock().mode();
-        self.follow(follow, position, event.modifiers, mode, cx);
+        let cell = self.cell_at(position);
+        let (mouse, step) = self
+            .mouse
+            .up(button, cell, modifiers(event.modifiers), mode);
+        self.mouse = mouse;
+        self.take_step(step, position, cx);
     }
 
-    /// Carries out what a move or a release does.
-    fn follow(
-        &mut self,
-        follow: Follow,
-        position: Point<Pixels>,
-        modifiers: gpui::Modifiers,
-        mode: TermMode,
-        cx: &mut Context<Self>,
-    ) {
-        match follow {
-            Follow::Nothing => {}
-            Follow::End { release } => {
-                self.press = None;
-                if let Some(button) = release {
-                    self.report(ReportKind::Release(button), position, modifiers, mode);
-                }
-                self.reported_cell = None;
+    /// Scrolls back or forward, or reports the wheel to a program in a mouse mode.
+    pub(super) fn scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let line_height = px(self.cell.height);
+        let delta = event.delta.pixel_delta(line_height).y / line_height;
+        let mode = *self.pty.term().lock().mode();
+        let position = event.position - self.text_origin;
+        let cell = self.cell_at(position);
+        let (mouse, step) = self
+            .mouse
+            .wheel(delta, cell, modifiers(event.modifiers), mode);
+        self.mouse = mouse;
+        self.take_step(step, position, cx);
+    }
+
+    /// Carries out what a mouse event in the text does, at `position` relative to the top
+    /// left corner of the text.
+    fn take_step(&mut self, step: Step, position: Point<Pixels>, cx: &mut Context<Self>) {
+        match step {
+            Step::Nothing => {}
+            Step::Write(bytes) => self.pty.write(bytes),
+            Step::Select { click_count, shift } => {
+                self.select_from(position, click_count, shift, cx);
             }
-            Follow::Report(kind) => self.report(kind, position, modifiers, mode),
-            Follow::Select => self.mouse_drag(position, cx),
+            Step::Drag => self.mouse_drag(position, cx),
+            Step::Scrollback(lines) => {
+                self.pty.term().lock().scroll_display(Scroll::Delta(lines));
+                cx.notify();
+            }
         }
     }
 
-    /// Writes a mouse report for the cell at `position`, relative to the top left corner of
-    /// the text. Motion within the cell of the last report is left out.
-    pub(super) fn report(
-        &mut self,
-        kind: ReportKind,
-        position: Point<Pixels>,
-        modifiers: gpui::Modifiers,
-        mode: TermMode,
-    ) {
-        // Reports count visible lines, so the scrollback offset stays out.
+    /// The visible cell under `position`, relative to the top left corner of the text. Mouse
+    /// reports count visible lines, so the scrollback offset stays out.
+    fn cell_at(&self, position: Point<Pixels>) -> (usize, usize) {
         let (point, _) =
             self.cell
                 .point_at(f32::from(position.x), f32::from(position.y), self.size, 0);
-        let cell = (point.column.0, point.line.0.max(0) as usize);
-        if mouse::repeats_cell(kind, cell, self.reported_cell) {
-            return;
-        }
-        self.reported_cell = Some(cell);
-        let report = Report {
-            kind,
-            column: cell.0,
-            line: cell.1,
-            modifiers: Modifiers {
-                control: modifiers.control,
-                alt: modifiers.alt,
-                shift: modifiers.shift,
-                platform: modifiers.platform,
-            },
-        };
-        if let Some(bytes) = mouse::encode(&report, mode) {
-            self.pty.write(bytes);
-        }
+        (point.column.0, point.line.0.max(0) as usize)
     }
 }
 
@@ -132,5 +127,14 @@ fn mouse_button(button: MouseButton) -> Option<mouse::Button> {
         MouseButton::Middle => Some(mouse::Button::Middle),
         MouseButton::Right => Some(mouse::Button::Right),
         MouseButton::Navigate(_) => None,
+    }
+}
+
+fn modifiers(modifiers: gpui::Modifiers) -> Modifiers {
+    Modifiers {
+        control: modifiers.control,
+        alt: modifiers.alt,
+        shift: modifiers.shift,
+        platform: modifiers.platform,
     }
 }

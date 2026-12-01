@@ -334,7 +334,7 @@ impl Element for TerminalElement {
                 if !phase.bubble() {
                     return;
                 }
-                let pressed = view.read(cx).press.is_some();
+                let pressed = view.read(cx).mouse.is_pressed();
                 if pressed || hitbox.is_hovered(window) {
                     let position = event.position - bounds.origin;
                     view.update(cx, |view, cx| view.mouse_move(position, event, cx));
@@ -344,7 +344,7 @@ impl Element for TerminalElement {
         window.on_mouse_event({
             let view = self.view.clone();
             move |event: &MouseUpEvent, phase, _, cx| {
-                if phase.bubble() && view.read(cx).press.is_some() {
+                if phase.bubble() && view.read(cx).mouse.is_pressed() {
                     let position = event.position - bounds.origin;
                     view.update(cx, |view, cx| view.mouse_up(position, event, cx));
                 }

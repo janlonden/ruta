@@ -49,14 +49,9 @@ pub(crate) struct TerminalView {
     /// The cell size and the terminal size from the last paint.
     cell: CellSize,
     size: (u16, u16),
-    scroll_remainder: f32,
     /// Where a single click went down, so that dragging from there starts a selection.
     click_anchor: Option<(cells::Point, Side)>,
-    /// The button held down since a press in the text. Moves and the release belong to this
-    /// terminal only while it is set, so a drag that started elsewhere passes over the text.
-    press: Option<crate::mouse::Press>,
-    /// The cell of the last mouse report, so that motion is reported once per cell.
-    reported_cell: Option<(usize, usize)>,
+    mouse: crate::mouse::TextMouse,
     /// The top left corner of the text in window coordinates, from the last paint.
     text_origin: Point<Pixels>,
     /// Text that an input method or a dead key is composing, shown at the cursor.
@@ -112,10 +107,8 @@ impl TerminalView {
                 height: 16.,
             },
             size: (80, 24),
-            scroll_remainder: 0.,
             click_anchor: None,
-            press: None,
-            reported_cell: None,
+            mouse: crate::mouse::TextMouse::default(),
             text_origin: Point::default(),
             marked_text: String::new(),
             cursor_bounds: None,

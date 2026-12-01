@@ -1,9 +1,186 @@
-//! Turns mouse events inside a terminal's text into the reports a program asked for with its
-//! mouse modes. This module is in the pure core, so the view converts GPUI's events first.
+//! The mouse in a terminal's text: the press, the reports a program asked for with its mouse
+//! modes, the selection and the wheel. This module is in the pure core, so the view converts
+//! GPUI's events first and carries out the `Step` that each event returns.
 
 use alacritty_terminal::term::TermMode;
 
-use crate::keys::Modifiers;
+use crate::keys::{self, Modifiers};
+
+/// The mouse in one terminal's text between events.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct TextMouse {
+    /// The button held down since a press in the text. Moves and the release belong to the
+    /// terminal only while it is set, so a drag that started elsewhere passes over the text.
+    press: Option<Press>,
+    /// The cell of the last report, so that motion is reported once per cell.
+    reported_cell: Option<(usize, usize)>,
+    /// The part of a line that the wheel turned and that no step has used yet.
+    wheel_remainder: f32,
+}
+
+/// What the view does after a mouse event in the text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Step {
+    Nothing,
+    /// The bytes go to the program: a mouse report, or arrow keys from the wheel.
+    Write(Vec<u8>),
+    /// A left press starts, extends or clears the selection, as `cells::selection_press`
+    /// says for its click count and Shift.
+    Select {
+        click_count: usize,
+        shift: bool,
+    },
+    /// A drag extends the selection to the pointer.
+    Drag,
+    /// The view scrolls back by this many lines, up when positive.
+    Scrollback(i32),
+}
+
+impl TextMouse {
+    /// Whether a button went down in the text and hasn't come up yet.
+    pub(crate) fn is_pressed(&self) -> bool {
+        self.press.is_some()
+    }
+
+    /// A button going down in `cell`, the `click_count`th click in a row. Returns `None` when
+    /// the press doesn't belong to the text: a button other than the left one, outside a
+    /// mouse mode.
+    #[must_use]
+    pub(crate) fn down(
+        &self,
+        button: Button,
+        click_count: usize,
+        cell: (usize, usize),
+        modifiers: Modifiers,
+        mode: TermMode,
+    ) -> Option<(TextMouse, Step)> {
+        let press = press(button, mode, modifiers.shift)?;
+        let pressed = TextMouse {
+            press: Some(press),
+            ..*self
+        };
+        Some(if press.reported {
+            pressed.report(ReportKind::Press(button), cell, modifiers, mode)
+        } else {
+            let select = Step::Select {
+                click_count,
+                shift: modifiers.shift,
+            };
+            (pressed, select)
+        })
+    }
+
+    /// A move of the mouse to `cell` with `held` buttons down.
+    #[must_use]
+    pub(crate) fn moved(
+        &self,
+        held: Held,
+        cell: (usize, usize),
+        modifiers: Modifiers,
+        mode: TermMode,
+    ) -> (TextMouse, Step) {
+        let follow = after_move(self.press, held, mode, modifiers.shift);
+        self.follow(follow, cell, modifiers, mode)
+    }
+
+    /// A button coming up in `cell`.
+    #[must_use]
+    pub(crate) fn up(
+        &self,
+        button: Button,
+        cell: (usize, usize),
+        modifiers: Modifiers,
+        mode: TermMode,
+    ) -> (TextMouse, Step) {
+        self.follow(after_release(self.press, button), cell, modifiers, mode)
+    }
+
+    /// A turn of the wheel by `delta` lines over `cell`.
+    #[must_use]
+    pub(crate) fn wheel(
+        &self,
+        delta: f32,
+        cell: (usize, usize),
+        modifiers: Modifiers,
+        mode: TermMode,
+    ) -> (TextMouse, Step) {
+        let (wheel_remainder, wheel) = wheel(self.wheel_remainder, delta, mode, modifiers.shift);
+        let turned = TextMouse {
+            wheel_remainder,
+            ..*self
+        };
+        match wheel {
+            Wheel::Nothing => (turned, Step::Nothing),
+            Wheel::Report { kind, count } => match turned.report(kind, cell, modifiers, mode) {
+                (reported, Step::Write(bytes)) => {
+                    (reported, Step::Write(bytes.repeat(count as usize)))
+                }
+                reported => reported,
+            },
+            Wheel::Arrows(lines) => (turned, Step::Write(keys::wheel_arrows(lines, mode))),
+            Wheel::Scrollback(lines) => (turned, Step::Scrollback(lines)),
+        }
+    }
+
+    /// Carries out what a move or a release does.
+    fn follow(
+        &self,
+        follow: Follow,
+        cell: (usize, usize),
+        modifiers: Modifiers,
+        mode: TermMode,
+    ) -> (TextMouse, Step) {
+        match follow {
+            Follow::Nothing => (*self, Step::Nothing),
+            Follow::End { release } => {
+                let ended = TextMouse {
+                    press: None,
+                    ..*self
+                };
+                let (ended, step) = match release {
+                    Some(button) => {
+                        ended.report(ReportKind::Release(button), cell, modifiers, mode)
+                    }
+                    None => (ended, Step::Nothing),
+                };
+                let ended = TextMouse {
+                    reported_cell: None,
+                    ..ended
+                };
+                (ended, step)
+            }
+            Follow::Report(kind) => self.report(kind, cell, modifiers, mode),
+            Follow::Select => (*self, Step::Drag),
+        }
+    }
+
+    /// The report of `kind` in `cell`. Motion within the cell of the last report is left out.
+    fn report(
+        &self,
+        kind: ReportKind,
+        cell: (usize, usize),
+        modifiers: Modifiers,
+        mode: TermMode,
+    ) -> (TextMouse, Step) {
+        if repeats_cell(kind, cell, self.reported_cell) {
+            return (*self, Step::Nothing);
+        }
+        let reported = TextMouse {
+            reported_cell: Some(cell),
+            ..*self
+        };
+        let report = Report {
+            kind,
+            column: cell.0,
+            line: cell.1,
+            modifiers,
+        };
+        (
+            reported,
+            encode(&report, mode).map_or(Step::Nothing, Step::Write),
+        )
+    }
+}
 
 /// A mouse button that a report can name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,7 +193,7 @@ pub(crate) enum Button {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// What happened in a report: a button went down or up, the mouse moved, or the wheel
 /// turned.
-pub(crate) enum ReportKind {
+enum ReportKind {
     Press(Button),
     Release(Button),
     /// The mouse moved to another cell, with this button held down or none.
@@ -28,15 +205,15 @@ pub(crate) enum ReportKind {
 /// One mouse event in the cell at `column` and `line`, counted from 0 at the top left of the
 /// visible text.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Report {
+struct Report {
     /// What happened.
-    pub(crate) kind: ReportKind,
+    kind: ReportKind,
     /// The column of the cell, from 0.
-    pub(crate) column: usize,
+    column: usize,
     /// The line of the cell, from 0.
-    pub(crate) line: usize,
+    line: usize,
     /// The modifier keys held down.
-    pub(crate) modifiers: Modifiers,
+    modifiers: Modifiers,
 }
 
 /// Whether clicks, drags and the wheel inside the text go to the program instead of selecting
@@ -48,16 +225,16 @@ fn goes_to_program(mode: TermMode, shift: bool) -> bool {
 /// A mouse button that went down in the text, and whether the press went to the program as a
 /// mouse report or started a selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Press {
+struct Press {
     /// The button that went down.
-    pub(crate) button: Button,
+    button: Button,
     /// Whether the press went to the program, so its release goes there too.
-    pub(crate) reported: bool,
+    reported: bool,
 }
 
 /// The press that a button going down in the text starts: a report to a program in mouse
 /// mode, or a left press that selects. `None` when the press doesn't belong to the text.
-pub(crate) fn press(button: Button, mode: TermMode, shift: bool) -> Option<Press> {
+fn press(button: Button, mode: TermMode, shift: bool) -> Option<Press> {
     if goes_to_program(mode, shift) {
         return Some(Press {
             button,
@@ -72,7 +249,7 @@ pub(crate) fn press(button: Button, mode: TermMode, shift: bool) -> Option<Press
 
 /// What a move or a release of the mouse does in the text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Follow {
+enum Follow {
     Nothing,
     /// The press ends, and a reported press reports the release of this button.
     End {
@@ -95,7 +272,7 @@ pub(crate) enum Held {
 
 /// What a move with `held` buttons down does. A move with no button down ends a press whose
 /// release went somewhere the text didn't see it.
-pub(crate) fn after_move(press: Option<Press>, held: Held, mode: TermMode, shift: bool) -> Follow {
+fn after_move(press: Option<Press>, held: Held, mode: TermMode, shift: bool) -> Follow {
     match (press, held) {
         (Some(press), Held::Nothing) => Follow::End {
             release: press.reported.then_some(press.button),
@@ -114,7 +291,7 @@ pub(crate) fn after_move(press: Option<Press>, held: Held, mode: TermMode, shift
 }
 
 /// What a release of `button` does. Only the button that pressed in the text ends the press.
-pub(crate) fn after_release(press: Option<Press>, button: Button) -> Follow {
+fn after_release(press: Option<Press>, button: Button) -> Follow {
     match press {
         Some(press) if press.button == button => Follow::End {
             release: press.reported.then_some(press.button),
@@ -125,17 +302,13 @@ pub(crate) fn after_release(press: Option<Press>, button: Button) -> Follow {
 
 /// Whether a report of `kind` in `cell` repeats the last report's cell, so a motion is
 /// reported once per cell.
-pub(crate) fn repeats_cell(
-    kind: ReportKind,
-    cell: (usize, usize),
-    last: Option<(usize, usize)>,
-) -> bool {
+fn repeats_cell(kind: ReportKind, cell: (usize, usize), last: Option<(usize, usize)>) -> bool {
     matches!(kind, ReportKind::Motion(_)) && last == Some(cell)
 }
 
 /// What the wheel does with the lines it turned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Wheel {
+enum Wheel {
     Nothing,
     /// A program in mouse mode gets one report per line.
     Report {
@@ -151,7 +324,7 @@ pub(crate) enum Wheel {
 
 /// What a turn of the wheel by `delta` lines does, with `remainder` lines left from the
 /// turns before. Returns the part of a line left for the next turn.
-pub(crate) fn wheel(remainder: f32, delta: f32, mode: TermMode, shift: bool) -> (f32, Wheel) {
+fn wheel(remainder: f32, delta: f32, mode: TermMode, shift: bool) -> (f32, Wheel) {
     let turned = remainder + delta;
     let lines = turned.trunc() as i32;
     let remainder = turned - lines as f32;
@@ -177,7 +350,7 @@ pub(crate) fn wheel(remainder: f32, delta: f32, mode: TermMode, shift: bool) -> 
 
 /// Returns the bytes that report `report` to the program, or `None` when its mouse modes
 /// don't ask for this event.
-pub(crate) fn encode(report: &Report, mode: TermMode) -> Option<Vec<u8>> {
+fn encode(report: &Report, mode: TermMode) -> Option<Vec<u8>> {
     if !mode.intersects(TermMode::MOUSE_MODE) {
         return None;
     }

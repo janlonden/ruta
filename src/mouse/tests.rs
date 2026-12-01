@@ -256,3 +256,93 @@ fn the_wheel_on_the_alternate_screen_sends_arrow_keys() {
         Wheel::Scrollback(-2)
     );
 }
+
+const DRAG: TermMode = SGR.union(TermMode::MOUSE_DRAG);
+const NO_KEYS: Modifiers = Modifiers {
+    control: false,
+    alt: false,
+    shift: false,
+    platform: false,
+};
+
+fn written(step: &Step) -> &[u8] {
+    match step {
+        Step::Write(bytes) => bytes,
+        other => panic!("expected bytes, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_drag_in_a_program_with_mouse_mode_reports_the_press_each_new_cell_and_the_release() {
+    let (mouse, step) = TextMouse::default()
+        .down(Button::Left, 1, (4, 2), NO_KEYS, DRAG)
+        .unwrap();
+    assert_eq!(written(&step), b"\x1b[<0;5;3M");
+    assert!(mouse.is_pressed());
+    let (mouse, step) = mouse.moved(Held::Left, (4, 2), NO_KEYS, DRAG);
+    assert_eq!(step, Step::Nothing);
+    let (mouse, step) = mouse.moved(Held::Left, (5, 2), NO_KEYS, DRAG);
+    assert_eq!(written(&step), b"\x1b[<32;6;3M");
+    let (mouse, step) = mouse.moved(Held::Left, (5, 2), NO_KEYS, DRAG);
+    assert_eq!(step, Step::Nothing);
+    let (mouse, step) = mouse.up(Button::Left, (5, 2), NO_KEYS, DRAG);
+    assert_eq!(written(&step), b"\x1b[<0;6;3m");
+    assert!(!mouse.is_pressed());
+}
+
+#[test]
+fn a_new_press_in_the_cell_of_the_last_release_is_reported_again() {
+    let (mouse, _) = TextMouse::default()
+        .down(Button::Left, 1, (1, 1), NO_KEYS, DRAG)
+        .unwrap();
+    let (mouse, _) = mouse.up(Button::Left, (1, 1), NO_KEYS, DRAG);
+    let (_, step) = mouse.down(Button::Left, 1, (1, 1), NO_KEYS, DRAG).unwrap();
+    assert_eq!(written(&step), b"\x1b[<0;2;2M");
+}
+
+#[test]
+fn a_left_press_outside_a_mouse_mode_selects_and_a_drag_extends_the_selection() {
+    let (mouse, step) = TextMouse::default()
+        .down(Button::Left, 2, (0, 0), NO_KEYS, TermMode::empty())
+        .unwrap();
+    assert_eq!(
+        step,
+        Step::Select {
+            click_count: 2,
+            shift: false
+        }
+    );
+    let (mouse, step) = mouse.moved(Held::Left, (3, 0), NO_KEYS, TermMode::empty());
+    assert_eq!(step, Step::Drag);
+    let (mouse, step) = mouse.up(Button::Left, (3, 0), NO_KEYS, TermMode::empty());
+    assert_eq!(step, Step::Nothing);
+    assert!(!mouse.is_pressed());
+    assert_eq!(
+        TextMouse::default().down(Button::Right, 1, (0, 0), NO_KEYS, TermMode::empty()),
+        None
+    );
+}
+
+#[test]
+fn a_move_with_no_button_ends_a_press_whose_release_went_elsewhere() {
+    let (mouse, _) = TextMouse::default()
+        .down(Button::Left, 1, (1, 1), NO_KEYS, DRAG)
+        .unwrap();
+    let (mouse, step) = mouse.moved(Held::Nothing, (9, 9), NO_KEYS, DRAG);
+    assert_eq!(written(&step), b"\x1b[<0;10;10m");
+    assert!(!mouse.is_pressed());
+}
+
+#[test]
+fn the_wheel_keeps_the_part_of_a_line_for_the_next_turn() {
+    let (mouse, step) = TextMouse::default().wheel(0.6, (0, 0), NO_KEYS, TermMode::empty());
+    assert_eq!(step, Step::Nothing);
+    let (_, step) = mouse.wheel(0.6, (0, 0), NO_KEYS, TermMode::empty());
+    assert_eq!(step, Step::Scrollback(1));
+}
+
+#[test]
+fn the_wheel_in_a_program_with_mouse_mode_sends_one_report_per_line() {
+    let (_, step) = TextMouse::default().wheel(2., (0, 0), NO_KEYS, SGR);
+    assert_eq!(written(&step), b"\x1b[<64;1;1M\x1b[<64;1;1M");
+}
