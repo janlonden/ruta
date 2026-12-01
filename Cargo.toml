@@ -51,8 +51,8 @@ toml = "1"
 [dev-dependencies]
 gpui = { package = "gpui-pre", version = "=0.3.15", features = ["test-support"] }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["font-kit", "runtime_shaders", "test-support"] }
-# The frame type that `render_to_image` returns.
-image = { version = "0.25", default-features = false }
+# The frame type that `render_to_image` returns, and the PNG files of the image tests.
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # GPUI turns on neither display server by default.
