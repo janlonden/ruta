@@ -113,7 +113,10 @@ fn the_line_of_the_selected_entry_counts_the_headings_above_it() {
         .select_next()
         .select_next();
     assert_eq!(sidebar.selected(), Some(1));
-    assert_eq!(sidebar.selected_line(), Some(3));
+    assert_eq!(
+        sidebar.selected_line().map(|selected| selected.line),
+        Some(3)
+    );
     assert!(matches!(sidebar.lines()[3], Line::Entry { index: 1, .. }));
 }
 
@@ -145,4 +148,38 @@ fn the_lines_follow_a_listing_an_opened_or_closed_folder_the_view_and_a_new_root
 #[test]
 fn nothing_selected_has_no_line() {
     assert_eq!(sidebar().selected_line(), None);
+}
+
+#[test]
+fn the_list_scrolls_only_when_the_selection_moves_to_another_line_or_view() {
+    let at = |view, line| Some(SelectedLine { view, line });
+    let scroll = SelectedLine::scroll_target;
+    assert_eq!(scroll(None, at(View::FileTree, 4)), Some(4));
+    assert_eq!(
+        scroll(at(View::FileTree, 4), at(View::FileTree, 5)),
+        Some(5)
+    );
+    assert_eq!(
+        scroll(at(View::FileTree, 4), at(View::ChangesList, 4)),
+        Some(4)
+    );
+    // A relist that leaves the selected entry on its line keeps the scroll of the wheel.
+    assert_eq!(scroll(at(View::FileTree, 4), at(View::FileTree, 4)), None);
+    assert_eq!(scroll(at(View::FileTree, 4), None), None);
+    assert_eq!(scroll(None, None), None);
+}
+
+#[test]
+fn a_new_file_above_the_selected_entry_moves_its_line() {
+    let sidebar = filled(vec![], vec![file("b.rs", 0), file("c.rs", 0)]).select_at(1);
+    let before = sidebar.selected_line();
+    let sidebar = sidebar.set_contents(
+        &location("/repo"),
+        status_with_changes(vec![]),
+        vec![file("a.rs", 0), file("b.rs", 0), file("c.rs", 0)],
+    );
+    assert_eq!(
+        SelectedLine::scroll_target(before, sidebar.selected_line()),
+        Some(2)
+    );
 }

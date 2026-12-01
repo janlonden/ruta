@@ -208,7 +208,8 @@ fn covers(shape: &Shape, x: f32, y: f32) -> bool {
         Shape::Fill(rect) | Shape::Shade(rect, _) => {
             rect.left <= x && x < rect.right && rect.top <= y && y < rect.bottom
         }
-        Shape::Polygon(points) => {
+        Shape::Polygon(polygon) => {
+            let points: Vec<Point> = polygon.points().collect();
             // A ray to the right crosses the outline an odd number of times from inside.
             let edges = points.iter().zip(points.iter().cycle().skip(1));
             edges
@@ -520,7 +521,7 @@ fn every_box_drawing_character_is_a_joining_character_inside_its_cell() {
             Shape::Fill(rect) | Shape::Shade(rect, _) => {
                 vec![(rect.left, rect.top), (rect.right, rect.bottom)]
             }
-            Shape::Polygon(points) => points.iter().map(|point| (point.x, point.y)).collect(),
+            Shape::Polygon(polygon) => polygon.points().map(|point| (point.x, point.y)).collect(),
         });
         for (x, y) in corners {
             assert!(
@@ -624,10 +625,10 @@ fn every_powerline_arrow_stays_inside_its_cell() {
     for character in '\u{e0b0}'..='\u{e0b3}' {
         let shapes = shapes_at(character, column, row, &SF_MONO).expect("a joining character");
         for shape in shapes {
-            let Shape::Polygon(points) = shape else {
+            let Shape::Polygon(polygon) = shape else {
                 panic!("U+{:04X} draws {shape:?}", character as u32);
             };
-            for point in points {
+            for point in polygon.points() {
                 assert!(
                     full.left <= point.x
                         && point.x <= full.right
@@ -640,4 +641,12 @@ fn every_powerline_arrow_stays_inside_its_cell() {
         }
     }
     assert_eq!(shapes_at('\u{e0b4}', 0, 0, &PEN), None);
+}
+
+#[test]
+fn a_shape_holds_its_points_in_place_so_drawing_one_allocates_nothing() {
+    // The paint draws the joining characters of every visible cell on every frame
+    // (`docs/rust-standards.md`, "Ownership and speed"). A type that owns heap memory needs a
+    // drop, so this fails for a shape with a `Vec` or a `Box` in it.
+    assert!(!std::mem::needs_drop::<Shape>());
 }

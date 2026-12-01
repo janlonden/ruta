@@ -310,13 +310,21 @@ impl Element for TerminalElement {
                     Shape::Shade(rect, shade) => {
                         window.paint_quad(fill(bounds_of(rect), color.opacity(shade.opacity())));
                     }
-                    Shape::Polygon(points) => {
-                        let points: Vec<Point<Pixels>> = points
-                            .iter()
-                            .map(|corner| point(px(corner.x), px(corner.y)))
-                            .collect();
+                    Shape::Polygon(polygon) => {
+                        // The corners go to the path one at a time, because `add_polygon`
+                        // takes a list and copies it into another. The path builder and the
+                        // built path still allocate inside GPUI, and its API offers no buffer
+                        // to reuse.
                         let mut path = PathBuilder::fill();
-                        path.add_polygon(&points, true);
+                        for (index, corner) in polygon.points().enumerate() {
+                            let corner = point(px(corner.x), px(corner.y));
+                            if index == 0 {
+                                path.move_to(corner);
+                            } else {
+                                path.line_to(corner);
+                            }
+                        }
+                        path.close();
                         // A polygon that fails to build is missing from this frame only, as a
                         // line of text that fails to paint is.
                         if let Ok(path) = path.build() {

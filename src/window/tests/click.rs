@@ -6,7 +6,7 @@ use gpui::{
 };
 
 use super::*;
-use crate::look::HEADER_HEIGHT;
+use crate::look::{self, HEADER_HEIGHT, ROW_HEIGHT};
 use crate::sidebar::{Entry, View};
 use crate::testing::write;
 
@@ -161,30 +161,79 @@ fn a_click_on_an_entry_replaces_an_open_preview(cx: &mut TestAppContext) {
     assert!(sidebar_has_keyboard(&window, &mut cx));
 }
 
-#[gpui::test]
-fn the_wheel_scrolls_the_sidebar(cx: &mut TestAppContext) {
+/// A repo with more files than the sidebar shows at once, and a window with them listed and
+/// the first one selected by a click.
+fn window_with_many_files(
+    name: &str,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext, PathBuf) {
     let files: Vec<(String, &str)> = (0..80).map(|i| (format!("f{i:02}.txt"), "x\n")).collect();
     let files: Vec<(&str, &str)> = files.iter().map(|(n, t)| (n.as_str(), *t)).collect();
-    let repo = testing::repo("click-wheel", &files);
+    let repo = testing::repo(name, &files);
     let (window, mut cx) = open(&repo, cx);
     wait_for("the sidebar lists the files", &mut cx, |cx| {
         entries(&window, cx).len() == 80
     });
-    let scrolled = |cx: &mut VisualTestContext| {
-        window
-            .read_with(cx, |this, cx| this.sidebar_view().read(cx).scrolled())
-            .unwrap()
-    };
-    assert_eq!(scrolled(&mut cx), 0.);
+    click("sidebar-entry-0", 1, &mut cx);
+    assert_eq!(selected(&window, &mut cx).as_deref(), Some("f00.txt"));
+    (window, cx, repo)
+}
+
+fn scrolled(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> f32 {
+    window
+        .read_with(cx, |this, cx| this.sidebar_view().read(cx).scrolled())
+        .unwrap()
+}
+
+/// Turns the wheel over the sidebar far enough that the first entries leave the view.
+fn wheel_down(cx: &mut VisualTestContext) {
     let over = cx.debug_bounds("sidebar-entry-1").unwrap().center();
     cx.simulate_event(ScrollEvent {
         position: over,
-        delta: ScrollDelta::Lines(point(0., -5.)),
+        delta: ScrollDelta::Lines(point(0., -20.)),
         modifiers: Modifiers::default(),
         touch_phase: TouchPhase::Moved,
         ..Default::default()
     });
-    assert!(scrolled(&mut cx) > 0.);
+}
+
+#[gpui::test]
+fn the_wheel_scrolls_the_sidebar(cx: &mut TestAppContext) {
+    let (window, mut cx, _) = window_with_many_files("click-wheel", cx);
+    assert_eq!(scrolled(&window, &mut cx), 0.);
+    wheel_down(&mut cx);
+    assert!(scrolled(&window, &mut cx) > 0.);
+}
+
+#[gpui::test]
+fn a_relist_that_keeps_the_selection_keeps_the_scroll_of_the_wheel(cx: &mut TestAppContext) {
+    let (window, mut cx, repo) = window_with_many_files("click-wheel-relist", cx);
+    wheel_down(&mut cx);
+    let wheeled = scrolled(&window, &mut cx);
+    assert!(wheeled > 0.);
+    // A file after the last one, as a build writes it, leaves the selection on its line.
+    write(&repo, "f99.txt", "x\n");
+    wait_for("the sidebar lists the new file", &mut cx, |cx| {
+        entries(&window, cx).len() == 81
+    });
+    assert_eq!(selected(&window, &mut cx).as_deref(), Some("f00.txt"));
+    assert_eq!(scrolled(&window, &mut cx), wheeled);
+}
+
+#[gpui::test]
+fn a_move_of_the_selection_by_keyboard_scrolls_it_into_view(cx: &mut TestAppContext) {
+    let (window, mut cx, _) = window_with_many_files("click-wheel-key", cx);
+    wheel_down(&mut cx);
+    let wheeled = scrolled(&window, &mut cx);
+    cx.simulate_keystrokes("down");
+    cx.run_until_parked();
+    assert_eq!(selected(&window, &mut cx).as_deref(), Some("f01.txt"));
+    let row = window
+        .read_with(&cx, |_, cx| look::scaled(ROW_HEIGHT, cx))
+        .unwrap();
+    assert!(wheeled > row);
+    // The second entry is at the top of the list.
+    assert_eq!(scrolled(&window, &mut cx), row);
 }
 
 #[gpui::test]

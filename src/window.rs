@@ -33,6 +33,10 @@ use crate::pty::{Pty, Shell};
 use crate::settings;
 use crate::terminal_view::{INITIAL_SIZE, TerminalEvent, TerminalView};
 
+/// How a terminal that the app opens splits the focused terminal, such as the terminal of
+/// "Open in editor".
+const OPENED_SPLIT: Split = Split::LongerSide;
+
 /// One window: its terminals, the sidebar and the lists and menus over the grid.
 pub(crate) struct RutaWindow {
     arrangement: Arrangement,
@@ -262,7 +266,12 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<TerminalId> {
-        self.split_terminal(Split::LongerSide, folder, window, cx)
+        self.split_terminal(OPENED_SPLIT, folder, window, cx)
+    }
+
+    /// Whether the focused terminal is big enough for `open_terminal` to split it.
+    fn has_room_to_open_terminal(&self) -> bool {
+        self.arrangement.split(OPENED_SPLIT).is_ok()
     }
 
     fn split_terminal(

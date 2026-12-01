@@ -314,6 +314,10 @@ impl RutaWindow {
     ) {
         let editor = settings::config(cx).editor.as_deref();
         let (folder, line) = editor::open_in_editor(editor, root, path);
+        // A refused split leaves the keyboard where it is, so the preview stays open with it.
+        if !self.has_room_to_open_terminal() {
+            return;
+        }
         self.preview = None;
         let Some(id) = self.open_terminal(&folder, window, cx) else {
             return;

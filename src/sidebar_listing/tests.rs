@@ -96,3 +96,24 @@ fn showing_git_ignored_files_lists_the_tree_again(cx: &mut TestAppContext) {
         entries(&listing, cx) == [".gitignore", "debug.log"]
     });
 }
+
+#[gpui::test]
+fn a_repo_made_in_the_followed_folder_shows_its_branch_and_changes(cx: &mut TestAppContext) {
+    let folder = testing::folder("listing-init");
+    write(&folder, "a.txt", "a\n");
+    let listing = follow(&folder, cx);
+    wait_for("the tree is listed", cx, |cx| {
+        entries(&listing, cx) == ["a.txt"]
+    });
+    testing::git(&folder, &["init", "-q", "-b", "main"]);
+    let branch = |cx: &mut TestAppContext| {
+        listing.read_with(cx, |listing, _| listing.sidebar().branch().cloned())
+    };
+    wait_for("the branch shows", cx, |cx| {
+        branch(cx).as_deref() == Some("main")
+    });
+    listing.update(cx, |listing, cx| {
+        listing.change(|sidebar| sidebar.switch_to(View::ChangesList), cx);
+    });
+    assert_eq!(entries(&listing, cx), ["Untracked a.txt"]);
+}

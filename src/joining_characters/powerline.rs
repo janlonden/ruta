@@ -2,18 +2,18 @@
 //! and left between the colored parts of a prompt. A solid arrow fills the cell from one edge
 //! to a point in the middle of the other, so it is as high as the background beside it.
 
-use super::{CellPen, Point, Shape};
+use super::{CellPen, Point, Polygon, Shape};
 
 /// Draws a Powerline separator, and returns false for any other character.
 pub(super) fn draw(character: char, cell: &CellPen, mut emit: impl FnMut(Shape)) -> bool {
-    let points = match character {
-        '\u{e0b0}' => solid(cell),
-        '\u{e0b1}' => thin(cell),
-        '\u{e0b2}' => mirror(cell, solid(cell)),
-        '\u{e0b3}' => mirror(cell, thin(cell)),
+    let polygon = match character {
+        '\u{e0b0}' => Polygon::Triangle(solid(cell)),
+        '\u{e0b1}' => Polygon::Hexagon(thin(cell)),
+        '\u{e0b2}' => Polygon::Triangle(mirror(cell, solid(cell))),
+        '\u{e0b3}' => Polygon::Hexagon(mirror(cell, thin(cell))),
         _ => return false,
     };
-    emit(Shape::Polygon(points));
+    emit(Shape::Polygon(polygon));
     true
 }
 
@@ -23,18 +23,16 @@ fn edges(cell: &CellPen) -> (f32, f32, f32, f32) {
 }
 
 /// The arrow that points right, filled.
-fn solid(cell: &CellPen) -> Vec<Point> {
+fn solid(cell: &CellPen) -> [Point; 3] {
     let (left, top, right, bottom) = edges(cell);
     let middle = f32::midpoint(top, bottom);
-    [(left, top), (right, middle), (left, bottom)]
-        .map(|(x, y)| Point { x, y })
-        .to_vec()
+    [(left, top), (right, middle), (left, bottom)].map(|(x, y)| Point { x, y })
 }
 
 /// The arrow that points right as a light line from the left corners to the point. The inner
 /// edge runs at a light line's thickness from the outer one, and the line ends square at the
 /// left edge.
-fn thin(cell: &CellPen) -> Vec<Point> {
+fn thin(cell: &CellPen) -> [Point; 6] {
     let (left, top, right, bottom) = edges(cell);
     let middle = f32::midpoint(top, bottom);
     let (width, half_height) = (right - left, middle - top);
@@ -52,17 +50,13 @@ fn thin(cell: &CellPen) -> Vec<Point> {
         (left, top + drop),
     ]
     .map(|(x, y)| Point { x, y })
-    .to_vec()
 }
 
 /// The arrow turned to point left.
-fn mirror(cell: &CellPen, points: Vec<Point>) -> Vec<Point> {
+fn mirror<const N: usize>(cell: &CellPen, points: [Point; N]) -> [Point; N] {
     let (left, _, right, _) = edges(cell);
-    points
-        .into_iter()
-        .map(|point| Point {
-            x: left + right - point.x,
-            y: point.y,
-        })
-        .collect()
+    points.map(|point| Point {
+        x: left + right - point.x,
+        y: point.y,
+    })
 }

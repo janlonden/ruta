@@ -34,6 +34,17 @@ fn a_linked_worktree_is_its_own_root_with_its_own_git_dir() {
     );
 }
 
+#[test]
+fn a_root_that_is_not_utf8_keeps_its_exact_bytes() {
+    use std::os::unix::ffi::OsStrExt;
+    let location = parse_location(b"/tmp/caf\xe9\n/tmp/caf\xe9/.git\n").unwrap();
+    assert_eq!(location.root.as_os_str().as_bytes(), b"/tmp/caf\xe9");
+    assert_eq!(
+        location.git_dir.unwrap().as_os_str().as_bytes(),
+        b"/tmp/caf\xe9/.git"
+    );
+}
+
 fn change(area: Area, path: &str, status: char, lines: Option<(u32, u32)>) -> Change {
     Change {
         area,
