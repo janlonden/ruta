@@ -47,6 +47,42 @@ fn a_readme_from_the_file_tree_shows_as_rendered_markdown(cx: &mut TestAppContex
     assert!(preview_has_keyboard(&window, &mut cx));
 }
 
+#[gpui::test]
+fn a_readme_with_remote_and_missing_images_shows_their_alt_text_and_makes_no_request(
+    cx: &mut TestAppContext,
+) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use gpui::http_client::{AsyncBody, FakeHttpClient, Response};
+
+    let requests = Arc::new(AtomicUsize::new(0));
+    cx.update(|cx| {
+        let requests = requests.clone();
+        cx.set_http_client(FakeHttpClient::create(move |_| {
+            requests.fetch_add(1, Ordering::SeqCst);
+            async { Ok(Response::builder().status(404).body(AsyncBody::default())?) }
+        }));
+    });
+    let repo = testing::repo(
+        "markdown-remote-image",
+        &[(
+            "README.md",
+            "![Build status](https://example.com/badge.png)\n\n\
+             Logo: ![the logo](img/missing.png) here.\n\n\
+             ![Coverage][coverage]\n\n\
+             [coverage]: https://example.com/coverage.png\n",
+        )],
+    );
+    let (window, mut cx) = open(&repo, cx);
+    open_rendered(&window, &["README.md"], &mut cx);
+    cx.run_until_parked();
+    assert_eq!(
+        rendered_text(&window, &mut cx).as_deref(),
+        Some("Build status\nLogo: the logo here.\n")
+    );
+    assert_eq!(requests.load(Ordering::SeqCst), 0);
+}
+
 /// How far the Rendered Markdown has scrolled, how far it can scroll, and the height of its
 /// page, in pixels.
 fn scrolled(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> (f32, f32, f32) {

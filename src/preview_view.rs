@@ -189,7 +189,10 @@ impl PreviewView {
                 }))),
             },
             Preview::Markdown { text } => {
-                Some(Shown::Markdown(cx.new(|cx| MarkdownView::new(text, cx))))
+                let path = self.title_row.path.clone();
+                Some(Shown::Markdown(
+                    cx.new(|cx| MarkdownView::new(text, &path, cx)),
+                ))
             }
             Preview::Image(_) | Preview::Message(_) => None,
         };

@@ -3,6 +3,10 @@
 
 use crate::keys::{KeyPress, Modifiers};
 
+mod image;
+
+pub(crate) use image::{Image, image, path as image_path};
+
 /// How a key scrolls Rendered Markdown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Scroll {

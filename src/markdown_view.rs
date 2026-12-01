@@ -1,23 +1,31 @@
 //! Rendered Markdown in the preview (`docs/design.md`, Rendered Markdown), drawn by GPUI Kit's
 //! `TextView`. This module is in the shell, and `markdown` in the pure core decides how a key
-//! scrolls.
+//! scrolls and which image shows its file.
+
+use std::path::Path;
+use std::sync::Arc;
 
 use gpui::{
-    App, ClickEvent, Context, Entity, FocusHandle, FontWeight, IntoElement, KeyDownEvent,
-    ListOffset, Render, SharedString, StyleRefinement, Window, div, prelude::*, px, relative,
+    App, ClickEvent, Context, Entity, FocusHandle, FontWeight, ImageCacheError, ImageSource,
+    IntoElement, KeyDownEvent, ListOffset, Render, SharedString, SharedUri, StyleRefinement,
+    Window, div, prelude::*, px, relative,
 };
 use gpui_kit::base::TextSelectionLayer;
 use gpui_kit::base::text::{
-    MarkdownExtensions, MarkdownNode, TextView, TextViewState, TextViewStyle,
+    InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
+    MarkdownPlugin, TextView, TextViewState, TextViewStyle, markdown_ast,
 };
 use gpui_kit::component::text::FrontmatterPlugin;
 
 use crate::keys::{KeyPress, Modifiers};
 use crate::look::{self, LINE_HEIGHT, MARKDOWN_LINE_CELLS, PREVIEW_NAME_GAP};
-use crate::markdown::{self, Scroll};
+use crate::markdown::{self, Image, Scroll};
 
 /// The name of the node that Kit's frontmatter plugin parses.
 const FRONTMATTER: &str = "frontmatter";
+
+/// The name of the node that holds the alt text of an image that doesn't show.
+const ALT_TEXT: &str = "alt-text";
 
 /// The Rendered Markdown of one file.
 pub(crate) struct MarkdownView {
@@ -25,11 +33,14 @@ pub(crate) struct MarkdownView {
     state: Entity<TextViewState>,
     /// Made once, because the text view parses the file again when they change.
     extensions: MarkdownExtensions,
+    /// The Markdown file's folder, which a relative image path resolves against.
+    folder: Arc<Path>,
 }
 
 impl MarkdownView {
-    /// Rendered Markdown of `text`, the source of a Markdown file.
-    pub(crate) fn new(text: &str, cx: &mut Context<Self>) -> Self {
+    /// Rendered Markdown of `text`, the source of the Markdown file at `path`.
+    pub(crate) fn new(text: &str, path: &Path, cx: &mut Context<Self>) -> Self {
+        let folder: Arc<Path> = path.parent().unwrap_or(Path::new("")).into();
         MarkdownView {
             state: cx.new(|cx| TextViewState::markdown(text, cx)),
             // HTML shows as its source text, and YAML frontmatter as a list of its keys and
@@ -38,7 +49,11 @@ impl MarkdownView {
                 .frontmatter()
                 .raw_html(false)
                 .plugin(FrontmatterPlugin::new())
-                .block_renderer(FRONTMATTER, frontmatter),
+                .block_renderer(FRONTMATTER, frontmatter)
+                .plugin(AltText {
+                    folder: folder.clone(),
+                }),
+            folder,
         }
     }
 
@@ -98,6 +113,62 @@ impl MarkdownView {
     /// A click on a link does nothing yet. Without a handler Kit would hand every link to the
     /// system, relative paths too. Ticket 03 of `rendered-markdown` opens the link from here.
     fn follow_link(_url: &SharedString, _: &ClickEvent, _: &mut Window, _: &mut App) {}
+}
+
+/// Puts the alt text in place of a remote image and of a missing one, so opening a file never
+/// reaches the network (`docs/design.md`, Rendered Markdown). Kit's `TextView` draws a local
+/// image itself, and draws nothing for an image that fails to load.
+struct AltText {
+    folder: Arc<Path>,
+}
+
+impl MarkdownPlugin for AltText {
+    fn name(&self) -> &str {
+        ALT_TEXT
+    }
+
+    /// The parse of a file up to 4 KB runs on the main thread, and checks the disk there for
+    /// each local image. A check of one path takes microseconds.
+    fn parse(
+        &self,
+        node: &markdown_ast::Node,
+        _: &MarkdownParseContext<'_>,
+    ) -> Option<MarkdownNode> {
+        let markdown_ast::Node::Image(image) = node else {
+            return None;
+        };
+        match markdown::image(&image.url, &self.folder, Path::is_file) {
+            Image::File(_) => None,
+            Image::Remote | Image::Missing => {
+                Some(MarkdownNode::new(ALT_TEXT, ()).text(image.alt.clone()))
+            }
+        }
+    }
+
+    /// `None` draws the node's text in the paragraph's style.
+    fn render_inline(
+        &self,
+        _: &MarkdownNode,
+        _: &InlineRenderContext,
+        _: &mut Window,
+        _: &mut App,
+    ) -> Option<InlineElement> {
+        None
+    }
+}
+
+/// The source of the image at `url`: its file, resolved against `folder`. A remote image
+/// reaches this only through a reference (`![alt][name]`), which `AltText` can't see, and it
+/// loads nothing.
+fn image_source(url: &SharedUri, folder: &Path) -> ImageSource {
+    markdown::image_path(url, folder).map_or_else(
+        || {
+            ImageSource::Custom(Arc::new(|_, _| {
+                Some(Err(ImageCacheError::Asset("a remote image".into())))
+            }))
+        },
+        ImageSource::from,
+    )
 }
 
 /// The keys and values of YAML frontmatter, from the text of the node that Kit's frontmatter
@@ -172,6 +243,10 @@ impl Render for MarkdownView {
                         .scrollable(true)
                         .selectable(true)
                         .on_link_click(Self::follow_link)
+                        .image_source({
+                            let folder = self.folder.clone();
+                            move |url| image_source(url, &folder)
+                        })
                         .line_height(relative(LINE_HEIGHT)),
                 ),
             )
