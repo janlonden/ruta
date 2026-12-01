@@ -146,7 +146,8 @@ pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::PaletteSelectPrevious
         | Command::PaletteRun
         | Command::PaletteDismiss
-        | Command::ClosePreview => false,
+        | Command::ClosePreview
+        | Command::ToggleMarkdownSource => false,
     }
 }
 

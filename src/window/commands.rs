@@ -156,7 +156,8 @@ impl RutaWindow {
             | Command::PaletteSelectPrevious
             | Command::PaletteRun
             | Command::PaletteDismiss
-            | Command::ClosePreview => {}
+            | Command::ClosePreview
+            | Command::ToggleMarkdownSource => {}
         }
     }
 }

@@ -201,9 +201,9 @@ fn the_palette_lists_the_commands_that_it_can_run(cx: &mut TestAppContext) {
                 .collect()
         })
         .unwrap();
-    // Left out: the palette itself, the nine restore commands, and the eleven commands that
+    // Left out: the palette itself, the nine restore commands, and the twelve commands that
     // move inside the palette, the sidebar or the preview.
-    assert_eq!(labels.len(), Command::ALL.len() - 21);
+    assert_eq!(labels.len(), Command::ALL.len() - 22);
     assert!(labels.contains(&("Increase font size".into(), Some(label("⌘=", "Ctrl+Alt+=")))));
     assert!(labels.contains(&("Decrease font size".into(), Some(label("⌘-", "Ctrl+Alt+-")))));
     assert!(labels.contains(&("Reset font size".into(), Some(label("⌘0", "Ctrl+Alt+0")))));

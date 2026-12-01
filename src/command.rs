@@ -83,6 +83,8 @@ pub(crate) enum Command {
     /// Gives the keyboard back to the focused terminal.
     SidebarLeave,
     ClosePreview,
+    /// Switches a Markdown file in the preview between rendered and source.
+    ToggleMarkdownSource,
 }
 
 /// Where a command's key works.
@@ -151,7 +153,7 @@ const RESTORE: [(&str, &str, &str, &str); RESTORE_POSITIONS] = [
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 66] = [
+    pub(crate) const ALL: [Command; 67] = [
         Command::CommandPalette,
         Command::NewTerminal,
         Command::SplitSideBySide,
@@ -218,6 +220,7 @@ impl Command {
         Command::SidebarOpenEntry,
         Command::SidebarLeave,
         Command::ClosePreview,
+        Command::ToggleMarkdownSource,
     ];
 
     /// The command that the config file names `name`.
@@ -268,6 +271,7 @@ impl Command {
                 | Command::SidebarOpenEntry
                 | Command::SidebarLeave
                 | Command::ClosePreview
+                | Command::ToggleMarkdownSource
         )
     }
 
@@ -297,7 +301,7 @@ impl Command {
             | Command::PaletteSelectPrevious
             | Command::PaletteRun
             | Command::PaletteDismiss => Scope::Palette,
-            Command::ClosePreview => Scope::Preview,
+            Command::ClosePreview | Command::ToggleMarkdownSource => Scope::Preview,
             Command::CommandPalette
             | Command::NewTerminal
             | Command::SplitSideBySide
@@ -605,6 +609,13 @@ impl Command {
                 "escape",
             ),
             Command::ClosePreview => ("close-preview", "Close the preview", "escape", "escape"),
+            // Ctrl+Shift+V pastes in a terminal (`docs/design.md`, Keyboard).
+            Command::ToggleMarkdownSource => (
+                "toggle-markdown-source",
+                "Switch Markdown between rendered and source",
+                "cmd-shift-v",
+                "ctrl-shift-alt-v",
+            ),
         }
     }
 }
