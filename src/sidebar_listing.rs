@@ -1,7 +1,8 @@
 //! The sidebar's entries, kept current with the folder on disk, from `docs/design.md`, section
 //! "Sidebar". This module is in the shell. It finds the repo or worktree root of the folder
 //! that the window hands it, lists the changes and the file tree of the root off the main
-//! thread, and lists again when files change. It holds no view, so a test runs it on a folder
+//! thread, and lists again when files change. Outside a repo a change also finds the root
+//! again, so a `git init` in the folder shows. It holds no view, so a test runs it on a folder
 //! without a window.
 
 use std::path::{Path, PathBuf};
@@ -64,7 +65,16 @@ impl SidebarListing {
         if self.folder.as_ref() == Some(&folder) {
             return;
         }
-        self.folder = Some(folder.clone());
+        self.folder = Some(folder);
+        self.locate(cx);
+    }
+
+    /// Finds the repo or worktree root of the folder off the main thread, and moves the
+    /// sidebar there when it differs from the root the sidebar shows.
+    fn locate(&mut self, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
         self.locating = Some(cx.spawn(async move |this, cx| {
             let location = cx
                 .background_spawn(async move { git::locate(&folder) })
@@ -187,13 +197,22 @@ impl SidebarListing {
                 return;
             }
             let git_dir = location.git_dir;
+            // Outside a repo, a change may be a `git init` in the folder, so the folder is
+            // located again too, and the sidebar moves to the new repo.
+            let outside_repo = git_dir.is_none();
+            let on_change = move |this: &mut SidebarListing, cx: &mut Context<SidebarListing>| {
+                this.relist(cx);
+                if outside_repo {
+                    this.locate(cx);
+                }
+            };
             while let Some(event) = events.next().await {
                 if !watch::matters(&event, git_dir.as_deref()) {
                     continue;
                 }
                 cx.background_executor().timer(SETTLE).await;
                 while events.try_recv().is_ok() {}
-                if this.update(cx, SidebarListing::relist).is_err() {
+                if this.update(cx, on_change).is_err() {
                     break;
                 }
             }
