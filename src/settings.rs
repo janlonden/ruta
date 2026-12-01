@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use futures::StreamExt;
-use gpui::{App, Global};
+use gpui::{App, AppContext, Global};
 
 use crate::actions;
 use crate::command::Platform;
@@ -120,18 +120,33 @@ pub(crate) fn set_config_path(path: PathBuf, cx: &mut App) {
     cx.set_global(ConfigPath(path));
 }
 
-/// Reads the config file at `path` and reads it again each time it changes.
-pub fn watch(path: PathBuf, cx: &mut App) {
+/// Reads the config file at `path`, applies it and then runs `then`, so a launch opens its
+/// windows with the file's settings. It reads the file again each time it changes. Each read
+/// runs on the background executor, because disk work never runs on the main thread
+/// (`docs/rust-standards.md`, "Ownership and speed").
+pub fn watch(path: PathBuf, then: impl FnOnce(&mut App) + 'static, cx: &mut App) {
     set_config_path(path.clone(), cx);
-    apply(config::load(&path, Platform::current()), cx);
-    let (watcher, mut events) = watch::config_folder(&path);
-    if let Err(error) = &watcher {
-        eprintln!(
-            "ruta: {} is not watched for changes: {error:#}",
-            path.display()
-        );
-    }
     cx.spawn(async move |cx| {
+        // The watcher starts before the first read, so a change between the two isn't missed.
+        let (watcher, mut events, first) = cx
+            .background_spawn({
+                let path = path.clone();
+                async move {
+                    let (watcher, events) = watch::config_folder(&path);
+                    (watcher, events, load(&path))
+                }
+            })
+            .await;
+        if let Err(error) = &watcher {
+            eprintln!(
+                "ruta: {} is not watched for changes: {error:#}",
+                path.display()
+            );
+        }
+        cx.update(|cx| {
+            apply(first, cx);
+            then(cx);
+        });
         let _watcher = watcher;
         while let Some(event) = events.next().await {
             if !watch::is_about(&event, &path) {
@@ -139,8 +154,15 @@ pub fn watch(path: PathBuf, cx: &mut App) {
             }
             cx.background_executor().timer(SETTLE).await;
             while events.try_recv().is_ok() {}
-            cx.update(|cx| apply(config::load(&path, Platform::current()), cx));
+            let path = path.clone();
+            let result = cx.background_spawn(async move { load(&path) }).await;
+            cx.update(|cx| apply(result, cx));
         }
     })
     .detach();
+}
+
+/// Reads the config file at `path` with the defaults of the platform that the app runs on.
+fn load(path: &Path) -> Result<Config, ConfigError> {
+    config::load(path, Platform::current())
 }
