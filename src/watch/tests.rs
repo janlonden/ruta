@@ -24,7 +24,15 @@ fn a_change_of_a_file_in_the_tree_matters_to_the_sidebar() {
 }
 
 #[test]
-fn lock_files_and_the_object_store_of_git_do_not_matter_to_the_sidebar() {
+fn a_lock_file_in_the_work_tree_matters_to_the_sidebar() {
+    let git_dir = Path::new("/repo/.git");
+    assert!(matters(&event(&["/repo/Cargo.lock"]), Some(git_dir)));
+    assert!(matters(&event(&["/repo/web/yarn.lock"]), Some(git_dir)));
+    assert!(matters(&event(&["/home/jan/flake.lock"]), None));
+}
+
+#[test]
+fn the_lock_files_and_the_object_store_of_git_do_not_matter_to_the_sidebar() {
     let git_dir = Path::new("/repo/.git");
     assert!(!matters(&event(&["/repo/.git/index.lock"]), Some(git_dir)));
     assert!(!matters(
