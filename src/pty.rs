@@ -173,6 +173,11 @@ impl Pty {
         &self.term
     }
 
+    /// The size the PTY has, which the view's last paint set.
+    pub(crate) fn size(&self) -> Size {
+        self.size
+    }
+
     /// The process id of the shell.
     #[cfg(test)]
     pub(crate) fn pid(&self) -> u32 {
