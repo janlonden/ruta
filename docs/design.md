@@ -281,7 +281,6 @@ The look is variant C of the look prototype, with the hairlines taken out as in 
 - Workspaces and tabs
 - A daemon that keeps processes alive after quitting
 - Staging, committing and editing
-- Rendered Markdown
 - Search in scrollback, clickable links, ligatures, inline images
 - Exit status on the ended mark
 - Notification sequences (OSC 9, 777 and 99), and the message text they carry
