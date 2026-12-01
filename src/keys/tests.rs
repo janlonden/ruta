@@ -131,9 +131,18 @@ fn home_and_end_follow_application_cursor_mode() {
 }
 
 #[test]
-fn option_left_and_right_move_by_word() {
+fn option_left_and_right_move_by_word_on_macos() {
     assert_eq!(press("alt", "left", None), Some(b"\x1bb".to_vec()));
     assert_eq!(press("alt", "right", None), Some(b"\x1bf".to_vec()));
+}
+
+#[test]
+fn alt_left_and_right_send_the_xterm_sequences_on_linux_whatever_the_setting() {
+    for option in [OptionKey::Character, OptionKey::Meta] {
+        let linux = |key| press_with(Platform::Linux, option, "alt", key);
+        assert_eq!(linux("left"), Some(b"\x1b[1;3D".to_vec()));
+        assert_eq!(linux("right"), Some(b"\x1b[1;3C".to_vec()));
+    }
 }
 
 #[test]
