@@ -55,6 +55,12 @@ impl GridSize {
         GridSize::new(self.columns, rows)
     }
 
+    /// The size with the most columns and rows a grid may have.
+    pub(crate) const LARGEST: GridSize = GridSize {
+        columns: LARGEST_SIDE,
+        rows: LARGEST_SIDE,
+    };
+
     /// The number of columns.
     #[cfg(test)]
     pub(crate) fn columns(self) -> u16 {
@@ -101,6 +107,13 @@ impl Rect {
             Direction::Up => self.y,
             Direction::Down => self.bottom(),
         }
+    }
+
+    /// Whether every cell of the rectangle lies on a grid of `size`.
+    pub(crate) fn lies_in(self, size: GridSize) -> bool {
+        // Summed in u32, so a rectangle from a damaged state file can't overflow here.
+        u32::from(self.x) + u32::from(self.width) <= u32::from(size.columns)
+            && u32::from(self.y) + u32::from(self.height) <= u32::from(size.rows)
     }
 
     fn overlaps(self, other: Rect) -> bool {
@@ -620,10 +633,7 @@ impl Grid {
     /// rectangle of at least the smallest size.
     #[must_use]
     fn cut_out(&self, hole: Rect) -> Option<Grid> {
-        if hole.right() > self.size.columns
-            || hole.bottom() > self.size.rows
-            || hole.is_below_smallest_size()
-        {
+        if !hole.lies_in(self.size) || hole.is_below_smallest_size() {
             return None;
         }
         let terminals = self
@@ -834,8 +844,7 @@ impl Grid {
 
     /// Whether `rect` lies inside the grid and overlaps no terminal other than `except`.
     fn is_free(&self, rect: Rect, except: Option<TerminalId>) -> bool {
-        rect.right() <= self.size.columns
-            && rect.bottom() <= self.size.rows
+        rect.lies_in(self.size)
             && self
                 .terminals
                 .iter()
@@ -874,7 +883,7 @@ impl Grid {
     }
 
     fn check_placement(&self, rect: Rect) -> Result<(), Refusal> {
-        if rect.right() > self.size.columns || rect.bottom() > self.size.rows {
+        if !rect.lies_in(self.size) {
             return Err(Refusal::OutsideGrid);
         }
         if rect.is_below_smallest_size() {
