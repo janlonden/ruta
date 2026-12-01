@@ -236,7 +236,7 @@ impl Element for TerminalElement {
         let mut shaped = Vec::new();
         for (row, row_segments) in segments.into_iter().enumerate() {
             for segment in row_segments {
-                if segment.text.trim().is_empty() && !segment.style.contains(Flags::UNDERLINE) {
+                if draws_nothing(&segment.text, segment.style) {
                     continue;
                 }
                 let run = TextRun {
@@ -441,6 +441,12 @@ fn style_flags(flags: Flags) -> Flags {
     flags & (Flags::BOLD | Flags::ITALIC | Flags::UNDERCURL | Flags::STRIKEOUT) | underline
 }
 
+/// Whether a segment's text, shaped with the style flags that `style_flags` keeps, would
+/// paint no pixel. Blank text shows only the lines drawn under or through it.
+fn draws_nothing(text: &str, style: Flags) -> bool {
+    text.trim().is_empty() && !style.intersects(Flags::UNDERLINE | Flags::STRIKEOUT)
+}
+
 fn cursor_quad(
     theme: &Theme,
     shape: CursorShape,
@@ -472,3 +478,6 @@ fn cursor_quad(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
