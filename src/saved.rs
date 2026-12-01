@@ -74,13 +74,18 @@ impl SavedWindow {
     /// The window's arrangement on a grid of `size`, with the terminals to start. The
     /// rectangles scale from the saved grid to `size`.
     /// The terminals get the ids 1, 2, 3 and so on, first those on the grid and then the
-    /// minimized ones. A terminal whose folder `is_folder` denies starts in `home`.
+    /// minimized ones. A terminal whose folder `is_folder` denies starts in `home`. A window
+    /// with a rectangle outside its saved grid comes from a damaged state file and opens one
+    /// terminal in `home`, as a first launch does.
     pub(crate) fn rebuild(
         &self,
         size: GridSize,
         home: &Path,
         is_folder: impl Fn(&Path) -> bool,
     ) -> Restored {
+        if !self.lies_in_its_grid() {
+            return first_launch(size, home);
+        }
         let ids = (1..).map(TerminalId);
         let on_grid: Vec<(TerminalId, &SavedTerminal)> = ids.zip(&self.terminals).collect();
         let minimized: Vec<(TerminalId, &SavedTerminal)> = (on_grid.len() as u64 + 1..)
@@ -123,6 +128,17 @@ impl SavedWindow {
         }
     }
 
+    /// Whether every rectangle lies on the saved grid, or on the largest grid when the file
+    /// has no saved grid. Every rectangle that the grid and the arrangement get from the
+    /// state file passes this check, so their edges can't overflow a `u16`.
+    fn lies_in_its_grid(&self) -> bool {
+        let grid = self.grid.unwrap_or(GridSize::LARGEST);
+        self.terminals
+            .iter()
+            .chain(&self.minimized)
+            .all(|terminal| terminal.rect.lies_in(grid))
+    }
+
     /// The saved rectangle `rect` scaled from the saved grid to a grid of `size`, or as it
     /// is when the file has no saved grid.
     fn rect_on(&self, rect: Rect, size: GridSize) -> Rect {
@@ -141,6 +157,21 @@ struct SavedGridSize {
 fn grid_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<GridSize>, D::Error> {
     let saved = Option::<SavedGridSize>::deserialize(deserializer)?;
     Ok(saved.and_then(|saved| GridSize::new(saved.columns, saved.rows)))
+}
+
+/// The window of a first launch on a grid of `size`: one terminal in `home`.
+fn first_launch(size: GridSize, home: &Path) -> Restored {
+    let (arrangement, id) = Arrangement::new(size)
+        .open()
+        .expect("an empty grid has room for one terminal, as `GridSize::new` checks");
+    Restored {
+        arrangement,
+        terminals: vec![RestoredTerminal {
+            id,
+            folder: home.to_path_buf(),
+            name: None,
+        }],
+    }
 }
 
 /// Opens the terminals as new terminals when the grid refuses their saved rectangles, for
