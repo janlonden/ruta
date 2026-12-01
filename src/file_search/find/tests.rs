@@ -104,3 +104,18 @@ fn in_a_repo_it_finds_the_files_of_a_repo_inside_it_and_a_broken_link() {
     let (paths, _) = find_all(&root, false, 100);
     assert_eq!(paths, ["a.rs", "broken", "nested/inner/b.rs"]);
 }
+
+#[test]
+fn in_a_repo_a_tracked_link_to_a_folder_is_not_walked_so_every_file_is_listed_once() {
+    let root = testing::repo("search-link-up", &[("a.rs", "")]);
+    std::fs::create_dir(root.join("src")).unwrap();
+    std::os::unix::fs::symlink("..", root.join("src/up")).unwrap();
+    testing::git(&root, &["add", "src/up"]);
+    let nested = root.join("nested");
+    std::fs::create_dir(&nested).unwrap();
+    testing::git(&nested, &["init", "-q"]);
+    testing::write(&nested, "inner/b.rs", "");
+    std::os::unix::fs::symlink("..", nested.join("up")).unwrap();
+    let (paths, _) = find_all(&root, false, 100);
+    assert_eq!(paths, ["a.rs", "nested/inner/b.rs"]);
+}
