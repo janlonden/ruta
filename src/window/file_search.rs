@@ -3,7 +3,7 @@
 
 use gpui::{AppContext, Context, Window};
 
-use super::{ListOverGrid, RutaWindow};
+use super::{OpenBox, RutaWindow};
 use crate::actions::FindFile;
 use crate::file_search_view::{FileSearchEvent, FileSearchView};
 use crate::keyboard::Opener;
@@ -13,9 +13,9 @@ impl RutaWindow {
     /// The file search, while it is open.
     #[cfg(test)]
     pub(crate) fn file_search(&self) -> Option<&gpui::Entity<FileSearchView>> {
-        match &self.list {
-            Some(ListOverGrid::FileSearch(overlay)) => Some(&overlay.view),
-            Some(ListOverGrid::Palette(_)) | None => None,
+        match &self.over_grid.as_ref()?.open {
+            OpenBox::FileSearch(overlay) => Some(&overlay.view),
+            OpenBox::Palette(_) | OpenBox::Menu(_) | OpenBox::Rename(_) => None,
         }
     }
 
@@ -28,7 +28,7 @@ impl RutaWindow {
             return;
         };
         let show_ignored = sidebar.show_ignored();
-        self.list_returns_to = self.keyboard_before_list(window, cx);
+        let returns_to = self.keyboard_before_box(window, cx);
         let view = cx.new(|cx| FileSearchView::new(location, show_ignored, window, cx));
         let search = Self::open_overlay(
             view,
@@ -36,14 +36,14 @@ impl RutaWindow {
             cx,
             |this, event: &FileSearchEvent, window, cx| match event {
                 FileSearchEvent::Open(path) => {
-                    this.list = None;
-                    this.list_returns_to = None;
+                    // The preview takes the keyboard, and its Esc gives it to the terminal
+                    // (`docs/design.md`, Find a file).
+                    this.over_grid = None;
                     this.open_preview(Target::File(path.clone()), Opener::FileSearch, window, cx);
                 }
-                FileSearchEvent::Dismiss => this.close_list(window, cx),
+                FileSearchEvent::Dismiss => this.close_box(window, cx),
             },
         );
-        self.list = Some(ListOverGrid::FileSearch(search));
-        cx.notify();
+        self.open_box(OpenBox::FileSearch(search), returns_to, cx);
     }
 }

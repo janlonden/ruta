@@ -24,7 +24,7 @@ use crate::arrangement::Arrangement;
 use crate::command::Platform;
 use crate::file_search_view::FileSearchView;
 use crate::grid::{Rect, Split, TerminalId};
-use crate::keyboard::{self, FocusMove};
+use crate::keyboard::{self, FocusMove, Keyboard};
 use crate::look::{
     self, BAR_ITEM_GAP, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP,
     LIST_OVER_GRID_TOP, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM,
@@ -41,15 +41,12 @@ pub(crate) struct RutaWindow {
     arrangement: Arrangement,
     terminals: HashMap<TerminalId, Terminal>,
     shell: Shell,
-    /// Present while the command palette or the file search is open.
-    list: Option<ListOverGrid>,
-    /// Where the keyboard was when the list opened, and where it returns when the list closes.
-    list_returns_to: Option<FocusHandle>,
-    renaming: Option<minimized::Renaming>,
+    /// Present while a box over the grid has the keyboard.
+    over_grid: Option<BoxOverGrid>,
+    /// Present while the preview is open.
+    preview: Option<sidebar::OpenPreview>,
     drag: Option<crate::pointer::Drag>,
-    /// Present while the context menu is open.
-    menu: Option<menu::OpenMenu>,
-    sidebar: sidebar::SidebarAndPreview,
+    sidebar: sidebar::WindowSidebar,
     /// The title the window last gave the system, so that a render asks the system again only
     /// when the focused terminal's title changed.
     window_title: String,
@@ -65,10 +62,20 @@ struct Terminal {
     _subscriptions: [Subscription; 2],
 }
 
-/// The list over the grid while it is open. Opening one closes the other.
-enum ListOverGrid {
+/// A box over the grid while it is open. It has the keyboard until it closes, and one box
+/// opening closes the other.
+struct BoxOverGrid {
+    open: OpenBox,
+    /// Where the keyboard was when the first of a run of boxes opened. It goes back there
+    /// when the box closes, as `keyboard::back_to` says.
+    returns_to: Keyboard,
+}
+
+enum OpenBox {
     Palette(Overlay<PaletteView>),
     FileSearch(Overlay<FileSearchView>),
+    Menu(menu::OpenMenu),
+    Rename(minimized::Renaming),
 }
 
 /// A view over the grid while it is open: the palette, the file search, the preview or the
@@ -146,12 +153,10 @@ impl RutaWindow {
             arrangement,
             terminals: HashMap::new(),
             shell,
-            list: None,
-            list_returns_to: None,
-            renaming: None,
+            over_grid: None,
+            preview: None,
             drag: None,
-            menu: None,
-            sidebar: sidebar::SidebarAndPreview::new(window, cx),
+            sidebar: sidebar::WindowSidebar::new(window, cx),
             window_title: crate::APP_NAME.into(),
             focus_handle: cx.focus_handle(),
             _appearance: appearance,
@@ -228,9 +233,9 @@ impl RutaWindow {
     /// The command palette, while it is open.
     #[cfg(test)]
     pub(crate) fn palette(&self) -> Option<&Entity<PaletteView>> {
-        match &self.list {
-            Some(ListOverGrid::Palette(overlay)) => Some(&overlay.view),
-            Some(ListOverGrid::FileSearch(_)) | None => None,
+        match &self.over_grid.as_ref()?.open {
+            OpenBox::Palette(overlay) => Some(&overlay.view),
+            OpenBox::FileSearch(_) | OpenBox::Menu(_) | OpenBox::Rename(_) => None,
         }
     }
 
@@ -451,21 +456,20 @@ impl RutaWindow {
     fn open_palette(&mut self, _: &CommandPalette, window: &mut Window, cx: &mut Context<Self>) {
         let minimized = self.arrangement.minimized_terminals();
         let entries = palette::entries(settings::config(cx), Platform::current(), &minimized);
-        self.list_returns_to = self.keyboard_before_list(window, cx);
+        let returns_to = self.keyboard_before_box(window, cx);
         let view = cx.new(|cx| PaletteView::new(entries, window, cx));
         let palette = Self::open_overlay(
             view,
             window,
             cx,
             |this, event: &PaletteEvent, window, cx| {
-                this.close_list(window, cx);
+                this.close_box(window, cx);
                 if let PaletteEvent::Run(target) = event {
                     this.run(*target, window, cx);
                 }
             },
         );
-        self.list = Some(ListOverGrid::Palette(palette));
-        cx.notify();
+        self.open_box(OpenBox::Palette(palette), returns_to, cx);
     }
 
     /// Opens `view` over the window. It takes the keyboard, and `on_event` gets its events.
@@ -489,34 +493,41 @@ impl RutaWindow {
         }
     }
 
-    /// Where the keyboard returns when a list that opens now closes. A list that replaces an
-    /// open one returns it to where the open one would have.
-    fn keyboard_before_list(&mut self, window: &Window, cx: &App) -> Option<FocusHandle> {
-        if self.list.is_some() {
-            self.list_returns_to.take()
-        } else {
-            window.focused(cx)
+    /// Where the keyboard goes back to when a box that opens now closes. A box that replaces an
+    /// open one sends it where the open one would have. Call this before the new box takes the
+    /// keyboard.
+    fn keyboard_before_box(&self, window: &Window, cx: &Context<Self>) -> Keyboard {
+        match &self.over_grid {
+            Some(open) => open.returns_to,
+            None => self.keyboard(window, cx),
         }
     }
 
-    /// Closes the palette or the file search and gives the keyboard back to where it was when
-    /// the list opened.
-    fn close_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.list = None;
-        let returns_to = self.list_returns_to.take();
-        self.return_keyboard(returns_to, window, cx);
+    /// Shows `open` over the grid in place of the box that was open.
+    fn open_box(&mut self, open: OpenBox, returns_to: Keyboard, cx: &mut Context<Self>) {
+        self.over_grid = Some(BoxOverGrid { open, returns_to });
+        cx.notify();
     }
 
-    /// Gives the keyboard to `handle`, or to the focused terminal when there is none.
-    fn return_keyboard(
-        &mut self,
-        handle: Option<FocusHandle>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        match handle {
-            Some(handle) => handle.focus(window, cx),
-            None => self.focus_terminal(window, cx),
+    /// Closes the box over the grid and gives the keyboard back to where it was when the box
+    /// opened.
+    fn close_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(closed) = self.over_grid.take() else {
+            return;
+        };
+        let shown = self.sidebar_state(cx).shown;
+        match keyboard::back_to(closed.returns_to, shown, self.preview.is_some()) {
+            Keyboard::Grid => self.focus_terminal(window, cx),
+            Keyboard::Sidebar => self.focus_sidebar(window, cx),
+            Keyboard::Preview => {
+                if let Some(open) = &self.preview {
+                    open.overlay
+                        .view
+                        .read(cx)
+                        .keyboard_handle(cx)
+                        .focus(window, cx);
+                }
+            }
         }
         cx.notify();
     }
@@ -755,20 +766,16 @@ impl RutaWindow {
     /// The palette or the file search near the top of the window, over the grid. A click
     /// beside it closes it.
     fn render_list_over_grid(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        let view: AnyView = match self.list.as_ref()? {
-            ListOverGrid::Palette(overlay) => overlay.view.clone().into(),
-            ListOverGrid::FileSearch(overlay) => overlay.view.clone().into(),
+        let view: AnyView = match &self.over_grid.as_ref()?.open {
+            OpenBox::Palette(overlay) => overlay.view.clone().into(),
+            OpenBox::FileSearch(overlay) => overlay.view.clone().into(),
+            OpenBox::Menu(_) | OpenBox::Rename(_) => return None,
         };
         Some(deferred(
-            Self::backdrop(
-                div().child(view),
-                &[MouseButton::Left],
-                Self::close_list,
-                cx,
-            )
-            .flex()
-            .justify_center()
-            .pt(px(look::toolbar_height(cx) + LIST_OVER_GRID_TOP)),
+            Self::backdrop(div().child(view), &[MouseButton::Left], Self::close_box, cx)
+                .flex()
+                .justify_center()
+                .pt(px(look::toolbar_height(cx) + LIST_OVER_GRID_TOP)),
         ))
     }
 

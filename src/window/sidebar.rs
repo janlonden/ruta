@@ -36,11 +36,9 @@ pub(crate) struct Handoffs(pub(crate) Vec<(Handoff, std::path::PathBuf)>);
 #[cfg(test)]
 impl gpui::Global for Handoffs {}
 
-/// The sidebar of a window and the preview it opens.
-pub(super) struct SidebarAndPreview {
+/// The sidebar of a window.
+pub(super) struct WindowSidebar {
     view: Entity<SidebarView>,
-    /// Present while the preview is open.
-    preview: Option<OpenPreview>,
     _sidebar_events: Subscription,
     /// The toolbar shows the sidebar's view, its number of changes and its folder.
     _sidebar_changes: Subscription,
@@ -48,16 +46,16 @@ pub(super) struct SidebarAndPreview {
 }
 
 /// The preview while it is open.
-struct OpenPreview {
-    overlay: Overlay<PreviewView>,
+pub(super) struct OpenPreview {
+    pub(super) overlay: Overlay<PreviewView>,
     /// The list the preview opened from. The sidebar gets the keyboard back when the preview
     /// closes.
     opener: Opener,
 }
 
-impl SidebarAndPreview {
+impl WindowSidebar {
     /// The sidebar of a new window, which follows the focused terminal's folder.
-    pub(super) fn new(window: &mut Window, cx: &mut Context<RutaWindow>) -> SidebarAndPreview {
+    pub(super) fn new(window: &mut Window, cx: &mut Context<RutaWindow>) -> WindowSidebar {
         let view = cx.new(SidebarView::new);
         let sidebar_events =
             cx.subscribe_in(&view, window, |this, _, event, window, cx| match event {
@@ -79,9 +77,8 @@ impl SidebarAndPreview {
             window,
             cx,
         );
-        SidebarAndPreview {
+        WindowSidebar {
             view,
-            preview: None,
             _sidebar_events: sidebar_events,
             _sidebar_changes: sidebar_changes,
             _folder_timer: folder_timer,
@@ -116,7 +113,7 @@ impl RutaWindow {
 
     /// The preview, while it is open.
     pub(crate) fn preview(&self) -> Option<&Entity<PreviewView>> {
-        self.sidebar.preview.as_ref().map(|open| &open.overlay.view)
+        self.preview.as_ref().map(|open| &open.overlay.view)
     }
 
     /// Moves the sidebar to the folder of the focused terminal's foreground process.
@@ -243,13 +240,13 @@ impl RutaWindow {
                 PreviewEvent::Close => this.close_preview(window, cx),
             },
         );
-        self.sidebar.preview = Some(OpenPreview { overlay, opener });
+        self.preview = Some(OpenPreview { overlay, opener });
         cx.notify();
     }
 
     /// Closes the preview and gives the keyboard back to where the preview opened from.
     fn close_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(open) = self.sidebar.preview.take() else {
+        let Some(open) = self.preview.take() else {
             return;
         };
         let shown = self.sidebar_state(cx).shown;
@@ -265,7 +262,7 @@ impl RutaWindow {
 
     /// The file in the preview, or the selected entry of the sidebar.
     fn current_path(&self, cx: &Context<Self>) -> Option<std::path::PathBuf> {
-        match &self.sidebar.preview {
+        match &self.preview {
             Some(open) => Some(open.overlay.view.read(cx).path().to_path_buf()),
             None => self.sidebar.view.read(cx).selected_path(),
         }
@@ -319,7 +316,7 @@ impl RutaWindow {
     ) {
         let editor = settings::config(cx).editor.as_deref();
         let (folder, line) = editor::open_in_editor(editor, root, path);
-        self.sidebar.preview = None;
+        self.preview = None;
         let Some(id) = self.open_terminal(&folder, window, cx) else {
             return;
         };
@@ -416,7 +413,7 @@ impl RutaWindow {
     /// The preview, over the whole grid. The window's background under it hides the terminals
     /// in the gap around the preview.
     pub(super) fn render_preview(&self, cx: &App) -> Option<impl IntoElement> {
-        let overlay = &self.sidebar.preview.as_ref()?.overlay;
+        let overlay = &self.preview.as_ref()?.overlay;
         Some(
             div()
                 .absolute()

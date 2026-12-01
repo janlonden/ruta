@@ -98,3 +98,16 @@ fn a_view_of_the_sidebar_has_the_keyboard_only_while_the_sidebar_has_it_and_show
     assert!(!has(Keyboard::Grid, View::ChangesList));
     assert!(!has(Keyboard::Preview, View::ChangesList));
 }
+
+#[test]
+fn a_box_over_the_grid_gives_the_keyboard_back_to_where_it_opened() {
+    for was in [Keyboard::Grid, Keyboard::Sidebar, Keyboard::Preview] {
+        assert_eq!(back_to(was, true, true), was);
+    }
+}
+
+#[test]
+fn a_box_gives_the_keyboard_to_the_terminal_when_its_part_closed_in_the_meantime() {
+    assert_eq!(back_to(Keyboard::Sidebar, false, true), Keyboard::Grid);
+    assert_eq!(back_to(Keyboard::Preview, true, false), Keyboard::Grid);
+}

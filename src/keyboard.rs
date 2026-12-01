@@ -5,10 +5,11 @@ use crate::arrangement::Arrangement;
 use crate::grid::Direction;
 use crate::sidebar::View;
 
-/// The part of a window that has the keyboard.
+/// The part of a window that has the keyboard, or that gets it back when a box over the grid
+/// closes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Keyboard {
-    /// A terminal, or a list or a field over the grid.
+    /// The focused terminal, or a box over the grid that opened from it.
     Grid,
     Sidebar,
     /// The preview or its read-only editor.
@@ -60,6 +61,17 @@ pub(crate) fn after_preview(sidebar_shown: bool, opener: Opener) -> Keyboard {
     match opener {
         Opener::Sidebar if sidebar_shown => Keyboard::Sidebar,
         Opener::Sidebar | Opener::FileSearch => Keyboard::Grid,
+    }
+}
+
+/// Where the keyboard goes when a box over the grid closes: the palette, the file search, the
+/// context menu or the rename field. It goes back to `was`, where it was when the box opened,
+/// unless that part closed in the meantime, and then to the focused terminal.
+pub(crate) fn back_to(was: Keyboard, sidebar_shown: bool, preview_open: bool) -> Keyboard {
+    match was {
+        Keyboard::Sidebar if sidebar_shown => Keyboard::Sidebar,
+        Keyboard::Preview if preview_open => Keyboard::Preview,
+        Keyboard::Grid | Keyboard::Sidebar | Keyboard::Preview => Keyboard::Grid,
     }
 }
 

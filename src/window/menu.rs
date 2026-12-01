@@ -2,11 +2,11 @@
 //! shell.
 
 use gpui::{
-    AppContext, Context, FocusHandle, IntoElement, MouseButton, Pixels, Point, Window, deferred,
-    div, prelude::*, px,
+    AppContext, Context, IntoElement, MouseButton, Pixels, Point, Window, deferred, div,
+    prelude::*, px,
 };
 
-use super::{Overlay, RutaWindow, sidebar};
+use super::{OpenBox, Overlay, RutaWindow, sidebar};
 use crate::actions::action;
 use crate::arrangement::Arrangement;
 use crate::command::Platform;
@@ -23,15 +23,20 @@ pub(super) struct OpenMenu {
     overlay: Overlay<MenuView>,
     /// Where the right-click was, in window coordinates.
     position: Position,
-    /// Where the keyboard was when the menu opened, and where it returns when the menu closes.
-    returns_to: Option<FocusHandle>,
 }
 
 impl RutaWindow {
     /// The context menu, while it is open.
     #[cfg(test)]
     pub(crate) fn menu(&self) -> Option<&gpui::Entity<MenuView>> {
-        self.menu.as_ref().map(|open| &open.overlay.view)
+        self.open_menu().map(|open| &open.overlay.view)
+    }
+
+    fn open_menu(&self) -> Option<&OpenMenu> {
+        match &self.over_grid.as_ref()?.open {
+            OpenBox::Menu(open) => Some(open),
+            OpenBox::Palette(_) | OpenBox::FileSearch(_) | OpenBox::Rename(_) => None,
+        }
     }
 
     /// Opens a right-click on a terminal's title row: the terminal gets the focus, and the
@@ -45,7 +50,7 @@ impl RutaWindow {
     ) {
         self.focus_on(id, window, cx);
         let menu = Menu::for_terminal(settings::config(cx), Platform::current());
-        self.open_menu(menu, position, window, cx);
+        self.show_menu(menu, position, window, cx);
     }
 
     /// Opens the context menu of a minimized terminal at the pointer.
@@ -60,7 +65,7 @@ impl RutaWindow {
             return;
         };
         let menu = Menu::for_minimized(id, index, settings::config(cx), Platform::current());
-        self.open_menu(menu, position, window, cx);
+        self.show_menu(menu, position, window, cx);
     }
 
     /// Opens the menu of the selected sidebar entry.
@@ -74,42 +79,33 @@ impl RutaWindow {
             return;
         };
         let menu = Menu::for_sidebar_entry(path, settings::config(cx), Platform::current());
-        self.open_menu(menu, position, window, cx);
+        self.show_menu(menu, position, window, cx);
     }
 
-    fn open_menu(
+    fn show_menu(
         &mut self,
         menu: Menu,
         position: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let returns_to = window.focused(cx);
+        let returns_to = self.keyboard_before_box(window, cx);
         let view = cx.new(|cx| MenuView::new(menu, cx));
         let overlay =
             Self::open_overlay(view, window, cx, |this, event: &MenuEvent, window, cx| {
-                this.close_menu(window, cx);
+                this.close_box(window, cx);
                 if let MenuEvent::Run(choice) = event {
                     this.run_choice(choice.clone(), window, cx);
                 }
             });
-        self.menu = Some(OpenMenu {
+        let open = OpenMenu {
             overlay,
             position: Position {
                 x: f32::from(position.x),
                 y: f32::from(position.y),
             },
-            returns_to,
-        });
-        cx.notify();
-    }
-
-    /// Closes the menu and gives the keyboard back to where it was.
-    pub(super) fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(open) = self.menu.take() else {
-            return;
         };
-        self.return_keyboard(open.returns_to, window, cx);
+        self.open_box(OpenBox::Menu(open), returns_to, cx);
     }
 
     fn run_choice(&mut self, choice: Choice, window: &mut Window, cx: &mut Context<Self>) {
@@ -163,7 +159,7 @@ impl RutaWindow {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement> {
-        let open = self.menu.as_ref()?;
+        let open = self.open_menu()?;
         let view = &open.overlay.view;
         let size = Area {
             width: menu_view::width(cx),
@@ -183,7 +179,7 @@ impl RutaWindow {
         Some(deferred(Self::backdrop(
             menu,
             &[MouseButton::Left, MouseButton::Right],
-            Self::close_menu,
+            Self::close_box,
             cx,
         )))
     }

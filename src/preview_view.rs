@@ -110,6 +110,16 @@ impl PreviewView {
         })
     }
 
+    /// The focus handle that gives the preview the keyboard. The Kit view of a text or a diff
+    /// takes it, so the arrow keys move in it.
+    pub(crate) fn keyboard_handle(&self, cx: &App) -> FocusHandle {
+        match &self.shown {
+            Some(Shown::Text(editor)) => editor.read(cx).focus_handle(cx),
+            Some(Shown::Diff(diff)) => diff.read(cx).focus_handle(cx),
+            None => self.focus_handle.clone(),
+        }
+    }
+
     /// The focus handle of the text, which a click in it focuses.
     #[cfg(test)]
     pub(crate) fn text_focus_handle(&self, cx: &App) -> Option<FocusHandle> {
@@ -158,13 +168,8 @@ impl PreviewView {
             },
             Preview::Image(_) | Preview::Message(_) => None,
         };
-        // The Kit view takes the arrow keys while the preview has the keyboard.
         if self.focus_handle.contains_focused(window, cx) {
-            match &self.shown {
-                Some(Shown::Text(editor)) => editor.read(cx).focus_handle(cx).focus(window, cx),
-                Some(Shown::Diff(diff)) => diff.read(cx).focus_handle(cx).focus(window, cx),
-                None => {}
-            }
+            self.keyboard_handle(cx).focus(window, cx);
         }
         self.preview = Some(preview);
         cx.notify();

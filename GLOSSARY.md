@@ -76,6 +76,10 @@ _Avoid_: Launcher, command menu
 The list over the **Grid** that finds a file of the **Focused terminal**'s file tree by letters of its path, and opens it in the **Preview**.
 _Avoid_: Quick open, fuzzy finder, go to file
 
+**Box over the grid**:
+The **Command palette**, the **File search**, the **Context menu** or the field that renames a **Terminal**, while it has the keyboard. Opening one closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
+_Avoid_: Popup, modal, overlay
+
 **Sidebar**:
 The area on the left of the window, under the **Toolbar**, that shows either the file tree or the changes list of the focused terminal's folder.
 _Avoid_: Files bar, panel, explorer

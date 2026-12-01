@@ -9,7 +9,7 @@ use gpui::{
     Subscription, Window, div, prelude::*, px, relative,
 };
 
-use super::RutaWindow;
+use super::{OpenBox, RutaWindow};
 use crate::actions::{MinimizeTerminal, RenameTerminal, RestoreMinimized, shown_key};
 use crate::arrangement::Arrangement;
 use crate::colors::Theme;
@@ -62,8 +62,7 @@ impl RutaWindow {
         &self,
         cx: &App,
     ) -> Option<Entity<gpui_kit::component::input::InputState>> {
-        self.renaming
-            .as_ref()
+        self.renaming()
             .map(|renaming| renaming.field.read(cx).input().clone())
     }
 
@@ -106,20 +105,28 @@ impl RutaWindow {
             return;
         };
         let name = status.name().unwrap_or_default().to_string();
+        let returns_to = self.keyboard_before_box(window, cx);
         let field = cx.new(|cx| RenameField::new(&name, window, cx));
         let done = cx.subscribe_in(&field, window, move |this, _, event, window, cx| {
             if let RenameEvent::Confirm(name) = event {
                 this.change_arrangement(|arrangement| arrangement.rename(id, name), window, cx);
             }
-            this.renaming = None;
-            this.focus_terminal(window, cx);
+            this.close_box(window, cx);
         });
-        self.renaming = Some(Renaming {
+        let renaming = Renaming {
             id,
             field,
             _done: done,
-        });
-        cx.notify();
+        };
+        self.open_box(OpenBox::Rename(renaming), returns_to, cx);
+    }
+
+    /// The field that edits a terminal's title, while it is open.
+    fn renaming(&self) -> Option<&Renaming> {
+        match &self.over_grid.as_ref()?.open {
+            OpenBox::Rename(renaming) => Some(renaming),
+            OpenBox::Palette(_) | OpenBox::FileSearch(_) | OpenBox::Menu(_) => None,
+        }
     }
 
     /// Asks each terminal for its command in the foreground and updates the titles and marks
@@ -164,7 +171,7 @@ impl RutaWindow {
         let color = theme.text(!focused);
         let status = self.status(id);
         let mark = status.map_or(Mark::Idle, Status::mark);
-        let title: AnyElement = match &self.renaming {
+        let title: AnyElement = match self.renaming() {
             Some(renaming) if renaming.id == id => renaming.field.clone().into_any_element(),
             _ => div()
                 .min_w_0()
