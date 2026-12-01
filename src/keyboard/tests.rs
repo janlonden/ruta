@@ -1,6 +1,7 @@
 //! Tests of where the focus keys, the preview and the sidebar move the keyboard.
 
 use super::*;
+use crate::command::Command;
 use crate::grid::{GridSize, Split, TerminalId};
 use crate::sidebar::View;
 
@@ -120,4 +121,47 @@ fn a_box_and_the_preview_keep_the_keyboard_when_a_terminal_leaves() {
     assert!(keeps(Keyboard::Preview, false));
     assert!(!keeps(Keyboard::Grid, false));
     assert!(!keeps(Keyboard::Sidebar, false));
+}
+
+#[test]
+fn a_window_key_that_changes_the_arrangement_or_moves_the_keyboard_closes_the_preview_first() {
+    for command in [
+        Command::NewTerminal,
+        Command::SplitSideBySide,
+        Command::SplitOneAboveTheOther,
+        Command::CloseTerminal,
+        Command::Swap(Direction::Left),
+        Command::Resize(Direction::Right),
+        Command::DistributeEvenly,
+        Command::MinimizeTerminal,
+        Command::ZoomTerminal,
+        Command::RestoreMinimized(0),
+        Command::RenameTerminal,
+        Command::ShowFileTree,
+        Command::ShowChangesList,
+    ] {
+        assert!(closes_preview(command), "{command:?}");
+    }
+}
+
+#[test]
+fn the_focus_keys_and_the_keys_that_keep_the_keyboard_in_the_preview_leave_it_open() {
+    for command in [
+        Command::Focus(Direction::Left),
+        Command::Focus(Direction::Right),
+        Command::CommandPalette,
+        Command::FindFile,
+        Command::CopyPath,
+        Command::OpenInEditor,
+        Command::ShowInFileManager,
+        Command::OpenWithDefaultApp,
+        Command::OpenConfig,
+        Command::ToggleSidebar,
+        Command::ShowIgnoredFiles,
+        Command::CloseAllFolders,
+        Command::IncreaseFontSize,
+        Command::ToggleFullScreen,
+    ] {
+        assert!(!closes_preview(command), "{command:?}");
+    }
 }

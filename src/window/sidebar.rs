@@ -241,7 +241,7 @@ impl RutaWindow {
     }
 
     /// Closes the preview and gives the keyboard back to where the preview opened from.
-    fn close_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn close_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(open) = self.preview.take() else {
             return;
         };

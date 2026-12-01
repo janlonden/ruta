@@ -333,6 +333,54 @@ fn the_focus_keys_do_nothing_in_the_preview(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn cmd_t_in_the_preview_closes_it_and_the_new_terminal_has_the_keyboard(cx: &mut TestAppContext) {
+    let repo = testing::repo("preview-new-terminal", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    let first = focused(&window, &mut cx);
+    open_text_preview(&window, &["a.txt"], &mut cx);
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    assert!(preview(&window, &mut cx).is_none());
+    assert_ne!(focused(&window, &mut cx), first);
+    assert!(terminal_has_keyboard(&window, &mut cx));
+}
+
+#[gpui::test]
+fn no_window_key_leaves_the_preview_drawn_without_the_keyboard(cx: &mut TestAppContext) {
+    let repo = testing::repo("preview-window-keys", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    for key in [
+        "cmd-t",
+        "cmd-d",
+        "cmd-shift-d",
+        "cmd-alt-shift-left",
+        "cmd-ctrl-left",
+        "cmd-e",
+        "cmd-m",
+        "cmd-1",
+        "cmd-shift-enter",
+        "cmd-shift-enter",
+        "cmd-shift-g",
+        "cmd-shift-e",
+        "cmd-alt-left",
+        "cmd-alt-right",
+        "cmd-shift-c",
+        "cmd-b",
+        "cmd-b",
+        "cmd-w",
+    ] {
+        // `cmd-shift-g` leaves the changes list shown.
+        cx.simulate_keystrokes(&crate::test_keys("cmd-shift-e"));
+        open_text_preview(&window, &["a.txt"], &mut cx);
+        cx.simulate_keystrokes(&crate::test_keys(key));
+        cx.run_until_parked();
+        let open = preview(&window, &mut cx).is_some();
+        assert!(!open || preview_has_keyboard(&window, &mut cx), "{key}");
+    }
+}
+
+#[gpui::test]
 fn focus_right_in_a_palette_over_the_preview_changes_no_focus(cx: &mut TestAppContext) {
     let repo = testing::repo("focus-palette-preview", &[("a.txt", "a\n")]);
     let (window, mut cx) = open(&repo, cx);
