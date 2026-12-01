@@ -1,0 +1,111 @@
+//! What the tests of every area share: scratch folders, git repos, the shell they start and
+//! the wait for something that a shell, git or a file watcher makes true. This module is
+//! compiled only for tests.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use crate::pty::Shell;
+
+/// How long a test waits for a shell, git or a file watcher. A full run of the suite starts
+/// hundreds of shells at once, and a wait that reaches this has lost its event.
+const TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Checks `condition` every 20 milliseconds until it holds, and fails the test with `what`
+/// after `TIMEOUT`.
+pub(crate) fn wait_for(what: &str, mut condition: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !condition() {
+        assert!(start.elapsed() < TIMEOUT, "timed out: {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The shell of the tests: `/bin/sh` with no arguments, so it reads no login files.
+pub(crate) fn sh() -> Shell {
+    Shell {
+        program: "/bin/sh".into(),
+        args: vec![],
+    }
+}
+
+/// An empty folder under the temp folder, with its resolved path. Each call gets a new one.
+pub(crate) fn folder(name: &str) -> PathBuf {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let folder = std::env::temp_dir().join(format!("ruta-{name}-{}-{n}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    folder.canonicalize().unwrap()
+}
+
+/// A new repo with one commit holding `files`.
+pub(crate) fn repo(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let root = folder(name);
+    git(&root, &["init", "-q", "-b", "main"]);
+    git(&root, &["config", "user.name", "Test"]);
+    git(&root, &["config", "user.email", "test@example.com"]);
+    git(&root, &["config", "commit.gpgsign", "false"]);
+    for (path, text) in files {
+        write(&root, path, text);
+    }
+    git(&root, &["add", "-A"]);
+    git(&root, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    root
+}
+
+/// A linked worktree of `repo` on a new branch, in a new folder.
+pub(crate) fn worktree(repo: &Path, name: &str) -> PathBuf {
+    let path = folder(name);
+    std::fs::remove_dir(&path).unwrap();
+    git(
+        repo,
+        &["worktree", "add", "-q", "-b", name, path.to_str().unwrap()],
+    );
+    path
+}
+
+/// Writes `text` to `path` under `root`, with the folders it needs.
+pub(crate) fn write(root: &Path, path: &str, text: &str) {
+    write_bytes(root, path, text.as_bytes());
+}
+
+/// Writes `bytes` to `path` under `root`, with the folders it needs.
+pub(crate) fn write_bytes(root: &Path, path: &str, bytes: &[u8]) {
+    let path = root.join(path);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, bytes).unwrap();
+}
+
+/// Runs git in `root` without the user's config, and fails the test if git fails.
+pub(crate) fn git(root: &Path, args: &[&str]) {
+    git_output(root, args);
+}
+
+/// The short hash of the commit that HEAD names in `root`, as the toolbar shows it for a
+/// detached HEAD.
+pub(crate) fn short_head(root: &Path) -> String {
+    let hash = git_output(root, &["rev-parse", "HEAD"]);
+    String::from_utf8(hash).unwrap()[..crate::git::SHORT_HASH].to_string()
+}
+
+/// What git prints to standard output in `root`, without the user's config. Fails the test if
+/// git fails.
+fn git_output(root: &Path, args: &[&str]) -> Vec<u8> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output.stdout
+}

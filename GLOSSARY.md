@@ -1,0 +1,101 @@
+# Ruta
+
+A desktop app that arranges terminals on a grid and shows the files and git changes of the focused terminal's folder. "Ruta" is Swedish for a square or a pane.
+
+## Language
+
+**Terminal**:
+One shell session together with the rectangle it occupies in the grid. Terminals never overlap, and they grow into empty cells.
+_Avoid_: Pane, tile, tab, window
+
+**Grid**:
+The fixed number of columns and rows that divides the area where terminals are shown.
+_Avoid_: Canvas, layout
+
+**Cell**:
+One unit of the grid. Every edge of a terminal lies on a cell boundary.
+_Avoid_: Slot, square
+
+**Font size**:
+The one size, in pixels, that draws all text in every window. It is the size in the config file plus a saved change that the font size commands make.
+_Avoid_: Zoom, text size, scale
+
+**Minimized terminal**:
+A terminal that is taken out of the grid while its process keeps running.
+_Avoid_: Parked terminal, hidden terminal, background terminal
+
+**Running terminal**:
+A terminal whose shell has a command in the foreground.
+_Avoid_: Busy terminal, active terminal
+
+**Idle terminal**:
+A terminal whose shell waits at its prompt.
+_Avoid_: Inactive terminal
+
+**Title**:
+The name a **Terminal** shows on its title row: its rename, else the title its program set, else the command in the foreground or the shell's name. The window takes the **Focused terminal**'s title.
+_Avoid_: Label, caption, tab name
+
+**Ended mark**:
+The mark on a minimized terminal whose command ended while it was minimized.
+_Avoid_: Exited state, dead terminal
+
+**Attention mark**:
+The mark on a **Terminal** whose program asked for attention, until the terminal is the **Focused terminal** of the active window.
+_Avoid_: Alert, bell, badge, urgent, notification
+
+**Toolbar**:
+The row at the top of the window with the **Sidebar**'s two labels, the **Focused terminal**'s folder and branch, and the **Minimized bar**.
+_Avoid_: Title bar, header, tab bar
+
+**Minimized bar**:
+The right end of the **Toolbar**, which lists the minimized terminals.
+_Avoid_: Dock, tray, taskbar
+
+**Distribute evenly**:
+Giving the terminals equal widths and heights while each one stays where it is.
+_Avoid_: Equalize, balance, tidy
+
+**Focused terminal**:
+The terminal that receives the keyboard. The sidebar follows its folder.
+_Avoid_: Selected terminal, active terminal
+
+**Zoomed terminal**:
+The **Focused terminal** while the window draws it over the whole **Grid**. The other terminals keep their rectangles and aren't drawn. The window's own Zoom button is a different thing.
+_Avoid_: Maximized terminal, full screen terminal, solo
+
+**Arrangement**:
+The **Terminals** of one window: their rectangles on the **Grid**, the **Minimized terminals**, which one is the **Focused terminal**, and whether it is the **Zoomed terminal**. A launch restores the saved arrangement of each window, without the zoom.
+_Avoid_: Layout, workspace
+
+**Command palette**:
+The list over the **Grid** that finds a command or a **Minimized terminal** by part of its name, and runs the command or restores the terminal.
+_Avoid_: Launcher, command menu
+
+**File search**:
+The list over the **Grid** that finds a file of the **Focused terminal**'s file tree by letters of its path, and opens it in the **Preview**.
+_Avoid_: Quick open, fuzzy finder, go to file
+
+**Sidebar**:
+The area on the left of the window, under the **Toolbar**, that shows either the file tree or the changes list of the focused terminal's folder.
+_Avoid_: Files bar, panel, explorer
+
+**File tree**:
+The folders and files under the root of the git repo or worktree, or under the folder itself outside a repo.
+_Avoid_: Explorer, file browser
+
+**Changes list**:
+The staged, unstaged and untracked files, with their added and removed line counts.
+_Avoid_: Git panel, status
+
+**Preview**:
+The overlay over the **Grid** that shows a file or a diff from the **Sidebar**, or a file from the **File search**.
+_Avoid_: Viewer, popup
+
+**Context menu**:
+The list that opens at the pointer on a right-click of a **Terminal**'s title, of a minimized terminal in the **Minimized bar**, or of a **Sidebar** entry, and offers the actions for that target.
+_Avoid_: Popup, dropdown, right-click menu
+
+**Menu bar**:
+The system's menu at the top of the screen on macOS, which lists the app's commands with their keys. Linux has none.
+_Avoid_: Toolbar, app menu

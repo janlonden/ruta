@@ -1,0 +1,415 @@
+//! Tests of how the text of a config file becomes settings and problems.
+
+use std::path::PathBuf;
+
+use alacritty_terminal::vte::ansi::Rgb;
+
+use super::*;
+
+const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
+
+fn parse(text: &str) -> Result<Config, ConfigError> {
+    Config::parse(text, Platform::MacOs)
+}
+
+fn problems(text: &str) -> Vec<String> {
+    parse(text).unwrap_err().problems
+}
+
+#[test]
+fn an_empty_file_gives_the_defaults() {
+    let config = parse("").unwrap();
+    assert_eq!(config, Config::defaults(Platform::MacOs));
+    assert_eq!(config.grid, GridSize::new(24, 12).unwrap());
+    assert_eq!(config.keys(Command::NewTerminal), Some("cmd-t"));
+    assert_eq!(config.light, Theme::light());
+    assert_eq!(config.dark, Theme::dark());
+    assert_eq!(config.editor, None);
+}
+
+#[test]
+fn the_defaults_on_linux_are_a_valid_config_with_linux_keys() {
+    let config = Config::parse("", Platform::Linux).unwrap();
+    assert_eq!(config.keys(Command::NewTerminal), Some("ctrl-shift-t"));
+}
+
+#[test]
+fn the_keys_that_open_the_config_file_pass_the_check() {
+    let pass = |keys: &str, platform| {
+        Config::parse(&format!("[keys]\nopen-config = \"{keys}\"\n"), platform).is_ok()
+    };
+    assert!(pass("cmd-,", Platform::MacOs));
+    assert!(pass("ctrl-alt-,", Platform::Linux));
+}
+
+#[test]
+fn the_grid_size_comes_from_the_grid_table() {
+    let config = parse("[grid]\ncolumns = 30\nrows = 15\n").unwrap();
+    assert_eq!(config.grid, GridSize::new(30, 15).unwrap());
+    let config = parse("[grid]\nrows = 6\n").unwrap();
+    assert_eq!(config.grid, GridSize::new(24, 6).unwrap());
+}
+
+#[test]
+fn a_grid_smaller_than_one_terminal_or_larger_than_200_cells_is_refused() {
+    assert_eq!(
+        problems("[grid]\ncolumns = 3\n"),
+        vec!["grid.columns must be from 4 to 200, not 3"]
+    );
+    assert_eq!(
+        problems("[grid]\nrows = 1\n"),
+        vec!["grid.rows must be from 2 to 200, not 1"]
+    );
+    assert_eq!(
+        problems("[grid]\ncolumns = 201\n"),
+        vec!["grid.columns must be from 4 to 200, not 201"]
+    );
+}
+
+#[test]
+fn a_key_in_the_keys_table_replaces_the_default_of_that_command_only() {
+    let config = parse("[keys]\nnew-terminal = \"cmd-y\"\n").unwrap();
+    assert_eq!(config.keys(Command::NewTerminal), Some("cmd-y"));
+    assert_eq!(config.keys(Command::CloseTerminal), Some("cmd-w"));
+}
+
+#[test]
+fn an_empty_key_leaves_the_command_without_a_key() {
+    let config = parse("[keys]\nquit = \"\"\n").unwrap();
+    assert_eq!(config.keys(Command::Quit), None);
+    assert!(
+        config
+            .bindings()
+            .all(|(command, _)| command != Command::Quit)
+    );
+}
+
+#[test]
+fn renaming_has_no_key_until_the_file_gives_it_one() {
+    assert_eq!(parse("").unwrap().keys(Command::RenameTerminal), None);
+    let config = parse("[keys]\nrename-terminal = \"cmd-r\"\n").unwrap();
+    assert_eq!(config.keys(Command::RenameTerminal), Some("cmd-r"));
+}
+
+#[test]
+fn a_command_shows_its_key_as_the_platform_writes_it_or_none_without_a_key() {
+    let config = parse("[keys]\nquit = \"\"\n").unwrap();
+    let label = config.key_label(Command::NewTerminal, Platform::MacOs);
+    assert_eq!(label.as_ref().map(KeyLabel::as_str), Some("⌘T"));
+    assert_eq!(config.key_label(Command::Quit, Platform::MacOs), None);
+}
+
+#[test]
+fn a_sequence_of_keystrokes_is_a_key() {
+    let config = parse("[keys]\nquit = \"ctrl-k ctrl-q\"\n").unwrap();
+    assert_eq!(config.keys(Command::Quit), Some("ctrl-k ctrl-q"));
+}
+
+#[test]
+fn an_unknown_command_is_named() {
+    assert_eq!(
+        problems("[keys]\nnew-tab = \"cmd-n\"\n"),
+        vec!["keys: there is no command named new-tab"]
+    );
+}
+
+#[test]
+fn a_key_that_does_not_exist_is_named() {
+    assert_eq!(
+        problems("[keys]\nnew-terminal = \"cmd-lft\"\n"),
+        vec!["keys.new-terminal: cmd-lft is not a key"]
+    );
+    assert_eq!(
+        problems("[keys]\nnew-terminal = \"hyper-t\"\n"),
+        vec!["keys.new-terminal: hyper-t is not a key"]
+    );
+    assert_eq!(
+        problems("[keys]\nnew-terminal = \"cmd-\"\n"),
+        vec!["keys.new-terminal: cmd- is not a key"]
+    );
+}
+
+/// GPUI on Linux reports Ctrl+Shift+1 as `ctrl-!` on a US layout, and as other symbols on
+/// other layouts.
+#[test]
+fn on_linux_shift_and_a_digit_is_refused_with_the_key_to_use_instead() {
+    let linux = |text: &str| Config::parse(text, Platform::Linux).unwrap_err().problems;
+    assert_eq!(
+        linux("[keys]\nrestore-minimized-1 = \"ctrl-shift-1\"\n"),
+        vec![
+            "keys.restore-minimized-1: Linux reports ctrl-shift-1 as the symbol that Shift and \
+             1 type, such as ctrl-! on a US layout, so it never matches. Use ctrl-alt-1 instead."
+        ]
+    );
+    assert_eq!(
+        linux("[keys]\nnew-terminal = \"ctrl-k ctrl-shift-alt-2\"\n"),
+        vec![
+            "keys.new-terminal: Linux reports ctrl-shift-alt-2 as the symbol that Shift and 2 \
+             type, such as ctrl-alt-@ on a US layout, so it never matches. Use ctrl-alt-2 \
+             instead."
+        ]
+    );
+    let mac = Config::parse(
+        "[keys]\nrestore-minimized-1 = \"cmd-shift-1\"\n",
+        Platform::MacOs,
+    );
+    assert!(mac.is_ok(), "{mac:?}");
+}
+
+#[test]
+fn named_keys_function_keys_and_punctuation_are_keys() {
+    let text = "[keys]\nnew-terminal = \"f5\"\nclose-terminal = \"cmd-escape\"\nquit = \"cmd-.\"\ncopy = \"ctrl-shift-pageup\"\n";
+    assert!(parse(text).is_ok(), "{:?}", parse(text));
+}
+
+#[test]
+fn two_commands_on_the_same_key_are_refused() {
+    assert_eq!(
+        problems("[keys]\nnew-terminal = \"cmd-w\"\n"),
+        vec!["keys: new-terminal and close-terminal both have cmd-w"]
+    );
+}
+
+#[test]
+fn the_same_key_in_contexts_that_never_have_the_keyboard_together_is_no_conflict() {
+    let text = "[keys]\npalette-run = \"cmd-enter\"\nsidebar-open-entry = \"cmd-enter\"\n";
+    assert!(parse(text).is_ok(), "{:?}", parse(text));
+}
+
+/// A window key works in every context of the window, so a palette key or a files key that
+/// is the same hides it there.
+#[test]
+fn a_window_key_that_is_also_a_key_in_the_palette_or_in_files_is_refused() {
+    assert_eq!(
+        problems("[keys]\nnew-terminal = \"down\"\n"),
+        vec![
+            "keys: new-terminal and palette-select-next both have down",
+            "keys: new-terminal and sidebar-select-next both have down",
+        ]
+    );
+}
+
+#[test]
+fn the_same_key_is_found_whatever_the_order_of_its_modifiers() {
+    assert_eq!(
+        problems("[keys]\ndistribute-evenly = \"alt-cmd-left\"\n"),
+        vec!["keys: focus-left and distribute-evenly both have alt-cmd-left"]
+    );
+    assert_eq!(
+        problems("[keys]\ndistribute-evenly = \"cmd-T\"\nnew-terminal = \"cmd-shift-t\"\n"),
+        vec!["keys: new-terminal and distribute-evenly both have cmd-T"]
+    );
+}
+
+#[test]
+fn secondary_means_cmd_on_macos_and_ctrl_on_linux() {
+    assert_eq!(
+        problems("[keys]\ndistribute-evenly = \"secondary-t\"\n"),
+        vec!["keys: new-terminal and distribute-evenly both have secondary-t"]
+    );
+    let linux = Config::parse("[keys]\nnew-terminal = \"secondary-t\"\n", Platform::Linux);
+    assert!(linux.is_ok());
+}
+
+#[test]
+fn the_font_has_a_family_and_a_size() {
+    let config = parse("[font]\nfamily = \"JetBrains Mono\"\nsize = 14.5\n").unwrap();
+    assert_eq!(&*config.font_family, "JetBrains Mono");
+    assert_eq!(config.font_size, 14.5);
+    let config = parse("[font]\nsize = 15\n").unwrap();
+    assert_eq!(&*config.font_family, ".AppleSystemUIFontMonospaced");
+    assert_eq!(config.font_size, 15.);
+}
+
+#[test]
+fn the_default_font_on_linux_is_one_that_most_distributions_install() {
+    let config = Config::parse("[font]\nsize = 15\n", Platform::Linux).unwrap();
+    assert_eq!(&*config.font_family, "DejaVu Sans Mono");
+}
+
+#[test]
+fn a_font_size_outside_6_to_72_is_refused() {
+    assert_eq!(
+        problems("[font]\nsize = 3\n"),
+        vec!["font.size must be from 6 to 72, not 3"]
+    );
+    assert_eq!(
+        problems("[font]\nfamily = \"\"\n"),
+        vec!["font.family must not be empty"]
+    );
+}
+
+#[test]
+fn a_color_replaces_the_same_color_of_its_theme_only() {
+    let config = parse("[colors.dark]\naccent = \"#ff0000\"\n").unwrap();
+    assert_eq!(config.dark.accent, RED);
+    assert_eq!(config.dark.cursor, Theme::dark().cursor);
+    assert_eq!(config.light, Theme::light());
+}
+
+#[test]
+fn every_color_of_a_theme_can_be_set() {
+    let ansi: Vec<String> = (0..16).map(|i| format!("\"#0000{i:02x}\"")).collect();
+    let text = format!(
+        "[colors.light]\nwindow-background = \"#ff0000\"\nunfocused-terminal-background = \"#ff0000\"\nterminal-background = \"#FF0000\"\nbox-background = \"#ff0000\"\nforeground = \"#ff0000\"\ndim = \"#ff0000\"\naccent = \"#ff0000\"\ncursor = \"#ff0000\"\nansi = [{}]\n",
+        ansi.join(", ")
+    );
+    let light = parse(&text).unwrap().light;
+    for color in [
+        light.window_background,
+        light.unfocused_terminal_background,
+        light.terminal_background,
+        light.box_background,
+        light.foreground,
+        light.dim,
+        light.accent,
+        light.cursor,
+    ] {
+        assert_eq!(color, RED);
+    }
+    assert_eq!(light.ansi[15], Rgb { r: 0, g: 0, b: 15 });
+}
+
+#[test]
+fn a_border_color_is_refused_because_no_hairline_is_drawn() {
+    let problems = problems("[colors.light]\nborder = \"#ff0000\"\n");
+    assert_eq!(problems.len(), 1);
+    assert!(
+        problems[0].starts_with("line 2: unknown field `border`"),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn a_color_that_is_not_hex_or_a_palette_of_the_wrong_length_is_refused() {
+    assert_eq!(
+        problems("[colors.light]\naccent = \"red\"\n"),
+        vec!["colors.light.accent: red is not a color like #4271ae"]
+    );
+    assert_eq!(
+        problems("[colors.dark]\nansi = [\"#000000\"]\n"),
+        vec!["colors.dark.ansi must have 16 colors, not 1"]
+    );
+}
+
+#[test]
+fn the_editor_command_is_kept() {
+    let config = parse("editor = \"nvim\"\n").unwrap();
+    assert_eq!(config.editor.as_deref(), Some("nvim"));
+}
+
+#[test]
+fn font_fallbacks_keep_their_order_and_are_empty_by_default() {
+    assert!(parse("").unwrap().font_fallbacks.is_empty());
+    let config =
+        parse("[font]\nfallbacks = [\"Symbols Nerd Font Mono\", \"Apple Color Emoji\"]\n").unwrap();
+    assert_eq!(
+        *config.font_fallbacks,
+        ["Symbols Nerd Font Mono", "Apple Color Emoji"]
+    );
+}
+
+#[test]
+fn option_as_meta_sets_the_option_key_and_is_off_by_default() {
+    assert_eq!(parse("").unwrap().option_key, OptionKey::Character);
+    let config = parse("option-as-meta = true\n").unwrap();
+    assert_eq!(config.option_key, OptionKey::Meta);
+    let config = parse("option-as-meta = false\n").unwrap();
+    assert_eq!(config.option_key, OptionKey::Character);
+}
+
+#[test]
+fn an_unknown_setting_names_its_line() {
+    let problems = problems("[grid]\ncolums = 30\n");
+    assert_eq!(problems.len(), 1);
+    assert!(
+        problems[0].starts_with("line 2: unknown field `colums`"),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn a_file_that_is_not_toml_names_its_line() {
+    let problems = problems("[grid]\ncolumns = = 3\n");
+    assert_eq!(problems.len(), 1);
+    assert!(problems[0].starts_with("line 2: "), "{problems:?}");
+}
+
+#[test]
+fn every_problem_is_listed() {
+    let problems = problems("[grid]\ncolumns = 2\n[keys]\nquit = \"cmd-lft\"\n");
+    assert_eq!(
+        problems,
+        vec![
+            "grid.columns must be from 4 to 200, not 2",
+            "keys.quit: cmd-lft is not a key",
+        ]
+    );
+}
+
+#[test]
+fn a_key_reads_with_symbols_on_macos_and_words_on_linux() {
+    assert_eq!(key_label("cmd-shift-p", Platform::MacOs), "⇧⌘P");
+    assert_eq!(key_label("cmd-alt-left", Platform::MacOs), "⌥⌘←");
+    assert_eq!(key_label("cmd-ctrl-down", Platform::MacOs), "⌃⌘↓");
+    assert_eq!(key_label("ctrl-k ctrl-s", Platform::MacOs), "⌃K ⌃S");
+    assert_eq!(key_label("ctrl-shift-p", Platform::Linux), "Ctrl+Shift+P");
+    assert_eq!(
+        key_label("ctrl-shift-super-left", Platform::Linux),
+        "Ctrl+Shift+Super+Left"
+    );
+    assert_eq!(key_label("secondary-t", Platform::Linux), "Ctrl+T");
+}
+
+#[test]
+fn a_key_splits_into_plain_text_the_modifier_symbols_and_the_last_key() {
+    let parts = |keys, platform| {
+        let label = key_label(keys, platform);
+        (
+            label.plain().to_string(),
+            label.symbols().map(str::to_string).collect::<Vec<_>>(),
+            label.key().to_string(),
+        )
+    };
+    let none = Vec::<String>::new;
+    assert_eq!(
+        parts("cmd-shift-p", Platform::MacOs),
+        (String::new(), vec!["⇧".into(), "⌘".into()], "P".into())
+    );
+    assert_eq!(
+        parts("cmd-alt-left", Platform::MacOs),
+        (String::new(), vec!["⌥".into(), "⌘".into()], "←".into())
+    );
+    assert_eq!(
+        parts("fn-f1", Platform::MacOs),
+        (String::new(), vec!["fn".into()], "F1".into())
+    );
+    assert_eq!(
+        parts("ctrl-k ctrl-s", Platform::MacOs),
+        ("⌃K ".into(), vec!["⌃".into()], "S".into())
+    );
+    assert_eq!(
+        parts("escape", Platform::Linux),
+        (String::new(), none(), "Escape".into())
+    );
+    assert_eq!(
+        parts("ctrl-shift-p", Platform::Linux),
+        ("Ctrl+Shift+".into(), none(), "P".into())
+    );
+}
+
+#[test]
+fn the_file_lives_in_the_ruta_folder_of_the_config_folder() {
+    assert_eq!(
+        file_path(Some("/home/jan".into()), None),
+        PathBuf::from("/home/jan/.config/ruta/config.toml")
+    );
+    assert_eq!(
+        file_path(Some("/home/jan".into()), Some("/tmp/xdg".into())),
+        PathBuf::from("/tmp/xdg/ruta/config.toml")
+    );
+    assert_eq!(
+        file_path(Some("/home/jan".into()), Some("".into())),
+        PathBuf::from("/home/jan/.config/ruta/config.toml")
+    );
+}

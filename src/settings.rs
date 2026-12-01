@@ -1,0 +1,146 @@
+//! The settings that the app runs with, and the reload when the config file changes. This
+//! module is in the shell, and the settings are a GPUI global. A file with problems keeps the
+//! last good settings, and the global keeps the problems until the file is fixed, so every
+//! window can show them.
+
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+use std::time::Duration;
+
+use futures::StreamExt;
+use gpui::{App, Global};
+
+use crate::actions;
+use crate::command::Platform;
+use crate::config::{self, Config, ConfigError};
+use crate::font_size;
+use crate::watch;
+
+/// How long the reload waits after the file changes, because an editor may write it in
+/// several steps.
+const SETTLE: Duration = Duration::from_millis(100);
+
+/// The last good settings and the problems of the file, if it has any.
+pub(crate) struct Settings {
+    config: Config,
+    problems: Vec<String>,
+}
+
+impl Global for Settings {}
+
+/// The change that the font size commands made to `font.size`, in pixels. It belongs to the
+/// app and not to a window, and lives apart from `Settings` because a reload of the config
+/// file replaces `Settings` and keeps the change.
+struct FontSizeChange(i32);
+
+impl Global for FontSizeChange {}
+
+/// The path of the config file that the app reads, which "Open the config file" opens.
+struct ConfigPath(PathBuf);
+
+impl Global for ConfigPath {}
+
+static DEFAULTS: LazyLock<Config> = LazyLock::new(|| Config::defaults(Platform::current()));
+
+/// The last good settings, or the defaults before any file was read.
+pub(crate) fn config(cx: &App) -> &Config {
+    cx.try_global::<Settings>()
+        .map_or(&DEFAULTS, |settings| &settings.config)
+}
+
+/// The change to `font.size`. It is 0 until a font size command or a launch sets it.
+pub(crate) fn font_size_change(cx: &App) -> i32 {
+    cx.try_global::<FontSizeChange>()
+        .map_or(0, |change| change.0)
+}
+
+/// Sets the change to `font.size` and redraws every window.
+pub(crate) fn set_font_size_change(change: i32, cx: &mut App) {
+    if change != font_size_change(cx) {
+        cx.set_global(FontSizeChange(change));
+        cx.refresh_windows();
+    }
+}
+
+/// Makes the font size 1 pixel larger, unless it is at its limit.
+pub(crate) fn increase_font_size(cx: &mut App) {
+    let change = font_size::increase(config(cx).font_size, font_size_change(cx));
+    set_font_size_change(change, cx);
+}
+
+/// Makes the font size 1 pixel smaller, unless it is at its limit.
+pub(crate) fn decrease_font_size(cx: &mut App) {
+    let change = font_size::decrease(config(cx).font_size, font_size_change(cx));
+    set_font_size_change(change, cx);
+}
+
+/// Clears the change, so the font size is `font.size` again.
+pub(crate) fn reset_font_size(cx: &mut App) {
+    set_font_size_change(0, cx);
+}
+
+/// What is wrong with the config file, if anything.
+pub(crate) fn problems(cx: &App) -> &[String] {
+    cx.try_global::<Settings>()
+        .map_or(&[], |settings| &settings.problems)
+}
+
+/// Takes the result of reading the config file. Good settings replace the old ones and
+/// rebind the keys. A file with problems keeps the old settings and records the problems.
+pub(crate) fn apply(result: Result<Config, ConfigError>, cx: &mut App) {
+    let settings = match result {
+        Ok(config) => {
+            actions::bind_keys(&config, cx);
+            Settings {
+                config,
+                problems: Vec::new(),
+            }
+        }
+        Err(error) => {
+            if !cx.has_global::<Settings>() {
+                actions::bind_keys(&DEFAULTS, cx);
+            }
+            Settings {
+                config: config(cx).clone(),
+                problems: error.problems,
+            }
+        }
+    };
+    cx.set_global(settings);
+    cx.refresh_windows();
+}
+
+/// The path of the config file that the app reads, or `None` before `watch` names one.
+pub(crate) fn config_path(cx: &App) -> Option<&Path> {
+    cx.try_global::<ConfigPath>().map(|path| path.0.as_path())
+}
+
+/// Names the config file that the app reads.
+pub(crate) fn set_config_path(path: PathBuf, cx: &mut App) {
+    cx.set_global(ConfigPath(path));
+}
+
+/// Reads the config file at `path` and reads it again each time it changes.
+pub fn watch(path: PathBuf, cx: &mut App) {
+    set_config_path(path.clone(), cx);
+    apply(config::load(&path, Platform::current()), cx);
+    let (watcher, mut events) = watch::config_folder(&path);
+    if let Err(error) = &watcher {
+        eprintln!(
+            "ruta: {} is not watched for changes: {error:#}",
+            path.display()
+        );
+    }
+    cx.spawn(async move |cx| {
+        let _watcher = watcher;
+        while let Some(event) = events.next().await {
+            if !watch::is_about(&event, &path) {
+                continue;
+            }
+            cx.background_executor().timer(SETTLE).await;
+            while events.try_recv().is_ok() {}
+            cx.update(|cx| apply(config::load(&path, Platform::current()), cx));
+        }
+    })
+    .detach();
+}

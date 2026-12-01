@@ -1,0 +1,224 @@
+//! Turns key presses into the bytes a terminal program expects. This module is in the pure
+//! core, so the view converts GPUI's keystroke first.
+
+use alacritty_terminal::term::TermMode;
+
+use crate::command::Platform;
+
+/// The modifier keys held down during a key press.
+// Each modifier key is down or up on its own, so one bool per key is the plain model.
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Modifiers {
+    /// Ctrl.
+    pub(crate) control: bool,
+    /// Alt, which macOS calls Option.
+    pub(crate) alt: bool,
+    /// Shift.
+    pub(crate) shift: bool,
+    /// Cmd on macOS.
+    pub(crate) platform: bool,
+}
+
+/// What Option and a key that types a character send on macOS, from the setting
+/// `option-as-meta` (`docs/design.md`, Keyboard).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OptionKey {
+    /// The character that the layout types with Option, such as `å`.
+    Character,
+    /// ESC and the character that the key types without Option, as Alt sends on Linux.
+    Meta,
+}
+
+/// One key press. `key` names the key on the keyboard, such as `a`, `enter` or `left`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct KeyPress<'a> {
+    /// The name of the key.
+    pub(crate) key: &'a str,
+    /// The modifier keys held down.
+    pub(crate) modifiers: Modifiers,
+}
+
+/// Returns the bytes for a key that is not text: named keys, Ctrl chords, modified arrows and,
+/// on macOS, the Cmd chords that edit the line. Where Alt is Meta (always on Linux, and on
+/// macOS with `OptionKey::Meta`), Alt and a key that types a character also returns ESC and
+/// that character. Returns `None` for other Cmd chords, which are Ruta's commands, and for
+/// keys that type text, which the view's input handler writes so that dead keys and input
+/// methods can compose.
+pub(crate) fn encode(
+    press: &KeyPress,
+    mode: TermMode,
+    platform: Platform,
+    option: OptionKey,
+) -> Option<Vec<u8>> {
+    let modifiers = press.modifiers;
+    if modifiers.platform {
+        return cmd_chord(press, platform);
+    }
+    // GPUI on Linux gives the input handler no text while Alt is down, so Alt is always Meta
+    // there, as in GNOME Terminal and Konsole.
+    let alt_is_meta = match platform {
+        Platform::MacOs => option == OptionKey::Meta,
+        Platform::Linux => true,
+    };
+    if alt_is_meta && let Some(bytes) = meta(press) {
+        return Some(bytes);
+    }
+    if let Some(letter) = cursor_key_letter(press.key) {
+        return Some(cursor_key(letter, modifiers, mode));
+    }
+    let named: Option<&[u8]> = match press.key {
+        "enter" => Some(b"\r"),
+        "backspace" if modifiers.alt => Some(b"\x1b\x7f"),
+        // ^W deletes a word in zsh, bash and vim's insert mode, and VS Code's terminal sends
+        // it too. xterm's ^H deletes one character in zsh.
+        "backspace" if modifiers.control => Some(b"\x17"),
+        "backspace" => Some(b"\x7f"),
+        "escape" => Some(b"\x1b"),
+        "tab" if modifiers.shift => Some(b"\x1b[Z"),
+        "tab" => Some(b"\t"),
+        "insert" => Some(b"\x1b[2~"),
+        "delete" => Some(b"\x1b[3~"),
+        "pageup" => Some(b"\x1b[5~"),
+        "pagedown" => Some(b"\x1b[6~"),
+        "f1" => Some(b"\x1bOP"),
+        "f2" => Some(b"\x1bOQ"),
+        "f3" => Some(b"\x1bOR"),
+        "f4" => Some(b"\x1bOS"),
+        "f5" => Some(b"\x1b[15~"),
+        "f6" => Some(b"\x1b[17~"),
+        "f7" => Some(b"\x1b[18~"),
+        "f8" => Some(b"\x1b[19~"),
+        "f9" => Some(b"\x1b[20~"),
+        "f10" => Some(b"\x1b[21~"),
+        "f11" => Some(b"\x1b[23~"),
+        "f12" => Some(b"\x1b[24~"),
+        _ => None,
+    };
+    if let Some(bytes) = named {
+        return Some(bytes.to_vec());
+    }
+    if modifiers.control {
+        return control_code(press.key).map(|code| vec![code]);
+    }
+    None
+}
+
+/// The line-editing bytes that Ghostty sends on macOS for `⌘←`, `⌘→` and `⌘⌫`. Linux
+/// terminals send nothing for Super with these keys, so Ruta doesn't either.
+fn cmd_chord(press: &KeyPress, platform: Platform) -> Option<Vec<u8>> {
+    let only_cmd = Modifiers {
+        platform: true,
+        ..Modifiers::default()
+    };
+    if platform != Platform::MacOs || press.modifiers != only_cmd {
+        return None;
+    }
+    match press.key {
+        "left" => Some(vec![0x01]),
+        "right" => Some(vec![0x05]),
+        "backspace" => Some(vec![0x15]),
+        _ => None,
+    }
+}
+
+/// ESC and the character of a key that types one, for Option or Alt held without Ctrl. GPUI
+/// names the key by the character it types without Option, and with Shift only for a letter,
+/// so a shifted letter is the upper case of the key.
+fn meta(press: &KeyPress) -> Option<Vec<u8>> {
+    let modifiers = press.modifiers;
+    if !modifiers.alt || modifiers.control {
+        return None;
+    }
+    let mut keys = press.key.chars();
+    let (Some(key), None) = (keys.next(), keys.next()) else {
+        return None;
+    };
+    let mut bytes = vec![0x1b];
+    let mut push = |character: char| {
+        bytes.extend_from_slice(character.encode_utf8(&mut [0; 4]).as_bytes());
+    };
+    if modifiers.shift {
+        key.to_uppercase().for_each(&mut push);
+    } else {
+        push(key);
+    }
+    Some(bytes)
+}
+
+/// The bytes that paste `text` into the shell. Line breaks become returns, as a typed Enter
+/// sends. In bracketed paste mode the text is wrapped in the marks that tell the program it
+/// was pasted, and loses its escapes, so a pasted end mark can't end the paste early.
+pub(crate) fn paste(text: &str, mode: TermMode) -> Vec<u8> {
+    let text = text.replace("\r\n", "\r").replace('\n', "\r");
+    if mode.contains(TermMode::BRACKETED_PASTE) {
+        format!("\x1b[200~{}\x1b[201~", text.replace('\x1b', "")).into_bytes()
+    } else {
+        text.into_bytes()
+    }
+}
+
+/// The report of the terminal gaining or losing the keyboard, for a program that asked for
+/// them.
+pub(crate) fn focus_report(focused: bool, mode: TermMode) -> Option<&'static [u8]> {
+    if !mode.contains(TermMode::FOCUS_IN_OUT) {
+        return None;
+    }
+    Some(if focused { b"\x1b[I" } else { b"\x1b[O" })
+}
+
+/// The arrow keys that scroll a program on the alternate screen, such as `less`, by a number
+/// of lines. A positive number scrolls up.
+pub(crate) fn wheel_arrows(lines: i32, mode: TermMode) -> Vec<u8> {
+    let letter = if lines > 0 { b'A' } else { b'B' };
+    cursor_key(letter, Modifiers::default(), mode).repeat(lines.unsigned_abs() as usize)
+}
+
+fn cursor_key(letter: u8, modifiers: Modifiers, mode: TermMode) -> Vec<u8> {
+    // macOS terminals send the readline word motions for Option+Left and Option+Right, and
+    // zsh binds those by default but not the xterm form.
+    let only_alt = modifiers.alt && !modifiers.shift && !modifiers.control;
+    match letter {
+        b'D' if only_alt => return b"\x1bb".to_vec(),
+        b'C' if only_alt => return b"\x1bf".to_vec(),
+        _ => {}
+    }
+    match xterm_modifier(modifiers) {
+        // The parameter is from 2 to 8, so it is one digit.
+        Some(parameter) => vec![0x1b, b'[', b'1', b';', b'0' + parameter, letter],
+        None if mode.contains(TermMode::APP_CURSOR) => vec![0x1b, b'O', letter],
+        None => vec![0x1b, b'[', letter],
+    }
+}
+
+/// The modifier parameter xterm puts in sequences such as `ESC [1;5C`.
+fn xterm_modifier(modifiers: Modifiers) -> Option<u8> {
+    let bits =
+        u8::from(modifiers.shift) | u8::from(modifiers.alt) << 1 | u8::from(modifiers.control) << 2;
+    (bits != 0).then_some(bits + 1)
+}
+
+fn cursor_key_letter(key: &str) -> Option<u8> {
+    match key {
+        "up" => Some(b'A'),
+        "down" => Some(b'B'),
+        "right" => Some(b'C'),
+        "left" => Some(b'D'),
+        "home" => Some(b'H'),
+        "end" => Some(b'F'),
+        _ => None,
+    }
+}
+
+fn control_code(key: &str) -> Option<u8> {
+    if key == "space" {
+        return Some(0);
+    }
+    match key.as_bytes() {
+        [byte @ (b'a'..=b'z' | b'@'..=b'_')] => Some(byte & 0x1f),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests;

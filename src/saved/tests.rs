@@ -1,0 +1,321 @@
+//! Tests of the saved windows and of the arrangement a launch rebuilds from them. The builders
+//! here are `pub(crate)` for the tests of `saved/file.rs` and of `windows`.
+
+use super::*;
+use crate::grid::tests::rect;
+use crate::sidebar::View;
+use crate::status::{Mark, Status};
+use crate::testing;
+
+/// A saved terminal in `folder`, with the title `name` from a rename.
+pub(crate) fn terminal(
+    rect: Rect,
+    folder: impl Into<PathBuf>,
+    name: Option<&str>,
+) -> SavedTerminal {
+    SavedTerminal {
+        rect,
+        folder: folder.into(),
+        name: name.map(str::to_string),
+    }
+}
+
+/// Two saved windows: one with bounds, two terminals, a renamed one, a minimized one and the
+/// sidebar hidden, and one with a single terminal.
+pub(crate) fn two_windows() -> Vec<SavedWindow> {
+    vec![
+        SavedWindow {
+            bounds: Some(WindowBounds {
+                x: 10.,
+                y: 20.,
+                width: 1100.,
+                height: 700.,
+            }),
+            grid: Some(GridSize::new(24, 12).unwrap()),
+            terminals: vec![
+                terminal(rect(0, 0, 12, 12), "/tmp", None),
+                terminal(rect(12, 0, 12, 12), "/usr", Some("logs")),
+            ],
+            minimized: vec![terminal(rect(12, 6, 12, 6), "/", Some("server"))],
+            focused: Some(1),
+            sidebar: SidebarState {
+                shown: false,
+                view: View::ChangesList,
+            },
+        },
+        SavedWindow {
+            bounds: None,
+            grid: Some(GridSize::new(24, 12).unwrap()),
+            terminals: vec![terminal(rect(0, 0, 24, 12), "/tmp", None)],
+            minimized: vec![],
+            focused: Some(0),
+            sidebar: SidebarState {
+                shown: true,
+                view: View::ChangesList,
+            },
+        },
+    ]
+}
+
+/// Three terminals side by side, the second focused, and the third minimized.
+fn arrangement() -> Arrangement {
+    let arrangement = Arrangement::new(GridSize::new(24, 12).unwrap());
+    let (arrangement, first) = arrangement.open().unwrap();
+    let (arrangement, second) = arrangement.open().unwrap();
+    let (arrangement, third) = arrangement.open().unwrap();
+    assert_eq!(
+        (first, second, third),
+        (TerminalId(1), TerminalId(2), TerminalId(3))
+    );
+    arrangement.minimize(third).unwrap().focus(second).unwrap()
+}
+
+fn folder_and_name(id: TerminalId) -> (PathBuf, Option<String>) {
+    let folder = PathBuf::from(format!("/folder-{}", id.0));
+    let name = (id == TerminalId(3)).then(|| "server".to_string());
+    (folder, name)
+}
+
+#[test]
+fn a_saved_window_has_the_grid_size_rectangles_folders_names_minimized_terminals_and_sidebar() {
+    let bounds = WindowBounds {
+        x: 0.,
+        y: 0.,
+        width: 800.,
+        height: 600.,
+    };
+    let sidebar = SidebarState {
+        shown: false,
+        view: View::ChangesList,
+    };
+    let saved = SavedWindow::new(&arrangement(), Some(bounds), sidebar, folder_and_name);
+    assert_eq!(
+        saved,
+        SavedWindow {
+            bounds: Some(bounds),
+            grid: Some(GridSize::new(24, 12).unwrap()),
+            terminals: vec![
+                terminal(rect(0, 0, 12, 12), "/folder-1", None),
+                terminal(rect(12, 0, 12, 12), "/folder-2", None),
+            ],
+            minimized: vec![terminal(rect(18, 0, 6, 12), "/folder-3", Some("server"))],
+            focused: Some(1),
+            sidebar,
+        }
+    );
+}
+
+#[test]
+fn a_rebuilt_window_has_the_saved_rectangles_focus_folders_names_and_minimized_bar() {
+    let scratch = testing::folder("rebuild");
+    let folder = |id: TerminalId| scratch.join(format!("folder-{}", id.0));
+    for id in 1..=3 {
+        std::fs::create_dir_all(folder(TerminalId(id))).unwrap();
+    }
+    let saved = SavedWindow::new(&arrangement(), None, SidebarState::default(), |id| {
+        (folder(id), folder_and_name(id).1)
+    });
+
+    let restored = saved.rebuild(
+        GridSize::new(24, 12).unwrap(),
+        Path::new("/home"),
+        Path::is_dir,
+    );
+    let arrangement = &restored.arrangement;
+    assert_eq!(
+        arrangement.grid().terminals().collect::<Vec<_>>(),
+        vec![
+            (TerminalId(1), rect(0, 0, 12, 12)),
+            (TerminalId(2), rect(12, 0, 12, 12))
+        ]
+    );
+    assert_eq!(arrangement.focused(), Some(TerminalId(2)));
+    assert_eq!(arrangement.minimized(), vec![TerminalId(3)]);
+    assert_eq!(
+        arrangement.minimized_rect(TerminalId(3)),
+        Some(rect(18, 0, 6, 12))
+    );
+    assert_eq!(
+        restored.terminals,
+        vec![
+            RestoredTerminal {
+                id: TerminalId(1),
+                folder: folder(TerminalId(1)),
+                name: None,
+                minimized: false
+            },
+            RestoredTerminal {
+                id: TerminalId(2),
+                folder: folder(TerminalId(2)),
+                name: None,
+                minimized: false
+            },
+            RestoredTerminal {
+                id: TerminalId(3),
+                folder: folder(TerminalId(3)),
+                name: Some("server".into()),
+                minimized: true
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_restored_terminal_starts_with_its_rename_and_minimized_as_it_was() {
+    let saved = SavedWindow::new(&arrangement(), None, SidebarState::default(), |id| {
+        (PathBuf::from("/"), folder_and_name(id).1)
+    });
+    let restored = saved.rebuild(GridSize::new(24, 12).unwrap(), Path::new("/"), |_| true);
+    let started = Status::new("zsh");
+    // A minimized terminal gets the ended mark when its command ends, and one on the grid
+    // does not.
+    let after_a_command = |status: Status| {
+        let running = status.update(Some("sleep")).unwrap();
+        running.update(None).unwrap()
+    };
+
+    let on_grid = restored.terminals[0].status(&started);
+    assert_eq!(on_grid.name(), None);
+    assert_eq!(after_a_command(on_grid).mark(), Mark::Idle);
+
+    let minimized = restored.terminals[2].status(&started);
+    assert_eq!(minimized.name(), Some("server"));
+    assert_eq!(after_a_command(minimized).mark(), Mark::Ended);
+}
+
+#[test]
+fn a_folder_that_no_longer_exists_becomes_the_home_folder() {
+    let scratch = testing::folder("gone");
+    let gone = scratch.join("gone");
+    let saved = SavedWindow {
+        bounds: None,
+        grid: None,
+        terminals: vec![
+            SavedTerminal {
+                rect: rect(0, 0, 12, 12),
+                folder: gone,
+                name: None,
+            },
+            SavedTerminal {
+                rect: rect(12, 0, 12, 12),
+                folder: scratch.clone(),
+                name: None,
+            },
+        ],
+        minimized: vec![],
+        focused: Some(0),
+        sidebar: SidebarState::default(),
+    };
+    let folders: Vec<PathBuf> = saved
+        .rebuild(
+            GridSize::new(24, 12).unwrap(),
+            Path::new("/home"),
+            Path::is_dir,
+        )
+        .terminals
+        .into_iter()
+        .map(|terminal| terminal.folder)
+        .collect();
+    assert_eq!(folders, vec![PathBuf::from("/home"), scratch]);
+}
+
+#[test]
+fn rectangles_that_dont_fit_the_grid_split_the_terminals_and_the_rest_are_minimized() {
+    let scratch = testing::folder("smaller-grid");
+    let saved = SavedWindow {
+        bounds: None,
+        grid: None,
+        terminals: vec![
+            terminal(rect(0, 0, 8, 12), "/", None),
+            terminal(rect(8, 0, 8, 12), "/", None),
+            terminal(rect(16, 0, 8, 12), "/", None),
+        ],
+        minimized: vec![],
+        focused: Some(0),
+        sidebar: SidebarState::default(),
+    };
+    let restored = saved.rebuild(GridSize::new(8, 4).unwrap(), &scratch, Path::is_dir);
+    let arrangement = &restored.arrangement;
+    assert_eq!(
+        arrangement.grid().terminals().collect::<Vec<_>>(),
+        vec![
+            (TerminalId(1), rect(0, 0, 4, 4)),
+            (TerminalId(2), rect(4, 0, 4, 4))
+        ]
+    );
+    assert_eq!(arrangement.minimized(), vec![TerminalId(3)]);
+    assert_eq!(arrangement.focused(), Some(TerminalId(1)));
+    assert_eq!(restored.terminals.len(), 3);
+}
+
+#[test]
+fn a_window_saved_on_another_grid_size_scales_its_rectangles_to_the_new_size() {
+    let scratch = testing::folder("scaled-grid");
+    let saved = SavedWindow {
+        bounds: None,
+        grid: Some(GridSize::new(24, 12).unwrap()),
+        terminals: vec![
+            terminal(rect(0, 0, 8, 12), "/", None),
+            terminal(rect(8, 0, 16, 12), "/", None),
+        ],
+        minimized: vec![],
+        focused: Some(1),
+        sidebar: SidebarState::default(),
+    };
+    let restored = saved.rebuild(GridSize::new(12, 6).unwrap(), &scratch, Path::is_dir);
+    let arrangement = &restored.arrangement;
+    assert_eq!(arrangement.grid().size(), GridSize::new(12, 6).unwrap());
+    assert_eq!(
+        arrangement.grid().terminals().collect::<Vec<_>>(),
+        vec![
+            (TerminalId(1), rect(0, 0, 4, 6)),
+            (TerminalId(2), rect(4, 0, 8, 6))
+        ]
+    );
+    assert_eq!(arrangement.focused(), Some(TerminalId(2)));
+}
+
+#[test]
+fn a_saved_grid_smaller_than_one_terminal_is_dropped_and_its_window_kept() {
+    let saved = Saved {
+        windows: two_windows(),
+        font_size_change: 0,
+    };
+    let text = serde_json::to_string(&saved)
+        .unwrap()
+        .replace(r#""columns":24,"rows":12"#, r#""columns":2,"rows":1"#);
+    let windows = Saved::from_json(&text).unwrap().windows;
+    assert_eq!(windows.len(), 2);
+    assert_eq!(windows[0].grid, None);
+    assert_eq!(windows[0].terminals, two_windows()[0].terminals);
+}
+
+#[test]
+fn on_macos_the_file_is_in_application_support() {
+    assert_eq!(
+        macos_path(Some(Path::new("/Users/jan"))),
+        Some(PathBuf::from(
+            "/Users/jan/Library/Application Support/ruta/windows.json"
+        ))
+    );
+    assert_eq!(macos_path(None), None);
+}
+
+#[test]
+fn on_linux_the_file_is_in_xdg_state_home_or_else_in_local_state() {
+    let home = Some(Path::new("/home/jan"));
+    assert_eq!(
+        linux_path(home, Some(Path::new("/var/state"))),
+        Some(PathBuf::from("/var/state/ruta/windows.json"))
+    );
+    assert_eq!(
+        linux_path(home, None),
+        Some(PathBuf::from("/home/jan/.local/state/ruta/windows.json"))
+    );
+    // The XDG spec says to ignore a relative path.
+    assert_eq!(
+        linux_path(home, Some(Path::new("state"))),
+        Some(PathBuf::from("/home/jan/.local/state/ruta/windows.json"))
+    );
+    assert_eq!(linux_path(None, None), None);
+}

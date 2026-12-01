@@ -1,0 +1,30 @@
+# Ruta.app on macOS
+
+macOS posts notifications only for an app bundle. `bundle.sh` builds the release binary and writes `target/release/Ruta.app` around it, with the bundle identifier `local.ruta`, the name "Ruta" and the icon. It signs the bundle ad hoc with `codesign --force -s -`, which needs no certificate and no Apple account. `docs/adr/0003-a-local-app-bundle-for-notifications-on-macos.md` has the reasons.
+
+## Build and start
+
+    macos/bundle.sh
+    open target/release/Ruta.app
+
+The first notification makes macOS ask whether Ruta may post notifications. System Settings, Notifications, Ruta changes the answer later.
+
+## The icon
+
+`icon.svg` is the icon. It has dark lines on a light plate, in light and in dark mode.
+
+`icon.png` is `icon.svg` at 1024 pixels, drawn by a browser. `bundle.sh` scales it with `sips` to the ten files of an iconset, and `iconutil` packs them into `Contents/Resources/Ruta.icns`, which `Info.plist` names. Both tools are part of macOS. `sips` can draw `icon.svg` too, but it leaves out the shadow under the lines.
+
+A change to `icon.svg` needs a new `icon.png`. Draw the SVG file on a canvas of 1024 by 1024 pixels in a browser and save the canvas as a PNG file.
+
+## Without the bundle
+
+`cargo run` starts the bare binary. It runs as before, posts no notifications, and prints `ruta: notifications are off` at launch. A bell in a terminal of a window that isn't active still gives the attention mark and bounces the Dock icon once.
+
+## Claude Code
+
+Claude Code rings the bell when it waits for the user only with this line in its settings, such as `~/.claude/settings.json`:
+
+    "preferredNotifChannel": "terminal_bell"
+
+By default it sends nothing to a terminal it doesn't recognise.

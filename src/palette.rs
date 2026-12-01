@@ -1,0 +1,143 @@
+//! What the command palette lists, and what typing and the arrow keys do to the list. This
+//! module is in the pure core.
+
+use crate::command::{Command, Platform};
+use crate::config::{Config, KeyLabel};
+use crate::grid::TerminalId;
+use crate::list::{self, List, Query};
+use crate::status::MinimizedTerminal;
+
+/// What an entry does when it runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Target {
+    Command(Command),
+    /// Restores this minimized terminal.
+    Minimized(TerminalId),
+}
+
+/// One entry of the command palette.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Entry {
+    /// What the entry says, which the query matches.
+    pub(crate) label: String,
+    /// The key as the platform writes it, such as `⌘T`.
+    pub(crate) key: Option<KeyLabel>,
+    /// What the entry runs or restores.
+    pub(crate) target: Target,
+}
+
+/// One entry per minimized terminal, in the order given, and then one per command that
+/// `Command::in_palette` allows.
+pub(crate) fn entries(
+    config: &Config,
+    platform: Platform,
+    minimized: &[MinimizedTerminal],
+) -> Vec<Entry> {
+    let key = |command: Command| config.key_label(command, platform);
+    let restore = minimized
+        .iter()
+        .enumerate()
+        .map(|(position, terminal)| Entry {
+            label: restore_label(&terminal.title),
+            key: key(Command::RestoreMinimized(position)),
+            target: Target::Minimized(terminal.id),
+        });
+    let commands = Command::ALL
+        .into_iter()
+        .filter(|command| command.in_palette())
+        .map(|command| Entry {
+            label: command.label().to_string(),
+            key: key(command),
+            target: Target::Command(command),
+        });
+    restore.chain(commands).collect()
+}
+
+/// The name of restoring the minimized terminal with `title`, in the palette and in the
+/// macOS window menu.
+pub(crate) fn restore_label(title: &str) -> String {
+    format!("Restore {title}")
+}
+
+/// The palette's entries, its query and its selection.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Palette {
+    entries: Vec<Entry>,
+    query: String,
+    /// An index into `matches()`.
+    selected: usize,
+}
+
+impl Palette {
+    /// A palette of `entries` with an empty query and the first entry selected.
+    pub(crate) fn new(entries: Vec<Entry>) -> Palette {
+        Palette {
+            entries,
+            query: String::new(),
+            selected: 0,
+        }
+    }
+
+    /// The text of the query field.
+    #[cfg(test)]
+    pub(crate) fn query(&self) -> &str {
+        &self.query
+    }
+
+    /// The entries whose label contains every word of the query, ignoring case.
+    pub(crate) fn matches(&self) -> Vec<&Entry> {
+        let query = self.query.to_lowercase();
+        let words: Vec<&str> = query.split_whitespace().collect();
+        self.entries
+            .iter()
+            .filter(|entry| {
+                let label = entry.label.to_lowercase();
+                words.iter().all(|word| label.contains(word))
+            })
+            .collect()
+    }
+
+    /// The selected match, or `None` when nothing matches.
+    pub(crate) fn selected(&self) -> Option<&Entry> {
+        self.matches().get(self.selected).copied()
+    }
+
+    /// The position of the selected entry in `matches()`.
+    pub(crate) fn selected_index(&self) -> usize {
+        self.selected
+    }
+}
+
+impl List for Palette {
+    type Choice = Target;
+
+    fn select_next(self) -> Palette {
+        let selected = list::next(self.selected, self.matches().len());
+        Palette { selected, ..self }
+    }
+
+    fn select_previous(self) -> Palette {
+        let selected = list::previous(self.selected, self.matches().len());
+        Palette { selected, ..self }
+    }
+
+    fn chosen(&self) -> Option<Target> {
+        self.selected().map(|entry| entry.target)
+    }
+}
+
+impl Query for Palette {
+    fn with_query(self, query: &str) -> Palette {
+        let mut text = self.query;
+        text.clear();
+        text.push_str(query);
+        Palette {
+            query: text,
+            selected: 0,
+            ..self
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

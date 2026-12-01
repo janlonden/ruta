@@ -1,0 +1,174 @@
+//! The lines that the sidebar shows: a heading above each area of the changes list, and what
+//! each entry shows. This module is in the pure core.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use super::{Entry, Sidebar, VIEWS, View};
+use crate::git::{Area, Change};
+
+/// One line of the sidebar's list.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Line {
+    Heading(&'static str),
+    /// The entry at `index` of the current view.
+    Entry {
+        index: usize,
+        shown: ShownEntry,
+    },
+}
+
+/// What an entry shows. The texts are shared, because the sidebar draws its rows on every
+/// frame, a hot path, and a view takes them without a copy.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ShownEntry {
+    /// How deep a file lies in the tree. A change has depth 0.
+    pub(crate) depth: usize,
+    /// The status letter of a change, or the chevron of a folder.
+    pub(crate) mark: Arc<str>,
+    /// Whether the entry is a folder.
+    pub(crate) is_folder: bool,
+    /// The file's name in the file tree, or the change's path.
+    pub(crate) text: Arc<str>,
+    /// The added and removed lines of a change.
+    pub(crate) lines: Option<LineCounts>,
+    /// An ignored file is dim.
+    pub(crate) dim: bool,
+}
+
+/// The added and removed lines of a change, as the changes list shows them.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LineCounts {
+    /// The added lines after a plus sign, such as `+12`.
+    pub(crate) added: Arc<str>,
+    /// The removed lines after a minus sign, such as `−3`.
+    pub(crate) removed: Arc<str>,
+}
+
+impl Sidebar {
+    /// The lines of the current view, with a heading above the staged, the unstaged and the
+    /// untracked changes. They stay the same when the selection moves.
+    pub(crate) fn lines(&self) -> &Rc<[Line]> {
+        &self.lines[self.state.view as usize]
+    }
+
+    /// The toolbar's label of the changes list.
+    pub(crate) fn changes_label(&self) -> &Arc<str> {
+        &self.changes_label.0
+    }
+
+    /// The position of the selected entry among `lines`, which the list scrolls to.
+    pub(crate) fn selected_line(&self) -> Option<usize> {
+        let selected = self.selected()?;
+        self.lines()
+            .iter()
+            .position(|line| matches!(line, Line::Entry { index, .. } if *index == selected))
+    }
+
+    /// The sidebar with the lines of both views and the label of the changes list built
+    /// again from its entries and open folders.
+    #[must_use]
+    pub(super) fn relined(self) -> Sidebar {
+        let lines = VIEWS.map(|view| self.lines_of(view));
+        let changes_label = ChangesLabel::of(&self.changes);
+        Sidebar {
+            lines,
+            changes_label,
+            ..self
+        }
+    }
+
+    fn lines_of(&self, view: View) -> Rc<[Line]> {
+        self.entries_of(view)
+            .iter()
+            .enumerate()
+            .scan(None, |last_heading, (index, entry)| {
+                let heading = match entry {
+                    Entry::Change(change) => Some(heading(change.area)),
+                    Entry::File { .. } => None,
+                };
+                let new_heading = heading.filter(|heading| *last_heading != Some(*heading));
+                *last_heading = heading.or(*last_heading);
+                let line = Line::Entry {
+                    index,
+                    shown: shown_entry(entry),
+                };
+                Some(new_heading.map(Line::Heading).into_iter().chain([line]))
+            })
+            .flatten()
+            .collect()
+    }
+}
+
+fn shown_entry(entry: &Entry) -> ShownEntry {
+    match entry {
+        Entry::Change(change) => ShownEntry {
+            depth: 0,
+            mark: change.status.to_string().into(),
+            is_folder: false,
+            text: match &change.from {
+                Some(from) => format!("{} → {}", from.display(), change.path.display()).into(),
+                None => change.path.display().to_string().into(),
+            },
+            lines: change.lines.map(|(added, removed)| LineCounts {
+                added: format!("+{added}").into(),
+                removed: format!("−{removed}").into(),
+            }),
+            dim: false,
+        },
+        Entry::File { file, expanded } => ShownEntry {
+            depth: file.depth,
+            mark: match (file.is_folder, expanded) {
+                (true, true) => "▾".into(),
+                (true, false) => "▸".into(),
+                (false, _) => " ".into(),
+            },
+            is_folder: file.is_folder,
+            text: file
+                .path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into(),
+            lines: None,
+            dim: file.ignored,
+        },
+    }
+}
+
+/// The toolbar's label of the changes list: "Changes" and the number of changed files. The
+/// toolbar draws it on every frame, so it is made once for each listing.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ChangesLabel(Arc<str>);
+
+impl ChangesLabel {
+    fn of(changes: &[Change]) -> ChangesLabel {
+        ChangesLabel(format!("Changes {}", changed_files(changes)).into())
+    }
+}
+
+impl Default for ChangesLabel {
+    fn default() -> ChangesLabel {
+        ChangesLabel::of(&[])
+    }
+}
+
+/// How many files `changes` has. A file with staged and unstaged changes is in the list twice
+/// and counts once.
+pub(super) fn changed_files(changes: &[Change]) -> usize {
+    let paths: BTreeSet<&Path> = changes.iter().map(|change| &*change.path).collect();
+    paths.len()
+}
+
+fn heading(area: Area) -> &'static str {
+    match area {
+        Area::Staged => "Staged",
+        Area::Unstaged => "Unstaged",
+        Area::Untracked => "Untracked",
+    }
+}
+
+#[cfg(test)]
+mod tests;

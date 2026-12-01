@@ -1,0 +1,105 @@
+//! These tests write and read state files in a scratch folder.
+
+use super::*;
+use crate::saved::tests::two_windows;
+use crate::sidebar::{SidebarState, View};
+use crate::testing;
+
+#[test]
+fn saved_windows_load_back_the_same() {
+    let path = testing::folder("round-trip")
+        .join("ruta")
+        .join("windows.json");
+    let saved = Saved {
+        windows: two_windows(),
+        font_size_change: -3,
+    };
+    save(&path, &saved).unwrap();
+    assert_eq!(load(&path), saved);
+}
+
+#[test]
+fn the_font_size_change_is_saved_with_no_windows() {
+    let path = testing::folder("change-only").join("windows.json");
+    let saved = Saved {
+        windows: vec![],
+        font_size_change: 5,
+    };
+    save(&path, &saved).unwrap();
+    assert_eq!(load(&path).font_size_change, 5);
+}
+
+/// Files from before the font size change was saved.
+#[test]
+fn a_file_without_a_font_size_change_loads_with_the_change_0() {
+    let path = testing::folder("no-change").join("windows.json");
+    let text = r#"{"windows": [{"bounds": null, "grid": {"columns": 24, "rows": 12},
+        "terminals": [{"rect": {"x": 0, "y": 0, "width": 24, "height": 12},
+        "folder": "/tmp", "name": null}], "minimized": [], "focused": 0}]}"#;
+    std::fs::write(&path, text).unwrap();
+    let saved = load(&path);
+    assert_eq!(saved.windows.len(), 1);
+    assert_eq!(saved.font_size_change, 0);
+}
+
+#[test]
+fn a_window_without_terminals_is_not_loaded() {
+    let path = testing::folder("empty-window").join("windows.json");
+    let mut windows = two_windows();
+    windows[0].terminals.clear();
+    windows[0].minimized.clear();
+    save(
+        &path,
+        &Saved {
+            windows,
+            font_size_change: 0,
+        },
+    )
+    .unwrap();
+    assert_eq!(load(&path).windows, vec![two_windows()[1].clone()]);
+}
+
+#[test]
+fn a_missing_file_loads_no_windows_and_no_change() {
+    let path = testing::folder("missing").join("windows.json");
+    assert_eq!(load(&path), Saved::default());
+}
+
+#[test]
+fn an_unreadable_file_loads_no_windows_and_no_change() {
+    let path = testing::folder("unreadable").join("windows.json");
+    std::fs::write(&path, "{ not json").unwrap();
+    assert_eq!(load(&path), Saved::default());
+}
+
+/// Files from before the grid size was saved.
+#[test]
+fn a_file_without_a_grid_size_loads() {
+    let path = testing::folder("no-grid-size").join("windows.json");
+    let text = r#"{"windows": [{"bounds": null, "terminals": [{"rect": {"x": 0, "y": 0,
+        "width": 24, "height": 12}, "folder": "/tmp", "name": null}], "minimized": [],
+        "focused": 0}]}"#;
+    std::fs::write(&path, text).unwrap();
+    let windows = load(&path).windows;
+    assert_eq!(windows.len(), 1);
+    assert_eq!(windows[0].grid, None);
+}
+
+/// Files from before the sidebar state was saved.
+#[test]
+fn a_file_without_the_sidebar_state_loads_with_the_sidebar_shown_on_the_file_tree() {
+    let path = testing::folder("no-sidebar").join("windows.json");
+    let text = r#"{"windows": [{"bounds": null, "grid": {"columns": 24, "rows": 12},
+        "terminals": [{"rect": {"x": 0, "y": 0, "width": 24, "height": 12},
+        "folder": "/tmp", "name": null}], "minimized": [], "focused": 0}]}"#;
+    std::fs::write(&path, text).unwrap();
+    let windows = load(&path).windows;
+    assert_eq!(windows.len(), 1);
+    assert_eq!(
+        windows[0].sidebar,
+        SidebarState {
+            shown: true,
+            view: View::FileTree,
+        }
+    );
+}

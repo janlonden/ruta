@@ -1,0 +1,351 @@
+//! The window tests drive a window the way a person does, with keys, clicks and drags, and
+//! each terminal runs a real `/bin/sh`. This module holds the builders, the reads and the
+//! screenshot helpers that the tests in `tests/` share. A screenshot test paints a window
+//! with GPUI's headless renderer at scale 2 and reads pixels from the frame.
+
+use std::ops::Range;
+use std::sync::Arc;
+
+use alacritty_terminal::term::Term;
+use alacritty_terminal::vte::ansi::Rgb;
+use gpui::{
+    Action, HeadlessAppContext, Size, TestAppContext, VisualTestContext, WindowHandle, size,
+};
+use image::RgbaImage;
+
+use super::sidebar::FOLDER_INTERVAL;
+use super::*;
+use crate::command::Platform;
+use crate::config::{COLUMNS, Config, ROWS};
+use crate::grid::Rect;
+use crate::grid::tests::rect;
+use crate::preview::Preview;
+use crate::pty::Listener;
+use crate::status::MinimizedTerminal;
+use crate::testing::{self, sh};
+
+mod attention;
+mod click;
+mod config;
+mod fields;
+mod font_size;
+mod menu;
+mod minimized;
+mod mouse;
+mod sidebar;
+mod terminals;
+mod zoom;
+
+/// Opens a window in `folder` with the default settings.
+fn open(folder: &Path, cx: &mut TestAppContext) -> (WindowHandle<RutaWindow>, VisualTestContext) {
+    open_with(folder, |this, _| this, cx)
+}
+
+/// Opens a window in `folder` with the default settings and the sidebar hidden, so the grid
+/// takes the whole width.
+fn open_without_sidebar(
+    folder: &Path,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext) {
+    open_with(folder, RutaWindow::without_sidebar, cx)
+}
+
+fn open_with(
+    folder: &Path,
+    finish: impl FnOnce(RutaWindow, &mut Context<RutaWindow>) -> RutaWindow + 'static,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext) {
+    cx.executor().allow_parking();
+    cx.update(|cx| {
+        settings::apply(Ok(Config::defaults(Platform::current())), cx);
+        start_notifications(cx);
+    });
+    let window = cx
+        .update(|cx| {
+            cx.open_window(gpui::WindowOptions::default(), |window, cx| {
+                cx.new(|cx| {
+                    let this = RutaWindow::new(sh(), folder, window, cx);
+                    finish(this, cx)
+                })
+            })
+        })
+        .unwrap();
+    let cx = VisualTestContext::from_window(window.into(), cx);
+    cx.run_until_parked();
+    (window, cx)
+}
+
+/// Runs the app until a condition that a shell, git or a file watcher makes true holds. The
+/// clock moves too, so the folder and status polls and the reload of the config file fire.
+fn wait_for(
+    what: &str,
+    cx: &mut VisualTestContext,
+    mut condition: impl FnMut(&mut VisualTestContext) -> bool,
+) {
+    testing::wait_for(what, || {
+        cx.executor().advance_clock(FOLDER_INTERVAL);
+        cx.run_until_parked();
+        condition(cx)
+    });
+}
+
+/// Applies a config file's text as if the file had just changed.
+fn change_config(text: &str, cx: &mut VisualTestContext) {
+    cx.update(|_, cx| settings::apply(Config::parse(text, Platform::current()), cx));
+    cx.run_until_parked();
+}
+
+/// Types a line into the view that has the keyboard and presses Enter.
+fn type_line(line: &str, cx: &mut VisualTestContext) {
+    cx.simulate_input(line);
+    cx.simulate_keystrokes(&crate::test_keys("enter"));
+}
+
+/// Runs `cat -v` with echo and line editing off, so the terminal driver passes every byte to
+/// it untouched, and waits until `stty` has switched them off. Keys typed before that would
+/// still go through the line editing. `sh -c` runs the commands without job control, because
+/// under load the shell's job control may fail to make a new process group and print an error.
+fn start_cat(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestContext) {
+    type_line(
+        "sh -c 'stty -echo -icanon; echo cat-$((6*7)); exec cat -v'",
+        cx,
+    );
+    wait_for("stty turns off echo and line editing", cx, |cx| {
+        screen_text(window, id, cx).contains("cat-42")
+    });
+}
+
+/// Ends the shell of terminal `id` as if the user typed `exit` in it, also when the terminal
+/// doesn't have the keyboard.
+fn exit_shell(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestContext) {
+    window
+        .read_with(cx, |this, cx| {
+            this.terminal(id)
+                .unwrap()
+                .read(cx)
+                .pty()
+                .write(b"exit\r".to_vec());
+        })
+        .unwrap();
+}
+
+/// The terminals on the grid with their rectangles.
+fn rects(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<(TerminalId, Rect)> {
+    window
+        .read_with(cx, |this, _| {
+            this.arrangement().grid().terminals().collect()
+        })
+        .unwrap()
+}
+
+/// The focused terminal. The tests that call this have a terminal on the grid.
+fn focused(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> TerminalId {
+    window
+        .read_with(cx, |this, _| this.arrangement().focused())
+        .unwrap()
+        .unwrap()
+}
+
+fn minimized(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> Vec<MinimizedTerminal> {
+    window
+        .read_with(cx, |this, _| this.minimized_terminals())
+        .unwrap()
+}
+
+/// Whether the terminal's view has the keyboard.
+fn has_keyboard(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> bool {
+    window
+        .update(cx, |this, window, cx| {
+            this.terminal(id)
+                .unwrap()
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        })
+        .unwrap()
+}
+
+fn sidebar_has_keyboard(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> bool {
+    window
+        .update(cx, |this, window, cx| this.sidebar_has_keyboard(window, cx))
+        .unwrap()
+}
+
+fn palette_is_open(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> bool {
+    window
+        .read_with(cx, |this, _| this.palette().is_some())
+        .unwrap()
+}
+
+/// What `read` returns from the state of terminal `id`: its screen, scrollback, selection
+/// and modes.
+fn read_term<T>(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+    read: impl FnOnce(&Term<Listener>) -> T,
+) -> T {
+    window
+        .read_with(cx, |this, cx| {
+            read(&this.terminal(id).unwrap().read(cx).pty().term().lock())
+        })
+        .unwrap()
+}
+
+/// The text on the terminal's screen, line after line with no line breaks.
+fn screen_text(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> String {
+    read_term(window, id, cx, |term| {
+        term.renderable_content()
+            .display_iter
+            .map(|cell| cell.c)
+            .collect()
+    })
+}
+
+/// `macos` on macOS and `linux` elsewhere, for a key or a key label that differs by platform.
+fn label(macos: &str, linux: &str) -> String {
+    if cfg!(target_os = "macos") {
+        macos
+    } else {
+        linux
+    }
+    .into()
+}
+
+/// The preview once it has loaded, or `None` while it is closed or loading.
+fn preview(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<Preview> {
+    window
+        .read_with(cx, |this, cx| {
+            this.preview()
+                .and_then(|view| view.read(cx).preview().cloned())
+        })
+        .unwrap()
+}
+
+/// The device pixels per logical pixel of a screenshot.
+const SCALE: f32 = 2.;
+
+/// A window of 480 by 240 logical pixels in `folder` for screenshots, with the sidebar
+/// hidden. It reports the light appearance.
+fn screenshot_window(folder: &Path) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
+    open_headless(
+        folder,
+        size(px(480.), px(240.)),
+        RutaWindow::without_sidebar,
+    )
+}
+
+/// A window of 720 by 360 logical pixels in `folder` for screenshots, with the sidebar. It
+/// reports the light appearance.
+fn screenshot_window_with_sidebar(folder: &Path) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
+    open_headless(folder, size(px(720.), px(360.)), |this, _| this)
+}
+
+fn open_headless(
+    folder: &Path,
+    window_size: Size<Pixels>,
+    finish: impl FnOnce(RutaWindow, &mut Context<RutaWindow>) -> RutaWindow + 'static,
+) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
+    let mut cx = HeadlessAppContext::with_platform(
+        crate::test_text_system(),
+        Arc::new(()),
+        gpui_platform::current_headless_renderer,
+    );
+    cx.allow_parking();
+    cx.update(|cx| settings::apply(Ok(Config::defaults(Platform::current())), cx));
+    let window = cx
+        .open_window(window_size, |window, cx| {
+            cx.new(|cx| {
+                let this = RutaWindow::new(sh(), folder, window, cx);
+                finish(this, cx)
+            })
+        })
+        .unwrap();
+    cx.run_until_parked();
+    (cx, window)
+}
+
+fn dispatch(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, action: impl Action) {
+    cx.update_window(window.into(), |_, window, cx| {
+        window.dispatch_action(Box::new(action), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+/// Runs a screenshot window until a condition that a shell, git or a loading preview makes
+/// true holds. The clock moves too, so the folder and status polls fire.
+fn wait_until(
+    what: &str,
+    cx: &mut HeadlessAppContext,
+    window: WindowHandle<RutaWindow>,
+    mut condition: impl FnMut(&RutaWindow, &App) -> bool,
+) {
+    testing::wait_for(what, || {
+        cx.advance_clock(FOLDER_INTERVAL);
+        cx.run_until_parked();
+        window
+            .read_with(cx, |this, cx| condition(this, cx))
+            .unwrap()
+    });
+}
+
+fn screenshot(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) -> RgbaImage {
+    cx.capture_screenshot(window.into()).unwrap()
+}
+
+/// The logical heights of the row of device pixels at `y`.
+fn row(y: f32) -> Range<f32> {
+    y..y + 1. / SCALE
+}
+
+/// How many pixels that pass `test` lie in a rectangle given in logical pixels.
+fn count(image: &RgbaImage, xs: Range<f32>, ys: Range<f32>, test: impl Fn(Rgb) -> bool) -> usize {
+    let xs = (xs.start * SCALE) as u32..(xs.end * SCALE) as u32;
+    let ys = (ys.start * SCALE) as u32..(ys.end * SCALE) as u32;
+    ys.flat_map(|y| xs.clone().map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let [r, g, b, _] = image.get_pixel(x, y).0;
+            test(Rgb { r, g, b })
+        })
+        .count()
+}
+
+/// Whether a pixel that passes `test` lies in a rectangle given in logical pixels.
+fn area_has(image: &RgbaImage, xs: Range<f32>, ys: Range<f32>, test: impl Fn(Rgb) -> bool) -> bool {
+    count(image, xs, ys, test) > 0
+}
+
+/// Whether every pixel in a rectangle given in logical pixels has the color.
+fn area_is(image: &RgbaImage, xs: Range<f32>, ys: Range<f32>, color: Rgb) -> bool {
+    !area_has(image, xs, ys, |pixel| pixel != color)
+}
+
+/// The test of `count` and `area_has` for one color.
+fn is(color: Rgb) -> impl Fn(Rgb) -> bool {
+    move |pixel| pixel == color
+}
+
+/// Writes the frame as a PPM file into the folder in `RUTA_DUMP`, if it is set, so a person
+/// can look at what the assertions check. `sips -s format png` converts it.
+fn dump(image: &RgbaImage, name: &str) {
+    let Some(folder) = std::env::var_os("RUTA_DUMP") else {
+        return;
+    };
+    let mut out = format!("P6 {} {} 255\n", image.width(), image.height()).into_bytes();
+    for pixel in image.pixels() {
+        out.extend_from_slice(&pixel.0[..3]);
+    }
+    std::fs::write(Path::new(&folder).join(format!("{name}.ppm")), out).unwrap();
+}

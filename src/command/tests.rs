@@ -1,0 +1,316 @@
+//! Tests of the commands' names, labels and default keys on both platforms.
+
+use super::*;
+use crate::grid::Direction;
+
+#[test]
+fn every_command_has_its_own_name_and_is_found_by_it() {
+    let mut names: Vec<&str> = Command::ALL.iter().map(|command| command.name()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), Command::ALL.len());
+    for command in Command::ALL {
+        assert_eq!(Command::from_name(command.name()), Some(command));
+    }
+    assert_eq!(
+        Command::from_name("new-terminal"),
+        Some(Command::NewTerminal)
+    );
+    assert_eq!(Command::from_name("New terminal"), None);
+}
+
+#[test]
+fn the_macos_defaults_are_the_keys_in_the_design() {
+    let key = |command: Command| command.default_keys(Platform::MacOs);
+    assert_eq!(key(Command::CommandPalette), "cmd-shift-p");
+    assert_eq!(key(Command::NewTerminal), "cmd-t");
+    assert_eq!(key(Command::CloseTerminal), "cmd-w");
+    assert_eq!(key(Command::Focus(Direction::Left)), "cmd-alt-left");
+    assert_eq!(key(Command::Focus(Direction::Down)), "cmd-alt-down");
+    assert_eq!(key(Command::Swap(Direction::Up)), "cmd-alt-shift-up");
+    assert_eq!(key(Command::Resize(Direction::Right)), "cmd-ctrl-right");
+    assert_eq!(key(Command::DistributeEvenly), "cmd-e");
+    assert_eq!(key(Command::Copy), "cmd-c");
+    assert_eq!(key(Command::Paste), "cmd-v");
+    assert_eq!(key(Command::Quit), "cmd-q");
+}
+
+#[test]
+fn the_linux_defaults_use_ctrl_shift_where_macos_uses_cmd() {
+    let key = |command: Command| command.default_keys(Platform::Linux);
+    assert_eq!(key(Command::CommandPalette), "ctrl-shift-p");
+    assert_eq!(key(Command::NewTerminal), "ctrl-shift-t");
+    assert_eq!(key(Command::CloseTerminal), "ctrl-shift-w");
+    assert_eq!(key(Command::Focus(Direction::Left)), "ctrl-shift-alt-left");
+    assert_eq!(key(Command::Resize(Direction::Right)), "ctrl-shift-right");
+    assert_eq!(key(Command::DistributeEvenly), "ctrl-shift-e");
+    assert_eq!(key(Command::Copy), "ctrl-shift-c");
+    assert_eq!(key(Command::Paste), "ctrl-shift-v");
+    assert_eq!(key(Command::Quit), "ctrl-shift-q");
+}
+
+#[test]
+fn on_linux_swapping_uses_super_because_ctrl_shift_alt_moves_the_focus() {
+    assert_eq!(
+        Command::Swap(Direction::Left).default_keys(Platform::Linux),
+        "ctrl-shift-super-left"
+    );
+}
+
+#[test]
+fn on_linux_splitting_one_above_the_other_uses_super_because_ctrl_shift_d_splits_side_by_side() {
+    let mac = |command: Command| command.default_keys(Platform::MacOs);
+    let linux = |command: Command| command.default_keys(Platform::Linux);
+    assert_eq!(mac(Command::SplitSideBySide), "cmd-d");
+    assert_eq!(linux(Command::SplitSideBySide), "ctrl-shift-d");
+    assert_eq!(mac(Command::SplitOneAboveTheOther), "cmd-shift-d");
+    assert_eq!(linux(Command::SplitOneAboveTheOther), "ctrl-shift-super-d");
+}
+
+#[test]
+fn minimizing_and_restoring_have_keys_and_renaming_has_none() {
+    let mac = |command: Command| command.default_keys(Platform::MacOs);
+    let linux = |command: Command| command.default_keys(Platform::Linux);
+    assert_eq!(mac(Command::MinimizeTerminal), "cmd-m");
+    assert_eq!(linux(Command::MinimizeTerminal), "ctrl-shift-m");
+    assert_eq!(mac(Command::RestoreMinimized(0)), "cmd-1");
+    assert_eq!(mac(Command::RestoreMinimized(8)), "cmd-9");
+    assert_eq!(mac(Command::RenameTerminal), "");
+    assert_eq!(linux(Command::RenameTerminal), "");
+}
+
+/// GPUI on Linux reports Ctrl+Shift+1 as `ctrl-!` on a US layout and as other symbols on
+/// other layouts, so `ctrl-shift-1` would never match.
+#[test]
+fn on_linux_restoring_uses_ctrl_alt_and_a_digit_without_shift() {
+    let linux = |command: Command| command.default_keys(Platform::Linux);
+    assert_eq!(linux(Command::RestoreMinimized(0)), "ctrl-alt-1");
+    assert_eq!(linux(Command::RestoreMinimized(8)), "ctrl-alt-9");
+}
+
+/// The config check refuses Shift with a digit on Linux, so `ctrl-shift-0` would not load.
+#[test]
+fn the_font_size_commands_have_cmd_keys_on_macos_and_ctrl_alt_keys_on_linux() {
+    let mac = |command: Command| command.default_keys(Platform::MacOs);
+    let linux = |command: Command| command.default_keys(Platform::Linux);
+    assert_eq!(mac(Command::IncreaseFontSize), "cmd-=");
+    assert_eq!(mac(Command::DecreaseFontSize), "cmd--");
+    assert_eq!(mac(Command::ResetFontSize), "cmd-0");
+    assert_eq!(linux(Command::IncreaseFontSize), "ctrl-alt-=");
+    assert_eq!(linux(Command::DecreaseFontSize), "ctrl-alt--");
+    assert_eq!(linux(Command::ResetFontSize), "ctrl-alt-0");
+    assert_eq!(Command::IncreaseFontSize.name(), "increase-font-size");
+    assert_eq!(Command::DecreaseFontSize.name(), "decrease-font-size");
+    assert_eq!(Command::ResetFontSize.name(), "reset-font-size");
+    assert_eq!(Command::IncreaseFontSize.label(), "Increase font size");
+    assert_eq!(Command::DecreaseFontSize.label(), "Decrease font size");
+    assert_eq!(Command::ResetFontSize.label(), "Reset font size");
+    for command in [
+        Command::IncreaseFontSize,
+        Command::DecreaseFontSize,
+        Command::ResetFontSize,
+    ] {
+        assert_eq!(command.scope(), Scope::Window);
+        assert!(command.in_palette());
+    }
+}
+
+#[test]
+fn copy_and_paste_belong_to_the_terminal_and_quit_to_the_app() {
+    assert_eq!(Command::Copy.scope(), Scope::Terminal);
+    assert_eq!(Command::Paste.scope(), Scope::Terminal);
+    assert_eq!(Command::Quit.scope(), Scope::App);
+    assert_eq!(Command::NewTerminal.scope(), Scope::Window);
+    assert_eq!(Command::CommandPalette.scope(), Scope::Window);
+}
+
+#[test]
+fn the_sidebar_has_its_keys_and_showing_ignored_files_has_none() {
+    let mac = |command: Command| command.default_keys(Platform::MacOs);
+    let linux = |command: Command| command.default_keys(Platform::Linux);
+    assert_eq!(mac(Command::ToggleSidebar), "cmd-b");
+    assert_eq!(linux(Command::ToggleSidebar), "ctrl-shift-b");
+    assert_eq!(mac(Command::ShowFileTree), "cmd-shift-e");
+    // On Linux, ctrl-shift-e distributes evenly.
+    assert_eq!(linux(Command::ShowFileTree), "ctrl-shift-super-e");
+    assert_eq!(mac(Command::ShowChangesList), "cmd-shift-g");
+    assert_eq!(linux(Command::ShowChangesList), "ctrl-shift-g");
+    assert_eq!(
+        Command::from_name("show-changes-list"),
+        Some(Command::ShowChangesList)
+    );
+    assert_eq!(mac(Command::ShowIgnoredFiles), "");
+    assert_eq!(linux(Command::ShowIgnoredFiles), "");
+}
+
+#[test]
+fn copying_the_path_and_opening_the_editor_work_in_files_and_changes() {
+    assert_eq!(Command::CopyPath.scope(), Scope::Sidebar);
+    assert_eq!(Command::OpenInEditor.scope(), Scope::Sidebar);
+    assert_eq!(Command::ToggleSidebar.scope(), Scope::Window);
+    assert_eq!(
+        Command::from_name("open-in-editor"),
+        Some(Command::OpenInEditor)
+    );
+}
+
+#[test]
+fn the_keys_inside_the_palette_files_and_changes_and_the_preview_are_commands() {
+    let both = |command: Command| {
+        let mac = command.default_keys(Platform::MacOs);
+        assert_eq!(mac, command.default_keys(Platform::Linux));
+        (mac, command.scope())
+    };
+    let named = |name: &str| Command::from_name(name).unwrap();
+    assert_eq!(both(named("palette-select-next")), ("down", Scope::Palette));
+    assert_eq!(
+        both(named("palette-select-previous")),
+        ("up", Scope::Palette)
+    );
+    assert_eq!(both(named("palette-run")), ("enter", Scope::Palette));
+    assert_eq!(both(named("palette-dismiss")), ("escape", Scope::Palette));
+    assert_eq!(both(named("sidebar-select-next")), ("down", Scope::Sidebar));
+    assert_eq!(
+        both(named("sidebar-select-previous")),
+        ("up", Scope::Sidebar)
+    );
+    assert_eq!(
+        both(named("sidebar-open-folder")),
+        ("right", Scope::Sidebar)
+    );
+    assert_eq!(
+        both(named("sidebar-close-folder")),
+        ("left", Scope::Sidebar)
+    );
+    assert_eq!(both(named("sidebar-open-entry")), ("enter", Scope::Sidebar));
+    assert_eq!(both(named("sidebar-leave")), ("escape", Scope::Sidebar));
+    assert_eq!(both(named("close-preview")), ("escape", Scope::Preview));
+}
+
+/// Asserts that the command `name` is in the palette with `label`, the default keys `macos`
+/// and `linux`, and `scope`.
+fn assert_command(name: &str, label: &str, macos: &str, linux: &str, scope: Scope) {
+    let command = Command::from_name(name).unwrap();
+    assert_eq!(command.label(), label);
+    assert_eq!(command.default_keys(Platform::MacOs), macos);
+    assert_eq!(command.default_keys(Platform::Linux), linux);
+    assert_eq!(command.scope(), scope);
+    assert!(command.in_palette());
+}
+
+#[test]
+fn select_all_works_in_the_terminal_with_cmd_a_and_ctrl_shift_a() {
+    assert_command(
+        "select-all",
+        "Select all",
+        "cmd-a",
+        "ctrl-shift-a",
+        Scope::Terminal,
+    );
+}
+
+#[test]
+fn clearing_the_scrollback_works_in_the_terminal_with_cmd_k_and_ctrl_shift_k() {
+    assert_command(
+        "clear-scrollback",
+        "Clear scrollback",
+        "cmd-k",
+        "ctrl-shift-k",
+        Scope::Terminal,
+    );
+}
+
+#[test]
+fn the_scroll_commands_work_in_the_terminal_and_page_with_shift() {
+    let terminal = Scope::Terminal;
+    let up = "Scroll up one page";
+    assert_command(
+        "scroll-page-up",
+        up,
+        "shift-pageup",
+        "shift-pageup",
+        terminal,
+    );
+    let down = "Scroll down one page";
+    assert_command(
+        "scroll-page-down",
+        down,
+        "shift-pagedown",
+        "shift-pagedown",
+        terminal,
+    );
+    let top = "Scroll to the top";
+    assert_command(
+        "scroll-to-top",
+        top,
+        "cmd-home",
+        "ctrl-shift-home",
+        terminal,
+    );
+    let bottom = "Scroll to the bottom";
+    assert_command(
+        "scroll-to-bottom",
+        bottom,
+        "cmd-end",
+        "ctrl-shift-end",
+        terminal,
+    );
+}
+
+#[test]
+fn opening_the_config_file_works_in_a_window_with_cmd_comma_and_ctrl_alt_comma() {
+    let label = "Open the config file";
+    assert_command("open-config", label, "cmd-,", "ctrl-alt-,", Scope::Window);
+}
+
+#[test]
+fn full_screen_works_in_a_window_with_ctrl_cmd_f_and_f11() {
+    let label = "Enter or leave full screen";
+    assert_command(
+        "toggle-full-screen",
+        label,
+        "ctrl-cmd-f",
+        "f11",
+        Scope::Window,
+    );
+}
+
+#[test]
+fn zooming_a_terminal_works_in_a_window_with_cmd_shift_enter_and_ctrl_shift_enter() {
+    assert_command(
+        "zoom-terminal",
+        "Zoom or unzoom terminal",
+        "cmd-shift-enter",
+        "ctrl-shift-enter",
+        Scope::Window,
+    );
+}
+
+#[test]
+fn closing_all_folders_works_in_the_window_from_the_palette_and_has_no_key() {
+    assert_command(
+        "close-all-folders",
+        "Close all folders",
+        "",
+        "",
+        Scope::Window,
+    );
+}
+
+#[test]
+fn showing_in_the_file_manager_and_opening_with_the_default_app_work_in_the_sidebar() {
+    assert_command(
+        "show-in-file-manager",
+        "Show in file manager",
+        "",
+        "",
+        Scope::Sidebar,
+    );
+    assert_command(
+        "open-with-default-app",
+        "Open with default app",
+        "",
+        "",
+        Scope::Sidebar,
+    );
+}

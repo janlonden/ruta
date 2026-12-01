@@ -1,0 +1,72 @@
+//! Tests of what the preview decides to show and its header.
+
+use std::path::Path;
+
+use crate::command::Command;
+use crate::git::{Area, Change};
+use crate::sidebar::Target;
+
+use super::*;
+
+#[test]
+fn a_file_over_2_mb_or_50000_lines_is_too_large_to_show() {
+    let too_large = Preview::Message("The file is too large to show.".into());
+    let path = Path::new("big.txt");
+    let bytes = vec![b'a'; MAX_TEXT_BYTES as usize + 1];
+    assert_eq!(of_file(path, &bytes), too_large);
+    let lines = "a\n".repeat(MAX_TEXT_LINES + 1);
+    assert_eq!(of_file(path, lines.as_bytes()), too_large);
+    let lines = "a\n".repeat(MAX_TEXT_LINES);
+    assert!(matches!(
+        of_file(path, lines.as_bytes()),
+        Preview::Text { .. }
+    ));
+}
+
+#[test]
+fn a_change_without_a_diff_gets_a_message() {
+    assert_eq!(
+        of_diff(String::new()),
+        Preview::Message("Git shows no differences for this file.".into())
+    );
+}
+
+#[test]
+fn the_header_names_a_file_and_its_folder_inside_the_root() {
+    let target = Target::File("/repo/src/grid/mod.rs".into());
+    let header = Header::of(&target, Path::new("/repo"));
+    assert_eq!(header.path, Path::new("/repo/src/grid/mod.rs"));
+    assert_eq!(header.name, "mod.rs");
+    assert_eq!(header.folder, "src/grid");
+}
+
+#[test]
+fn the_header_of_a_change_joins_its_path_to_the_root() {
+    let change = Change {
+        area: Area::Unstaged,
+        path: "README.md".into(),
+        status: 'M',
+        from: None,
+        lines: None,
+    };
+    let header = Header::of(&Target::Change(change), Path::new("/repo"));
+    assert_eq!(header.path, Path::new("/repo/README.md"));
+    assert_eq!(header.name, "README.md");
+    assert_eq!(header.folder, "");
+}
+
+#[test]
+fn a_file_outside_the_root_shows_its_whole_folder() {
+    let header = Header::of(&Target::File("/notes/today.md".into()), Path::new("/repo"));
+    assert_eq!(header.folder, "/notes");
+}
+
+#[test]
+fn the_preview_calls_its_close_action_close_and_the_others_by_their_labels() {
+    assert_eq!(action_label(Command::ClosePreview), "Close");
+    assert_eq!(action_label(Command::CopyPath), Command::CopyPath.label());
+    assert_eq!(
+        action_label(Command::OpenInEditor),
+        Command::OpenInEditor.label()
+    );
+}

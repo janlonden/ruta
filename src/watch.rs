@@ -1,0 +1,111 @@
+//! Watching the file system: the folder of the config file, and the root of the sidebar's
+//! folder. This module is in the edge layer. Each function starts a `notify` watcher and
+//! returns it with the receiver of its events, and the tests of an event say which events the
+//! caller acts on.
+
+use std::path::{Path, PathBuf};
+
+use futures::channel::mpsc::{UnboundedReceiver, unbounded};
+use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+
+use crate::git::Location;
+
+/// The events of a watcher, as `notify` sends them.
+type Events = UnboundedReceiver<notify::Result<notify::Event>>;
+
+/// Watches the folder of the config file at `path`, which it creates when it is missing. It
+/// watches the folder rather than the file, because many editors save by writing a new file
+/// and renaming it over the old one, and a watch on the old file would stop there.
+///
+/// # Errors
+///
+/// Fails when the folder can't be created or watched.
+pub(crate) fn config_folder(path: &Path) -> (anyhow::Result<RecommendedWatcher>, Events) {
+    let (sender, events) = unbounded();
+    let start = || -> anyhow::Result<RecommendedWatcher> {
+        let folder = crate::config::make_folder(path)?;
+        let mut watcher = notify::recommended_watcher(sender)?;
+        watcher.watch(folder, RecursiveMode::NonRecursive)?;
+        Ok(watcher)
+    };
+    (start(), events)
+}
+
+/// Whether a watcher event may have changed the file at `path`. A rename carries both paths,
+/// and `FSEvents` reports resolved paths, so this compares file names.
+pub(crate) fn is_about(event: &notify::Result<notify::Event>, path: &Path) -> bool {
+    match event {
+        Ok(event) => {
+            event.need_rescan()
+                || event
+                    .paths
+                    .iter()
+                    .any(|changed| changed.file_name() == path.file_name())
+        }
+        Err(_) => true,
+    }
+}
+
+/// Watches the root of `location`. In a repo the watch covers the whole tree and the git dir,
+/// which a linked worktree keeps outside the tree, so `git add` and `git commit` show too.
+/// Outside a repo, such as in the home folder, only the root is watched, and
+/// `open_folders` adds the open folders.
+///
+/// # Errors
+///
+/// Fails when a folder can't be watched.
+pub(crate) fn root(location: &Location) -> (notify::Result<RecommendedWatcher>, Events) {
+    let (sender, events) = unbounded();
+    let watcher = notify::recommended_watcher(sender).and_then(|mut watcher| {
+        match &location.git_dir {
+            Some(git_dir) => {
+                watcher.watch(&location.root, RecursiveMode::Recursive)?;
+                if !git_dir.starts_with(&location.root) {
+                    watcher.watch(git_dir, RecursiveMode::NonRecursive)?;
+                }
+            }
+            None => watcher.watch(&location.root, RecursiveMode::NonRecursive)?,
+        }
+        Ok(watcher)
+    });
+    (watcher, events)
+}
+
+/// Outside a repo, adds a watch on each open folder, given relative to the root.
+pub(crate) fn open_folders<'a>(
+    watcher: &mut RecommendedWatcher,
+    location: &Location,
+    folders: impl IntoIterator<Item = &'a PathBuf>,
+) {
+    if location.git_dir.is_some() {
+        return;
+    }
+    for folder in folders {
+        // A folder that can't be watched still shows, and only its changes go unseen until
+        // the next listing.
+        let _ = watcher.watch(&location.root.join(folder), RecursiveMode::NonRecursive);
+    }
+}
+
+/// Whether a watcher event may change what the sidebar shows. Git writes lock files and
+/// objects all the time, and neither changes the status on its own.
+pub(crate) fn matters(event: &notify::Result<notify::Event>, git_dir: Option<&Path>) -> bool {
+    let Ok(event) = event else {
+        return true;
+    };
+    if event.need_rescan() || event.paths.is_empty() {
+        return true;
+    }
+    event.paths.iter().any(|path| {
+        let is_lock = path
+            .extension()
+            .is_some_and(|extension| extension == "lock");
+        let in_git_store = git_dir.is_some_and(|git_dir| {
+            path.starts_with(git_dir.join("objects")) || path.starts_with(git_dir.join("logs"))
+        });
+        !is_lock && !in_git_store
+    })
+}
+
+#[cfg(test)]
+mod tests;

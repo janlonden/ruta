@@ -1,0 +1,49 @@
+#!/bin/bash
+# Formats the staged Rust files of every commit with rustfmt, so that the code
+# passes `cargo fmt --check` in the gate (docs/rust-standards.md). It runs on
+# every branch, because work reaches main through merges and fast-forwards,
+# and git runs no pre-commit hook for those.
+#
+# The hook formats the staged copy of each file, so a commit holds exactly the
+# lines that were staged. It writes the formatted copy back to the working tree
+# only when the file has no unstaged changes, because those changes are not part
+# of the commit and the hook must not touch them.
+#
+# `git commit <paths>` locks the real index before the hook runs, so the hook
+# can only format the commit and the working tree. The index then keeps the
+# unformatted copy until the next `git add` of that file.
+
+set -euo pipefail
+
+# A path is a file name here and never a glob. This also turns `*.rs` into a
+# literal name, so the loop picks out Rust files itself.
+export GIT_LITERAL_PATHSPECS=1
+
+config="$(git rev-parse --show-toplevel)/rustfmt.toml"
+
+# `--allow-empty` and an amend of only the message stage nothing, and git
+# allows those commits on purpose.
+staged_changes=true
+git diff --cached --quiet && staged_changes=false
+
+git diff --cached --name-only --diff-filter=ACMR -z |
+	while IFS= read -r -d '' path; do
+		[[ $path == *.rs ]] || continue
+		mode=$(git ls-files --stage -- "$path" | cut -d ' ' -f 1)
+		if ! blob=$(git show ":$path" | rustfmt --config-path "$config" --emit stdout |
+			git hash-object -w --stdin --path "$path"); then
+			echo "rustfmt could not parse $path, see the error above." >&2
+			exit 1
+		fi
+		if git diff --quiet -- "$path"; then
+			git cat-file blob "$blob" >"$path"
+		fi
+		git update-index --cacheinfo "$mode,$blob,$path"
+	done
+
+# Git checks for an empty commit before this hook runs and not after, so a
+# change of only formatting would become an empty commit.
+if $staged_changes && git diff --cached --quiet; then
+	echo "Nothing to commit after formatting." >&2
+	exit 1
+fi

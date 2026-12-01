@@ -1,0 +1,219 @@
+//! The keys and clicks that the palette, the file search, the context menu and the confirmation
+//! share, and the rows and the box that the first three draw. This module is in the shell.
+//! Each of these views holds a `List` from the core, hands it a `list::Key`, writes the new list
+//! back once and carries out the reply. The palette and the file search also hand their list
+//! the text of their query field.
+
+use gpui::{
+    App, Context, Div, ElementId, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
+    MouseButton, Stateful, Subscription, Window, div, prelude::*, px,
+};
+use gpui_kit::component::input::{InputEvent, InputState};
+
+use crate::actions::{Confirm, Dismiss, PALETTE_CONTEXT, SelectNext, SelectPrevious};
+use crate::colors::Theme;
+use crate::config::KeyLabel;
+use crate::list::{Key, List, Query, Reply};
+use crate::look::{
+    self, ENTRY_CORNER_RADIUS, LIST_PADDING, PALETTE_WIDTH, QUERY_PADDING_BOTTOM,
+    QUERY_PADDING_TOP, QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING,
+};
+use crate::text_field;
+
+/// The most rows the palette and the file search show at once. The arrow keys scroll
+/// through the rest.
+pub(crate) const VISIBLE_ROWS: usize = 12;
+
+/// A view that shows a list and emits what the user chose from it.
+pub(crate) trait ListView: EventEmitter<Self::Event> + Sized + 'static {
+    /// The default is only a placeholder while the list answers a key.
+    type List: List + Default;
+    type Event: 'static;
+
+    fn list_mut(&mut self) -> &mut Self::List;
+
+    /// The event that runs or opens `choice`.
+    fn chosen(&self, choice: <Self::List as List>::Choice) -> Self::Event;
+
+    /// The event that closes the list without a choice.
+    fn dismissed(&self) -> Self::Event;
+}
+
+/// Hands `key` to the view's list, keeps the list it returns, and carries out the reply.
+pub(crate) fn take_key<V: ListView>(view: &mut V, key: Key, cx: &mut Context<V>) {
+    // The list takes the key by value, so the view lends it out and keeps the default in its
+    // place for this one call. A copy would copy the file search's matches on every key, and
+    // a crate that swaps in place aborts the app on a panic.
+    let (list, reply) = std::mem::take(view.list_mut()).take(key);
+    *view.list_mut() = list;
+    match reply {
+        Reply::Ignored => {}
+        Reply::Changed => {
+            // The key would otherwise also reach the view under the list.
+            cx.stop_propagation();
+            cx.notify();
+        }
+        Reply::Chosen(choice) => {
+            let event = view.chosen(choice);
+            cx.emit(event);
+        }
+        Reply::Dismissed => {
+            let event = view.dismissed();
+            cx.emit(event);
+        }
+    }
+}
+
+/// `element` with the keys of the palette: the commands that move the selection, run the
+/// selected entry and close the list.
+pub(crate) fn with_list_keys<V: ListView>(element: Div, cx: &Context<V>) -> Div {
+    element
+        .on_action(cx.listener(|view, _: &Confirm, _, cx| take_key(view, Key::Confirm, cx)))
+        .on_action(cx.listener(|view, _: &Dismiss, _, cx| take_key(view, Key::Dismiss, cx)))
+        .on_action(cx.listener(|view, _: &SelectNext, _, cx| take_key(view, Key::Next, cx)))
+        .on_action(cx.listener(|view, _: &SelectPrevious, _, cx| {
+            take_key(view, Key::Previous, cx);
+        }))
+}
+
+/// The query field of the palette or the file search, which has the list's keyboard.
+pub(crate) struct QueryField {
+    input: Entity<InputState>,
+    _changes: Subscription,
+}
+
+impl QueryField {
+    /// An empty field that shows `placeholder` and hands each change of its text to the list of
+    /// the view, which ranks its entries with it.
+    pub(crate) fn new<V>(
+        placeholder: &'static str,
+        window: &mut Window,
+        cx: &mut Context<V>,
+    ) -> Self
+    where
+        V: ListView<List: Query>,
+    {
+        let input = text_field::new("", placeholder, window, cx);
+        let changes = cx.subscribe(&input, |view, input, event: &InputEvent, cx| {
+            if !matches!(event, InputEvent::Change) {
+                return;
+            }
+            let query = input.read(cx).value();
+            // The list lends itself out for this one call, as in `take_key`.
+            let list = std::mem::take(view.list_mut()).with_query(&query);
+            *view.list_mut() = list;
+            cx.notify();
+        });
+        QueryField {
+            input,
+            _changes: changes,
+        }
+    }
+
+    /// The focus handle of the field, which is the list's keyboard.
+    pub(crate) fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.input.read(cx).focus_handle(cx)
+    }
+
+    /// Kit's field, which holds the text.
+    #[cfg(test)]
+    pub(crate) fn input(&self) -> &Entity<InputState> {
+        &self.input
+    }
+}
+
+/// `row` that emits `choice` on a left press, as Enter on the row would.
+pub(crate) fn chosen_on_click<V, C>(row: Stateful<Div>, choice: C, cx: &Context<V>) -> Stateful<Div>
+where
+    V: ListView<List: List<Choice = C>>,
+    C: Clone + 'static,
+{
+    row.on_mouse_down(
+        MouseButton::Left,
+        cx.listener(move |view, _, _, cx| {
+            let event = view.chosen(choice.clone());
+            cx.emit(event);
+        }),
+    )
+}
+
+/// One row of the palette, the file search or the context menu, with a faint fill when it is
+/// selected or under the pointer.
+pub(crate) fn row(
+    id: impl Into<ElementId>,
+    selected: bool,
+    theme: &Theme,
+    cx: &App,
+) -> Stateful<Div> {
+    let fill = look::selection(theme, theme.box_background);
+    div()
+        .id(id)
+        .cursor_pointer()
+        .hover(move |row| row.bg(fill))
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(ROW_GAP))
+        .h(px(look::scaled(ROW_HEIGHT, cx)))
+        .px(px(ROW_PADDING))
+        .rounded(px(ENTRY_CORNER_RADIUS))
+        .when(selected, |row| row.bg(fill))
+}
+
+/// `row` with a command's label on the left and its key on the right, as the palette and the
+/// context menu show a command.
+pub(crate) fn with_label_and_key(
+    row: Stateful<Div>,
+    label: impl IntoElement,
+    key: Option<&KeyLabel>,
+    theme: &Theme,
+    cx: &App,
+) -> Stateful<Div> {
+    row.child(div().min_w_0().truncate().child(label))
+        .children(key.map(|key| look::key_label(key, theme, cx)))
+}
+
+/// The box of the palette and the file search: the query field, then the rows, then a dim
+/// note. The box has the palette's key context.
+pub(crate) fn frame(
+    query: &QueryField,
+    rows: Vec<Stateful<Div>>,
+    note: Option<&str>,
+    theme: &Theme,
+    cx: &mut App,
+) -> Div {
+    let query_line = text_field::input(&query.input, cx);
+    let dim = |text: &str| {
+        div()
+            .text_color(look::hsla(theme.dim))
+            .child(text.to_string())
+    };
+    look::box_over_grid(cx)
+        .key_context(PALETTE_CONTEXT)
+        .map(text_field::with_field_events)
+        .w(px(look::scaled(PALETTE_WIDTH, cx)))
+        .max_w_full()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .px(px(QUERY_PADDING_X))
+                .pt(px(QUERY_PADDING_TOP))
+                .pb(px(QUERY_PADDING_BOTTOM))
+                .child(query_line),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .p(px(LIST_PADDING))
+                .children(rows)
+                .children(note.map(|note| {
+                    dim(note)
+                        .h(px(look::scaled(ROW_HEIGHT, cx)))
+                        .px(px(ROW_PADDING))
+                        .flex()
+                        .items_center()
+                })),
+        )
+}

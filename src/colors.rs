@@ -1,0 +1,267 @@
+//! The light and dark color sets, and how a terminal cell's color resolves to RGB. This module
+//! is in the pure core. The defaults come from variant C of the look prototype, with grays
+//! close to the ones macOS uses and its blue as the accent. The grays of the terminals and of
+//! the boxes over the grid come from variant AB of the borderless prototype. The `[colors]`
+//! table of the config file overrides them.
+
+use alacritty_terminal::term::cell::{Cell, Flags};
+use alacritty_terminal::term::color::Colors;
+use alacritty_terminal::vte::ansi::{Color, NamedColor, Rgb};
+
+/// The colors of one appearance, light or dark.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Theme {
+    /// The window, the toolbar and the sidebar.
+    pub(crate) window_background: Rgb,
+    /// A terminal without the focus, one step brighter than the window.
+    pub(crate) unfocused_terminal_background: Rgb,
+    /// The focused terminal and the preview, two steps brighter than the window.
+    pub(crate) terminal_background: Rgb,
+    /// A box over the grid: the palette, the file search, the context menu, the confirmation
+    /// and the problems with the config file.
+    pub(crate) box_background: Rgb,
+    /// Text, and the parts of a label that matter most.
+    pub(crate) foreground: Rgb,
+    /// Text that matters less, such as the title of a terminal without the focus.
+    pub(crate) dim: Rgb,
+    /// The one accent color: the mark of a running terminal, the selected text and the
+    /// terminal that a dragged title would swap with.
+    pub(crate) accent: Rgb,
+    /// The terminal's cursor.
+    pub(crate) cursor: Rgb,
+    /// The 16 colors that programs name, from black to bright white.
+    pub(crate) ansi: [Rgb; 16],
+}
+
+/// The color written as `0xrrggbb`.
+pub(crate) const fn rgb(hex: u32) -> Rgb {
+    Rgb {
+        r: (hex >> 16) as u8,
+        g: (hex >> 8) as u8,
+        b: hex as u8,
+    }
+}
+
+// A color reads as the six digits of `#rrggbb`, the form that design tools and other themes
+// use, and a separator inside it hides that form.
+#[allow(clippy::unreadable_literal)]
+impl Theme {
+    /// The colors in dark mode.
+    pub(crate) fn dark() -> Theme {
+        Theme {
+            window_background: rgb(0x151516),
+            unfocused_terminal_background: rgb(0x1b1b1d),
+            terminal_background: rgb(0x232325),
+            box_background: rgb(0x2c2c2e),
+            foreground: rgb(0xe6e6eb),
+            dim: rgb(0x8e8e93),
+            accent: rgb(0x0a84ff),
+            cursor: rgb(0xe6e6eb),
+            ansi: [
+                rgb(0x3a3a3c),
+                rgb(0xff6961),
+                rgb(0x30d158),
+                rgb(0xffd60a),
+                rgb(0x409cff),
+                rgb(0xda8fff),
+                rgb(0x70d7ff),
+                rgb(0xd1d1d6),
+                rgb(0x636366),
+                rgb(0xff8a80),
+                rgb(0x5de37a),
+                rgb(0xffe14d),
+                rgb(0x70b5ff),
+                rgb(0xe5b0ff),
+                rgb(0x9be3ff),
+                rgb(0xffffff),
+            ],
+        }
+    }
+
+    /// The colors in light mode.
+    pub(crate) fn light() -> Theme {
+        Theme {
+            window_background: rgb(0xf5f5f7),
+            unfocused_terminal_background: rgb(0xfafafc),
+            terminal_background: rgb(0xffffff),
+            box_background: rgb(0xffffff),
+            foreground: rgb(0x1d1d1f),
+            dim: rgb(0x76767b),
+            accent: rgb(0x007aff),
+            cursor: rgb(0x1d1d1f),
+            ansi: [
+                rgb(0x1d1d1f),
+                rgb(0xd70015),
+                rgb(0x248a3d),
+                rgb(0xb25000),
+                rgb(0x0040dd),
+                rgb(0x8944ab),
+                rgb(0x0071a4),
+                rgb(0xaeaeb2),
+                rgb(0x6e6e73),
+                rgb(0xff3b30),
+                rgb(0x34c759),
+                rgb(0xff9500),
+                rgb(0x007aff),
+                rgb(0xaf52de),
+                rgb(0x32ade6),
+                rgb(0xd1d1d6),
+            ],
+        }
+    }
+
+    /// Resolves a cell color, preferring a color the program set with an OSC sequence.
+    pub(crate) fn resolve(&self, color: Color, colors: &Colors) -> Rgb {
+        match color {
+            Color::Spec(rgb) => rgb,
+            Color::Named(name) => colors[name].unwrap_or_else(|| self.named(name)),
+            Color::Indexed(index) => colors[index as usize].unwrap_or_else(|| self.indexed(index)),
+        }
+    }
+
+    /// The background of a terminal that is `focused`, or of one without the focus
+    /// (`docs/design.md`, Look).
+    pub(crate) fn terminal(&self, focused: bool) -> Rgb {
+        if focused {
+            self.terminal_background
+        } else {
+            self.unfocused_terminal_background
+        }
+    }
+
+    /// The color of text that is `dim`, such as a title without the focus, or of other text.
+    pub(crate) fn text(&self, dim: bool) -> Rgb {
+        if dim { self.dim } else { self.foreground }
+    }
+
+    /// The red of the 16 colors, which marks removed lines, an ended command and a problem.
+    pub(crate) fn red(&self) -> Rgb {
+        self.ansi[NamedColor::Red as usize]
+    }
+
+    /// The yellow of the 16 colors, which marks a terminal whose program rang the bell.
+    pub(crate) fn yellow(&self) -> Rgb {
+        self.ansi[NamedColor::Yellow as usize]
+    }
+
+    /// The green of the 16 colors, which marks added lines.
+    pub(crate) fn green(&self) -> Rgb {
+        self.ansi[NamedColor::Green as usize]
+    }
+
+    /// The background of selected text on `background`: `accent_share` of the accent mixed
+    /// into it.
+    pub(crate) fn selected_background(&self, background: Rgb, accent_share: f32) -> Rgb {
+        mix(self.accent, background, accent_share)
+    }
+
+    /// The colors that `cell` is drawn in: inverse swaps its text and background, dim
+    /// dims its text, and hidden text takes the background's color. A `selected` cell gets
+    /// `accent_share` of the accent mixed into its background. The terminal's paint calls it
+    /// for every cell on every frame, so it returns a `Copy` value and allocates nothing.
+    pub(crate) fn cell_colors(
+        &self,
+        cell: &Cell,
+        colors: &Colors,
+        selected: bool,
+        accent_share: f32,
+    ) -> CellColors {
+        let (text, background) = (self.resolve(cell.fg, colors), self.resolve(cell.bg, colors));
+        let (text, background) = if cell.flags.contains(Flags::INVERSE) {
+            (background, text)
+        } else {
+            (text, background)
+        };
+        let text = if cell.flags.contains(Flags::DIM) {
+            dim(text)
+        } else {
+            text
+        };
+        let text = if cell.flags.contains(Flags::HIDDEN) {
+            background
+        } else {
+            text
+        };
+        let background = if selected {
+            self.selected_background(background, accent_share)
+        } else {
+            background
+        };
+        CellColors { text, background }
+    }
+
+    /// Answers an OSC color query, where 0 to 255 are the palette and 256 to 258 are the
+    /// foreground, background and cursor.
+    pub(crate) fn for_index(&self, index: usize, colors: &Colors) -> Rgb {
+        colors[index].unwrap_or_else(|| match index {
+            0..=255 => self.indexed(index as u8),
+            257 => self.terminal_background,
+            258 => self.cursor,
+            _ => self.foreground,
+        })
+    }
+
+    fn named(&self, name: NamedColor) -> Rgb {
+        match name {
+            NamedColor::Foreground | NamedColor::BrightForeground => self.foreground,
+            NamedColor::Background => self.terminal_background,
+            NamedColor::Cursor => self.cursor,
+            NamedColor::DimForeground => dim(self.foreground),
+            name if (name as usize) < 16 => self.ansi[name as usize],
+            // The dim colors follow DimForeground in the same order as Black to White.
+            name => dim(self.ansi[name as usize - NamedColor::DimBlack as usize]),
+        }
+    }
+
+    fn indexed(&self, index: u8) -> Rgb {
+        match index {
+            0..16 => self.ansi[index as usize],
+            16..232 => {
+                let steps = [0, 95, 135, 175, 215, 255];
+                let cube = index - 16;
+                Rgb {
+                    r: steps[(cube / 36) as usize],
+                    g: steps[(cube / 6 % 6) as usize],
+                    b: steps[(cube % 6) as usize],
+                }
+            }
+            232.. => {
+                let level = 8 + 10 * (index - 232);
+                Rgb {
+                    r: level,
+                    g: level,
+                    b: level,
+                }
+            }
+        }
+    }
+}
+
+/// The text and background colors of one cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CellColors {
+    /// The color of the character.
+    pub(crate) text: Rgb,
+    /// The color behind it.
+    pub(crate) background: Rgb,
+}
+
+/// `color` with each channel at two thirds of its strength.
+pub(crate) fn dim(color: Rgb) -> Rgb {
+    color * 0.66
+}
+
+/// `amount` of `color` over `base`, where 0 gives `base` and 1 gives `color`.
+pub(crate) fn mix(color: Rgb, base: Rgb, amount: f32) -> Rgb {
+    let channel = |from: u8, to: u8| {
+        (f32::from(to) + (f32::from(from) - f32::from(to)) * amount).round() as u8
+    };
+    Rgb {
+        r: channel(color.r, base.r),
+        g: channel(color.g, base.g),
+        b: channel(color.b, base.b),
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,176 @@
+//! Tests of what the command palette lists, and how typing and the arrow keys change it.
+
+use super::*;
+use crate::command::Platform;
+use crate::config::Config;
+use crate::status::Mark;
+
+fn defaults() -> Config {
+    Config::defaults(Platform::MacOs)
+}
+
+fn minimized(id: u64, title: &str) -> MinimizedTerminal {
+    MinimizedTerminal {
+        id: TerminalId(id),
+        title: title.into(),
+        mark: Mark::Idle,
+    }
+}
+
+fn labels(palette: &Palette) -> Vec<&str> {
+    palette
+        .matches()
+        .iter()
+        .map(|entry| entry.label.as_str())
+        .collect()
+}
+
+fn key(entry: &Entry) -> Option<&str> {
+    entry.key.as_ref().map(KeyLabel::as_str)
+}
+
+fn labeled<'a>(entries: &'a [Entry], label: &str) -> &'a Entry {
+    entries.iter().find(|entry| entry.label == label).unwrap()
+}
+
+/// The palette leaves out itself, the nine restore commands, whose keys the entries of the
+/// minimized terminals show, and the eleven commands that move inside the palette, files
+/// and changes, or the preview.
+const LEFT_OUT: usize = 21;
+
+#[test]
+fn the_palette_lists_every_command_but_itself_and_restore_with_its_key() {
+    let entries = entries(&defaults(), Platform::MacOs, &[]);
+    assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT);
+    assert!(entries.iter().all(
+        |entry| entry.target != Target::Command(Command::CommandPalette)
+            && entry.target != Target::Command(Command::RestoreMinimized(0))
+            && entry.target != Target::Command(Command::PaletteDismiss)
+            && entry.target != Target::Command(Command::SidebarOpenEntry)
+            && entry.target != Target::Command(Command::ClosePreview)
+    ));
+    let rename = entries
+        .iter()
+        .find(|entry| entry.target == Target::Command(Command::RenameTerminal))
+        .unwrap();
+    assert_eq!(rename.label, "Rename terminal");
+    assert_eq!(rename.key, None);
+    let new_terminal = &entries[0];
+    assert_eq!(new_terminal.label, "New terminal");
+    assert_eq!(key(new_terminal), Some("⌘T"));
+    assert_eq!(new_terminal.target, Target::Command(Command::NewTerminal));
+}
+
+#[test]
+fn the_keys_follow_the_config_and_the_platform() {
+    let config = Config::parse(
+        "[keys]\nnew-terminal = \"cmd-y\"\nquit = \"\"\n",
+        Platform::MacOs,
+    )
+    .unwrap();
+    let entries = entries(&config, Platform::MacOs, &[]);
+    let command_key = |command| {
+        key(entries
+            .iter()
+            .find(|entry| entry.target == Target::Command(command))
+            .unwrap())
+    };
+    assert_eq!(command_key(Command::NewTerminal), Some("⌘Y"));
+    assert_eq!(command_key(Command::Quit), None);
+
+    let linux = entries_for_linux();
+    assert_eq!(key(&linux[0]), Some("Ctrl+Shift+T"));
+}
+
+#[test]
+fn the_palette_lists_the_splits_with_their_keys() {
+    let macos = entries(&defaults(), Platform::MacOs, &[]);
+    assert_eq!(key(labeled(&macos, "Split side by side")), Some("⌘D"));
+    assert_eq!(
+        key(labeled(&macos, "Split one above the other")),
+        Some("⇧⌘D")
+    );
+    let linux = entries_for_linux();
+    assert_eq!(
+        key(labeled(&linux, "Split side by side")),
+        Some("Ctrl+Shift+D")
+    );
+    assert_eq!(
+        key(labeled(&linux, "Split one above the other")),
+        Some("Ctrl+Shift+Super+D")
+    );
+}
+
+fn entries_for_linux() -> Vec<Entry> {
+    entries(&Config::defaults(Platform::Linux), Platform::Linux, &[])
+}
+
+#[test]
+fn each_minimized_terminal_has_an_entry_with_its_restore_key_before_the_commands() {
+    let minimized = [minimized(3, "npm run dev"), minimized(5, "zsh")];
+    let config = Config::parse(
+        "[keys]\nrestore-minimized-2 = \"cmd-alt-2\"\n",
+        Platform::MacOs,
+    )
+    .unwrap();
+    let entries = entries(&config, Platform::MacOs, &minimized);
+    assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT + 2);
+    assert_eq!(entries[0].label, "Restore npm run dev");
+    assert_eq!(key(&entries[0]), Some("⌘1"));
+    assert_eq!(entries[0].target, Target::Minimized(TerminalId(3)));
+    assert_eq!(entries[1].label, "Restore zsh");
+    assert_eq!(key(&entries[1]), Some("⌥⌘2"));
+    assert_eq!(entries[2].target, Target::Command(Command::NewTerminal));
+}
+
+#[test]
+fn a_minimized_terminal_after_the_ninth_has_no_key() {
+    let minimized: Vec<MinimizedTerminal> =
+        (1..=10).map(|n| minimized(n, &format!("sh {n}"))).collect();
+    let entries = entries(&defaults(), Platform::MacOs, &minimized);
+    assert_eq!(key(&entries[8]), Some("⌘9"));
+    assert_eq!(entries[9].label, "Restore sh 10");
+    assert_eq!(entries[9].key, None);
+}
+
+#[test]
+fn typing_keeps_the_entries_that_contain_every_word_in_any_case() {
+    let palette = Palette::new(entries(&defaults(), Platform::MacOs, &[]));
+    let palette = palette.with_query("FOCUS");
+    assert_eq!(
+        labels(&palette),
+        vec!["Focus left", "Focus down", "Focus up", "Focus right"]
+    );
+    let palette = palette.with_query("FOCUS up");
+    assert_eq!(labels(&palette), vec!["Focus up"]);
+    let palette = palette.with_query("FOCUS upx");
+    assert_eq!(labels(&palette), Vec::<&str>::new());
+    assert!(palette.selected().is_none());
+}
+
+#[test]
+fn a_shorter_query_brings_entries_back() {
+    let palette = Palette::new(entries(&defaults(), Platform::MacOs, &[]));
+    let palette = palette.with_query("quité");
+    assert_eq!(labels(&palette), Vec::<&str>::new());
+    let palette = palette.with_query("quit");
+    assert_eq!(palette.query(), "quit");
+    assert_eq!(labels(&palette), vec!["Quit"]);
+}
+
+#[test]
+fn the_selection_starts_at_the_first_match_and_wraps_around() {
+    let palette = Palette::new(entries(&defaults(), Platform::MacOs, &[]));
+    assert_eq!(palette.selected().unwrap().label, "New terminal");
+    let palette = palette.select_previous();
+    assert_eq!(palette.selected().unwrap().label, "Quit");
+    let palette = palette.select_next().select_next();
+    assert_eq!(palette.selected().unwrap().label, "Split side by side");
+
+    let palette = palette.with_query("focus");
+    assert_eq!(palette.selected().unwrap().label, "Focus left");
+    let palette = palette.select_next();
+    assert_eq!(palette.selected().unwrap().label, "Focus down");
+    let palette = palette.with_query("focus ");
+    assert_eq!(palette.selected().unwrap().label, "Focus left");
+}

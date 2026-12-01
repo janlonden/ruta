@@ -1,0 +1,37 @@
+#!/bin/sh
+# Builds the release binary and wraps it in target/release/Ruta.app with the bundle
+# identifier local.ruta, signed ad hoc. macOS posts notifications only for an app bundle,
+# as docs/adr/0003-a-local-app-bundle-for-notifications-on-macos.md says.
+set -eu
+
+cd "$(dirname "$0")/.."
+cargo build --release
+
+# The script writes over the bundle in place, so a rebuild keeps the folder that macOS knows.
+app=target/release/Ruta.app
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp macos/Info.plist "$app/Contents/Info.plist"
+cp target/release/ruta "$app/Contents/MacOS/ruta"
+
+# iconutil wants ten files under fixed names: five sizes, and each one again with double
+# the pixels. They come from macos/icon.png and not from macos/icon.svg, because sips
+# leaves out the shadow of the SVG file. The folder starts empty, because sips skips a
+# missing file without an error, and iconutil would then pack the files of an earlier run.
+iconset=target/release/Ruta.iconset
+rm -rf "$iconset"
+mkdir -p "$iconset"
+scale() {
+    sips -z "$1" "$1" macos/icon.png --out "$iconset/icon_$2.png" >/dev/null
+}
+for size in 16 32 128 256 512; do
+    scale "$size" "${size}x${size}"
+    scale "$((size * 2))" "${size}x${size}@2x"
+done
+iconutil -c icns -o "$app/Contents/Resources/Ruta.icns" "$iconset"
+
+codesign --force -s - "$app"
+# Writing files inside Contents leaves the date of the bundle's folder as it was, and a new
+# date is the common way to make the Dock and Finder read the icon again.
+touch "$app"
+
+echo "open $app"

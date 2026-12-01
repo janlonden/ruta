@@ -1,0 +1,263 @@
+# Ruta design
+
+Ruta is a desktop app that arranges terminals on a grid and shows the files and git changes of the focused terminal's folder. This document holds the design that Jan settled on 2026-11-30. `GLOSSARY.md` defines the terms, and `docs/adr/` records the decisions that are hard to reverse.
+
+Simplicity comes first in every part of the app. When a later choice is open, pick the option with fewer concepts.
+
+The Rust code follows `docs/rust-standards.md`.
+
+The layout was tried in a prototype before it was chosen, and Jan picked its variant A. The prototype uses Option keys and fake terminals, and its "distribute evenly" rearranges terminals. This document overrides it on those points.
+
+The look was tried in a second prototype. Jan chose its variant C on 2026-12-01. Its confirmation is a row inside the terminal, and this document keeps the dialog instead, because quitting asks the same question and has no terminal to put a row in.
+
+The key labels were tried in a third prototype. Jan chose its "two tone" style on 2026-12-01. The prototype draws it in the system font at 14 pixels, and the app draws it in its own font at the font size.
+
+The look without hairlines was tried in a fourth prototype. Jan chose its variant AB on 2026-12-01: no hairlines, a background on every terminal, and faded text in the terminals without the focus.
+
+The app icon was tried in a fifth prototype, over eight rounds. Jan chose T2 of round 7 on 2026-12-01, without color: a square on its corner, with a prompt sign and a dash inside it.
+
+## Grid and terminals
+
+- The grid has 24 columns and 12 rows by default. The config file sets both numbers.
+- A terminal covers a rectangle of whole cells. Terminals never overlap.
+- Terminals grow into empty cells. The smallest terminal that can grow takes one row or column of cells, and the search repeats until no terminal can grow. Two neighbours of a hole therefore share it.
+- A hole stays open when four terminals surround it and none can grow into it as a rectangle. The next "new terminal" takes it, while "split side by side" and "split one above the other" always split the focused terminal.
+- A terminal is at least 4 cells wide and 2 cells high. The app refuses a resize or a new terminal that would go below that.
+- A new terminal splits the focused terminal in half. "New terminal" splits along the longer side, "split side by side" puts the halves next to each other, and "split one above the other" stacks them. The focused terminal keeps the left or top half, and the new terminal takes the right or bottom half and gets the focus. The new terminal runs the login shell in the focused terminal's folder, and so does the first terminal of a new window. A first launch with no saved arrangement opens one terminal in the home folder.
+- A resize moves a shared edge by one cell. The edge extends over every terminal that must move with it for all of them to stay rectangles. A resize key moves the right edge for Left and Right, and the bottom edge for Up and Down, one cell in the arrow's direction. When that edge is the window edge, the left or top edge moves instead, still in the arrow's direction. Whether the terminal grows or shrinks depends on where it sits.
+- Moving a terminal swaps it with its neighbour in that direction.
+- Zooming draws the focused terminal over the whole grid. The other terminals keep their rectangles and keep running, and they aren't drawn, so their shells keep their sizes. The zoomed terminal's shell gets the size of the whole grid, and its own size back when the zoom ends. The same command ends the zoom, and so does any other change of the arrangement that the user makes: a focus move, a new terminal, a split, a close, a minimize, a restore, a swap, a resize and "distribute evenly". A focus key moves to a neighbour on the grid even while the zoom covers it, so `⌘⌥←` from a zoomed terminal with a left neighbour focuses that neighbour and ends the zoom. A new grid size from the config file keeps the zoom. When the shell of another terminal exits, the zoom stays, because the user didn't ask for that change. When the shell of the zoomed terminal exits, the zoom ends. While a terminal is zoomed, no edge shows and a drag on its title does nothing. The app doesn't save the zoom.
+- "Distribute evenly" gives the terminals equal widths and heights while each one stays where it is. It runs only on request. When the number of terminals doesn't divide the number of columns or rows, some terminals are one cell larger (five terminals on 24 columns are 5, 5, 5, 5 and 4 wide).
+- Closing a terminal asks for confirmation only when a command is running. A terminal closes when its shell exits.
+
+## Terminal features
+
+Version 1 has scrollback, selection with copy and paste, select all, true color, and reflow on resize. It leaves out search in scrollback, clickable links, ligatures and inline images.
+
+"Clear scrollback" drops the scrollback and the lines above the cursor, so the prompt moves to the top. The terminal clears them itself, because a shell that clears the screen pushes the screen into the scrollback. Only the cursor's line stays, so a prompt of two lines loses its upper line until the shell draws the next prompt. On the alternate screen it changes nothing, because a program such as vim owns that screen.
+
+The wheel and four keys scroll the scrollback: Shift+PageUp and Shift+PageDown by one page, and `⌘Home` and `⌘End` to the top and the bottom. PageUp and PageDown without Shift go to the program, as in other terminals. The alternate screen has no scrollback, so the four keys do nothing there. Typing scrolls back to the bottom.
+
+A terminal runs the user's login shell with `TERM=xterm-256color` and `COLORTERM=truecolor`. An app started from the Dock gets only the system's folders on PATH, and Ruta's shells start from that PATH. When `~/.local/bin` exists and isn't on PATH, Ruta puts it first in its shells' PATH, as Herdr does. Claude Code, pipx and uv install their commands there, and the user's startup files may not add it. On macOS, `path_helper` in `/etc/zprofile` then moves it behind the system's folders, so a command of the same name in a system folder wins. On Linux it stays first. Ubuntu's `~/.profile` already puts it on the session's PATH, and then Ruta leaves PATH as it is. An entry written as `~/.local/bin` doesn't count as the folder, so Ruta adds the folder once more, which does no harm.
+
+## Titles and marks
+
+- A terminal's title is, in order, its manual rename, the title its program set with OSC 0 or OSC 2, and the command in the foreground or the shell's name when it is idle. vim and ssh set a title this way.
+- A program's title loses its control characters and stops at 200 characters, because any program can set one. An empty title or a reset brings back the command or the shell's name. The app doesn't save a program's title, only the rename.
+- A window's title is the title of its focused terminal, so the Window menu, Mission Control and the Linux task bar name the window by it. A window with no focused terminal is titled "Ruta".
+- A terminal shows whether it is running or idle.
+- A minimized terminal whose command ended gets an ended mark, which stays until the terminal is restored.
+- A terminal whose program rings the bell gets an attention mark, unless it is the focused terminal of the active window. The mark stays until the terminal is the focused terminal of the active window, so a minimized terminal keeps it until it is restored. The app doesn't save the mark.
+- A terminal shows one mark, the first of ended, attention, running and idle that applies. The mark is a dot. It is hollow when idle, filled with the accent when running, yellow for attention and red when ended. The yellow and the red are those of the 16 colors.
+- A bell makes no sound and flashes nothing.
+- Telling a failed command from a clean exit needs shell integration, and waits for a later version.
+
+## Notifications
+
+- A terminal that gets the attention mark while its window isn't the active window also posts an OS notification. That covers Ruta in the background and another Ruta window in front. Notification sequences (OSC 9, 777 and 99) and commands that end post nothing.
+- The notification's title is the terminal's title, and its body is the terminal's folder as the toolbar shows it.
+- A terminal posts one notification per attention mark. More bells post nothing until the mark clears.
+- The app also asks for the window's attention. The Dock icon bounces once on macOS, X11 gets the urgency hint, and Wayland gets nothing.
+- A click on the notification activates the terminal's window and makes the terminal the focused terminal. A minimized terminal is restored first. On Wayland the window may stay behind, marked as demanding attention. When the terminal is gone, the click only activates the app.
+- The app removes the notification when the mark clears or the terminal closes.
+- macOS posts notifications only from an app bundle. `macos/bundle.sh` builds `Ruta.app` with the bundle identifier `local.ruta` and signs it ad hoc, and `open` starts it. Started with `cargo run`, the app posts no notification and only bounces the Dock icon. `docs/adr/0003-a-local-app-bundle-for-notifications-on-macos.md` has the reasons.
+- Claude Code rings the bell when it waits for the user only with `"preferredNotifChannel": "terminal_bell"` in its settings. By default it sends nothing to a terminal it doesn't recognise.
+
+## Minimized terminals
+
+- Minimizing takes a terminal out of the grid. Its process keeps running, and its neighbours share its cells.
+- The minimized bar at the right end of the toolbar lists the minimized terminals. It is empty when no terminal is minimized.
+- Restoring a terminal gives it back its old rectangle, cut out of the terminals that grew into it. When that isn't possible, it splits the focused terminal.
+
+## Toolbar
+
+- The toolbar is the top 40 pixels of the window. On macOS it takes the place of the title bar, and the system's close, minimize and zoom buttons sit at its left end.
+- Above the sidebar the toolbar has the sidebar's two labels. In the middle it shows the focused terminal's folder, with `~` for the home folder, then the branch of its repo, and the "Commands" label. At its right end it has the minimized bar.
+- The branch is dim, like the folder. A detached HEAD shows the first 7 characters of its commit hash, a repo without commits shows the branch it will commit to, and a folder outside a repo shows no branch. The sidebar reads the branch with the changes, from one `git status`, so a `git switch` shows when the changes list updates.
+- Dragging the toolbar moves the window.
+
+## Sidebar
+
+- The sidebar is on the left of the window, from the toolbar down to the bottom. It follows the focused terminal's folder, and updates when the folder changes.
+- The sidebar shows either the file tree or the changes list. The toolbar has two labels above the sidebar, "Files" and "Changes" with the number of changed files. The label of the current view is marked, and a click on the other label switches to it.
+- The file tree is rooted at the root of the git repo or worktree. Outside a repo it is rooted at the folder itself.
+- The file tree hides git-ignored files by default, and a command shows them. It always shows dotfiles.
+- "Close all folders" closes every open folder of the file tree. The selection moves to the entry at the root that held it, and the changes list keeps its selection.
+- The changes list shows staged, unstaged and untracked files with their added and removed line counts.
+- Typing a letter in either view selects the next visible entry whose name starts with the typed text. Each letter extends the text, and a pause of one second starts it over. Typing filters nothing out and opens no folder. In the changes list the name is the file name without its folder.
+- The sidebar is read-only. It has no staging, committing, discarding or editing.
+- A file preview and a diff open as an overlay over the grid, and Esc closes it. Text has syntax highlighting, images are shown, Markdown is shown as source, and a diff is unified.
+- `⌘F` on macOS and `Ctrl+F` on Linux open the search of a text preview, which GPUI Kit's editor draws. Enter moves to the next match. Esc closes the search, also while the keyboard is in the text, and a second Esc closes the preview. The search has no replace field, because the preview is read-only. A diff and an image have no search.
+- The overlay has two actions: "copy path" and "open in editor". The editor command is a setting, it runs in a new terminal, and its default is `$EDITOR`.
+- "Show in file manager" selects the file in Finder on macOS, and asks the file manager over the desktop portal on Linux. "Open with default app" opens the file with the system's app for its type. Both act on the file in the preview or the selected sidebar entry, and the preview shows no label for them.
+
+## Keyboard
+
+The app uses direct chords and no leader key. Every binding is changeable in the config file. The mouse reaches every action that has a key (see "Mouse").
+
+| Action | macOS default | Linux default |
+| --- | --- | --- |
+| Command palette | `⌘⇧P` | `Ctrl+Shift+P` |
+| Find a file | `⌘P` | `Ctrl+Shift+Alt+P` |
+| New terminal | `⌘T` | `Ctrl+Shift+T` |
+| Split side by side | `⌘D` | `Ctrl+Shift+D` |
+| Split one above the other | `⌘⇧D` | `Ctrl+Shift+Super+D` |
+| Close terminal | `⌘W` | `Ctrl+Shift+W` |
+| Minimize terminal | `⌘M` | `Ctrl+Shift+M` |
+| Zoom or unzoom terminal | `⌘⇧Enter` | `Ctrl+Shift+Enter` |
+| Restore minimized terminal 1 to 9 | `⌘1` to `⌘9` | `Ctrl+Alt+1` to `Ctrl+Alt+9` |
+| Focus left, down, up, right | `⌘⌥` + arrows | `Ctrl+Shift+Alt` + arrows |
+| Swap with the neighbour | `⌘⌥⇧` + arrows | `Ctrl+Shift+Super` + arrows |
+| Move the right or bottom edge one cell in the arrow's direction | `⌘⌃` + arrows | `Ctrl+Shift` + arrows |
+| Distribute evenly | `⌘E` | `Ctrl+Shift+E` |
+| Increase font size | `⌘=` | `Ctrl+Alt+=` |
+| Decrease font size | `⌘-` | `Ctrl+Alt+-` |
+| Reset font size | `⌘0` | `Ctrl+Alt+0` |
+| Enter or leave full screen | `⌃⌘F` | `F11` |
+| Open the config file | `⌘,` | `Ctrl+Alt+,` |
+| Show or hide the sidebar | `⌘B` | `Ctrl+Shift+B` |
+| Show the file tree and move the keyboard there | `⌘⇧E` | `Ctrl+Shift+Super+E` |
+| Show the changes list and move the keyboard there | `⌘⇧G` | `Ctrl+Shift+G` |
+| Copy and paste in a terminal | `⌘C`, `⌘V` | `Ctrl+Shift+C`, `Ctrl+Shift+V` |
+| Select all in a terminal | `⌘A` | `Ctrl+Shift+A` |
+| Clear the scrollback | `⌘K` | `Ctrl+Shift+K` |
+| Scroll the scrollback up or down one page | `⇧PageUp`, `⇧PageDown` | `Shift+PageUp`, `Shift+PageDown` |
+| Scroll to the top or the bottom of the scrollback | `⌘Home`, `⌘End` | `Ctrl+Shift+Home`, `Ctrl+Shift+End` |
+| Copy path, in the sidebar or the preview | `⌘⇧C` | `Ctrl+Shift+Alt+C` |
+| Open in editor, in the sidebar or the preview | `⌘O` | `Ctrl+Shift+O` |
+| New window | `⌘N` | `Ctrl+Shift+N` |
+| Quit | `⌘Q` | `Ctrl+Shift+Q` |
+
+On Linux the defaults use Ctrl+Shift where macOS uses Cmd, with nine exceptions. Swapping uses Super, because Ctrl+Shift+Alt and an arrow moves the focus. Restoring uses Ctrl+Alt and a digit, because GPUI on Linux reports Ctrl+Shift+1 as the symbol that Shift and 1 type, such as `ctrl-!`, so the config check refuses Shift with a digit there. The three font size keys use Ctrl+Alt for the same reason, because `Ctrl+Shift+0` would be refused, and the other two follow it. Showing the file tree and moving the keyboard there uses `Ctrl+Shift+Super+E`, because `Ctrl+Shift+E` distributes evenly. Splitting one above the other uses `Ctrl+Shift+Super+D`, because `Ctrl+Shift+D` splits side by side. Copying a path uses `Ctrl+Shift+Alt+C`, because `Ctrl+Shift+C` copies in a terminal. Finding a file uses `Ctrl+Shift+Alt+P`, because `Ctrl+Shift+P` opens the command palette. Full screen uses F11, as GNOME Terminal and Konsole do, so F11 doesn't reach a program in a terminal there. Opening the config file uses `Ctrl+Alt+,`, like the font size keys.
+
+Renaming a terminal, showing git-ignored files, closing all folders, showing a file in the file manager and opening it with the default app have no default key. The command palette runs them.
+
+`⌘B` keeps the view the sidebar last had. `⌘⇧E` and `⌘⇧G` show the sidebar when it is hidden, and do nothing when their view already has the keyboard.
+
+`⌘⌥←` in a terminal on the left edge of the grid moves the keyboard to the view the sidebar shows. It does nothing when the sidebar is hidden. The focused terminal stays the same, so the sidebar keeps its folder. In the sidebar, `⌘⌥→` returns the keyboard to the focused terminal, and the other three focus keys do nothing. In the preview the four focus keys do nothing.
+
+In the sidebar, the arrow keys move the selection and open or close a folder, Enter opens the preview or the diff, letters jump to an entry, and Esc returns the keyboard to the focused terminal. Esc closes the preview. In a text preview, GPUI Kit binds the search keys, and the config file doesn't change them. In the palette and the file search, the up and down arrows move the selection, Enter runs the selected entry or opens the selected file, and Esc closes the list. These keys are commands too, so the config file can change them.
+
+In a terminal, a few keys send the line-editing bytes that other terminals send. They aren't commands, so the config file doesn't list them, and a command bound to the same key in the config file wins.
+
+| Key | Sends | Effect in zsh and bash |
+| --- | --- | --- |
+| `⌘←` (macOS) | `^A` | Moves to the start of the line |
+| `⌘→` (macOS) | `^E` | Moves to the end of the line |
+| `⌘⌫` (macOS) | `^U` | Clears the line in zsh, and the text before the cursor in bash |
+| `⌥←`, `⌥→` (macOS) | `ESC b`, `ESC f` | Moves one word back or forward |
+| `⌥⌫` (macOS) | `ESC DEL` | Deletes the word before the cursor |
+| `Ctrl+Backspace` | `^W` | Deletes the word before the cursor |
+
+Other Cmd chords send nothing to the shell.
+
+The rename field and the queries of the palette and the file search edit as a macOS or Linux text field does. They have a caret, selection with Shift, `⌘A`, `⌘C`, `⌘V`, `⌘X`, undo and input methods. `⌘←` and `⌘→` move to the start and the end, `⌥←` and `⌥→` move one word, `⌥⌫` and `Ctrl+Backspace` delete the word before the caret, and `⌘⌫` deletes the text before it. On Linux `Ctrl+←` and `Ctrl+→` move one word. A field's keys win over a command bound to the same key in the config file while the field has the keyboard, and other chords reach the window. A right-click in a field does nothing. The rename field opens with its text selected, so typing replaces it. macOS takes `Ctrl+←` and `Ctrl+→` for switching Spaces unless that system shortcut is off.
+
+On Linux, Alt and a key that types a character send ESC and that character, so `Alt+B` sends `ESC b` and `Alt+Shift+B` sends `ESC B`, as GNOME Terminal and Konsole do. On macOS, Option and such a key types the character of the layout, such as `å`, unless the setting `option-as-meta = true` makes Option send ESC and the character the key types without Option, as Alt does on Linux. The setting doesn't change the Option keys in the table above. While an input method such as a Chinese or Japanese input source is active on macOS, it takes Option and a letter first, so the key types the character even with the setting on.
+
+## Command palette
+
+`⌘⇧P` opens the palette. It lists every command with its key, and one entry per minimized terminal. The entry of a minimized terminal restores it and shows the key that restores its position in the minimized bar, so the restore commands appear as these entries and not on their own. The palette leaves out the commands that work only inside the palette, the sidebar, or the preview.
+
+## Find a file
+
+- `⌘P` opens the file search over the grid. It works whether the sidebar is shown or hidden.
+- It searches the files that the file tree of the focused terminal shows: the same root, and git-ignored files only when the file tree shows them.
+- The search matches the typed letters in order anywhere in the path, with gaps allowed, ignoring case. A match with more of the letters in the file name ranks higher, so matches in the file name rank above matches in the folders. Among equal matches the shorter path comes first.
+- Files are read in the background and results appear as they are found. The search stops at 100,000 files and says so.
+- Enter opens the file in the preview. Esc on that preview gives the keyboard back to the focused terminal.
+
+## Mouse
+
+The mouse can do everything the keyboard can, except the sidebar's letter jump and the keys that dragging replaces (resize and swap). Renaming and showing git-ignored files are in the context menu and the palette.
+
+- Dragging an edge resizes with snapping. Dragging a title onto another terminal swaps the two. Clicking a minimized terminal restores it.
+- Dropping files from Finder or a Linux file manager on a terminal, or a sidebar entry (file or folder), types their absolute paths into it as pasted text, so bracketed paste mode applies. A path with a character that the shell reads in a special way is in single quotes, the paths are apart by spaces, and a space follows the last one. A path with a control character, such as a tab, or with bytes that aren't UTF-8 is in the ANSI-C quotes `$'…'` of bash and zsh, with escapes, so the typed path is exact and no control character reaches the shell. The terminal becomes the focused terminal and gets the keyboard. While such a drag is over a terminal, it has the tint of a terminal that a dragged title would swap with. A drag that ends elsewhere does nothing, and so does a drop of a sidebar entry after the sidebar listed its entries again during the drag. GPUI hovers nothing while the last input was a key, so a drop of files lands only after the pointer has moved over the window since the last key.
+- The first click on a terminal that isn't focused only focuses it. It doesn't select text and doesn't reach a program in mouse mode.
+- A right-click on a terminal's title row focuses that terminal and opens the context menu. Its entries are New terminal, Split side by side, Split one above the other, Minimize, Zoom, Close, Rename and Distribute evenly, each with its key. A right-click on a minimized terminal in the minimized bar offers Restore and Close. A right-click on a sidebar entry offers Copy path, Open in editor, Show in file manager, Open with default app and Close all folders.
+- The context menu is a box over the grid, like the palette. The up and down arrows move the selection, Enter runs it, and Esc or a click outside closes it.
+- A right-click in a terminal's text goes to the program when it has mouse mode on, and does nothing otherwise.
+- On macOS the menu bar lists the commands with their keys. The app menu has About Ruta, Settings… and Quit. Settings… is "Open the config file". File has New Window, New Terminal, Split side by side, Split one above the other and Close terminal. Edit has Copy, Paste, Select all and Clear scrollback. Copy and Paste act on a text field while it has the keyboard. View has Show or hide the sidebar, Show file tree, Show changes list, Command palette, Find a file, Distribute evenly, Increase font size, Decrease font size, Reset font size and Enter or leave full screen. Window has Minimize terminal, Zoom terminal, one entry per minimized terminal, and the system's Minimize and Zoom. The config file doesn't change the menu bar. Linux has no menu bar.
+- In the sidebar a click selects an entry and moves the keyboard to the sidebar. A double click opens the preview of a file or the diff of a change. A click on a folder's arrow, or a double click on its name, opens or closes it, as Enter does. Dragging an entry onto a terminal types its path. The wheel scrolls.
+- The toolbar has a "Commands" label to the right of the focused terminal's folder, with the palette's key. A click on it opens the command palette.
+- The preview has a "close" label beside "copy path" and "open in editor", with `Esc` as its key. A click on a sidebar entry while the preview is open replaces the preview with that entry's.
+- The confirmation dialog has "Close" and "Cancel" buttons, and Enter and Esc still work. A click on a palette or file search entry runs or opens it, and a click outside closes the list.
+- The pointer cursor shows over clickable labels and menu entries. The entry under the pointer in the context menu, the palette, the file search and the sidebar has the faint gray background of a selected entry. Nothing else reacts to hover.
+
+## Config
+
+All settings live in one TOML file, `~/.config/ruta/config.toml`: grid size, keys, font with its fallbacks, colors, the editor command and `option-as-meta` (see "Keyboard"). The app reloads the file when it changes. The app never writes the file. `font.size` is from 6 to 72 pixels, and the font size commands change the size without touching the file (see "Look").
+
+"Open the config file" runs the editor command on the file in a new terminal that splits the focused terminal and starts in the file's folder, as "Open in editor" does for a file in the sidebar. When the folder `~/.config/ruta` doesn't exist, the app makes it first, so the editor can save the file. When the folder can't be made, the terminal starts in the home folder, and the editor says why it can't save. The app still never writes the file.
+
+## Windows and quitting
+
+- The app can have several windows. Each has its own toolbar, grid and sidebar. There are no workspaces and no tabs.
+- A new window opens one terminal in the folder of the active window's focused terminal, as a new terminal does. With no Ruta window active, such as with every window closed, it opens in the home folder.
+- Quitting ends the processes, and asks for confirmation only when a command is running. No background process keeps terminals alive.
+- A launch restores the windows, the rectangles, the folders, the renames, which terminals were minimized, and whether each window's sidebar was shown and which view it had. It also restores the change to the font size, which belongs to the app and not to a window. It doesn't restore processes or scrollback.
+
+## Look
+
+The look is variant C of the look prototype, with the hairlines taken out as in variant AB of the borderless prototype.
+
+- One monospace font at one size draws everything. The default is 12 pixels, in SF Mono on macOS and DejaVu Sans Mono on Linux. The only other weight is medium, on the titles of the terminals, on the current label of the sidebar and on the last key of a key label. A line of terminal text is 1.5 times the font size high.
+- `font.fallbacks` lists families that draw a character the font lacks, such as an emoji or a Nerd Font icon, tried in order before the platform's own fallback. It is empty by default. The platform skips a family that isn't installed, and the config check doesn't call it a problem, because the same file often moves between machines with different fonts. In a terminal a fallback character takes the cells that its width says. GPUI Kit's diff view measures the width of its lines without the fallbacks, so a line with an emoji may measure a little short.
+- A key label, such as `⇧⌘P` beside a palette entry, has two tones. The modifiers are dim, and the last key has the text color and medium weight. On macOS a small gap, 0.3 times the font size, follows each modifier symbol, as in the key labels prototype. The palette, the context menu, the minimized bar, the "Commands" label and the preview draw their keys this way.
+- "Increase font size" and "Decrease font size" change the font size by 1 pixel, and "Reset font size" clears the change. The font size stays from 6 to 72 pixels, and a command that would pass a limit does nothing. The change applies to every window and to all text: the terminals, the toolbar, the sidebar, the palette, the file search and the preview. The terminals keep their rectangles, so a larger font gives each one fewer columns and rows of text, and each shell gets its new size.
+- The app saves the change, not the resulting size, in the state file next to the saved windows. The font size is the `font.size` setting plus that change, kept within 6 to 72 pixels, so an edit of `font.size` moves the font size and keeps the change. The app never writes `config.toml`.
+- The title row, the sidebar width, the sidebar row height and the toolbar height scale with the font size divided by 12, and the toolbar is never below 40 pixels because of the macOS window buttons. The gaps, corners and padding keep their pixel sizes.
+- No hairline is drawn anywhere. Gray backgrounds set the parts of the window apart.
+- Every terminal has a background and corners of 8 pixels. A terminal without the focus is one step brighter than the window, and the focused terminal is two steps brighter. Terminals are 6 pixels apart.
+- In a terminal without the focus the title is dim, and everything under the title row is drawn at 55% opacity.
+- The toolbar and the sidebar have the window's background, and no line separates them from the grid.
+- Nothing is drawn during a resize: no grid lines and no size. The terminals follow the edge and stop at the cells.
+- The accent color marks a running terminal, the selected text, and the terminal that a dragged title would swap with.
+- A selected entry of the sidebar, the palette or the file search has a faint gray background. While the sidebar has the keyboard, its selected entry has the focused terminal's background.
+- The palette, the file search, the context menu, the confirmation and the problems with the config file are boxes over the grid. A box has a shadow under it. In dark mode it is one step brighter than the focused terminal, and in light mode it is white like the focused terminal.
+- The preview has the focused terminal's background and covers the whole grid.
+- Space takes the place of a line under the field of the palette and the file search, and under the preview's row with the file's name.
+- Light or dark follows the system setting.
+
+## Platforms and distribution
+
+- macOS and Linux are the supported targets. Windows stays possible through the library choices and is untested.
+- Ruta is a personal tool, built from source with `cargo`. Version 1 has no installer, code signing or auto-update.
+- On macOS, `macos/bundle.sh` wraps the release build in `Ruta.app` and signs it ad hoc (`codesign -s -`), which needs no certificate. The bundle exists because macOS posts notifications only for a bundle. Its icon is `macos/icon.svg`, dark lines on a light plate, and the Dock shows it in light and in dark mode. Started with `cargo run`, the app has the system's default icon. Linux needs no bundle and has no icon.
+
+## Stack
+
+`docs/adr/0002-gpui-with-a-terminal-view-written-for-ruta.md` has the reasons.
+
+- GPUI through `gpui-pre`, pinned to the exact version that GPUI Kit pins
+- GPUI Kit for the read-only editor with highlighting and the diff view
+- Plain GPUI for the tree and the palette. Kit's tree keeps its own selection and keys, and the sidebar needs one selection for the tree and the changes, held in a module without GPUI. Kit's palette dispatches a command from its own search field, so commands that the terminal view handles, such as copy and paste, would never run.
+- `alacritty_terminal` for terminal state, scrollback, selection and the PTY
+- A terminal view written for Ruta
+- The `git` binary for status and diffs
+- `notify` for file watching
+
+## Left out of version 1
+
+- Agent features. A Claude Code session is a terminal like any other.
+- Workspaces and tabs
+- A daemon that keeps processes alive after quitting
+- Staging, committing and editing
+- Rendered Markdown
+- Search in scrollback, clickable links, ligatures, inline images
+- Exit status on the ended mark
+- Notification sequences (OSC 9, 777 and 99), and the message text they carry
+- A notification when a command ends in a terminal that isn't focused
+- Automatic redistribution when a terminal opens or closes
+- Copy on select, and middle-click paste of the primary selection
+- Settings for the cursor shape and blink, the shell, environment variables, a startup command and the scrollback size
+- Reopening a closed terminal
+- Search inside file contents, and a side-by-side diff
+- Resizing the sidebar by dragging its edge
+- A settings window and a first-run welcome screen
+- Opening a new terminal or window in a chosen folder
+- A theme picker, and forcing light or dark
+- A right-click menu in a terminal's text, and the first click on a terminal that isn't focused reaching the program
+- Typing in the sidebar that filters the entries
+- A font size per terminal or per window
+- Shells and scrollback that a launch brings back

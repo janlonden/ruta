@@ -1,0 +1,128 @@
+//! Reading the files of the file search off the main thread: the file system and the `git`
+//! binary. This module is in the edge layer, and `FileSearch` ranks what it hands over.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use crate::git::{self, Location};
+
+/// A batch goes out when it has this many files, or when this much time has passed since the
+/// last one, so the list updates often without redrawing for every file.
+const BATCH_FILES: usize = 2_000;
+const BATCH_TIME: Duration = Duration::from_millis(100);
+
+/// Finds the files that the file tree of `location` shows, and hands them to `found` in
+/// batches, with paths relative to the root. Returns whether it stopped at `limit`. It stops
+/// early when `found` returns false. It reads the file system and runs git, so call it off
+/// the main thread.
+pub(crate) fn find(
+    location: &Location,
+    show_ignored: bool,
+    limit: usize,
+    found: impl FnMut(Vec<PathBuf>) -> bool,
+) -> bool {
+    let mut batches = Batches {
+        found,
+        batch: Vec::new(),
+        count: 0,
+        limit,
+        sent: Instant::now(),
+    };
+    let root = &location.root;
+    let ended = match location.git_dir {
+        Some(_) => git::list_files(root, show_ignored, |path| {
+            let full = root.join(&path);
+            // Git lists a submodule or a repo inside the repo as one entry. The file tree
+            // shows the files inside it, and git ignores none of them.
+            if full.is_dir() {
+                walk(root, path, &mut batches)
+            // Git lists a tracked file that was deleted, which the file tree doesn't show.
+            } else if full.symlink_metadata().is_ok() {
+                batches.push(path)
+            } else {
+                Ok(())
+            }
+        }),
+        None => walk(root, PathBuf::new(), &mut batches),
+    };
+    match ended {
+        Err(Stop::Cancelled) => false,
+        ended => {
+            // The send fails only once the search is closed, and then no one reads the files.
+            let _ = batches.send();
+            ended == Err(Stop::Limit)
+        }
+    }
+}
+
+/// Every file below `folder`, a path relative to `root`, without following links to
+/// folders inside it, which could loop.
+fn walk<F: FnMut(Vec<PathBuf>) -> bool>(
+    root: &Path,
+    folder: PathBuf,
+    batches: &mut Batches<F>,
+) -> Result<(), Stop> {
+    let mut folders = vec![folder];
+    while let Some(folder) = folders.pop() {
+        let Ok(read) = std::fs::read_dir(root.join(&folder)) else {
+            continue;
+        };
+        for child in read.filter_map(Result::ok) {
+            if child.file_name() == ".git" {
+                continue;
+            }
+            let path = folder.join(child.file_name());
+            match child.file_type() {
+                Ok(kind) if kind.is_dir() => folders.push(path),
+                Ok(kind) if kind.is_symlink() && child.path().is_dir() => {}
+                Ok(_) => batches.push(path)?,
+                Err(_) => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Why `find` stopped before it had read every file.
+#[derive(Debug, PartialEq, Eq)]
+enum Stop {
+    Limit,
+    /// `found` returned false, because nothing reads the files any more.
+    Cancelled,
+}
+
+struct Batches<F> {
+    found: F,
+    batch: Vec<PathBuf>,
+    /// The files found so far.
+    count: usize,
+    limit: usize,
+    /// When the last batch went out.
+    sent: Instant,
+}
+
+impl<F: FnMut(Vec<PathBuf>) -> bool> Batches<F> {
+    fn push(&mut self, path: PathBuf) -> Result<(), Stop> {
+        if self.count == self.limit {
+            return Err(Stop::Limit);
+        }
+        self.count += 1;
+        self.batch.push(path);
+        if self.batch.len() == BATCH_FILES || self.sent.elapsed() >= BATCH_TIME {
+            self.send()?;
+        }
+        Ok(())
+    }
+
+    fn send(&mut self) -> Result<(), Stop> {
+        self.sent = Instant::now();
+        if self.batch.is_empty() || (self.found)(std::mem::take(&mut self.batch)) {
+            Ok(())
+        } else {
+            Err(Stop::Cancelled)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

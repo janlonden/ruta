@@ -1,0 +1,78 @@
+//! Where the keyboard goes in a window when a focus key, the preview or the sidebar moves it,
+//! from `docs/design.md`, section "Keyboard". This module is in the pure core.
+
+use crate::arrangement::Arrangement;
+use crate::grid::Direction;
+use crate::sidebar::View;
+
+/// The part of a window that has the keyboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Keyboard {
+    /// A terminal, or a list or a field over the grid.
+    Grid,
+    Sidebar,
+    /// The preview or its read-only editor.
+    Preview,
+}
+
+/// Where a focus key sends the keyboard.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum FocusMove {
+    Stay,
+    /// The keyboard goes to the focused terminal, which stays the same.
+    FocusedTerminal,
+    /// The keyboard goes to the focused terminal of this arrangement.
+    Terminal(Arrangement),
+    Sidebar,
+}
+
+/// The list that opened the preview.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Opener {
+    Sidebar,
+    FileSearch,
+}
+
+/// Where the focus key towards `direction` sends the keyboard. In a terminal it moves the
+/// focus to the neighbour, and on the left edge of the grid it goes to the shown sidebar. In
+/// the sidebar only Focus right leaves it, because the sidebar lies left of the whole grid.
+/// In the preview the focus keys do nothing.
+pub(crate) fn focus_towards(
+    keyboard: Keyboard,
+    direction: Direction,
+    arrangement: &Arrangement,
+    sidebar_shown: bool,
+) -> FocusMove {
+    match keyboard {
+        Keyboard::Sidebar if direction == Direction::Right => FocusMove::FocusedTerminal,
+        Keyboard::Sidebar | Keyboard::Preview => FocusMove::Stay,
+        Keyboard::Grid => match arrangement.focus_towards(direction) {
+            Some(moved) => FocusMove::Terminal(moved),
+            None if direction == Direction::Left && sidebar_shown => FocusMove::Sidebar,
+            None => FocusMove::Stay,
+        },
+    }
+}
+
+/// Where the keyboard goes when the preview closes: back to the sidebar when the preview
+/// opened from it and the sidebar is still shown, and to the focused terminal otherwise.
+pub(crate) fn after_preview(sidebar_shown: bool, opener: Opener) -> Keyboard {
+    match opener {
+        Opener::Sidebar if sidebar_shown => Keyboard::Sidebar,
+        Opener::Sidebar | Opener::FileSearch => Keyboard::Grid,
+    }
+}
+
+/// Whether the keyboard must leave the sidebar, because the sidebar that has it is hidden.
+pub(crate) fn leaves_hidden_sidebar(keyboard: Keyboard, sidebar_shown: bool) -> bool {
+    keyboard == Keyboard::Sidebar && !sidebar_shown
+}
+
+/// Whether the sidebar's view `wanted` has the keyboard already: the sidebar has it and
+/// shows `wanted`.
+pub(crate) fn view_has_keyboard(keyboard: Keyboard, current: View, wanted: View) -> bool {
+    keyboard == Keyboard::Sidebar && current == wanted
+}
+
+#[cfg(test)]
+mod tests;

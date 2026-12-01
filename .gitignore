@@ -1,0 +1,6 @@
+.claude/worktrees/
+target/
+*.swp
+.claude/skills/
+skills-lock.json
+.scratch/

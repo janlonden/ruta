@@ -1,0 +1,58 @@
+[package]
+name = "ruta"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Pixel, cell, row and byte math moves between f32, u16, u32 and usize all the time. A wrong cast shows up in a test.
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_precision_loss = "allow"
+cast_possible_wrap = "allow"
+# `grid::Grid` and `sidebar::Sidebar` are the glossary's names.
+module_name_repetitions = "allow"
+# A match over every command is long and flat, and splitting it adds names for nothing.
+too_many_lines = "allow"
+# It asks for the attribute on every getter. `#[must_use]` goes by hand on the pure core functions that return a changed value.
+must_use_candidate = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.15" }
+# GPUI compiles its shaders at run time, so the build needs no Metal compiler, which only comes with the full Xcode.
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["font-kit", "runtime_shaders"] }
+alacritty_terminal = "=0.26.0"
+# The read-only editor with syntax highlighting and the diff view of files and changes.
+gpui-kit = { version = "=0.12.0", features = ["syntect"] }
+anyhow = "1"
+futures = "0.3"
+libc = "0.2"
+notify = { version = "9", features = ["futures"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+
+[dev-dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.15", features = ["test-support"] }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["font-kit", "runtime_shaders", "test-support"] }
+# The frame type that `render_to_image` returns.
+image = { version = "0.25", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# GPUI turns on neither display server by default.
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["font-kit", "runtime_shaders", "x11", "wayland"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+# A text system for the screenshot tests, which run off the main thread.
+gpui_apple = { package = "gpui-pre-apple", version = "=0.3.15", features = ["font-kit", "runtime_shaders"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# The text system of the screenshot tests.
+gpui_wgpu = { package = "gpui-pre-wgpu", version = "=0.3.15" }

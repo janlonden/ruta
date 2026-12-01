@@ -1,0 +1,311 @@
+//! The preview over the grid: a file's text with highlighting, an image, or a change's unified
+//! diff. This module is in the shell. GPUI Kit draws the read-only editor and the diff, and
+//! GPUI's `img` draws images.
+
+use std::path::Path;
+
+use gpui::{
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    IntoElement, MouseButton, ObjectFit, Render, Window, div, img, prelude::*, px,
+};
+use gpui_kit::component::diff::{Diff, DiffFile, DiffState};
+use gpui_kit::component::input::{Editor, EditorState};
+
+use crate::actions::{self, ClosePreview, PREVIEW_CONTEXT, SIDEBAR_CONTEXT};
+use crate::command::Command;
+use crate::kit;
+use crate::look::{
+    self, BAR_ITEM_GAP, CORNER_RADIUS, PADDING, PADDING_BOTTOM, PREVIEW_HEADER_HEIGHT,
+    PREVIEW_NAME_GAP,
+};
+use crate::preview::{self, Header, Preview};
+use crate::sidebar::Target;
+
+/// What the preview asks of the window.
+pub(crate) enum PreviewEvent {
+    Close,
+}
+
+/// The preview over the grid.
+pub(crate) struct PreviewView {
+    header: Header,
+    /// `None` while the file or the diff loads.
+    preview: Option<Preview>,
+    shown: Option<Shown>,
+    focus_handle: FocusHandle,
+    _loading: gpui::Task<()>,
+}
+
+/// The state of the search in the text preview, as a test reads it. Kit doesn't export the
+/// type of its search session.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Search {
+    /// The search is closed, or the preview shows no text.
+    Closed,
+    /// The search is open and highlights its matches. `replacing` says whether it shows the
+    /// replace field.
+    Open { replacing: bool },
+}
+
+/// The Kit view that shows the preview, when it needs one.
+enum Shown {
+    Text(Entity<EditorState>),
+    Diff(Entity<DiffState>),
+}
+
+impl EventEmitter<PreviewEvent> for PreviewView {}
+
+impl PreviewView {
+    /// A preview of `target` that loads in the background.
+    pub(crate) fn new(
+        target: Target,
+        root: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        kit::follow_look(cx);
+        let header = Header::of(&target, root);
+        let root = root.to_path_buf();
+        let loading = cx.spawn_in(window, async move |this, cx| {
+            let preview = cx
+                .background_spawn(async move { preview::load(&target, &root) })
+                .await;
+            // The update fails only once the preview is closed, and then nothing shows it.
+            this.update_in(cx, |this, window, cx| this.show(preview, window, cx))
+                .ok();
+        });
+        PreviewView {
+            header,
+            preview: None,
+            shown: None,
+            focus_handle: cx.focus_handle(),
+            _loading: loading,
+        }
+    }
+
+    /// The absolute path of the file.
+    pub(crate) fn path(&self) -> &Path {
+        &self.header.path
+    }
+
+    /// What the preview shows, once it has loaded.
+    #[cfg(test)]
+    pub(crate) fn preview(&self) -> Option<&Preview> {
+        self.preview.as_ref()
+    }
+
+    /// The search of the text preview, or `None` for a preview without text.
+    #[cfg(test)]
+    pub(crate) fn search(&self, cx: &App) -> Option<Search> {
+        self.text().map(|editor| {
+            let session = editor.read(cx).search_session();
+            if session.is_active() {
+                Search::Open {
+                    replacing: session.replace_mode,
+                }
+            } else {
+                Search::Closed
+            }
+        })
+    }
+
+    /// The focus handle of the text, which a click in it focuses.
+    #[cfg(test)]
+    pub(crate) fn text_focus_handle(&self, cx: &App) -> Option<FocusHandle> {
+        self.text().map(|editor| editor.read(cx).focus_handle(cx))
+    }
+
+    /// The editor of the text preview, or `None` for a preview without text.
+    fn text(&self) -> Option<&Entity<EditorState>> {
+        match &self.shown {
+            Some(Shown::Text(editor)) => Some(editor),
+            Some(Shown::Diff(_)) | None => None,
+        }
+    }
+
+    /// Closes the search of the text when it is open, and the preview otherwise. Kit's search
+    /// field closes the search on Esc itself, but the text passes Esc on, so with the keyboard
+    /// in the text the preview's Esc must close the search first (`docs/design.md`, Sidebar).
+    fn close(&mut self, _: &ClosePreview, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(editor) = self.text().cloned()
+            && editor.read(cx).search_session().is_active()
+        {
+            editor.update(cx, EditorState::close_search);
+            return;
+        }
+        cx.emit(PreviewEvent::Close);
+    }
+
+    fn show(&mut self, preview: Preview, window: &mut Window, cx: &mut Context<Self>) {
+        self.shown = match &preview {
+            // Kit's code editor has its search on, so `⌘F` finds text in the preview
+            // (`docs/design.md`, Sidebar).
+            Preview::Text { text, language } => Some(Shown::Text(cx.new(|cx| {
+                EditorState::new(window, cx)
+                    .language(language.clone())
+                    .default_value(text.clone())
+            }))),
+            Preview::Diff(patch) => match DiffFile::parse(patch) {
+                Ok(files) => Some(Shown::Diff(cx.new(|cx| DiffState::new(files, cx)))),
+                // Kit can't read some patches, such as the combined diff of a conflict, so
+                // they show as text.
+                Err(_) => Some(Shown::Text(cx.new(|cx| {
+                    EditorState::new(window, cx)
+                        .language("diff")
+                        .default_value(patch.clone())
+                }))),
+            },
+            Preview::Image(_) | Preview::Message(_) => None,
+        };
+        // The Kit view takes the arrow keys while the preview has the keyboard.
+        if self.focus_handle.contains_focused(window, cx) {
+            match &self.shown {
+                Some(Shown::Text(editor)) => editor.read(cx).focus_handle(cx).focus(window, cx),
+                Some(Shown::Diff(diff)) => diff.read(cx).focus_handle(cx).focus(window, cx),
+                None => {}
+            }
+        }
+        self.preview = Some(preview);
+        cx.notify();
+    }
+
+    fn render_body(&self, cx: &App) -> AnyElement {
+        let theme = look::theme(cx);
+        let message = |text: String| {
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(look::hsla(theme.dim))
+                .child(text)
+                .into_any_element()
+        };
+        match (&self.shown, &self.preview) {
+            (Some(Shown::Text(editor)), _) => Editor::new(editor)
+                .readonly(true)
+                // No hairline is drawn anywhere (`docs/design.md`, Look).
+                .bordered(false)
+                .size_full()
+                .into_any_element(),
+            (Some(Shown::Diff(diff)), _) => Diff::new(diff).size_full().into_any_element(),
+            (None, Some(Preview::Image(path))) => img(path.clone())
+                .object_fit(ObjectFit::Contain)
+                .with_fallback({
+                    let dim = look::hsla(theme.dim);
+                    move || {
+                        div()
+                            .text_color(dim)
+                            .child("This image can't be shown.")
+                            .into_any_element()
+                    }
+                })
+                // Inset on every side, because GPUI keeps the image's own aspect ratio for
+                // the element, and a square image in a full-size element grew past the
+                // bottom of the preview.
+                .absolute()
+                .inset_0()
+                .size_full()
+                .into_any_element(),
+            (None, Some(Preview::Message(text))) => message(text.clone()),
+            // The editor or the diff view of a text or a diff is made after the preview arrives.
+            (None, None | Some(Preview::Text { .. } | Preview::Diff(_))) => {
+                message("Loading…".into())
+            }
+        }
+    }
+}
+
+impl Focusable for PreviewView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for PreviewView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Kit reads its font size from its own theme, so the preview hands it the size every
+        // time, as a change to the font size or the config file may come while it is open.
+        kit::follow_look(cx);
+        let theme = look::theme(cx).clone();
+        let button = |command: Command| {
+            let action = actions::action(command);
+            let key = actions::shown_key(action.as_ref(), Some(&self.focus_handle), window);
+            // The preview closes through its own event, so the label works whichever element has
+            // the keyboard.
+            let this = cx.entity();
+            let close = command == Command::ClosePreview;
+            let label = preview::action_label(command);
+            look::action_label(label, key.as_ref(), &theme, cx)
+                .id(label)
+                .debug_selector(move || format!("preview-{label}"))
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    if close {
+                        this.update(cx, |_, cx| cx.emit(PreviewEvent::Close));
+                    } else {
+                        window.dispatch_action(action.boxed_clone(), cx);
+                    }
+                    cx.stop_propagation();
+                })
+        };
+        div()
+            .key_context(SIDEBAR_CONTEXT)
+            .child(
+                div()
+                    .bg(look::hsla(theme.terminal_background))
+                    .rounded(px(CORNER_RADIUS))
+                    .key_context(PREVIEW_CONTEXT)
+                    .track_focus(&self.focus_handle)
+                    .on_action(cx.listener(Self::close))
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .flex_none()
+                            .h(px(look::scaled(PREVIEW_HEADER_HEIGHT, cx)))
+                            .px(px(PADDING))
+                            .flex()
+                            .items_center()
+                            .gap(px(BAR_ITEM_GAP))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .gap(px(PREVIEW_NAME_GAP))
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .child(self.header.name.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_color(look::hsla(theme.dim))
+                                            .child(self.header.folder.clone()),
+                                    ),
+                            )
+                            .child(button(Command::CopyPath))
+                            .child(button(Command::OpenInEditor))
+                            .child(button(Command::ClosePreview)),
+                    )
+                    // Absolute, so an image's own size can't stretch the preview.
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .relative()
+                            .m(px(PADDING_BOTTOM))
+                            .child(div().absolute().inset_0().child(self.render_body(cx))),
+                    ),
+            )
+            .size_full()
+    }
+}

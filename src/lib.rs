@@ -1,0 +1,91 @@
+//! Ruta arranges terminals on a grid and shows the files and git changes of the focused
+//! terminal's folder. Each module is in one layer of `docs/rust-standards.md`:
+//!
+//! - The pure core has no GPUI types and no I/O: `arrangement`, `cells`, `colors`, `command`,
+//!   `config`, `confirmation`, `editor`, `file_search`, `file_tree`, `font_size`,
+//!   `git/parse.rs`, `grid`, `keyboard`, `keys`, `list`, `menu`, `mouse`, `palette`, `pointer`,
+//!   `preview`, `saved`, `sidebar` and `status`.
+//! - The edge does I/O without GPUI: `git`, `process`, `pty`, `watch`, and the files
+//!   `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`, `preview/read.rs` and
+//!   `saved/file.rs`.
+//! - The shell holds the GPUI views, windows and actions: every other module.
+
+mod actions;
+mod arrangement;
+mod cells;
+mod colors;
+mod command;
+pub mod config;
+mod confirmation;
+pub mod confirmation_view;
+mod editor;
+mod file_search;
+mod file_search_view;
+mod file_tree;
+mod font_size;
+mod git;
+mod grid;
+mod keyboard;
+mod keys;
+pub mod kit;
+mod list;
+mod list_view;
+mod look;
+mod menu;
+mod menu_bar;
+mod menu_view;
+mod mouse;
+mod palette;
+mod palette_view;
+mod pointer;
+mod preview;
+mod preview_view;
+mod process;
+mod pty;
+mod rename_field;
+mod saved;
+pub mod settings;
+mod shell_quoting;
+mod sidebar;
+mod sidebar_view;
+mod status;
+mod terminal_view;
+mod text_field;
+mod typing;
+mod watch;
+mod window;
+pub mod windows;
+
+/// The app's name, as the menu bar, the About dialog and a window without a focused terminal
+/// show it.
+pub(crate) const APP_NAME: &str = "Ruta";
+
+#[cfg(test)]
+mod testing;
+
+/// The tests write keystrokes as the macOS defaults, such as `cmd-t cmd-w`. This turns each
+/// default key of a command into that command's default key on the current platform, and
+/// leaves the other keystrokes as they are.
+#[cfg(test)]
+fn test_keys(macos: &str) -> String {
+    use command::{Command, Platform};
+    macos
+        .split(' ')
+        .map(|stroke| {
+            Command::ALL
+                .into_iter()
+                .find(|command| command.default_keys(Platform::MacOs) == stroke)
+                .map_or(stroke, |command| command.default_keys(Platform::current()))
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The text system of the screenshot tests, which paint off the main thread.
+#[cfg(test)]
+fn test_text_system() -> std::sync::Arc<dyn gpui::PlatformTextSystem> {
+    #[cfg(target_os = "macos")]
+    return std::sync::Arc::new(gpui_apple::AppleTextSystem::new());
+    #[cfg(target_os = "linux")]
+    return std::sync::Arc::new(gpui_wgpu::CosmicTextSystem::new("DejaVu Sans"));
+}

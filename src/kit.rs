@@ -1,0 +1,123 @@
+//! GPUI Kit, which draws the read-only editor and the diff in the preview, and the text
+//! fields. This module is in the shell. Kit binds its own keys when it starts, and
+//! `actions::bind_keys` clears every binding when the config file changes, so this module keeps
+//! Kit's bindings and hands them back.
+
+use gpui::{App, Global, KeyBinding};
+use gpui_kit::component::input::DeleteToPreviousWordStart;
+use gpui_kit::component::{Theme, ThemeMode};
+
+use crate::look;
+
+/// The key context of Kit's text field and editor.
+pub(crate) const FIELD_CONTEXT: &str = "Input";
+
+struct KitKeys(Vec<KeyBinding>);
+
+impl Global for KitKeys {}
+
+/// Starts Kit once. Later calls do nothing.
+pub fn init(cx: &mut App) {
+    if cx.has_global::<KitKeys>() {
+        return;
+    }
+    let before = cx.key_bindings().borrow().bindings().len();
+    gpui_kit::component::init(cx);
+    // Bindings without a context, such as Kit's context menu key, would apply in the
+    // terminals too.
+    let keys = cx
+        .key_bindings()
+        .borrow()
+        .bindings()
+        .skip(before)
+        .filter(|binding| binding.predicate().is_some())
+        .cloned()
+        .chain(field_keys())
+        .collect();
+    cx.set_global(KitKeys(keys));
+}
+
+/// The keys that Ruta's text fields add to Kit's. They come after Kit's, so they win.
+fn field_keys() -> Vec<KeyBinding> {
+    // Kit deletes one character with Ctrl+Backspace on macOS, and `docs/design.md`, section
+    // "Keyboard", has it delete the word before the caret on both platforms.
+    if cfg!(target_os = "macos") {
+        vec![KeyBinding::new(
+            "ctrl-backspace",
+            DeleteToPreviousWordStart,
+            Some(FIELD_CONTEXT),
+        )]
+    } else {
+        Vec::new()
+    }
+}
+
+/// Kit's key bindings, or none before `init`.
+pub(crate) fn key_bindings(cx: &App) -> Vec<KeyBinding> {
+    cx.try_global::<KitKeys>()
+        .map_or_else(Vec::new, |keys| keys.0.clone())
+}
+
+/// Gives Kit's views Ruta's font, colors and light or dark mode. Kit's border color is the
+/// preview's background, because no hairline is drawn anywhere (`docs/design.md`, Look). Kit
+/// draws a line in that color around the diff and under its row with the file's name.
+pub(crate) fn follow_look(cx: &mut App) {
+    init(cx);
+    let mode = if look::is_dark(cx) {
+        ThemeMode::Dark
+    } else {
+        ThemeMode::Light
+    };
+    if Theme::global(cx).mode != mode {
+        Theme::change(mode, None, cx);
+    }
+    let theme = look::theme(cx).clone();
+    let family = look::font_family(cx);
+    let size = gpui::px(look::font_size(cx));
+    // The preview and the field that renames a terminal sit on the focused terminal's
+    // background, so a selection in them has the color of a selection in a terminal. The fields
+    // of the palette and the file search share Kit's one theme, so they get that color too.
+    let colors = [
+        look::hsla(theme.terminal_background),
+        look::hsla(theme.foreground),
+        look::hsla(theme.terminal_background),
+        look::hsla(theme.dim),
+        look::hsla(theme.cursor),
+        look::selected_text(&theme, theme.terminal_background),
+    ];
+    let kit = Theme::global(cx);
+    let current = [
+        kit.colors.background,
+        kit.colors.foreground,
+        kit.colors.border,
+        kit.colors.muted_foreground,
+        kit.colors.caret,
+        kit.colors.selection,
+    ];
+    // The preview and the fields call this on every render, so a matching theme must not be
+    // written again.
+    if kit.font_family == family && kit.font_size == size && current == colors {
+        return;
+    }
+    let [
+        background,
+        foreground,
+        border,
+        muted_foreground,
+        caret,
+        selection,
+    ] = colors;
+    Theme::update(cx, |kit| {
+        kit.font_family = family.clone();
+        kit.mono_font_family = family;
+        kit.font_size = size;
+        kit.mono_font_size = size;
+        kit.colors.background = background;
+        kit.colors.foreground = foreground;
+        kit.colors.border = border;
+        // The placeholder of a field.
+        kit.colors.muted_foreground = muted_foreground;
+        kit.colors.caret = caret;
+        kit.colors.selection = selection;
+    });
+}

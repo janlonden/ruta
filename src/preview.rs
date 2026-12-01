@@ -1,0 +1,118 @@
+//! What the preview shows for a file or a change: text, an image, a diff or a message. This
+//! module is in the pure core, and `preview/read.rs` in the edge reads the file or runs git.
+
+use std::path::{Path, PathBuf};
+
+use crate::command::Command;
+use crate::git;
+use crate::sidebar::Target;
+
+mod read;
+
+pub(crate) use read::load;
+
+/// The editor view handles text up to about 50,000 lines, so larger files get a message.
+const MAX_TEXT_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_TEXT_LINES: usize = 50_000;
+
+/// The extensions that GPUI's `img` element decodes.
+const IMAGE_EXTENSIONS: [&str; 22] = [
+    "avif", "jpg", "jpeg", "png", "gif", "webp", "tif", "tiff", "tga", "dds", "bmp", "ico", "hdr",
+    "exr", "pbm", "pam", "ppm", "pgm", "ff", "farbfeld", "qoi", "svg",
+];
+
+/// What the preview shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Preview {
+    /// Source text, with a language token for the highlighter: the extension, or the file
+    /// name when it has none.
+    Text {
+        text: String,
+        language: String,
+    },
+    Image(PathBuf),
+    /// A unified diff from git.
+    Diff(String),
+    /// Why there is nothing to show.
+    Message(String),
+}
+
+/// What the overlay shows for the file at `path` that starts with `bytes`. The caller reads
+/// at most one byte more than `MAX_TEXT_BYTES`, which is enough to tell that the file is too
+/// large.
+fn of_file(path: &Path, bytes: &[u8]) -> Preview {
+    if git::marks_binary(bytes, 0) {
+        return Preview::Message("This is a binary file.".into());
+    }
+    let text = String::from_utf8_lossy(bytes).into_owned();
+    if bytes.len() as u64 > MAX_TEXT_BYTES || text.lines().count() > MAX_TEXT_LINES {
+        return Preview::Message("The file is too large to show.".into());
+    }
+    let language = path
+        .extension()
+        .or_else(|| path.file_name())
+        .map_or_default(|name| name.to_string_lossy().into_owned());
+    Preview::Text { text, language }
+}
+
+/// What the overlay shows for the unified diff of a change.
+fn of_diff(diff: String) -> Preview {
+    if diff.is_empty() {
+        Preview::Message("Git shows no differences for this file.".into())
+    } else {
+        Preview::Diff(diff)
+    }
+}
+
+fn is_image(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| {
+        let extension = extension.to_string_lossy().to_lowercase();
+        IMAGE_EXTENSIONS.contains(&extension.as_str())
+    })
+}
+
+/// What the preview's header shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Header {
+    /// The absolute path of the file, for "copy path" and "open in editor".
+    pub(crate) path: PathBuf,
+    /// The file's name and its folder relative to the root.
+    pub(crate) name: String,
+    /// The file's folder relative to the root, empty for a file in the root.
+    pub(crate) folder: String,
+}
+
+impl Header {
+    /// The header of `target` in the file tree rooted at `root`.
+    pub(crate) fn of(target: &Target, root: &Path) -> Header {
+        let path = match target {
+            Target::File(path) => path.clone(),
+            Target::Change(change) => root.join(&change.path),
+        };
+        let shown = path.strip_prefix(root).unwrap_or(&path);
+        let name = shown
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let folder = shown
+            .parent()
+            .unwrap_or(Path::new(""))
+            .display()
+            .to_string();
+        Header { path, name, folder }
+    }
+}
+
+/// The label of an action in the preview's header. The design names "Close preview" just
+/// "Close" there, as the preview is what it closes.
+pub(crate) fn action_label(command: Command) -> &'static str {
+    if command == Command::ClosePreview {
+        "Close"
+    } else {
+        command.label()
+    }
+}
+
+#[cfg(test)]
+mod tests;

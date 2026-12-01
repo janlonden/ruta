@@ -1,0 +1,197 @@
+//! The view of one terminal: it paints the cells, sends keys and pasted text to the shell,
+//! selects and copies text, and scrolls back. This module is in the shell. Its children are
+//! `paint`, `input`, `mouse_events` and `selection`.
+
+use alacritty_terminal::grid::Scroll;
+use futures::StreamExt;
+use futures::channel::mpsc::UnboundedReceiver;
+use gpui::{
+    App, Bounds, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Pixels, Point, Render,
+    Subscription, Task, Window, div, prelude::*,
+};
+
+use crate::actions::{ScrollPageDown, ScrollPageUp, ScrollToBottom, ScrollToTop, TERMINAL_CONTEXT};
+use crate::cells::{self, CellSize, Side};
+use crate::keys;
+use crate::look;
+use crate::pty::{Event, Pty, Size};
+
+mod input;
+mod mouse_events;
+mod paint;
+mod selection;
+
+use paint::TerminalElement;
+
+/// The size a PTY starts with. The view's first paint sets the real size.
+pub(crate) const INITIAL_SIZE: Size = Size {
+    columns: 80,
+    lines: 24,
+    cell_width: 8,
+    cell_height: 16,
+};
+
+/// What a terminal view tells the window it sits in.
+pub(crate) enum TerminalEvent {
+    /// The shell exited, so the terminal closes.
+    Exited,
+    /// The program rang the bell. It makes no sound and flashes nothing, and the window
+    /// decides whether it gives the attention mark.
+    Bell,
+    /// The program set its title with OSC 0 or OSC 2, or reset it with `None`.
+    Title(Option<String>),
+}
+
+/// One terminal's shell, its text and the selection.
+pub(crate) struct TerminalView {
+    pty: Pty,
+    focus_handle: FocusHandle,
+    /// The cell size and the terminal size from the last paint.
+    cell: CellSize,
+    size: (u16, u16),
+    scroll_remainder: f32,
+    /// Where a single click went down, so that dragging from there starts a selection.
+    click_anchor: Option<(cells::Point, Side)>,
+    /// The button held down since a press in the text. Moves and the release belong to this
+    /// terminal only while it is set, so a drag that started elsewhere passes over the text.
+    press: Option<crate::mouse::Press>,
+    /// The cell of the last mouse report, so that motion is reported once per cell.
+    reported_cell: Option<(usize, usize)>,
+    /// The top left corner of the text in window coordinates, from the last paint.
+    text_origin: Point<Pixels>,
+    /// Text that an input method or a dead key is composing, shown at the cursor.
+    marked_text: String,
+    /// The cursor cell in window coordinates, where an input method opens its window.
+    cursor_bounds: Option<Bounds<Pixels>>,
+    _events: Task<()>,
+    _focus: [Subscription; 2],
+}
+
+impl EventEmitter<TerminalEvent> for TerminalView {}
+
+impl TerminalView {
+    /// A view of a shell that already runs. `events` is the receiver from `Pty::spawn`.
+    pub(crate) fn new(
+        pty: Pty,
+        mut events: UnboundedReceiver<Event>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let events = cx.spawn(async move |this, cx| {
+            while let Some(first) = events.next().await {
+                // The reader thread sends a wakeup per read. Handling the whole backlog in
+                // one update keeps a fast producer at one redraw.
+                let mut batch = vec![first];
+                while let Ok(event) = events.try_recv() {
+                    batch.push(event);
+                }
+                let updated = this.update(cx, |this, cx| {
+                    for event in batch {
+                        this.handle_event(event, cx);
+                    }
+                });
+                if updated.is_err() {
+                    break;
+                }
+            }
+        });
+        let focus_handle = cx.focus_handle();
+        let focus = [
+            cx.on_focus(&focus_handle, window, |this, _, cx| {
+                this.report_focus(true, cx);
+            }),
+            cx.on_blur(&focus_handle, window, |this, _, cx| {
+                this.report_focus(false, cx);
+            }),
+        ];
+        TerminalView {
+            pty,
+            focus_handle,
+            cell: CellSize {
+                width: 8.,
+                height: 16.,
+            },
+            size: (80, 24),
+            scroll_remainder: 0.,
+            click_anchor: None,
+            press: None,
+            reported_cell: None,
+            text_origin: Point::default(),
+            marked_text: String::new(),
+            cursor_bounds: None,
+            _events: events,
+            _focus: focus,
+        }
+    }
+
+    /// The shell's PTY, with its child pid and master file.
+    pub(crate) fn pty(&self) -> &Pty {
+        &self.pty
+    }
+
+    fn handle_event(&mut self, event: Event, cx: &mut Context<Self>) {
+        match event {
+            Event::Wakeup | Event::ChildExit(_) => cx.notify(),
+            // Only the reader thread sends this, after the shell exited and its last output
+            // was read.
+            Event::Exit => cx.emit(TerminalEvent::Exited),
+            Event::Bell => cx.emit(TerminalEvent::Bell),
+            Event::Title(title) => cx.emit(TerminalEvent::Title(Some(title))),
+            Event::ResetTitle => cx.emit(TerminalEvent::Title(None)),
+            Event::PtyWrite(text) => self.pty.write(text.into_bytes()),
+            Event::ColorRequest(index, format) => {
+                let rgb = look::theme(cx).for_index(index, self.pty.term().lock().colors());
+                self.pty.write(format(rgb).into_bytes());
+            }
+            // `ClipboardStore` is ignored, because OSC 52 would let any program in a terminal
+            // replace what the user copied.
+            _ => {}
+        }
+    }
+
+    fn report_focus(&mut self, focused: bool, cx: &mut Context<Self>) {
+        let mode = *self.pty.term().lock().mode();
+        if let Some(report) = keys::focus_report(focused, mode) {
+            self.pty.write(report.to_vec());
+        }
+        cx.notify();
+    }
+
+    /// Sends input to the shell. Input clears the selection and scrolls to the bottom, as in
+    /// other terminals.
+    fn send_input(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
+        {
+            let mut term = self.pty.term().lock();
+            term.selection = None;
+            term.scroll_display(Scroll::Bottom);
+        }
+        self.pty.write(bytes);
+        cx.notify();
+    }
+}
+
+impl Focusable for TerminalView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for TerminalView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .key_context(TERMINAL_CONTEXT)
+            .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(Self::key_down))
+            .on_action(cx.listener(Self::copy))
+            .on_action(cx.listener(Self::paste))
+            .on_action(cx.listener(Self::select_all))
+            .on_action(cx.listener(Self::clear_scrollback))
+            .on_action(cx.listener(Self::scroll_display::<ScrollPageUp>(Scroll::PageUp)))
+            .on_action(cx.listener(Self::scroll_display::<ScrollPageDown>(Scroll::PageDown)))
+            .on_action(cx.listener(Self::scroll_display::<ScrollToTop>(Scroll::Top)))
+            .on_action(cx.listener(Self::scroll_display::<ScrollToBottom>(Scroll::Bottom)))
+            .on_scroll(cx.listener(Self::scroll))
+            .child(TerminalElement { view: cx.entity() })
+    }
+}

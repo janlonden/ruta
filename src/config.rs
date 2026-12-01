@@ -1,0 +1,712 @@
+//! The settings from `~/.config/ruta/config.toml`, checked. This module is in the pure core,
+//! and `config/file.rs` in the edge reads the file. A missing or empty file gives the defaults,
+//! and a setting that is left out keeps its default.
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::fmt;
+use std::ops::RangeInclusive;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use alacritty_terminal::vte::ansi::Rgb;
+use serde::Deserialize;
+
+use crate::colors::{Theme, rgb};
+use crate::command::{Command, Platform};
+use crate::grid::GridSize;
+use crate::keys::OptionKey;
+
+mod file;
+
+pub use file::path;
+pub(crate) use file::{load, make_folder};
+
+/// The columns of the grid when the config file sets none.
+pub(crate) const COLUMNS: u16 = 24;
+/// The rows of the grid when the config file sets none.
+pub(crate) const ROWS: u16 = 12;
+/// The grid when the config file sets none.
+const GRID: GridSize = GridSize::new(COLUMNS, ROWS).expect("24 by 12 cells is a grid size");
+// The name under which GPUI loads SF Mono, the monospace font of macOS. The system lists no
+// family called "SF Mono".
+const FONT_FAMILY_MACOS: &str = ".AppleSystemUIFontMonospaced";
+// GPUI on Linux matches a family by its exact name and falls back to a proportional font,
+// so the default is a monospace font that nearly every distribution installs.
+const FONT_FAMILY_LINUX: &str = "DejaVu Sans Mono";
+const FONT_SIZE: f32 = 12.;
+
+/// The settings of the app, checked.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Config {
+    /// The columns and rows of the grid.
+    pub(crate) grid: GridSize,
+    /// The one monospace font. The window and each terminal read it on every frame, and the
+    /// `Arc` lets them take it without a copy.
+    pub(crate) font_family: Arc<str>,
+    /// The families that draw a character the font lacks, in order, before the platform's own
+    /// fallback. GPUI takes the list in an `Arc`, so each frame shares it.
+    pub(crate) font_fallbacks: Arc<Vec<String>>,
+    /// `font.size`, in pixels, before the change that the font size commands make.
+    pub(crate) font_size: f32,
+    /// The colors in light mode.
+    pub(crate) light: Theme,
+    /// The colors in dark mode.
+    pub(crate) dark: Theme,
+    /// The command that opens a file. `None` means `$EDITOR`.
+    pub(crate) editor: Option<String>,
+    /// What Option and a character key send on macOS, from `option-as-meta`.
+    pub(crate) option_key: OptionKey,
+    /// The commands that have a key, and the key as the file writes it.
+    keys: BTreeMap<Command, String>,
+}
+
+/// Everything wrong with a config file, one line per problem.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ConfigError {
+    /// One line per problem, as the window shows it.
+    pub(crate) problems: Vec<String>,
+}
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.problems.join("\n"))
+    }
+}
+
+impl Config {
+    /// The settings of a missing or empty file, with the default keys of `platform`.
+    pub(crate) fn defaults(platform: Platform) -> Config {
+        Config {
+            grid: GRID,
+            font_family: match platform {
+                Platform::MacOs => FONT_FAMILY_MACOS,
+                Platform::Linux => FONT_FAMILY_LINUX,
+            }
+            .into(),
+            font_fallbacks: Arc::default(),
+            font_size: FONT_SIZE,
+            light: Theme::light(),
+            dark: Theme::dark(),
+            editor: None,
+            option_key: OptionKey::Character,
+            keys: Command::ALL
+                .into_iter()
+                .map(|command| (command, command.default_keys(platform).to_string()))
+                .filter(|(_, keys)| !keys.is_empty())
+                .collect(),
+        }
+    }
+
+    /// The config in `text`, with the defaults for `platform` where the text sets nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns every problem in the text: TOML that doesn't parse, and values or keys that
+    /// the app refuses.
+    pub(crate) fn parse(text: &str, platform: Platform) -> Result<Config, ConfigError> {
+        let file: File = toml::from_str(text).map_err(|error| ConfigError {
+            problems: vec![toml_problem(text, &error)],
+        })?;
+        let mut config = Config::defaults(platform);
+        let mut problems = Vec::new();
+
+        let grid = file.grid.unwrap_or_default();
+        if let Some(columns) = grid.columns {
+            match u16::try_from(columns)
+                .ok()
+                .and_then(|length| config.grid.with_columns(length))
+            {
+                Some(size) => config.grid = size,
+                None => problems.push(grid_problem("grid.columns", columns, GridSize::COLUMNS)),
+            }
+        }
+        if let Some(rows) = grid.rows {
+            match u16::try_from(rows)
+                .ok()
+                .and_then(|length| config.grid.with_rows(length))
+            {
+                Some(size) => config.grid = size,
+                None => problems.push(grid_problem("grid.rows", rows, GridSize::ROWS)),
+            }
+        }
+
+        let font = file.font.unwrap_or_default();
+        if let Some(family) = font.family {
+            if family.trim().is_empty() {
+                problems.push("font.family must not be empty".into());
+            }
+            config.font_family = family.into();
+        }
+        if let Some(fallbacks) = font.fallbacks {
+            config.font_fallbacks = Arc::new(fallbacks);
+        }
+        if let Some(size) = font.size {
+            if !(6. ..=72.).contains(&size) {
+                problems.push(format!("font.size must be from 6 to 72, not {size}"));
+            }
+            config.font_size = size as f32;
+        }
+
+        let colors = file.colors.unwrap_or_default();
+        if let Some(light) = colors.light {
+            let (theme, found) = light.apply("colors.light", &config.light);
+            config.light = theme;
+            problems.extend(found);
+        }
+        if let Some(dark) = colors.dark {
+            let (theme, found) = dark.apply("colors.dark", &config.dark);
+            config.dark = theme;
+            problems.extend(found);
+        }
+
+        config.editor = file.editor;
+        if file.option_as_meta == Some(true) {
+            config.option_key = OptionKey::Meta;
+        }
+
+        let (keys, key_problems) = file.keys.unwrap_or_default().into_iter().fold(
+            (config.keys, Vec::new()),
+            |(mut keys, mut problems), (name, typed)| {
+                match Command::from_name(&name) {
+                    None => problems.push(format!("keys: there is no command named {name}")),
+                    Some(command) if typed.is_empty() => {
+                        keys.remove(&command);
+                    }
+                    Some(command) => {
+                        problems.extend(key_problem(&name, &typed, platform));
+                        keys.insert(command, typed);
+                    }
+                }
+                (keys, problems)
+            },
+        );
+        config.keys = keys;
+        problems.extend(key_problems);
+        problems.extend(config.conflicts(platform));
+
+        if problems.is_empty() {
+            Ok(config)
+        } else {
+            Err(ConfigError { problems })
+        }
+    }
+
+    /// The key bound to `command`, as the file writes it, or `None` when it has none.
+    pub(crate) fn keys(&self, command: Command) -> Option<&str> {
+        self.keys.get(&command).map(String::as_str)
+    }
+
+    /// The key of `command` as the palette and the context menu show it, or `None` for a
+    /// command without a key.
+    pub(crate) fn key_label(&self, command: Command, platform: Platform) -> Option<KeyLabel> {
+        self.keys(command).map(|keys| key_label(keys, platform))
+    }
+
+    /// The commands that have a key, with the key as the file writes it.
+    pub(crate) fn bindings(&self) -> impl Iterator<Item = (Command, &str)> {
+        self.keys
+            .iter()
+            .map(|(command, keys)| (*command, keys.as_str()))
+    }
+
+    /// Two commands with the same key, of which only one could run.
+    fn conflicts(&self, platform: Platform) -> Vec<String> {
+        let parsed: Vec<(Command, &str, Vec<Stroke>)> = self
+            .bindings()
+            .filter_map(|(command, keys)| Some((command, keys, parse_keys(keys, platform)?)))
+            .collect();
+        parsed
+            .iter()
+            .enumerate()
+            .flat_map(|(index, (command, keys, strokes))| {
+                parsed[..index]
+                    .iter()
+                    .filter(move |(first, _, other)| {
+                        other == strokes && first.scope().overlaps(command.scope())
+                    })
+                    .map(move |(first, _, _)| {
+                        format!(
+                            "keys: {} and {} both have {keys}",
+                            first.name(),
+                            command.name()
+                        )
+                    })
+            })
+            .collect()
+    }
+}
+
+/// The problem with `keys`, the key that the `keys` table binds to the command `name`, or
+/// `None` when the app can bind it.
+fn key_problem(name: &str, keys: &str, platform: Platform) -> Option<String> {
+    if parse_keys(keys, platform).is_none() {
+        return Some(format!("keys.{name}: {keys} is not a key"));
+    }
+    match platform {
+        Platform::Linux => shifted_digit(keys).map(|problem| format!("keys.{name}: {problem}")),
+        Platform::MacOs => None,
+    }
+}
+
+/// The config file's path from the values of `HOME` and `XDG_CONFIG_HOME`.
+fn file_path(home: Option<OsString>, config_home: Option<OsString>) -> PathBuf {
+    let folder = match config_home.filter(|folder| !folder.is_empty()) {
+        Some(folder) => PathBuf::from(folder),
+        None => PathBuf::from(home.unwrap_or_else(|| "/".into())).join(".config"),
+    };
+    folder.join("ruta").join("config.toml")
+}
+
+/// The key as the palette shows it: `⇧⌘P` on macOS and `Ctrl+Shift+P` on Linux.
+pub(crate) fn key_label(keys: &str, platform: Platform) -> KeyLabel {
+    let whole = || KeyLabel {
+        text: keys.to_string(),
+        symbols_start: 0,
+        symbol_ends: Vec::new(),
+    };
+    let Some(strokes) = parse_keys(keys, platform) else {
+        return whole();
+    };
+    let Some((last, earlier)) = strokes.split_last() else {
+        return whole();
+    };
+    let mut text: String = earlier
+        .iter()
+        .map(|stroke| stroke.label(platform) + " ")
+        .collect();
+    // The plus signs between the words on Linux already separate them, so only the symbols on
+    // macOS are drawn apart (`docs/design.md`, Look).
+    let symbols: Vec<&str> = match platform {
+        Platform::MacOs => last.modifier_names(platform).collect(),
+        Platform::Linux => {
+            text.extend(last.modifier_names(platform));
+            Vec::new()
+        }
+    };
+    let symbols_start = text.len();
+    let symbol_ends = symbols
+        .iter()
+        .scan(symbols_start, |end, symbol| {
+            *end += symbol.len();
+            Some(*end)
+        })
+        .collect();
+    text.extend(symbols);
+    text.push_str(&last.key_name(platform));
+    KeyLabel {
+        text,
+        symbols_start,
+        symbol_ends,
+    }
+}
+
+/// A key as the app writes it, such as `⇧⌘P`. The views draw the last key apart from the text
+/// before it, in two tones, and leave a gap after each modifier symbol on macOS
+/// (`docs/design.md`, Look).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct KeyLabel {
+    text: String,
+    /// Where the modifier symbols of the last keystroke start in `text`. Before them are the
+    /// earlier keystrokes of a sequence and, on Linux, the modifiers.
+    symbols_start: usize,
+    /// Where each modifier symbol ends in `text`. The last key starts where the last one ends.
+    symbol_ends: Vec<usize>,
+}
+
+impl KeyLabel {
+    /// The whole label, such as `⇧⌘P`.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    /// The dim text that the views draw without gaps: the earlier keystrokes of a sequence and,
+    /// on Linux, the modifiers, such as `Ctrl+Shift+`.
+    #[must_use]
+    pub(crate) fn plain(&self) -> &str {
+        &self.text[..self.symbols_start]
+    }
+
+    /// The modifier symbols of the last keystroke on macOS, such as `⇧` and `⌘`. The views draw
+    /// each one with a gap after it. The views draw them on every frame, so they are borrowed.
+    pub(crate) fn symbols(&self) -> impl Iterator<Item = &str> {
+        let starts = std::iter::once(self.symbols_start).chain(self.symbol_ends.iter().copied());
+        starts
+            .zip(self.symbol_ends.iter().copied())
+            .map(|(start, end)| &self.text[start..end])
+    }
+
+    /// The last key, such as `P`.
+    #[must_use]
+    pub(crate) fn key(&self) -> &str {
+        let start = self
+            .symbol_ends
+            .last()
+            .copied()
+            .unwrap_or(self.symbols_start);
+        &self.text[start..]
+    }
+}
+
+impl PartialEq<&str> for KeyLabel {
+    fn eq(&self, other: &&str) -> bool {
+        self.text == *other
+    }
+}
+
+/// GPUI on Linux reports Shift and a digit as the symbol that they type, so a keystroke like
+/// `ctrl-shift-1` never matches. Returns the problem with the first such keystroke in `keys`.
+fn shifted_digit(keys: &str) -> Option<String> {
+    const US_SYMBOLS: [char; 10] = [')', '!', '@', '#', '$', '%', '^', '&', '*', '('];
+    keys.split_whitespace().find_map(|stroke| {
+        let (modifiers, key) = stroke.rsplit_once('-')?;
+        let digit = key.parse::<usize>().ok().filter(|_| key.len() == 1)?;
+        let is_shift = |modifier: &&str| modifier.eq_ignore_ascii_case("shift");
+        let modifiers: Vec<&str> = modifiers.split('-').collect();
+        if !modifiers.iter().any(is_shift) {
+            return None;
+        }
+        let mut others: Vec<String> = modifiers
+            .into_iter()
+            .filter(|modifier| !is_shift(modifier))
+            .map(String::from)
+            .collect();
+        let example = others
+            .iter()
+            .cloned()
+            .chain([US_SYMBOLS[digit].to_string()])
+            .collect::<Vec<_>>()
+            .join("-");
+        if !others
+            .iter()
+            .any(|modifier| modifier.eq_ignore_ascii_case("alt"))
+        {
+            others.push("alt".into());
+        }
+        others.push(key.into());
+        let instead = others.join("-");
+        Some(format!(
+            "Linux reports {stroke} as the symbol that Shift and {key} type, such as {example} on \
+             a US layout, so it never matches. Use {instead} instead."
+        ))
+    })
+}
+
+/// One keystroke, with the modifiers in a fixed order so that two spellings compare equal.
+// Each modifier key is down or up on its own, so one bool per key is the plain model.
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Stroke {
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+    /// Cmd on macOS, Super on Linux.
+    platform: bool,
+    function: bool,
+    key: String,
+}
+
+const NAMED_KEYS: [&str; 15] = [
+    "left",
+    "right",
+    "up",
+    "down",
+    "home",
+    "end",
+    "pageup",
+    "pagedown",
+    "enter",
+    "escape",
+    "tab",
+    "space",
+    "backspace",
+    "delete",
+    "insert",
+];
+
+/// Reads keystrokes separated by spaces, in the syntax of GPUI's `Keystroke::parse`.
+/// Returns `None` if one of them is not a key.
+fn parse_keys(keys: &str, platform: Platform) -> Option<Vec<Stroke>> {
+    let strokes: Option<Vec<Stroke>> = keys
+        .split_whitespace()
+        .map(|stroke| parse_stroke(stroke, platform))
+        .collect();
+    strokes.filter(|strokes| !strokes.is_empty())
+}
+
+fn parse_stroke(source: &str, platform: Platform) -> Option<Stroke> {
+    let empty = Stroke {
+        ctrl: false,
+        alt: false,
+        shift: false,
+        platform: false,
+        function: false,
+        key: String::new(),
+    };
+    // A trailing `-` is the minus key, as in `cmd--`.
+    let (modifiers, key) = match source.strip_suffix("--") {
+        Some(modifiers) => (modifiers, "-"),
+        None => match source.rsplit_once('-') {
+            Some((modifiers, key)) => (modifiers, key),
+            None => ("", source),
+        },
+    };
+    let stroke = modifiers
+        .split('-')
+        .filter(|_| !modifiers.is_empty())
+        .try_fold(empty, |stroke, modifier| {
+            with_modifier(stroke, modifier, platform)
+        })?;
+    let mut characters = key.chars();
+    let single = match (characters.next(), characters.next()) {
+        (Some(character), None) => Some(character),
+        _ => None,
+    };
+    let (key, shifted) = match single {
+        Some(character) if character.is_ascii_uppercase() => {
+            (character.to_ascii_lowercase().to_string(), true)
+        }
+        Some(character) if !character.is_whitespace() => (character.to_string(), false),
+        _ => {
+            let key = key.to_ascii_lowercase();
+            let function_key = key
+                .strip_prefix('f')
+                .and_then(|number| number.parse::<u8>().ok())
+                .is_some_and(|number| (1..=35).contains(&number));
+            if !(NAMED_KEYS.contains(&key.as_str()) || function_key) {
+                return None;
+            }
+            (key, false)
+        }
+    };
+    Some(Stroke {
+        shift: stroke.shift || shifted,
+        key,
+        ..stroke
+    })
+}
+
+/// `stroke` with the modifier key that `modifier` names held down, or `None` when it names
+/// none.
+#[must_use]
+fn with_modifier(stroke: Stroke, modifier: &str, platform: Platform) -> Option<Stroke> {
+    let stroke = match (modifier.to_ascii_lowercase().as_str(), platform) {
+        ("ctrl", _) | ("secondary", Platform::Linux) => Stroke {
+            ctrl: true,
+            ..stroke
+        },
+        ("alt", _) => Stroke {
+            alt: true,
+            ..stroke
+        },
+        ("shift", _) => Stroke {
+            shift: true,
+            ..stroke
+        },
+        ("fn", _) => Stroke {
+            function: true,
+            ..stroke
+        },
+        ("cmd" | "super" | "win", _) | ("secondary", Platform::MacOs) => Stroke {
+            platform: true,
+            ..stroke
+        },
+        _ => return None,
+    };
+    Some(stroke)
+}
+
+impl Stroke {
+    fn label(&self, platform: Platform) -> String {
+        self.modifier_names(platform).collect::<String>() + &self.key_name(platform)
+    }
+
+    /// Each modifier in the order it comes before the key: `⇧` and `⌘` on macOS, and `Ctrl+`
+    /// and `Shift+` on Linux.
+    fn modifier_names(&self, platform: Platform) -> impl Iterator<Item = &'static str> {
+        let names = match platform {
+            Platform::MacOs => [
+                (self.function, "fn"),
+                (self.ctrl, "⌃"),
+                (self.alt, "⌥"),
+                (self.shift, "⇧"),
+                (self.platform, "⌘"),
+            ],
+            Platform::Linux => [
+                (self.ctrl, "Ctrl+"),
+                (self.shift, "Shift+"),
+                (self.alt, "Alt+"),
+                (self.platform, "Super+"),
+                (self.function, "Fn+"),
+            ],
+        };
+        names
+            .into_iter()
+            .filter(|(on, _)| *on)
+            .map(|(_, name)| name)
+    }
+
+    fn key_name(&self, platform: Platform) -> String {
+        match platform {
+            Platform::MacOs => match self.key.as_str() {
+                "left" => "←".to_string(),
+                "right" => "→".into(),
+                "up" => "↑".into(),
+                "down" => "↓".into(),
+                "enter" => "↩".into(),
+                "escape" => "⎋".into(),
+                "tab" => "⇥".into(),
+                "backspace" => "⌫".into(),
+                "delete" => "⌦".into(),
+                key => capitalized(key),
+            },
+            Platform::Linux => capitalized(&self.key),
+        }
+    }
+}
+
+fn capitalized(key: &str) -> String {
+    let mut chars = key.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+/// The problem with `value` for the grid's `name`, which must lie in `range`.
+fn grid_problem(name: &str, value: i64, range: RangeInclusive<u16>) -> String {
+    format!(
+        "{name} must be from {} to {}, not {value}",
+        range.start(),
+        range.end()
+    )
+}
+
+fn toml_problem(text: &str, error: &toml::de::Error) -> String {
+    let message = error.message().trim_end();
+    match error.span() {
+        Some(span) => {
+            let line = text[..span.start.min(text.len())].matches('\n').count() + 1;
+            format!("line {line}: {message}")
+        }
+        None => message.to_string(),
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct File {
+    grid: Option<GridTable>,
+    font: Option<FontTable>,
+    colors: Option<ColorsTable>,
+    keys: Option<BTreeMap<String, String>>,
+    editor: Option<String>,
+    #[serde(rename = "option-as-meta")]
+    option_as_meta: Option<bool>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct GridTable {
+    columns: Option<i64>,
+    rows: Option<i64>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct FontTable {
+    family: Option<String>,
+    size: Option<f64>,
+    fallbacks: Option<Vec<String>>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct ColorsTable {
+    light: Option<ColorTable>,
+    dark: Option<ColorTable>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct ColorTable {
+    window_background: Option<String>,
+    unfocused_terminal_background: Option<String>,
+    terminal_background: Option<String>,
+    box_background: Option<String>,
+    foreground: Option<String>,
+    dim: Option<String>,
+    accent: Option<String>,
+    cursor: Option<String>,
+    ansi: Option<Vec<String>>,
+}
+
+impl ColorTable {
+    /// `theme` with the colors of this table, and the problems with the colors that it
+    /// refuses. A refused color keeps its value in `theme`.
+    fn apply(self, table: &str, theme: &Theme) -> (Theme, Vec<String>) {
+        let mut problems = Vec::new();
+        let mut color = |name: &str, value: Option<&str>, old: Rgb| {
+            let Some(value) = value else {
+                return old;
+            };
+            parse_color(&format!("{table}.{name}"), value).unwrap_or_else(|problem| {
+                problems.push(problem);
+                old
+            })
+        };
+        let ansi = self.ansi.as_deref();
+        let ansi_length = ansi
+            .filter(|ansi| ansi.len() != 16)
+            .map(|ansi| format!("{table}.ansi must have 16 colors, not {}", ansi.len()));
+        let theme = Theme {
+            window_background: color(
+                "window-background",
+                self.window_background.as_deref(),
+                theme.window_background,
+            ),
+            unfocused_terminal_background: color(
+                "unfocused-terminal-background",
+                self.unfocused_terminal_background.as_deref(),
+                theme.unfocused_terminal_background,
+            ),
+            terminal_background: color(
+                "terminal-background",
+                self.terminal_background.as_deref(),
+                theme.terminal_background,
+            ),
+            box_background: color(
+                "box-background",
+                self.box_background.as_deref(),
+                theme.box_background,
+            ),
+            foreground: color("foreground", self.foreground.as_deref(), theme.foreground),
+            dim: color("dim", self.dim.as_deref(), theme.dim),
+            accent: color("accent", self.accent.as_deref(), theme.accent),
+            cursor: color("cursor", self.cursor.as_deref(), theme.cursor),
+            ansi: match ansi.filter(|ansi| ansi.len() == 16) {
+                Some(ansi) => std::array::from_fn(|i| {
+                    color(&format!("ansi[{i}]"), Some(&ansi[i]), theme.ansi[i])
+                }),
+                None => theme.ansi,
+            },
+        };
+        problems.extend(ansi_length);
+        (theme, problems)
+    }
+}
+
+/// The color in `value`, written as `#rrggbb`, or the problem with it.
+fn parse_color(name: &str, value: &str) -> Result<Rgb, String> {
+    value
+        .strip_prefix('#')
+        .filter(|hex| hex.len() == 6)
+        .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+        .map(rgb)
+        .ok_or_else(|| format!("{name}: {value} is not a color like #4271ae"))
+}
+
+#[cfg(test)]
+mod tests;

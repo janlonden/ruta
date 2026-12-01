@@ -1,0 +1,373 @@
+//! The look from `docs/design.md`, section "Look": the named lengths and colors that draw the
+//! app, and the one font at one size. This module is in the shell. Light or dark follows the
+//! system setting, and the font and the colors come from the config file.
+
+use std::sync::Arc;
+
+use alacritty_terminal::vte::ansi::Rgb;
+use gpui::{
+    App, BoxShadow, Div, Font, FontFallbacks, FontWeight, Global, Hsla, IntoElement, ParentElement,
+    Pixels, Rgba, SharedString, Styled, WindowAppearance, div, point, px,
+};
+
+use crate::colors::{Theme, mix};
+use crate::config::KeyLabel;
+use crate::{font_size, settings};
+
+/// The height of a line of terminal text, as a multiple of the font size.
+pub(crate) const LINE_HEIGHT: f32 = 1.5;
+
+/// The space around each terminal. Two terminals side by side are twice this far apart.
+pub(crate) const GAP: f32 = 3.;
+/// The corner of a box: a terminal, the preview, the palette, the file search, the context
+/// menu, a confirmation and the problems with the config file.
+pub(crate) const CORNER_RADIUS: f32 = 8.;
+/// The space between a terminal's left or right edge and its text.
+pub(crate) const PADDING: f32 = 12.;
+/// The space under a terminal's text.
+pub(crate) const PADDING_BOTTOM: f32 = 10.;
+/// The height of the toolbar at the top of the window at the default font size.
+#[cfg(test)]
+pub(crate) const TOOLBAR_HEIGHT: f32 = font_size::TOOLBAR_MINIMUM;
+/// The height of the row above a terminal's text with its mark and title at the default font
+/// size.
+pub(crate) const HEADER_HEIGHT: f32 = 30.;
+
+/// The width of a new window that has no saved bounds.
+pub(crate) const DEFAULT_WINDOW_WIDTH: f32 = 1100.;
+/// The height of a new window that has no saved bounds.
+pub(crate) const DEFAULT_WINDOW_HEIGHT: f32 = 700.;
+/// The smallest width the system lets a window shrink to.
+pub(crate) const MIN_WINDOW_WIDTH: f32 = 400.;
+/// The smallest height the system lets a window shrink to.
+pub(crate) const MIN_WINDOW_HEIGHT: f32 = 250.;
+/// How far from the window's left edge macOS draws the close, minimize and zoom buttons,
+/// which sit at the toolbar's left end.
+pub(crate) const WINDOW_BUTTONS_X: f32 = 14.;
+/// How far from the window's top edge macOS draws the close, minimize and zoom buttons.
+pub(crate) const WINDOW_BUTTONS_Y: f32 = 13.;
+/// The width from the left edge of the close button to the right edge of the zoom button.
+/// macOS 26 and later draw buttons 14 pixels wide, with 23 pixels from one button's left edge
+/// to the next. Earlier versions draw smaller buttons, which leaves a wider gap after them.
+const WINDOW_BUTTONS_SPAN: f32 = 60.;
+/// How far the toolbar's content starts from the left edge on macOS, where the system draws
+/// the close, minimize and zoom buttons over the toolbar. The zoom button gets the same space
+/// after it as the items of the toolbar have between them.
+pub(crate) const WINDOW_BUTTONS_WIDTH: f32 = WINDOW_BUTTONS_X + WINDOW_BUTTONS_SPAN + BAR_ITEM_GAP;
+/// The space between the items of a row at the top: the sidebar's two labels and the items
+/// in the middle of the toolbar, the entries of the minimized bar, and the file's name and
+/// each action in the preview.
+pub(crate) const BAR_ITEM_GAP: f32 = 20.;
+/// The space between the minimized bar's ends and its entries.
+pub(crate) const MINIMIZED_BAR_PADDING: f32 = 16.;
+/// The largest part of the toolbar's width that the minimized bar takes.
+pub(crate) const MINIMIZED_BAR_MAX_WIDTH: f32 = 0.6;
+/// The width and height of a terminal's mark.
+pub(crate) const MARK_SIZE: f32 = 7.;
+/// How much of the accent covers a terminal that a dragged title would swap with.
+pub(crate) const DROP_TARGET_OPACITY: f32 = 0.15;
+/// How opaque everything under the title row of a terminal without the focus is.
+pub(crate) const UNFOCUSED_TERMINAL_OPACITY: f32 = 0.55;
+
+/// The width of a cell when the font has no advance for "m".
+pub(crate) const FALLBACK_CELL_WIDTH: f32 = 8.;
+/// The thickness of an underline and a strikethrough in a terminal's text.
+pub(crate) const TEXT_LINE_THICKNESS: f32 = 1.;
+/// The thickness of the beam and the underline cursor.
+pub(crate) const CURSOR_THICKNESS: f32 = 2.;
+/// How opaque the block cursor of the focused terminal is.
+pub(crate) const BLOCK_CURSOR_OPACITY: f32 = 0.6;
+/// How much of the accent the background of selected text has.
+pub(crate) const SELECTED_TEXT_ACCENT: f32 = 0.35;
+
+/// How far below the toolbar the palette and the file search start.
+pub(crate) const LIST_OVER_GRID_TOP: f32 = 48.;
+/// The width of the palette and the file search at the default font size, wide enough for
+/// the longest label next to a Linux key such as Ctrl+Shift+Super+Right.
+pub(crate) const PALETTE_WIDTH: f32 = 580.;
+/// The space around the palette's query, left and right.
+pub(crate) const QUERY_PADDING_X: f32 = 16.;
+/// The space above the palette's query.
+pub(crate) const QUERY_PADDING_TOP: f32 = 12.;
+/// The space under the palette's query. With the space around the rows it puts the first row
+/// as far below the query as the box's edge is above it, and that space sets the query apart
+/// from the rows.
+pub(crate) const QUERY_PADDING_BOTTOM: f32 = QUERY_PADDING_TOP - LIST_PADDING;
+/// The space between the edge of the palette, the file search or the context menu and its
+/// rows.
+pub(crate) const LIST_PADDING: f32 = 6.;
+/// The height of a row of the palette, the file search, the context menu, the confirmation's
+/// answers and the sidebar at the default font size.
+pub(crate) const ROW_HEIGHT: f32 = 26.;
+/// The space between a row's left or right edge and its text, in the palette, the file
+/// search, the context menu and the confirmation's answers.
+pub(crate) const ROW_PADDING: f32 = 12.;
+/// The space between a row's label and its key in the palette and the context menu.
+pub(crate) const ROW_GAP: f32 = 16.;
+/// The width of the context menu at the default font size, wide enough for the longest
+/// label next to a Linux key.
+pub(crate) const MENU_WIDTH: f32 = 340.;
+/// The least space between the context menu and the window's edge.
+pub(crate) const MENU_MARGIN: f32 = 4.;
+/// The width of a confirmation at the default font size.
+pub(crate) const CONFIRMATION_WIDTH: f32 = 420.;
+/// The space between a confirmation's edge and its content.
+pub(crate) const CONFIRMATION_PADDING: f32 = 16.;
+/// The space between a confirmation's message, its detail and its answers.
+pub(crate) const CONFIRMATION_GAP: f32 = 6.;
+/// The space between two answers of a confirmation.
+pub(crate) const ANSWER_GAP: f32 = 6.;
+/// The extra space above a confirmation's answers.
+pub(crate) const ANSWERS_TOP: f32 = 8.;
+/// The corner of a row of the palette, the file search and the context menu, of a
+/// confirmation's answer and of an entry of the sidebar.
+pub(crate) const ENTRY_CORNER_RADIUS: f32 = 6.;
+
+/// The width of the sidebar at the default font size.
+pub(crate) const SIDEBAR_WIDTH: f32 = 260.;
+/// The space between the sidebar's edges and its entries, and under its last entry.
+pub(crate) const SIDEBAR_INSET: f32 = 2. * GAP;
+/// How far each level of the file tree is indented.
+pub(crate) const SIDEBAR_INDENT: f32 = 14.;
+/// The space between the left or right edge of a sidebar entry or heading and its content.
+pub(crate) const ENTRY_PADDING: f32 = 8.;
+/// The space between the parts of a title, an entry or an action: a mark, a text, a key and
+/// each line count of a change. It holds in a terminal's header, in the minimized bar, in the
+/// toolbar's "Commands" label, in the sidebar's entries and in the preview's actions.
+pub(crate) const PART_GAP: f32 = 6.;
+/// The space after each modifier symbol of a key label on macOS, such as after `⇧` and `⌘` in
+/// `⇧⌘P`, at the default font size: 0.3 times the font size.
+const KEY_SYMBOL_GAP: f32 = 3.6;
+
+/// The height of the preview's row with the file's name and the actions, at the default
+/// font size.
+pub(crate) const PREVIEW_HEADER_HEIGHT: f32 = 40.;
+/// The space between the file's name and its folder in the preview.
+pub(crate) const PREVIEW_NAME_GAP: f32 = 10.;
+
+/// How much of the text color a selected entry's background has.
+const SELECTION_STRENGTH: f32 = 0.06;
+
+/// A shadow under a box.
+struct Shadow {
+    /// How far the shadow falls below the box.
+    drop: f32,
+    /// How far the shadow blurs, as CSS and the prototypes count it.
+    blur: f32,
+    /// How opaque the black of the shadow is.
+    opacity: f32,
+}
+
+/// The shadows under a box over the grid in dark mode: one close to the box and one wide.
+const BOX_SHADOWS_DARK: [Shadow; 2] = [
+    Shadow {
+        drop: 2.,
+        blur: 8.,
+        opacity: 0.3,
+    },
+    Shadow {
+        drop: 16.,
+        blur: 44.,
+        opacity: 0.45,
+    },
+];
+/// The shadows under a box over the grid in light mode, which are fainter because the window
+/// is bright.
+const BOX_SHADOWS_LIGHT: [Shadow; 2] = [
+    Shadow {
+        drop: 1.,
+        blur: 6.,
+        opacity: 0.08,
+    },
+    Shadow {
+        drop: 12.,
+        blur: 36.,
+        opacity: 0.18,
+    },
+];
+/// The shadow under the problems with the config file in dark mode.
+const PROBLEMS_SHADOW_DARK: [Shadow; 1] = [Shadow {
+    drop: 4.,
+    blur: 16.,
+    opacity: 0.3,
+}];
+/// The shadow under the problems with the config file in light mode.
+const PROBLEMS_SHADOW_LIGHT: [Shadow; 1] = [Shadow {
+    drop: 4.,
+    blur: 16.,
+    opacity: 0.12,
+}];
+
+/// Whether the system appearance is dark.
+struct Dark(bool);
+
+impl Global for Dark {}
+
+/// The colors of the system's current appearance, from the config file.
+pub(crate) fn theme(cx: &App) -> &Theme {
+    let config = settings::config(cx);
+    match cx.try_global::<Dark>() {
+        Some(Dark(true)) => &config.dark,
+        _ => &config.light,
+    }
+}
+
+/// Whether the system shows the dark appearance.
+pub(crate) fn is_dark(cx: &App) -> bool {
+    matches!(cx.try_global::<Dark>(), Some(Dark(true)))
+}
+
+/// The family of the one font, from the config file. GPUI Kit's theme takes only the family,
+/// and Kit's views inherit the fallbacks from the window's text style.
+pub(crate) fn font_family(cx: &App) -> SharedString {
+    SharedString::from(&settings::config(cx).font_family)
+}
+
+/// The one font with the fallbacks of the config file. The platform skips a family that isn't
+/// installed, so the list needs no check.
+pub(crate) fn font(cx: &App) -> Font {
+    let fallbacks = &settings::config(cx).font_fallbacks;
+    Font {
+        fallbacks: (!fallbacks.is_empty()).then(|| FontFallbacks(Arc::clone(fallbacks))),
+        ..gpui::font(font_family(cx))
+    }
+}
+
+/// `element` with the text style of a window's root: the one font, the font size and the text
+/// color. A view drawn outside a window's root, such as a dialog or a dragged entry, takes it
+/// too, because it inherits no text style.
+pub(crate) fn root_text<E: Styled>(element: E, cx: &App) -> E {
+    element
+        .font(font(cx))
+        .text_size(px(font_size(cx)))
+        .text_color(hsla(theme(cx).foreground))
+}
+
+/// The font size of every window: `font.size` plus the change that the commands made.
+pub(crate) fn font_size(cx: &App) -> f32 {
+    font_size::size(
+        settings::config(cx).font_size,
+        settings::font_size_change(cx),
+    )
+}
+
+/// The length of a part of the layout that grows with the font size: `at_default` pixels
+/// at the default size.
+pub(crate) fn scaled(at_default: f32, cx: &App) -> f32 {
+    at_default * font_size::scale(font_size(cx))
+}
+
+/// The height of the toolbar, which stays 40 pixels or more because of the macOS window
+/// buttons.
+pub(crate) fn toolbar_height(cx: &App) -> f32 {
+    font_size::toolbar_height(font_size(cx))
+}
+
+/// Picks the light or dark theme for an appearance. Returns whether the theme changed.
+pub(crate) fn follow_appearance(appearance: WindowAppearance, cx: &mut App) -> bool {
+    let dark = matches!(
+        appearance,
+        WindowAppearance::Dark | WindowAppearance::VibrantDark
+    );
+    let changed = cx.try_global::<Dark>().is_none_or(|Dark(old)| *old != dark);
+    if changed {
+        cx.set_global(Dark(dark));
+    }
+    changed
+}
+
+/// The background of a selected entry on `base`: a little of the text color over it.
+pub(crate) fn selection(theme: &Theme, base: Rgb) -> Hsla {
+    hsla(mix(theme.foreground, base, SELECTION_STRENGTH))
+}
+
+/// The background of selected text in a text field on `base`, the same as in a terminal.
+pub(crate) fn selected_text(theme: &Theme, base: Rgb) -> Hsla {
+    hsla(theme.selected_background(base, SELECTED_TEXT_ACCENT))
+}
+
+/// A key in two tones: the modifiers dim, and the last key in the text color at medium
+/// weight, because the eye looks for the letter. Each modifier symbol on macOS has a gap after
+/// it, so the symbols don't run together.
+pub(crate) fn key_label(label: &KeyLabel, theme: &Theme, cx: &App) -> Div {
+    let gap = px(scaled(KEY_SYMBOL_GAP, cx));
+    div()
+        .flex_none()
+        .flex()
+        .text_color(hsla(theme.dim))
+        .child(SharedString::from(label.plain()))
+        .children(
+            label
+                .symbols()
+                .map(|symbol| div().mr(gap).child(SharedString::from(symbol))),
+        )
+        .child(
+            div()
+                .text_color(hsla(theme.foreground))
+                .font_weight(FontWeight::MEDIUM)
+                .child(SharedString::from(label.key())),
+        )
+}
+
+/// A label in dim text with its key after it, which a click runs: the toolbar's "Commands"
+/// label and the preview's actions.
+pub(crate) fn action_label(
+    label: impl IntoElement,
+    key: Option<&KeyLabel>,
+    theme: &Theme,
+    cx: &App,
+) -> Div {
+    div()
+        .flex_none()
+        .flex()
+        .gap(px(PART_GAP))
+        .cursor_pointer()
+        .text_color(hsla(theme.dim))
+        .child(label)
+        .children(key.map(|key| key_label(key, theme, cx)))
+}
+
+/// The box of the palette, the file search, the context menu, a confirmation and a dragged
+/// sidebar entry, which lie over the grid: the box color, the corner of a box and two shadows
+/// under it.
+pub(crate) fn box_over_grid(cx: &App) -> Div {
+    shadowed_box(&BOX_SHADOWS_DARK, &BOX_SHADOWS_LIGHT, cx)
+}
+
+/// The box of the problems with the config file, which lies over the bottom of the grid: the
+/// box color, the corner of a box and one shadow under it.
+pub(crate) fn problems_box(cx: &App) -> Div {
+    shadowed_box(&PROBLEMS_SHADOW_DARK, &PROBLEMS_SHADOW_LIGHT, cx)
+}
+
+/// A box with the box color and shadows under it: `dark` in dark mode and `light` in light
+/// mode. No line is drawn around it (`docs/design.md`, Look).
+fn shadowed_box(dark: &[Shadow], light: &[Shadow], cx: &App) -> Div {
+    let shadows = if is_dark(cx) { dark } else { light };
+    let shadows = shadows
+        .iter()
+        .map(|shadow| BoxShadow {
+            color: gpui::black().opacity(shadow.opacity),
+            offset: point(Pixels::ZERO, px(shadow.drop)),
+            // GPUI takes the deviation of the blur, which is half of the blur as CSS counts it.
+            blur_radius: px(shadow.blur / 2.),
+            spread_radius: Pixels::ZERO,
+            inset: false,
+        })
+        .collect();
+    div()
+        .bg(hsla(theme(cx).box_background))
+        .rounded(px(CORNER_RADIUS))
+        .shadow(shadows)
+}
+
+/// A color of the theme as GPUI's color type.
+pub(crate) fn hsla(rgb: Rgb) -> Hsla {
+    Rgba {
+        r: f32::from(rgb.r) / 255.,
+        g: f32::from(rgb.g) / 255.,
+        b: f32::from(rgb.b) / 255.,
+        a: 1.,
+    }
+    .into()
+}

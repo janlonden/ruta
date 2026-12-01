@@ -1,0 +1,426 @@
+//! Paints the visible cells of a terminal, the cursor and the text an input method composes,
+//! and passes mouse events in the text to the view. This module is in the shell.
+
+use alacritty_terminal::term::TermMode;
+use alacritty_terminal::term::cell::{Cell, Flags};
+use alacritty_terminal::vte::ansi::CursorShape;
+use gpui::{
+    App, Bounds, ContentMask, CursorStyle, Element, ElementId, ElementInputHandler, Entity, Font,
+    FontStyle, FontWeight, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
+    LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine,
+    SharedString, StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle, Window, fill,
+    outline, point, px, relative, size,
+};
+
+use super::TerminalView;
+use crate::cells::CellSize;
+use crate::colors::{CellColors, Theme};
+use crate::look::{
+    self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, FALLBACK_CELL_WIDTH, LINE_HEIGHT,
+    SELECTED_TEXT_ACCENT, TEXT_LINE_THICKNESS,
+};
+use crate::pty::Size;
+
+/// Paints the visible cells of one terminal and resizes the PTY to fit.
+pub(super) struct TerminalElement {
+    /// The view whose terminal the element paints.
+    pub(super) view: Entity<TerminalView>,
+}
+
+/// What one paint draws, laid out before it is drawn.
+pub(super) struct Frame {
+    backgrounds: Vec<PaintQuad>,
+    cursor: Option<PaintQuad>,
+    shaped_lines: Vec<(Point<Pixels>, ShapedLine)>,
+    line_height: Pixels,
+    hitbox: Hitbox,
+}
+
+/// A stretch of character cells in one row that share a style.
+struct Segment {
+    column: usize,
+    /// The column after the last character, where the segment can continue.
+    end: usize,
+    text: String,
+    color: Hsla,
+    /// The flags of the cells that shape their text run, as `style_flags` keeps them.
+    style: Flags,
+}
+
+impl Segment {
+    /// Appends the text of one character cell. The paint runs for every cell on every frame,
+    /// so the segment's text grows in place and its text run is made once, before shaping.
+    fn push(&mut self, cell: &Cell) {
+        self.text.push(cell.c);
+        self.text.extend(cell.zerowidth().into_iter().flatten());
+        self.end += 1;
+    }
+}
+
+impl Element for TerminalElement {
+    type RequestLayoutState = ();
+    type PrepaintState = Frame;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let mut style = Style::default();
+        style.size.width = relative(1.).into();
+        style.size.height = relative(1.).into();
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        (): &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Frame {
+        let base_font = look::font(cx);
+        let font_size = px(look::font_size(cx));
+        let text_system = window.text_system().clone();
+        let font_id = text_system.resolve_font(&base_font);
+        let cell_width = text_system
+            .advance(font_id, font_size, 'm')
+            .map_or(px(FALLBACK_CELL_WIDTH), |advance| advance.width);
+        let cell_height = (font_size * LINE_HEIGHT).round();
+        let cell = CellSize {
+            width: f32::from(cell_width),
+            height: f32::from(cell_height),
+        };
+        let (columns, rows) =
+            cell.terminal_size(f32::from(bounds.size.width), f32::from(bounds.size.height));
+
+        self.view.update(cx, |view, _| {
+            view.cell = cell;
+            view.size = (columns, rows);
+            view.text_origin = bounds.origin;
+            view.pty.resize(Size {
+                columns,
+                lines: rows,
+                cell_width: cell.width as u16,
+                cell_height: cell.height as u16,
+            });
+        });
+
+        let cell_origin = |column: usize, row: usize| {
+            point(
+                bounds.origin.x + cell_width * column as f32,
+                bounds.origin.y + cell_height * row as f32,
+            )
+        };
+
+        // The theme and the view are borrowed from `cx` until the last update below, because
+        // this runs on every paint (`docs/rust-standards.md`, "Ownership and speed").
+        let theme = look::theme(cx);
+        let view = self.view.read(cx);
+        let focused = view.focus_handle.is_focused(window);
+        let marked_text = view.marked_text.as_str();
+        let term = view.pty.term().clone();
+        let term = term.lock();
+        let content = term.renderable_content();
+        let display_offset = content.display_offset as i32;
+        let mut backgrounds = Vec::new();
+        let mut segments: Vec<Vec<Segment>> = (0..rows).map(|_| Vec::new()).collect();
+
+        for grid_cell in content.display_iter {
+            let cell = &grid_cell.cell;
+            let row = (grid_cell.point.line.0 + display_offset) as usize;
+            let column = grid_cell.point.column.0;
+            if row >= rows as usize || cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+                continue;
+            }
+
+            let selected = content.selection.is_some_and(|range| {
+                range.contains_cell(&grid_cell, content.cursor.point, content.cursor.shape)
+            });
+            let CellColors {
+                text: fg,
+                background: bg,
+            } = theme.cell_colors(cell, content.colors, selected, SELECTED_TEXT_ACCENT);
+
+            let wide = cell.flags.contains(Flags::WIDE_CHAR);
+            if bg != theme.terminal_background {
+                let width = if wide { 2. } else { 1. };
+                backgrounds.push(fill(
+                    Bounds::new(
+                        cell_origin(column, row),
+                        size(cell_width * width, cell_height),
+                    ),
+                    look::hsla(bg),
+                ));
+            }
+
+            let color = look::hsla(fg);
+            let style = style_flags(cell.flags);
+            let row_segments = &mut segments[row];
+            match row_segments.last_mut() {
+                Some(last)
+                    if !wide
+                        && last.end == column
+                        && last.color == color
+                        && last.style == style =>
+                {
+                    last.push(cell);
+                }
+                _ => {
+                    let mut segment = Segment {
+                        column,
+                        end: column,
+                        text: String::new(),
+                        color,
+                        style,
+                    };
+                    segment.push(cell);
+                    // A wide character fills two columns, but the forced glyph width counts
+                    // it as one, so it gets a segment of its own.
+                    if wide {
+                        segment.end = usize::MAX;
+                    }
+                    row_segments.push(segment);
+                }
+            }
+        }
+
+        let cursor_row = content.cursor.point.line.0 + display_offset;
+        let cursor_visible = (0..i32::from(rows)).contains(&cursor_row);
+        let cursor_origin = cell_origin(content.cursor.point.column.0, cursor_row.max(0) as usize);
+        let mut cursor = (content.mode.contains(TermMode::SHOW_CURSOR) && cursor_visible)
+            .then(|| {
+                cursor_quad(
+                    theme,
+                    content.cursor.shape,
+                    focused,
+                    cursor_origin,
+                    cell_width,
+                    cell_height,
+                )
+            })
+            .flatten();
+        drop(term);
+
+        let mut shaped = Vec::new();
+        for (row, row_segments) in segments.into_iter().enumerate() {
+            for segment in row_segments {
+                if segment.text.trim().is_empty() && !segment.style.contains(Flags::UNDERLINE) {
+                    continue;
+                }
+                let run = TextRun {
+                    len: segment.text.len(),
+                    ..text_run(&base_font, segment.color, segment.style)
+                };
+                let line = window.text_system().shape_line(
+                    SharedString::from(segment.text),
+                    font_size,
+                    &[run],
+                    Some(cell_width),
+                );
+                shaped.push((cell_origin(segment.column, row), line));
+            }
+        }
+
+        if !marked_text.is_empty() && cursor_visible {
+            // The composing text covers the cursor, underlined, as in other terminals.
+            let mut run = text_run(&base_font, look::hsla(theme.foreground), Flags::UNDERLINE);
+            run.len = marked_text.len();
+            let line = window.text_system().shape_line(
+                SharedString::from(marked_text),
+                font_size,
+                &[run],
+                Some(cell_width),
+            );
+            backgrounds.push(fill(
+                Bounds::new(cursor_origin, size(line.width, cell_height)),
+                look::hsla(theme.terminal_background),
+            ));
+            shaped.push((cursor_origin, line));
+            cursor = None;
+        }
+
+        let cursor_bounds =
+            cursor_visible.then(|| Bounds::new(cursor_origin, size(cell_width, cell_height)));
+        self.view
+            .update(cx, |view, _| view.cursor_bounds = cursor_bounds);
+
+        let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+        Frame {
+            backgrounds,
+            cursor,
+            shaped_lines: shaped,
+            line_height: cell_height,
+            hitbox,
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        (): &mut (),
+        frame: &mut Frame,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            for quad in frame.backgrounds.drain(..) {
+                window.paint_quad(quad);
+            }
+            if let Some(cursor) = frame.cursor.take() {
+                window.paint_quad(cursor);
+            }
+            // A line that fails to paint leaves a gap in this frame only, and the next frame
+            // paints it again.
+            for (origin, line) in &frame.shaped_lines {
+                let _ = line.paint(
+                    *origin,
+                    frame.line_height,
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                );
+            }
+        });
+
+        let focus_handle = self.view.read(cx).focus_handle.clone();
+        window.handle_input(
+            &focus_handle,
+            ElementInputHandler::new(bounds, self.view.clone()),
+            cx,
+        );
+
+        let hitbox = frame.hitbox.clone();
+        window.set_cursor_style(CursorStyle::IBeam, &hitbox);
+        window.on_mouse_event({
+            let (hitbox, view) = (hitbox.clone(), self.view.clone());
+            move |event: &MouseDownEvent, phase, window, cx| {
+                if !phase.bubble() || !hitbox.is_hovered(window) {
+                    return;
+                }
+                // The first click on a terminal that doesn't have the keyboard only gives it
+                // the keyboard. It selects nothing and reaches no program.
+                let had_focus = focus_handle.is_focused(window);
+                focus_handle.focus(window, cx);
+                if !had_focus && event.button == gpui::MouseButton::Left {
+                    cx.stop_propagation();
+                    return;
+                }
+                let position = event.position - bounds.origin;
+                if view.update(cx, |view, cx| view.mouse_down(position, event, cx)) {
+                    window.capture_pointer(hitbox.id);
+                    cx.stop_propagation();
+                }
+            }
+        });
+        window.on_mouse_event({
+            let (hitbox, view) = (hitbox.clone(), self.view.clone());
+            move |event: &MouseMoveEvent, phase, window, cx| {
+                if !phase.bubble() {
+                    return;
+                }
+                let pressed = view.read(cx).press.is_some();
+                if pressed || hitbox.is_hovered(window) {
+                    let position = event.position - bounds.origin;
+                    view.update(cx, |view, cx| view.mouse_move(position, event, cx));
+                }
+            }
+        });
+        window.on_mouse_event({
+            let view = self.view.clone();
+            move |event: &MouseUpEvent, phase, _, cx| {
+                if phase.bubble() && view.read(cx).press.is_some() {
+                    let position = event.position - bounds.origin;
+                    view.update(cx, |view, cx| view.mouse_up(position, event, cx));
+                }
+            }
+        });
+    }
+}
+
+fn text_run(base_font: &Font, color: Hsla, flags: Flags) -> TextRun {
+    let mut font = base_font.clone();
+    if flags.contains(Flags::BOLD) {
+        font.weight = FontWeight::BOLD;
+    }
+    if flags.contains(Flags::ITALIC) {
+        font.style = FontStyle::Italic;
+    }
+    TextRun {
+        len: 0,
+        font,
+        color,
+        background_color: None,
+        underline: flags
+            .intersects(Flags::ALL_UNDERLINES)
+            .then_some(UnderlineStyle {
+                color: Some(color),
+                thickness: px(TEXT_LINE_THICKNESS),
+                wavy: flags.contains(Flags::UNDERCURL),
+            }),
+        strikethrough: flags
+            .contains(Flags::STRIKEOUT)
+            .then_some(StrikethroughStyle {
+                color: Some(color),
+                thickness: px(TEXT_LINE_THICKNESS),
+            }),
+    }
+}
+
+/// The flags that `text_run` reads, with every kind of underline but the curly one kept as
+/// `UNDERLINE`. Cells of one color with the same style flags get the same text run.
+fn style_flags(flags: Flags) -> Flags {
+    let underline = if flags.intersects(Flags::ALL_UNDERLINES) {
+        Flags::UNDERLINE
+    } else {
+        Flags::empty()
+    };
+    flags & (Flags::BOLD | Flags::ITALIC | Flags::UNDERCURL | Flags::STRIKEOUT) | underline
+}
+
+fn cursor_quad(
+    theme: &Theme,
+    shape: CursorShape,
+    focused: bool,
+    origin: Point<Pixels>,
+    cell_width: Pixels,
+    cell_height: Pixels,
+) -> Option<PaintQuad> {
+    let color = look::hsla(theme.cursor);
+    let cell = Bounds::new(origin, size(cell_width, cell_height));
+    if !focused {
+        return Some(outline(cell, color, gpui::BorderStyle::Solid));
+    }
+    match shape {
+        CursorShape::Hidden => None,
+        CursorShape::Beam => Some(fill(
+            Bounds::new(origin, size(px(CURSOR_THICKNESS), cell_height)),
+            color,
+        )),
+        CursorShape::Underline => Some(fill(
+            Bounds::new(
+                point(origin.x, origin.y + cell_height - px(CURSOR_THICKNESS)),
+                size(cell_width, px(CURSOR_THICKNESS)),
+            ),
+            color,
+        )),
+        CursorShape::Block | CursorShape::HollowBlock => {
+            Some(fill(cell, color.opacity(BLOCK_CURSOR_OPACITY)))
+        }
+    }
+}

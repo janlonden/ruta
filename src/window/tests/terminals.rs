@@ -1,0 +1,585 @@
+//! Terminals in a window driven by the default keys: typing, splitting, closing, focus,
+//! copy and paste, and how a terminal is painted.
+
+use alacritty_terminal::grid::Dimensions;
+use gpui::TestAppContext;
+
+use super::*;
+use crate::grid::Direction;
+use crate::look::TOOLBAR_HEIGHT;
+use crate::process;
+
+#[gpui::test]
+fn a_window_starts_with_one_terminal_that_has_the_keyboard(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("start"), cx);
+    let terminals = rects(&window, &mut cx);
+    assert_eq!(terminals.len(), 1);
+    assert_eq!(terminals[0].1, rect(0, 0, COLUMNS, ROWS));
+    let (id, _) = terminals[0];
+    assert!(has_keyboard(&window, id, &mut cx));
+}
+
+#[gpui::test]
+fn typed_text_reaches_the_shell(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("typing"), cx);
+    let id = focused(&window, &mut cx);
+    type_line("echo ruta-$((40+2))", &mut cx);
+    wait_for("the shell prints the sum", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("ruta-42")
+    });
+}
+
+#[gpui::test]
+fn the_editing_keys_send_their_bytes_to_the_shell(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("editing-keys"), cx);
+    let id = focused(&window, &mut cx);
+    start_cat(&window, id, &mut cx);
+    cx.simulate_keystrokes("cmd-left cmd-right cmd-backspace ctrl-backspace enter");
+    wait_for("cat prints the control codes", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("^A^E^U^W")
+    });
+}
+
+#[gpui::test]
+fn cmd_t_splits_the_focused_terminal_and_cmd_w_closes_it(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("new"), cx);
+    let first = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    let second = focused(&window, &mut cx);
+    assert_ne!(first, second);
+    assert_eq!(
+        rects(&window, &mut cx),
+        vec![(first, rect(0, 0, 12, 12)), (second, rect(12, 0, 12, 12))]
+    );
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-w"));
+    assert_eq!(rects(&window, &mut cx), vec![(first, rect(0, 0, 24, 12))]);
+    assert_eq!(focused(&window, &mut cx), first);
+}
+
+#[gpui::test]
+fn closing_a_terminal_ends_its_shell_while_the_view_is_still_held(cx: &mut TestAppContext) {
+    // The last painted frame holds the view until the next frame, and macOS paints no frame
+    // while the screen is locked.
+    let (window, mut cx) = open_without_sidebar(&testing::folder("ends"), cx);
+    let id = focused(&window, &mut cx);
+    let view = window
+        .read_with(&cx, |this, _| this.terminal(id).unwrap().clone())
+        .unwrap();
+    let pid = view.read_with(&cx, |view, _| view.pty().pid());
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-left"));
+    cx.simulate_keystrokes(&crate::test_keys("cmd-w"));
+    wait_for("the shell ends", &mut cx, |_| !process::exists(pid as i32));
+    drop(view);
+}
+
+#[gpui::test]
+fn a_triple_click_selects_a_line_and_cmd_c_copies_it(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("copy"), cx);
+    let id = focused(&window, &mut cx);
+    type_line("clear; echo copy-$((6*7))", &mut cx);
+    wait_for("the shell prints the line", &mut cx, |cx| {
+        screen_text(&window, id, cx).starts_with("copy-42")
+    });
+
+    // The first line of text starts after the toolbar, the gaps and the title row.
+    let position = gpui::point(px(24.), px(TOOLBAR_HEIGHT + 42.));
+    cx.simulate_event(gpui::MouseDownEvent {
+        button: gpui::MouseButton::Left,
+        position,
+        modifiers: gpui::Modifiers::default(),
+        click_count: 3,
+        first_mouse: false,
+    });
+    cx.simulate_event(gpui::MouseUpEvent {
+        button: gpui::MouseButton::Left,
+        position,
+        modifiers: gpui::Modifiers::default(),
+        click_count: 3,
+    });
+    cx.simulate_keystrokes(&crate::test_keys("cmd-c"));
+    let copied = cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref().map(str::trim_end), Some("copy-42"));
+}
+
+#[gpui::test]
+fn cmd_a_selects_the_scrollback_and_the_screen_and_cmd_c_copies_it(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("select-all"), cx);
+    let id = focused(&window, &mut cx);
+    // The typed command holds "300" too, so the test waits for a text that only the output has.
+    type_line("seq 1 300; echo done-$((6*7))", &mut cx);
+    wait_for("the shell prints the last number", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("done-42")
+    });
+    cx.simulate_keystrokes(&crate::test_keys("cmd-a cmd-c"));
+    let copied = cx.read_from_clipboard().and_then(|item| item.text());
+    let lines: Vec<String> = copied
+        .unwrap_or_default()
+        .lines()
+        .map(|line| line.trim_end().to_string())
+        .collect();
+    // The first line is the typed command, which scrolled out of the screen long ago.
+    assert!(lines[0].contains("seq 1 300"), "{lines:?}");
+    assert_eq!(lines[1], "1");
+    assert!(lines.iter().any(|line| line == "300"), "{lines:?}");
+}
+
+/// How many lines of scrollback the terminal holds.
+fn history_size(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> usize {
+    read_term(window, id, cx, Term::history_size)
+}
+
+#[gpui::test]
+fn cmd_k_drops_the_scrollback_and_the_lines_above_the_prompt(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("clear-scrollback"), cx);
+    let id = focused(&window, &mut cx);
+    type_line("seq 1 300; echo done-$((1+1))", &mut cx);
+    wait_for("the shell prints the last line", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("done-2")
+    });
+    assert!(history_size(&window, id, &mut cx) > 0);
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-k"));
+    assert_eq!(history_size(&window, id, &mut cx), 0);
+    assert!(!screen_text(&window, id, &mut cx).contains("done-2"));
+
+    // The prompt is on the first line now, so a short output scrolls nothing back in.
+    type_line("echo after-$((2+2))", &mut cx);
+    wait_for("the shell runs the next command", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("after-4")
+    });
+    assert_eq!(history_size(&window, id, &mut cx), 0);
+}
+
+#[gpui::test]
+fn cmd_k_leaves_a_program_on_the_alternate_screen_alone(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("clear-alternate"), cx);
+    let id = focused(&window, &mut cx);
+    type_line(
+        r"sh -c 'printf \\033[?1049h; stty -echo -icanon; echo cat-$((6*7)); exec cat -v'",
+        &mut cx,
+    );
+    wait_for("cat runs on the alternate screen", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("cat-42")
+    });
+    cx.simulate_keystrokes(&crate::test_keys("cmd-k"));
+    type_line("after", &mut cx);
+    wait_for("cat prints what it read", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("after")
+    });
+    assert!(!screen_text(&window, id, &mut cx).contains("^L"));
+    assert!(screen_text(&window, id, &mut cx).contains("cat-42"));
+}
+
+/// How many lines the terminal shows above the screen, and the lines of the screen.
+fn scrolled(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> (usize, usize) {
+    read_term(window, id, cx, |term| {
+        (term.grid().display_offset(), term.screen_lines())
+    })
+}
+
+#[gpui::test]
+fn shift_page_up_cmd_home_and_cmd_end_scroll_the_scrollback(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("scroll-keys"), cx);
+    let id = focused(&window, &mut cx);
+    type_line("seq 1 300; echo done-$((1+1))", &mut cx);
+    wait_for("the shell prints the last line", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("done-2")
+    });
+    let (_, screen) = scrolled(&window, id, &mut cx);
+
+    cx.simulate_keystrokes(&crate::test_keys("shift-pageup"));
+    assert_eq!(scrolled(&window, id, &mut cx), (screen, screen));
+    cx.simulate_keystrokes(&crate::test_keys("shift-pagedown"));
+    assert_eq!(scrolled(&window, id, &mut cx), (0, screen));
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-home"));
+    let history = history_size(&window, id, &mut cx);
+    assert_eq!(scrolled(&window, id, &mut cx), (history, screen));
+    cx.simulate_keystrokes(&crate::test_keys("cmd-end"));
+    assert_eq!(scrolled(&window, id, &mut cx), (0, screen));
+}
+
+#[gpui::test]
+fn page_up_without_shift_goes_to_the_program(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("page-up"), cx);
+    let id = focused(&window, &mut cx);
+    start_cat(&window, id, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("pageup shift-pageup enter"));
+    wait_for("cat prints what it read", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("^[[5~")
+    });
+    assert_eq!(
+        screen_text(&window, id, &mut cx).matches("^[[5~").count(),
+        1
+    );
+}
+
+#[gpui::test]
+fn option_as_meta_sends_escape_and_the_letter_to_the_program(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("option-as-meta"), cx);
+    change_config("option-as-meta = true\n", &mut cx);
+    let id = focused(&window, &mut cx);
+    start_cat(&window, id, &mut cx);
+    cx.simulate_keystrokes("alt-b alt-shift-f enter");
+    wait_for("cat prints what it read", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("^[b^[F")
+    });
+}
+
+#[gpui::test]
+fn cmd_v_pastes_the_clipboard_with_newlines_as_return(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("paste"), cx);
+    let id = focused(&window, &mut cx);
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+        "echo pasted-$((1+1))\n".into(),
+    ));
+    cx.simulate_keystrokes(&crate::test_keys("cmd-v"));
+    wait_for("the shell runs the pasted line", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("pasted-2")
+    });
+}
+
+#[gpui::test]
+fn cmd_d_splits_side_by_side_and_cmd_shift_d_one_above_the_other(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("splits"), cx);
+    let first = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-d"));
+    let second = focused(&window, &mut cx);
+    assert_ne!(first, second);
+    assert_eq!(
+        rects(&window, &mut cx),
+        vec![(first, rect(0, 0, 24, 6)), (second, rect(0, 6, 24, 6))]
+    );
+
+    // The second terminal is 24 wide and 6 high, so cmd-t would split it side by side too.
+    cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    let third = focused(&window, &mut cx);
+    assert_eq!(
+        rects(&window, &mut cx),
+        vec![
+            (first, rect(0, 0, 24, 6)),
+            (second, rect(0, 6, 12, 6)),
+            (third, rect(12, 6, 12, 6)),
+        ]
+    );
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-d"));
+    let fourth = focused(&window, &mut cx);
+    assert_eq!(
+        rects(&window, &mut cx),
+        vec![
+            (first, rect(0, 0, 24, 6)),
+            (second, rect(0, 6, 12, 6)),
+            (third, rect(12, 6, 12, 3)),
+            (fourth, rect(12, 9, 12, 3)),
+        ]
+    );
+}
+
+#[gpui::test]
+fn a_split_starts_in_the_focused_terminals_folder(cx: &mut TestAppContext) {
+    let folder = testing::folder("split-folder");
+    let inner = folder.join("inner");
+    std::fs::create_dir_all(&inner).unwrap();
+    let (window, mut cx) = open_without_sidebar(&folder, cx);
+    type_line("cd inner", &mut cx);
+    let first = focused(&window, &mut cx);
+    wait_for("the shell changes folder", &mut cx, |cx| {
+        window
+            .read_with(cx, |this, cx| {
+                this.terminal(first).unwrap().read(cx).pty().folder()
+            })
+            .unwrap()
+            .as_ref()
+            == Some(&inner)
+    });
+    cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    let second = focused(&window, &mut cx);
+    assert_ne!(first, second);
+    let folder = window
+        .read_with(&cx, |this, cx| {
+            this.terminal(second).unwrap().read(cx).pty().folder()
+        })
+        .unwrap();
+    assert_eq!(folder, Some(inner));
+}
+
+#[gpui::test]
+fn a_new_terminal_starts_in_the_focused_terminals_folder(cx: &mut TestAppContext) {
+    let folder = testing::folder("folder");
+    let inner = folder.join("inner");
+    std::fs::create_dir_all(&inner).unwrap();
+    let (window, mut cx) = open_without_sidebar(&folder, cx);
+    type_line("cd inner", &mut cx);
+    let first = focused(&window, &mut cx);
+    wait_for("the shell changes folder", &mut cx, |cx| {
+        window
+            .read_with(cx, |this, cx| {
+                this.terminal(first).unwrap().read(cx).pty().folder()
+            })
+            .unwrap()
+            .as_ref()
+            == Some(&inner)
+    });
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    let second = focused(&window, &mut cx);
+    let folder = window
+        .read_with(&cx, |this, cx| {
+            this.terminal(second).unwrap().read(cx).pty().folder()
+        })
+        .unwrap();
+    assert_eq!(folder, Some(inner));
+}
+
+#[gpui::test]
+fn the_focus_keys_move_the_keyboard(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("focus"), cx);
+    let left = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    let right = focused(&window, &mut cx);
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-left"));
+    assert_eq!(focused(&window, &mut cx), left);
+    assert!(has_keyboard(&window, left, &mut cx));
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-right"));
+    assert_eq!(focused(&window, &mut cx), right);
+}
+
+#[gpui::test]
+fn the_swap_resize_and_distribute_keys_change_the_rectangles(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("arrangement-keys"), cx);
+    let left = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    let right = focused(&window, &mut cx);
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-shift-left"));
+    assert_eq!(
+        rects(&window, &mut cx),
+        vec![(left, rect(12, 0, 12, 12)), (right, rect(0, 0, 12, 12))]
+    );
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-ctrl-right cmd-ctrl-right"));
+    assert_eq!(
+        rects(&window, &mut cx),
+        vec![(left, rect(14, 0, 10, 12)), (right, rect(0, 0, 14, 12))]
+    );
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-e"));
+    assert_eq!(
+        rects(&window, &mut cx),
+        vec![(left, rect(12, 0, 12, 12)), (right, rect(0, 0, 12, 12))]
+    );
+}
+
+#[gpui::test]
+fn ctrl_cmd_f_enters_and_leaves_full_screen(cx: &mut TestAppContext) {
+    let (_, mut cx) = open(&testing::folder("full-screen"), cx);
+    let full_screen = |cx: &mut VisualTestContext| cx.update(|window, _| window.is_fullscreen());
+    cx.simulate_keystrokes(&crate::test_keys("ctrl-cmd-f"));
+    assert!(full_screen(&mut cx));
+    cx.simulate_keystrokes(&crate::test_keys("ctrl-cmd-f"));
+    assert!(!full_screen(&mut cx));
+}
+
+#[gpui::test]
+fn a_terminal_closes_when_its_shell_exits(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("exit"), cx);
+    let first = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    type_line("exit", &mut cx);
+    wait_for("the terminal closes", &mut cx, |cx| {
+        rects(&window, cx) == vec![(first, rect(0, 0, 24, 12))]
+    });
+    assert_eq!(focused(&window, &mut cx), first);
+}
+
+#[gpui::test]
+fn closing_a_terminal_with_a_running_command_asks_first(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("confirm"), cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    let second = focused(&window, &mut cx);
+    type_line("sleep 30", &mut cx);
+    wait_for("sleep runs", &mut cx, |cx| {
+        window
+            .read_with(cx, RutaWindow::has_running_command)
+            .unwrap()
+    });
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-w"));
+    assert!(cx.has_pending_prompt());
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-w"));
+    cx.simulate_prompt_answer("Close");
+    cx.run_until_parked();
+    assert_eq!(rects(&window, &mut cx).len(), 1);
+    assert!(
+        window
+            .read_with(&cx, |this, _| this.terminal(second).is_none())
+            .unwrap()
+    );
+}
+
+/// A grid cell of the screenshot window is about 20 by 20 logical pixels.
+mod screenshots {
+    use alacritty_terminal::vte::ansi::Color;
+
+    use super::*;
+    use crate::colors::Theme;
+
+    const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
+
+    /// The pixel at a logical position.
+    fn pixel(image: &RgbaImage, x: f32, y: f32) -> Rgb {
+        let [red, green, blue, _] = image.get_pixel((x * SCALE) as u32, (y * SCALE) as u32).0;
+        Rgb {
+            r: red,
+            g: green,
+            b: blue,
+        }
+    }
+
+    /// Where two terminals side by side lie in the screenshot window: the left one, the
+    /// window between them, and the right one.
+    const LEFT: Range<f32> = 6.0..237.0;
+    const BETWEEN: Range<f32> = 237.0..243.0;
+    const RIGHT: Range<f32> = 243.0..474.0;
+    /// The title row of a terminal in the top row of the grid, and what lies under it.
+    const TITLE_ROW: Range<f32> = 43.0..73.0;
+    const UNDER_TITLE_ROW: Range<f32> = 73.0..234.0;
+
+    /// Two terminals side by side, each with its prompt. The right one has the focus.
+    fn two_terminals(name: &str) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
+        let (mut cx, window) = screenshot_window(&testing::folder(name));
+        dispatch(&mut cx, window, NewTerminal);
+        wait_until("both shells print a prompt", &mut cx, window, |this, cx| {
+            this.arrangement().grid().terminals().all(|(id, _)| {
+                let term = this.terminal(id).unwrap().read(cx).pty().term().lock();
+                term.renderable_content()
+                    .display_iter
+                    .any(|cell| cell.c == '$')
+            })
+        });
+        (cx, window)
+    }
+
+    #[test]
+    fn every_terminal_has_a_background_and_no_hairline() {
+        let (mut cx, window) = two_terminals("shot-focus");
+        let image = screenshot(&mut cx, window);
+        dump(&image, "terminals");
+        let theme = Theme::light();
+        // Three grays in a row of pixels under the text. Each terminal's gray reaches both of
+        // its edges, so no line is drawn around a terminal.
+        assert!(area_is(
+            &image,
+            LEFT,
+            row(140.),
+            theme.unfocused_terminal_background
+        ));
+        assert!(area_is(&image, BETWEEN, row(140.), theme.window_background));
+        assert!(area_is(&image, RIGHT, row(140.), theme.terminal_background));
+    }
+
+    #[test]
+    fn a_terminal_without_the_focus_has_a_dim_title_and_faded_text() {
+        let (mut cx, window) = two_terminals("shot-fade");
+        let theme = Theme::light();
+        let image = screenshot(&mut cx, window);
+        // The prompt and the cursor of the focused terminal have the text color.
+        assert!(area_has(
+            &image,
+            RIGHT,
+            UNDER_TITLE_ROW,
+            is(theme.foreground)
+        ));
+        assert!(!area_has(
+            &image,
+            LEFT,
+            UNDER_TITLE_ROW,
+            is(theme.foreground)
+        ));
+        // 55% of the text color #1d1d1f over the background #fafafc is #808082.
+        let red_below = |limit: u8| move |pixel: Rgb| pixel.r < limit;
+        assert!(area_has(&image, LEFT, UNDER_TITLE_ROW, red_below(0x86)));
+        assert!(!area_has(&image, LEFT, UNDER_TITLE_ROW, red_below(0x7a)));
+        // The title is dim and isn't faded.
+        assert!(area_has(&image, LEFT, TITLE_ROW, is(theme.dim)));
+        assert!(!area_has(&image, LEFT, TITLE_ROW, is(theme.foreground)));
+
+        dispatch(&mut cx, window, Focus(Direction::Left));
+        let image = screenshot(&mut cx, window);
+        assert!(area_has(
+            &image,
+            LEFT,
+            UNDER_TITLE_ROW,
+            is(theme.foreground)
+        ));
+        assert!(!area_has(
+            &image,
+            RIGHT,
+            UNDER_TITLE_ROW,
+            is(theme.foreground)
+        ));
+    }
+
+    #[test]
+    fn a_resize_draws_no_grid_lines() {
+        let (mut cx, window) = screenshot_window(&testing::folder("shot-grid"));
+        dispatch(&mut cx, window, NewTerminal);
+        // A cell boundary is near x = 22.75, inside the left terminal's empty bottom rows.
+        let background = Theme::light().unfocused_terminal_background;
+        let before = screenshot(&mut cx, window);
+        assert!(area_is(&before, 15.0..35.0, row(225.), background));
+
+        dispatch(&mut cx, window, Resize(Direction::Left));
+        let widths: Vec<u16> = window
+            .read_with(&cx, |this, _| {
+                let grid = this.arrangement().grid();
+                grid.terminals().map(|(_, rect)| rect.width).collect()
+            })
+            .unwrap();
+        assert_eq!(widths, vec![11, 13]);
+        let after = screenshot(&mut cx, window);
+        assert!(area_is(&after, 15.0..35.0, row(225.), background));
+    }
+
+    #[test]
+    fn a_true_color_background_is_painted_in_its_cell() {
+        let (mut cx, window) = screenshot_window(&testing::folder("shot-color"));
+        let id = window
+            .read_with(&cx, |this, _| this.arrangement().focused())
+            .unwrap()
+            .unwrap();
+        let term = window
+            .read_with(&cx, |this, cx| {
+                let pty = this.terminal(id).unwrap().read(cx).pty();
+                pty.write(b"clear; printf '\\033[48;2;255;0;0m      \\033[0m\\n'\r".to_vec());
+                pty.term().clone()
+            })
+            .unwrap();
+        testing::wait_for("printf paints the first line red", || {
+            term.lock()
+                .renderable_content()
+                .display_iter
+                .any(|cell| cell.point.line.0 == 0 && cell.bg == Color::Spec(RED))
+        });
+        cx.run_until_parked();
+        let image = screenshot(&mut cx, window);
+        // The text starts after the toolbar, the gaps and the title row, near (18, 73).
+        assert_eq!(pixel(&image, 30., 82.), RED);
+    }
+}

@@ -1,0 +1,595 @@
+//! Every command of the app, with the name that the config file binds a key to, the label that
+//! the command palette shows, and the default keys. This module is in the pure core.
+
+use crate::grid::Direction;
+
+/// A command that a key, the palette, a menu or a click runs.
+// `CommandPalette` is the glossary's name for the command palette.
+#[allow(clippy::enum_variant_names)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum Command {
+    CommandPalette,
+    NewTerminal,
+    SplitSideBySide,
+    SplitOneAboveTheOther,
+    CloseTerminal,
+    Focus(Direction),
+    /// Swaps the focused terminal with its neighbour.
+    Swap(Direction),
+    /// Moves the focused terminal's right edge one cell to the left, or its left edge when
+    /// the right edge is the window edge, and the same for the other directions.
+    Resize(Direction),
+    DistributeEvenly,
+    /// Makes the font size of every window 1 pixel larger.
+    IncreaseFontSize,
+    /// Makes the font size of every window 1 pixel smaller.
+    DecreaseFontSize,
+    /// Clears the change that the two commands above made.
+    ResetFontSize,
+    ToggleFullScreen,
+    /// Opens the config file with the editor command in a new terminal.
+    OpenConfig,
+    MinimizeTerminal,
+    /// Draws the focused terminal over the whole grid, or ends that.
+    ZoomTerminal,
+    /// Restores the terminal at a position in the minimized bar, counted from 0. Only the
+    /// positions below `RESTORE_POSITIONS` have a command.
+    RestoreMinimized(usize),
+    RenameTerminal,
+    Copy,
+    Paste,
+    /// Selects every line of the scrollback and the screen.
+    SelectAll,
+    /// Drops the scrollback and the lines above the cursor's line.
+    ClearScrollback,
+    /// Scrolls the scrollback up by the lines of the screen.
+    ScrollPageUp,
+    /// Scrolls the scrollback down by the lines of the screen.
+    ScrollPageDown,
+    /// Scrolls to the first line of the scrollback.
+    ScrollToTop,
+    /// Scrolls back to the screen.
+    ScrollToBottom,
+    NewWindow,
+    ToggleSidebar,
+    ShowFileTree,
+    ShowChangesList,
+    ShowIgnoredFiles,
+    /// Closes every folder of the file tree.
+    CloseAllFolders,
+    /// Opens the file search over the grid.
+    FindFile,
+    CopyPath,
+    OpenInEditor,
+    /// Selects the file in the preview, or the selected sidebar entry, in the file manager.
+    ShowInFileManager,
+    /// Opens the file in the preview, or the selected sidebar entry, with the system's
+    /// default app for it.
+    OpenWithDefaultApp,
+    Quit,
+    PaletteSelectNext,
+    PaletteSelectPrevious,
+    /// Runs the selected entry of the palette.
+    PaletteRun,
+    PaletteDismiss,
+    SidebarSelectNext,
+    SidebarSelectPrevious,
+    /// Opens the selected folder, or moves into it.
+    SidebarOpenFolder,
+    /// Closes the selected folder, or moves to the folder above.
+    SidebarCloseFolder,
+    /// Opens the preview or the diff of the selected entry.
+    SidebarOpenEntry,
+    /// Gives the keyboard back to the focused terminal.
+    SidebarLeave,
+    ClosePreview,
+}
+
+/// Where a command's key works.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Scope {
+    /// Anywhere in the app, also with no window open.
+    App,
+    /// Anywhere in a window.
+    Window,
+    /// In the focused terminal.
+    Terminal,
+    /// In the sidebar, and in the preview over the grid.
+    Sidebar,
+    /// In the command palette.
+    Palette,
+    /// In the preview, which is inside `Sidebar`.
+    Preview,
+}
+
+impl Scope {
+    /// Whether a key could mean a command of each scope at once. The terminals, the sidebar
+    /// and the palette never have the keyboard together. The preview is inside the sidebar's
+    /// key context, and its Escape hides the Escape of the sidebar on purpose.
+    pub(crate) fn overlaps(self, other: Scope) -> bool {
+        let everywhere = |scope| matches!(scope, Scope::App | Scope::Window);
+        self == other || everywhere(self) || everywhere(other)
+    }
+}
+
+/// The platforms with their own default keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Platform {
+    MacOs,
+    Linux,
+}
+
+impl Platform {
+    /// The platform the app runs on. Every platform but macOS gets the Linux keys.
+    pub(crate) fn current() -> Platform {
+        if cfg!(target_os = "macos") {
+            Platform::MacOs
+        } else {
+            Platform::Linux
+        }
+    }
+}
+
+/// How many positions in the minimized bar have a command that restores the terminal there.
+const RESTORE_POSITIONS: usize = 9;
+
+/// The name, the label, and the default keys on macOS and on Linux of restoring each
+/// position in the minimized bar. GPUI on Linux turns Ctrl+Shift+1 into `ctrl-!`, which
+/// `ctrl-shift-1` never matches, so restoring uses Ctrl+Alt there.
+#[rustfmt::skip]
+const RESTORE: [(&str, &str, &str, &str); RESTORE_POSITIONS] = [
+    ("restore-minimized-1", "Restore minimized terminal 1", "cmd-1", "ctrl-alt-1"),
+    ("restore-minimized-2", "Restore minimized terminal 2", "cmd-2", "ctrl-alt-2"),
+    ("restore-minimized-3", "Restore minimized terminal 3", "cmd-3", "ctrl-alt-3"),
+    ("restore-minimized-4", "Restore minimized terminal 4", "cmd-4", "ctrl-alt-4"),
+    ("restore-minimized-5", "Restore minimized terminal 5", "cmd-5", "ctrl-alt-5"),
+    ("restore-minimized-6", "Restore minimized terminal 6", "cmd-6", "ctrl-alt-6"),
+    ("restore-minimized-7", "Restore minimized terminal 7", "cmd-7", "ctrl-alt-7"),
+    ("restore-minimized-8", "Restore minimized terminal 8", "cmd-8", "ctrl-alt-8"),
+    ("restore-minimized-9", "Restore minimized terminal 9", "cmd-9", "ctrl-alt-9"),
+];
+
+impl Command {
+    /// Every command, once each.
+    pub(crate) const ALL: [Command; 66] = [
+        Command::CommandPalette,
+        Command::NewTerminal,
+        Command::SplitSideBySide,
+        Command::SplitOneAboveTheOther,
+        Command::CloseTerminal,
+        Command::Focus(Direction::Left),
+        Command::Focus(Direction::Down),
+        Command::Focus(Direction::Up),
+        Command::Focus(Direction::Right),
+        Command::Swap(Direction::Left),
+        Command::Swap(Direction::Down),
+        Command::Swap(Direction::Up),
+        Command::Swap(Direction::Right),
+        Command::Resize(Direction::Left),
+        Command::Resize(Direction::Down),
+        Command::Resize(Direction::Up),
+        Command::Resize(Direction::Right),
+        Command::DistributeEvenly,
+        Command::IncreaseFontSize,
+        Command::DecreaseFontSize,
+        Command::ResetFontSize,
+        Command::ToggleFullScreen,
+        Command::OpenConfig,
+        Command::MinimizeTerminal,
+        Command::ZoomTerminal,
+        Command::RestoreMinimized(0),
+        Command::RestoreMinimized(1),
+        Command::RestoreMinimized(2),
+        Command::RestoreMinimized(3),
+        Command::RestoreMinimized(4),
+        Command::RestoreMinimized(5),
+        Command::RestoreMinimized(6),
+        Command::RestoreMinimized(7),
+        Command::RestoreMinimized(8),
+        Command::RenameTerminal,
+        Command::Copy,
+        Command::Paste,
+        Command::SelectAll,
+        Command::ClearScrollback,
+        Command::ScrollPageUp,
+        Command::ScrollPageDown,
+        Command::ScrollToTop,
+        Command::ScrollToBottom,
+        Command::NewWindow,
+        Command::ToggleSidebar,
+        Command::ShowFileTree,
+        Command::ShowChangesList,
+        Command::ShowIgnoredFiles,
+        Command::CloseAllFolders,
+        Command::FindFile,
+        Command::CopyPath,
+        Command::OpenInEditor,
+        Command::ShowInFileManager,
+        Command::OpenWithDefaultApp,
+        Command::Quit,
+        Command::PaletteSelectNext,
+        Command::PaletteSelectPrevious,
+        Command::PaletteRun,
+        Command::PaletteDismiss,
+        Command::SidebarSelectNext,
+        Command::SidebarSelectPrevious,
+        Command::SidebarOpenFolder,
+        Command::SidebarCloseFolder,
+        Command::SidebarOpenEntry,
+        Command::SidebarLeave,
+        Command::ClosePreview,
+    ];
+
+    /// The command that the config file names `name`.
+    pub(crate) fn from_name(name: &str) -> Option<Command> {
+        Command::ALL
+            .into_iter()
+            .find(|command| command.name() == name)
+    }
+
+    /// The name in the `[keys]` table of the config file.
+    pub(crate) fn name(self) -> &'static str {
+        self.describe().0
+    }
+
+    /// The text in the command palette.
+    pub(crate) fn label(self) -> &'static str {
+        self.describe().1
+    }
+
+    /// The default key, or an empty string for a command without one.
+    pub(crate) fn default_keys(self, platform: Platform) -> &'static str {
+        let (_, _, macos, linux) = self.describe();
+        match platform {
+            Platform::MacOs => macos,
+            Platform::Linux => linux,
+        }
+    }
+
+    /// Whether the command palette lists the command. It leaves out itself and the commands
+    /// that restore a position in the minimized bar, because the entry of the terminal at that
+    /// position runs the same and shows its key. It leaves out the commands that move inside
+    /// the palette, the sidebar or the preview, because the palette runs a command
+    /// from the focused terminal.
+    pub(crate) fn in_palette(self) -> bool {
+        !matches!(
+            self,
+            Command::CommandPalette
+                | Command::RestoreMinimized(_)
+                | Command::PaletteSelectNext
+                | Command::PaletteSelectPrevious
+                | Command::PaletteRun
+                | Command::PaletteDismiss
+                | Command::SidebarSelectNext
+                | Command::SidebarSelectPrevious
+                | Command::SidebarOpenFolder
+                | Command::SidebarCloseFolder
+                | Command::SidebarOpenEntry
+                | Command::SidebarLeave
+                | Command::ClosePreview
+        )
+    }
+
+    /// Where the command's key works.
+    pub(crate) fn scope(self) -> Scope {
+        match self {
+            Command::Copy
+            | Command::Paste
+            | Command::SelectAll
+            | Command::ClearScrollback
+            | Command::ScrollPageUp
+            | Command::ScrollPageDown
+            | Command::ScrollToTop
+            | Command::ScrollToBottom => Scope::Terminal,
+            Command::Quit | Command::NewWindow => Scope::App,
+            Command::CopyPath
+            | Command::OpenInEditor
+            | Command::ShowInFileManager
+            | Command::OpenWithDefaultApp
+            | Command::SidebarSelectNext
+            | Command::SidebarSelectPrevious
+            | Command::SidebarOpenFolder
+            | Command::SidebarCloseFolder
+            | Command::SidebarOpenEntry
+            | Command::SidebarLeave => Scope::Sidebar,
+            Command::PaletteSelectNext
+            | Command::PaletteSelectPrevious
+            | Command::PaletteRun
+            | Command::PaletteDismiss => Scope::Palette,
+            Command::ClosePreview => Scope::Preview,
+            Command::CommandPalette
+            | Command::NewTerminal
+            | Command::SplitSideBySide
+            | Command::SplitOneAboveTheOther
+            | Command::CloseTerminal
+            | Command::Focus(_)
+            | Command::Swap(_)
+            | Command::Resize(_)
+            | Command::DistributeEvenly
+            | Command::IncreaseFontSize
+            | Command::DecreaseFontSize
+            | Command::ResetFontSize
+            | Command::ToggleFullScreen
+            | Command::OpenConfig
+            | Command::MinimizeTerminal
+            | Command::ZoomTerminal
+            | Command::RestoreMinimized(_)
+            | Command::RenameTerminal
+            | Command::ToggleSidebar
+            | Command::ShowFileTree
+            | Command::ShowChangesList
+            | Command::ShowIgnoredFiles
+            | Command::CloseAllFolders
+            | Command::FindFile => Scope::Window,
+        }
+    }
+
+    /// The name, the label, and the default keys on macOS and on Linux. Linux uses Ctrl+Shift
+    /// where macOS uses Cmd. Swapping uses Super on Linux, because Ctrl+Shift+Alt and an
+    /// arrow moves the focus there.
+    fn describe(self) -> (&'static str, &'static str, &'static str, &'static str) {
+        match self {
+            Command::CommandPalette => (
+                "command-palette",
+                "Command palette",
+                "cmd-shift-p",
+                "ctrl-shift-p",
+            ),
+            Command::NewTerminal => ("new-terminal", "New terminal", "cmd-t", "ctrl-shift-t"),
+            Command::SplitSideBySide => (
+                "split-side-by-side",
+                "Split side by side",
+                "cmd-d",
+                "ctrl-shift-d",
+            ),
+            // On Linux, ctrl-shift-d splits side by side.
+            Command::SplitOneAboveTheOther => (
+                "split-one-above-the-other",
+                "Split one above the other",
+                "cmd-shift-d",
+                "ctrl-shift-super-d",
+            ),
+            Command::CloseTerminal => ("close-terminal", "Close terminal", "cmd-w", "ctrl-shift-w"),
+            Command::Focus(direction) => match direction {
+                Direction::Left => (
+                    "focus-left",
+                    "Focus left",
+                    "cmd-alt-left",
+                    "ctrl-shift-alt-left",
+                ),
+                Direction::Down => (
+                    "focus-down",
+                    "Focus down",
+                    "cmd-alt-down",
+                    "ctrl-shift-alt-down",
+                ),
+                Direction::Up => ("focus-up", "Focus up", "cmd-alt-up", "ctrl-shift-alt-up"),
+                Direction::Right => (
+                    "focus-right",
+                    "Focus right",
+                    "cmd-alt-right",
+                    "ctrl-shift-alt-right",
+                ),
+            },
+            Command::Swap(direction) => match direction {
+                Direction::Left => (
+                    "swap-left",
+                    "Swap with the terminal to the left",
+                    "cmd-alt-shift-left",
+                    "ctrl-shift-super-left",
+                ),
+                Direction::Down => (
+                    "swap-down",
+                    "Swap with the terminal below",
+                    "cmd-alt-shift-down",
+                    "ctrl-shift-super-down",
+                ),
+                Direction::Up => (
+                    "swap-up",
+                    "Swap with the terminal above",
+                    "cmd-alt-shift-up",
+                    "ctrl-shift-super-up",
+                ),
+                Direction::Right => (
+                    "swap-right",
+                    "Swap with the terminal to the right",
+                    "cmd-alt-shift-right",
+                    "ctrl-shift-super-right",
+                ),
+            },
+            Command::Resize(direction) => match direction {
+                Direction::Left => (
+                    "resize-left",
+                    "Resize left",
+                    "cmd-ctrl-left",
+                    "ctrl-shift-left",
+                ),
+                Direction::Down => (
+                    "resize-down",
+                    "Resize down",
+                    "cmd-ctrl-down",
+                    "ctrl-shift-down",
+                ),
+                Direction::Up => ("resize-up", "Resize up", "cmd-ctrl-up", "ctrl-shift-up"),
+                Direction::Right => (
+                    "resize-right",
+                    "Resize right",
+                    "cmd-ctrl-right",
+                    "ctrl-shift-right",
+                ),
+            },
+            Command::DistributeEvenly => (
+                "distribute-evenly",
+                "Distribute evenly",
+                "cmd-e",
+                "ctrl-shift-e",
+            ),
+            // The Linux keys use Ctrl+Alt, because the config check refuses Shift with a digit
+            // there, so Ctrl+Shift+0 would not load.
+            Command::IncreaseFontSize => (
+                "increase-font-size",
+                "Increase font size",
+                "cmd-=",
+                "ctrl-alt-=",
+            ),
+            Command::DecreaseFontSize => (
+                "decrease-font-size",
+                "Decrease font size",
+                "cmd--",
+                "ctrl-alt--",
+            ),
+            Command::ResetFontSize => ("reset-font-size", "Reset font size", "cmd-0", "ctrl-alt-0"),
+            // F11 is the full screen key of GNOME Terminal and Konsole, so it doesn't reach a
+            // program in a terminal on Linux.
+            Command::ToggleFullScreen => (
+                "toggle-full-screen",
+                "Enter or leave full screen",
+                "ctrl-cmd-f",
+                "f11",
+            ),
+            // `⌘,` opens the settings of a macOS app. The Linux key uses Ctrl+Alt like the font
+            // size keys.
+            Command::OpenConfig => ("open-config", "Open the config file", "cmd-,", "ctrl-alt-,"),
+            Command::MinimizeTerminal => (
+                "minimize-terminal",
+                "Minimize terminal",
+                "cmd-m",
+                "ctrl-shift-m",
+            ),
+            // The keys that iTerm2 gives the same command.
+            Command::ZoomTerminal => (
+                "zoom-terminal",
+                "Zoom or unzoom terminal",
+                "cmd-shift-enter",
+                "ctrl-shift-enter",
+            ),
+            Command::RestoreMinimized(position) => RESTORE[position],
+            // The design's key table has no key for renaming.
+            Command::RenameTerminal => ("rename-terminal", "Rename terminal", "", ""),
+            Command::Copy => ("copy", "Copy", "cmd-c", "ctrl-shift-c"),
+            Command::Paste => ("paste", "Paste", "cmd-v", "ctrl-shift-v"),
+            Command::SelectAll => ("select-all", "Select all", "cmd-a", "ctrl-shift-a"),
+            Command::ClearScrollback => (
+                "clear-scrollback",
+                "Clear scrollback",
+                "cmd-k",
+                "ctrl-shift-k",
+            ),
+            // Without Shift, PageUp and PageDown go to the program, as in other terminals.
+            Command::ScrollPageUp => (
+                "scroll-page-up",
+                "Scroll up one page",
+                "shift-pageup",
+                "shift-pageup",
+            ),
+            Command::ScrollPageDown => (
+                "scroll-page-down",
+                "Scroll down one page",
+                "shift-pagedown",
+                "shift-pagedown",
+            ),
+            Command::ScrollToTop => (
+                "scroll-to-top",
+                "Scroll to the top",
+                "cmd-home",
+                "ctrl-shift-home",
+            ),
+            Command::ScrollToBottom => (
+                "scroll-to-bottom",
+                "Scroll to the bottom",
+                "cmd-end",
+                "ctrl-shift-end",
+            ),
+            Command::Quit => ("quit", "Quit", "cmd-q", "ctrl-shift-q"),
+            Command::NewWindow => ("new-window", "New window", "cmd-n", "ctrl-shift-n"),
+            Command::ToggleSidebar => (
+                "toggle-sidebar",
+                "Show or hide the sidebar",
+                "cmd-b",
+                "ctrl-shift-b",
+            ),
+            // On Linux, ctrl-shift-e distributes evenly.
+            Command::ShowFileTree => (
+                "show-file-tree",
+                "Show the file tree",
+                "cmd-shift-e",
+                "ctrl-shift-super-e",
+            ),
+            Command::ShowChangesList => (
+                "show-changes-list",
+                "Show the changes list",
+                "cmd-shift-g",
+                "ctrl-shift-g",
+            ),
+            Command::ShowIgnoredFiles => (
+                "show-ignored-files",
+                "Show or hide git-ignored files",
+                "",
+                "",
+            ),
+            Command::CloseAllFolders => ("close-all-folders", "Close all folders", "", ""),
+            // On Linux, ctrl-shift-p opens the command palette.
+            Command::FindFile => ("find-file", "Find a file", "cmd-p", "ctrl-shift-alt-p"),
+            // On Linux, ctrl-shift-c copies in the terminal.
+            Command::CopyPath => ("copy-path", "Copy path", "cmd-shift-c", "ctrl-shift-alt-c"),
+            Command::OpenInEditor => ("open-in-editor", "Open in editor", "cmd-o", "ctrl-shift-o"),
+            Command::ShowInFileManager => ("show-in-file-manager", "Show in file manager", "", ""),
+            Command::OpenWithDefaultApp => {
+                ("open-with-default-app", "Open with default app", "", "")
+            }
+            Command::PaletteSelectNext => (
+                "palette-select-next",
+                "Select the next entry of the palette",
+                "down",
+                "down",
+            ),
+            Command::PaletteSelectPrevious => (
+                "palette-select-previous",
+                "Select the previous entry of the palette",
+                "up",
+                "up",
+            ),
+            Command::PaletteRun => (
+                "palette-run",
+                "Run the selected entry of the palette",
+                "enter",
+                "enter",
+            ),
+            Command::PaletteDismiss => ("palette-dismiss", "Close the palette", "escape", "escape"),
+            Command::SidebarSelectNext => (
+                "sidebar-select-next",
+                "Select the next entry",
+                "down",
+                "down",
+            ),
+            Command::SidebarSelectPrevious => (
+                "sidebar-select-previous",
+                "Select the previous entry",
+                "up",
+                "up",
+            ),
+            Command::SidebarOpenFolder => {
+                ("sidebar-open-folder", "Open the folder", "right", "right")
+            }
+            Command::SidebarCloseFolder => {
+                ("sidebar-close-folder", "Close the folder", "left", "left")
+            }
+            Command::SidebarOpenEntry => (
+                "sidebar-open-entry",
+                "Open the preview or the diff",
+                "enter",
+                "enter",
+            ),
+            Command::SidebarLeave => (
+                "sidebar-leave",
+                "Give the keyboard back to the terminal",
+                "escape",
+                "escape",
+            ),
+            Command::ClosePreview => ("close-preview", "Close the preview", "escape", "escape"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

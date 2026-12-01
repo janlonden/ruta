@@ -1,0 +1,493 @@
+//! The settings of a running window and the command palette.
+
+use gpui::TestAppContext;
+
+use super::*;
+use crate::command::Command;
+
+fn grid_size(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> (u16, u16) {
+    window
+        .read_with(cx, |this, _| {
+            let grid = this.arrangement().grid();
+            (grid.columns(), grid.rows())
+        })
+        .unwrap()
+}
+
+fn problems(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<String> {
+    window.read_with(cx, RutaWindow::problems).unwrap()
+}
+
+#[gpui::test]
+fn the_font_tries_the_fallbacks_of_the_config_file_in_order(cx: &mut TestAppContext) {
+    let (_, mut cx) = open(&testing::folder("fallbacks"), cx);
+    let fallbacks = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            look::font(cx)
+                .fallbacks
+                .map(|list| list.fallback_list().to_vec())
+        })
+    };
+    assert_eq!(fallbacks(&mut cx), None);
+    change_config(
+        "[font]\nfallbacks = [\"Missing Font\", \"Menlo\"]\n",
+        &mut cx,
+    );
+    assert_eq!(
+        fallbacks(&mut cx),
+        Some(vec!["Missing Font".to_string(), "Menlo".to_string()])
+    );
+    assert_eq!(problems_of_settings(&mut cx), Vec::<String>::new());
+}
+
+fn problems_of_settings(cx: &mut VisualTestContext) -> Vec<String> {
+    cx.update(|_, cx| settings::problems(cx).to_vec())
+}
+
+#[gpui::test]
+fn a_changed_key_takes_effect_without_a_restart(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("key"), cx);
+    change_config("[keys]\nnew-terminal = \"cmd-y\"\n", &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    assert_eq!(rects(&window, &mut cx).len(), 1);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-y"));
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+}
+
+#[gpui::test]
+fn a_changed_grid_size_scales_the_terminals_on_the_grid(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("grid"), cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    let ids: Vec<TerminalId> = rects(&window, &mut cx).iter().map(|(id, _)| *id).collect();
+    change_config("[grid]\ncolumns = 12\nrows = 6\n", &mut cx);
+    assert_eq!(grid_size(&window, &mut cx), (12, 6));
+    assert_eq!(
+        rects(&window, &mut cx),
+        vec![(ids[0], rect(0, 0, 6, 6)), (ids[1], rect(6, 0, 6, 6))]
+    );
+    assert_eq!(problems(&window, &mut cx), Vec::<String>::new());
+}
+
+#[gpui::test]
+fn a_grid_size_that_the_terminals_do_not_fit_keeps_the_old_size_and_says_why(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open(&testing::folder("grid-refused"), cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t cmd-t"));
+    change_config("[grid]\ncolumns = 8\n", &mut cx);
+    assert_eq!(grid_size(&window, &mut cx), (24, 12));
+    assert_eq!(
+        problems(&window, &mut cx),
+        vec!["The terminals don't fit on a grid of 8 by 12 cells, so it stays 24 by 12."]
+    );
+
+    change_config("[grid]\ncolumns = 30\n", &mut cx);
+    assert_eq!(grid_size(&window, &mut cx), (30, 12));
+    assert_eq!(problems(&window, &mut cx), Vec::<String>::new());
+}
+
+#[gpui::test]
+fn an_invalid_file_keeps_the_last_good_settings_and_shows_what_is_wrong(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("invalid"), cx);
+    change_config("[grid]\ncolumns = 12\n", &mut cx);
+    change_config(
+        "[grid]\ncolumns = 2\n[keys]\nnew-terminal = \"cmd-y\"\n",
+        &mut cx,
+    );
+    assert_eq!(grid_size(&window, &mut cx), (12, 12));
+    assert_eq!(
+        problems(&window, &mut cx),
+        vec!["grid.columns must be from 4 to 200, not 2"]
+    );
+    cx.simulate_keystrokes(&crate::test_keys("cmd-y"));
+    assert_eq!(rects(&window, &mut cx).len(), 1);
+
+    change_config("", &mut cx);
+    assert_eq!(grid_size(&window, &mut cx), (24, 12));
+    assert_eq!(problems(&window, &mut cx), Vec::<String>::new());
+}
+
+#[gpui::test]
+fn editing_the_file_reloads_it(cx: &mut TestAppContext) {
+    let folder = testing::folder("watch");
+    let path = folder.join("ruta").join("config.toml");
+    let (window, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::watch(path.clone(), cx));
+    cx.run_until_parked();
+    assert_eq!(grid_size(&window, &mut cx), (24, 12));
+
+    std::fs::write(&path, "[grid]\ncolumns = 30\n").unwrap();
+    wait_for("the new grid size", &mut cx, |cx| {
+        grid_size(&window, cx) == (30, 12)
+    });
+
+    std::fs::write(&path, "[grid]\ncolumns = x\n").unwrap();
+    wait_for("the problem", &mut cx, |cx| {
+        !problems(&window, cx).is_empty()
+    });
+    assert_eq!(grid_size(&window, &mut cx), (30, 12));
+}
+
+#[gpui::test]
+fn cmd_comma_opens_the_config_file_in_the_editor_and_makes_its_folder(cx: &mut TestAppContext) {
+    let scratch = testing::folder("open-config");
+    let folder = scratch.join("ruta");
+    let path = folder.join("config.toml");
+    let (window, mut cx) = open(&scratch, cx);
+    let mut config = Config::defaults(Platform::current());
+    config.editor = Some("sh -c 'basename \"$1\" > opened' editor".into());
+    cx.update(|_, cx| {
+        settings::set_config_path(path.clone(), cx);
+        settings::apply(Ok(config), cx);
+    });
+    assert!(!folder.exists());
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
+    wait_for("the editor command runs", &mut cx, |_| {
+        std::fs::read_to_string(folder.join("opened")).is_ok_and(|text| text == "config.toml\n")
+    });
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+    // The app makes the folder so the editor can save, and never writes the file itself.
+    assert!(!path.exists());
+}
+
+#[gpui::test]
+fn the_editor_starts_in_the_home_folder_when_the_config_folder_cant_be_made(
+    cx: &mut TestAppContext,
+) {
+    let scratch = testing::folder("open-config-blocked");
+    // A file where a folder of the path should be, so the folder can't be made.
+    std::fs::write(scratch.join("blocked"), "").unwrap();
+    let path = scratch.join("blocked").join("ruta").join("config.toml");
+    let where_file = scratch.join("where");
+    let (window, mut cx) = open(&scratch, cx);
+    let mut config = Config::defaults(Platform::current());
+    config.editor = Some(format!("sh -c 'pwd > {}' editor", where_file.display()));
+    cx.update(|_, cx| {
+        settings::set_config_path(path.clone(), cx);
+        settings::apply(Ok(config), cx);
+    });
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
+    wait_for("the editor command runs", &mut cx, |_| {
+        std::fs::read_to_string(&where_file).is_ok_and(|text| !text.is_empty())
+    });
+    let started = std::fs::read_to_string(&where_file).unwrap();
+    assert_eq!(
+        std::fs::canonicalize(started.trim()).unwrap(),
+        std::fs::canonicalize(crate::window::home_folder()).unwrap()
+    );
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+}
+
+#[gpui::test]
+fn the_palette_lists_the_commands_that_it_can_run(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("palette-list"), cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    let labels: Vec<(String, Option<String>)> = window
+        .read_with(&cx, |this, cx| {
+            this.palette()
+                .unwrap()
+                .read(cx)
+                .palette()
+                .matches()
+                .iter()
+                .map(|entry| {
+                    let key = entry.key.as_ref().map(|key| key.as_str().to_string());
+                    (entry.label.clone(), key)
+                })
+                .collect()
+        })
+        .unwrap();
+    // Left out: the palette itself, the nine restore commands, and the eleven commands that
+    // move inside the palette, the sidebar or the preview.
+    assert_eq!(labels.len(), Command::ALL.len() - 21);
+    assert!(labels.contains(&("Increase font size".into(), Some(label("⌘=", "Ctrl+Alt+=")))));
+    assert!(labels.contains(&("Decrease font size".into(), Some(label("⌘-", "Ctrl+Alt+-")))));
+    assert!(labels.contains(&("Reset font size".into(), Some(label("⌘0", "Ctrl+Alt+0")))));
+    assert!(labels.contains(&("New terminal".into(), Some(label("⌘T", "Ctrl+Shift+T")))));
+    assert!(labels.contains(&("Rename terminal".into(), None)));
+    assert!(labels.contains(&("Paste".into(), Some(label("⌘V", "Ctrl+Shift+V")))));
+}
+
+#[gpui::test]
+fn the_palette_runs_a_window_command(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("palette-window"), cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    assert!(palette_is_open(&window, &mut cx));
+    type_line("new term", &mut cx);
+    assert!(!palette_is_open(&window, &mut cx));
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+    let id = focused(&window, &mut cx);
+    assert!(has_keyboard(&window, id, &mut cx));
+}
+
+#[gpui::test]
+fn the_palette_runs_a_terminal_command(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("palette-terminal"), cx);
+    let id = focused(&window, &mut cx);
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+        "echo pasted-$((2+3))\n".into(),
+    ));
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("paste", &mut cx);
+    wait_for("the shell runs the pasted line", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("pasted-5")
+    });
+}
+
+#[gpui::test]
+fn the_arrow_keys_pick_an_entry_and_backspace_edits_the_query(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("palette-arrows"), cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    cx.simulate_input("new terx");
+    cx.simulate_keystrokes(&crate::test_keys("backspace"));
+    // "New terminal" is the only match, so down wraps around to it.
+    cx.simulate_keystrokes(&crate::test_keys("down up down enter"));
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+}
+
+#[gpui::test]
+fn escape_closes_the_palette_and_gives_the_keyboard_back(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("palette-escape"), cx);
+    let id = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    assert!(!has_keyboard(&window, id, &mut cx));
+    cx.simulate_keystrokes(&crate::test_keys("escape"));
+    assert!(!palette_is_open(&window, &mut cx));
+    assert!(has_keyboard(&window, id, &mut cx));
+    assert_eq!(rects(&window, &mut cx).len(), 1);
+}
+
+#[gpui::test]
+fn the_palette_opens_on_its_configured_key(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("palette-key"), cx);
+    change_config("[keys]\ncommand-palette = \"cmd-j\"\n", &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    assert!(!palette_is_open(&window, &mut cx));
+    cx.simulate_keystrokes(&crate::test_keys("cmd-j"));
+    assert!(palette_is_open(&window, &mut cx));
+}
+
+#[gpui::test]
+fn the_keys_inside_the_palette_follow_the_config(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("palette-inside-keys"), cx);
+    change_config(
+        "[keys]\npalette-select-next = \"ctrl-n\"\npalette-dismiss = \"ctrl-g\"\n",
+        &mut cx,
+    );
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p ctrl-n"));
+    let selected = window
+        .read_with(&cx, |this, cx| {
+            this.palette().unwrap().read(cx).palette().selected_index()
+        })
+        .unwrap();
+    assert_eq!(selected, 1);
+    cx.simulate_keystrokes("ctrl-g");
+    assert!(!palette_is_open(&window, &mut cx));
+}
+
+#[gpui::test]
+fn the_palette_restores_a_minimized_terminal_with_the_key_of_its_position(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("palette-restore"), cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    let before = rects(&window, &mut cx);
+    let minimized = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-m cmd-shift-p"));
+    let first = window
+        .read_with(&cx, |this, cx| {
+            this.palette().unwrap().read(cx).palette().matches()[0].clone()
+        })
+        .unwrap();
+    assert_eq!(first.label, "Restore sh");
+    assert_eq!(
+        first.key.as_ref().map(crate::config::KeyLabel::as_str),
+        Some(label("⌘1", "Ctrl+Alt+1").as_str())
+    );
+
+    type_line("restore", &mut cx);
+    assert_eq!(rects(&window, &mut cx), before);
+    assert_eq!(focused(&window, &mut cx), minimized);
+    assert!(has_keyboard(&window, minimized, &mut cx));
+}
+
+#[gpui::test]
+fn renaming_runs_from_the_palette(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("palette-rename"), cx);
+    let id = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("rename", &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("a p i enter"));
+    let title = window
+        .read_with(&cx, |this, _| this.status(id).unwrap().title().to_string())
+        .unwrap();
+    assert_eq!(title, "api");
+}
+
+#[gpui::test]
+fn a_command_bound_to_an_editing_key_wins_over_the_bytes(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("editing-key"), cx);
+    let first = focused(&window, &mut cx);
+    // Without echo and line editing, the terminal driver passes ^A to `cat -v` untouched.
+    start_cat(&window, first, &mut cx);
+    change_config("[keys]\nnew-terminal = \"cmd-left\"\n", &mut cx);
+
+    cx.simulate_keystrokes("cmd-left");
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-left"));
+    assert_eq!(focused(&window, &mut cx), first);
+    type_line("after", &mut cx);
+    wait_for("cat prints the line", &mut cx, |cx| {
+        screen_text(&window, first, cx).contains("after")
+    });
+    assert!(!screen_text(&window, first, &mut cx).contains("^Aafter"));
+}
+
+#[gpui::test]
+fn every_command_with_a_key_runs_the_action_that_its_key_is_bound_to(cx: &mut TestAppContext) {
+    let (_, mut cx) = open(&testing::folder("actions"), cx);
+    let config = Config::defaults(Platform::current());
+    // The keymap, not the focused terminal, because some keys apply only in the sidebar.
+    cx.update(|_, cx| {
+        let keymap = cx.key_bindings();
+        let keymap = keymap.borrow();
+        for (command, _) in config.bindings() {
+            let action = action(command);
+            let mut bindings = keymap.bindings_for_action(action.as_ref());
+            assert!(
+                bindings.next().is_some(),
+                "{} has no binding for its action",
+                command.name()
+            );
+        }
+    });
+}
+
+/// The screenshot window has the light theme.
+mod screenshots {
+    use super::*;
+    use crate::colors::Theme;
+
+    const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
+
+    /// `HeadlessAppContext::update` leaves the effects of a change pending, and
+    /// `update_window` runs them.
+    fn change_config(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, text: &str) {
+        cx.update_window(window.into(), |_, _, cx| {
+            settings::apply(Config::parse(text, Platform::current()), cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+
+    #[test]
+    fn a_changed_color_is_painted_without_a_restart() {
+        let (mut cx, window) = screenshot_window(&testing::folder("shot-color"));
+        // The empty bottom rows of the focused terminal.
+        let before = screenshot(&mut cx, window);
+        assert_eq!(count(&before, 100.0..200.0, 200.0..220.0, is(RED)), 0);
+
+        let colors = "[colors.light]\nterminal-background = \"#ff0000\"\n";
+        change_config(&mut cx, window, colors);
+        let after = screenshot(&mut cx, window);
+        assert!(count(&after, 100.0..200.0, 200.0..220.0, is(RED)) > 0);
+    }
+
+    #[test]
+    fn the_problems_of_the_file_are_painted_over_the_bottom_of_the_grid() {
+        let (mut cx, window) = screenshot_window(&testing::folder("shot-problem"));
+        let red = Theme::light().ansi[1];
+        let before = screenshot(&mut cx, window);
+        assert_eq!(count(&before, 20.0..460.0, 180.0..236.0, is(red)), 0);
+
+        change_config(&mut cx, window, "[grid]\ncolumns = 2\n");
+        let after = screenshot(&mut cx, window);
+        assert!(count(&after, 20.0..460.0, 180.0..236.0, is(red)) > 0);
+        assert_eq!(count(&after, 20.0..460.0, 50.0..120.0, is(red)), 0);
+
+        change_config(&mut cx, window, "");
+        let fixed = screenshot(&mut cx, window);
+        assert_eq!(count(&fixed, 20.0..460.0, 180.0..236.0, is(red)), 0);
+    }
+
+    #[test]
+    fn the_palette_is_painted_near_the_top_of_the_window() {
+        let (mut cx, window) = screenshot_window(&testing::folder("shot-palette"));
+        let background = Theme::light().terminal_background;
+        // The empty rows of the focused terminal under its prompt.
+        let empty = 440. * 60. * SCALE * SCALE;
+        let before = screenshot(&mut cx, window);
+        assert_eq!(
+            count(&before, 20.0..460.0, 100.0..160.0, is(background)),
+            empty as usize
+        );
+
+        dispatch(&mut cx, window, CommandPalette);
+        let open = screenshot(&mut cx, window);
+        // The palette's query and its entries are painted over them.
+        assert!(count(&open, 20.0..460.0, 100.0..160.0, is(background)) < empty as usize);
+    }
+
+    #[test]
+    fn the_palette_has_the_box_color_and_no_line_under_its_field() {
+        // The window with the sidebar is wider than the palette, so the palette's edge shows.
+        let (mut cx, window) = screenshot_window_with_sidebar(&testing::folder("shot-box"));
+        let colors = "[colors.light]\nbox-background = \"#ff0000\"\n";
+        change_config(&mut cx, window, colors);
+        dispatch(&mut cx, window, CommandPalette);
+        let image = screenshot(&mut cx, window);
+        dump(&image, "palette");
+        // The palette is 580 pixels wide in the middle of 720, and starts 48 pixels under the
+        // toolbar. The strip between its left edge and its rows, from under its corner down
+        // past the field, has only the box color, so no line runs around the box or under the
+        // field.
+        assert!(area_is(&image, 70.0..75.0, 98.0..150.0, RED));
+    }
+
+    #[test]
+    fn the_problems_of_the_file_have_the_box_color() {
+        let (mut cx, window) = screenshot_window(&testing::folder("shot-problem-box"));
+        let colors = "[colors.light]\nbox-background = \"#ff00ff\"\n";
+        change_config(&mut cx, window, colors);
+        // The file is refused, so the color of the last good settings stays.
+        change_config(&mut cx, window, "[grid]\ncolumns = 2\n");
+        let image = screenshot(&mut cx, window);
+        dump(&image, "problems");
+        let magenta = Rgb {
+            r: 255,
+            g: 0,
+            b: 255,
+        };
+        // The box ends 6 pixels above the window's bottom, and its text ends 10 pixels above
+        // that. The strip between them, clear of the corners, has only the box color.
+        assert!(area_is(&image, 20.0..460.0, 226.0..233.0, magenta));
+    }
+
+    #[test]
+    fn the_palette_in_dark_mode_is_brighter_than_the_focused_terminal() {
+        let (mut cx, window) = screenshot_window_with_sidebar(&testing::folder("shot-dark"));
+        cx.update_window(window.into(), |_, _, cx| {
+            look::follow_appearance(gpui::WindowAppearance::Dark, cx);
+            cx.refresh_windows();
+        })
+        .unwrap();
+        let theme = Theme::dark();
+        // The strip above the palette's field lies over the first line of the focused
+        // terminal, right of its prompt.
+        let (xs, ys) = (400.0..600.0, 90.0..98.0);
+        let before = screenshot(&mut cx, window);
+        assert!(area_is(
+            &before,
+            xs.clone(),
+            ys.clone(),
+            theme.terminal_background
+        ));
+
+        dispatch(&mut cx, window, CommandPalette);
+        let open = screenshot(&mut cx, window);
+        dump(&open, "palette-dark");
+        assert!(area_is(&open, xs, ys, theme.box_background));
+        assert!(theme.box_background.r > theme.terminal_background.r);
+    }
+}

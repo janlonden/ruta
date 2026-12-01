@@ -1,0 +1,202 @@
+//! Tests of how a terminal cell's color resolves to RGB.
+
+// A color reads as the six digits of `#rrggbb`, as in the themes of `colors.rs`.
+#![allow(clippy::unreadable_literal)]
+
+use super::*;
+
+fn rgb(hex: u32) -> Rgb {
+    Rgb {
+        r: (hex >> 16) as u8,
+        g: (hex >> 8) as u8,
+        b: hex as u8,
+    }
+}
+
+#[test]
+fn the_color_cube_follows_xterm() {
+    let colors = Colors::default();
+    let theme = Theme::dark();
+    assert_eq!(theme.resolve(Color::Indexed(16), &colors), rgb(0x000000));
+    assert_eq!(theme.resolve(Color::Indexed(196), &colors), rgb(0xff0000));
+    assert_eq!(theme.resolve(Color::Indexed(231), &colors), rgb(0xffffff));
+    assert_eq!(theme.resolve(Color::Indexed(110), &colors), rgb(0x87afd7));
+}
+
+#[test]
+fn the_gray_ramp_follows_xterm() {
+    let colors = Colors::default();
+    let theme = Theme::light();
+    assert_eq!(theme.resolve(Color::Indexed(232), &colors), rgb(0x080808));
+    assert_eq!(theme.resolve(Color::Indexed(255), &colors), rgb(0xeeeeee));
+}
+
+#[test]
+fn a_true_color_passes_through() {
+    let colors = Colors::default();
+    let color = Color::Spec(rgb(0x123456));
+    assert_eq!(Theme::dark().resolve(color, &colors), rgb(0x123456));
+}
+
+#[test]
+fn the_named_colors_come_from_the_theme() {
+    let colors = Colors::default();
+    for theme in [Theme::dark(), Theme::light()] {
+        let foreground = Color::Named(NamedColor::Foreground);
+        let background = Color::Named(NamedColor::Background);
+        let red = Color::Named(NamedColor::Red);
+        assert_eq!(theme.resolve(foreground, &colors), theme.foreground);
+        assert_eq!(
+            theme.resolve(background, &colors),
+            theme.terminal_background
+        );
+        assert_eq!(theme.resolve(red, &colors), theme.ansi[1]);
+        assert_eq!(theme.resolve(Color::Indexed(9), &colors), theme.ansi[9]);
+    }
+}
+
+#[test]
+fn light_and_dark_have_their_own_backgrounds() {
+    let (light, dark) = (Theme::light(), Theme::dark());
+    assert_ne!(light.terminal_background, dark.terminal_background);
+    // A light background is brighter than its text, and a dark one darker.
+    assert!(light.terminal_background.r > light.foreground.r);
+    assert!(dark.terminal_background.r < dark.foreground.r);
+}
+
+#[test]
+fn only_the_focused_terminal_has_the_brightest_background_of_the_terminals() {
+    let theme = Theme::dark();
+    assert_eq!(theme.terminal(true), rgb(0x232325));
+    assert_eq!(theme.terminal(false), rgb(0x1b1b1d));
+}
+
+#[test]
+fn the_backgrounds_get_brighter_from_the_window_to_the_boxes_over_the_grid() {
+    for theme in [Theme::light(), Theme::dark()] {
+        assert!(theme.window_background.r < theme.unfocused_terminal_background.r);
+        assert!(theme.unfocused_terminal_background.r < theme.terminal_background.r);
+        assert!(theme.terminal_background.r <= theme.box_background.r);
+    }
+    // Only in dark mode a box has a gray of its own.
+    let (light, dark) = (Theme::light(), Theme::dark());
+    assert_eq!(light.box_background, light.terminal_background);
+    assert_ne!(dark.box_background, dark.terminal_background);
+}
+
+#[test]
+fn a_color_a_program_set_wins_over_the_theme() {
+    let mut colors = Colors::default();
+    colors[NamedColor::Foreground] = Some(rgb(0x010203));
+    colors[3] = Some(rgb(0x040506));
+    let theme = Theme::dark();
+    let foreground = Color::Named(NamedColor::Foreground);
+    assert_eq!(theme.resolve(foreground, &colors), rgb(0x010203));
+    assert_eq!(theme.resolve(Color::Indexed(3), &colors), rgb(0x040506));
+}
+
+#[test]
+fn a_color_query_answers_the_palette_and_the_special_colors() {
+    let colors = Colors::default();
+    let theme = Theme::dark();
+    assert_eq!(theme.for_index(1, &colors), theme.ansi[1]);
+    assert_eq!(theme.for_index(256, &colors), theme.foreground);
+    assert_eq!(theme.for_index(257, &colors), theme.terminal_background);
+    assert_eq!(theme.for_index(258, &colors), theme.cursor);
+}
+
+#[test]
+fn dim_colors_are_darker() {
+    let colors = Colors::default();
+    let theme = Theme::dark();
+    let dim = theme.resolve(Color::Named(NamedColor::DimRed), &colors);
+    assert!(dim.r < theme.ansi[1].r);
+}
+
+#[test]
+fn mixing_moves_a_color_toward_another() {
+    assert_eq!(mix(rgb(0xffffff), rgb(0x000000), 0.), rgb(0x000000));
+    assert_eq!(mix(rgb(0xffffff), rgb(0x000000), 1.), rgb(0xffffff));
+    assert_eq!(mix(rgb(0xc86400), rgb(0x000000), 0.5), rgb(0x643200));
+}
+
+/// A cell with gray text on black and `flags`.
+fn gray_on_black(flags: Flags) -> Cell {
+    Cell {
+        fg: Color::Spec(rgb(0x969696)),
+        bg: Color::Spec(rgb(0x000000)),
+        flags,
+        ..Cell::default()
+    }
+}
+
+/// The colors of `cell` in the dark theme with an orange accent, mixed in at one half when
+/// `selected`.
+fn colors_of(cell: &Cell, selected: bool) -> CellColors {
+    let theme = Theme {
+        accent: rgb(0xc86400),
+        ..Theme::dark()
+    };
+    theme.cell_colors(cell, &Colors::default(), selected, 0.5)
+}
+
+#[test]
+fn a_plain_cell_has_its_own_text_and_background() {
+    assert_eq!(
+        colors_of(&gray_on_black(Flags::empty()), false),
+        CellColors {
+            text: rgb(0x969696),
+            background: rgb(0x000000)
+        }
+    );
+}
+
+#[test]
+fn an_inverse_cell_swaps_its_text_and_background() {
+    assert_eq!(
+        colors_of(&gray_on_black(Flags::INVERSE), false),
+        CellColors {
+            text: rgb(0x000000),
+            background: rgb(0x969696)
+        }
+    );
+}
+
+#[test]
+fn a_dim_cell_has_text_at_two_thirds_of_its_strength() {
+    assert_eq!(
+        colors_of(&gray_on_black(Flags::DIM), false).text,
+        rgb(0x636363)
+    );
+}
+
+#[test]
+fn hidden_text_takes_the_color_of_the_background_it_ends_up_on() {
+    let hidden = colors_of(&gray_on_black(Flags::HIDDEN), false);
+    assert_eq!(hidden.text, rgb(0x000000));
+    let inverse = colors_of(&gray_on_black(Flags::HIDDEN | Flags::INVERSE), false);
+    assert_eq!(inverse.text, rgb(0x969696));
+    assert_eq!(inverse.background, rgb(0x969696));
+}
+
+#[test]
+fn a_selected_cell_mixes_the_accent_into_its_background_and_keeps_its_text() {
+    assert_eq!(
+        colors_of(&gray_on_black(Flags::empty()), true),
+        CellColors {
+            text: rgb(0x969696),
+            background: rgb(0x643200)
+        }
+    );
+}
+
+#[test]
+fn dim_text_has_the_dim_color_and_other_text_the_foreground() {
+    let theme = Theme {
+        foreground: rgb(0xeeeeee),
+        dim: rgb(0x777777),
+        ..Theme::dark()
+    };
+    assert_eq!(theme.text(true), rgb(0x777777));
+    assert_eq!(theme.text(false), rgb(0xeeeeee));
+}

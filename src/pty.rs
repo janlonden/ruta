@@ -1,0 +1,294 @@
+//! A shell on a PTY, with the terminal state that `alacritty_terminal` keeps for it. This
+//! module is in the edge layer.
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::ffi::{CStr, OsStr, OsString};
+use std::os::fd::{AsRawFd, OwnedFd};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+pub(crate) use alacritty_terminal::event::Event;
+use alacritty_terminal::event::{EventListener, WindowSize};
+use alacritty_terminal::event_loop::{EventLoop, EventLoopSender, Msg};
+use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::sync::FairMutex;
+use alacritty_terminal::term::{Config, Term};
+use alacritty_terminal::tty;
+use anyhow::Context;
+use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+
+use crate::process;
+
+/// Forwards events from the PTY reader thread to whoever holds the receiver.
+#[derive(Clone)]
+pub(crate) struct Listener(UnboundedSender<Event>);
+
+impl EventListener for Listener {
+    fn send_event(&self, event: Event) {
+        // The send fails only once the view that holds the receiver is gone, and then no one
+        // is left to tell.
+        let _ = self.0.unbounded_send(event);
+    }
+}
+
+/// The size of a terminal in characters, and of one character cell in pixels.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Size {
+    /// The columns of text.
+    pub(crate) columns: u16,
+    /// The lines of text.
+    pub(crate) lines: u16,
+    /// The width of a cell in pixels.
+    pub(crate) cell_width: u16,
+    /// The height of a cell in pixels.
+    pub(crate) cell_height: u16,
+}
+
+impl Dimensions for Size {
+    fn total_lines(&self) -> usize {
+        self.lines as usize
+    }
+
+    fn screen_lines(&self) -> usize {
+        self.lines as usize
+    }
+
+    fn columns(&self) -> usize {
+        self.columns as usize
+    }
+}
+
+impl From<Size> for WindowSize {
+    fn from(size: Size) -> Self {
+        WindowSize {
+            num_lines: size.lines,
+            num_cols: size.columns,
+            cell_width: size.cell_width,
+            cell_height: size.cell_height,
+        }
+    }
+}
+
+/// The program a terminal runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Shell {
+    /// The path or the name of the program.
+    pub(crate) program: String,
+    /// The arguments after the program.
+    pub(crate) args: Vec<String>,
+}
+
+impl Shell {
+    /// The user's login shell.
+    pub(crate) fn login() -> Shell {
+        let program = std::env::var("SHELL")
+            .ok()
+            .filter(|shell| !shell.is_empty())
+            .or_else(shell_from_passwd)
+            .unwrap_or_else(|| "/bin/sh".into());
+        Shell {
+            program,
+            args: vec!["-l".into()],
+        }
+    }
+
+    /// The file name of the program, such as `zsh`. An idle terminal has it as its title.
+    pub(crate) fn name(&self) -> &str {
+        Path::new(&self.program)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(&self.program)
+    }
+}
+
+/// A running shell. Dropping it ends the reader thread, which hangs up the shell.
+pub(crate) struct Pty {
+    term: Arc<FairMutex<Term<Listener>>>,
+    sender: EventLoopSender,
+    size: Size,
+    pid: u32,
+    master: OwnedFd,
+}
+
+impl Pty {
+    /// Starts `shell` in `folder` on a new PTY of `size`, and returns the PTY with the
+    /// receiver of its events.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the system call that failed when the PTY, the shell or the
+    /// reader thread can't be started.
+    pub(crate) fn spawn(
+        shell: &Shell,
+        folder: &Path,
+        size: Size,
+    ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
+        let (events_tx, events_rx) = unbounded();
+        let listener = Listener(events_tx);
+        let term = Term::new(Config::default(), &size, listener.clone());
+        let term = Arc::new(FairMutex::new(term));
+
+        let mut env = HashMap::from([
+            ("TERM".into(), "xterm-256color".into()),
+            ("COLORTERM".into(), "truecolor".into()),
+        ]);
+        if let Some(path) = path_for_shells() {
+            env.insert("PATH".into(), path);
+        }
+        // On macOS, alacritty_terminal starts a shell of `None` through `/usr/bin/login`,
+        // and the child pid would then be login's, not the shell's.
+        let options = tty::Options {
+            shell: Some(tty::Shell::new(shell.program.clone(), shell.args.clone())),
+            working_directory: Some(folder.to_path_buf()),
+            drain_on_exit: true,
+            env,
+        };
+        let pty = tty::new(&options, size.into(), 0).context("opening a PTY for the shell")?;
+        let pid = pty.child().id();
+        // The event loop takes the PTY and closes its file when it ends, so a duplicate
+        // keeps the master open for questions such as the foreground process group.
+        let master: OwnedFd = pty
+            .file()
+            .try_clone()
+            .context("keeping the PTY's master open")?
+            .into();
+        let event_loop = EventLoop::new(term.clone(), listener, pty, true, false)
+            .context("starting the reader of the PTY")?;
+        let sender = event_loop.channel();
+        event_loop.spawn();
+
+        let pty = Pty {
+            term,
+            sender,
+            size,
+            pid,
+            master,
+        };
+        Ok((pty, events_rx))
+    }
+
+    /// The terminal state, which the reader thread updates.
+    pub(crate) fn term(&self) -> &Arc<FairMutex<Term<Listener>>> {
+        &self.term
+    }
+
+    /// The process id of the shell.
+    #[cfg(test)]
+    pub(crate) fn pid(&self) -> u32 {
+        self.pid
+    }
+
+    /// The process group in the foreground of the terminal, or `None` once the shell is gone.
+    pub(crate) fn foreground_process_group(&self) -> Option<i32> {
+        // SAFETY: tcgetpgrp only reads the file descriptor, and `self.master` keeps it open
+        // for the whole call.
+        let group = unsafe { libc::tcgetpgrp(self.master.as_raw_fd()) };
+        (group > 0).then_some(group)
+    }
+
+    /// Whether the shell has a command in the foreground. A shell that replaced itself with
+    /// `exec` counts as idle.
+    pub(crate) fn has_running_command(&self) -> bool {
+        self.foreground_process_group()
+            .is_some_and(|group| group != self.pid as i32)
+    }
+
+    /// The name of the command in the foreground, or `None` while the shell is idle.
+    pub(crate) fn foreground_command(&self) -> Option<String> {
+        let group = self.foreground_process_group()?;
+        if group == self.pid as i32 {
+            return None;
+        }
+        process::group_command_name(group)
+    }
+
+    /// The working directory of the command in the foreground, or of the shell when it is
+    /// idle.
+    pub(crate) fn folder(&self) -> Option<PathBuf> {
+        let group = self.foreground_process_group().map(|group| group as u32);
+        group
+            .and_then(process::working_directory)
+            .or_else(|| process::working_directory(self.pid))
+    }
+
+    /// Sends `bytes` to the shell as if they were typed.
+    pub(crate) fn write(&self, bytes: impl Into<Cow<'static, [u8]>>) {
+        // A send fails only once the reader thread has ended, and then the shell is gone and
+        // nothing would read the bytes. The same holds in `hang_up` and `resize`.
+        let _ = self.sender.send(Msg::Input(bytes.into()));
+    }
+
+    /// Ends the reader thread, which hangs up the shell. Output after this is lost.
+    pub(crate) fn hang_up(&self) {
+        let _ = self.sender.send(Msg::Shutdown);
+    }
+
+    /// Reflows the terminal state to a new size and tells the program about it.
+    pub(crate) fn resize(&mut self, size: Size) {
+        if size == self.size {
+            return;
+        }
+        self.size = size;
+        self.term.lock().resize(size);
+        let _ = self.sender.send(Msg::Resize(size.into()));
+    }
+}
+
+impl Drop for Pty {
+    fn drop(&mut self) {
+        self.hang_up();
+    }
+}
+
+fn shell_from_passwd() -> Option<String> {
+    // SAFETY: getuid can't fail. getpwuid returns null or a pointer to a record in static
+    // storage that a later call may overwrite. The app calls it only here, and copies the
+    // string out before this function returns.
+    let entry = unsafe { libc::getpwuid(libc::getuid()) };
+    if entry.is_null() {
+        return None;
+    }
+    // SAFETY: `entry` is not null, checked above, and points to the record getpwuid filled.
+    let shell = unsafe { (*entry).pw_shell };
+    if shell.is_null() {
+        return None;
+    }
+    // SAFETY: `pw_shell` is not null, checked above, and is a string that ends in NUL and
+    // lives as long as the record.
+    let shell = unsafe { CStr::from_ptr(shell) }
+        .to_string_lossy()
+        .into_owned();
+    (!shell.is_empty()).then_some(shell)
+}
+
+/// The PATH for the shells, or `None` to leave the app's PATH as it is. An app started from
+/// the Dock gets only the system's folders on PATH. Claude Code, pipx and uv install their
+/// commands in `~/.local/bin`, and the user's startup files may not add it. Herdr puts it on
+/// PATH for its shells, so a user of Herdr doesn't notice. `docs/design.md`, section
+/// "Terminal features", has the rule.
+fn path_for_shells() -> Option<String> {
+    let path = std::env::var_os("PATH")?;
+    let home = std::env::var_os("HOME")?;
+    with_local_bin(&path, Path::new(&home))?.into_string().ok()
+}
+
+/// `path` with `home`'s `.local/bin` as its first entry, or `None` when that folder is
+/// missing or already on `path`. An empty `home` counts as unknown, because it would give
+/// the relative folder `.local/bin`.
+fn with_local_bin(path: &OsStr, home: &Path) -> Option<OsString> {
+    let local_bin = home.join(".local/bin");
+    if home.as_os_str().is_empty()
+        || !local_bin.is_dir()
+        || std::env::split_paths(path).any(|entry| entry == local_bin)
+    {
+        return None;
+    }
+    // `split_paths` reads an empty PATH as one empty entry, which a shell reads as the
+    // current folder.
+    let rest = (!path.is_empty()).then(|| std::env::split_paths(path));
+    std::env::join_paths(std::iter::once(local_bin).chain(rest.into_iter().flatten())).ok()
+}
+
+#[cfg(test)]
+mod tests;
