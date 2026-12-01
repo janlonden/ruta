@@ -1,4 +1,5 @@
-//! The block elements, from U+2580 to U+259F, which divide the character cell in eighths.
+//! The block elements, from U+2580 to U+259F, which divide the character cell in eighths. This
+//! module is in the pure core.
 
 use super::{CellPen, Rect, Shade, Shape};
 

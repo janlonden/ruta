@@ -4,7 +4,7 @@ FROM debian:trixie
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential ca-certificates clang cmake curl git pkg-config \
-        libfontconfig-dev libfreetype-dev libssl-dev libzstd-dev \
+        libfontconfig-dev libfreetype-dev \
         libvulkan-dev libwayland-dev libx11-dev libx11-xcb-dev libxcb1-dev \
         libxkbcommon-dev libxkbcommon-x11-dev \
         mesa-vulkan-drivers vulkan-tools \

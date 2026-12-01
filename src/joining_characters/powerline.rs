@@ -1,6 +1,7 @@
 //! The Powerline separators, from U+E0B0 to U+E0B3: solid and thin arrows that point right and left
 //! between the colored parts of a prompt. A solid arrow fills the character cell from one edge to a
-//! point in the middle of the other, so it is as high as the background beside it.
+//! point in the middle of the other, so it is as high as the background beside it. This module
+//! is in the pure core.
 
 use super::{CellPen, Point, Polygon, Shape};
 

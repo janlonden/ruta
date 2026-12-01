@@ -25,18 +25,27 @@ lto = "thin"
 codegen-units = 1
 
 [dependencies]
+# The UI framework. `gpui-pre` is a weekly snapshot of Zed's GPUI, pinned to the version that GPUI Kit pins (ADR 0002).
 gpui = { package = "gpui-pre", version = "=0.3.15" }
 # GPUI compiles its shaders at run time, so the build needs no Metal compiler, which only comes with the full Xcode.
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["font-kit", "runtime_shaders"] }
+# The terminal state, the scrollback, the selection and the PTY. Ruta draws the terminal view itself (ADR 0002).
 alacritty_terminal = "=0.26.0"
 # The read-only editor with syntax highlighting and the diff view of files and changes.
 gpui-kit = { version = "=0.12.0", features = ["syntect"] }
+# The errors of the edge layer, with the context of what the app was doing.
 anyhow = "1"
+# The channels that carry the PTY's events, file changes and background results to the main thread.
 futures = "0.3"
+# The calls to the operating system that `pty.rs` and `process.rs` make, such as the foreground process group.
 libc = "0.2"
+# Watching the config file's folder and the sidebar's folder for changes.
 notify = { version = "9", features = ["futures"] }
+# Reading the config file and reading and writing the state file into typed values.
 serde = { version = "1", features = ["derive"] }
+# The format of the state file.
 serde_json = "1"
+# The format of the config file.
 toml = "1"
 
 [dev-dependencies]

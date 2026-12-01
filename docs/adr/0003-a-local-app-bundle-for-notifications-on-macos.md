@@ -12,6 +12,6 @@ An ad-hoc signature needs no certificate and no Apple account. On the day of the
 
 ## Consequences
 
-- Notifications need the app to be started with `open target/release/Ruta.app`. Started with `cargo run`, the app logs that notifications are off and only bounces the Dock icon.
+- Notifications need the app to be started with `open target/release/Ruta.app`. Started with `cargo run`, the app logs that notifications are off and only bounces the Dock icon. Since ADR 0004, the `Ruta.app` that `install.sh` installs from a release posts them too.
 - macOS ties the notification permission to the bundle identifier. Changing the identifier asks for the permission again. Whether a rebuild with a new ad-hoc signature keeps the permission was not known on the day of the decision.
 - Linux needs no bundle. GPUI posts through D-Bus, and `set_app_identity` gives the notification the name "Ruta".

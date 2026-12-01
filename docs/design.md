@@ -42,7 +42,7 @@ A terminal runs the user's login shell with `TERM=xterm-256color` and `COLORTERM
 
 ## Titles and marks
 
-- A terminal's title is, in order, its manual rename, the title its program set with OSC 0 or OSC 2, and the command in the foreground or the shell's name when it is idle. vim and ssh set a title this way.
+- A terminal's title is, in order, its manual rename, the title its program set with OSC 0 or OSC 2, the command in the foreground, the command that ended while the terminal was minimized, and the shell's name. vim and ssh set a title this way.
 - A program's title loses its control characters and stops at 200 characters, because any program can set one. An empty title or a reset brings back the command or the shell's name. The app doesn't save a program's title, only the rename.
 - A window's title is the title of its focused terminal, so the Window menu, Mission Control and the Linux task bar name the window by it. A window with no focused terminal is titled "Ruta".
 - A terminal shows whether it is running or idle.
@@ -67,7 +67,7 @@ A terminal runs the user's login shell with `TERM=xterm-256color` and `COLORTERM
 
 - Minimizing takes a terminal out of the grid. Its process keeps running, and its neighbours share its cells.
 - The minimized bar at the right end of the toolbar lists the minimized terminals. It is empty when no terminal is minimized.
-- Restoring a terminal gives it back its old rectangle, cut out of the terminals that grew into it. When that isn't possible, it splits the focused terminal.
+- Restoring a terminal gives it back its old rectangle, cut out of the terminals that grew into it. When that isn't possible, it is placed as a new terminal is: it takes the largest hole, or splits the focused terminal along its longer side when the grid has no hole.
 
 ## Toolbar
 
@@ -88,7 +88,7 @@ A terminal runs the user's login shell with `TERM=xterm-256color` and `COLORTERM
 - The sidebar is read-only. It has no staging, committing, discarding or editing.
 - A file and a diff open in the preview, which covers the grid, and Esc closes it. Text has syntax highlighting, images are shown, Markdown is shown as source, and a diff is unified.
 - `⌘F` on macOS and `Ctrl+F` on Linux open the search of a text preview, which GPUI Kit's editor draws. Enter moves to the next match. Esc closes the search, also while the keyboard is in the text, and a second Esc closes the preview. The search has no replace field, because the preview is read-only. A diff and an image have no search.
-- The preview has two actions: "copy path" and "open in editor". The editor command is a setting, it runs in a new terminal, and its default is `$EDITOR`.
+- The preview has two actions: "copy path" and "open in editor". The editor command is a setting, it runs in a new terminal, and its default is `${EDITOR:-vi}`, which the login shell expands, so an `EDITOR` set in the shell's startup files counts.
 - "Show in file manager" selects the file in Finder on macOS, and asks the file manager over the desktop portal on Linux. "Open with default app" opens the file with the system's app for its type. Both act on the file in the preview or the selected sidebar entry, and the preview shows no label for them.
 
 ## Keyboard
@@ -171,7 +171,7 @@ Esc closes the palette, and the keyboard returns to where it was when the palett
 
 ## Mouse
 
-The mouse can do everything the keyboard can, except the sidebar's letter jump and the keys that dragging replaces (resize and swap). Renaming and showing git-ignored files are in the context menu and the palette.
+The mouse can do everything the keyboard can, except the sidebar's letter jump and the keys that dragging replaces (resize and swap). Renaming is in the context menu and the palette. Showing git-ignored files is only in the palette.
 
 - Dragging an edge resizes with snapping. Dragging a title onto another terminal swaps the two. Clicking a minimized terminal restores it.
 - Dropping files from Finder or a Linux file manager on a terminal, or a sidebar entry (file or folder), types their absolute paths into it as pasted text, so bracketed paste mode applies. A path with a character that the shell reads in a special way is in single quotes, the paths are apart by spaces, and a space follows the last one. A path with a control character, such as a tab, or with bytes that aren't UTF-8 is in the ANSI-C quotes `$'…'` of bash and zsh, with escapes, so the typed path is exact and no control character reaches the shell. The terminal becomes the focused terminal and gets the keyboard. While such a drag is over a terminal, it has the tint of a terminal that a dragged title would swap with. A drag that ends elsewhere does nothing, and so does a drop of a sidebar entry after the sidebar listed its entries again during the drag. GPUI hovers nothing while the last input was a key, so a drop of files lands only after the pointer has moved over the window since the last key.
@@ -179,7 +179,7 @@ The mouse can do everything the keyboard can, except the sidebar's letter jump a
 - A right-click on a terminal's title row focuses that terminal and opens the context menu. Its entries are New terminal, Split side by side, Split one above the other, Minimize, Zoom, Close, Rename and Distribute evenly, each with its key. A right-click on a minimized terminal in the minimized bar offers Restore and Close. A right-click on a sidebar entry offers Copy path, Open in editor, Show in file manager, Open with default app and Close all folders.
 - The context menu is a box over the grid, like the palette. The up and down arrows move the selection, Enter runs it, and Esc or a click outside closes it.
 - A right-click in a terminal's text goes to the program when it has mouse mode on, and does nothing otherwise.
-- On macOS the menu bar lists the commands with their keys. The app menu has About Ruta, Settings… and Quit. Settings… is "Open the config file". File has New Window, New Terminal, Split side by side, Split one above the other and Close terminal. Edit has Copy, Paste, Select all and Clear scrollback. Copy and Paste act on a text field while it has the keyboard. View has Show or hide the sidebar, Show file tree, Show changes list, Command palette, Find a file, Distribute evenly, Increase font size, Decrease font size, Reset font size and Enter or leave full screen. Window has Minimize terminal, Zoom terminal, one entry per minimized terminal, and the system's Minimize and Zoom. The config file doesn't change the menu bar. Linux has no menu bar.
+- On macOS the menu bar lists the commands with their keys. The app menu has About Ruta, Settings… and Quit. Settings… is "Open the config file". File has New window, New terminal, Split side by side, Split one above the other and Close terminal. Edit has Copy, Paste, Select all and Clear scrollback. Copy and Paste act on a text field while it has the keyboard. View has Show or hide the sidebar, Show file tree, Show changes list, Command palette, Find a file, Distribute evenly, Increase font size, Decrease font size, Reset font size and Enter or leave full screen. Window has Minimize terminal, Zoom terminal, one entry per minimized terminal, and the system's Minimize and Zoom. The config file doesn't change the menu bar. Linux has no menu bar.
 - In the sidebar a click selects an entry and moves the keyboard to the sidebar. A double click opens the preview of a file or the diff of a change. A click on a folder's arrow, or a double click on its name, opens or closes it, as Enter does. Dragging an entry onto a terminal types its path. The wheel scrolls. The sidebar scrolls the selected entry into view only when the selection moves: by a key, by a click, or because a new listing moved the entry to another line. A new listing that leaves the selected entry on its line keeps the scroll the wheel set, so the sidebar doesn't jump back while a build writes files.
 - The toolbar has a "Commands" label to the right of the focused terminal's folder, with the palette's key. A click on it opens the command palette.
 - The preview has a "close" label beside "copy path" and "open in editor", with `Esc` as its key. A click on a sidebar entry while the preview is open replaces the preview with that entry's.
@@ -188,9 +188,9 @@ The mouse can do everything the keyboard can, except the sidebar's letter jump a
 
 ## Config
 
-All settings live in one TOML file, `~/.config/ruta/config.toml`: grid size, keys, font with its fallbacks, colors, the editor command and `option-as-meta` (see "Keyboard"). The app reloads the file when it changes. The app never writes the file. `font.size` is from 6 to 72 pixels, and the font size commands change the size without touching the file (see "Look").
+All settings live in one TOML file, `~/.config/ruta/config.toml`, or `$XDG_CONFIG_HOME/ruta/config.toml` when `XDG_CONFIG_HOME` is set and not empty: grid size, keys, font with its fallbacks, colors, the editor command and `option-as-meta` (see "Keyboard"). The app reloads the file when it changes. The app never writes the file. `font.size` is from 6 to 72 pixels, and the font size commands change the size without touching the file (see "Look").
 
-"Open the config file" runs the editor command on the file in a new terminal that splits the focused terminal and starts in the file's folder, as "Open in editor" does for a file in the sidebar. When the folder `~/.config/ruta` doesn't exist, the app makes it first, so the editor can save the file. When the folder can't be made, the terminal starts in the home folder, and the editor says why it can't save. The app still never writes the file.
+"Open the config file" runs the editor command on the file in a new terminal that splits the focused terminal and starts in the file's folder, as "Open in editor" does for a file in the sidebar. When the file's folder doesn't exist, the app makes it first, so the editor can save the file. When the folder can't be made, the terminal starts in the home folder, and the editor says why it can't save. The app still never writes the file.
 
 ## Windows and quitting
 
