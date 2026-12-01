@@ -18,7 +18,7 @@ use crate::pointer::Position;
 mod lines;
 
 use lines::ChangesLabel;
-pub(crate) use lines::{Line, ShownEntry};
+pub(crate) use lines::{Line, SelectedLine, ShownEntry};
 
 /// The sidebar's entries, its views, its selection and the letters typed to jump to an entry.
 #[derive(Clone, Debug, Default, PartialEq)]

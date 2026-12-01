@@ -20,7 +20,7 @@ use crate::look::{
     self, ENTRY_CORNER_RADIUS, ENTRY_PADDING, PART_GAP, ROW_HEIGHT, SIDEBAR_INDENT, SIDEBAR_INSET,
 };
 use crate::pointer::Position;
-use crate::sidebar::{Effect, Line, Press, ShownEntry, Sidebar, Target};
+use crate::sidebar::{Effect, Line, Press, SelectedLine, ShownEntry, Sidebar, Target};
 use crate::sidebar_listing::SidebarListing;
 use crate::typing::typed;
 
@@ -63,14 +63,16 @@ pub(crate) struct SidebarView {
     listing: Entity<SidebarListing>,
     focus_handle: FocusHandle,
     scroll: UniformListScrollHandle,
+    /// Where the selection was at the last change of the listing.
+    selected_line: Option<SelectedLine>,
     _listing_changes: Subscription,
 }
 
 impl EventEmitter<SidebarEvent> for SidebarView {}
 
 impl SidebarView {
-    /// The view of `listing`. It keeps the selected entry in sight whenever the listing
-    /// changes.
+    /// The view of `listing`. It scrolls the selected entry into sight whenever the
+    /// selection moves.
     pub(crate) fn new(listing: Entity<SidebarListing>, cx: &mut Context<Self>) -> SidebarView {
         let listing_changes = cx.observe(&listing, |this, _, cx| {
             this.scroll_to_selection(cx);
@@ -80,6 +82,7 @@ impl SidebarView {
             listing,
             focus_handle: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
+            selected_line: None,
             _listing_changes: listing_changes,
         }
     }
@@ -116,8 +119,10 @@ impl SidebarView {
         }
     }
 
-    fn scroll_to_selection(&self, cx: &App) {
-        if let Some(line) = self.listing.read(cx).sidebar().selected_line() {
+    fn scroll_to_selection(&mut self, cx: &App) {
+        let selected_line = self.listing.read(cx).sidebar().selected_line();
+        let before = std::mem::replace(&mut self.selected_line, selected_line);
+        if let Some(line) = SelectedLine::scroll_target(before, selected_line) {
             self.scroll.scroll_to_item(line, ScrollStrategy::Nearest);
         }
     }
