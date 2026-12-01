@@ -1,53 +1,7 @@
 //! Screenshot tests of joining characters, which meet across lines and columns.
 
-use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
-
 use super::*;
 use crate::colors::Theme;
-
-/// Writes `bytes` into the focused terminal's screen as if its program had printed them, once
-/// the shell has printed its prompt, and paints the window again.
-fn print(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, bytes: &str) {
-    wait_until("a prompt", cx, window, |this, cx| {
-        let id = this.arrangement().focused().unwrap();
-        let view = this.terminal(id).unwrap().read(cx);
-        let term = view.pty().term().lock();
-        term.renderable_content()
-            .display_iter
-            .any(|cell| !cell.c.is_whitespace())
-    });
-    window
-        .read_with(cx, |this, cx| {
-            let id = this.arrangement().focused().unwrap();
-            let view = this.terminal(id).unwrap().read(cx);
-            let mut term = view.pty().term().lock();
-            let mut processor: Processor<StdSyncHandler> = Processor::new();
-            processor.advance(&mut *term, bytes.as_bytes());
-        })
-        .unwrap();
-    cx.update_window(window.into(), |_, window, _| window.refresh())
-        .unwrap();
-    cx.run_until_parked();
-}
-
-/// The smallest rectangle of device pixels, as ranges of x and y, that holds every pixel of
-/// the color.
-fn extent(image: &RgbaImage, color: Rgb) -> (Range<u32>, Range<u32>) {
-    let pixels: Vec<(u32, u32)> = image
-        .enumerate_pixels()
-        .filter(|(_, _, pixel)| {
-            let [r, g, b, _] = pixel.0;
-            Rgb { r, g, b } == color
-        })
-        .map(|(x, y, _)| (x, y))
-        .collect();
-    let xs = pixels.iter().map(|&(x, _)| x);
-    let ys = pixels.iter().map(|&(_, y)| y);
-    (
-        xs.clone().min().unwrap()..xs.max().unwrap() + 1,
-        ys.clone().min().unwrap()..ys.max().unwrap() + 1,
-    )
-}
 
 /// Whether the device pixel at `column` and `line` has the color.
 fn has_color(image: &RgbaImage, column: u32, line: u32, color: Rgb) -> bool {
