@@ -110,3 +110,153 @@ fn the_mouse_selects_text_and_the_copy_key_copies_it_as_plain_text() {
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
     assert_eq!(copied.as_deref(), Some("Plain bold and code text."));
 }
+
+/// A Markdown file with each part that `docs/design.md` gives a look: frontmatter, headings,
+/// a code block, a task list and HTML.
+const SAMPLE: &str = "---
+title: Ruta
+tags: terminals
+---
+
+# Heading one
+
+## Heading two
+
+### Heading three
+
+Body text with `inline code` and a [link](https://example.com).
+
+```rust
+fn main() {
+    let answer = 42;
+}
+```
+
+- [x] A done task
+- [ ] An open task
+
+<b>bold</b> and <span>a span</span>
+";
+
+mod screenshots {
+    use gpui::{FontWeight, Rgba};
+
+    use super::*;
+
+    /// A window of `width` by 600 logical pixels with the sidebar, showing the rendered
+    /// `text` of the file `a.md`.
+    fn rendered(
+        name: &str,
+        text: &str,
+        width: f32,
+    ) -> (HeadlessAppContext, WindowHandle<RutaWindow>, RgbaImage) {
+        let repo = testing::repo(name, &[("a.md", text)]);
+        let (mut cx, window) = open_headless(&repo, size(px(width), px(600.)), |this, _| this);
+        wait_until("the sidebar lists the file", &mut cx, window, |this, cx| {
+            this.sidebar(cx).location().is_some()
+        });
+        dispatch(&mut cx, window, crate::actions::ShowFileTree);
+        dispatch(&mut cx, window, crate::actions::OpenEntry);
+        wait_until("the Markdown renders", &mut cx, window, |this, cx| {
+            this.preview()
+                .and_then(|view| view.read(cx).rendered_text(cx))
+                .is_some_and(|text| !text.is_empty())
+        });
+        let image = screenshot(&mut cx, window);
+        dump(&image, name);
+        (cx, window, image)
+    }
+
+    /// Whether `pixel` is within a step of rounding of `color`.
+    fn near(color: Rgba) -> impl Fn(Rgb) -> bool {
+        let channel = |value: f32| (value * 255.).round() as i32;
+        let [r, g, b] = [channel(color.r), channel(color.g), channel(color.b)];
+        move |pixel: Rgb| {
+            (i32::from(pixel.r) - r).abs() <= 2
+                && (i32::from(pixel.g) - g).abs() <= 2
+                && (i32::from(pixel.b) - b).abs() <= 2
+        }
+    }
+
+    /// A pixel of text in the text color or close to it.
+    fn dark(pixel: Rgb) -> bool {
+        pixel.r < 110 && pixel.g < 110 && pixel.b < 110
+    }
+
+    #[test]
+    fn rendered_markdown_has_highlighted_code_frontmatter_tasks_and_html_as_source() {
+        let (cx, window, image) = rendered("shot-markdown", SAMPLE, 900.);
+        let text = window
+            .read_with(&cx, |this, cx| {
+                this.preview().unwrap().read(cx).rendered_text(cx).unwrap()
+            })
+            .unwrap();
+        // The frontmatter shows as its keys and values, without its fences.
+        assert!(text.starts_with("title: Ruta\ntags: terminals\n"), "{text}");
+        assert!(!text.contains("---"), "{text}");
+        assert!(text.contains("A done task\nAn open task\n"), "{text}");
+        assert!(
+            text.contains("<b>bold</b> and <span>a span</span>"),
+            "{text}"
+        );
+        // The code block has the colors of the text preview's highlighter.
+        let keyword = window
+            .read_with(&cx, |_, cx| {
+                gpui_kit::component::Theme::global(cx)
+                    .highlight_theme
+                    .style("keyword")
+                    .and_then(|style| style.color)
+            })
+            .unwrap()
+            .unwrap();
+        assert!(area_has(
+            &image,
+            263.0..900.0,
+            90.0..600.0,
+            near(keyword.into())
+        ));
+    }
+
+    #[test]
+    fn headings_one_and_two_are_larger_and_the_others_have_the_font_size() {
+        let (_cx, _window, image) = rendered(
+            "shot-markdown-headings",
+            "# HH\n\n## HH\n\n### HH\n\nHH\n",
+            900.,
+        );
+        // The heights of the runs of rows with text below the preview's title row, which ends
+        // at y = 83: the letters' cap heights.
+        let rows: Vec<bool> = (88 * SCALE as u32..590 * SCALE as u32)
+            .map(|y| {
+                let y = y as f32 / SCALE;
+                area_has(&image, 263.0..900.0, y..y + 1. / SCALE, dark)
+            })
+            .collect();
+        let heights: Vec<f32> = rows
+            .chunk_by(|a, b| a == b)
+            .filter(|run| run[0])
+            .map(|run| run.len() as f32)
+            .collect();
+        let [h1, h2, h3, body] = heights[..] else {
+            panic!("four lines of text: {heights:?}");
+        };
+        assert!((h1 / body - 1.5).abs() < 0.1, "{heights:?}");
+        assert!((h2 / body - 1.25).abs() < 0.1, "{heights:?}");
+        assert!((h3 - body).abs() <= 1., "{heights:?}");
+    }
+
+    #[test]
+    fn lines_wrap_at_100_character_cells_in_a_wide_preview() {
+        let paragraph = "word ".repeat(400);
+        let (mut cx, window, image) = rendered("shot-markdown-width", &paragraph, 1800.);
+        let cell = cx
+            .update_window(window.into(), |_, window, cx| {
+                crate::look::text_width("0", FontWeight::NORMAL, window, cx)
+            })
+            .unwrap();
+        let (xs, _) = extent_where(&image, 263.0..1800.0, 100.0..590.0, dark);
+        let width = (xs.end - xs.start) as f32 / SCALE;
+        let line = 100. * cell;
+        assert!(width <= line && width > line - 6. * cell, "{width} {line}");
+    }
+}

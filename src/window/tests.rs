@@ -402,13 +402,27 @@ fn print(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, bytes: &
 /// The smallest rectangle of device pixels, as ranges of x and y, that holds every pixel of
 /// the color.
 fn extent(image: &RgbaImage, color: Rgb) -> (Range<u32>, Range<u32>) {
-    let pixels: Vec<(u32, u32)> = image
-        .enumerate_pixels()
-        .filter(|(_, _, pixel)| {
-            let [r, g, b, _] = pixel.0;
-            Rgb { r, g, b } == color
+    let width = image.width() as f32 / SCALE;
+    let height = image.height() as f32 / SCALE;
+    extent_where(image, 0.0..width, 0.0..height, is(color))
+}
+
+/// The smallest rectangle of device pixels, as ranges of x and y, that holds every pixel in a
+/// rectangle given in logical pixels that passes `test`.
+fn extent_where(
+    image: &RgbaImage,
+    xs: Range<f32>,
+    ys: Range<f32>,
+    test: impl Fn(Rgb) -> bool,
+) -> (Range<u32>, Range<u32>) {
+    let xs = (xs.start * SCALE) as u32..(xs.end * SCALE) as u32;
+    let ys = (ys.start * SCALE) as u32..(ys.end * SCALE) as u32;
+    let pixels: Vec<(u32, u32)> = ys
+        .flat_map(|y| xs.clone().map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let [r, g, b, _] = image.get_pixel(x, y).0;
+            test(Rgb { r, g, b })
         })
-        .map(|(x, y, _)| (x, y))
         .collect();
     let xs = pixels.iter().map(|&(x, _)| x);
     let ys = pixels.iter().map(|&(_, y)| y);

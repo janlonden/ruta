@@ -7,12 +7,12 @@ use crate::testing::{self, write, write_bytes};
 #[test]
 fn a_text_file_is_shown_as_source_with_the_language_of_its_extension() {
     let folder = testing::folder("preview-text");
-    write(&folder, "notes.md", "# Title\n\nText\n");
+    write(&folder, "Cargo.toml", "[package]\n");
     assert_eq!(
-        load(&Target::File(folder.join("notes.md")), &folder),
+        load(&Target::File(folder.join("Cargo.toml")), &folder),
         Preview::Text {
-            text: "# Title\n\nText\n".into(),
-            language: "md".into(),
+            text: "[package]\n".into(),
+            language: "toml".into(),
         }
     );
 }
@@ -65,4 +65,15 @@ fn a_changed_text_file_shows_its_diff_and_a_changed_image_shows_the_image() {
         load(&Target::Change(changes[1].clone()), &repo),
         Preview::Image(repo.join("shot.png"))
     );
+}
+
+#[test]
+fn a_changed_markdown_file_shows_its_diff_and_not_rendered_markdown() {
+    let repo = testing::repo("preview-markdown-change", &[("README.md", "# A\n")]);
+    write(&repo, "README.md", "# A\n\nB\n");
+    let changes = git::status(&repo).changes;
+    match load(&Target::Change(changes[0].clone()), &repo) {
+        Preview::Diff(text) => assert!(text.contains("+B\n"), "{text}"),
+        other => panic!("{other:?}"),
+    }
 }

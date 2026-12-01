@@ -89,7 +89,8 @@ impl MarkdownView {
         cx.notify();
     }
 
-    /// A click on a link does nothing yet. Ticket 03 opens the link from here.
+    /// A click on a link does nothing yet. Without a handler Kit would hand every link to the
+    /// system, relative paths too. Ticket 03 of `rendered-markdown` opens the link from here.
     fn follow_link(_url: &SharedString, _: &ClickEvent, _: &mut Window, _: &mut App) {}
 }
 
@@ -135,15 +136,18 @@ impl Render for MarkdownView {
             // The mouse selects text in Kit's text view only under a selection layer, and
             // no other view of the window needs one.
             .child(TextSelectionLayer)
+            // The cap is on the text view's container, because an image in the text scales
+            // down to the container's width.
             .child(
-                TextView::new(&self.state)
-                    .style(style(cx))
-                    .markdown_extensions(self.extensions.clone())
-                    .scrollable(true)
-                    .selectable(true)
-                    .on_link_click(Self::follow_link)
-                    .line_height(relative(LINE_HEIGHT))
-                    .max_w(px(line_width)),
+                div().size_full().max_w(px(line_width)).child(
+                    TextView::new(&self.state)
+                        .style(style(cx))
+                        .markdown_extensions(self.extensions.clone())
+                        .scrollable(true)
+                        .selectable(true)
+                        .on_link_click(Self::follow_link)
+                        .line_height(relative(LINE_HEIGHT)),
+                ),
             )
     }
 }
