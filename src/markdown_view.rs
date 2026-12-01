@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, FontWeight, ImageCacheError, ImageSource,
-    IntoElement, KeyDownEvent, ListOffset, Render, SharedString, SharedUri, StyleRefinement, Task,
-    Window, div, prelude::*, px, relative,
+    IntoElement, KeyDownEvent, ListOffset, Pixels, Render, SharedString, SharedUri,
+    StyleRefinement, Task, Window, div, prelude::*, px, relative,
 };
 use gpui_kit::base::TextSelectionLayer;
 use gpui_kit::base::text::{
@@ -17,11 +17,13 @@ use gpui_kit::base::text::{
 use gpui_kit::component::text::FrontmatterPlugin;
 use gpui_kit::component::tooltip::Tooltip;
 
+use crate::colors::Theme;
 use crate::keys::{KeyPress, Modifiers};
 use crate::look::{self, FRONTMATTER_KEY_GAP, LINE_HEIGHT, MARKDOWN_LINE_CELLS};
 use crate::markdown::{self, Images, Scroll, link};
+use crate::settings;
 
-/// The name of the node that Kit's frontmatter plugin parses.
+/// The name of the node that holds the keys and values of YAML frontmatter.
 const FRONTMATTER: &str = "frontmatter";
 
 /// The name of the node that holds the alt text of an image that doesn't show.
@@ -41,8 +43,53 @@ pub(crate) struct MarkdownView {
     extensions: MarkdownExtensions,
     /// The images that show a file, which `AltText` and the image source look up.
     images: Arc<Images>,
+    /// The style and the widest line of the last frame.
+    look: Option<Look>,
     /// The search for the heading of the last `#heading` link.
     finding_heading: Task<()>,
+}
+
+/// The style of the text view and the widest line, kept until the look they come from
+/// changes, because building the style and measuring a cell every frame repeats the same work.
+struct Look {
+    source: LookSource,
+    style: TextViewStyle,
+    line_width: Pixels,
+}
+
+/// What `Look` comes from: the colors, the appearance, the font and the font size.
+#[derive(PartialEq)]
+struct LookSource {
+    theme: Theme,
+    dark: bool,
+    font_family: Arc<str>,
+    font_fallbacks: Arc<Vec<String>>,
+    font_size: f32,
+}
+
+impl LookSource {
+    fn of(cx: &App) -> LookSource {
+        let config = settings::config(cx);
+        LookSource {
+            theme: look::theme(cx).clone(),
+            dark: look::is_dark(cx),
+            font_family: config.font_family.clone(),
+            font_fallbacks: config.font_fallbacks.clone(),
+            font_size: look::font_size(cx),
+        }
+    }
+}
+
+impl Look {
+    fn new(source: LookSource, window: &Window, cx: &App) -> Look {
+        Look {
+            source,
+            style: style(cx),
+            line_width: px(
+                look::text_width("0", FontWeight::NORMAL, window, cx) * MARKDOWN_LINE_CELLS
+            ),
+        }
+    }
 }
 
 impl EventEmitter<MarkdownEvent> for MarkdownView {}
@@ -58,12 +105,12 @@ impl MarkdownView {
             extensions: MarkdownExtensions::default()
                 .frontmatter()
                 .raw_html(false)
-                .plugin(FrontmatterPlugin::new())
-                .block_renderer(FRONTMATTER, frontmatter)
+                .plugin(Frontmatter)
                 .plugin(AltText {
                     images: images.clone(),
                 }),
             images,
+            look: None,
             finding_heading: Task::ready(()),
         }
     }
@@ -97,6 +144,16 @@ impl MarkdownView {
     pub(crate) fn top_block(&self, cx: &App) -> (usize, f32) {
         let top = self.state.read(cx).list_state().logical_scroll_top();
         (top.item_ix, f32::from(top.offset_in_item))
+    }
+
+    /// The style and the widest line for the look of now, made again only when it changed.
+    fn look(&mut self, window: &Window, cx: &App) -> &Look {
+        let source = LookSource::of(cx);
+        let look = match self.look.take() {
+            Some(look) if look.source == source => look,
+            Some(_) | None => Look::new(source, window, cx),
+        };
+        self.look.insert(look)
     }
 
     /// Scrolls by the key of `event`, when it is one of the scroll keys.
@@ -217,22 +274,62 @@ fn image_source(url: &SharedUri, images: &Images) -> ImageSource {
     )
 }
 
-/// The keys and values of YAML frontmatter, from the text of the node that Kit's frontmatter
-/// plugin parses, one `key: value` per line. Kit's own renderer draws the keys at a larger size
-/// on a gray column, and the design has one font at one size (`docs/design.md`, Look).
-fn frontmatter(node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
-    let dim = look::hsla(look::theme(cx).dim);
-    div()
-        .flex()
-        .flex_col()
-        .children(node.as_text().lines().map(move |line| {
-            let (key, value) = line.split_once(": ").unwrap_or((line, ""));
-            div()
-                .flex()
-                .gap(px(FRONTMATTER_KEY_GAP))
-                .child(div().flex_none().text_color(dim).child(key.to_string()))
-                .child(div().min_w_0().child(value.to_string()))
-        }))
+/// YAML frontmatter as a list of its keys and values, parsed by Kit's frontmatter plugin. Kit's
+/// own renderer draws the keys at a larger size on a gray column, and the design has one font
+/// at one size (`docs/design.md`, Look).
+struct Frontmatter;
+
+/// The keys and values of YAML frontmatter, split once while parsing, so drawing them
+/// allocates nothing.
+struct Entries(Vec<(SharedString, SharedString)>);
+
+impl MarkdownPlugin for Frontmatter {
+    fn is_block(&self) -> bool {
+        true
+    }
+
+    fn name(&self) -> &str {
+        FRONTMATTER
+    }
+
+    fn parse(
+        &self,
+        node: &markdown_ast::Node,
+        cx: &MarkdownParseContext<'_>,
+    ) -> Option<MarkdownNode> {
+        let parsed = FrontmatterPlugin::new().parse(node, cx)?;
+        // Kit's node has one `key: value` per line as its text, and keeps its data private.
+        let entries = parsed
+            .as_text()
+            .lines()
+            .map(|line| {
+                let (key, value) = line.split_once(": ").unwrap_or((line, ""));
+                (key.to_string().into(), value.to_string().into())
+            })
+            .collect();
+        Some(
+            MarkdownNode::new(FRONTMATTER, Entries(entries))
+                .text(parsed.as_text().to_string())
+                .markdown(parsed.as_markdown().to_string()),
+        )
+    }
+
+    fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let dim = look::hsla(look::theme(cx).dim);
+        let entries = node
+            .data::<Entries>()
+            .map_or_default(|entries| entries.0.as_slice());
+        div()
+            .flex()
+            .flex_col()
+            .children(entries.iter().map(|(key, value)| {
+                div()
+                    .flex()
+                    .gap(px(FRONTMATTER_KEY_GAP))
+                    .child(div().flex_none().text_color(dim).child(key.clone()))
+                    .child(div().min_w_0().child(value.clone()))
+            }))
+    }
 }
 
 /// The colors and heading sizes of Rendered Markdown, from the config file's colors and the
@@ -270,8 +367,8 @@ fn style(cx: &App) -> TextViewStyle {
 
 impl Render for MarkdownView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let line_width =
-            look::text_width("0", FontWeight::NORMAL, window, cx) * MARKDOWN_LINE_CELLS;
+        let look = self.look(window, cx);
+        let (style, line_width) = (look.style.clone(), look.line_width);
         div()
             .size_full()
             .debug_selector(|| "markdown".into())
@@ -282,9 +379,11 @@ impl Render for MarkdownView {
             // The cap is on the text view's container, because an image in the text scales
             // down to the container's width.
             .child(
-                div().size_full().max_w(px(line_width)).child(
+                div().size_full().max_w(line_width).child(
                     TextView::new(&self.state)
-                        .style(style(cx))
+                        .style(style)
+                        // Kit takes the extensions by value every frame, so the clone copies
+                        // their lists of handlers. Kit's `TextView` has no way to keep them.
                         .markdown_extensions(self.extensions.clone())
                         .scrollable(true)
                         .selectable(true)
