@@ -7,12 +7,17 @@ use gpui::{
     ListOffset, Render, SharedString, StyleRefinement, Window, div, prelude::*, px, relative,
 };
 use gpui_kit::base::TextSelectionLayer;
-use gpui_kit::base::text::{MarkdownExtensions, TextView, TextViewState, TextViewStyle};
+use gpui_kit::base::text::{
+    MarkdownExtensions, MarkdownNode, TextView, TextViewState, TextViewStyle,
+};
 use gpui_kit::component::text::FrontmatterPlugin;
 
 use crate::keys::{KeyPress, Modifiers};
-use crate::look::{self, LINE_HEIGHT, MARKDOWN_LINE_CELLS};
+use crate::look::{self, LINE_HEIGHT, MARKDOWN_LINE_CELLS, PREVIEW_NAME_GAP};
 use crate::markdown::{self, Scroll};
+
+/// The name of the node that Kit's frontmatter plugin parses.
+const FRONTMATTER: &str = "frontmatter";
 
 /// The Rendered Markdown of one file.
 pub(crate) struct MarkdownView {
@@ -32,7 +37,8 @@ impl MarkdownView {
             extensions: MarkdownExtensions::default()
                 .frontmatter()
                 .raw_html(false)
-                .plugin(FrontmatterPlugin::new()),
+                .plugin(FrontmatterPlugin::new())
+                .block_renderer(FRONTMATTER, frontmatter),
         }
     }
 
@@ -94,6 +100,24 @@ impl MarkdownView {
     fn follow_link(_url: &SharedString, _: &ClickEvent, _: &mut Window, _: &mut App) {}
 }
 
+/// The keys and values of YAML frontmatter, from the text of the node that Kit's frontmatter
+/// plugin parses, one `key: value` per line. Kit's own renderer draws the keys at a larger size
+/// on a gray column, and the design has one font at one size (`docs/design.md`, Look).
+fn frontmatter(node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
+    let dim = look::hsla(look::theme(cx).dim);
+    div()
+        .flex()
+        .flex_col()
+        .children(node.as_text().lines().map(move |line| {
+            let (key, value) = line.split_once(": ").unwrap_or((line, ""));
+            div()
+                .flex()
+                .gap(px(PREVIEW_NAME_GAP))
+                .child(div().flex_none().text_color(dim).child(key.to_string()))
+                .child(div().min_w_0().child(value.to_string()))
+        }))
+}
+
 /// The colors and heading sizes of Rendered Markdown, from the config file's colors and the
 /// font size (`docs/design.md`, Look). Borders take the preview's background, because no
 /// hairline is drawn anywhere.
@@ -115,6 +139,8 @@ fn style(cx: &App) -> TextViewStyle {
             background_color: Some(code_background),
             ..Default::default()
         })
+        // Kit draws inline code at 0.875 times the font size, and the design has one size.
+        .with_inline_code_style(StyleRefinement::default().text_size(px(look::font_size(cx))))
         .with_heading(move |level| {
             let size = sizes[usize::from(level.clamp(1, 6)) - 1];
             StyleRefinement::default()
