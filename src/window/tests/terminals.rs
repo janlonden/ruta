@@ -573,3 +573,23 @@ mod screenshots {
         assert_eq!(pixel(&image, 30., 82.), RED);
     }
 }
+
+#[gpui::test]
+fn a_program_that_asks_for_the_text_area_size_in_pixels_gets_a_reply(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("text-area-size"), cx);
+    let id = focused(&window, &mut cx);
+    // `cat -v` prints the reply that CSI 14 t puts in the input, as `^[[4;<height>;<width>t`.
+    type_line(
+        r"sh -c 'stty -echo -icanon; printf '\''\033[14t'\''; exec cat -v'",
+        &mut cx,
+    );
+    let (lines, columns) = read_term(&window, id, &mut cx, |term| {
+        (term.screen_lines(), term.columns())
+    });
+    // The default font at 12 px has a cell 18 px high and 7.4 px wide, which the PTY's size
+    // keeps in whole pixels.
+    let reply = format!("^[[4;{};{}t", lines * 18, columns * 7);
+    wait_for("cat prints the reply", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains(&reply)
+    });
+}

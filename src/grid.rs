@@ -110,6 +110,33 @@ impl Rect {
             && other.y < self.bottom()
     }
 
+    /// The rectangle with each edge moved to the same share of a grid of `to` as it has of
+    /// a grid of `from`, rounded to a cell, such as the rectangle of a minimized terminal
+    /// when the grid size changes. It may come out below the smallest size or outside `to`
+    /// when it lay outside `from`, and a restore then splits the focused terminal instead.
+    #[must_use]
+    pub(crate) fn scaled(self, from: GridSize, to: GridSize) -> Rect {
+        // Summed in u32, so a rectangle from a damaged state file can't overflow here.
+        let x = scaled_edge(self.x.into(), from.columns, to.columns);
+        let right = scaled_edge(
+            u32::from(self.x) + u32::from(self.width),
+            from.columns,
+            to.columns,
+        );
+        let y = scaled_edge(self.y.into(), from.rows, to.rows);
+        let bottom = scaled_edge(
+            u32::from(self.y) + u32::from(self.height),
+            from.rows,
+            to.rows,
+        );
+        Rect {
+            x,
+            y,
+            width: right - x,
+            height: bottom - y,
+        }
+    }
+
     fn is_below_smallest_size(self) -> bool {
         self.width < SMALLEST_WIDTH || self.height < SMALLEST_HEIGHT
     }
@@ -446,8 +473,7 @@ impl Grid {
             });
         let places = edges.iter().fold(BTreeMap::new(), |mut places, &edge| {
             let previous = places.last_key_value().map_or(0, |(_, place)| *place);
-            let share = ((u32::from(edge) * u32::from(length) + u32::from(old) / 2)
-                / u32::from(old)) as u16;
+            let share = scaled_edge(edge.into(), old, length);
             let after_terminals = self
                 .ending_at(axis, edge)
                 .map(|rect| places[&axis.start(rect)] + smallest)
@@ -859,6 +885,15 @@ impl Grid {
         }
         Ok(())
     }
+}
+
+/// The place of `edge` of a grid `old` cells long on a grid `length` cells long, rounded to
+/// the nearest cell. An edge beyond `old` gives at most `u16::MAX`, so the places of a
+/// rectangle's two edges keep their order and their difference fits a `u16`.
+fn scaled_edge(edge: u32, old: u16, length: u16) -> u16 {
+    let old = u32::from(old);
+    let place = (edge * u32::from(length) + old / 2) / old;
+    u16::try_from(place).unwrap_or(u16::MAX)
 }
 
 fn area(rect: Rect) -> u32 {

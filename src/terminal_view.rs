@@ -136,9 +136,20 @@ impl TerminalView {
                 let rgb = look::theme(cx).for_index(index, self.pty.term().lock().colors());
                 self.pty.write(format(rgb).into_bytes());
             }
-            // `ClipboardStore` is ignored, because OSC 52 would let any program in a terminal
-            // replace what the user copied.
-            _ => {}
+            Event::TextAreaSizeRequest(format) => {
+                self.pty.write(format(self.pty.size().into()).into_bytes());
+            }
+            // OSC 52 would let any program in a terminal replace what the user copied.
+            Event::ClipboardStore(..)
+            // OSC 52 would let any program in a terminal read what the user copied, so it
+            // gets no reply.
+            | Event::ClipboardLoad(..)
+            // The cursor doesn't blink, so a program that turns blinking on or off changes
+            // nothing.
+            | Event::CursorBlinkingChange
+            // The pointer over a terminal's text is always the I-beam, also when a program
+            // turns on mouse reporting, so it needs no update.
+            | Event::MouseCursorDirty => {}
         }
     }
 

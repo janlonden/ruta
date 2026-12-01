@@ -7,7 +7,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use alacritty_terminal::term::Term;
-use alacritty_terminal::vte::ansi::Rgb;
+use alacritty_terminal::vte::ansi::{Processor, Rgb, StdSyncHandler};
 use gpui::{
     Action, HeadlessAppContext, Size, TestAppContext, VisualTestContext, WindowHandle, size,
 };
@@ -37,6 +37,7 @@ mod minimized;
 mod mouse;
 mod sidebar;
 mod terminals;
+mod text_lines;
 mod zoom;
 
 /// Opens a window in `folder` with the default settings.
@@ -348,6 +349,50 @@ fn area_is(image: &RgbaImage, xs: Range<f32>, ys: Range<f32>, color: Rgb) -> boo
 /// The test of `count` and `area_has` for one color.
 fn is(color: Rgb) -> impl Fn(Rgb) -> bool {
     move |pixel| pixel == color
+}
+
+/// Writes `bytes` into the focused terminal's screen as if its program had printed them, once
+/// the shell has printed its prompt, and paints the window again.
+fn print(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, bytes: &str) {
+    wait_until("a prompt", cx, window, |this, cx| {
+        let id = this.arrangement().focused().unwrap();
+        let view = this.terminal(id).unwrap().read(cx);
+        let term = view.pty().term().lock();
+        term.renderable_content()
+            .display_iter
+            .any(|cell| !cell.c.is_whitespace())
+    });
+    window
+        .read_with(cx, |this, cx| {
+            let id = this.arrangement().focused().unwrap();
+            let view = this.terminal(id).unwrap().read(cx);
+            let mut term = view.pty().term().lock();
+            let mut processor: Processor<StdSyncHandler> = Processor::new();
+            processor.advance(&mut *term, bytes.as_bytes());
+        })
+        .unwrap();
+    cx.update_window(window.into(), |_, window, _| window.refresh())
+        .unwrap();
+    cx.run_until_parked();
+}
+
+/// The smallest rectangle of device pixels, as ranges of x and y, that holds every pixel of
+/// the color.
+fn extent(image: &RgbaImage, color: Rgb) -> (Range<u32>, Range<u32>) {
+    let pixels: Vec<(u32, u32)> = image
+        .enumerate_pixels()
+        .filter(|(_, _, pixel)| {
+            let [r, g, b, _] = pixel.0;
+            Rgb { r, g, b } == color
+        })
+        .map(|(x, y, _)| (x, y))
+        .collect();
+    let xs = pixels.iter().map(|&(x, _)| x);
+    let ys = pixels.iter().map(|&(_, y)| y);
+    (
+        xs.clone().min().unwrap()..xs.max().unwrap() + 1,
+        ys.clone().min().unwrap()..ys.max().unwrap() + 1,
+    )
 }
 
 /// Writes the frame as a PPM file into the folder in `RUTA_DUMP`, if it is set, so a person

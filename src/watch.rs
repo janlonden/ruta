@@ -88,8 +88,11 @@ pub(crate) fn open_folders<'a>(
 }
 
 /// Whether a watcher event may change what the sidebar shows. Git writes lock files and
-/// objects all the time, and neither changes the status on its own.
+/// objects in its git dir all the time, and neither changes the status on its own. A lock
+/// file in the work tree, such as `Cargo.lock`, is a file like any other.
 pub(crate) fn matters(event: &notify::Result<notify::Event>, git_dir: Option<&Path>) -> bool {
+    // An error, such as a folder in the tree that inotify can't watch, may hide a change, so
+    // the sidebar lists again. The error itself changes nothing the sidebar could show.
     let Ok(event) = event else {
         return true;
     };
@@ -97,13 +100,15 @@ pub(crate) fn matters(event: &notify::Result<notify::Event>, git_dir: Option<&Pa
         return true;
     }
     event.paths.iter().any(|path| {
+        let Some(git_dir) = git_dir.filter(|git_dir| path.starts_with(git_dir)) else {
+            return true;
+        };
         let is_lock = path
             .extension()
             .is_some_and(|extension| extension == "lock");
-        let in_git_store = git_dir.is_some_and(|git_dir| {
-            path.starts_with(git_dir.join("objects")) || path.starts_with(git_dir.join("logs"))
-        });
-        !is_lock && !in_git_store
+        let in_store =
+            path.starts_with(git_dir.join("objects")) || path.starts_with(git_dir.join("logs"));
+        !is_lock && !in_store
     })
 }
 

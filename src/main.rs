@@ -11,8 +11,13 @@ fn main() {
         if cfg!(target_os = "linux") {
             ruta::confirmation_view::install(cx);
         }
-        settings::watch(config::path(), cx);
-        ruta::windows::start(cx);
-        cx.activate(true);
+        settings::watch(
+            config::path(),
+            |cx| {
+                ruta::windows::start(cx);
+                cx.activate(true);
+            },
+            cx,
+        );
     });
 }
