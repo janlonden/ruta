@@ -14,13 +14,13 @@ On macOS the script puts `Ruta.app` in `/Applications`, or in `~/Applications` w
 
 The app has an ad-hoc signature and Apple hasn't notarized it. The script downloads it with curl, which doesn't mark the file as downloaded, so macOS opens it without a warning. `docs/adr/0004-releases-with-an-install-script.md` has the reasons for this setup.
 
-On x86_64 Windows 11, in PowerShell:
+On Windows 11, in PowerShell:
 
     irm https://github.com/janlonden/ruta/releases/latest/download/install.ps1 | iex
 
 The script puts `ruta.exe` in `%LOCALAPPDATA%\Programs\Ruta` and the shortcut `Ruta.lnk` in the Start menu, and doesn't change PATH. Start Ruta from the Start menu. The shortcut carries Ruta's AppUserModelID, so Windows shows Ruta's name and icon on its notifications. `ruta.exe` is unsigned. `Invoke-RestMethod` doesn't mark the file as downloaded, so SmartScreen doesn't check it. `docs/adr/0006-a-windows-release-with-a-powershell-install-script.md` has the reasons.
 
-Windows on Arm has no release, and the script stops there. Build Ruta from source, as below.
+The Windows release is an x86_64 build. Windows on Arm runs it through emulation, and the script installs it there too. Jan tests Ruta only on x86_64 Windows.
 
 Running the command again updates Ruta to the latest release. Ruta doesn't update itself. On Windows, quit Ruta first, because Windows doesn't let the script replace the `ruta.exe` of a running Ruta.
 
