@@ -197,6 +197,8 @@ The rename field, the queries of the palette and the file search, and the field 
 
 On Linux and Windows, Alt and a key that types a character send ESC and that character, so `Alt+B` sends `ESC b` and `Alt+Shift+B` sends `ESC B`, as GNOME Terminal, Konsole and Windows Terminal do. Alt and an arrow sends the xterm sequence there, so `Alt+←` sends `ESC [1;3D` and `Alt+→` sends `ESC [1;3C`. On macOS, Option and such a key types the character of the layout, such as `å`, unless the setting `option-as-meta = true` makes Option send ESC and the character the key types without Option, as Alt does on Linux. The setting doesn't change the Option keys in the table above. While an input method such as a Chinese or Japanese input source is active on macOS, it takes Option and a letter first, so the key types the character even with the setting on.
 
+Windows reports AltGr as Ctrl+Alt. Ctrl+Alt and a key that types a character there types that character, so AltGr+E types `€` on a Swedish layout and AltGr+Q types `@` on a German one. A Ctrl+Alt chord that types no character keeps its bytes: Ctrl+Alt and an arrow sends the xterm sequence, and Ctrl+Alt and a letter that has no AltGr character sends the letter's control code. On macOS and Linux, Ctrl+Alt and a letter always sends the control code.
+
 ## Command palette
 
 `⌘⇧P` opens the palette. It lists every command with its key, and one entry per minimized terminal. The entry of a minimized terminal restores it and shows the key that restores its position in the minimized bar, so the restore commands appear as these entries and not on their own. The palette leaves out the commands that work only inside the palette, the sidebar, or the preview.
