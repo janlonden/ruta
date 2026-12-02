@@ -32,11 +32,16 @@ pub(crate) fn folder(root: Option<&Path>, path: &Path) -> PathBuf {
     root.or_else(|| path.parent()).unwrap_or(path).to_path_buf()
 }
 
-/// The line to type into the new terminal's shell, of `kind`, whose quoting the path follows, with the
-/// byte of the Enter key after it. Typing the line keeps the shell when the editor quits, and
-/// shows why an editor did not start.
-pub(crate) fn line(editor: &str, path: &Path, kind: ShellKind) -> String {
-    format!("{editor} {}\r", shell_quoting::quoted_path(path, kind))
+/// The line to type into the new terminal's shell, of `kind`, whose quoting the path follows.
+/// Typing the line keeps the shell when the editor quits, and shows why an editor did not
+/// start. On Windows the line ends with `\r`, the byte of the Enter key, because `ConPTY` may
+/// read a line feed as another key.
+pub(crate) fn line(editor: &str, path: &Path, kind: ShellKind, platform: Platform) -> String {
+    let end = match platform {
+        Platform::MacOs | Platform::Linux => '\n',
+        Platform::Windows => '\r',
+    };
+    format!("{editor} {}{end}", shell_quoting::quoted_path(path, kind))
 }
 
 #[cfg(test)]
