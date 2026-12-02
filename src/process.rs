@@ -35,9 +35,16 @@ pub(crate) fn working_directory(pid: u32) -> Option<PathBuf> {
 }
 
 /// The working directory of process `pid`, or `None` when it is gone or the system won't say.
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn working_directory(pid: u32) -> Option<PathBuf> {
     std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
+}
+
+/// `None`, because PowerShell's `Set-Location` doesn't change the working directory of its
+/// process. On Windows the shell reports its folder itself (ADR 0005).
+#[cfg(windows)]
+pub(crate) fn working_directory(_pid: u32) -> Option<PathBuf> {
+    None
 }
 
 /// The command name of a live process in a process group: the group leader's, or another
@@ -95,7 +102,7 @@ fn live_member_name(pid: libc::pid_t, group: i32) -> Option<String> {
 
 /// The name of the command that a process group runs: its leader's, or a living member's once
 /// the leader is gone.
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn group_command_name(group: i32) -> Option<String> {
     if let Some(name) = live_member_name(&group.to_string(), group) {
         return Some(name);
@@ -108,7 +115,7 @@ pub(crate) fn group_command_name(group: i32) -> Option<String> {
 
 /// Reads `/proc/<pid>/stat`, whose second field is the name in parentheses. The name may
 /// itself contain spaces and parentheses, so the fields after it start after the last `)`.
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn live_member_name(pid: &str, group: i32) -> Option<String> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     let open = stat.find('(')?;
@@ -121,7 +128,7 @@ fn live_member_name(pid: &str, group: i32) -> Option<String> {
 }
 
 /// Whether the process `pid` still exists. Tests wait on it.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) fn exists(pid: i32) -> bool {
     // SAFETY: kill with signal 0 sends nothing. It takes plain integers and only checks
     // that the process exists.
@@ -130,11 +137,11 @@ pub(crate) fn exists(pid: i32) -> bool {
 
 /// Sends SIGTERM to every process in the process group `group`. Tests use it to end a
 /// command as a user would.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) fn terminate_group(group: i32) {
     // SAFETY: kill takes plain integers and touches no memory of this process.
     unsafe { libc::kill(-group, libc::SIGTERM) };
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;

@@ -39,8 +39,6 @@ markdown = "=1.0.0"
 anyhow = "1"
 # The channels that carry the PTY's events, file changes and background results to the main thread.
 futures = "0.3"
-# The calls to the operating system that `pty.rs` and `process.rs` make, such as the foreground process group.
-libc = "0.2"
 # Watching the config file's folder and the sidebar's folder for changes.
 notify = { version = "9", features = ["futures"] }
 # Reading the config file and reading and writing the state file into typed values.
@@ -55,6 +53,10 @@ gpui = { package = "gpui-pre", version = "=0.3.15", features = ["test-support"] 
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["font-kit", "runtime_shaders", "test-support"] }
 # The frame type that `render_to_image` returns, and the PNG files of the image tests.
 image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(unix)'.dependencies]
+# The calls to the operating system that `pty.rs` and `process.rs` make, such as the foreground process group.
+libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # GPUI turns on neither display server by default.

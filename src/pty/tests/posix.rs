@@ -1,0 +1,195 @@
+//! These tests start real POSIX shells on real PTYs, and put `~/.local/bin` on a POSIX PATH.
+
+use super::*;
+use crate::testing::{self, sh, wait_for};
+
+const SIZE: Size = Size {
+    columns: 80,
+    lines: 24,
+    cell_width: 8,
+    cell_height: 16,
+};
+
+fn screen_text(pty: &Pty) -> String {
+    let term = pty.term().lock();
+    let mut text = String::new();
+    let mut line = None;
+    for cell in term.renderable_content().display_iter {
+        if line.is_some() && line != Some(cell.point.line) {
+            text.push('\n');
+        }
+        line = Some(cell.point.line);
+        text.push(cell.c);
+    }
+    text
+}
+
+#[test]
+fn the_shell_starts_in_the_given_folder() {
+    let folder = testing::folder("folder");
+    let (pty, _events) = Pty::spawn(&sh(), &folder, SIZE).unwrap();
+    pty.write(b"pwd\r".to_vec());
+    let expected = folder.to_string_lossy().into_owned();
+    wait_for("pwd prints the folder", || {
+        screen_text(&pty)
+            .lines()
+            .any(|line| line.trim_end() == expected)
+    });
+}
+
+#[test]
+fn the_shell_gets_true_color_and_256_color_variables() {
+    let (pty, _events) = Pty::spawn(&sh(), &testing::folder("env"), SIZE).unwrap();
+    pty.write(b"echo \"<$TERM $COLORTERM>\"\r".to_vec());
+    wait_for("echo prints the variables", || {
+        screen_text(&pty).contains("<xterm-256color truecolor>")
+    });
+}
+
+#[test]
+fn the_child_pid_is_the_shell_and_leads_the_foreground_group_while_idle() {
+    let (pty, _events) = Pty::spawn(&sh(), &testing::folder("pid"), SIZE).unwrap();
+    pty.write(b"echo \"<$$>\"\r".to_vec());
+    let expected = format!("<{}>", pty.pid());
+    wait_for("the shell prints its pid", || {
+        screen_text(&pty).contains(&expected)
+    });
+    assert_eq!(pty.foreground_process_group(), Some(pty.pid() as i32));
+    assert!(!pty.has_running_command());
+}
+
+#[test]
+fn a_command_in_the_foreground_counts_as_running() {
+    let (pty, _events) = Pty::spawn(&sh(), &testing::folder("running"), SIZE).unwrap();
+    wait_for("the shell is idle", || {
+        pty.foreground_process_group() == Some(pty.pid() as i32)
+    });
+    pty.write(b"sleep 5\r".to_vec());
+    wait_for("sleep runs", || pty.has_running_command());
+    // The shell hands the terminal to the new group before the copy of itself in that group
+    // becomes `sleep`, and a Ctrl+C in between reaches only the copy.
+    wait_for("the shell's copy becomes sleep", || {
+        pty.foreground_command().as_deref() == Some("sleep")
+    });
+    pty.write(vec![0x03]);
+    wait_for("Ctrl+C stops sleep", || !pty.has_running_command());
+}
+
+#[test]
+fn the_exit_event_arrives_when_the_shell_exits() {
+    let (pty, mut events) = Pty::spawn(&sh(), &testing::folder("exit"), SIZE).unwrap();
+    pty.write(b"exit\r".to_vec());
+    wait_for("the exit event", || {
+        std::iter::from_fn(|| events.try_recv().ok()).any(|event| matches!(event, Event::Exit))
+    });
+}
+
+#[test]
+fn a_resize_reaches_the_program() {
+    let (mut pty, _events) = Pty::spawn(&sh(), &testing::folder("resize"), SIZE).unwrap();
+    pty.resize(Size {
+        columns: 100,
+        lines: 30,
+        ..SIZE
+    });
+    pty.write(b"stty size\r".to_vec());
+    wait_for("stty prints the new size", || {
+        screen_text(&pty)
+            .lines()
+            .any(|line| line.trim_end() == "30 100")
+    });
+}
+
+#[test]
+fn the_folder_follows_cd() {
+    let folder = testing::folder("cd");
+    let inner = folder.join("inner");
+    std::fs::create_dir_all(&inner).unwrap();
+    let (pty, _events) = Pty::spawn(&sh(), &folder, SIZE).unwrap();
+    assert_eq!(pty.folder(), Some(folder));
+    pty.write(b"cd inner\r".to_vec());
+    wait_for("the folder changes", || {
+        pty.folder().as_ref() == Some(&inner)
+    });
+}
+
+#[test]
+fn the_login_shell_is_started_as_a_login_shell() {
+    let shell = Shell::login();
+    assert_ne!(shell.program, "");
+    assert_eq!(shell.args, vec!["-l".to_string()]);
+}
+
+#[test]
+fn the_foreground_command_is_named_while_it_runs() {
+    let (pty, _events) = Pty::spawn(&sh(), &testing::folder("command"), SIZE).unwrap();
+    wait_for("the shell is idle", || {
+        pty.foreground_process_group() == Some(pty.pid() as i32)
+    });
+    assert_eq!(pty.foreground_command(), None);
+    pty.write(b"sleep 5\r".to_vec());
+    wait_for("sleep runs", || {
+        pty.foreground_command().as_deref() == Some("sleep")
+    });
+    pty.write(vec![0x03]);
+    wait_for("Ctrl+C stops sleep", || pty.foreground_command().is_none());
+}
+
+#[test]
+fn the_foreground_command_is_named_after_its_group_leader_exits() {
+    // In a pipeline the first process leads the group, and here it exits first.
+    let (pty, _events) = Pty::spawn(&sh(), &testing::folder("pipeline"), SIZE).unwrap();
+    pty.write(b"true | sleep 5\r".to_vec());
+    wait_for("the pipeline runs", || pty.has_running_command());
+    let group = pty.foreground_process_group().unwrap();
+    wait_for("the group leader is gone", || !process::exists(group));
+    // The member that runs `sleep` may still be a copy of the shell for a moment.
+    wait_for("the command is named sleep", || {
+        pty.foreground_command().as_deref() == Some("sleep")
+    });
+    pty.write(vec![0x03]);
+}
+/// A home folder with `.local/bin` in it, and that folder.
+fn home_with_local_bin(name: &str) -> (PathBuf, PathBuf) {
+    let home = testing::folder(name);
+    let local_bin = home.join(".local/bin");
+    std::fs::create_dir_all(&local_bin).unwrap();
+    (home, local_bin)
+}
+
+#[test]
+fn local_bin_goes_in_front_of_the_path() {
+    let (home, local_bin) = home_with_local_bin("local-bin-front");
+    let expected = format!("{}:/usr/bin:/bin", local_bin.display());
+    assert_eq!(
+        with_local_bin(OsStr::new("/usr/bin:/bin"), &home),
+        Some(expected.into())
+    );
+}
+
+#[test]
+fn a_path_with_local_bin_stays_as_it_is() {
+    let (home, local_bin) = home_with_local_bin("local-bin-there");
+    let path = format!("/usr/bin:{}/:/bin", local_bin.display());
+    assert_eq!(with_local_bin(OsStr::new(&path), &home), None);
+}
+
+#[test]
+fn a_home_without_local_bin_leaves_the_path_alone() {
+    let home = testing::folder("local-bin-missing");
+    assert_eq!(with_local_bin(OsStr::new("/usr/bin"), &home), None);
+}
+
+#[test]
+fn an_empty_home_leaves_the_path_alone() {
+    assert_eq!(with_local_bin(OsStr::new("/usr/bin"), Path::new("")), None);
+}
+
+#[test]
+fn an_empty_path_becomes_local_bin() {
+    let (home, local_bin) = home_with_local_bin("local-bin-empty-path");
+    assert_eq!(
+        with_local_bin(OsStr::new(""), &home),
+        Some(local_bin.into_os_string())
+    );
+}

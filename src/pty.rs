@@ -3,7 +3,10 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::ffi::{CStr, OsStr, OsString};
+use std::ffi::OsStr;
+#[cfg(unix)]
+use std::ffi::{CStr, OsString};
+#[cfg(unix)]
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -81,6 +84,7 @@ pub(crate) struct Shell {
 
 impl Shell {
     /// The user's login shell.
+    #[cfg(unix)]
     pub(crate) fn login() -> Shell {
         let program = std::env::var("SHELL")
             .ok()
@@ -93,12 +97,37 @@ impl Shell {
         }
     }
 
-    /// The file name of the program, such as `zsh`. An idle terminal has it as its title.
+    /// PowerShell, which reads its profile without a login flag (`docs/design.md`, Platforms
+    /// and distribution).
+    #[cfg(windows)]
+    pub(crate) fn login() -> Shell {
+        Shell::powershell(&std::env::var_os("PATH").unwrap_or_default())
+    }
+
+    /// PowerShell 7 when `pwsh.exe` is in a folder of `path`, else Windows PowerShell, which
+    /// every Windows has. Windows looks the program up on PATH itself.
+    #[cfg(any(windows, test))]
+    fn powershell(path: &OsStr) -> Shell {
+        let has_pwsh = std::env::split_paths(path).any(|folder| folder.join("pwsh.exe").is_file());
+        Shell {
+            program: if has_pwsh {
+                "pwsh.exe"
+            } else {
+                "powershell.exe"
+            }
+            .into(),
+            args: vec!["-NoLogo".into()],
+        }
+    }
+
+    /// The file name of the program without `.exe`, such as `zsh` or `pwsh`. An idle
+    /// terminal has it as its title.
     pub(crate) fn name(&self) -> &str {
-        Path::new(&self.program)
+        let name = Path::new(&self.program)
             .file_name()
             .and_then(|name| name.to_str())
-            .unwrap_or(&self.program)
+            .unwrap_or(&self.program);
+        name.strip_suffix(".exe").unwrap_or(name)
     }
 }
 
@@ -108,6 +137,7 @@ pub(crate) struct Pty {
     sender: EventLoopSender,
     size: Size,
     pid: u32,
+    #[cfg(unix)]
     master: OwnedFd,
 }
 
@@ -129,10 +159,12 @@ impl Pty {
         let term = Term::new(Config::default(), &size, listener.clone());
         let term = Arc::new(FairMutex::new(term));
 
+        #[cfg_attr(windows, expect(unused_mut, reason = "only POSIX shells get a PATH"))]
         let mut env = HashMap::from([
             ("TERM".into(), "xterm-256color".into()),
             ("COLORTERM".into(), "truecolor".into()),
         ]);
+        #[cfg(unix)]
         if let Some(path) = path_for_shells() {
             env.insert("PATH".into(), path);
         }
@@ -143,11 +175,23 @@ impl Pty {
             working_directory: Some(folder.to_path_buf()),
             drain_on_exit: true,
             env,
+            // Windows hands a program one command line, and the C runtime's quoting splits it
+            // back into the arguments.
+            #[cfg(windows)]
+            escape_args: true,
         };
         let pty = tty::new(&options, size.into(), 0).context("opening a PTY for the shell")?;
+        #[cfg(unix)]
         let pid = pty.child().id();
+        #[cfg(windows)]
+        let pid = pty
+            .child_watcher()
+            .pid()
+            .context("reading the process id of the shell")?
+            .get();
         // The event loop takes the PTY and closes its file when it ends, so a duplicate
         // keeps the master open for questions such as the foreground process group.
+        #[cfg(unix)]
         let master: OwnedFd = pty
             .file()
             .try_clone()
@@ -163,6 +207,7 @@ impl Pty {
             sender,
             size,
             pid,
+            #[cfg(unix)]
             master,
         };
         Ok((pty, events_rx))
@@ -185,6 +230,7 @@ impl Pty {
     }
 
     /// The process group in the foreground of the terminal, or `None` once the shell is gone.
+    #[cfg(unix)]
     pub(crate) fn foreground_process_group(&self) -> Option<i32> {
         // SAFETY: tcgetpgrp only reads the file descriptor, and `self.master` keeps it open
         // for the whole call.
@@ -194,12 +240,22 @@ impl Pty {
 
     /// Whether the shell has a command in the foreground. A shell that replaced itself with
     /// `exec` counts as idle.
+    #[cfg(unix)]
     pub(crate) fn has_running_command(&self) -> bool {
         self.foreground_process_group()
             .is_some_and(|group| group != self.pid as i32)
     }
 
+    /// Always `false`, because Windows has no foreground process group. Ruta can't yet tell
+    /// a running terminal there.
+    #[cfg(windows)]
+    #[expect(clippy::unused_self, reason = "the Unix version reads the PTY")]
+    pub(crate) fn has_running_command(&self) -> bool {
+        false
+    }
+
     /// The name of the command in the foreground, or `None` while the shell is idle.
+    #[cfg(unix)]
     pub(crate) fn foreground_command(&self) -> Option<String> {
         let group = self.foreground_process_group()?;
         if group == self.pid as i32 {
@@ -208,13 +264,27 @@ impl Pty {
         process::group_command_name(group)
     }
 
+    /// Always `None`, because Windows has no foreground process group.
+    #[cfg(windows)]
+    #[expect(clippy::unused_self, reason = "the Unix version reads the PTY")]
+    pub(crate) fn foreground_command(&self) -> Option<String> {
+        None
+    }
+
     /// The working directory of the command in the foreground, or of the shell when it is
     /// idle.
+    #[cfg(unix)]
     pub(crate) fn folder(&self) -> Option<PathBuf> {
         let group = self.foreground_process_group().map(|group| group as u32);
         group
             .and_then(process::working_directory)
             .or_else(|| process::working_directory(self.pid))
+    }
+
+    /// The working directory of the shell.
+    #[cfg(windows)]
+    pub(crate) fn folder(&self) -> Option<PathBuf> {
+        process::working_directory(self.pid)
     }
 
     /// Sends `bytes` to the shell as if they were typed.
@@ -246,6 +316,7 @@ impl Drop for Pty {
     }
 }
 
+#[cfg(unix)]
 fn shell_from_passwd() -> Option<String> {
     // SAFETY: getuid can't fail. getpwuid returns null or a pointer to a record in static
     // storage that a later call may overwrite. The app calls it only here, and copies the
@@ -272,6 +343,7 @@ fn shell_from_passwd() -> Option<String> {
 /// commands in `~/.local/bin`, and the user's startup files may not add it. Herdr puts it on
 /// PATH for its shells, so a user of Herdr doesn't notice. `docs/design.md`, section
 /// "Terminal features", has the rule.
+#[cfg(unix)]
 fn path_for_shells() -> Option<String> {
     let path = std::env::var_os("PATH")?;
     let home = std::env::var_os("HOME")?;
@@ -281,6 +353,7 @@ fn path_for_shells() -> Option<String> {
 /// `path` with `home`'s `.local/bin` as its first entry, or `None` when that folder is
 /// missing or already on `path`. An empty `home` counts as unknown, because it would give
 /// the relative folder `.local/bin`.
+#[cfg(unix)]
 fn with_local_bin(path: &OsStr, home: &Path) -> Option<OsString> {
     let local_bin = home.join(".local/bin");
     if home.as_os_str().is_empty()
