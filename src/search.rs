@@ -107,7 +107,7 @@ impl Search {
 
 /// Which match a character cell is in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Found {
+pub(crate) enum InMatch {
     /// The match that the search row went to.
     Current,
     /// Any other match.
@@ -128,7 +128,7 @@ impl Marks<'_> {
     /// Which match covers the character cell at `point`. Each call takes a point after the one
     /// before. The method takes `&mut self` on the paint's hot path, so the walk moves forward
     /// in place (`docs/rust-standards.md`, "Ownership and speed").
-    pub(crate) fn at(&mut self, point: Point) -> Option<Found> {
+    pub(crate) fn at(&mut self, point: Point) -> Option<InMatch> {
         let matches = &self.search.matches;
         while self.left > 0 && *matches[self.left - 1].end() < point {
             self.left -= 1;
@@ -138,9 +138,9 @@ impl Marks<'_> {
             return None;
         }
         Some(if index == self.search.current {
-            Found::Current
+            InMatch::Current
         } else {
-            Found::Other
+            InMatch::Other
         })
     }
 }
@@ -153,7 +153,11 @@ fn regex(query: &str) -> Option<RegexSearch> {
     }
     // alacritty's `RegexSearch` applies the same rule to the regex it gets, and the flag keeps
     // the rule here, where the design's case rule lives.
-    let flag = if matches_case(query) { "(?-i)" } else { "(?i)" };
+    let flag = if is_case_sensitive(query) {
+        "(?-i)"
+    } else {
+        "(?i)"
+    };
     let pattern: String = flag
         .chars()
         .chain(query.chars().flat_map(|character| {
@@ -168,7 +172,7 @@ fn regex(query: &str) -> Option<RegexSearch> {
 
 /// Whether `query` matches case exactly, which a capital letter in it asks for. A query in
 /// lowercase matches any case.
-fn matches_case(query: &str) -> bool {
+fn is_case_sensitive(query: &str) -> bool {
     query.chars().any(char::is_uppercase)
 }
 

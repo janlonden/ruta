@@ -222,14 +222,17 @@ fn another_match_of_a_search_mixes_yellow_into_its_background_and_keeps_its_text
 #[test]
 fn the_current_match_wins_over_the_selection_and_the_selection_over_other_matches() {
     assert_eq!(
-        Highlight::new(Some(Found::Current), true),
+        Highlight::new(Some(InMatch::Current), true),
         Highlight::CurrentMatch
     );
     assert_eq!(
-        Highlight::new(Some(Found::Other), true),
+        Highlight::new(Some(InMatch::Other), true),
         Highlight::Selected
     );
-    assert_eq!(Highlight::new(Some(Found::Other), false), Highlight::Match);
+    assert_eq!(
+        Highlight::new(Some(InMatch::Other), false),
+        Highlight::Match
+    );
     assert_eq!(Highlight::new(None, false), Highlight::None);
 }
 

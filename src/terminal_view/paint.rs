@@ -197,11 +197,12 @@ impl Element for TerminalElement {
             }) {
                 continue;
             }
-            let underline = if shown_link.is_some_and(|link| link.covers(grid_cell.point)) {
-                Flags::UNDERLINE
-            } else {
-                Flags::empty()
-            };
+            let underline =
+                if shown_link.is_some_and(|link| link.has_character_cell(grid_cell.point)) {
+                    Flags::UNDERLINE
+                } else {
+                    Flags::empty()
+                };
             let style = style_flags(cell.flags) | underline;
             let row_segments = &mut segments[row];
             match row_segments.last_mut() {

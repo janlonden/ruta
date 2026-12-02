@@ -168,8 +168,8 @@ fn marks(search: &Search, lines: std::ops::RangeInclusive<i32>, columns: usize) 
             (0..columns)
                 .map(
                     |column| match marks.at(Point::new(Line(line), Column(column))) {
-                        Some(Found::Current) => 'c',
-                        Some(Found::Other) => 'o',
+                        Some(InMatch::Current) => 'c',
+                        Some(InMatch::Other) => 'o',
                         None => '.',
                     },
                 )

@@ -28,7 +28,7 @@ pub(super) struct TextLink {
 
 impl TextLink {
     /// Whether the link covers the character cell at `point`.
-    pub(super) fn covers(&self, point: character_cells::Point) -> bool {
+    pub(super) fn has_character_cell(&self, point: character_cells::Point) -> bool {
         (self.start..=self.end).contains(&point)
     }
 }
@@ -101,7 +101,7 @@ impl TerminalView {
         if self
             .shown_link
             .as_ref()
-            .is_some_and(|link| link.covers(pointer))
+            .is_some_and(|link| link.has_character_cell(pointer))
         {
             return;
         }

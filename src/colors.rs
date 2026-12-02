@@ -8,7 +8,7 @@ use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::color::Colors;
 use alacritty_terminal::vte::ansi::{Color, NamedColor, Rgb};
 
-use crate::search::Found;
+use crate::search::InMatch;
 
 /// The colors of one appearance, light or dark.
 #[derive(Clone, Debug, PartialEq)]
@@ -268,11 +268,11 @@ pub(crate) enum Highlight {
 impl Highlight {
     /// The highlight of a character cell that the match `found` covers, if any, and that is
     /// `selected` or not.
-    pub(crate) fn new(found: Option<Found>, selected: bool) -> Highlight {
+    pub(crate) fn new(found: Option<InMatch>, selected: bool) -> Highlight {
         match (found, selected) {
-            (Some(Found::Current), _) => Highlight::CurrentMatch,
+            (Some(InMatch::Current), _) => Highlight::CurrentMatch,
             (_, true) => Highlight::Selected,
-            (Some(Found::Other), false) => Highlight::Match,
+            (Some(InMatch::Other), false) => Highlight::Match,
             (None, false) => Highlight::None,
         }
     }
