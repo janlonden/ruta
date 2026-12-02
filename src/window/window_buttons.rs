@@ -9,7 +9,7 @@ use gpui::{
 
 use crate::look::{
     self, CLOSE_BUTTON_HOVER, CLOSE_BUTTON_HOVER_GLYPH, TEXT_LINE_THICKNESS, WINDOW_BUTTON_FONT,
-    WINDOW_BUTTON_GLYPH_SIZE, WINDOW_BUTTON_WIDTH,
+    WINDOW_BUTTON_GLYPH_SIZE, WINDOW_BUTTON_RESTORE_OFFSET, WINDOW_BUTTON_WIDTH,
 };
 
 /// Whether the toolbar has the window buttons. macOS draws its own buttons over the toolbar,
@@ -66,19 +66,46 @@ impl WindowButton {
     }
 
     /// The glyph as lines, for a system without `WINDOW_BUTTON_FONT`: polylines in the square
-    /// of 10 pixels, `WINDOW_BUTTON_GLYPH_SIZE`, from its top left corner. A line one pixel
-    /// thick on a half pixel covers whole pixels.
+    /// of `WINDOW_BUTTON_GLYPH_SIZE`, from its top left corner.
     fn lines(self) -> &'static [&'static [(f32, f32)]] {
+        // A line of `TEXT_LINE_THICKNESS` along an edge has its middle half a line inside it,
+        // so that it covers whole pixels.
+        const SIZE: f32 = WINDOW_BUTTON_GLYPH_SIZE;
+        const NEAR: f32 = TEXT_LINE_THICKNESS / 2.;
+        const FAR: f32 = SIZE - NEAR;
+        const MIDDLE: f32 = SIZE / 2. + NEAR;
+        // The front square of the restore glyph, moved down, and the corner of the square
+        // behind it, moved right.
+        const FRONT_TOP: f32 = NEAR + WINDOW_BUTTON_RESTORE_OFFSET;
+        const FRONT_RIGHT: f32 = FAR - WINDOW_BUTTON_RESTORE_OFFSET;
+        const BACK_LEFT: f32 = FRONT_TOP;
+        const BACK_BOTTOM: f32 = FRONT_RIGHT;
         match self {
-            WindowButton::Minimize => &[&[(0., 5.5), (10., 5.5)]],
-            WindowButton::Maximize => {
-                &[&[(0.5, 0.5), (9.5, 0.5), (9.5, 9.5), (0.5, 9.5), (0.5, 0.5)]]
-            }
+            WindowButton::Minimize => &[&[(0., MIDDLE), (SIZE, MIDDLE)]],
+            WindowButton::Maximize => &[&[
+                (NEAR, NEAR),
+                (FAR, NEAR),
+                (FAR, FAR),
+                (NEAR, FAR),
+                (NEAR, NEAR),
+            ]],
             WindowButton::Restore => &[
-                &[(0.5, 2.5), (7.5, 2.5), (7.5, 9.5), (0.5, 9.5), (0.5, 2.5)],
-                &[(2.5, 2.5), (2.5, 0.5), (9.5, 0.5), (9.5, 7.5), (7.5, 7.5)],
+                &[
+                    (NEAR, FRONT_TOP),
+                    (FRONT_RIGHT, FRONT_TOP),
+                    (FRONT_RIGHT, FAR),
+                    (NEAR, FAR),
+                    (NEAR, FRONT_TOP),
+                ],
+                &[
+                    (BACK_LEFT, FRONT_TOP),
+                    (BACK_LEFT, NEAR),
+                    (FAR, NEAR),
+                    (FAR, BACK_BOTTOM),
+                    (FRONT_RIGHT, BACK_BOTTOM),
+                ],
             ],
-            WindowButton::Close => &[&[(0., 0.), (10., 10.)], &[(10., 0.), (0., 10.)]],
+            WindowButton::Close => &[&[(0., 0.), (SIZE, SIZE)], &[(SIZE, 0.), (0., SIZE)]],
         }
     }
 }

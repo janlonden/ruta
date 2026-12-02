@@ -59,6 +59,9 @@ pub(crate) const TOOLBAR_INSET_MACOS: f32 = WINDOW_BUTTONS_X + WINDOW_BUTTONS_SP
 pub(crate) const WINDOW_BUTTON_WIDTH: f32 = 46.;
 /// The size of the glyph on a window button on Windows, as Windows 11 draws it.
 pub(crate) const WINDOW_BUTTON_GLYPH_SIZE: f32 = 10.;
+/// How far the front square of the restore glyph sits below, and the square behind it right
+/// of, the glyph's edge, when a system without `WINDOW_BUTTON_FONT` draws it as lines.
+pub(crate) const WINDOW_BUTTON_RESTORE_OFFSET: f32 = 2.;
 /// The font of the glyphs on the window buttons. Windows 11 has it, and Windows 10 lacks it.
 pub(crate) const WINDOW_BUTTON_FONT: &str = "Segoe Fluent Icons";
 /// The background of the close button under the pointer: the red of Windows 11.
