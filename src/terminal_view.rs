@@ -6,8 +6,8 @@ use alacritty_terminal::grid::Scroll;
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    App, Bounds, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Pixels, Point, Render,
-    Subscription, Task, Window, div, prelude::*,
+    App, Bounds, Context, EventEmitter, FocusHandle, Focusable, Hitbox, IntoElement, Pixels, Point,
+    Render, Subscription, Task, Window, div, prelude::*,
 };
 
 use crate::actions::{ScrollPageDown, ScrollPageUp, ScrollToBottom, ScrollToTop, TERMINAL_CONTEXT};
@@ -53,8 +53,12 @@ pub(crate) struct TerminalView {
     /// Where a single click went down, so that dragging from there starts a selection.
     click_anchor: Option<(character_cells::Point, Side)>,
     mouse: crate::mouse::TextMouse,
+    /// The link under the pointer while the link modifier is held, which the paint underlines.
+    shown_link: Option<links::TextLink>,
     /// The top left corner of the text in window coordinates, from the last paint.
     text_origin: Point<Pixels>,
+    /// The text's hitbox from the last paint, which tells whether the pointer is over the text.
+    text_hitbox: Option<Hitbox>,
     /// Text that an input method or a dead key is composing, shown at the cursor.
     marked_text: String,
     /// The cursor's character cell in window coordinates, where an input method opens its window.
@@ -97,6 +101,9 @@ impl TerminalView {
                 this.report_focus(true, cx);
             }),
             cx.on_blur(&focus_handle, window, |this, _, cx| {
+                // The modifier's events reach only the terminal with the keyboard, so a shown
+                // link would stay.
+                this.shown_link = None;
                 this.report_focus(false, cx);
             }),
         ];
@@ -110,7 +117,9 @@ impl TerminalView {
             size: (INITIAL_SIZE.columns, INITIAL_SIZE.lines),
             click_anchor: None,
             mouse: crate::mouse::TextMouse::default(),
+            shown_link: None,
             text_origin: Point::default(),
+            text_hitbox: None,
             marked_text: String::new(),
             cursor_bounds: None,
             _events: events,
@@ -188,6 +197,7 @@ impl Render for TerminalView {
             .key_context(TERMINAL_CONTEXT)
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::key_down))
+            .on_modifiers_changed(cx.listener(Self::modifiers_changed))
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::select_all))

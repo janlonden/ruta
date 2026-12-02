@@ -1,12 +1,14 @@
 //! Links in a terminal's text, from `docs/design.md`, section "Mouse". This module is in the
 //! shell: it reads the line under the pointer from the terminal, `links::at` finds the link in
-//! it, and a click with the link modifier opens it.
+//! it, the paint underlines it while the link modifier is held, and a click with the modifier
+//! opens it.
 
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::term::cell::Flags;
-use gpui::{Context, Pixels, Point};
+use gpui::{Context, ModifiersChangedEvent, Pixels, Point, Window};
 
 use super::TerminalView;
+use super::mouse_events::modifiers;
 use crate::character_cells::{self, Column, Line};
 use crate::command::Platform;
 use crate::keys::Modifiers;
@@ -23,7 +25,61 @@ pub(super) struct TextLink {
     pub(super) end: character_cells::Point,
 }
 
+impl TextLink {
+    /// Whether the link covers the character cell at `point`.
+    pub(super) fn covers(&self, point: character_cells::Point) -> bool {
+        (self.start..=self.end).contains(&point)
+    }
+}
+
 impl TerminalView {
+    /// Shows or hides the link under the pointer when the link modifier goes down or up. The
+    /// window sends the change only along the path of the keyboard, so only the terminal with
+    /// the keyboard sees it.
+    pub(super) fn modifiers_changed(
+        &mut self,
+        event: &ModifiersChangedEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let position = self
+            .text_hitbox
+            .as_ref()
+            .is_some_and(|hitbox| hitbox.is_hovered(window))
+            .then(|| window.mouse_position() - self.text_origin);
+        self.show_link(position, modifiers(event.modifiers), cx);
+    }
+
+    /// Shows the link at `position`, relative to the top left corner of the text, while
+    /// `modifiers` are the link modifier. `None` is a pointer off the text, or over the text of
+    /// a terminal without the keyboard, where a click only focuses.
+    pub(super) fn show_link(
+        &mut self,
+        position: Option<Point<Pixels>>,
+        modifiers: Modifiers,
+        cx: &mut Context<Self>,
+    ) {
+        let position = position.filter(|_| links::is_link_modifier(modifiers, Platform::current()));
+        let shown = match position {
+            // The pointer still on the shown link keeps it, so a move along a link reads no
+            // line. A move over other text with the modifier held reads one line per event.
+            Some(position)
+                if self
+                    .shown_link
+                    .as_ref()
+                    .is_some_and(|link| link.covers(self.point_at(position).0)) =>
+            {
+                return;
+            }
+            Some(position) => self.link_at(position),
+            None => None,
+        };
+        if shown != self.shown_link {
+            self.shown_link = shown;
+            cx.notify();
+        }
+    }
+
     /// Opens the link at `position`, relative to the top left corner of the text, when
     /// `modifiers` are the link modifier. Returns whether a link opened.
     pub(super) fn open_link(

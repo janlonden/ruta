@@ -138,7 +138,7 @@ fn mouse_button(button: MouseButton) -> Option<mouse::Button> {
     }
 }
 
-fn modifiers(modifiers: gpui::Modifiers) -> Modifiers {
+pub(super) fn modifiers(modifiers: gpui::Modifiers) -> Modifiers {
     Modifiers {
         control: modifiers.control,
         alt: modifiers.alt,

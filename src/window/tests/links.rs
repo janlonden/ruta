@@ -19,7 +19,7 @@ fn link_modifier() -> Modifiers {
 
 /// Runs `command` after `clear` in the terminal with the keyboard, and waits until the screen
 /// starts with `shown`.
-fn print(
+fn run(
     command: &str,
     shown: &str,
     window: &WindowHandle<RutaWindow>,
@@ -36,7 +36,7 @@ fn print(
 fn a_click_with_the_link_modifier_opens_a_url_in_the_text(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("link-url"), cx);
     let id = focused(&window, &mut cx);
-    print(
+    run(
         "echo https://example.com/$((6*7)).",
         "https://example.com/42.",
         &window,
@@ -53,7 +53,7 @@ fn a_click_with_the_link_modifier_opens_a_url_in_the_text(cx: &mut TestAppContex
 fn a_click_with_the_link_modifier_opens_an_osc_8_hyperlink(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("link-osc-8"), cx);
     let id = focused(&window, &mut cx);
-    print(
+    run(
         r"printf '\033]8;;mailto:jan@example.com\033\\mail\033]8;;\033\\ me\n'",
         "mail me",
         &window,
@@ -73,7 +73,7 @@ fn a_url_that_wraps_onto_the_next_line_opens_whole(cx: &mut TestAppContext) {
     let columns = read_term(&window, id, &mut cx, Dimensions::columns);
     // The URL fills the first line and goes on into the second.
     let path = "7".repeat(columns);
-    print(
+    run(
         &format!("echo https://example.com/{path}"),
         "https://example.com/7",
         &window,
@@ -94,7 +94,7 @@ fn a_click_with_the_link_modifier_in_mouse_mode_opens_the_link_and_reports_nothi
 ) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("link-mouse-mode"), cx);
     let id = focused(&window, &mut cx);
-    print(
+    run(
         "echo https://example.com/mouse",
         "https://example.com/mouse",
         &window,
@@ -132,7 +132,7 @@ fn a_click_with_the_link_modifier_in_mouse_mode_opens_the_link_and_reports_nothi
 fn a_plain_click_on_a_url_selects_and_opens_nothing(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("link-plain"), cx);
     let id = focused(&window, &mut cx);
-    print(
+    run(
         "echo https://example.com/plain",
         "https://example.com/plain",
         &window,
@@ -170,7 +170,7 @@ fn a_click_with_the_link_modifier_on_an_unfocused_terminal_only_focuses_it(
 ) {
     let (window, mut cx, left) = super::mouse::two_terminals("link-first-click", cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-alt-left"));
-    print(
+    run(
         "echo https://example.com/first",
         "https://example.com/first",
         &window,
@@ -191,4 +191,86 @@ fn a_click_with_the_link_modifier_on_an_unfocused_terminal_only_focuses_it(
         cx.opened_url().as_deref(),
         Some("https://example.com/first")
     );
+}
+
+/// A screenshot window shows the link under the pointer while the link modifier is held.
+mod screenshots {
+    use gpui::{Capslock, ModifiersChangedEvent, MouseMoveEvent, PlatformInput};
+
+    use super::*;
+    use crate::colors::Theme;
+
+    fn send(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, event: PlatformInput) {
+        cx.update_window(window.into(), |_, window, cx| {
+            window.dispatch_event(event, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+
+    fn move_to(line: f32, modifiers: Modifiers) -> PlatformInput {
+        PlatformInput::MouseMove(MouseMoveEvent {
+            position: text_point(20., line),
+            pressed_button: None,
+            modifiers,
+        })
+    }
+
+    fn modifiers_change(modifiers: Modifiers) -> PlatformInput {
+        PlatformInput::ModifiersChanged(ModifiersChangedEvent {
+            modifiers,
+            capslock: Capslock { on: false },
+        })
+    }
+
+    #[test]
+    fn the_link_modifier_underlines_the_link_under_the_pointer_until_it_is_released() {
+        let (mut cx, window) = screenshot_window(&testing::folder("shot-link-hover"));
+        let red = Theme::light().ansi[1];
+        // A red URL on the first line of the text, and nothing on the second.
+        print(
+            &mut cx,
+            window,
+            "\x1b[?25l\x1b[2J\x1b[H\x1b[31mhttps://example.com/hover\x1b[0m",
+        );
+        // The lower third of the first line, where the underline goes and the descenders of
+        // `p` reach.
+        let lower = |cx: &mut HeadlessAppContext| {
+            let image = screenshot(cx, window);
+            let middle = f32::from(text_point(0., 0.).y);
+            count(&image, 0.0..480.0, middle + 3.0..middle + 9.0, is(red))
+        };
+        let plain = lower(&mut cx);
+        // The underline spans the 25 characters of the URL, each more than 7 pixels wide.
+        let underlined = |pixels: usize| pixels >= plain + (25.0 * 7.0 * SCALE) as usize;
+
+        send(&mut cx, window, move_to(0., Modifiers::default()));
+        assert_eq!(
+            lower(&mut cx),
+            plain,
+            "an underline shows without the modifier"
+        );
+
+        send(&mut cx, window, modifiers_change(link_modifier()));
+        assert!(
+            underlined(lower(&mut cx)),
+            "the modifier going down shows no underline"
+        );
+
+        send(&mut cx, window, modifiers_change(Modifiers::default()));
+        assert_eq!(
+            lower(&mut cx),
+            plain,
+            "the underline stays after the release"
+        );
+
+        send(&mut cx, window, move_to(0., link_modifier()));
+        assert!(
+            underlined(lower(&mut cx)),
+            "a move with the modifier shows no underline"
+        );
+
+        send(&mut cx, window, move_to(1., link_modifier()));
+        assert_eq!(lower(&mut cx), plain, "the underline stays off the link");
+    }
 }

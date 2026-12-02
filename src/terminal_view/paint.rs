@@ -13,6 +13,7 @@ use gpui::{
 };
 
 use super::TerminalView;
+use super::mouse_events::modifiers;
 use crate::character_cells::CharacterCellSize;
 use crate::colors::{CellColors, Theme};
 use crate::joining_characters::{self, Pen, Rect, Shape};
@@ -37,6 +38,9 @@ pub(super) struct Frame {
     shaped_lines: Vec<(Point<Pixels>, ShapedLine)>,
     line_height: Pixels,
     hitbox: Hitbox,
+    /// The pointer over the text: the pointing hand over a shown link, and the I-beam
+    /// elsewhere.
+    cursor_style: CursorStyle,
 }
 
 /// A stretch of character cells in one row that share a style.
@@ -142,6 +146,7 @@ impl Element for TerminalElement {
         let view = self.view.read(cx);
         let focused = view.focus_handle.is_focused(window);
         let marked_text = view.marked_text.as_str();
+        let shown_link = view.shown_link.as_ref();
         let term = view.pty.term().clone();
         let term = term.lock();
         let content = term.renderable_content();
@@ -186,7 +191,12 @@ impl Element for TerminalElement {
             }) {
                 continue;
             }
-            let style = style_flags(cell.flags);
+            let underline = if shown_link.is_some_and(|link| link.covers(grid_cell.point)) {
+                Flags::UNDERLINE
+            } else {
+                Flags::empty()
+            };
+            let style = style_flags(cell.flags) | underline;
             let row_segments = &mut segments[row];
             match row_segments.last_mut() {
                 Some(last)
@@ -219,6 +229,11 @@ impl Element for TerminalElement {
         let cursor_row = content.cursor.point.line.0 + display_offset;
         let cursor_visible = (0..i32::from(rows)).contains(&cursor_row);
         let cursor_origin = cell_origin(content.cursor.point.column.0, cursor_row.max(0) as usize);
+        let cursor_style = if shown_link.is_some() {
+            CursorStyle::PointingHand
+        } else {
+            CursorStyle::IBeam
+        };
         let mut cursor = (content.mode.contains(TermMode::SHOW_CURSOR) && cursor_visible)
             .then(|| {
                 cursor_quad(
@@ -277,6 +292,8 @@ impl Element for TerminalElement {
             .update(cx, |view, _| view.cursor_bounds = cursor_bounds);
 
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+        self.view
+            .update(cx, |view, _| view.text_hitbox = Some(hitbox.clone()));
         Frame {
             backgrounds,
             cursor,
@@ -284,6 +301,7 @@ impl Element for TerminalElement {
             shaped_lines: shaped,
             line_height: cell_height,
             hitbox,
+            cursor_style,
         }
     }
 
@@ -355,9 +373,10 @@ impl Element for TerminalElement {
         );
 
         let hitbox = frame.hitbox.clone();
-        window.set_cursor_style(CursorStyle::IBeam, &hitbox);
+        window.set_cursor_style(frame.cursor_style, &hitbox);
         window.on_mouse_event({
-            let (hitbox, view) = (hitbox.clone(), self.view.clone());
+            let (hitbox, view, focus_handle) =
+                (hitbox.clone(), self.view.clone(), focus_handle.clone());
             move |event: &MouseDownEvent, phase, window, cx| {
                 if !phase.bubble() || !hitbox.is_hovered(window) {
                     return;
@@ -384,9 +403,12 @@ impl Element for TerminalElement {
                 if !phase.bubble() {
                     return;
                 }
-                let pressed = view.read(cx).mouse.is_pressed();
-                if pressed || hitbox.is_hovered(window) {
-                    let position = event.position - bounds.origin;
+                let position = event.position - bounds.origin;
+                let hovered = hitbox.is_hovered(window);
+                let over_text = (hovered && focus_handle.is_focused(window)).then_some(position);
+                let modifiers = modifiers(event.modifiers);
+                view.update(cx, |view, cx| view.show_link(over_text, modifiers, cx));
+                if view.read(cx).mouse.is_pressed() || hovered {
                     view.update(cx, |view, cx| view.mouse_move(position, event, cx));
                 }
             }
