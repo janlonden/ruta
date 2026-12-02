@@ -49,6 +49,7 @@ impl Folders {
         Places {
             folder: self.folder.as_deref(),
             home: &self.home,
+            platform: Platform::current(),
         }
     }
 }

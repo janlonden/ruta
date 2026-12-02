@@ -14,6 +14,7 @@ use crate::actions;
 use crate::command::Platform;
 use crate::config::{self, Config, ConfigError};
 use crate::font_size;
+use crate::look;
 use crate::watch;
 
 /// How long the reload waits after the file changes, because an editor may write it in
@@ -108,9 +109,9 @@ pub(crate) fn apply(result: Result<Config, ConfigError>, cx: &mut App) {
     };
     // GPUI draws a family that isn't installed with a proportional font.
     if cfg!(windows) {
-        settings.config = settings
-            .config
-            .with_installed_font(&cx.text_system().all_font_names());
+        let installed = cx.text_system().all_font_names();
+        settings.config = settings.config.with_installed_font(&installed);
+        look::find_window_button_font(&installed, cx);
     }
     cx.set_global(settings);
     cx.refresh_windows();

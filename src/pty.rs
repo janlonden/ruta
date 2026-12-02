@@ -23,6 +23,13 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::process;
 
+mod scanning;
+
+#[cfg(windows)]
+use crate::shell_integration::Integration;
+
+use scanning::{ReportedFolder, ScanningPty};
+
 /// Forwards events from the PTY reader thread to whoever holds the receiver.
 #[derive(Clone)]
 pub(crate) struct Listener(UnboundedSender<Event>);
@@ -156,6 +163,14 @@ pub(crate) struct Pty {
     /// The folder the shell started in.
     #[cfg(windows)]
     folder: PathBuf,
+    #[cfg_attr(
+        all(unix, not(test)),
+        expect(
+            dead_code,
+            reason = "macOS and Linux ask the OS for the folder (ADR 0005)"
+        )
+    )]
+    reported_folder: ReportedFolder,
 }
 
 impl Pty {
@@ -176,7 +191,6 @@ impl Pty {
         let term = Term::new(Config::default(), &size, listener.clone());
         let term = Arc::new(FairMutex::new(term));
 
-        #[cfg_attr(windows, expect(unused_mut, reason = "only POSIX shells get a PATH"))]
         let mut env = HashMap::from([
             ("TERM".into(), "xterm-256color".into()),
             ("COLORTERM".into(), "truecolor".into()),
@@ -187,6 +201,8 @@ impl Pty {
         }
         // On macOS, alacritty_terminal starts a shell of `None` through `/usr/bin/login`,
         // and the child pid would then be login's, not the shell's.
+        #[cfg(windows)]
+        let shell = &with_integration(shell, &mut env);
         let options = tty::Options {
             shell: Some(tty::Shell::new(shell.program.clone(), shell.args.clone())),
             working_directory: Some(folder.to_path_buf()),
@@ -214,6 +230,8 @@ impl Pty {
             .try_clone()
             .context("keeping the PTY's master open")?
             .into();
+        let reported_folder = ReportedFolder::default();
+        let pty = ScanningPty::new(pty, reported_folder.clone());
         let event_loop = EventLoop::new(term.clone(), listener, pty, true, false)
             .context("starting the reader of the PTY")?;
         let sender = event_loop.channel();
@@ -228,6 +246,7 @@ impl Pty {
             master,
             #[cfg(windows)]
             folder: folder.to_path_buf(),
+            reported_folder,
         };
         Ok((pty, events_rx))
     }
@@ -240,6 +259,12 @@ impl Pty {
     /// The size the PTY has, which the view's last paint set.
     pub(crate) fn size(&self) -> Size {
         self.size
+    }
+
+    /// The last folder that the shell reported through shell integration.
+    #[cfg(any(windows, test))]
+    fn reported_folder(&self) -> Option<PathBuf> {
+        self.reported_folder.get()
     }
 
     /// The process id of the shell.
@@ -302,12 +327,16 @@ impl Pty {
             .or_else(|| process::working_directory(self.pid))
     }
 
-    /// The folder the shell started in. PowerShell's `Set-Location` doesn't change the working
-    /// directory of its process, so the process can't tell where a `cd` went (ADR 0005).
+    /// The folder that the shell last reported through shell integration, else the folder it
+    /// started in. PowerShell's `Set-Location` doesn't change the working directory of its
+    /// process, so the process can't tell where a `cd` went (ADR 0005).
     #[cfg(windows)]
     #[expect(clippy::unnecessary_wraps, reason = "the Unix version can fail")]
     pub(crate) fn folder(&self) -> Option<PathBuf> {
-        Some(self.folder.clone())
+        Some(
+            self.reported_folder()
+                .unwrap_or_else(|| self.folder.clone()),
+        )
     }
 
     /// Sends `bytes` to the shell as if they were typed.
@@ -336,6 +365,24 @@ impl Pty {
 impl Drop for Pty {
     fn drop(&mut self) {
         self.hang_up();
+    }
+}
+
+/// `shell` with the shell integration of its program: arguments for PowerShell, or cmd's
+/// `PROMPT` in `env`.
+#[cfg(windows)]
+fn with_integration(shell: &Shell, env: &mut HashMap<String, String>) -> Shell {
+    let user_prompt = std::env::var("PROMPT").ok();
+    match Integration::for_shell(&shell.program, &shell.args, user_prompt.as_deref()) {
+        Integration::Arguments(arguments) => Shell {
+            program: shell.program.clone(),
+            args: shell.args.iter().cloned().chain(arguments).collect(),
+        },
+        Integration::Prompt(prompt) => {
+            env.insert("PROMPT".into(), prompt);
+            shell.clone()
+        }
+        Integration::None => shell.clone(),
     }
 }
 

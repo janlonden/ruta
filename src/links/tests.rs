@@ -22,11 +22,19 @@ const FOLDER: &str = "/work/ruta";
 /// The home folder in the tests, which a path that starts with `~/` resolves against.
 const HOME: &str = "/home/jan";
 
-/// The link at the character `index` of `line`, in a terminal whose folder is `FOLDER`.
+/// The link at the character `index` of `line`, in a terminal on macOS whose folder is
+/// `FOLDER`.
 fn link_at(line: &[Character], index: usize) -> Option<Link> {
+    link_on(Platform::MacOs, line, index)
+}
+
+/// The link at the character `index` of `line`, in a terminal on `platform` whose folder is
+/// `FOLDER`.
+fn link_on(platform: Platform, line: &[Character], index: usize) -> Option<Link> {
     let places = Places {
         folder: Some(Path::new(FOLDER)),
         home: Path::new(HOME),
+        platform,
     };
     at(line, index, &places)
 }

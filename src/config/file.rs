@@ -1,6 +1,8 @@
 //! Reading the config file from disk. This module is in the edge layer: it reads `HOME`,
 //! `XDG_CONFIG_HOME` or `APPDATA` and the file, and `Config::parse` checks what it hands over.
+//! It also looks for the shell program on the disk and on `PATH`.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
@@ -22,20 +24,41 @@ pub fn path() -> PathBuf {
     }
 }
 
-/// Reads the config file. A missing file gives the defaults.
+/// Reads the config file and looks for the shell program it names. A missing file gives the
+/// defaults.
 ///
 /// # Errors
 ///
-/// Returns the problems that `Config::parse` finds, or one problem when the file exists but
-/// can't be read.
+/// Returns the problems that `Config::parse` finds, one problem when the file exists but
+/// can't be read, or the problem that the shell program doesn't exist.
 pub(crate) fn load(path: &Path, platform: Platform) -> Result<Config, ConfigError> {
     let text = read(path).map_err(|error| ConfigError {
         problems: vec![format!("{error:#}")],
     })?;
     text.map_or_else(
         || Ok(Config::defaults(platform)),
-        |text| Config::parse(&text, platform),
+        |text| {
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            Config::parse(&text, platform)?.with_shell_found(|program| is_program(program, &path))
+        },
     )
+}
+
+/// Whether `program` names a file: as a path when it has a folder in it, and else in one of
+/// the folders of `path`, the value of PATH, where a shell is looked up when it starts.
+fn is_program(program: &str, path: &OsStr) -> bool {
+    let program = Path::new(program);
+    if program.components().count() > 1 {
+        return is_file(program);
+    }
+    std::env::split_paths(path).any(|folder| is_file(&folder.join(program)))
+}
+
+/// Whether `path` is a file. Windows starts a program named without an ending from its `.exe`
+/// file, so that counts there too.
+fn is_file(path: &Path) -> bool {
+    path.is_file()
+        || (cfg!(windows) && path.extension().is_none() && path.with_extension("exe").is_file())
 }
 
 /// Makes the folder of the config file at `path` when it is missing, so that the watcher can

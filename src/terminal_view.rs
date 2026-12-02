@@ -16,6 +16,7 @@ use crate::character_cells::{self, CharacterCellSize, Side};
 use crate::keys;
 use crate::look;
 use crate::pty::{Event, Pty, Size};
+use crate::shell_quoting::Quoting;
 
 mod input;
 mod links;
@@ -54,6 +55,8 @@ pub(crate) enum TerminalEvent {
 /// One terminal's shell, its text and the selection.
 pub(crate) struct TerminalView {
     pty: Pty,
+    /// How the shell on the PTY reads a quoted path.
+    quoting: Quoting,
     focus_handle: FocusHandle,
     /// The character cell size and the terminal size from the last paint.
     character_cell: CharacterCellSize,
@@ -82,9 +85,11 @@ pub(crate) struct TerminalView {
 impl EventEmitter<TerminalEvent> for TerminalView {}
 
 impl TerminalView {
-    /// A view of a shell that already runs. `events` is the receiver from `Pty::spawn`.
+    /// A view of a shell that already runs. `events` is the receiver from `Pty::spawn`, and
+    /// `quoting` is how the shell reads a quoted path.
     pub(crate) fn new(
         pty: Pty,
+        quoting: Quoting,
         mut events: UnboundedReceiver<Event>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -122,6 +127,7 @@ impl TerminalView {
         ];
         TerminalView {
             pty,
+            quoting,
             focus_handle,
             character_cell: CharacterCellSize {
                 width: f32::from(INITIAL_SIZE.cell_width),
@@ -145,6 +151,11 @@ impl TerminalView {
     /// The shell's PTY, with its child pid and master file.
     pub(crate) fn pty(&self) -> &Pty {
         &self.pty
+    }
+
+    /// How the shell on the PTY reads a quoted path.
+    pub(crate) fn quoting(&self) -> Quoting {
+        self.quoting
     }
 
     fn handle_event(&mut self, event: Event, cx: &mut Context<Self>) {
