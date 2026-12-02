@@ -1,9 +1,20 @@
-//! The tests of the shell that a terminal runs. `posix` starts real shells on real PTYs.
+//! The tests of the shell that a terminal runs. `posix` starts real shells on real PTYs, and
+//! `conpty` starts `cmd.exe` on real Windows pseudo consoles.
 
 use super::*;
 
+#[cfg(windows)]
+mod conpty;
 #[cfg(unix)]
 mod posix;
+
+/// The size of the PTYs that the tests start.
+const SIZE: Size = Size {
+    columns: 80,
+    lines: 24,
+    cell_width: 8,
+    cell_height: 16,
+};
 
 #[test]
 fn a_shell_is_named_after_its_program() {
@@ -21,6 +32,15 @@ fn a_windows_shell_is_named_without_its_extension() {
         args: vec!["-NoLogo".into()],
     };
     assert_eq!(shell.name(), "pwsh");
+}
+
+#[test]
+fn a_windows_program_in_capitals_is_named_without_its_extension() {
+    let shell = Shell {
+        program: "PING.EXE".into(),
+        args: vec![],
+    };
+    assert_eq!(shell.name(), "PING");
 }
 
 #[test]

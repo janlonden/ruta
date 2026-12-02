@@ -2,10 +2,12 @@ use super::*;
 use crate::grid::TerminalId;
 
 /// Sizes with round numbers: a gap of 20 between items, 24 of padding around the middle and
-/// 32 around the minimized bar, a folder that keeps 90 and a branch that keeps 120.
+/// 32 around the minimized bar, a folder that keeps 90, a branch that keeps 120 and no window
+/// buttons.
 fn sizes(room: f32) -> Sizes {
     Sizes {
         room,
+        window_buttons: 0.,
         folder_floor: 90.,
         branch_floor: 120.,
         gap: 20.,
@@ -67,6 +69,25 @@ fn the_folder_truncates_once_the_branch_is_at_its_floor() {
         Fit {
             folder: Some(238.),
             branch: Some(120.),
+            commands: Commands::WithKey,
+            shown_entries: 1,
+        }
+    );
+}
+
+#[test]
+fn the_window_buttons_take_their_width_before_the_other_items() {
+    // Buttons of 138 leave the other items 1100 of the 1238, which gives the toolbar of
+    // `the_branch_truncates_once_the_bar_is_at_its_cap`.
+    let sizes = Sizes {
+        window_buttons: 138.,
+        ..sizes(1238.)
+    };
+    assert_eq!(
+        fit(&wanted(), &sizes),
+        Fit {
+            folder: Some(300.),
+            branch: Some(258.),
             commands: Commands::WithKey,
             shown_entries: 1,
         }
@@ -218,24 +239,30 @@ fn the_more_entry_shows_attention_then_ended_then_running_then_idle() {
 #[test]
 fn the_items_never_take_more_than_the_room_until_everything_but_the_more_entry_hides() {
     for wanted in [wanted(), short_entries()] {
-        for room in (0..2400).step_by(7).map(|room| room as f32) {
-            let fit = fit(&wanted, &sizes(room));
-            let bar = bar_width(&wanted, &sizes(room), fit.shown_entries);
-            let commands = match fit.commands {
-                Commands::WithKey => Some(wanted.commands + wanted.commands_key),
-                Commands::WithoutKey => Some(wanted.commands),
-                Commands::Hidden => None,
-            };
-            let middle = middle_width([fit.folder, fit.branch, commands], &sizes(room));
-            let everything_hidden = fit.commands == Commands::Hidden && fit.shown_entries == 0;
-            assert!(
-                middle + bar <= room || everything_hidden,
-                "{middle} + {bar} passes {room}: {fit:?}"
-            );
-            assert!(
-                bar <= room * 0.5 || fit.shown_entries == 0,
-                "{fit:?} at {room}"
-            );
+        for window_buttons in [0., 138.] {
+            for room in (0..2400).step_by(7).map(|room| room as f32) {
+                let sizes = Sizes {
+                    window_buttons,
+                    ..sizes(room)
+                };
+                let fit = fit(&wanted, &sizes);
+                let bar = bar_width(&wanted, &sizes, fit.shown_entries);
+                let commands = match fit.commands {
+                    Commands::WithKey => Some(wanted.commands + wanted.commands_key),
+                    Commands::WithoutKey => Some(wanted.commands),
+                    Commands::Hidden => None,
+                };
+                let middle = middle_width([fit.folder, fit.branch, commands], &sizes);
+                let everything_hidden = fit.commands == Commands::Hidden && fit.shown_entries == 0;
+                assert!(
+                    middle + bar + window_buttons <= room || everything_hidden,
+                    "{middle} + {bar} + {window_buttons} passes {room}: {fit:?}"
+                );
+                assert!(
+                    bar <= (room - window_buttons) * 0.5 || fit.shown_entries == 0,
+                    "{fit:?} at {room} with {window_buttons}"
+                );
+            }
         }
     }
 }

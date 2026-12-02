@@ -68,7 +68,7 @@ The file name of the shell program, in any case and without `.exe`, picks how a 
 - A terminal's title is, in order, its manual rename, the title its program set with OSC 0 or OSC 2, the command in the foreground, the command that ended while the terminal was minimized, and the shell's name. vim and ssh set a title this way.
 - A program's title loses its control characters and stops at 200 characters, because any program can set one. An empty title or a reset brings back the command or the shell's name. The app doesn't save a program's title, only the rename.
 - A window's title is the title of its focused terminal, so the Window menu, Mission Control and the task bars of Linux and Windows name the window by it. A window with no focused terminal is titled "Ruta".
-- A terminal shows whether it is running or idle. Windows has no foreground process group, so there every terminal is idle, the title never shows the command in the foreground, and closing or quitting never asks.
+- A terminal shows whether it is running or idle. Windows has no foreground process group, so there a terminal is running while its shell has a child process that hasn't exited. The newest child is the command in the foreground, and the title is its program's name without `.exe`, such as `PING`. `Start-Process` and `Start-Job` leave a child of pwsh behind, even when the program runs in its own window or in the background. A terminal on Windows that started one is running, and closing it or quitting asks first, where macOS and Linux wouldn't ask.
 - A minimized terminal whose command ended gets an ended mark, which stays until the terminal is restored.
 - A terminal whose program rings the bell gets an attention mark, unless it is the focused terminal of the active window. The mark stays until the terminal is the focused terminal of the active window, so a minimized terminal keeps it until it is restored. The app doesn't save the mark.
 - A terminal shows one mark, the first of ended, attention, running and idle that applies. The mark is a dot. It is hollow when idle, filled with the accent when running, yellow for attention and red when ended. The yellow and the red are those of the 16 colors.
@@ -98,10 +98,11 @@ The file name of the shell program, in any case and without `.exe`, picks how a 
 ## Toolbar
 
 - The toolbar is the top 40 pixels of the window. On macOS it takes the place of the title bar, and the system's close, minimize and zoom buttons sit at its left end.
+- On Windows the toolbar takes the place of the title bar too, and Ruta draws minimize, maximize and close at its right end, after the minimized bar. They look as Windows 11 draws them: each 46 pixels wide and as high as the toolbar, with a glyph of Segoe Fluent Icons, a faint background under the pointer and red behind close. Maximize shows the restore glyph while the window is maximized. A system without Segoe Fluent Icons, such as Windows 10, gets the glyphs drawn as lines. Windows itself handles a click on a button, so Windows 11 shows its snap layouts while the pointer is over maximize.
 - Above the sidebar the toolbar has the sidebar's two labels. In the middle it shows the focused terminal's folder, with `~` for the home folder, then the branch of its repo, and the "Commands" label. At its right end it has the minimized bar.
 - The branch is dim, like the folder. A detached HEAD shows the first 7 characters of its commit hash, a repo without commits shows the branch it will commit to, and a folder outside a repo shows no branch. The sidebar reads the branch with the changes, from one `git status`, so a `git switch` shows when the changes list updates.
 - The middle keeps at least the whole "Commands" label with its key, 12 characters of the folder and 16 characters of the branch. A branch that is too long ends in an ellipsis. A folder that is too long starts with one, as in `…/ruta.worktrees/toolbar-fix`, because the end names the folder. There are no tooltips. The palette shows the full titles, and the sidebar's file tree shows the folder.
-- As the window narrows, the toolbar gives up space in this order. No two items overlap, and none passes the window's edge.
+- As the window narrows, the toolbar gives up space in this order. The window buttons on Windows keep their width, and the other items share the rest. No two items overlap, and none passes the window's edge.
   1. The minimized bar shrinks to its cap.
   2. The branch shortens down to 16 characters.
   3. The folder shortens down to 12 characters.
@@ -110,7 +111,7 @@ The file name of the shell program, in any case and without `.exe`, picks how a 
   6. The folder hides.
   7. The "Commands" label drops its key, and then hides.
 - The widths of 12, 16 and 24 characters are those of SF Mono at 12 pixels, and they grow with the font size like the other toolbar sizes.
-- Dragging the toolbar moves the window.
+- Dragging the toolbar moves the window. A double click on it does what a double click on a title bar does on the system, and on Windows it maximizes the window or restores it.
 
 ## Sidebar
 
