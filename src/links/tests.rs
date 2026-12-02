@@ -3,6 +3,8 @@
 
 use super::*;
 
+mod paths;
+
 /// The characters of `text`, without hyperlinks.
 fn line(text: &str) -> Vec<Character> {
     text.chars()
@@ -10,10 +12,26 @@ fn line(text: &str) -> Vec<Character> {
         .collect()
 }
 
+/// The folder of the terminal in the tests, which a relative path resolves against.
+const FOLDER: &str = "/work/ruta";
+
+/// The home folder in the tests, which a path that starts with `~/` resolves against.
+const HOME: &str = "/home/jan";
+
+/// The link at the character `index` of `line`, in a terminal whose folder is `FOLDER`.
+fn link_at(line: &[Character], index: usize) -> Option<Link> {
+    let places = Places {
+        folder: Some(Path::new(FOLDER)),
+        home: Path::new(HOME),
+    };
+    at(line, index, &places)
+}
+
 /// The URL at the character `index` of `text`.
 fn url_at(text: &str, index: usize) -> Option<String> {
-    at(&line(text), index).map(|link| match link.target {
-        Target::Url(url) => url,
+    link_at(&line(text), index).and_then(|link| match link.target {
+        Target::Url(url) => Some(url),
+        Target::File(_) => None,
     })
 }
 
@@ -85,13 +103,13 @@ fn the_scheme_is_found_in_any_case() {
 fn a_url_that_wraps_onto_the_next_line_of_the_screen_is_one_url() {
     // Two lines of the screen, 20 columns wide, where the first wraps into the second.
     let text = "$ open https://example.com/wrapped ";
-    let link = at(&line(text), 25).unwrap();
+    let link = link_at(&line(text), 25).unwrap();
     assert_eq!(link.characters, 7..34);
     assert_eq!(
         link.target,
         Target::Url("https://example.com/wrapped".into())
     );
-    assert_eq!(at(&line(text), 10), Some(link));
+    assert_eq!(link_at(&line(text), 10), Some(link));
 }
 
 /// The characters of `text`, printed with the OSC 8 hyperlink `id` to `uri`.
@@ -115,7 +133,7 @@ fn an_osc_8_hyperlink_covers_the_characters_printed_with_it() {
     .concat();
     for index in 4..12 {
         assert_eq!(
-            at(&line, index),
+            link_at(&line, index),
             Some(Link {
                 target: Target::Url("mailto:jan@example.com".into()),
                 characters: 4..12,
@@ -123,15 +141,15 @@ fn an_osc_8_hyperlink_covers_the_characters_printed_with_it() {
             "{index}"
         );
     }
-    assert_eq!(at(&line, 3), None);
-    assert_eq!(at(&line, 12), None);
+    assert_eq!(link_at(&line, 3), None);
+    assert_eq!(link_at(&line, 12), None);
 }
 
 #[test]
 fn an_osc_8_hyperlink_wins_over_a_url_in_its_text() {
     let line = hyperlinked("1", "https://example.com/shown", "https://example.com/real");
     assert_eq!(
-        at(&line, 3).map(|link| link.target),
+        link_at(&line, 3).map(|link| link.target),
         Some(Target::Url("https://example.com/real".into()))
     );
 }
@@ -143,8 +161,8 @@ fn two_hyperlinks_side_by_side_are_two_links() {
         hyperlinked("2", "two", "https://example.com/2"),
     ]
     .concat();
-    assert_eq!(at(&line, 2).map(|link| link.characters), Some(0..3));
-    assert_eq!(at(&line, 3).map(|link| link.characters), Some(3..6));
+    assert_eq!(link_at(&line, 2).map(|link| link.characters), Some(0..3));
+    assert_eq!(link_at(&line, 3).map(|link| link.characters), Some(3..6));
 }
 
 #[test]

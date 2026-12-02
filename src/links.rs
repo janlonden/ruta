@@ -1,14 +1,16 @@
 //! Finds the link at a character cell of a terminal's line: an OSC 8 hyperlink that a program
-//! printed, or an `http` or `https` URL in the text (`docs/design.md`, Mouse). This module is in
-//! the pure core, so the view hands it the characters of the line and maps the result back to
-//! character cells.
+//! printed, an `http` or `https` URL in the text, or a path to a file (`docs/design.md`, Mouse).
+//! This module is in the pure core, so the view hands it the characters of the line and maps
+//! the result back to character cells.
 
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 
 use alacritty_terminal::term::cell::Hyperlink;
 
 use crate::command::Platform;
 use crate::keys::Modifiers;
+use crate::markdown::link::Found;
 
 /// One character of a line, as a terminal's character cell holds it.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +36,18 @@ pub(crate) enum Target {
     /// A URL, which goes to the system: `http` and `https` to the default browser, and any
     /// other scheme of an OSC 8 hyperlink to the system's app for it.
     Url(String),
+    /// The absolute path of a file, which opens in the preview. A path in the text is a link
+    /// only when it names a file, which the caller checks off the main thread.
+    File(PathBuf),
+}
+
+/// The folders that a path in a terminal's text resolves against.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Places<'a> {
+    /// The terminal's folder, for a relative path, or `None` when the system doesn't say it.
+    pub(crate) folder: Option<&'a Path>,
+    /// The home folder, for a path that starts with `~/`.
+    pub(crate) home: &'a Path,
 }
 
 /// Whether `modifiers` are the ones that show and open links: `⌘` alone on macOS and Ctrl
@@ -53,10 +67,21 @@ pub(crate) fn is_link_modifier(modifiers: Modifiers, platform: Platform) -> bool
 }
 
 /// The link that covers the character at `index` of `line`, a line that may wrap across
-/// several lines of the screen.
+/// several lines of the screen. A path resolves against `places`.
 #[must_use]
-pub(crate) fn at(line: &[Character], index: usize) -> Option<Link> {
-    hyperlink_at(line, index).or_else(|| text_url_at(line, index))
+pub(crate) fn at(line: &[Character], index: usize, places: &Places) -> Option<Link> {
+    hyperlink_at(line, index)
+        .or_else(|| text_url_at(line, index))
+        .or_else(|| path_at(line, index, places))
+}
+
+/// Whether `target` is a link: a URL always, and a path when it names a file and not a folder
+/// or nothing. `found` says what the file system has at a path, and is the caller's I/O.
+pub(crate) fn is_link(target: &Target, found: impl FnOnce(&Path) -> Found) -> bool {
+    match target {
+        Target::Url(_) => true,
+        Target::File(path) => found(path) == Found::File,
+    }
 }
 
 /// The OSC 8 hyperlink that covers the character at `index`: the characters around it that the
@@ -87,6 +112,59 @@ fn text_url_at(line: &[Character], index: usize) -> Option<Link> {
         target: Target::Url(url),
         characters,
     })
+}
+
+/// The path in the text that covers the character at `index`: the characters around it up to
+/// a separator, without the periods, question and exclamation marks that end a sentence.
+fn path_at(line: &[Character], index: usize, places: &Places) -> Option<Link> {
+    if !is_path_character(line.get(index)?) {
+        return None;
+    }
+    let start = line[..index]
+        .iter()
+        .rposition(|character| !is_path_character(character))
+        .map_or(0, |before| before + 1);
+    let end = line[index..]
+        .iter()
+        .position(|character| !is_path_character(character))
+        .map_or(line.len(), |length| index + length);
+    let written: String = line[start..end]
+        .iter()
+        .map(|character| character.c)
+        .collect();
+    let written = written.trim_end_matches(['.', '?', '!']);
+    let characters = start..start + written.chars().count();
+    if !characters.contains(&index) {
+        return None;
+    }
+    Some(Link {
+        target: Target::File(resolved(written, places)?),
+        characters,
+    })
+}
+
+/// The absolute path that `written` names: as it is when it starts with `/`, in the home folder
+/// when it starts with `~/`, and in the terminal's folder otherwise.
+fn resolved(written: &str, places: &Places) -> Option<PathBuf> {
+    if written.starts_with('/') {
+        Some(PathBuf::from(written))
+    } else if let Some(in_home) = written.strip_prefix("~/") {
+        Some(places.home.join(in_home))
+    } else {
+        places.folder.map(|folder| folder.join(written))
+    }
+}
+
+/// Whether `character` can be part of a path in the text. White space, control characters,
+/// quotes, brackets, a comma, a semicolon and a colon end a path, and so do the characters of
+/// an OSC 8 hyperlink. A colon ends it so that the line and column after a path, as in
+/// `src/grid.rs:42:7`, are not part of it.
+fn is_path_character(character: &Character) -> bool {
+    let c = character.c;
+    character.hyperlink.is_none()
+        && !c.is_whitespace()
+        && !c.is_control()
+        && !"\"'`<>()[]{}|,;:“”‘’".contains(c)
 }
 
 /// The schemes of the URLs that the text links, in lower case.
