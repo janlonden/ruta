@@ -14,8 +14,8 @@ use crate::mouse::{self, Held, Step};
 
 impl TerminalView {
     /// Handles a press in the text, at `position` relative to its top left corner. Returns
-    /// whether the press belongs to this terminal: a report to a program in mouse mode, or a
-    /// left press that selects.
+    /// whether the press belongs to this terminal: a left press with the link modifier that
+    /// opens a link, a report to a program in mouse mode, or a left press that selects.
     pub(super) fn mouse_down(
         &mut self,
         position: Point<Pixels>,
@@ -25,9 +25,14 @@ impl TerminalView {
         let Some(button) = mouse_button(event.button) else {
             return false;
         };
+        let modifiers = modifiers(event.modifiers);
+        // A link opens also while a program has mouse mode on, and the program gets no report
+        // of the press (`docs/design.md`, Mouse).
+        if button == mouse::Button::Left && self.open_link(position, modifiers, cx) {
+            return true;
+        }
         let mode = *self.pty.term().lock().mode();
         let character_cell = self.character_cell_at(position);
-        let modifiers = modifiers(event.modifiers);
         let Some((mouse, step)) =
             self.mouse
                 .down(button, event.click_count, character_cell, modifiers, mode)
@@ -133,7 +138,7 @@ fn mouse_button(button: MouseButton) -> Option<mouse::Button> {
     }
 }
 
-fn modifiers(modifiers: gpui::Modifiers) -> Modifiers {
+pub(super) fn modifiers(modifiers: gpui::Modifiers) -> Modifiers {
     Modifiers {
         control: modifiers.control,
         alt: modifiers.alt,
