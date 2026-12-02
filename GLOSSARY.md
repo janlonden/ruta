@@ -40,6 +40,10 @@ _Avoid_: Busy terminal, active terminal
 A terminal whose shell waits at its prompt.
 _Avoid_: Inactive terminal
 
+**Shell integration**:
+What Ruta adds to a shell's prompt so that each prompt tells Ruta the shell's folder.
+_Avoid_: Prompt hook, OSC 7, folder report
+
 **Title**:
 The name a **Terminal** shows on its title row: its rename, else the title its program set, else the command in the foreground or the shell's name. The window takes the **Focused terminal**'s title.
 _Avoid_: Label, caption, tab name
@@ -117,5 +121,5 @@ The list that opens at the pointer on a right-click of a **Terminal**'s title, o
 _Avoid_: Popup, dropdown, right-click menu
 
 **Menu bar**:
-The system's menu at the top of the screen on macOS, which lists the app's commands with their keys. Linux has none.
+The system's menu at the top of the screen on macOS, which lists the app's commands with their keys. Linux and Windows have none.
 _Avoid_: Toolbar, app menu
