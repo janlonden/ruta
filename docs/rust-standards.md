@@ -14,6 +14,8 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+The workflow `.github/workflows/check.yml` runs the gate on macOS, Linux and Windows for each push to `main` and each pull request. On Windows the window tests and the screenshot tests are `cfg(unix)`, so the gate there runs the core tests and the tests that need no POSIX shell.
+
 `rustfmt.toml` sets only `edition = "2024"`. Formatting has no other options, so no one argues about it.
 
 The hook `.githooks/pre-commit` runs rustfmt on the staged Rust files of every commit on every branch and puts the formatted code in the commit. Git runs no pre-commit hook for a merge without conflicts, a rebase or `git commit --no-verify`, so `cargo fmt --check` stays in the gate. Git does not turn on a hook from a clone by itself. Turn it on once per clone with `git config core.hooksPath .githooks`.
@@ -33,7 +35,7 @@ A new `allow` needs a reason in the table above. An `allow` on a single item nee
 
 The code has three layers. Each file belongs to one.
 
-1. **Pure core.** No GPUI types and no I/O. A function takes values and returns a value. `arrangement`, `character_cells`, `colors`, `command`, `confirmation`, `editor`, `font_size`, `grid`, `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`, `menu`, `mouse`, `palette`, `pointer`, `search`, `shell_integration`, `shell_quoting`, `sidebar` and `status` are here. So are the parsing parts of `config`, `git` and `saved`, the ranking part of `file_search`, the building of `file_tree` and the deciding part of `preview`. The module doc of `src/lib.rs` lists the files of each layer.
+1. **Pure core.** No GPUI types and no I/O. A function takes values and returns a value. `arrangement`, `character_cells`, `colors`, `command`, `confirmation`, `editor`, `font_size`, `grid`, `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`, `menu`, `mouse`, `palette`, `pointer`, `search`, `shell_integration`, `shell_quoting`, `sidebar` and `status` are here. So are the parsing parts of `config`, `git` and `saved`, the ranking part of `file_search`, the building of `file_tree`, the deciding part of `preview` and the choice of a Windows shell's command in `process`. The module doc of `src/lib.rs` lists the files of each layer.
 2. **Edge.** I/O without GPUI: the PTY and the child process, the `git` binary, the file system, the config file and the state file. A function in this layer does the I/O and hands plain data to the core. It does not decide anything the core could decide.
 3. **Shell.** GPUI entities, views, windows and actions. The shell reads GPUI state, calls the core, and writes the result back. It is the only layer that holds state that changes over time.
 

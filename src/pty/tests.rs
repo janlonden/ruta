@@ -1,14 +1,17 @@
-//! The tests of the shell that a terminal runs. `posix` starts real POSIX shells on real
-//! PTYs, and `shell_integration` starts cmd and PowerShell on Windows.
+//! The tests of the shell that a terminal runs. `posix` starts real shells on real PTYs,
+//! `conpty` starts `cmd.exe` on real Windows pseudo consoles, and `shell_integration` starts
+//! cmd and PowerShell there to follow their folder.
 
 use super::*;
 
+#[cfg(windows)]
+mod conpty;
 #[cfg(unix)]
 mod posix;
 #[cfg(windows)]
 mod shell_integration;
 
-/// The size of the terminals that the tests start.
+/// The size of the PTYs that the tests start.
 const SIZE: Size = Size {
     columns: 80,
     lines: 24,
@@ -32,6 +35,15 @@ fn a_windows_shell_is_named_without_its_extension() {
         args: vec!["-NoLogo".into()],
     };
     assert_eq!(shell.name(), "pwsh");
+}
+
+#[test]
+fn a_windows_program_in_capitals_is_named_without_its_extension() {
+    let shell = Shell {
+        program: "PING.EXE".into(),
+        args: vec![],
+    };
+    assert_eq!(shell.name(), "PING");
 }
 
 #[test]

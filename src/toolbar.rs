@@ -29,6 +29,9 @@ pub(crate) struct Wanted {
 pub(crate) struct Sizes {
     /// The width right of the sidebar's labels.
     pub(crate) room: f32,
+    /// The width of the window buttons at the right end, which Ruta draws on Windows. It is
+    /// zero on the other platforms.
+    pub(crate) window_buttons: f32,
     /// The width a folder that shows keeps at least.
     pub(crate) folder_floor: f32,
     /// The width a branch that shows keeps at least.
@@ -39,7 +42,7 @@ pub(crate) struct Sizes {
     pub(crate) middle_padding: f32,
     /// The space at the two ends of the minimized bar together.
     pub(crate) bar_padding: f32,
-    /// The widest the minimized bar gets, as a part of `room`.
+    /// The widest the minimized bar gets, as a part of `room` less the window buttons.
     pub(crate) bar_max_width: f32,
 }
 
@@ -67,12 +70,19 @@ pub(crate) struct Fit {
     pub(crate) shown_entries: usize,
 }
 
-/// The toolbar's items that fit in `sizes.room`.
+impl Sizes {
+    /// The width the middle and the minimized bar share: `room` less the window buttons.
+    fn items_room(&self) -> f32 {
+        self.room - self.window_buttons
+    }
+}
+
+/// The toolbar's items that fit in `sizes.room` beside the window buttons.
 #[must_use]
 pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
-    let capped = entries_within(wanted, sizes, sizes.room * sizes.bar_max_width);
+    let capped = entries_within(wanted, sizes, sizes.items_room() * sizes.bar_max_width);
     let fits = |middle: Middle, entries: usize| {
-        middle.floor_width(wanted, sizes) <= sizes.room - bar_width(wanted, sizes, entries)
+        middle.floor_width(wanted, sizes) <= sizes.items_room() - bar_width(wanted, sizes, entries)
     };
     if let Some(entries) = (0..=capped)
         .rev()
@@ -170,7 +180,7 @@ fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, entries: usize) -> Fit 
     let items = middle.wanted(wanted);
     let [folder, branch, _] = items;
     let width = middle_width(items, sizes);
-    let room = sizes.room - bar_width(wanted, sizes, entries);
+    let room = sizes.items_room() - bar_width(wanted, sizes, entries);
     let excess = (width - room).max(0.);
     let branch_cut = branch.map_or(0., |branch| {
         excess.min(branch - branch.min(sizes.branch_floor))
