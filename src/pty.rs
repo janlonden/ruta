@@ -373,7 +373,7 @@ impl Drop for Pty {
 #[cfg(windows)]
 fn with_integration(shell: &Shell, env: &mut HashMap<String, String>) -> Shell {
     let user_prompt = std::env::var("PROMPT").ok();
-    match Integration::for_shell(&shell.program, user_prompt.as_deref()) {
+    match Integration::for_shell(&shell.program, &shell.args, user_prompt.as_deref()) {
         Integration::Arguments(arguments) => Shell {
             program: shell.program.clone(),
             args: shell.args.iter().cloned().chain(arguments).collect(),

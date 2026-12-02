@@ -3,6 +3,8 @@
 
 use std::path::PathBuf;
 
+use crate::shell_quoting::Quoting;
+
 const ESCAPE: u8 = 0x1b;
 const BELL: u8 = 0x07;
 /// The longest OSC sequence the scanner keeps. A percent-encoded path of `PATH_MAX` (4096
@@ -50,26 +52,47 @@ impl Integration {
     /// The prompt that cmd shows when the `PROMPT` variable is unset.
     const CMD_DEFAULT_PROMPT: &str = "$P$G";
 
-    /// The integration of the shell that `program` starts, picked from the program's file
-    /// name. `user_prompt` is the `PROMPT` variable that cmd would otherwise get.
-    pub(crate) fn for_shell(program: &str, user_prompt: Option<&str>) -> Integration {
-        let file_name = program.rsplit(['/', '\\']).next().unwrap_or(program);
-        let file_name = file_name.to_ascii_lowercase();
-        match file_name.strip_suffix(".exe").unwrap_or(&file_name) {
-            "pwsh" | "powershell" => Integration::Arguments(vec![
+    /// The integration of the shell that `program` starts with `arguments`, picked from the
+    /// program's file name as its quoting is. `user_prompt` is the `PROMPT` variable that cmd
+    /// would otherwise get. PowerShell whose arguments run a command or a file of the user's
+    /// gets none, because those parameters take the rest of the command line.
+    pub(crate) fn for_shell(
+        program: &str,
+        arguments: &[String],
+        user_prompt: Option<&str>,
+    ) -> Integration {
+        match Quoting::of_program(program) {
+            Quoting::PowerShell if arguments.iter().any(|argument| runs_users_own(argument)) => {
+                Integration::None
+            }
+            Quoting::PowerShell => Integration::Arguments(vec![
                 "-NoExit".into(),
                 "-Command".into(),
                 Integration::POWERSHELL_SCRIPT.into(),
             ]),
-            "cmd" => {
+            Quoting::Cmd => {
                 let user_prompt = user_prompt
                     .filter(|prompt| !prompt.is_empty())
                     .unwrap_or(Integration::CMD_DEFAULT_PROMPT);
                 Integration::Prompt(format!("$e]9;9;$P$e\\{user_prompt}"))
             }
-            _ => Integration::None,
+            Quoting::Posix => Integration::None,
         }
     }
+}
+
+/// Whether `argument` is PowerShell's `-Command` or `-File`, in any case or as `-c` or `-f`.
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "macOS and Linux shells get no shell integration (ADR 0005)"
+    )
+)]
+fn runs_users_own(argument: &str) -> bool {
+    ["-command", "-c", "-file", "-f"]
+        .iter()
+        .any(|parameter| argument.eq_ignore_ascii_case(parameter))
 }
 
 /// Finds the folders that shell integration prints in a terminal's output, which arrives in

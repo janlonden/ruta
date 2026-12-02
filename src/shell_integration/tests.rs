@@ -96,14 +96,18 @@ fn powershell_gets_a_script_that_wraps_its_prompt_after_the_profile() {
         "PowerShell.EXE",
         "pwsh",
     ] {
-        assert_eq!(Integration::for_shell(program, None), expected, "{program}");
+        assert_eq!(
+            Integration::for_shell(program, &["-NoLogo".into()], None),
+            expected,
+            "{program}"
+        );
     }
 }
 
 #[test]
 fn cmd_gets_a_prompt_that_reports_the_folder_before_the_users_prompt() {
     assert_eq!(
-        Integration::for_shell(r"C:\Windows\System32\CMD.EXE", Some("$T $P$G")),
+        Integration::for_shell(r"C:\Windows\System32\CMD.EXE", &[], Some("$T $P$G")),
         Integration::Prompt("$e]9;9;$P$e\\$T $P$G".into())
     );
 }
@@ -112,7 +116,7 @@ fn cmd_gets_a_prompt_that_reports_the_folder_before_the_users_prompt() {
 fn cmd_without_a_prompt_of_the_users_gets_the_default_one_after_the_report() {
     for prompt in [None, Some("")] {
         assert_eq!(
-            Integration::for_shell("cmd", prompt),
+            Integration::for_shell("cmd", &[], prompt),
             Integration::Prompt("$e]9;9;$P$e\\$P$G".into())
         );
     }
@@ -127,9 +131,27 @@ fn other_shells_get_no_integration() {
         "cmdx.exe",
     ] {
         assert_eq!(
-            Integration::for_shell(program, Some("$P$G")),
+            Integration::for_shell(program, &[], Some("$P$G")),
             Integration::None,
             "{program}"
+        );
+    }
+}
+
+#[test]
+fn powershell_that_runs_the_users_own_command_or_file_gets_no_integration() {
+    for arguments in [
+        &["-NoLogo", "-Command", "Import-Module posh-git"][..],
+        &["-NoExit", "-command", "cd ~"],
+        &["-c", "Get-Date"],
+        &["-NoProfile", "-File", r"C:\Users\jan\start.ps1"],
+        &["-f", "start.ps1", "-Verbose"],
+    ] {
+        let arguments: Vec<String> = arguments.iter().map(|&argument| argument.into()).collect();
+        assert_eq!(
+            Integration::for_shell("pwsh.exe", &arguments, None),
+            Integration::None,
+            "{arguments:?}"
         );
     }
 }
