@@ -14,6 +14,8 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+The workflow `.github/workflows/check.yml` runs the gate on macOS, Linux and Windows for each push to `main` and each pull request. On Windows the window tests and the screenshot tests are `cfg(unix)`, so the gate there runs the core tests and the tests that need no POSIX shell.
+
 `rustfmt.toml` sets only `edition = "2024"`. Formatting has no other options, so no one argues about it.
 
 The hook `.githooks/pre-commit` runs rustfmt on the staged Rust files of every commit on every branch and puts the formatted code in the commit. Git runs no pre-commit hook for a merge without conflicts, a rebase or `git commit --no-verify`, so `cargo fmt --check` stays in the gate. Git does not turn on a hook from a clone by itself. Turn it on once per clone with `git config core.hooksPath .githooks`.
