@@ -274,23 +274,29 @@ mod screenshots {
         })
     }
 
+    /// The red pixels in the lower third of `line`, where the underline goes and the
+    /// descenders of `p` reach.
+    fn red_in_lower_third(
+        cx: &mut HeadlessAppContext,
+        window: WindowHandle<RutaWindow>,
+        line: f32,
+    ) -> usize {
+        let image = screenshot(cx, window);
+        let middle = f32::from(text_point(0., line).y);
+        let red = Theme::light().ansi[1];
+        count(&image, 0.0..480.0, middle + 3.0..middle + 9.0, is(red))
+    }
+
     #[test]
     fn the_link_modifier_underlines_the_link_under_the_pointer_until_it_is_released() {
         let (mut cx, window) = screenshot_window(&testing::folder("shot-link-hover"));
-        let red = Theme::light().ansi[1];
         // A red URL on the first line of the text, and nothing on the second.
         print(
             &mut cx,
             window,
             "\x1b[?25l\x1b[2J\x1b[H\x1b[31mhttps://example.com/hover\x1b[0m",
         );
-        // The lower third of the first line, where the underline goes and the descenders of
-        // `p` reach.
-        let lower = |cx: &mut HeadlessAppContext| {
-            let image = screenshot(cx, window);
-            let middle = f32::from(text_point(0., 0.).y);
-            count(&image, 0.0..480.0, middle + 3.0..middle + 9.0, is(red))
-        };
+        let lower = |cx: &mut HeadlessAppContext| red_in_lower_third(cx, window, 0.);
         let plain = lower(&mut cx);
         // The underline spans the 25 characters of the URL, each more than 7 pixels wide.
         let underlined = |pixels: usize| pixels >= plain + (25.0 * 7.0 * SCALE) as usize;
@@ -323,5 +329,44 @@ mod screenshots {
 
         send(&mut cx, window, move_to(1., link_modifier()));
         assert_eq!(lower(&mut cx), plain, "the underline stays off the link");
+    }
+
+    #[test]
+    fn the_link_modifier_underlines_a_path_only_when_it_names_a_file() {
+        let folder = testing::folder("shot-link-path");
+        testing::write(&folder, "notes.md", "# Notes\n");
+        std::fs::create_dir(folder.join("docs")).unwrap();
+        let (mut cx, window) = screenshot_window(&folder);
+        // Red text on the first three lines: a file, a folder and a name of nothing.
+        print(
+            &mut cx,
+            window,
+            "\x1b[?25l\x1b[2J\x1b[H\x1b[31mnotes.md\r\ndocs\r\nmissing.md\x1b[0m",
+        );
+        let plain: Vec<usize> = (0..3)
+            .map(|line| red_in_lower_third(&mut cx, window, line as f32))
+            .collect();
+
+        send(&mut cx, window, move_to(0., Modifiers::default()));
+        send(&mut cx, window, modifiers_change(link_modifier()));
+        // The underline spans the 8 characters of the name, each more than 7 pixels wide.
+        assert!(
+            red_in_lower_third(&mut cx, window, 0.) >= plain[0] + (8.0 * 7.0 * SCALE) as usize,
+            "the path of a file shows no underline"
+        );
+
+        for line in [1, 2] {
+            send(&mut cx, window, move_to(line as f32, link_modifier()));
+            assert_eq!(
+                red_in_lower_third(&mut cx, window, 0.),
+                plain[0],
+                "the underline of the file stays on line {line}"
+            );
+            assert_eq!(
+                red_in_lower_third(&mut cx, window, line as f32),
+                plain[line],
+                "line {line} shows an underline"
+            );
+        }
     }
 }
