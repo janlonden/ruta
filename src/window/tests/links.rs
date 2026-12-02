@@ -2,6 +2,7 @@
 //! and Ctrl on Linux, shows and opens (`docs/design.md`, Mouse). GPUI's test platform records
 //! the URL that `open_url` gets, and `opened_url` reads it.
 
+use alacritty_terminal::grid::Dimensions;
 use gpui::{Modifiers, TestAppContext};
 
 use super::mouse::text_point;
@@ -63,4 +64,131 @@ fn a_click_with_the_link_modifier_opens_an_osc_8_hyperlink(cx: &mut TestAppConte
     cx.simulate_click(text_point(1., 0.), link_modifier());
     cx.run_until_parked();
     assert_eq!(cx.opened_url().as_deref(), Some("mailto:jan@example.com"));
+}
+
+#[gpui::test]
+fn a_url_that_wraps_onto_the_next_line_opens_whole(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("link-wrap"), cx);
+    let id = focused(&window, &mut cx);
+    let columns = read_term(&window, id, &mut cx, Dimensions::columns);
+    // The URL fills the first line and goes on into the second.
+    let path = "7".repeat(columns);
+    print(
+        &format!("echo https://example.com/{path}"),
+        "https://example.com/7",
+        &window,
+        id,
+        &mut cx,
+    );
+
+    // The first character of the second line.
+    cx.simulate_click(text_point(1., 1.), link_modifier());
+    cx.run_until_parked();
+    let url = format!("https://example.com/{path}");
+    assert_eq!(cx.opened_url(), Some(url));
+}
+
+#[gpui::test]
+fn a_click_with_the_link_modifier_in_mouse_mode_opens_the_link_and_reports_nothing(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("link-mouse-mode"), cx);
+    let id = focused(&window, &mut cx);
+    print(
+        "echo https://example.com/mouse",
+        "https://example.com/mouse",
+        &window,
+        id,
+        &mut cx,
+    );
+    // The program clears nothing, so the URL stays on the first line.
+    type_line(
+        "sh -c 'stty -echo -icanon; printf \"\\033[?1000h\\033[?1006h\"; exec cat -v'",
+        &mut cx,
+    );
+    wait_for("the program turns on mouse mode", &mut cx, |cx| {
+        read_term(&window, id, cx, |term| {
+            term.mode()
+                .contains(alacritty_terminal::term::TermMode::SGR_MOUSE)
+        })
+    });
+
+    cx.simulate_click(text_point(1., 0.), link_modifier());
+    cx.run_until_parked();
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://example.com/mouse")
+    );
+    // A plain click reaches the program, after the link's click, which didn't.
+    cx.simulate_click(text_point(1., 0.), Modifiers::default());
+    wait_for("the program prints the plain click", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("^[[<0;1;1M^[[<0;1;1m")
+    });
+    let text = screen_text(&window, id, &mut cx);
+    assert_eq!(text.matches("^[[<").count(), 2, "{text}");
+}
+
+#[gpui::test]
+fn a_plain_click_on_a_url_selects_and_opens_nothing(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("link-plain"), cx);
+    let id = focused(&window, &mut cx);
+    print(
+        "echo https://example.com/plain",
+        "https://example.com/plain",
+        &window,
+        id,
+        &mut cx,
+    );
+
+    let double_click = |cx: &mut VisualTestContext| {
+        for click_count in 1..=2 {
+            cx.simulate_event(gpui::MouseDownEvent {
+                position: text_point(1., 0.),
+                modifiers: Modifiers::default(),
+                button: gpui::MouseButton::Left,
+                click_count,
+                first_mouse: false,
+            });
+            cx.simulate_event(gpui::MouseUpEvent {
+                position: text_point(1., 0.),
+                modifiers: Modifiers::default(),
+                button: gpui::MouseButton::Left,
+                click_count,
+            });
+        }
+        cx.run_until_parked();
+    };
+    double_click(&mut cx);
+    assert_eq!(cx.opened_url(), None);
+    let selected = super::mouse::selection(&window, id, &mut cx).unwrap_or_default();
+    assert!(selected.starts_with("https"), "selected {selected:?}");
+}
+
+#[gpui::test]
+fn a_click_with_the_link_modifier_on_an_unfocused_terminal_only_focuses_it(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, left) = super::mouse::two_terminals("link-first-click", cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-left"));
+    print(
+        "echo https://example.com/first",
+        "https://example.com/first",
+        &window,
+        left,
+        &mut cx,
+    );
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-right"));
+    assert!(!has_keyboard(&window, left, &mut cx));
+
+    cx.simulate_click(text_point(1., 0.), link_modifier());
+    cx.run_until_parked();
+    assert!(has_keyboard(&window, left, &mut cx));
+    assert_eq!(cx.opened_url(), None);
+
+    cx.simulate_click(text_point(1., 0.), link_modifier());
+    cx.run_until_parked();
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://example.com/first")
+    );
 }
