@@ -183,6 +183,20 @@ fn child_processes(parent: u32) -> Option<Vec<children::Child>> {
     Some(children)
 }
 
+/// Lets the shells that Ruta starts from now on, and their commands, take Ctrl+C. A process
+/// takes over from its parent whether it ignores Ctrl+C, and a parent may ignore it, such as
+/// one that started Ruta in a new process group. Then every program in a terminal would
+/// ignore the Ctrl+C that the pseudo console sends it.
+#[cfg(windows)]
+pub(crate) fn pass_ctrl_c_to_children() {
+    use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
+    // The call needs no console. Should it fail, the shells ignore Ctrl+C as Ruta's parent
+    // did, and the terminals work otherwise.
+    // SAFETY: with no handler routine the call takes plain values and only clears the flag
+    // of this process that ignores Ctrl+C.
+    let _ = unsafe { SetConsoleCtrlHandler(None, 0) };
+}
+
 /// The children of the process `pid` as a snapshot lists them, for a test that tells what it
 /// saw when it fails.
 #[cfg(all(test, windows))]

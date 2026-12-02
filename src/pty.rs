@@ -169,6 +169,8 @@ impl Pty {
             #[cfg(windows)]
             escape_args: true,
         };
+        #[cfg(windows)]
+        process::pass_ctrl_c_to_children();
         let pty = tty::new(&options, size.into(), 0).context("opening a PTY for the shell")?;
         #[cfg(unix)]
         let pid = pty.child().id();
