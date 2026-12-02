@@ -100,7 +100,8 @@ impl RutaWindow {
             })
     }
 
-    /// Gives terminal `id` the keyboard and types `paths` into it as pasted text.
+    /// Gives terminal `id` the keyboard and types `paths` into it as pasted text, quoted for
+    /// its shell.
     fn drop_paths(
         &mut self,
         id: TerminalId,
@@ -108,10 +109,10 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (Some(view), Some(text)) = (
-            self.terminal(id).cloned(),
-            shell_quoting::dropped_paths(paths),
-        ) else {
+        let Some(view) = self.terminal(id).cloned() else {
+            return;
+        };
+        let Some(text) = shell_quoting::dropped_paths(paths, view.read(cx).quoting()) else {
             return;
         };
         self.focus_on(id, window, cx);

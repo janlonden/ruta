@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::shell_quoting::quoted_path;
+use crate::shell_quoting::Quoting;
 
 /// The editor command when the config file names none. The login shell expands it, so an
 /// `EDITOR` set in the shell's startup files counts.
@@ -20,7 +20,7 @@ pub(crate) fn open_in_editor(
 ) -> (PathBuf, String) {
     let folder = root.or_else(|| path.parent()).unwrap_or(path).to_path_buf();
     let editor = editor.unwrap_or(DEFAULT_EDITOR);
-    let line = format!("{editor} {}\n", quoted_path(path));
+    let line = format!("{editor} {}\n", Quoting::Posix.quoted_path(path));
     (folder, line)
 }
 
