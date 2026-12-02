@@ -46,12 +46,15 @@ A terminal runs the user's login shell with `TERM=xterm-256color` and `COLORTERM
 - The search covers the scrollback and the screen. On the alternate screen it covers the screen only, because that screen has no scrollback.
 - The query is plain text, with no regex. It ignores case unless it has a capital letter.
 - Each change to the query goes to the most recent match, the one nearest the bottom, highlights it and scrolls the terminal so the match shows. The current match has the yellow of the 16 colors behind it, and its text takes the terminal's background color.
+- Every other match on the screen has a faint yellow behind it: the yellow mixed into its background at the share of the accent that selected text gets. Its text keeps its color. The selection wins over the faint yellow, and the current match wins over the selection.
+- The row shows the current match's place and the number of matches, such as "3 of 17". The place counts from the newest match, so Enter raises it and Shift+Enter lowers it.
 - Enter goes to the previous match, older and further up, and Shift+Enter to the next match, newer and further down. Neither moves past the oldest or the newest match.
 - A query with no match says "No match" in the row and leaves the scroll where it was.
 - Esc closes the row, clears the highlight, scrolls back to the bottom and gives the keyboard back to the terminal. The row's "close" label does the same.
 - While the row is open, the window gives the keyboard back to its field, such as after the palette closes or a focus key returns to the terminal. A click in the terminal's text gives the text the keyboard and leaves the row open.
 - The field edits as the rename field does (see "Keyboard"). Its Enter, Shift+Enter and Esc are GPUI Kit's keys, and the config file doesn't change them.
-- The first version finds the matches when the query changes. Output that arrives while the row is open doesn't update them, so the highlight stays on the character cells where the match was.
+- Output that arrives while the row is open finds the query again, which updates the count and the highlights. The current match stays on the same text, and the terminal doesn't scroll to it. A newer match below it raises its place by one.
+- The search keeps the current match by its place counted from the oldest match. When the scrollback is full, new output drops its oldest lines, and each match that leaves with them moves the current match to the next newer one. The same happens when a program rewrites a match above the current one.
 
 ## Titles and marks
 
