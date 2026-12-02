@@ -104,20 +104,19 @@ fn windows_path(path: &[u8]) -> Option<String> {
 /// `text` with each `%` and two hex digits replaced by the byte they name. A `%` without two
 /// hex digits after it stays as it is.
 fn percent_decoded(text: &[u8]) -> Vec<u8> {
-    let mut decoded = Vec::with_capacity(text.len());
     let mut rest = text;
-    while let [first, after @ ..] = rest {
+    std::iter::from_fn(|| {
+        let (&first, after) = rest.split_first()?;
         let escaped = match (first, after) {
             (b'%', [high, low, ..]) => hex_value(*high).zip(hex_value(*low)),
             _ => None,
         };
-        let (byte, next) = escaped.map_or((*first, after), |(high, low)| {
-            (high * 16 + low, &after[2..])
-        });
-        decoded.push(byte);
+        let (byte, next) =
+            escaped.map_or((first, after), |(high, low)| (high * 16 + low, &after[2..]));
         rest = next;
-    }
-    decoded
+        Some(byte)
+    })
+    .collect()
 }
 
 fn hex_value(digit: u8) -> Option<u8> {
