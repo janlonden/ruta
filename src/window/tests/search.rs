@@ -257,6 +257,22 @@ fn output_while_the_row_is_open_counts_new_matches_and_keeps_the_current_one(
 }
 
 #[gpui::test]
+fn on_the_alternate_screen_the_search_covers_the_screen_only(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-alternate"), cx);
+    let id = focused(&window, &mut cx);
+    print_three_matches(&window, id, &mut cx);
+    // A fourth match on the alternate screen, which stays while the shell waits for a line.
+    type_line("printf '\\033[?1049hfou%s 4\\n' nd; read x", &mut cx);
+    wait_for("the shell prints on the alternate screen", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("found 4")
+    });
+    press("cmd-f", &mut cx);
+    cx.simulate_input("found");
+    cx.run_until_parked();
+    assert_eq!(shown_note(&window, id, &mut cx).as_deref(), Some("1 of 1"));
+}
+
+#[gpui::test]
 fn esc_closes_the_row_scrolls_to_the_bottom_and_gives_the_keyboard_back(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("find-esc"), cx);
     let id = focused(&window, &mut cx);
