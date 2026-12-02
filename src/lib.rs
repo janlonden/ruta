@@ -5,7 +5,7 @@
 //!   `command`, `config`, `confirmation`, `editor`, `file_search`, `file_tree`, `font_size`,
 //!   `git/parse.rs`, `grid`, `joining_characters`, `keyboard`, `keys`, `links`, `list`,
 //!   `markdown`, `menu`, `mouse`, `palette`, `pointer`, `preview`, `saved`, `search`,
-//!   `shell_quoting`, `sidebar`, `status` and `toolbar`.
+//!   `shell_integration`, `shell_quoting`, `sidebar`, `status` and `toolbar`.
 //! - The edge does I/O without GPUI: `git`, `process`, `pty`, `watch`, and the files
 //!   `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`, `preview/read.rs` and
 //!   `saved/file.rs`.
@@ -56,6 +56,7 @@ mod rename_field;
 mod saved;
 mod search;
 pub mod settings;
+mod shell_integration;
 mod shell_quoting;
 mod sidebar;
 mod sidebar_listing;

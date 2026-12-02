@@ -24,6 +24,10 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 #[cfg(unix)]
 use crate::process;
 
+mod scanning;
+
+use scanning::{ReportedFolder, ScanningPty};
+
 /// Forwards events from the PTY reader thread to whoever holds the receiver.
 #[derive(Clone)]
 pub(crate) struct Listener(UnboundedSender<Event>);
@@ -148,6 +152,14 @@ pub(crate) struct Pty {
     /// The folder the shell started in.
     #[cfg(windows)]
     folder: PathBuf,
+    #[cfg_attr(
+        all(unix, not(test)),
+        expect(
+            dead_code,
+            reason = "macOS and Linux ask the OS for the folder (ADR 0005)"
+        )
+    )]
+    reported_folder: ReportedFolder,
 }
 
 impl Pty {
@@ -206,6 +218,8 @@ impl Pty {
             .try_clone()
             .context("keeping the PTY's master open")?
             .into();
+        let reported_folder = ReportedFolder::default();
+        let pty = ScanningPty::new(pty, reported_folder.clone());
         let event_loop = EventLoop::new(term.clone(), listener, pty, true, false)
             .context("starting the reader of the PTY")?;
         let sender = event_loop.channel();
@@ -220,6 +234,7 @@ impl Pty {
             master,
             #[cfg(windows)]
             folder: folder.to_path_buf(),
+            reported_folder,
         };
         Ok((pty, events_rx))
     }
@@ -232,6 +247,12 @@ impl Pty {
     /// The size the PTY has, which the view's last paint set.
     pub(crate) fn size(&self) -> Size {
         self.size
+    }
+
+    /// The last folder that the shell reported through shell integration.
+    #[cfg(any(windows, test))]
+    fn reported_folder(&self) -> Option<PathBuf> {
+        self.reported_folder.get()
     }
 
     /// The process id of the shell.
@@ -292,12 +313,16 @@ impl Pty {
             .or_else(|| process::working_directory(self.pid))
     }
 
-    /// The folder the shell started in. PowerShell's `Set-Location` doesn't change the working
-    /// directory of its process, so the process can't tell where a `cd` went (ADR 0005).
+    /// The folder that the shell last reported through shell integration, else the folder it
+    /// started in. PowerShell's `Set-Location` doesn't change the working directory of its
+    /// process, so the process can't tell where a `cd` went (ADR 0005).
     #[cfg(windows)]
     #[expect(clippy::unnecessary_wraps, reason = "the Unix version can fail")]
     pub(crate) fn folder(&self) -> Option<PathBuf> {
-        Some(self.folder.clone())
+        Some(
+            self.reported_folder()
+                .unwrap_or_else(|| self.folder.clone()),
+        )
     }
 
     /// Sends `bytes` to the shell as if they were typed.

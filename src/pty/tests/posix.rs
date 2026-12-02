@@ -3,13 +3,6 @@
 use super::*;
 use crate::testing::{self, sh, wait_for};
 
-const SIZE: Size = Size {
-    columns: 80,
-    lines: 24,
-    cell_width: 8,
-    cell_height: 16,
-};
-
 fn screen_text(pty: &Pty) -> String {
     let term = pty.term().lock();
     let mut text = String::new();
@@ -110,6 +103,22 @@ fn the_folder_follows_cd() {
     pty.write(b"cd inner\r".to_vec());
     wait_for("the folder changes", || {
         pty.folder().as_ref() == Some(&inner)
+    });
+}
+
+#[test]
+fn a_folder_the_shell_reports_reaches_the_pty_and_the_text_around_it_reaches_the_screen() {
+    let (pty, _events) = Pty::spawn(&sh(), &testing::folder("reported"), SIZE).unwrap();
+    pty.write(
+        b"printf '<before>\\033]7;file://host/tmp/re%%20ported\\033\\\\<after>\\n'\r".to_vec(),
+    );
+    wait_for("the reported folder arrives", || {
+        pty.reported_folder() == Some(PathBuf::from("/tmp/re ported"))
+    });
+    wait_for("the text around the sequence shows", || {
+        screen_text(&pty)
+            .lines()
+            .any(|line| line.trim_end() == "<before><after>")
     });
 }
 

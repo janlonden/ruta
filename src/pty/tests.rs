@@ -5,6 +5,14 @@ use super::*;
 #[cfg(unix)]
 mod posix;
 
+/// The size of the terminals that the tests start.
+const SIZE: Size = Size {
+    columns: 80,
+    lines: 24,
+    cell_width: 8,
+    cell_height: 16,
+};
+
 #[test]
 fn a_shell_is_named_after_its_program() {
     let shell = Shell {
