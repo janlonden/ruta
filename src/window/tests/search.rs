@@ -257,6 +257,24 @@ fn output_while_the_row_is_open_counts_new_matches_and_keeps_the_current_one(
 }
 
 #[gpui::test]
+fn clearing_the_scrollback_finds_the_query_again(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-clear"), cx);
+    let id = focused(&window, &mut cx);
+    print_three_matches(&window, id, &mut cx);
+    press("cmd-f", &mut cx);
+    cx.simulate_input("found");
+    cx.run_until_parked();
+    assert_eq!(shown_note(&window, id, &mut cx).as_deref(), Some("1 of 3"));
+    // Clearing the scrollback sends the shell nothing, so no output follows it.
+    press("cmd-k", &mut cx);
+    assert_eq!(
+        shown_note(&window, id, &mut cx).as_deref(),
+        Some("No match")
+    );
+    assert_eq!(current_match(&window, id, &mut cx), None);
+}
+
+#[gpui::test]
 fn on_the_alternate_screen_the_search_covers_the_screen_only(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("find-alternate"), cx);
     let id = focused(&window, &mut cx);

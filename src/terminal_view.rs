@@ -149,7 +149,7 @@ impl TerminalView {
     fn handle_event(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
             Event::Wakeup => {
-                self.search_after_output();
+                self.find_again();
                 cx.notify();
             }
             Event::ChildExit(_) => cx.notify(),

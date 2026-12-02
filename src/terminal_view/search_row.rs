@@ -80,9 +80,9 @@ impl TerminalView {
         cx.notify();
     }
 
-    /// Finds the query again after new output, with the current match on the same text. It
-    /// doesn't scroll, so the terminal stays where the user left it.
-    pub(super) fn search_after_output(&mut self) {
+    /// Finds the query again after the text changed, with the current match on the same text.
+    /// It doesn't scroll, so the terminal stays where the user left it.
+    pub(super) fn find_again(&mut self) {
         let Some(row) = &mut self.search_row else {
             return;
         };

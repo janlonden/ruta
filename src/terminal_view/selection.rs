@@ -79,7 +79,8 @@ impl TerminalView {
     }
 
     /// Drops the scrollback and the lines above the cursor. The terminal clears them itself,
-    /// because a shell's clear screen pushes the screen into the scrollback.
+    /// because a shell's clear screen pushes the screen into the scrollback. The shell gets
+    /// nothing and prints nothing, so the search finds its query again here.
     pub(super) fn clear_scrollback(
         &mut self,
         _: &ClearScrollback,
@@ -95,6 +96,7 @@ impl TerminalView {
         }
         term.clear_screen(ClearMode::Saved);
         drop(term);
+        self.find_again();
         cx.notify();
     }
 
