@@ -58,7 +58,7 @@ fn a_local_image_shows_at_its_size_a_wide_one_fits_the_line_and_others_show_alt_
                 ![Build status](https://example.com/badge.png)\n\n\
                 ![Missing logo](gone.png)\n";
     let small = png(120, 60, [RED.r, RED.g, RED.b]);
-    let wide = png(1600, 40, [BLUE.r, BLUE.g, BLUE.b]);
+    let wide = png(1600, 400, [BLUE.r, BLUE.g, BLUE.b]);
     let (mut cx, window, _) = rendered_shot_with(
         "shot-markdown-images",
         text,
@@ -89,8 +89,12 @@ fn a_local_image_shows_at_its_size_a_wide_one_fits_the_line_and_others_show_alt_
     let (xs, ys) = extent(&image, BLUE);
     let line = 100. * cell;
     let (width, height) = (logical(xs), logical(ys.clone()));
-    assert!(width <= line && width >= line - 2., "{width} {line}");
-    assert!((height - 40. * line / 1600.).abs() <= 1., "{height}");
+    // GPUI snaps the image's edges to device pixels and draws the image at its aspect ratio
+    // inside them, so a device pixel of height moves the width by the aspect ratio in device
+    // pixels. An image four times as wide as high keeps that error within 2 px.
+    let aspect = 1600. / 400.;
+    assert!((width - line).abs() <= aspect / SCALE, "{width} {line}");
+    assert!((height - line / aspect).abs() <= 1., "{height}");
     // The alt text of the remote and the missing image shows below the wide image.
     let below = ys.end as f32 / SCALE..590.;
     let (_, text_ys) = extent_where(&image, 263.0..1800.0, below, dark);
