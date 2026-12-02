@@ -15,10 +15,20 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Checks `condition` every 20 milliseconds until it holds, and fails the test with `what`
 /// after `TIMEOUT`.
-pub(crate) fn wait_for(what: &str, mut condition: impl FnMut() -> bool) {
+pub(crate) fn wait_for(what: &str, condition: impl FnMut() -> bool) {
+    wait_for_showing(what, condition, String::new);
+}
+
+/// Like `wait_for`, and a failure also prints what `seen` gives at the end, such as the
+/// processes or the screen that the test waited on.
+pub(crate) fn wait_for_showing(
+    what: &str,
+    mut condition: impl FnMut() -> bool,
+    seen: impl Fn() -> String,
+) {
     let start = Instant::now();
     while !condition() {
-        assert!(start.elapsed() < TIMEOUT, "timed out: {what}");
+        assert!(start.elapsed() < TIMEOUT, "timed out: {what}\n{}", seen());
         std::thread::sleep(Duration::from_millis(20));
     }
 }

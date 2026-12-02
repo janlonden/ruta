@@ -2,7 +2,7 @@
 //! running while its shell has a child process.
 
 use super::*;
-use crate::testing::{self, wait_for};
+use crate::testing::{self, wait_for, wait_for_showing};
 
 /// `cmd.exe` without echo and without the commands that the registry runs at its start, so
 /// nothing but the test starts a child.
@@ -24,6 +24,16 @@ fn a_child_of_the_shell_runs_and_names_the_terminal_until_ctrl_c_stops_it() {
     });
     assert!(pty.has_running_command());
     pty.write(vec![0x03]);
-    wait_for("Ctrl+C stops ping", || !pty.has_running_command());
+    wait_for_showing(
+        "Ctrl+C stops ping",
+        || !pty.has_running_command(),
+        || {
+            format!(
+                "The children of cmd: {}\nThe screen:\n{}",
+                process::listed_children(pty.pid),
+                screen_text(&pty).trim_end()
+            )
+        },
+    );
     assert_eq!(pty.foreground_command(), None);
 }

@@ -183,6 +183,13 @@ fn child_processes(parent: u32) -> Option<Vec<children::Child>> {
     Some(children)
 }
 
+/// The children of the process `pid` as a snapshot lists them, for a test that tells what it
+/// saw when it fails.
+#[cfg(all(test, windows))]
+pub(crate) fn listed_children(pid: u32) -> String {
+    format!("{:?}", child_processes(pid))
+}
+
 /// When the process `pid` started, in the system's ticks of 100 nanoseconds, or `None` when
 /// it is gone or the system won't say.
 #[cfg(windows)]

@@ -3,20 +3,6 @@
 use super::*;
 use crate::testing::{self, sh, wait_for};
 
-fn screen_text(pty: &Pty) -> String {
-    let term = pty.term().lock();
-    let mut text = String::new();
-    let mut line = None;
-    for cell in term.renderable_content().display_iter {
-        if line.is_some() && line != Some(cell.point.line) {
-            text.push('\n');
-        }
-        line = Some(cell.point.line);
-        text.push(cell.c);
-    }
-    text
-}
-
 #[test]
 fn the_shell_starts_in_the_given_folder() {
     let folder = testing::folder("folder");
