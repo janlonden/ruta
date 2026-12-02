@@ -79,7 +79,7 @@ The code is fast by construction, and no benchmarks check it. These rules are ch
 - A collection made from a known size uses `Vec::with_capacity`, and a chain calls `collect` once, at the end.
 - Work that can block (disk, git, the walk of a file tree) runs on the background executor and never on the main thread.
 - Work that repeats on the same input (shaped text, a ranked list of files) is done once and kept until the input changes.
-- A function on a hot path may take `&mut` or a borrowed slice and mutate locally, against the rules of the pure core. It carries a comment that says why the path is hot. Hot paths today are the terminal's paint, the ranking of the file search, the rows of the sidebar and a step of a resize.
+- A function on a hot path may take `&mut` or a borrowed slice and mutate locally, against the rules of the pure core. It carries a comment that says why the path is hot. Hot paths today are the terminal's paint, the ranking of the file search, the rows of the sidebar, a step of a resize and the scan of a terminal's output for the folders that shell integration reports, because every byte the shell prints passes through it.
 
 ## Naming
 
