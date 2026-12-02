@@ -5,11 +5,11 @@
 use std::sync::Arc;
 
 use gpui::{
-    Context, Div, FontWeight, IntoElement, MouseButton, MouseDownEvent, SharedString, Window, div,
-    prelude::*, px,
+    Context, Div, FontWeight, IntoElement, MouseButton, MouseDownEvent, SharedString, Window,
+    WindowControlArea, div, prelude::*, px,
 };
 
-use super::RutaWindow;
+use super::{RutaWindow, window_buttons};
 use crate::actions::{CommandPalette, RestoreMinimized, shown_key};
 use crate::look::{
     self, BAR_ITEM_GAP, BRANCH_FLOOR, FOLDER_FLOOR, GAP, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH,
@@ -21,9 +21,9 @@ use crate::toolbar::{self, Commands, Fit, Sizes, Wanted};
 
 impl RutaWindow {
     /// The toolbar at the top of the window: the sidebar's two labels above the sidebar, the
-    /// focused terminal's folder in the middle, and the minimized bar at the right end. A
-    /// drag on it moves the window, and a double click does what the system does for a title
-    /// bar.
+    /// focused terminal's folder in the middle, and the minimized bar at the right end, with
+    /// the window buttons after it on Windows. A drag on it moves the window, and a double
+    /// click does what the system does for a title bar.
     pub(super) fn render_toolbar(
         &self,
         window: &Window,
@@ -65,12 +65,17 @@ impl RutaWindow {
                 .whitespace_nowrap()
                 .text_color(dim)
         };
-        div()
-            .flex_none()
-            .h(px(look::toolbar_height(cx)))
+        let items = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
             .flex()
             .items_center()
             .overflow_hidden()
+            // Windows moves the window on a drag of this area and maximizes it on a double
+            // click, where the two calls below do nothing. An item that takes a click stops
+            // the event, and Windows leaves that click alone.
+            .window_control_area(WindowControlArea::Drag)
             .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
                 if event.click_count == 2 {
                     window.titlebar_double_click();
@@ -119,7 +124,18 @@ impl RutaWindow {
                 fit.shown_entries,
                 window,
                 cx,
-            ))
+            ));
+        // The buttons are beside the drag area and not in it, because Windows takes the first
+        // control area under the pointer in the order GPUI paints them.
+        div()
+            .flex_none()
+            .h(px(look::toolbar_height(cx)))
+            .flex()
+            .overflow_hidden()
+            .child(items)
+            .when(window_buttons::SHOWN, |toolbar| {
+                toolbar.child(window_buttons::render(window, cx))
+            })
     }
 
     /// The "Commands" label of the toolbar, with the palette's key while `commands` keeps it.
@@ -186,7 +202,7 @@ fn measured_fit(
     };
     let sizes = Sizes {
         room,
-        window_buttons: 0.,
+        window_buttons: window_buttons::width(),
         folder_floor: look::scaled(FOLDER_FLOOR, cx),
         branch_floor: look::scaled(BRANCH_FLOOR, cx),
         gap: BAR_ITEM_GAP,

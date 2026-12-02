@@ -836,6 +836,7 @@ mod minimized;
 mod mouse;
 mod sidebar;
 mod toolbar;
+mod window_buttons;
 pub(crate) use attention::start_notifications;
 use minimized::STATUS_INTERVAL;
 

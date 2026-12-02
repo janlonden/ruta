@@ -54,6 +54,17 @@ const WINDOW_BUTTONS_SPAN: f32 = 60.;
 /// the close, minimize and zoom buttons over the toolbar. The zoom button gets the same space
 /// after it as the items of the toolbar have between them.
 pub(crate) const WINDOW_BUTTONS_WIDTH: f32 = WINDOW_BUTTONS_X + WINDOW_BUTTONS_SPAN + BAR_ITEM_GAP;
+/// The width of each of the minimize, maximize and close buttons that Ruta draws at the
+/// toolbar's right end on Windows, as Windows 11 draws them in a title bar.
+pub(crate) const WINDOW_BUTTON_WIDTH: f32 = 46.;
+/// The size of the glyph on a window button on Windows, as Windows 11 draws it.
+pub(crate) const WINDOW_BUTTON_GLYPH_SIZE: f32 = 10.;
+/// The font of the glyphs on the window buttons. Windows 11 has it, and Windows 10 lacks it.
+pub(crate) const WINDOW_BUTTON_FONT: &str = "Segoe Fluent Icons";
+/// The background of the close button under the pointer: the red of Windows 11.
+pub(crate) const CLOSE_BUTTON_HOVER: Rgb = crate::colors::rgb(0x00c4_2b1c);
+/// The glyph of the close button under the pointer, white on the red as in Windows 11.
+pub(crate) const CLOSE_BUTTON_HOVER_GLYPH: Rgb = crate::colors::rgb(0x00ff_ffff);
 /// The space between the items of a row at the top: the sidebar's two labels and the items
 /// in the middle of the toolbar, the entries of the minimized bar, and the file's name and
 /// each action in the preview.
@@ -229,6 +240,26 @@ pub(crate) fn theme(cx: &App) -> &Theme {
         Some(Dark(true)) => &config.dark,
         _ => &config.light,
     }
+}
+
+/// Whether the system has `WINDOW_BUTTON_FONT`.
+struct WindowButtonFont(bool);
+
+impl Global for WindowButtonFont {}
+
+/// Notes whether `installed`, the font families of the system, has `WINDOW_BUTTON_FONT`.
+pub(crate) fn find_window_button_font(installed: &[String], cx: &mut App) {
+    let found = installed.iter().any(|name| name == WINDOW_BUTTON_FONT);
+    cx.set_global(WindowButtonFont(found));
+}
+
+/// Whether the window buttons draw their glyphs from `WINDOW_BUTTON_FONT`. Without it they
+/// draw lines.
+pub(crate) fn has_window_button_font(cx: &App) -> bool {
+    matches!(
+        cx.try_global::<WindowButtonFont>(),
+        Some(WindowButtonFont(true))
+    )
 }
 
 /// Whether the system shows the dark appearance.
