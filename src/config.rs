@@ -267,7 +267,9 @@ fn key_problem(name: &str, keys: &str, platform: Platform) -> Option<String> {
     }
     let problem = match platform {
         Platform::Linux => shifted_digit(keys),
-        Platform::Windows => shifted_digit(keys).or_else(|| altgr_chord(keys)),
+        // GPUI on Windows loads a binding through the keyboard layout, so `ctrl-shift-1`
+        // becomes the `ctrl-!` that it reports for Ctrl+Shift+1.
+        Platform::Windows => altgr_chord(keys),
         Platform::MacOs => None,
     };
     problem.map(|problem| format!("keys.{name}: {problem}"))

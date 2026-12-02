@@ -180,6 +180,17 @@ fn on_linux_shift_and_a_digit_is_refused_with_the_key_to_use_instead() {
     assert!(mac.is_ok(), "{mac:?}");
 }
 
+/// GPUI on Windows reports Ctrl+Shift+1 as `ctrl-!` too, but it loads a binding through the
+/// keyboard layout, which turns `ctrl-shift-1` into the same `ctrl-!`.
+#[test]
+fn on_windows_shift_and_a_digit_is_a_key() {
+    let windows = Config::parse(
+        "[keys]\nrename-terminal = \"ctrl-shift-1\"\n",
+        Platform::Windows,
+    );
+    assert!(windows.is_ok(), "{windows:?}");
+}
+
 /// Windows reports `AltGr` as Ctrl+Alt, so a binding of Ctrl+Alt and a key would take the
 /// character that `AltGr` and the key type, such as `@` from AltGr+2 on a Swedish layout.
 #[test]
