@@ -14,7 +14,6 @@ use gpui::{
 };
 
 use super::TerminalView;
-use super::mouse_events::modifiers;
 use crate::character_cells::CharacterCellSize;
 use crate::colors::{CellColors, Highlight, Theme};
 use crate::joining_characters::{self, Pen, Rect, Shape};
@@ -412,12 +411,9 @@ impl Element for TerminalElement {
                 }
                 let position = event.position - bounds.origin;
                 let hovered = hitbox.is_hovered(window);
-                let over_text = (hovered && focus_handle.is_focused(window)).then_some(position);
-                let modifiers = modifiers(event.modifiers);
-                view.update(cx, |view, cx| view.show_link(over_text, modifiers, cx));
-                if view.read(cx).mouse.is_pressed() || hovered {
-                    view.update(cx, |view, cx| view.mouse_move(position, event, cx));
-                }
+                view.update(cx, |view, cx| {
+                    view.pointer_moved(position, hovered, event, window, cx);
+                });
             }
         });
         window.on_mouse_event({

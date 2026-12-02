@@ -44,9 +44,27 @@ impl TerminalView {
         true
     }
 
+    /// A move of the mouse anywhere in the window, at `position` relative to the top left
+    /// corner of the text. `hovered` tells whether the pointer is over the text. A link shows
+    /// only in the terminal with the keyboard, because the first click on another only focuses.
+    pub(super) fn pointer_moved(
+        &mut self,
+        position: Point<Pixels>,
+        hovered: bool,
+        event: &MouseMoveEvent,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let over_text = (hovered && self.focus_handle.is_focused(window)).then_some(position);
+        self.show_link(over_text, modifiers(event.modifiers), cx);
+        if self.mouse.is_pressed() || hovered {
+            self.mouse_move(position, event, cx);
+        }
+    }
+
     /// A move of the mouse over the text or, while a press in the text holds a button, anywhere
     /// in the window. `position` is relative to the top left corner of the text.
-    pub(super) fn mouse_move(
+    fn mouse_move(
         &mut self,
         position: Point<Pixels>,
         event: &MouseMoveEvent,
