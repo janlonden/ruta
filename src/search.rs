@@ -23,14 +23,9 @@ pub(crate) struct Search {
 impl Search {
     /// The matches of `query` in `term`, with the newest one current.
     pub(crate) fn find<T>(term: &Term<T>, query: &str) -> Search {
-        let bottom = Point::new(term.bottommost_line(), term.last_column());
-        let top = Point::new(term.topmost_line(), Column(0));
-        let matches = regex(query).map_or_else(Vec::new, |mut regex| {
-            RegexIter::new(bottom, top, Direction::Left, term, &mut regex).collect()
-        });
         Search {
             query: query.to_string(),
-            matches,
+            matches: matches_in(term, query, Vec::new()),
             current: 0,
         }
     }
@@ -40,14 +35,15 @@ impl Search {
     /// its place counted from the oldest match. Before any match, the newest one is current.
     #[must_use]
     pub(crate) fn after_output<T>(self, term: &Term<T>) -> Search {
-        let found = Search::find(term, &self.query);
-        if self.matches.is_empty() {
-            return found;
-        }
-        let from_oldest = self.matches.len() - 1 - self.current;
+        let from_oldest = self.matches.len().checked_sub(self.current + 1);
+        let matches = matches_in(term, &self.query, self.matches);
+        let current = from_oldest.map_or(0, |from_oldest| {
+            matches.len().saturating_sub(from_oldest + 1)
+        });
         Search {
-            current: found.matches.len().saturating_sub(from_oldest + 1),
-            ..found
+            query: self.query,
+            matches,
+            current,
         }
     }
 
@@ -143,6 +139,26 @@ impl Marks<'_> {
             InMatch::Other
         })
     }
+}
+
+/// The matches of `query` in `term`, newest first, in `buffer`, whose old matches go. A search
+/// after output passes its old matches, so the search allocates nothing when the number of
+/// matches doesn't grow.
+fn matches_in<T>(term: &Term<T>, query: &str, buffer: Vec<Match>) -> Vec<Match> {
+    let mut matches = buffer;
+    matches.clear();
+    if let Some(mut regex) = regex(query) {
+        let bottom = Point::new(term.bottommost_line(), term.last_column());
+        let top = Point::new(term.topmost_line(), Column(0));
+        matches.extend(RegexIter::new(
+            bottom,
+            top,
+            Direction::Left,
+            term,
+            &mut regex,
+        ));
+    }
+    matches
 }
 
 /// The regex that finds `query` as plain text, or `None` for an empty query, which finds

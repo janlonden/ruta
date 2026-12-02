@@ -3,10 +3,12 @@
 //! finds nothing, and a "close" label. This
 //! module is in the shell. `crate::search` finds the matches and decides which one is current.
 
+use std::time::Duration;
+
 use alacritty_terminal::grid::Scroll;
 use gpui::{
     App, Context, Div, Entity, FocusHandle, Focusable, MouseButton, SharedString, Subscription,
-    Window, div, prelude::*, px,
+    Task, Window, div, prelude::*, px,
 };
 use gpui_kit::component::input::{self, Enter, InputEvent, InputState};
 
@@ -19,13 +21,26 @@ use crate::text_field;
 /// What the search row's field shows while it is empty.
 const PLACEHOLDER: &str = "Find in the scrollback";
 
+/// How long the search waits after it found the query again after output, so that a burst of
+/// output costs one search per pause (`docs/design.md`, "Find in the scrollback").
+pub(crate) const OUTPUT_PAUSE: Duration = Duration::from_millis(200);
+
 /// The search row while it is open: the field that holds the query and what the query found.
 pub(super) struct SearchRow {
     input: Entity<InputState>,
     search: Search,
     /// What the row says about `search`, made when the search changes and not on each paint.
     note: Option<SharedString>,
+    /// The pause after a search that output started, while it runs.
+    pause: Option<Pause>,
     _changes: Subscription,
+}
+
+/// The pause after a search that output started. Output during the pause waits for its end.
+struct Pause {
+    /// Whether output arrived during the pause, so the search runs again when it ends.
+    has_output: bool,
+    _timer: Task<()>,
 }
 
 impl SearchRow {
@@ -64,6 +79,7 @@ impl TerminalView {
             input,
             search: Search::default(),
             note: None,
+            pause: None,
             _changes: changes,
         });
         cx.notify();
@@ -78,6 +94,53 @@ impl TerminalView {
         row.set_search(Search::find(&self.pty.term().lock(), query));
         self.show_current_match();
         cx.notify();
+    }
+
+    /// Finds the query again after new output: at once when no pause runs, and otherwise when
+    /// the pause ends. The search holds the terminal's lock, which the paint and the reader of
+    /// the shell's output need too, so it runs on the main thread and at most once per pause.
+    pub(super) fn find_after_output(&mut self, cx: &mut Context<Self>) {
+        let Some(row) = &mut self.search_row else {
+            return;
+        };
+        if let Some(pause) = &mut row.pause {
+            pause.has_output = true;
+            return;
+        }
+        let timer = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(OUTPUT_PAUSE).await;
+                // The update fails only once the terminal is gone, and then no search is left.
+                let pauses_again = this.update(cx, Self::end_pause).unwrap_or(false);
+                if !pauses_again {
+                    break;
+                }
+            }
+        });
+        row.pause = Some(Pause {
+            has_output: false,
+            _timer: timer,
+        });
+        self.find_again();
+    }
+
+    /// Ends the pause after a search, or finds the query again when output arrived during it
+    /// and starts another pause. Returns whether another pause runs.
+    fn end_pause(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(row) = &mut self.search_row else {
+            return false;
+        };
+        let Some(pause) = &mut row.pause else {
+            return false;
+        };
+        if !pause.has_output {
+            row.pause = None;
+            return false;
+        }
+        pause.has_output = false;
+        self.find_again();
+        cx.notify();
+        true
     }
 
     /// Finds the query again after the text changed, with the current match on the same text.

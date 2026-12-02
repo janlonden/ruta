@@ -25,6 +25,8 @@ mod search_row;
 mod selection;
 
 use paint::TerminalElement;
+#[cfg(test)]
+pub(crate) use search_row::OUTPUT_PAUSE;
 use search_row::SearchRow;
 
 /// The size a PTY starts with. The view's first paint sets the real size.
@@ -149,7 +151,7 @@ impl TerminalView {
     fn handle_event(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
             Event::Wakeup => {
-                self.find_again();
+                self.find_after_output(cx);
                 cx.notify();
             }
             Event::ChildExit(_) => cx.notify(),

@@ -9,6 +9,7 @@ use super::mouse::text_point;
 use super::*;
 use crate::actions::Find;
 use crate::colors::Theme;
+use crate::terminal_view::OUTPUT_PAUSE;
 
 /// Prints three lines "found 1" to "found 3" into terminal `id`, each 100 lines above the
 /// next, and waits for the last line. The typed command doesn't hold the word "found", so
@@ -61,6 +62,20 @@ fn current_match_shows(
             (top..bottom).contains(&found.start().line.0)
         })
         .unwrap()
+}
+
+/// The text of terminal `id`'s screen at the bottom of the scrollback, also while the
+/// terminal is scrolled up.
+fn bottom_text(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> String {
+    use alacritty_terminal::index::{Column, Line, Point};
+    read_term(window, id, cx, |term| {
+        let end = Point::new(term.bottommost_line(), term.last_column());
+        term.bounds_to_string(Point::new(Line(0), Column(0)), end)
+    })
 }
 
 /// How many lines terminal `id` is scrolled up into its scrollback.
@@ -254,6 +269,37 @@ fn output_while_the_row_is_open_counts_new_matches_and_keeps_the_current_one(
         })
         .unwrap();
     assert_eq!(number, "found 2");
+}
+
+#[gpui::test]
+fn output_during_the_pause_after_a_search_is_found_when_the_pause_ends(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-pause"), cx);
+    let id = focused(&window, &mut cx);
+    print_three_matches(&window, id, &mut cx);
+    // Once the shell reads a line, it prints a line, which starts the pause, and a fourth match
+    // after a wait.
+    type_line(
+        "read x; echo first; sleep 0.3; printf 'fou%s 4\\n' nd",
+        &mut cx,
+    );
+    press("cmd-f", &mut cx);
+    cx.simulate_input("found ");
+    cx.run_until_parked();
+    assert_eq!(shown_note(&window, id, &mut cx).as_deref(), Some("1 of 3"));
+    window
+        .read_with(&cx, |this, cx| {
+            this.terminal(id).unwrap().read(cx).pty().write(&b"\n"[..]);
+        })
+        .unwrap();
+    // The app's clock stands still here, so the pause doesn't end.
+    testing::wait_for("the fourth match arrives", || {
+        cx.run_until_parked();
+        bottom_text(&window, id, &mut cx).contains("found 4")
+    });
+    assert_eq!(shown_note(&window, id, &mut cx).as_deref(), Some("1 of 3"));
+    cx.executor().advance_clock(OUTPUT_PAUSE);
+    cx.run_until_parked();
+    assert_eq!(shown_note(&window, id, &mut cx).as_deref(), Some("2 of 4"));
 }
 
 #[gpui::test]
