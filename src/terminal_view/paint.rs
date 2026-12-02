@@ -1,6 +1,7 @@
 //! Paints the visible character cells of a terminal, the cursor and the text an input method
 //! composes, and passes mouse events in the text to the view. This module is in the shell.
 
+use alacritty_terminal::index::{Column, Line, Point as GridPoint};
 use alacritty_terminal::term::TermMode;
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::vte::ansi::CursorShape;
@@ -18,11 +19,10 @@ use crate::character_cells::CharacterCellSize;
 use crate::colors::{CellColors, Highlight, Theme};
 use crate::joining_characters::{self, Pen, Rect, Shape};
 use crate::look::{
-    self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, FALLBACK_CELL_WIDTH, LINE_HEIGHT,
-    SELECTED_TEXT_ACCENT, TEXT_LINE_THICKNESS,
+    self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, FALLBACK_CELL_WIDTH, HIGHLIGHT_SHARE,
+    LINE_HEIGHT, TEXT_LINE_THICKNESS,
 };
 use crate::pty::Size;
-use crate::search::Search;
 
 /// Paints the visible character cells of one terminal and resizes the PTY to fit.
 pub(super) struct TerminalElement {
@@ -147,12 +147,14 @@ impl Element for TerminalElement {
         let view = self.view.read(cx);
         let focused = view.focus_handle.is_focused(window);
         let marked_text = view.marked_text.as_str();
-        let current_match = view.search().and_then(Search::current);
+        let search = view.search();
         let shown_link = view.shown_link.as_ref();
         let term = view.pty.term().clone();
         let term = term.lock();
         let content = term.renderable_content();
         let display_offset = content.display_offset as i32;
+        let mut marks =
+            search.map(|search| search.marks(GridPoint::new(Line(-display_offset), Column(0))));
         let mut backgrounds = Vec::new();
         let mut joining = Vec::new();
         let mut segments: Vec<Vec<Segment>> = (0..rows).map(|_| Vec::new()).collect();
@@ -168,17 +170,12 @@ impl Element for TerminalElement {
             let selected = content.selection.is_some_and(|range| {
                 range.contains_cell(&grid_cell, content.cursor.point, content.cursor.shape)
             });
-            let highlight = if current_match.is_some_and(|found| found.contains(&grid_cell.point)) {
-                Highlight::CurrentMatch
-            } else if selected {
-                Highlight::Selected
-            } else {
-                Highlight::None
-            };
+            let found = marks.as_mut().and_then(|marks| marks.at(grid_cell.point));
+            let highlight = Highlight::new(found, selected);
             let CellColors {
                 text: fg,
                 background: bg,
-            } = theme.cell_colors(cell, content.colors, highlight, SELECTED_TEXT_ACCENT);
+            } = theme.cell_colors(cell, content.colors, highlight, HIGHLIGHT_SHARE);
 
             let wide = cell.flags.contains(Flags::WIDE_CHAR);
             if bg != theme.terminal_background {

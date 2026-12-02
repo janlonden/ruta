@@ -8,6 +8,8 @@ use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::color::Colors;
 use alacritty_terminal::vte::ansi::{Color, NamedColor, Rgb};
 
+use crate::search::Found;
+
 /// The colors of one appearance, light or dark.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Theme {
@@ -159,16 +161,17 @@ impl Theme {
 
     /// The colors that `cell` is drawn in: inverse swaps its text and background, dim dims its
     /// text, and hidden text takes the background's color. A selected character cell gets
-    /// `accent_share` of the accent mixed into its background. The current match of a search
-    /// has the yellow of the 16 colors behind text in the terminal's background, whatever the
-    /// program's colors. The terminal's paint calls it for every character cell on every frame,
-    /// so it returns a `Copy` value and allocates nothing.
+    /// `share` of the accent mixed into its background, and a match of a search that isn't the
+    /// current one gets `share` of the yellow of the 16 colors. The current match has that
+    /// yellow behind text in the terminal's background, whatever the program's colors. The
+    /// terminal's paint calls it for every character cell on every frame, so it returns a
+    /// `Copy` value and allocates nothing.
     pub(crate) fn cell_colors(
         &self,
         cell: &Cell,
         colors: &Colors,
         highlight: Highlight,
-        accent_share: f32,
+        share: f32,
     ) -> CellColors {
         let (text, background) = (self.resolve(cell.fg, colors), self.resolve(cell.bg, colors));
         let (text, background) = if cell.flags.contains(Flags::INVERSE) {
@@ -190,7 +193,11 @@ impl Theme {
             Highlight::None => CellColors { text, background },
             Highlight::Selected => CellColors {
                 text,
-                background: self.selected_background(background, accent_share),
+                background: self.selected_background(background, share),
+            },
+            Highlight::Match => CellColors {
+                text,
+                background: mix(self.yellow(), background, share),
             },
             Highlight::CurrentMatch => CellColors {
                 text: self.terminal_background,
@@ -250,10 +257,25 @@ impl Theme {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Highlight {
     None,
-    /// The cell is part of the selected text.
+    /// The cell is part of the selected text. It wins over a match that isn't current.
     Selected,
+    /// The cell is part of a match of the search that isn't the current one.
+    Match,
     /// The cell is part of the match that the search row went to. It wins over the selection.
     CurrentMatch,
+}
+
+impl Highlight {
+    /// The highlight of a character cell that the match `found` covers, if any, and that is
+    /// `selected` or not.
+    pub(crate) fn new(found: Option<Found>, selected: bool) -> Highlight {
+        match (found, selected) {
+            (Some(Found::Current), _) => Highlight::CurrentMatch,
+            (_, true) => Highlight::Selected,
+            (Some(Found::Other), false) => Highlight::Match,
+            (None, false) => Highlight::None,
+        }
+    }
 }
 
 /// The text and background colors of one character cell.

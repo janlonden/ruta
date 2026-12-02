@@ -89,10 +89,59 @@ impl Search {
         Some(format!("{} of {}", self.current + 1, self.matches.len()))
     }
 
+    /// The walk over the matches that the paint takes with the character cells it draws,
+    /// starting at `top`, the first character cell shown.
+    pub(crate) fn marks(&self, top: Point) -> Marks<'_> {
+        Marks {
+            search: self,
+            left: self.matches.partition_point(|found| *found.end() >= top),
+        }
+    }
+
     /// How many matches there are.
     #[cfg(test)]
     pub(crate) fn count(&self) -> usize {
         self.matches.len()
+    }
+}
+
+/// Which match a character cell is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Found {
+    /// The match that the search row went to.
+    Current,
+    /// Any other match.
+    Other,
+}
+
+/// A walk over the matches in reading order, which tells for each character cell the paint
+/// draws whether a match covers it. The paint runs for every character cell on every frame,
+/// so the walk keeps one index into the matches and allocates nothing.
+pub(crate) struct Marks<'a> {
+    search: &'a Search,
+    /// How many matches the walk has not passed. The matches are newest first, so the next one
+    /// is at `left - 1`.
+    left: usize,
+}
+
+impl Marks<'_> {
+    /// Which match covers the character cell at `point`. Each call takes a point after the one
+    /// before. The method takes `&mut self` on the paint's hot path, so the walk moves forward
+    /// in place (`docs/rust-standards.md`, "Ownership and speed").
+    pub(crate) fn at(&mut self, point: Point) -> Option<Found> {
+        let matches = &self.search.matches;
+        while self.left > 0 && *matches[self.left - 1].end() < point {
+            self.left -= 1;
+        }
+        let index = self.left.checked_sub(1)?;
+        if *matches[index].start() > point {
+            return None;
+        }
+        Some(if index == self.search.current {
+            Found::Current
+        } else {
+            Found::Other
+        })
     }
 }
 

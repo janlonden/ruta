@@ -207,6 +207,33 @@ fn the_current_match_of_a_search_is_drawn_on_yellow_in_the_terminal_background()
 }
 
 #[test]
+fn another_match_of_a_search_mixes_yellow_into_its_background_and_keeps_its_text() {
+    let theme = Theme::dark();
+    let cell = gray_on_black(Flags::empty());
+    assert_eq!(
+        theme.cell_colors(&cell, &Colors::default(), Highlight::Match, 0.5),
+        CellColors {
+            text: rgb(0x969696),
+            background: rgb(0x806b05)
+        }
+    );
+}
+
+#[test]
+fn the_current_match_wins_over_the_selection_and_the_selection_over_other_matches() {
+    assert_eq!(
+        Highlight::new(Some(Found::Current), true),
+        Highlight::CurrentMatch
+    );
+    assert_eq!(
+        Highlight::new(Some(Found::Other), true),
+        Highlight::Selected
+    );
+    assert_eq!(Highlight::new(Some(Found::Other), false), Highlight::Match);
+    assert_eq!(Highlight::new(None, false), Highlight::None);
+}
+
+#[test]
 fn dim_text_has_the_dim_color_and_other_text_the_foreground() {
     let theme = Theme {
         foreground: rgb(0xeeeeee),

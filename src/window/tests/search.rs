@@ -349,24 +349,59 @@ fn press_in(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, keys:
 }
 
 #[test]
-fn the_current_match_is_drawn_on_yellow() {
+fn the_current_match_is_drawn_on_yellow_and_the_other_matches_on_a_faint_yellow() {
     let (mut cx, window) = screenshot_window(&testing::folder("shot-find"));
-    // "beta" alone on the third line, with the cursor hidden and sent home.
-    print(&mut cx, window, "\x1b[?25l\x1b[2J\x1b[3;1Hbeta\x1b[H");
+    // "beta" alone on the third and the fifth line, with the cursor hidden and sent home.
+    print(
+        &mut cx,
+        window,
+        "\x1b[?25l\x1b[2J\x1b[3;1Hbeta\x1b[5;1Hbeta\x1b[H",
+    );
     dispatch(&mut cx, window, Find);
     repaint(&mut cx, window);
     press_in(&mut cx, window, &["b", "e", "t", "a"]);
     let image = screenshot(&mut cx, window);
     dump(&image, "find-current-match");
 
-    let (xs, ys) = extent(&image, Theme::light().yellow());
-    let width = xs.len() as f32 / SCALE;
-    let height = ys.len() as f32 / SCALE;
-    // Four character cells of about 7.4 pixels, on one line of 18.
+    // Four character cells of about 7.4 pixels, on one line of 18. The newest match, on the
+    // fifth line, is current.
+    let size = |(xs, ys): (Range<u32>, Range<u32>)| {
+        (
+            xs.len() as f32 / SCALE,
+            ys.len() as f32 / SCALE,
+            ys.start as f32 / SCALE,
+        )
+    };
+    let (width, height, current_top) = size(extent(&image, Theme::light().yellow()));
     assert!((28.0..31.0).contains(&width), "the yellow is {width} wide");
     assert!(
         (17.0..19.0).contains(&height),
         "the yellow is {height} high"
+    );
+    // The light theme's yellow, #b25000, at 0.35 over the white of the focused terminal.
+    let faint = Rgb {
+        r: 0xe4,
+        g: 0xc2,
+        b: 0xa6,
+    };
+    // The white text on the current match blends into the same color at its edges, so the
+    // faint yellow is looked for above the current match only.
+    let above = 0.0..current_top;
+    let width_of_image = image.width() as f32 / SCALE;
+    let (width, height, other_top) =
+        size(extent_where(&image, 0.0..width_of_image, above, is(faint)));
+    assert!(
+        (28.0..31.0).contains(&width),
+        "the faint yellow is {width} wide"
+    );
+    assert!(
+        (17.0..19.0).contains(&height),
+        "the faint yellow is {height} high"
+    );
+    let lines_above = (current_top - other_top) / 18.;
+    assert!(
+        (1.9..2.1).contains(&lines_above),
+        "the other match is {lines_above} lines above the current one"
     );
 }
 

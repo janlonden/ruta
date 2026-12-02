@@ -86,8 +86,9 @@ pub(crate) const TEXT_LINE_THICKNESS: f32 = 1.;
 pub(crate) const CURSOR_THICKNESS: f32 = 2.;
 /// How opaque the block cursor of the focused terminal is.
 pub(crate) const BLOCK_CURSOR_OPACITY: f32 = 0.6;
-/// How much of the accent the background of selected text has.
-pub(crate) const SELECTED_TEXT_ACCENT: f32 = 0.35;
+/// How much of the accent the background of selected text has, and how much of the yellow of
+/// the 16 colors the background of a match has that isn't the current one.
+pub(crate) const HIGHLIGHT_SHARE: f32 = 0.35;
 
 /// How far below the toolbar the palette and the file search start.
 pub(crate) const LIST_OVER_GRID_TOP: f32 = 48.;
@@ -312,7 +313,7 @@ pub(crate) fn selection(theme: &Theme, base: Rgb) -> Hsla {
 
 /// The background of selected text in a text field on `base`, the same as in a terminal.
 pub(crate) fn selected_text(theme: &Theme, base: Rgb) -> Hsla {
-    hsla(theme.selected_background(base, SELECTED_TEXT_ACCENT))
+    hsla(theme.selected_background(base, HIGHLIGHT_SHARE))
 }
 
 /// A key in two tones: the modifiers dim, and the last key in the text color at medium

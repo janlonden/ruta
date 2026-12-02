@@ -158,3 +158,36 @@ fn output_that_brings_the_first_match_makes_it_current() {
     let search = search.after_output(&term);
     assert_eq!(current_start(&search), Some((2, 2)));
 }
+
+/// What `search` marks on `lines` of a terminal `columns` wide, walked from the first line in
+/// reading order: "c" for the current match, "o" for another match and "." for no match.
+fn marks(search: &Search, lines: std::ops::RangeInclusive<i32>, columns: usize) -> Vec<String> {
+    let mut marks = search.marks(Point::new(Line(*lines.start()), Column(0)));
+    lines
+        .map(|line| {
+            (0..columns)
+                .map(
+                    |column| match marks.at(Point::new(Line(line), Column(column))) {
+                        Some(Found::Current) => 'c',
+                        Some(Found::Other) => 'o',
+                        None => '.',
+                    },
+                )
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn the_marks_tell_the_current_match_from_the_others() {
+    let term = term(8, 5, "ab x ab\r\nab\r\n");
+    let search = Search::find(&term, "ab").older();
+    assert_eq!(marks(&search, 0..=1, 8), ["oo...cc.", "oo......"]);
+}
+
+#[test]
+fn the_marks_start_at_the_top_line_shown_and_cover_a_match_that_starts_above_it() {
+    let term = term(5, 5, "abcd\r\nxxxabcdef\r\n");
+    let search = Search::find(&term, "abcd");
+    assert_eq!(marks(&search, 1..=2, 5), ["...cc", "cc..."]);
+}
