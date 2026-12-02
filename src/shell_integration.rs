@@ -9,6 +9,69 @@ const BELL: u8 = 0x07;
 /// bytes on Linux) fits, and a longer sequence reports no folder.
 const LONGEST_SEQUENCE: usize = 16 * 1024;
 
+/// What Ruta adds to a shell to start it with shell integration (ADR 0005).
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "macOS and Linux shells get no shell integration (ADR 0005)"
+    )
+)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Integration {
+    /// Arguments after the shell's own.
+    Arguments(Vec<String>),
+    /// The value of cmd's `PROMPT` variable.
+    Prompt(String),
+    /// The shell gets no integration.
+    None,
+}
+
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "macOS and Linux shells get no shell integration (ADR 0005)"
+    )
+)]
+impl Integration {
+    /// The script that PowerShell runs after the profile, with `-NoExit` so that it stays open.
+    /// It wraps the prompt function so that each prompt prints its folder in OSC 9;9 first. A
+    /// provider path that isn't a folder, such as `HKCU:\`, prints nothing. The original prompt
+    /// runs first, because prompt tools read `$?` for the last command's result. The script has
+    /// no double quotes, so the quoting of its argument can't break it.
+    const POWERSHELL_SCRIPT: &str = "$global:RutaPrompt = $function:prompt; \
+         function global:prompt { \
+         $prompt = & $global:RutaPrompt; \
+         $location = $executionContext.SessionState.Path.CurrentLocation; \
+         if ($location.Provider.Name -ne 'FileSystem') { return $prompt }; \
+         ('{0}]9;9;{1}{2}{1}{0}\\' -f [char]27, [char]34, $location.ProviderPath) + $prompt }";
+
+    /// The prompt that cmd shows when the `PROMPT` variable is unset.
+    const CMD_DEFAULT_PROMPT: &str = "$P$G";
+
+    /// The integration of the shell that `program` starts, picked from the program's file
+    /// name. `user_prompt` is the `PROMPT` variable that cmd would otherwise get.
+    pub(crate) fn for_shell(program: &str, user_prompt: Option<&str>) -> Integration {
+        let file_name = program.rsplit(['/', '\\']).next().unwrap_or(program);
+        let file_name = file_name.to_ascii_lowercase();
+        match file_name.strip_suffix(".exe").unwrap_or(&file_name) {
+            "pwsh" | "powershell" => Integration::Arguments(vec![
+                "-NoExit".into(),
+                "-Command".into(),
+                Integration::POWERSHELL_SCRIPT.into(),
+            ]),
+            "cmd" => {
+                let user_prompt = user_prompt
+                    .filter(|prompt| !prompt.is_empty())
+                    .unwrap_or(Integration::CMD_DEFAULT_PROMPT);
+                Integration::Prompt(format!("$e]9;9;$P$e\\{user_prompt}"))
+            }
+            _ => Integration::None,
+        }
+    }
+}
+
 /// Finds the folders that shell integration prints in a terminal's output, which arrives in
 /// reads of any length.
 #[derive(Clone, Debug, Default, PartialEq)]

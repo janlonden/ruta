@@ -26,6 +26,9 @@ use crate::process;
 
 mod scanning;
 
+#[cfg(windows)]
+use crate::shell_integration::Integration;
+
 use scanning::{ReportedFolder, ScanningPty};
 
 /// Forwards events from the PTY reader thread to whoever holds the receiver.
@@ -180,7 +183,6 @@ impl Pty {
         let term = Term::new(Config::default(), &size, listener.clone());
         let term = Arc::new(FairMutex::new(term));
 
-        #[cfg_attr(windows, expect(unused_mut, reason = "only POSIX shells get a PATH"))]
         let mut env = HashMap::from([
             ("TERM".into(), "xterm-256color".into()),
             ("COLORTERM".into(), "truecolor".into()),
@@ -191,6 +193,8 @@ impl Pty {
         }
         // On macOS, alacritty_terminal starts a shell of `None` through `/usr/bin/login`,
         // and the child pid would then be login's, not the shell's.
+        #[cfg(windows)]
+        let shell = &with_integration(shell, &mut env);
         let options = tty::Options {
             shell: Some(tty::Shell::new(shell.program.clone(), shell.args.clone())),
             working_directory: Some(folder.to_path_buf()),
@@ -351,6 +355,24 @@ impl Pty {
 impl Drop for Pty {
     fn drop(&mut self) {
         self.hang_up();
+    }
+}
+
+/// `shell` with the shell integration of its program: arguments for PowerShell, or cmd's
+/// `PROMPT` in `env`.
+#[cfg(windows)]
+fn with_integration(shell: &Shell, env: &mut HashMap<String, String>) -> Shell {
+    let user_prompt = std::env::var("PROMPT").ok();
+    match Integration::for_shell(&shell.program, user_prompt.as_deref()) {
+        Integration::Arguments(arguments) => Shell {
+            program: shell.program.clone(),
+            args: shell.args.iter().cloned().chain(arguments).collect(),
+        },
+        Integration::Prompt(prompt) => {
+            env.insert("PROMPT".into(), prompt);
+            shell.clone()
+        }
+        Integration::None => shell.clone(),
     }
 }
 

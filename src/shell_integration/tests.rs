@@ -81,3 +81,55 @@ fn a_sequence_longer_than_any_path_reports_nothing_and_the_next_one_still_report
         Some(PathBuf::from(r"C:\short"))
     );
 }
+
+#[test]
+fn powershell_gets_a_script_that_wraps_its_prompt_after_the_profile() {
+    let expected = Integration::Arguments(vec![
+        "-NoExit".into(),
+        "-Command".into(),
+        Integration::POWERSHELL_SCRIPT.into(),
+    ]);
+    for program in [
+        "pwsh.exe",
+        "powershell.exe",
+        r"C:\Program Files\PowerShell\7\pwsh.exe",
+        "PowerShell.EXE",
+        "pwsh",
+    ] {
+        assert_eq!(Integration::for_shell(program, None), expected, "{program}");
+    }
+}
+
+#[test]
+fn cmd_gets_a_prompt_that_reports_the_folder_before_the_users_prompt() {
+    assert_eq!(
+        Integration::for_shell(r"C:\Windows\System32\CMD.EXE", Some("$T $P$G")),
+        Integration::Prompt("$e]9;9;$P$e\\$T $P$G".into())
+    );
+}
+
+#[test]
+fn cmd_without_a_prompt_of_the_users_gets_the_default_one_after_the_report() {
+    for prompt in [None, Some("")] {
+        assert_eq!(
+            Integration::for_shell("cmd", prompt),
+            Integration::Prompt("$e]9;9;$P$e\\$P$G".into())
+        );
+    }
+}
+
+#[test]
+fn other_shells_get_no_integration() {
+    for program in [
+        r"C:\Program Files\Git\bin\bash.exe",
+        "nu.exe",
+        "/bin/zsh",
+        "cmdx.exe",
+    ] {
+        assert_eq!(
+            Integration::for_shell(program, Some("$P$G")),
+            Integration::None,
+            "{program}"
+        );
+    }
+}

@@ -1,9 +1,12 @@
-//! The tests of the shell that a terminal runs. `posix` starts real shells on real PTYs.
+//! The tests of the shell that a terminal runs. `posix` starts real POSIX shells on real
+//! PTYs, and `shell_integration` starts cmd and PowerShell on Windows.
 
 use super::*;
 
 #[cfg(unix)]
 mod posix;
+#[cfg(windows)]
+mod shell_integration;
 
 /// The size of the terminals that the tests start.
 const SIZE: Size = Size {
