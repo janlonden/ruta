@@ -271,7 +271,9 @@ fn windows_path(local_app_data: Option<&Path>) -> Option<PathBuf> {
 }
 
 fn linux_path(home: Option<&Path>, state_home: Option<&Path>) -> Option<PathBuf> {
-    let state_home = match state_home.filter(|folder| folder.is_absolute()) {
+    // On Linux a path with a root is absolute. `is_absolute` also wants a drive on Windows,
+    // and the rule is tested there too.
+    let state_home = match state_home.filter(|folder| folder.has_root()) {
         Some(folder) => folder.to_path_buf(),
         None => home?.join(".local/state"),
     };
