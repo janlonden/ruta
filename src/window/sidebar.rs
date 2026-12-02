@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use super::{RutaWindow, SubscribedView};
+use crate::command::Platform;
 use crate::editor;
 use crate::keyboard::{self, Keyboard, Opener};
 use crate::look::{self, GAP, SIDEBAR_WIDTH};
@@ -288,8 +289,8 @@ impl RutaWindow {
         }
     }
 
-    /// Types the editor command and the path into a new terminal, as `editor::open_in_editor`
-    /// gives them.
+    /// Types the editor command and the path into a new terminal, as `editor::line` gives
+    /// them.
     pub(super) fn open_current_in_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(path) = self.current_path(cx) {
             self.open_in_editor_at(&path, window, cx);
@@ -316,19 +317,25 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let editor = settings::config(cx).editor.as_deref();
-        let (folder, line) = editor::open_in_editor(editor, root, path);
         // A refused split leaves the keyboard where it is, so the preview stays open with it.
         if !self.has_room_to_open_terminal() {
             return;
         }
         self.preview = None;
-        let Some(id) = self.open_terminal(&folder, window, cx) else {
+        let Some(id) = self.open_terminal(&editor::folder(root, path), window, cx) else {
             return;
         };
-        if let Some(view) = self.terminal(id) {
-            view.read(cx).pty().write(line.into_bytes());
-        }
+        let Some(view) = self.terminal(id) else {
+            return;
+        };
+        let environment = std::env::var("EDITOR").ok();
+        let editor = settings::config(cx)
+            .editor
+            .as_deref()
+            .unwrap_or_else(|| editor::default_editor(Platform::current(), environment.as_deref()));
+        let view = view.read(cx);
+        view.pty()
+            .write(editor::line(editor, path, view.quoting()).into_bytes());
     }
 
     /// The sidebar, or `None` while it is hidden.

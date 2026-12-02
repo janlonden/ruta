@@ -3,25 +3,39 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::command::Platform;
 use crate::shell_quoting::Quoting;
 
-/// The editor command when the config file names none. The login shell expands it, so an
-/// `EDITOR` set in the shell's startup files counts.
-const DEFAULT_EDITOR: &str = "${EDITOR:-vi}";
+/// The editor command on macOS and Linux when the config file names none. The login shell
+/// expands it, so an `EDITOR` set in the shell's startup files counts.
+const DEFAULT_EDITOR_POSIX: &str = "${EDITOR:-vi}";
+/// The editor on Windows when the config file and `EDITOR` name none: Microsoft Edit, which
+/// Windows 11 has since 25H2.
+const DEFAULT_EDITOR_WINDOWS: &str = "edit";
 
-/// The folder of the new terminal that opens `path` in `editor`, and the line to type into its
-/// shell. The terminal starts in `root`, the root of the file tree, or in the file's folder
-/// when the sidebar has no root. Typing the line keeps the shell when the editor quits, and
+/// The editor command when the config file names none, with `environment` the value of
+/// `EDITOR` that the app has. PowerShell and cmd can't expand `${EDITOR:-vi}`, so on Windows the
+/// app reads `EDITOR` itself.
+pub(crate) fn default_editor(platform: Platform, environment: Option<&str>) -> &str {
+    match platform {
+        Platform::MacOs | Platform::Linux => DEFAULT_EDITOR_POSIX,
+        Platform::Windows => environment
+            .filter(|editor| !editor.is_empty())
+            .unwrap_or(DEFAULT_EDITOR_WINDOWS),
+    }
+}
+
+/// The folder of the new terminal that opens `path` in the editor: `root`, the root of the file
+/// tree, or the file's folder when the sidebar has no root.
+pub(crate) fn folder(root: Option<&Path>, path: &Path) -> PathBuf {
+    root.or_else(|| path.parent()).unwrap_or(path).to_path_buf()
+}
+
+/// The line to type into the new terminal's shell, whose `quoting` the path follows, with the
+/// byte of the Enter key after it. Typing the line keeps the shell when the editor quits, and
 /// shows why an editor did not start.
-pub(crate) fn open_in_editor(
-    editor: Option<&str>,
-    root: Option<&Path>,
-    path: &Path,
-) -> (PathBuf, String) {
-    let folder = root.or_else(|| path.parent()).unwrap_or(path).to_path_buf();
-    let editor = editor.unwrap_or(DEFAULT_EDITOR);
-    let line = format!("{editor} {}\n", Quoting::Posix.quoted_path(path));
-    (folder, line)
+pub(crate) fn line(editor: &str, path: &Path, quoting: Quoting) -> String {
+    format!("{editor} {}\r", quoting.quoted_path(path))
 }
 
 #[cfg(test)]

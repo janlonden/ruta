@@ -6,37 +6,69 @@ use super::*;
 
 #[test]
 fn the_editor_opens_the_path_in_the_root_folder() {
-    let (folder, line) = open_in_editor(
-        Some("hx"),
-        Some(Path::new("/repo")),
-        Path::new("/repo/src/main.rs"),
+    assert_eq!(
+        folder(Some(Path::new("/repo")), Path::new("/repo/src/main.rs")),
+        PathBuf::from("/repo")
     );
-    assert_eq!(folder, PathBuf::from("/repo"));
-    assert_eq!(line, "hx /repo/src/main.rs\n");
-}
-
-#[test]
-fn without_an_editor_in_the_config_file_the_shell_picks_editor_or_vi() {
-    let (_, line) = open_in_editor(None, Some(Path::new("/repo")), Path::new("/repo/a"));
-    assert_eq!(line, "${EDITOR:-vi} /repo/a\n");
+    assert_eq!(
+        line("hx", Path::new("/repo/src/main.rs"), Quoting::Posix),
+        "hx /repo/src/main.rs\r"
+    );
 }
 
 #[test]
 fn without_a_root_the_editor_runs_in_the_folder_of_the_file() {
-    let (folder, _) = open_in_editor(Some("hx"), None, Path::new("/notes/today.md"));
-    assert_eq!(folder, PathBuf::from("/notes"));
+    assert_eq!(
+        folder(None, Path::new("/notes/today.md")),
+        PathBuf::from("/notes")
+    );
+}
+
+#[test]
+fn on_macos_and_linux_the_shell_picks_editor_or_vi() {
+    for platform in [Platform::MacOs, Platform::Linux] {
+        assert_eq!(default_editor(platform, Some("nano")), "${EDITOR:-vi}");
+        assert_eq!(default_editor(platform, None), "${EDITOR:-vi}");
+    }
+}
+
+#[test]
+fn on_windows_the_default_editor_is_editor_from_the_environment_or_edit() {
+    assert_eq!(
+        default_editor(Platform::Windows, Some("notepad")),
+        "notepad"
+    );
+    assert_eq!(default_editor(Platform::Windows, Some("")), "edit");
+    assert_eq!(default_editor(Platform::Windows, None), "edit");
+}
+
+#[test]
+fn the_path_is_quoted_for_the_shell_of_the_terminal() {
+    let path = Path::new(r"C:\it's here\100%.txt");
+    assert_eq!(
+        line("edit", path, Quoting::PowerShell),
+        "edit 'C:\\it''s here\\100%.txt'\r"
+    );
+    assert_eq!(
+        line("edit", path, Quoting::Cmd),
+        "edit \"C:\\it's here\\100\"^%\".txt\"\r"
+    );
 }
 
 #[test]
 fn a_single_quote_in_the_path_stays_part_of_the_path() {
-    let (_, line) = open_in_editor(Some("hx"), None, Path::new("/it's here"));
-    assert_eq!(line, "hx '/it'\\''s here'\n");
+    assert_eq!(
+        line("hx", Path::new("/it's here"), Quoting::Posix),
+        "hx '/it'\\''s here'\r"
+    );
 }
 
 #[test]
 fn a_tab_in_the_path_is_typed_as_an_escape() {
-    let (_, line) = open_in_editor(Some("hx"), None, Path::new("/notes/a\tb.md"));
-    assert_eq!(line, "hx $'/notes/a\\tb.md'\n");
+    assert_eq!(
+        line("hx", Path::new("/notes/a\tb.md"), Quoting::Posix),
+        "hx $'/notes/a\\tb.md'\r"
+    );
 }
 
 #[cfg(unix)]
@@ -46,6 +78,8 @@ fn a_path_that_is_not_utf_8_is_typed_byte_for_byte() {
     use std::os::unix::ffi::OsStrExt;
 
     let path = Path::new(OsStr::from_bytes(b"/notes/caf\xe9.md"));
-    let (_, line) = open_in_editor(Some("hx"), None, path);
-    assert_eq!(line, "hx $'/notes/caf\\xe9.md'\n");
+    assert_eq!(
+        line("hx", path, Quoting::Posix),
+        "hx $'/notes/caf\\xe9.md'\r"
+    );
 }
