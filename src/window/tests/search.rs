@@ -5,6 +5,7 @@
 use alacritty_terminal::grid::Dimensions;
 use gpui::{Modifiers, MouseButton, TestAppContext};
 
+use super::mouse::text_point;
 use super::*;
 use crate::actions::Find;
 use crate::colors::Theme;
@@ -324,4 +325,31 @@ fn cmd_f_in_the_open_row_selects_the_query_so_typing_replaces_it(cx: &mut TestAp
         })
         .unwrap();
     assert_eq!(query, "x");
+}
+
+#[gpui::test]
+fn the_link_modifier_shows_no_link_while_the_search_row_has_the_keyboard(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-link"), cx);
+    let id = focused(&window, &mut cx);
+    type_line("clear; echo https://example.com/$((6*7))", &mut cx);
+    wait_for("the shell prints the URL", &mut cx, |cx| {
+        screen_text(&window, id, cx).starts_with("https://example.com/42")
+    });
+    let shows_link = |cx: &mut VisualTestContext| {
+        window
+            .read_with(cx, |this, cx| {
+                this.terminal(id).unwrap().read(cx).shows_link()
+            })
+            .unwrap()
+    };
+    let link_modifier = if cfg!(target_os = "macos") {
+        Modifiers::command()
+    } else {
+        Modifiers::control()
+    };
+    press("cmd-f", &mut cx);
+    cx.simulate_mouse_move(text_point(1., 0.), None, Modifiers::default());
+    cx.simulate_modifiers_change(link_modifier);
+    cx.run_until_parked();
+    assert!(!shows_link(&mut cx));
 }
