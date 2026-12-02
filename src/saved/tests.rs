@@ -414,6 +414,15 @@ fn on_macos_the_file_is_in_application_support() {
 }
 
 #[test]
+fn on_windows_the_file_is_in_the_ruta_folder_of_local_app_data() {
+    assert_eq!(
+        windows_path(Some(Path::new("/Users/jan/AppData/Local"))),
+        Some(PathBuf::from("/Users/jan/AppData/Local/ruta/windows.json"))
+    );
+    assert_eq!(windows_path(None), None);
+}
+
+#[test]
 fn on_linux_the_file_is_in_xdg_state_home_or_else_in_local_state() {
     let home = Some(Path::new("/home/jan"));
     assert_eq!(

@@ -266,6 +266,10 @@ fn macos_path(home: Option<&Path>) -> Option<PathBuf> {
     )
 }
 
+fn windows_path(local_app_data: Option<&Path>) -> Option<PathBuf> {
+    Some(local_app_data?.join("ruta").join(FILE_NAME))
+}
+
 fn linux_path(home: Option<&Path>, state_home: Option<&Path>) -> Option<PathBuf> {
     let state_home = match state_home.filter(|folder| folder.is_absolute()) {
         Some(folder) => folder.to_path_buf(),

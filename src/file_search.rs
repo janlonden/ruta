@@ -356,7 +356,9 @@ fn merge<T>(old: Vec<T>, new: Vec<T>, compare: impl Fn(&T, &T) -> Ordering) -> V
 /// don't all appear in `key` in order. Matching from the end puts as many letters as
 /// possible in the file name.
 fn letters_in_name(query: &str, key: &str) -> Option<usize> {
-    let name_start = key.rfind('/').map_or(0, |slash| slash + 1);
+    let name_start = key
+        .rfind(std::path::is_separator)
+        .map_or(0, |separator| separator + 1);
     // No byte of a character outside ASCII equals an ASCII byte, so for an ASCII query the
     // bytes match the same letters as the characters do, in less time.
     if query.is_ascii() {

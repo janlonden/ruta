@@ -273,6 +273,13 @@ fn key_problem(name: &str, keys: &str, platform: Platform) -> Option<String> {
     }
 }
 
+/// The config file's path on Windows from the value of `APPDATA`.
+fn windows_file_path(app_data: Option<OsString>) -> PathBuf {
+    PathBuf::from(app_data.unwrap_or_else(|| "/".into()))
+        .join("ruta")
+        .join("config.toml")
+}
+
 /// The config file's path from the values of `HOME` and `XDG_CONFIG_HOME`.
 fn file_path(home: Option<OsString>, config_home: Option<OsString>) -> PathBuf {
     let folder = match config_home.filter(|folder| !folder.is_empty()) {

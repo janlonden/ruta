@@ -1,14 +1,23 @@
-//! Reading and writing the state file. This module is in the edge layer: it reads `HOME`,
-//! `XDG_STATE_HOME` and the file, and `Saved::from_json` checks what it hands over.
+//! Reading and writing the state file. This module is in the edge layer: it reads `HOME` and
+//! `XDG_STATE_HOME`, or `LOCALAPPDATA` on Windows, and the file, and `Saved::from_json` checks
+//! what it hands over.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 
-use super::{Saved, linux_path, macos_path};
+use super::{Saved, linux_path, macos_path, windows_path};
 
-/// The file in the platform's state folder, or `None` when `HOME` is not set.
+/// The file in the platform's state folder, or `None` when `HOME`, or `LOCALAPPDATA` on
+/// Windows, is not set.
 pub(crate) fn default_path() -> Option<PathBuf> {
+    if cfg!(windows) {
+        return windows_path(
+            std::env::var_os("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .as_deref(),
+        );
+    }
     let home = std::env::var_os("HOME").map(PathBuf::from);
     if cfg!(target_os = "macos") {
         macos_path(home.as_deref())

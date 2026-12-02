@@ -56,6 +56,27 @@ fn matches_in_the_file_name_rank_above_matches_in_the_folders() {
     );
 }
 
+#[cfg(windows)]
+#[test]
+fn on_windows_a_backslash_ends_the_folders_of_a_path() {
+    let mut search = search(&[
+        r"grid\module\tests.rs",
+        r"src\grid\module.rs",
+        r"src\grimod.rs",
+        r"grid\mod\x.rs",
+    ]);
+    search = search.with_query("grimod");
+    assert_eq!(
+        shown(&search),
+        [
+            r"src\grimod.rs",
+            r"src\grid\module.rs",
+            r"grid\mod\x.rs",
+            r"grid\module\tests.rs"
+        ]
+    );
+}
+
 #[test]
 fn among_equal_matches_the_shorter_path_comes_first() {
     let mut search = search(&["src/b/main.rs", "main.rs", "src/main.rs", "src/a/main.rs"]);

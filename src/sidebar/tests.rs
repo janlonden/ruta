@@ -452,6 +452,19 @@ fn each_view_keeps_its_own_selection() {
     assert_eq!(selected(&sidebar).as_deref(), Some("change Staged a.rs"));
 }
 
+#[cfg(windows)]
+#[test]
+fn on_windows_the_toolbar_writes_the_home_folder_as_a_tilde_with_a_backslash() {
+    let home = Path::new(r"C:\Users\jan");
+    assert_eq!(folder_label(Path::new(r"C:\Users\jan"), home), "~");
+    assert_eq!(
+        folder_label(Path::new(r"C:\Users\jan\code\ruta"), home),
+        r"~\code\ruta"
+    );
+    assert_eq!(folder_label(Path::new(r"D:\work"), home), r"D:\work");
+}
+
+#[cfg(unix)]
 #[test]
 fn the_toolbar_writes_the_home_folder_as_a_tilde() {
     let home = Path::new("/Users/jan");

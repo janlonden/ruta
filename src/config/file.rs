@@ -1,20 +1,25 @@
 //! Reading the config file from disk. This module is in the edge layer: it reads `HOME`,
-//! `XDG_CONFIG_HOME` and the file, and `Config::parse` checks what it hands over.
+//! `XDG_CONFIG_HOME` or `APPDATA` and the file, and `Config::parse` checks what it hands over.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 
-use super::{Config, ConfigError, file_path};
+use super::{Config, ConfigError, file_path, windows_file_path};
 use crate::command::Platform;
 
 /// Where the config file lives: `$XDG_CONFIG_HOME/ruta/config.toml`, or
-/// `~/.config/ruta/config.toml` when `XDG_CONFIG_HOME` is not set or empty.
+/// `~/.config/ruta/config.toml` when `XDG_CONFIG_HOME` is not set or empty. On Windows it is
+/// `%APPDATA%\ruta\config.toml`.
 pub fn path() -> PathBuf {
-    file_path(
-        std::env::var_os("HOME"),
-        std::env::var_os("XDG_CONFIG_HOME"),
-    )
+    if cfg!(windows) {
+        windows_file_path(std::env::var_os("APPDATA"))
+    } else {
+        file_path(
+            std::env::var_os("HOME"),
+            std::env::var_os("XDG_CONFIG_HOME"),
+        )
+    }
 }
 
 /// Reads the config file. A missing file gives the defaults.

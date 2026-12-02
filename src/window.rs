@@ -821,9 +821,11 @@ impl Render for RutaWindow {
     }
 }
 
-/// The home folder, or `/` when `HOME` is not set.
+/// The home folder from `HOME`, or from `USERPROFILE` on Windows. It is `/` when the variable
+/// is not set.
 pub(crate) fn home_folder() -> PathBuf {
-    std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from)
+    let variable = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(variable).map_or_else(|| PathBuf::from("/"), PathBuf::from)
 }
 
 mod attention;

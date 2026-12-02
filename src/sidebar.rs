@@ -602,7 +602,7 @@ fn name<'a>(entry: &Entry<'a>) -> std::borrow::Cow<'a, str> {
 pub(crate) fn folder_label(folder: &Path, home: &Path) -> String {
     match folder.strip_prefix(home) {
         Ok(rest) if rest.as_os_str().is_empty() => "~".to_string(),
-        Ok(rest) => format!("~/{}", rest.display()),
+        Ok(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
         Err(_) => folder.display().to_string(),
     }
 }

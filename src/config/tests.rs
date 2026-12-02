@@ -428,6 +428,14 @@ fn a_key_splits_into_plain_text_the_modifier_symbols_and_the_last_key() {
 }
 
 #[test]
+fn on_windows_the_file_lives_in_the_ruta_folder_of_app_data() {
+    assert_eq!(
+        windows_file_path(Some("/Users/jan/AppData/Roaming".into())),
+        PathBuf::from("/Users/jan/AppData/Roaming/ruta/config.toml")
+    );
+}
+
+#[test]
 fn the_file_lives_in_the_ruta_folder_of_the_config_folder() {
     assert_eq!(
         file_path(Some("/home/jan".into()), None),
