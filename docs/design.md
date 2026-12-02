@@ -297,6 +297,7 @@ The look is variant C of the look prototype, with the hairlines taken out as in 
 ## Platforms and distribution
 
 - macOS, Linux and Windows 11 are the supported targets. Windows 10 may work and is untested.
+- On Windows every path that Ruta shows or copies has `\` between its folders: in the changes list, the file search, a copied path and a message of the preview. Git for Windows writes `/`, and Ruta turns it into `\` when it reads git's output. The toolbar writes the home folder as `~\`.
 - On Windows the window tests that type into `/bin/sh` and the screenshot tests don't run, because GPUI on Windows has no headless renderer and keeps its text system private. The gate there runs the other tests.
 - Each GitHub Release has a prebuilt `Ruta.app` for Apple Silicon Macs and a binary for x86_64 Linux. `install.sh` installs the latest one, and running it again updates Ruta. There is no auto-update and no signing beyond the ad-hoc signature. `docs/adr/0004-releases-with-an-install-script.md` has the reasons, and `docs/releasing.md` the steps.
 - Each release also has `ruta.exe` for x86_64 Windows, unsigned. `install.ps1` puts it in `%LOCALAPPDATA%\Programs\Ruta`, adds a Start menu shortcut that carries the app's ID, and leaves PATH alone. Running it again updates Ruta, once Ruta has quit. `docs/adr/0006-a-windows-release-with-a-powershell-install-script.md` has the reasons.

@@ -159,16 +159,19 @@ pub(super) fn parse_numstat(output: &[u8]) -> HashMap<PathBuf, Option<(u32, u32)
 }
 
 /// A path from the bytes that git writes. On Unix they need not be UTF-8. Git for Windows
-/// writes UTF-8.
+/// writes UTF-8 with `/` between folders, which becomes `\`, as Windows writes a path.
 pub(super) fn path_from(bytes: &[u8]) -> PathBuf {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
         std::ffi::OsStr::from_bytes(bytes).into()
     }
+    // A root from git is then the same text as the folder from Windows, and a path is
+    // written one way in the sidebar, the file search and a copied path
+    // (`docs/design.md`, Platforms and distribution).
     #[cfg(windows)]
     {
-        String::from_utf8_lossy(bytes).into_owned().into()
+        String::from_utf8_lossy(bytes).replace('/', "\\").into()
     }
 }
 

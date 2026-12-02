@@ -1,6 +1,6 @@
 //! These tests run `git` in scratch repos.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::testing::{self, git, write};
@@ -19,6 +19,25 @@ fn a_subfolder_of_a_repo_has_the_repo_as_its_root() {
     let location = locate(&repo.join("src"));
     assert_eq!(location.root, repo);
     assert_eq!(location.git_dir, Some(repo.join(".git")));
+}
+
+/// A path compares equal on Windows whether `/` or `\` is between its folders, so these
+/// compare the text, which the sidebar shows and a copied path holds.
+#[test]
+fn a_root_and_a_change_from_git_are_written_as_the_system_writes_paths() {
+    let repo = testing::repo("git-written", &[("src/main.rs", "fn main() {}\n")]);
+    write(&repo, "src/main.rs", "fn main() {}\n\n");
+    let location = locate(&repo.join("src"));
+    assert_eq!(location.root.as_os_str(), repo.as_os_str());
+    assert_eq!(
+        location.git_dir.unwrap().as_os_str(),
+        repo.join(".git").as_os_str()
+    );
+    let changes = status(&repo).changes;
+    assert_eq!(
+        changes[0].path.as_os_str(),
+        Path::new("src").join("main.rs").as_os_str()
+    );
 }
 
 #[test]
