@@ -26,6 +26,13 @@ pub(super) struct SearchRow {
     _changes: Subscription,
 }
 
+impl SearchRow {
+    /// The focus handle of the row's field.
+    fn field_handle(&self, cx: &App) -> FocusHandle {
+        self.input.read(cx).focus_handle(cx)
+    }
+}
+
 impl TerminalView {
     /// Opens the search row with the keyboard in its field. On an open row it selects the
     /// query, so typing replaces it.
@@ -117,10 +124,9 @@ impl TerminalView {
     /// Where the keyboard goes when the window gives it to this terminal: the field of the
     /// open search row, or the terminal's text.
     pub(crate) fn keyboard_handle(&self, cx: &App) -> FocusHandle {
-        self.search_row.as_ref().map_or_else(
-            || self.focus_handle.clone(),
-            |row| row.input.read(cx).focus_handle(cx),
-        )
+        self.search_row
+            .as_ref()
+            .map_or_else(|| self.focus_handle.clone(), |row| row.field_handle(cx))
     }
 
     /// The text in the field of the open search row.
@@ -135,14 +141,14 @@ impl TerminalView {
     pub(crate) fn search_field_has_keyboard(&self, window: &Window, cx: &App) -> bool {
         self.search_row
             .as_ref()
-            .is_some_and(|row| row.input.read(cx).focus_handle(cx).is_focused(window))
+            .is_some_and(|row| row.field_handle(cx).is_focused(window))
     }
 
     /// The search row under the terminal's text, while it is open.
     pub(super) fn render_search_row(&self, window: &Window, cx: &mut Context<Self>) -> Option<Div> {
         let row = self.search_row.as_ref()?;
         let theme = look::theme(cx).clone();
-        let field = row.input.read(cx).focus_handle(cx);
+        let field = row.field_handle(cx);
         // Kit's field binds Esc, so its binding names the key beside "close".
         let key = actions::shown_key(&input::Escape, Some(&field), window);
         let close = look::action_label("close", key.as_ref(), &theme, cx)
