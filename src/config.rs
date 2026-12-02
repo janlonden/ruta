@@ -265,12 +265,30 @@ fn key_problem(name: &str, keys: &str, platform: Platform) -> Option<String> {
     if parse_keys(keys, platform).is_none() {
         return Some(format!("keys.{name}: {keys} is not a key"));
     }
-    match platform {
-        Platform::Linux | Platform::Windows => {
-            shifted_digit(keys).map(|problem| format!("keys.{name}: {problem}"))
-        }
+    let problem = match platform {
+        Platform::Linux => shifted_digit(keys),
+        Platform::Windows => shifted_digit(keys).or_else(|| altgr_chord(keys)),
         Platform::MacOs => None,
-    }
+    };
+    problem.map(|problem| format!("keys.{name}: {problem}"))
+}
+
+/// Windows reports `AltGr` as Ctrl+Alt, so a keystroke of Ctrl+Alt and a key that types a
+/// character takes what `AltGr` and that key type on many layouts (`docs/design.md`,
+/// Keyboard). Returns the problem with the first such keystroke in `keys`.
+fn altgr_chord(keys: &str) -> Option<String> {
+    keys.split_whitespace().find_map(|source| {
+        let stroke = parse_stroke(source, Platform::Windows)?;
+        let types_a_character = stroke.key.chars().count() == 1;
+        (stroke.ctrl && stroke.alt && types_a_character).then(|| {
+            format!(
+                "Windows reports AltGr as Ctrl+Alt, so {source} takes the character that AltGr \
+                 and {} type on some layouts, such as @ from AltGr+2 on a Swedish layout. Use a \
+                 key without Ctrl+Alt.",
+                stroke.key
+            )
+        })
+    })
 }
 
 /// The config file's path on Windows from the value of `APPDATA`.

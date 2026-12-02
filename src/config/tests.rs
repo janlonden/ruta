@@ -180,6 +180,42 @@ fn on_linux_shift_and_a_digit_is_refused_with_the_key_to_use_instead() {
     assert!(mac.is_ok(), "{mac:?}");
 }
 
+/// Windows reports `AltGr` as Ctrl+Alt, so a binding of Ctrl+Alt and a key would take the
+/// character that `AltGr` and the key type, such as `@` from AltGr+2 on a Swedish layout.
+#[test]
+fn on_windows_ctrl_alt_and_a_key_that_types_a_character_is_refused() {
+    let windows = |text: &str| Config::parse(text, Platform::Windows);
+    assert_eq!(
+        windows("[keys]\nrename-terminal = \"ctrl-alt-q\"\n")
+            .unwrap_err()
+            .problems,
+        vec![
+            "keys.rename-terminal: Windows reports AltGr as Ctrl+Alt, so ctrl-alt-q takes the \
+             character that AltGr and q type on some layouts, such as @ from AltGr+2 on a \
+             Swedish layout. Use a key without Ctrl+Alt."
+        ]
+    );
+    assert_eq!(
+        windows("[keys]\nrename-terminal = \"ctrl-k ctrl-shift-alt-v\"\n")
+            .unwrap_err()
+            .problems,
+        vec![
+            "keys.rename-terminal: Windows reports AltGr as Ctrl+Alt, so ctrl-shift-alt-v takes \
+             the character that AltGr and v type on some layouts, such as @ from AltGr+2 on a \
+             Swedish layout. Use a key without Ctrl+Alt."
+        ]
+    );
+    for allowed in ["ctrl-alt-home", "ctrl-alt-f5", "alt-0", "ctrl-2"] {
+        let config = windows(&format!("[keys]\nrename-terminal = \"{allowed}\"\n"));
+        assert!(config.is_ok(), "{allowed}: {config:?}");
+    }
+    let linux = Config::parse(
+        "[keys]\nrename-terminal = \"ctrl-alt-x\"\n",
+        Platform::Linux,
+    );
+    assert!(linux.is_ok(), "{linux:?}");
+}
+
 #[test]
 fn named_keys_function_keys_and_punctuation_are_keys() {
     let text = "[keys]\nnew-terminal = \"f5\"\nclose-terminal = \"cmd-escape\"\nquit = \"cmd-.\"\ncopy = \"ctrl-shift-pageup\"\n";
