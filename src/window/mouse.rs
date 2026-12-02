@@ -112,7 +112,7 @@ impl RutaWindow {
         let Some(view) = self.terminal(id).cloned() else {
             return;
         };
-        let Some(text) = shell_quoting::dropped_paths(paths, view.read(cx).quoting()) else {
+        let Some(text) = shell_quoting::dropped_paths(paths, view.read(cx).shell_kind()) else {
             return;
         };
         self.focus_on(id, window, cx);

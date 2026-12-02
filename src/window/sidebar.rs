@@ -335,7 +335,7 @@ impl RutaWindow {
             .unwrap_or_else(|| editor::default_editor(Platform::current(), environment.as_deref()));
         let view = view.read(cx);
         view.pty()
-            .write(editor::line(editor, path, view.quoting()).into_bytes());
+            .write(editor::line(editor, path, view.shell_kind()).into_bytes());
     }
 
     /// The sidebar, or `None` while it is hidden.

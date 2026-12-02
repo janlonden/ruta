@@ -22,6 +22,9 @@ use anyhow::Context;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::process;
+use crate::shell_program::Shell;
+#[cfg(windows)]
+use crate::shell_program::program_name;
 
 mod scanning;
 
@@ -80,15 +83,6 @@ impl From<Size> for WindowSize {
     }
 }
 
-/// The program a terminal runs.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Shell {
-    /// The path or the name of the program.
-    pub(crate) program: String,
-    /// The arguments after the program.
-    pub(crate) args: Vec<String>,
-}
-
 impl Shell {
     /// The user's login shell.
     #[cfg(unix)]
@@ -126,30 +120,6 @@ impl Shell {
             args: vec!["-NoLogo".into()],
         }
     }
-
-    /// The file name of the program without `.exe`, such as `zsh` or `pwsh`. An idle
-    /// terminal has it as its title.
-    pub(crate) fn name(&self) -> &str {
-        let name = Path::new(&self.program)
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or(&self.program);
-        without_exe(name)
-    }
-}
-
-/// `file_name` without an ending of `.exe` in any case. Windows ignores the case of a file
-/// name, and its own programs are named in capitals, such as `PING.EXE`.
-fn without_exe(file_name: &str) -> &str {
-    file_name
-        .len()
-        .checked_sub(".exe".len())
-        .filter(|&end| {
-            file_name
-                .get(end..)
-                .is_some_and(|ending| ending.eq_ignore_ascii_case(".exe"))
-        })
-        .map_or(file_name, |end| &file_name[..end])
 }
 
 /// A running shell. Dropping it ends the reader thread, which hangs up the shell.
@@ -312,9 +282,7 @@ impl Pty {
     /// shell has no child.
     #[cfg(windows)]
     pub(crate) fn foreground_command(&self) -> Option<String> {
-        let mut name = process::newest_child_name(self.pid)?;
-        name.truncate(without_exe(&name).len());
-        Some(name)
+        process::newest_child_name(self.pid).map(|name| program_name(&name).to_owned())
     }
 
     /// The working directory of the command in the foreground, or of the shell when it is

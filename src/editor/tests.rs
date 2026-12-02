@@ -11,7 +11,7 @@ fn the_editor_opens_the_path_in_the_root_folder() {
         PathBuf::from("/repo")
     );
     assert_eq!(
-        line("hx", Path::new("/repo/src/main.rs"), Quoting::Posix),
+        line("hx", Path::new("/repo/src/main.rs"), ShellKind::Posix),
         "hx /repo/src/main.rs\r"
     );
 }
@@ -46,11 +46,11 @@ fn on_windows_the_default_editor_is_editor_from_the_environment_or_edit() {
 fn the_path_is_quoted_for_the_shell_of_the_terminal() {
     let path = Path::new(r"C:\it's here\100%.txt");
     assert_eq!(
-        line("edit", path, Quoting::PowerShell),
+        line("edit", path, ShellKind::PowerShell),
         "edit 'C:\\it''s here\\100%.txt'\r"
     );
     assert_eq!(
-        line("edit", path, Quoting::Cmd),
+        line("edit", path, ShellKind::Cmd),
         "edit \"C:\\it's here\\100\"^%\".txt\"\r"
     );
 }
@@ -58,7 +58,7 @@ fn the_path_is_quoted_for_the_shell_of_the_terminal() {
 #[test]
 fn a_single_quote_in_the_path_stays_part_of_the_path() {
     assert_eq!(
-        line("hx", Path::new("/it's here"), Quoting::Posix),
+        line("hx", Path::new("/it's here"), ShellKind::Posix),
         "hx '/it'\\''s here'\r"
     );
 }
@@ -66,7 +66,7 @@ fn a_single_quote_in_the_path_stays_part_of_the_path() {
 #[test]
 fn a_tab_in_the_path_is_typed_as_an_escape() {
     assert_eq!(
-        line("hx", Path::new("/notes/a\tb.md"), Quoting::Posix),
+        line("hx", Path::new("/notes/a\tb.md"), ShellKind::Posix),
         "hx $'/notes/a\\tb.md'\r"
     );
 }
@@ -79,7 +79,7 @@ fn a_path_that_is_not_utf_8_is_typed_byte_for_byte() {
 
     let path = Path::new(OsStr::from_bytes(b"/notes/caf\xe9.md"));
     assert_eq!(
-        line("hx", path, Quoting::Posix),
+        line("hx", path, ShellKind::Posix),
         "hx $'/notes/caf\\xe9.md'\r"
     );
 }

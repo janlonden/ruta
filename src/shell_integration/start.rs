@@ -2,7 +2,7 @@
 //! the pure core. Only Windows shells get it, so the app builds it on Windows and the tests
 //! check it everywhere.
 
-use crate::shell_quoting::Quoting;
+use crate::shell_program::ShellKind;
 
 /// What Ruta adds to a shell to start it with shell integration (ADR 0005).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,22 +40,22 @@ impl Integration {
         arguments: &[String],
         user_prompt: Option<&str>,
     ) -> Integration {
-        match Quoting::of_program(program) {
-            Quoting::PowerShell if arguments.iter().any(|argument| runs_users_own(argument)) => {
+        match ShellKind::of_program(program) {
+            ShellKind::PowerShell if arguments.iter().any(|argument| runs_users_own(argument)) => {
                 Integration::None
             }
-            Quoting::PowerShell => Integration::Arguments(vec![
+            ShellKind::PowerShell => Integration::Arguments(vec![
                 "-NoExit".into(),
                 "-Command".into(),
                 Integration::POWERSHELL_SCRIPT.into(),
             ]),
-            Quoting::Cmd => {
+            ShellKind::Cmd => {
                 let user_prompt = user_prompt
                     .filter(|prompt| !prompt.is_empty())
                     .unwrap_or(Integration::CMD_DEFAULT_PROMPT);
                 Integration::Prompt(format!("$e]9;9;$P$e\\{user_prompt}"))
             }
-            Quoting::Posix => Integration::None,
+            ShellKind::Posix => Integration::None,
         }
     }
 }

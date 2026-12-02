@@ -4,7 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::command::Platform;
-use crate::shell_quoting::Quoting;
+use crate::shell_program::ShellKind;
+use crate::shell_quoting;
 
 /// The editor command on macOS and Linux when the config file names none. The login shell
 /// expands it, so an `EDITOR` set in the shell's startup files counts.
@@ -31,11 +32,11 @@ pub(crate) fn folder(root: Option<&Path>, path: &Path) -> PathBuf {
     root.or_else(|| path.parent()).unwrap_or(path).to_path_buf()
 }
 
-/// The line to type into the new terminal's shell, whose `quoting` the path follows, with the
+/// The line to type into the new terminal's shell, of `kind`, whose quoting the path follows, with the
 /// byte of the Enter key after it. Typing the line keeps the shell when the editor quits, and
 /// shows why an editor did not start.
-pub(crate) fn line(editor: &str, path: &Path, quoting: Quoting) -> String {
-    format!("{editor} {}\r", quoting.quoted_path(path))
+pub(crate) fn line(editor: &str, path: &Path, kind: ShellKind) -> String {
+    format!("{editor} {}\r", shell_quoting::quoted_path(path, kind))
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 #[cfg(unix)]
-use crate::pty::Shell;
+use crate::shell_program::Shell;
 
 /// How long a test waits for a shell, git or a file watcher. A full run of the suite starts
 /// hundreds of shells at once, and a wait that reaches this has lost its event.

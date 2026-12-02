@@ -17,7 +17,7 @@ use crate::command::{Command, Platform};
 use crate::font_size;
 use crate::grid::GridSize;
 use crate::keys::OptionKey;
-use crate::pty::Shell;
+use crate::shell_program::Shell;
 
 mod file;
 

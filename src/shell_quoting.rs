@@ -3,57 +3,30 @@
 
 use std::path::{Path, PathBuf};
 
-/// How a shell reads a path that has a character it would act on, picked from the file name
-/// of the shell program.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Quoting {
-    /// sh, bash, zsh, fish and every other shell that isn't PowerShell or cmd.
-    Posix,
-    /// PowerShell 7 (`pwsh`) and Windows PowerShell (`powershell`).
-    PowerShell,
-    /// The Windows command processor, `cmd`.
-    Cmd,
-}
+use crate::shell_program::ShellKind;
 
-impl Quoting {
-    /// The quoting of the shell that `program` starts, from its file name in any case and
-    /// without `.exe`. Both separators count, so a Windows path reads the same everywhere.
-    pub(crate) fn of_program(program: &str) -> Quoting {
-        let name = program
-            .rsplit(['/', '\\'])
-            .next()
-            .unwrap_or(program)
-            .to_ascii_lowercase();
-        match name.strip_suffix(".exe").unwrap_or(&name) {
-            "pwsh" | "powershell" => Quoting::PowerShell,
-            "cmd" => Quoting::Cmd,
-            _ => Quoting::Posix,
-        }
-    }
-
-    /// `path` as the shell reads it. A POSIX shell gets it byte for byte. PowerShell and cmd
-    /// run on Windows, whose file names are UTF-16, so a name that isn't Unicode loses the
-    /// characters that aren't.
-    pub(crate) fn quoted_path(self, path: &Path) -> String {
-        match self {
-            Quoting::Posix => posix_quoted(path.as_os_str().as_encoded_bytes()),
-            Quoting::PowerShell => powershell_quoted(&path.to_string_lossy()),
-            Quoting::Cmd => cmd_quoted(&path.to_string_lossy()),
-        }
+/// `path` as a shell of `kind` reads it. A POSIX shell gets it byte for byte. PowerShell and
+/// cmd run on Windows, whose file names are UTF-16, so a name that isn't Unicode loses the
+/// characters that aren't.
+pub(crate) fn quoted_path(path: &Path, kind: ShellKind) -> String {
+    match kind {
+        ShellKind::Posix => posix_quoted(path.as_os_str().as_encoded_bytes()),
+        ShellKind::PowerShell => powershell_quoted(&path.to_string_lossy()),
+        ShellKind::Cmd => cmd_quoted(&path.to_string_lossy()),
     }
 }
 
 /// The text that a drop of `paths` on a terminal types, quoted for its shell, which
 /// `keys::paste` then sends (`docs/design.md`, Mouse), or `None` for a drop of no paths. A
 /// space follows the last path, as in Terminal.app and iTerm2, so the next word starts apart.
-pub(crate) fn dropped_paths(paths: &[PathBuf], quoting: Quoting) -> Option<String> {
+pub(crate) fn dropped_paths(paths: &[PathBuf], kind: ShellKind) -> Option<String> {
     if paths.is_empty() {
         return None;
     }
     Some(
         paths
             .iter()
-            .map(|path| quoting.quoted_path(path) + " ")
+            .map(|path| quoted_path(path, kind) + " ")
             .collect(),
     )
 }

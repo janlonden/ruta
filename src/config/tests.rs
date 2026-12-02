@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use alacritty_terminal::vte::ansi::Rgb;
 
 use super::*;
-use crate::pty::Shell;
+use crate::shell_program::Shell;
 
 const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
 

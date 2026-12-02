@@ -26,9 +26,9 @@ use crate::look::{
 };
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
-use crate::pty::{Pty, Shell};
+use crate::pty::Pty;
 use crate::settings;
-use crate::shell_quoting::Quoting;
+use crate::shell_program::{Shell, ShellKind};
 use crate::terminal_view::{INITIAL_SIZE, TerminalEvent, TerminalView};
 
 /// How a terminal that the app opens splits the focused terminal, such as the terminal of
@@ -314,7 +314,7 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) -> bool {
         let shell = settings::config(cx).shell.as_ref().unwrap_or(&self.shell);
-        let quoting = Quoting::of_program(&shell.program);
+        let shell_kind = ShellKind::of_program(&shell.program);
         let shell_name = shell.name().to_string();
         let (pty, events) = match Pty::spawn(shell, folder, INITIAL_SIZE) {
             Ok(spawned) => spawned,
@@ -324,7 +324,7 @@ impl RutaWindow {
                 return false;
             }
         };
-        let view = cx.new(|cx| TerminalView::new(pty, quoting, events, window, cx));
+        let view = cx.new(|cx| TerminalView::new(pty, shell_kind, events, window, cx));
         let focus_handle = view.read(cx).focus_handle(cx);
         let subscriptions = [
             cx.subscribe_in(

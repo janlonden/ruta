@@ -8,9 +8,9 @@ use gpui::{App, Bounds, Context, Window};
 
 use super::{RutaWindow, home_folder};
 use crate::confirmation_view::ask_before_ending;
-use crate::pty::Shell;
 use crate::saved::{SavedWindow, WindowBounds};
 use crate::settings;
+use crate::shell_program::Shell;
 
 impl RutaWindow {
     /// A window rebuilt from a saved one, with an idle shell in each terminal's folder and

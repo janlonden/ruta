@@ -8,9 +8,9 @@ use gpui::{App, AppContext, Bounds, WindowHandle, point, px, size};
 
 use crate::actions::{NewWindow, Quit};
 use crate::confirmation_view::ask_before_ending;
-use crate::pty::Shell;
 use crate::saved::{self, Saved, SavedWindow};
 use crate::settings;
+use crate::shell_program::Shell;
 use crate::window::{RutaWindow, home_folder, start_notifications};
 
 /// Opens the saved windows, or one window on a first launch. A terminal runs the user's login
