@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::*;
+use crate::command::Platform;
 use crate::git::{Area, Change, Location, RepoStatus};
 
 /// The location of a repo whose root is `root`.
@@ -456,24 +457,31 @@ fn each_view_keeps_its_own_selection() {
 #[test]
 fn on_windows_the_toolbar_writes_the_home_folder_as_a_tilde_with_a_backslash() {
     let home = Path::new(r"C:\Users\jan");
-    assert_eq!(folder_label(Path::new(r"C:\Users\jan"), home), "~");
+    let label = |folder| folder_label(Path::new(folder), home, Platform::Windows);
+    assert_eq!(label(r"C:\Users\jan"), "~");
+    assert_eq!(label(r"C:\Users\jan\code\ruta"), r"~\code\ruta");
+    assert_eq!(label(r"D:\work"), r"D:\work");
+}
+
+#[test]
+fn on_windows_a_backslash_follows_the_tilde_of_the_home_folder() {
+    let home = Path::new("/Users/jan");
     assert_eq!(
-        folder_label(Path::new(r"C:\Users\jan\code\ruta"), home),
-        r"~\code\ruta"
+        folder_label(Path::new("/Users/jan/code"), home, Platform::Windows),
+        r"~\code"
     );
-    assert_eq!(folder_label(Path::new(r"D:\work"), home), r"D:\work");
 }
 
 #[cfg(unix)]
 #[test]
 fn the_toolbar_writes_the_home_folder_as_a_tilde() {
     let home = Path::new("/Users/jan");
-    assert_eq!(folder_label(Path::new("/Users/jan"), home), "~");
-    assert_eq!(
-        folder_label(Path::new("/Users/jan/code/ruta"), home),
-        "~/code/ruta"
-    );
-    assert_eq!(folder_label(Path::new("/tmp"), home), "/tmp");
+    for platform in [Platform::MacOs, Platform::Linux] {
+        let label = |folder| folder_label(Path::new(folder), home, platform);
+        assert_eq!(label("/Users/jan"), "~");
+        assert_eq!(label("/Users/jan/code/ruta"), "~/code/ruta");
+        assert_eq!(label("/tmp"), "/tmp");
+    }
 }
 
 #[test]

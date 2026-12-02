@@ -1,9 +1,14 @@
 //! Tests of the ranking and the state of the file search.
 
 use super::*;
+use crate::command::Platform;
 
 fn search(paths: &[&str]) -> FileSearch {
-    FileSearch::default().with_files(paths.iter().map(PathBuf::from).collect())
+    search_on(Platform::MacOs, paths)
+}
+
+fn search_on(platform: Platform, paths: &[&str]) -> FileSearch {
+    FileSearch::new(platform).with_files(paths.iter().map(PathBuf::from).collect())
 }
 
 fn shown(search: &FileSearch) -> Vec<String> {
@@ -56,15 +61,17 @@ fn matches_in_the_file_name_rank_above_matches_in_the_folders() {
     );
 }
 
-#[cfg(windows)]
 #[test]
 fn on_windows_a_backslash_ends_the_folders_of_a_path() {
-    let mut search = search(&[
-        r"grid\module\tests.rs",
-        r"src\grid\module.rs",
-        r"src\grimod.rs",
-        r"grid\mod\x.rs",
-    ]);
+    let mut search = search_on(
+        Platform::Windows,
+        &[
+            r"grid\module\tests.rs",
+            r"src\grid\module.rs",
+            r"src\grimod.rs",
+            r"grid\mod\x.rs",
+        ],
+    );
     search = search.with_query("grimod");
     assert_eq!(
         shown(&search),
@@ -75,6 +82,22 @@ fn on_windows_a_backslash_ends_the_folders_of_a_path() {
             r"grid\module\tests.rs"
         ]
     );
+}
+
+#[test]
+fn on_macos_and_linux_a_backslash_is_part_of_the_file_name() {
+    for platform in [Platform::MacOs, Platform::Linux] {
+        let mut search = search_on(
+            platform,
+            &[r"grid\mod.rs", r"src/grid\mod.rs", "grid/mod.rs"],
+        );
+        search = search.with_query("grimod");
+        assert_eq!(
+            shown(&search),
+            [r"grid\mod.rs", r"src/grid\mod.rs", "grid/mod.rs"],
+            "{platform:?}"
+        );
+    }
 }
 
 #[test]

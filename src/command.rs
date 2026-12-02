@@ -117,7 +117,7 @@ impl Scope {
     }
 }
 
-/// The platforms with their own default keys.
+/// The platforms with their own default keys and their own way of writing a path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Platform {
     MacOs,
@@ -137,6 +137,19 @@ impl Platform {
         } else {
             Platform::Linux
         }
+    }
+
+    /// The character that the platform writes between the folders of a path.
+    pub(crate) fn separator(self) -> char {
+        match self {
+            Platform::MacOs | Platform::Linux => '/',
+            Platform::Windows => '\\',
+        }
+    }
+
+    /// Whether `character` separates the folders of a path. Windows reads `/` as `\` too.
+    pub(crate) fn is_separator(self, character: char) -> bool {
+        character == '/' || character == self.separator()
     }
 }
 

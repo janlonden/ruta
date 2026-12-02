@@ -7,6 +7,7 @@ use std::cmp::{Ordering, Reverse};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use crate::command::Platform;
 use crate::list::{self, List, Query};
 
 mod find;
@@ -37,8 +38,10 @@ impl Reading {
 }
 
 /// The files found so far, the query and the matches in rank order.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FileSearch {
+    /// The platform whose separators end the folders of a path.
+    platform: Platform,
     files: Vec<File>,
     /// The paths of `files` in lower case, one after the other, which the query matches
     /// against. One buffer for all of them costs one allocation per batch, not one per path.
@@ -85,7 +88,29 @@ struct Match {
 // change to the query, which makes them a hot path (`docs/rust-standards.md`, "Ownership and
 // speed"). They take the search by value and sort and extend its own lists in place, so a
 // change costs no copy of 100,000 paths.
+impl Default for FileSearch {
+    /// An empty search on the platform that the app runs on.
+    fn default() -> FileSearch {
+        FileSearch::new(Platform::current())
+    }
+}
+
 impl FileSearch {
+    /// An empty search of paths that `platform` writes.
+    pub(crate) fn new(platform: Platform) -> FileSearch {
+        FileSearch {
+            platform,
+            files: Vec::new(),
+            keys: String::new(),
+            query: String::new(),
+            order: Vec::new(),
+            positions: Vec::new(),
+            matches: Vec::new(),
+            selected: 0,
+            moved: false,
+        }
+    }
+
     /// The text of the query field.
     #[cfg(test)]
     pub(crate) fn query(&self) -> &str {
@@ -198,7 +223,7 @@ impl FileSearch {
         files: impl IntoIterator<Item = usize> + 'a,
     ) -> impl Iterator<Item = Match> + 'a {
         files.into_iter().filter_map(|file| {
-            letters_in_name(letters, self.files[file].key(&self.keys))
+            letters_in_name(letters, self.files[file].key(&self.keys), self.platform)
                 .map(|in_name| Match { file, in_name })
         })
     }
@@ -242,9 +267,10 @@ impl FileSearch {
         // A longer query matches only files that the shorter one matched, so the matches are
         // scored again where they lie.
         let letters = letters(&self.query);
-        let (files, keys) = (&self.files, self.keys.as_str());
+        let (files, keys, platform) = (&self.files, self.keys.as_str(), self.platform);
         self.matches.retain_mut(|found| {
-            let Some(in_name) = letters_in_name(&letters, files[found.file].key(keys)) else {
+            let Some(in_name) = letters_in_name(&letters, files[found.file].key(keys), platform)
+            else {
                 return false;
             };
             found.in_name = in_name;
@@ -352,12 +378,12 @@ fn merge<T>(old: Vec<T>, new: Vec<T>, compare: impl Fn(&T, &T) -> Ordering) -> V
     merged
 }
 
-/// How many letters of `query` fall in the file name of `key`, or `None` when the letters
-/// don't all appear in `key` in order. Matching from the end puts as many letters as
-/// possible in the file name.
-fn letters_in_name(query: &str, key: &str) -> Option<usize> {
+/// How many letters of `query` fall in the file name of `key`, a path that `platform` writes,
+/// or `None` when the letters don't all appear in `key` in order. Matching from the end puts
+/// as many letters as possible in the file name.
+fn letters_in_name(query: &str, key: &str, platform: Platform) -> Option<usize> {
     let name_start = key
-        .rfind(std::path::is_separator)
+        .rfind(|character| platform.is_separator(character))
         .map_or(0, |separator| separator + 1);
     // No byte of a character outside ASCII equals an ASCII byte, so for an ASCII query the
     // bytes match the same letters as the characters do, in less time.

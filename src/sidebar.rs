@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::command::Platform;
 use crate::file_tree;
 use crate::git::{Area, Change, Location, RepoStatus};
 use crate::pointer::Position;
@@ -598,11 +599,11 @@ fn name<'a>(entry: &Entry<'a>) -> std::borrow::Cow<'a, str> {
     path.file_name().unwrap_or_default().to_string_lossy()
 }
 
-/// A folder as the toolbar shows it, with `~` for the `home` folder.
-pub(crate) fn folder_label(folder: &Path, home: &Path) -> String {
+/// A folder as the toolbar shows it on `platform`, with `~` for the `home` folder.
+pub(crate) fn folder_label(folder: &Path, home: &Path, platform: Platform) -> String {
     match folder.strip_prefix(home) {
         Ok(rest) if rest.as_os_str().is_empty() => "~".to_string(),
-        Ok(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
+        Ok(rest) => format!("~{}{}", platform.separator(), rest.display()),
         Err(_) => folder.display().to_string(),
     }
 }

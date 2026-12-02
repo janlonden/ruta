@@ -5,6 +5,7 @@
 use gpui::{SystemNotification, SystemNotificationResponse, TestAppContext};
 
 use super::*;
+use crate::command::Platform;
 use crate::status::Mark;
 
 /// Makes the FIFO `bell` in `folder` and types a command that reads a line from it, then
@@ -120,7 +121,7 @@ fn a_bell_in_an_inactive_window_posts_one_notification_until_the_window_is_activ
     assert_eq!(posted[0].title, "sh");
     assert_eq!(
         posted[0].body,
-        crate::sidebar::folder_label(&folder, &home_folder())
+        crate::sidebar::folder_label(&folder, &home_folder(), Platform::current())
     );
     assert_eq!(notifications(&cx), posted);
 

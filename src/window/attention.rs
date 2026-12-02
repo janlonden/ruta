@@ -9,6 +9,7 @@ use gpui::{App, Context, SystemNotification, SystemNotificationResponse, Window,
 
 use super::{RutaWindow, home_folder};
 use crate::arrangement::Arrangement;
+use crate::command::Platform;
 use crate::grid::TerminalId;
 use crate::sidebar;
 
@@ -96,7 +97,9 @@ impl RutaWindow {
             tag: tag(window.window_handle().window_id(), id).into(),
             title: title.unwrap_or_default().into(),
             body: folder
-                .map_or_default(|folder| sidebar::folder_label(&folder, &home_folder()))
+                .map_or_default(|folder| {
+                    sidebar::folder_label(&folder, &home_folder(), Platform::current())
+                })
                 .into(),
             actions: Vec::new(),
         });

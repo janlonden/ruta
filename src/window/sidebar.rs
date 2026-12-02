@@ -396,7 +396,11 @@ impl RutaWindow {
     /// folder.
     pub(super) fn focused_folder_label(&self, cx: &App) -> Option<String> {
         let folder = self.sidebar.listing.read(cx).folder()?;
-        Some(sidebar::folder_label(folder, &super::home_folder()))
+        Some(sidebar::folder_label(
+            folder,
+            &super::home_folder(),
+            Platform::current(),
+        ))
     }
 
     /// The branch of the focused terminal's repo, which the toolbar shows after the folder.
