@@ -7,6 +7,9 @@ use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::{Column, Direction, Point};
 use alacritty_terminal::term::search::{Match, RegexIter, RegexSearch};
 
+/// What the search row says when the query finds nothing.
+const NO_MATCH: &str = "No match";
+
 /// The matches of one query in a terminal's scrollback and screen, and the current match.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Search {
@@ -57,10 +60,17 @@ impl Search {
         }
     }
 
-    /// Whether the query finds nothing, which the search row says. An empty query looks for
-    /// nothing, so it has no such note.
-    pub(crate) fn has_no_match(&self) -> bool {
-        !self.query.is_empty() && self.matches.is_empty()
+    /// What the search row says about the matches: "No match", or the current match's place
+    /// counted from the newest and the number of matches, such as "3 of 17". An empty query
+    /// looks for nothing, so it has no note.
+    pub(crate) fn note(&self) -> Option<String> {
+        if self.query.is_empty() {
+            return None;
+        }
+        if self.matches.is_empty() {
+            return Some(NO_MATCH.to_string());
+        }
+        Some(format!("{} of {}", self.current + 1, self.matches.len()))
     }
 
     /// How many matches there are.

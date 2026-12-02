@@ -72,6 +72,21 @@ fn display_offset(
     read_term(window, id, cx, |term| term.grid().display_offset())
 }
 
+/// The note that terminal `id`'s search row draws, such as "3 of 17", or `None` when the row
+/// draws none.
+fn shown_note(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> Option<String> {
+    cx.debug_bounds("search-row-note")?;
+    window
+        .read_with(cx, |this, cx| {
+            this.terminal(id).unwrap().read(cx).search()?.note()
+        })
+        .unwrap()
+}
+
 fn row_is_open(
     window: &WindowHandle<RutaWindow>,
     id: TerminalId,
@@ -181,15 +196,29 @@ fn a_query_without_a_match_says_so_and_leaves_the_scroll(cx: &mut TestAppContext
     let scrolled = display_offset(&window, id, &mut cx);
     cx.simulate_input("x");
     cx.run_until_parked();
-    let says_no_match = window
-        .read_with(&cx, |this, cx| {
-            let view = this.terminal(id).unwrap().read(cx);
-            view.search().unwrap().has_no_match()
-        })
-        .unwrap();
-    assert!(says_no_match);
+    assert_eq!(
+        shown_note(&window, id, &mut cx).as_deref(),
+        Some("No match")
+    );
     assert_eq!(current_match(&window, id, &mut cx), None);
     assert_eq!(display_offset(&window, id, &mut cx), scrolled);
+}
+
+#[gpui::test]
+fn the_row_counts_the_matches_and_enter_and_shift_enter_change_the_place(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-count"), cx);
+    let id = focused(&window, &mut cx);
+    print_three_matches(&window, id, &mut cx);
+    press("cmd-f", &mut cx);
+    assert_eq!(shown_note(&window, id, &mut cx), None);
+    cx.simulate_input("found");
+    cx.run_until_parked();
+    assert_eq!(shown_note(&window, id, &mut cx).as_deref(), Some("1 of 3"));
+    press("enter", &mut cx);
+    press("enter", &mut cx);
+    assert_eq!(shown_note(&window, id, &mut cx).as_deref(), Some("3 of 3"));
+    press("shift-enter", &mut cx);
+    assert_eq!(shown_note(&window, id, &mut cx).as_deref(), Some("2 of 3"));
 }
 
 #[gpui::test]

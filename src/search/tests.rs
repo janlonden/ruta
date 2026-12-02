@@ -114,9 +114,21 @@ fn on_the_alternate_screen_the_search_covers_the_screen_only() {
 }
 
 #[test]
-fn a_query_without_a_match_says_so_and_an_empty_query_does_not() {
+fn a_query_without_a_match_says_so_and_an_empty_query_says_nothing() {
     let term = term(20, 5, "ab\r\n");
-    assert!(Search::find(&term, "xy").has_no_match());
-    assert!(!Search::find(&term, "ab").has_no_match());
-    assert!(!Search::find(&term, "").has_no_match());
+    assert_eq!(
+        Search::find(&term, "xy").note().as_deref(),
+        Some("No match")
+    );
+    assert_eq!(Search::find(&term, "").note(), None);
+}
+
+#[test]
+fn the_note_counts_the_current_match_from_the_newest() {
+    let term = term(20, 5, "ab\r\nab\r\nab\r\n");
+    let search = Search::find(&term, "ab");
+    assert_eq!(search.note().as_deref(), Some("1 of 3"));
+    let search = search.older();
+    assert_eq!(search.note().as_deref(), Some("2 of 3"));
+    assert_eq!(search.older().older().note().as_deref(), Some("3 of 3"));
 }

@@ -1,5 +1,6 @@
 //! The search row at the bottom of a terminal, from `docs/design.md`, section "Find in the
-//! scrollback": a text field, a note when the query finds nothing, and a "close" label. This
+//! scrollback": a text field, a note with the place of the current match or that the query
+//! finds nothing, and a "close" label. This
 //! module is in the shell. `crate::search` finds the matches and decides which one is current.
 
 use alacritty_terminal::grid::Scroll;
@@ -17,8 +18,6 @@ use crate::text_field;
 
 /// What the search row's field shows while it is empty.
 const PLACEHOLDER: &str = "Find in the scrollback";
-/// What the search row says when the query finds nothing.
-const NO_MATCH: &str = "No match";
 
 /// The search row while it is open: the field that holds the query and what the query found.
 pub(super) struct SearchRow {
@@ -146,11 +145,12 @@ impl TerminalView {
                     cx.stop_propagation();
                 }),
             );
-        let note = row.search.has_no_match().then(|| {
+        let note = row.search.note().map(|note| {
             div()
+                .debug_selector(|| "search-row-note".into())
                 .flex_none()
                 .text_color(look::hsla(theme.dim))
-                .child(NO_MATCH)
+                .child(note)
         });
         Some(
             div()
