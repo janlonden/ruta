@@ -11,6 +11,15 @@ mod posix;
 #[cfg(windows)]
 mod shell_integration;
 
+/// A new folder for a test, without the `\\?\` that `canonicalize` puts in front on Windows,
+/// because cmd can neither start in nor `cd` into such a path.
+#[cfg(windows)]
+fn plain_folder(name: &str) -> PathBuf {
+    let folder = crate::testing::folder(name);
+    let path = folder.to_str().expect("the temporary folder is UTF-8");
+    PathBuf::from(path.strip_prefix(r"\\?\").unwrap_or(path))
+}
+
 /// The size of the PTYs that the tests start.
 const SIZE: Size = Size {
     columns: 80,

@@ -2,15 +2,7 @@
 //! through shell integration (ADR 0005).
 
 use super::*;
-use crate::testing::{self, wait_for};
-
-/// A new folder for a test, without the `\\?\` that `canonicalize` puts in front on Windows,
-/// because cmd can't `cd` into such a path.
-fn plain_folder(name: &str) -> PathBuf {
-    let folder = testing::folder(name);
-    let path = folder.to_str().expect("the temporary folder is UTF-8");
-    PathBuf::from(path.strip_prefix(r"\\?\").unwrap_or(path))
-}
+use crate::testing::wait_for;
 
 /// Starts `shell` in one folder, types `cd` into another, and waits for `Pty::folder` to
 /// follow.
