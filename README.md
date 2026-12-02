@@ -45,7 +45,9 @@ A terminal runs PowerShell 7 (`pwsh.exe`) when it is on PATH, and Windows PowerS
 
 ## Config
 
-All settings live in `~/.config/ruta/config.toml`, or in `%APPDATA%\ruta\config.toml` on Windows: the grid size, the keys, the font, the colors, the editor command and `option-as-meta`. Ruta reloads the file when it changes and never writes it.
+All settings live in `~/.config/ruta/config.toml`, or in `%APPDATA%\ruta\config.toml` on Windows: the grid size, the keys, the font, the colors, the editor command, the shell and `option-as-meta`. Ruta reloads the file when it changes and never writes it.
+
+`shell` is a program and its arguments, as in `shell = ["C:\\Program Files\\Git\\bin\\bash.exe", "-l"]`. Without it a terminal runs `$SHELL` with `-l` on macOS and Linux, and `pwsh` or else `powershell` on Windows. A change applies to the next new terminal. `editor` is the command that "Open in editor" runs. Without it the shell runs `${EDITOR:-vi}` on macOS and Linux, and on Windows Ruta runs `EDITOR`, or `edit` when `EDITOR` is unset.
 
 ## Docs
 

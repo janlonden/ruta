@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use alacritty_terminal::vte::ansi::Rgb;
 
 use super::*;
+use crate::pty::Shell;
 
 const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
 
@@ -320,6 +321,52 @@ fn a_color_that_is_not_hex_or_a_palette_of_the_wrong_length_is_refused() {
 fn the_editor_command_is_kept() {
     let config = parse("editor = \"nvim\"\n").unwrap();
     assert_eq!(config.editor.as_deref(), Some("nvim"));
+}
+
+#[test]
+fn the_shell_is_a_program_with_its_arguments_and_unset_by_default() {
+    assert_eq!(parse("").unwrap().shell, None);
+    let config = parse(r#"shell = ['C:\Program Files\Git\bin\bash.exe', "-l"]"#).unwrap();
+    assert_eq!(
+        config.shell,
+        Some(Shell {
+            program: r"C:\Program Files\Git\bin\bash.exe".into(),
+            args: vec!["-l".into()],
+        })
+    );
+}
+
+#[test]
+fn a_shell_without_a_program_is_refused() {
+    for text in ["shell = []", r#"shell = ["", "-l"]"#, r#"shell = [" "]"#] {
+        assert_eq!(
+            problems(text),
+            [r#"shell must start with a program, as in shell = ["/bin/zsh", "-l"]"#],
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_shell_program_that_does_not_exist_is_refused() {
+    let config = parse(r#"shell = ["nushell", "-l"]"#).unwrap();
+    assert_eq!(
+        config
+            .clone()
+            .with_shell_found(|program| program == "nushell"),
+        Ok(config.clone())
+    );
+    assert_eq!(
+        config.with_shell_found(|_| false).unwrap_err().problems,
+        ["shell: nushell is neither a file nor a program on PATH"]
+    );
+    let defaults = Config::defaults(Platform::MacOs);
+    assert_eq!(
+        defaults
+            .clone()
+            .with_shell_found(|_| unreachable!("no shell to look for")),
+        Ok(defaults)
+    );
 }
 
 #[test]

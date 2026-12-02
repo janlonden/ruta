@@ -110,6 +110,23 @@ fn an_invalid_file_keeps_the_last_good_settings_and_shows_what_is_wrong(cx: &mut
 }
 
 #[gpui::test]
+fn a_changed_shell_runs_in_the_next_new_terminal(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("shell-key"), cx);
+    let first = focused(&window, &mut cx);
+    change_config(
+        r#"shell = ["/bin/sh", "-c", "echo shell-$((6*7)); exec /bin/sh"]"#,
+        &mut cx,
+    );
+    press("cmd-t", &mut cx);
+    let second = focused(&window, &mut cx);
+    assert_ne!(first, second);
+    wait_for("the shell of the config file starts", &mut cx, |cx| {
+        screen_text(&window, second, cx).contains("shell-42")
+    });
+    assert!(!screen_text(&window, first, &mut cx).contains("shell-42"));
+}
+
+#[gpui::test]
 fn editing_the_file_reloads_it(cx: &mut TestAppContext) {
     let folder = testing::folder("watch");
     let path = folder.join("ruta").join("config.toml");

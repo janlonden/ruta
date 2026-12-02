@@ -130,8 +130,11 @@ impl Hover {
 pub(crate) struct Places<'a> {
     /// The terminal's folder, for a relative path, or `None` when the system doesn't say it.
     pub(crate) folder: Option<&'a Path>,
-    /// The home folder, for a path that starts with `~/`.
+    /// The home folder, for a path that starts with `~/`, or `~\` on Windows.
     pub(crate) home: &'a Path,
+    /// The platform whose paths the text writes. Only Windows has drives and `\` between
+    /// folders.
+    pub(crate) platform: Platform,
 }
 
 /// Whether `modifiers` are the ones that show and open links: `⌘` alone on macOS and Ctrl
@@ -174,8 +177,8 @@ fn hyperlink_at(line: &[Character], index: usize) -> Option<Link> {
     let hyperlink = line.get(index)?.hyperlink.as_ref()?;
     Some(Link {
         target: Target::Url(hyperlink.uri().to_string()),
-        characters: run_around(line, index, |character| {
-            character.hyperlink.as_ref() == Some(hyperlink)
+        characters: run_around(line, index, |at| {
+            line[at].hyperlink.as_ref() == Some(hyperlink)
         }),
     })
 }
@@ -196,10 +199,14 @@ fn text_url_at(line: &[Character], index: usize) -> Option<Link> {
 /// The path in the text that covers the character at `index`: the characters around it up to
 /// a separator, without the periods, question and exclamation marks that end a sentence.
 fn path_at(line: &[Character], index: usize, places: &Places) -> Option<Link> {
-    if !is_path_character(line.get(index)?) {
+    let belongs = |at: usize| {
+        is_path_character(&line[at])
+            || (places.platform == Platform::Windows && is_drive_colon(line, at))
+    };
+    if index >= line.len() || !belongs(index) {
         return None;
     }
-    let run = run_around(line, index, is_path_character);
+    let run = run_around(line, index, belongs);
     let kept = line[run.clone()]
         .iter()
         .rposition(|character| !".?!".contains(character.symbol))
@@ -218,34 +225,65 @@ fn path_at(line: &[Character], index: usize, places: &Places) -> Option<Link> {
     })
 }
 
-/// The characters around the one at `index` of `line` that `belongs` accepts, as indices into
-/// the line. The character at `index` belongs.
-fn run_around(
-    line: &[Character],
-    index: usize,
-    belongs: impl Fn(&Character) -> bool,
-) -> Range<usize> {
-    let start = line[..index]
-        .iter()
-        .rposition(|character| !belongs(character))
+/// The characters around the one at `index` of `line` whose indices `belongs` accepts, as
+/// indices into the line. The character at `index` belongs.
+fn run_around(line: &[Character], index: usize, belongs: impl Fn(usize) -> bool) -> Range<usize> {
+    let start = (0..index)
+        .rev()
+        .find(|&at| !belongs(at))
         .map_or(0, |before| before + 1);
-    let end = line[index..]
-        .iter()
-        .position(|character| !belongs(character))
-        .map_or(line.len(), |length| index + length);
+    let end = (index..line.len())
+        .find(|&at| !belongs(at))
+        .unwrap_or(line.len());
     start..end
 }
 
+/// Whether the character at `at` is the colon of a Windows drive, as in `C:\` or `C:/`: a
+/// colon after a single letter that starts a path, and before a slash.
+fn is_drive_colon(line: &[Character], at: usize) -> bool {
+    let symbol = |at: usize| line.get(at).map(|character| character.symbol);
+    let starts_path = at < 2 || !is_path_character(&line[at - 2]);
+    symbol(at) == Some(':')
+        && at >= 1
+        && symbol(at - 1).is_some_and(|letter| letter.is_ascii_alphabetic())
+        && starts_path
+        && symbol(at + 1).is_some_and(|slash| slash == '\\' || slash == '/')
+}
+
 /// The absolute path that `written` names: as it is when it starts with `/`, in the home folder
-/// when it starts with `~/`, and in the terminal's folder otherwise.
+/// when it starts with `~/`, and in the terminal's folder otherwise. On Windows a path that
+/// starts with a drive or `\\` stays as it is, and `~\` is the home folder too.
 fn resolved(written: &str, places: &Places) -> Option<PathBuf> {
-    if written.starts_with('/') {
+    let (absolute, in_home) = match places.platform {
+        Platform::MacOs | Platform::Linux => (written.starts_with('/'), written.strip_prefix("~/")),
+        Platform::Windows => (
+            is_absolute_on_windows(written),
+            written
+                .strip_prefix("~/")
+                .or_else(|| written.strip_prefix("~\\")),
+        ),
+    };
+    if absolute {
         Some(PathBuf::from(written))
-    } else if let Some(in_home) = written.strip_prefix("~/") {
+    } else if let Some(in_home) = in_home {
         Some(places.home.join(in_home))
     } else {
         places.folder.map(|folder| folder.join(written))
     }
+}
+
+/// Whether `written` starts with a drive, as in `C:\` or `C:/`, or with `\\`, as a path on
+/// another computer does.
+fn is_absolute_on_windows(written: &str) -> bool {
+    let mut characters = written.chars();
+    let drive = characters
+        .next()
+        .is_some_and(|letter| letter.is_ascii_alphabetic())
+        && characters.next() == Some(':')
+        && characters
+            .next()
+            .is_some_and(|slash| slash == '\\' || slash == '/');
+    drive || written.starts_with("\\\\")
 }
 
 /// Whether `character` can be part of a path in the text. White space, control characters,

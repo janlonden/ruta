@@ -13,13 +13,15 @@ use crate::saved::{self, Saved, SavedWindow};
 use crate::settings;
 use crate::window::{RutaWindow, home_folder, start_notifications};
 
-/// Opens the saved windows, or one window on a first launch, with the user's login shell.
+/// Opens the saved windows, or one window on a first launch. A terminal runs the user's login
+/// shell when the config file names no shell.
 pub fn start(cx: &mut App) {
     start_notifications(cx);
     start_with(saved::default_path(), Shell::login(), cx);
 }
 
-/// `start` with the saved arrangement at `saved_path`, and terminals that run `shell`.
+/// `start` with the saved arrangement at `saved_path`, and terminals that run `shell` when the
+/// config file names none.
 // The handlers below keep `saved_path` and `shell` after this call returns, so the function
 // takes them owned and hands each handler a clone.
 #[allow(clippy::needless_pass_by_value)]
