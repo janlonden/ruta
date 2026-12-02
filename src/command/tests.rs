@@ -49,9 +49,44 @@ fn the_linux_defaults_use_ctrl_shift_where_macos_uses_cmd() {
     assert_eq!(key(Command::Quit), "ctrl-shift-q");
 }
 
+/// The keys that Jan approved on 2026-12-02 for the commands whose Linux keys use Super, or
+/// Ctrl+Alt with a key that types a character.
+const WINDOWS_KEYS: [(&str, &str); 18] = [
+    ("split-one-above-the-other", "ctrl-shift-s"),
+    ("swap-left", "ctrl-alt-left"),
+    ("swap-down", "ctrl-alt-down"),
+    ("swap-up", "ctrl-alt-up"),
+    ("swap-right", "ctrl-alt-right"),
+    ("show-file-tree", "ctrl-shift-l"),
+    ("find-file", "ctrl-shift-j"),
+    ("copy-path", "ctrl-shift-y"),
+    ("increase-font-size", "ctrl-="),
+    ("decrease-font-size", "ctrl--"),
+    ("reset-font-size", "ctrl-0"),
+    ("open-config", "ctrl-,"),
+    ("toggle-markdown-source", "ctrl-shift-r"),
+    ("restore-minimized-1", "alt-1"),
+    ("restore-minimized-2", "alt-2"),
+    ("restore-minimized-5", "alt-5"),
+    ("restore-minimized-8", "alt-8"),
+    ("restore-minimized-9", "alt-9"),
+];
+
 #[test]
-fn windows_has_the_linux_defaults_until_it_gets_keys_of_its_own() {
-    for command in Command::ALL {
+fn windows_has_its_own_keys_where_the_linux_keys_use_super_or_ctrl_alt_with_a_character() {
+    for (name, keys) in WINDOWS_KEYS {
+        let command = Command::from_name(name).unwrap();
+        assert_eq!(command.default_keys(Platform::Windows), keys, "{name}");
+    }
+}
+
+#[test]
+fn windows_has_the_linux_keys_where_they_use_neither_super_nor_ctrl_alt_with_a_character() {
+    let own = |command: Command| {
+        command.name().starts_with("restore-minimized-")
+            || WINDOWS_KEYS.iter().any(|(name, _)| *name == command.name())
+    };
+    for command in Command::ALL.into_iter().filter(|command| !own(*command)) {
         assert_eq!(
             command.default_keys(Platform::Windows),
             command.default_keys(Platform::Linux),

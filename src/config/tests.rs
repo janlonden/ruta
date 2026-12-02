@@ -34,10 +34,41 @@ fn the_defaults_on_linux_are_a_valid_config_with_linux_keys() {
 }
 
 #[test]
-fn the_defaults_on_windows_are_a_valid_config_with_linux_keys_and_cascadia_mono() {
+fn the_defaults_on_windows_are_a_valid_config_with_windows_keys_and_cascadia_mono() {
     let config = Config::parse("", Platform::Windows).unwrap();
     assert_eq!(config.keys(Command::NewTerminal), Some("ctrl-shift-t"));
+    assert_eq!(config.keys(Command::FindFile), Some("ctrl-shift-j"));
     assert_eq!(&*config.font_family, "Cascadia Mono");
+}
+
+/// Windows reserves most chords with the Win key, and `AltGr` arrives as Ctrl+Alt
+/// (`docs/design.md`, Keyboard).
+#[test]
+fn no_windows_default_uses_the_win_key_or_ctrl_alt_with_a_character() {
+    let defaults: Vec<(Command, &str)> = Command::ALL
+        .into_iter()
+        .map(|command| (command, command.default_keys(Platform::Windows)))
+        .filter(|(_, keys)| !keys.is_empty())
+        .collect();
+    for (command, keys) in &defaults {
+        let platform_key = |stroke: &str| {
+            stroke
+                .split('-')
+                .any(|modifier| ["super", "win", "cmd"].contains(&modifier))
+        };
+        assert!(
+            !keys.split_whitespace().any(platform_key),
+            "{} = {keys}",
+            command.name()
+        );
+    }
+    let file = defaults
+        .iter()
+        .map(|(command, keys)| format!("{} = \"{keys}\"\n", command.name()))
+        .collect::<Vec<_>>()
+        .concat();
+    let config = Config::parse(&format!("[keys]\n{file}"), Platform::Windows);
+    assert!(config.is_ok(), "{config:?}");
 }
 
 #[test]

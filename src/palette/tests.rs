@@ -101,6 +101,27 @@ fn the_palette_lists_the_splits_with_their_keys() {
     );
 }
 
+#[test]
+fn the_palette_on_windows_shows_the_windows_keys() {
+    let minimized = [minimized(3, "npm run dev")];
+    let windows = entries(
+        &Config::defaults(Platform::Windows),
+        Platform::Windows,
+        &minimized,
+    );
+    let shown = |label| key(labeled(&windows, label));
+    assert_eq!(shown("Restore npm run dev"), Some("Alt+1"));
+    assert_eq!(shown("Split one above the other"), Some("Ctrl+Shift+S"));
+    assert_eq!(
+        shown("Swap with the terminal to the left"),
+        Some("Ctrl+Alt+Left")
+    );
+    assert_eq!(shown("Find a file"), Some("Ctrl+Shift+J"));
+    assert_eq!(shown("Increase font size"), Some("Ctrl+="));
+    assert_eq!(shown("Open the config file"), Some("Ctrl+,"));
+    assert_eq!(shown("New terminal"), Some("Ctrl+Shift+T"));
+}
+
 fn entries_for_linux() -> Vec<Entry> {
     entries(&Config::defaults(Platform::Linux), Platform::Linux, &[])
 }
