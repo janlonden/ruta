@@ -177,7 +177,7 @@ fn ignored_names_the_paths_that_git_ignores() {
 }
 
 #[test]
-fn ignored_names_a_path_outside_ascii() {
+fn a_git_ignored_file_with_a_name_outside_ascii_is_found_ignored() {
     let repo = testing::repo("git-ignored-utf8", &[(".gitignore", "*.log\n")]);
     write(&repo, "café.log", "");
     write(&repo, "café.rs", "");
