@@ -304,3 +304,24 @@ fn the_current_match_is_drawn_on_yellow() {
         "the yellow is {height} high"
     );
 }
+
+#[gpui::test]
+fn cmd_f_in_the_open_row_selects_the_query_so_typing_replaces_it(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-again"), cx);
+    let id = focused(&window, &mut cx);
+    press("cmd-f", &mut cx);
+    cx.simulate_input("abc");
+    press("cmd-f", &mut cx);
+    cx.simulate_input("x");
+    cx.run_until_parked();
+    let query = window
+        .read_with(&cx, |this, cx| {
+            this.terminal(id)
+                .unwrap()
+                .read(cx)
+                .search_query(cx)
+                .unwrap()
+        })
+        .unwrap();
+    assert_eq!(query, "x");
+}

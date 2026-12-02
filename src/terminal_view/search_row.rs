@@ -114,6 +114,13 @@ impl TerminalView {
         )
     }
 
+    /// The text in the field of the open search row.
+    #[cfg(test)]
+    pub(crate) fn search_query(&self, cx: &App) -> Option<String> {
+        let row = self.search_row.as_ref()?;
+        Some(row.input.read(cx).value().to_string())
+    }
+
     /// Whether the field of the open search row has the keyboard.
     #[cfg(test)]
     pub(crate) fn search_field_has_keyboard(&self, window: &Window, cx: &App) -> bool {
