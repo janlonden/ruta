@@ -20,17 +20,14 @@ pub(crate) struct Search {
 impl Search {
     /// The matches of `query` in `term`, with the newest one current.
     pub(crate) fn find<T>(term: &Term<T>, query: &str) -> Search {
-        let Some(mut regex) = regex(query) else {
-            return Search {
-                query: query.to_string(),
-                ..Search::default()
-            };
-        };
         let bottom = Point::new(term.bottommost_line(), term.last_column());
         let top = Point::new(term.topmost_line(), Column(0));
+        let matches = regex(query).map_or_else(Vec::new, |mut regex| {
+            RegexIter::new(bottom, top, Direction::Left, term, &mut regex).collect()
+        });
         Search {
             query: query.to_string(),
-            matches: RegexIter::new(bottom, top, Direction::Left, term, &mut regex).collect(),
+            matches,
             current: 0,
         }
     }
