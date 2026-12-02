@@ -192,5 +192,6 @@ fn quit(saved_path: Option<PathBuf>, cx: &mut App) {
         .ok();
 }
 
-#[cfg(test)]
+// These tests run `/bin/sh` in each terminal.
+#[cfg(all(test, unix))]
 mod tests;

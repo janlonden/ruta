@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+#[cfg(unix)]
 use crate::pty::Shell;
 
 /// How long a test waits for a shell, git or a file watcher. A full run of the suite starts
@@ -23,11 +24,21 @@ pub(crate) fn wait_for(what: &str, mut condition: impl FnMut() -> bool) {
 }
 
 /// The shell of the tests: `/bin/sh` with no arguments, so it reads no login files.
+#[cfg(unix)]
 pub(crate) fn sh() -> Shell {
     Shell {
         program: "/bin/sh".into(),
         args: vec![],
     }
+}
+
+/// The relative `path` with `/` between its parts, as the tests write paths. A walk of a
+/// folder on Windows joins the parts with `\`.
+pub(crate) fn slashed(path: &Path) -> String {
+    path.iter()
+        .map(|part| part.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// An empty folder under the temp folder, with its resolved path. Each call gets a new one.

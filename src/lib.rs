@@ -11,6 +11,10 @@
 //!   `saved/file.rs`.
 //! - The shell holds the GPUI views, windows and actions: every other module.
 
+// The window tests are Unix only, so on Windows the views' `#[cfg(test)]` accessors that only
+// those tests read are unused.
+#![cfg_attr(all(test, windows), allow(dead_code))]
+
 mod actions;
 mod arrangement;
 mod character_cells;
@@ -74,7 +78,7 @@ mod testing;
 /// The tests write keystrokes as the macOS defaults, such as `cmd-t cmd-w`. This turns each
 /// default key of a command into that command's default key on the current platform, and
 /// leaves the other keystrokes as they are.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 fn test_keys(macos: &str) -> String {
     use command::{Command, Platform};
     macos
@@ -90,7 +94,7 @@ fn test_keys(macos: &str) -> String {
 }
 
 /// The text system of the screenshot tests, which paint off the main thread.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 fn test_text_system() -> std::sync::Arc<dyn gpui::PlatformTextSystem> {
     #[cfg(target_os = "macos")]
     return std::sync::Arc::new(gpui_apple::AppleTextSystem::new());

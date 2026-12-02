@@ -36,8 +36,10 @@ fn entries(listing: &Entity<SidebarListing>, cx: &mut TestAppContext) -> Vec<Str
             .entries()
             .iter()
             .map(|entry| match entry {
-                Entry::Change(change) => format!("{:?} {}", change.area, change.path.display()),
-                Entry::File { file, .. } => file.path.display().to_string(),
+                Entry::Change(change) => {
+                    format!("{:?} {}", change.area, testing::slashed(&change.path))
+                }
+                Entry::File { file, .. } => testing::slashed(&file.path),
             })
             .collect()
     })

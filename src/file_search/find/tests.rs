@@ -7,7 +7,7 @@ use crate::testing;
 fn find_all(folder: &Path, show_ignored: bool, limit: usize) -> (Vec<String>, bool) {
     let mut paths = Vec::new();
     let limited = find(&git::locate(folder), show_ignored, limit, |batch| {
-        paths.extend(batch.into_iter().map(|path| path.display().to_string()));
+        paths.extend(batch.iter().map(|path| testing::slashed(path)));
         true
     });
     paths.sort();
@@ -93,6 +93,7 @@ fn it_stops_at_the_limit_and_says_so() {
     assert_eq!((paths.len(), limited), (3, true));
 }
 
+#[cfg(unix)]
 #[test]
 fn in_a_repo_it_finds_the_files_of_a_repo_inside_it_and_a_broken_link() {
     let root = testing::repo("search-nested", &[("a.rs", "")]);
@@ -105,6 +106,7 @@ fn in_a_repo_it_finds_the_files_of_a_repo_inside_it_and_a_broken_link() {
     assert_eq!(paths, ["a.rs", "broken", "nested/inner/b.rs"]);
 }
 
+#[cfg(unix)]
 #[test]
 fn in_a_repo_a_tracked_link_to_a_folder_is_not_walked_so_every_file_is_listed_once() {
     let root = testing::repo("search-link-up", &[("a.rs", "")]);

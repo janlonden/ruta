@@ -841,5 +841,7 @@ use minimized::STATUS_INTERVAL;
 
 mod saving;
 
-#[cfg(test)]
+// The window tests type POSIX commands into `/bin/sh`, and the screenshot tests need a text
+// system that GPUI makes public on macOS and Linux only.
+#[cfg(all(test, unix))]
 mod tests;

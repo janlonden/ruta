@@ -25,7 +25,7 @@ mod search_row;
 mod selection;
 
 use paint::TerminalElement;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) use search_row::OUTPUT_PAUSE;
 use search_row::SearchRow;
 
