@@ -72,9 +72,10 @@ fn a_binary_file_gets_a_message() {
 #[test]
 fn a_missing_file_gets_a_message_with_its_path_from_the_root() {
     let folder = testing::folder("preview-missing");
+    let separator = crate::command::Platform::current().separator();
     assert_eq!(
-        load(&Target::File(folder.join("docs/gone.md")), &folder),
-        Preview::Message("The file `docs/gone.md` doesn't exist.".into())
+        load(&Target::File(folder.join("docs").join("gone.md")), &folder),
+        Preview::Message(format!("The file `docs{separator}gone.md` doesn't exist."))
     );
     let outside = testing::folder("preview-missing-outside").join("gone.md");
     assert_eq!(

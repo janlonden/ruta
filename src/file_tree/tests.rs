@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 
-/// Each entry as its path, with `/` after a folder and `!` before an ignored entry, indented
-/// by two spaces per level.
+/// Each entry as its path, written with `/` on every platform, with `/` after a folder and
+/// `!` before an ignored entry, indented by two spaces per level.
 pub(crate) fn show(entries: &[Entry]) -> Vec<String> {
     entries
         .iter()
@@ -15,7 +15,7 @@ pub(crate) fn show(entries: &[Entry]) -> Vec<String> {
                 "{}{}{}{}",
                 "  ".repeat(entry.depth),
                 if entry.ignored { "!" } else { "" },
-                entry.path.display(),
+                crate::testing::slashed(&entry.path),
                 if entry.is_folder { "/" } else { "" },
             )
         })
