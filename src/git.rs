@@ -6,7 +6,9 @@ use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use parse::{parse_branch, parse_location, parse_numstat, parse_status, path_bytes, path_from};
+use parse::{
+    parse_branch, parse_location, parse_numstat, parse_status, path_arg, path_bytes, path_from,
+};
 
 mod parse;
 
@@ -119,9 +121,9 @@ pub(crate) fn diff(root: &Path, change: &Change) -> String {
         Area::Unstaged => &mut command,
         Area::Untracked => command.args(["--no-index", "/dev/null"]),
     };
-    command.arg("--").arg(&change.path);
+    command.arg("--").arg(path_arg(&change.path));
     if let Some(from) = &change.from {
-        command.arg(from);
+        command.arg(path_arg(from));
     }
     // `--no-index` exits with 1 when the files differ, which is the answer here.
     match command.output() {

@@ -175,7 +175,8 @@ pub(super) fn path_from(bytes: &[u8]) -> PathBuf {
     }
 }
 
-/// The bytes that git reads as `path`: its exact bytes on Unix, and UTF-8 on Windows.
+/// The bytes that git reads as `path`: its exact bytes on Unix, and UTF-8 with `/` between
+/// folders on Windows, as git writes a path.
 pub(super) fn path_bytes(path: &Path) -> Cow<'_, [u8]> {
     #[cfg(unix)]
     {
@@ -184,10 +185,21 @@ pub(super) fn path_bytes(path: &Path) -> Cow<'_, [u8]> {
     }
     #[cfg(windows)]
     {
-        match path.to_string_lossy() {
-            Cow::Borrowed(text) => Cow::Borrowed(text.as_bytes()),
-            Cow::Owned(text) => Cow::Owned(text.into_bytes()),
-        }
+        Cow::Owned(path.to_string_lossy().replace('\\', "/").into_bytes())
+    }
+}
+
+/// `path` as an argument to git. On Windows its folders are joined with `/` again, because
+/// `git diff --no-index` writes a path as it was given, so `sub\new.txt` would show in the
+/// diff's header with a `\` that git itself never writes.
+pub(super) fn path_arg(path: &Path) -> std::ffi::OsString {
+    #[cfg(unix)]
+    {
+        path.as_os_str().to_owned()
+    }
+    #[cfg(windows)]
+    {
+        path.to_string_lossy().replace('\\', "/").into()
     }
 }
 
