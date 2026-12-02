@@ -32,13 +32,26 @@ The app icon was tried in a fifth prototype, over eight rounds. Jan chose T2 of 
 
 ## Terminal features
 
-Version 1 has scrollback, selection with copy and paste, select all, true color, and reflow on resize. It leaves out search in scrollback, clickable links, ligatures and inline images.
+Version 1 has scrollback, search in the scrollback, selection with copy and paste, select all, true color, and reflow on resize. It leaves out clickable links, ligatures and inline images.
 
 "Clear scrollback" drops the scrollback and the lines above the cursor, so the prompt moves to the top. The terminal clears them itself, because a shell that clears the screen pushes the screen into the scrollback. Only the cursor's line stays, so a prompt of two lines loses its upper line until the shell draws the next prompt. On the alternate screen it changes nothing, because a program such as vim owns that screen.
 
 The wheel and four keys scroll the scrollback: Shift+PageUp and Shift+PageDown by one page, and `⌘Home` and `⌘End` to the top and the bottom. PageUp and PageDown without Shift go to the program, as in other terminals. The alternate screen has no scrollback, so the four keys do nothing there. Typing scrolls back to the bottom.
 
 A terminal runs the user's login shell with `TERM=xterm-256color` and `COLORTERM=truecolor`. An app started from the Dock gets only the system's folders on PATH, and Ruta's shells start from that PATH. When `~/.local/bin` exists and isn't on PATH, Ruta puts it first in its shells' PATH, as Herdr does. Claude Code, pipx and uv install their commands there, and the user's startup files may not add it. On macOS, `path_helper` in `/etc/zprofile` then moves it behind the system's folders, so a command of the same name in a system folder wins. On Linux it stays first. Ubuntu's `~/.profile` already puts it on the session's PATH, and then Ruta leaves PATH as it is. An entry written as `~/.local/bin` doesn't count as the folder, so Ruta adds the folder once more, which does no harm.
+
+## Find in the scrollback
+
+- `⌘F` on macOS and `Ctrl+Shift+F` on Linux open the search row at the bottom of the focused terminal, with the keyboard in its field. The row belongs to that one terminal, so it is not a box over the grid, and it stays open while another terminal has the keyboard. `Ctrl+F` on Linux goes to the program, as Ctrl and a letter do in other terminals. The key on an open row selects its query.
+- The search covers the scrollback and the screen. On the alternate screen it covers the screen only, because that screen has no scrollback.
+- The query is plain text, with no regex. It ignores case unless it has a capital letter.
+- Each change to the query goes to the most recent match, the one nearest the bottom, highlights it and scrolls the terminal so the match shows. The current match has the yellow of the 16 colors behind it, and its text takes the terminal's background color.
+- Enter goes to the previous match, older and further up, and Shift+Enter to the next match, newer and further down. Neither moves past the oldest or the newest match.
+- A query with no match says "No match" in the row and leaves the scroll where it was.
+- Esc closes the row, clears the highlight, scrolls back to the bottom and gives the keyboard back to the terminal. The row's "close" label does the same.
+- While the row is open, the window gives the keyboard back to its field, such as after the palette closes or a focus key returns to the terminal. A click in the terminal's text gives the text the keyboard and leaves the row open.
+- The field edits as the rename field does (see "Keyboard"). Its Enter, Shift+Enter and Esc are GPUI Kit's keys, and the config file doesn't change them.
+- The first version finds the matches when the query changes. Output that arrives while the row is open doesn't update them, so the highlight stays on the character cells where the match was.
 
 ## Titles and marks
 
@@ -133,6 +146,7 @@ The app uses direct chords and no leader key. Every binding is changeable in the
 | Show the changes list and move the keyboard there | `⌘⇧G` | `Ctrl+Shift+G` |
 | Copy and paste in a terminal | `⌘C`, `⌘V` | `Ctrl+Shift+C`, `Ctrl+Shift+V` |
 | Select all in a terminal | `⌘A` | `Ctrl+Shift+A` |
+| Find in a terminal's scrollback | `⌘F` | `Ctrl+Shift+F` |
 | Clear the scrollback | `⌘K` | `Ctrl+Shift+K` |
 | Scroll the scrollback up or down one page | `⇧PageUp`, `⇧PageDown` | `Shift+PageUp`, `Shift+PageDown` |
 | Scroll to the top or the bottom of the scrollback | `⌘Home`, `⌘End` | `Ctrl+Shift+Home`, `Ctrl+Shift+End` |
@@ -165,7 +179,7 @@ In a terminal, a few keys send the line-editing bytes that other terminals send.
 
 Other Cmd chords send nothing to the shell.
 
-The rename field and the queries of the palette and the file search edit as a macOS or Linux text field does. They have a caret, selection with Shift, `⌘A`, `⌘C`, `⌘V`, `⌘X`, undo and input methods. `⌘←` and `⌘→` move to the start and the end, `⌥←` and `⌥→` move one word, `⌥⌫` and `Ctrl+Backspace` delete the word before the caret, and `⌘⌫` deletes the text before it. On Linux `Ctrl+←` and `Ctrl+→` move one word. A field's keys win over a command bound to the same key in the config file while the field has the keyboard, and other chords reach the window. A right-click in a field does nothing. The rename field opens with its text selected, so typing replaces it. macOS takes `Ctrl+←` and `Ctrl+→` for switching Spaces unless that system shortcut is off.
+The rename field, the queries of the palette and the file search, and the field of the search row edit as a macOS or Linux text field does. They have a caret, selection with Shift, `⌘A`, `⌘C`, `⌘V`, `⌘X`, undo and input methods. `⌘←` and `⌘→` move to the start and the end, `⌥←` and `⌥→` move one word, `⌥⌫` and `Ctrl+Backspace` delete the word before the caret, and `⌘⌫` deletes the text before it. On Linux `Ctrl+←` and `Ctrl+→` move one word. A field's keys win over a command bound to the same key in the config file while the field has the keyboard, and other chords reach the window. A right-click in a field does nothing. The rename field opens with its text selected, so typing replaces it. macOS takes `Ctrl+←` and `Ctrl+→` for switching Spaces unless that system shortcut is off.
 
 On Linux, Alt and a key that types a character send ESC and that character, so `Alt+B` sends `ESC b` and `Alt+Shift+B` sends `ESC B`, as GNOME Terminal and Konsole do. Alt and an arrow sends the xterm sequence there, so `Alt+←` sends `ESC [1;3D` and `Alt+→` sends `ESC [1;3C`. On macOS, Option and such a key types the character of the layout, such as `å`, unless the setting `option-as-meta = true` makes Option send ESC and the character the key types without Option, as Alt does on Linux. The setting doesn't change the Option keys in the table above. While an input method such as a Chinese or Japanese input source is active on macOS, it takes Option and a letter first, so the key types the character even with the setting on.
 
@@ -212,9 +226,10 @@ The mouse can do everything the keyboard can, except the sidebar's letter jump a
 - A right-click on a terminal's title row focuses that terminal and opens the context menu. Its entries are New terminal, Split side by side, Split one above the other, Minimize, Zoom, Close, Rename and Distribute evenly, each with its key. A right-click on a minimized terminal in the minimized bar offers Restore and Close. A right-click on a sidebar entry offers Copy path, Open in editor, Show in file manager, Open with default app and Close all folders.
 - The context menu is a box over the grid, like the palette. The up and down arrows move the selection, Enter runs it, and Esc or a click outside closes it.
 - A right-click in a terminal's text goes to the program when it has mouse mode on, and does nothing otherwise.
-- On macOS the menu bar lists the commands with their keys. The app menu has About Ruta, Settings… and Quit. Settings… is "Open the config file". File has New window, New terminal, Split side by side, Split one above the other and Close terminal. Edit has Copy, Paste, Select all and Clear scrollback. Copy and Paste act on a text field while it has the keyboard. View has Show or hide the sidebar, Show file tree, Show changes list, Command palette, Find a file, Distribute evenly, Increase font size, Decrease font size, Reset font size and Enter or leave full screen. Window has Minimize terminal, Zoom terminal, one entry per minimized terminal, and the system's Minimize and Zoom. The config file doesn't change the menu bar. Linux has no menu bar.
+- On macOS the menu bar lists the commands with their keys. The app menu has About Ruta, Settings… and Quit. Settings… is "Open the config file". File has New window, New terminal, Split side by side, Split one above the other and Close terminal. Edit has Copy, Paste, Select all, Find and Clear scrollback. Copy and Paste act on a text field while it has the keyboard. View has Show or hide the sidebar, Show file tree, Show changes list, Command palette, Find a file, Distribute evenly, Increase font size, Decrease font size, Reset font size and Enter or leave full screen. Window has Minimize terminal, Zoom terminal, one entry per minimized terminal, and the system's Minimize and Zoom. The config file doesn't change the menu bar. Linux has no menu bar.
 - In the sidebar a click selects an entry and moves the keyboard to the sidebar. A double click opens the preview of a file or the diff of a change. A click on a folder's arrow, or a double click on its name, opens or closes it, as Enter does. Dragging an entry onto a terminal types its path. The wheel scrolls. The sidebar scrolls the selected entry into view only when the selection moves: by a key, by a click, or because a new listing moved the entry to another line. A new listing that leaves the selected entry on its line keeps the scroll the wheel set, so the sidebar doesn't jump back while a build writes files.
 - The toolbar has a "Commands" label to the right of the focused terminal's folder, with the palette's key. A click on it opens the command palette.
+- The search row has a "close" label at its right end, with `Esc` as its key.
 - The preview has a "close" label beside "copy path" and "open in editor", with `Esc` as its key. A Markdown file also has the label that switches between rendered and source. A click on a sidebar entry while the preview is open replaces the preview with that entry's.
 - The confirmation dialog has "Close" and "Cancel" buttons, and Enter and Esc still work. A click on a palette or file search entry runs or opens it, and a click outside closes the list.
 - The pointer cursor shows over clickable labels and menu entries. The entry under the pointer in the context menu, the palette, the file search and the sidebar has the faint gray background of a selected entry. Nothing else reacts to hover.
@@ -281,7 +296,7 @@ The look is variant C of the look prototype, with the hairlines taken out as in 
 - Workspaces and tabs
 - A daemon that keeps processes alive after quitting
 - Staging, committing and editing
-- Search in scrollback, clickable links, ligatures, inline images
+- Clickable links, ligatures, inline images
 - Exit status on the ended mark
 - Notification sequences (OSC 9, 777 and 99), and the message text they carry
 - A notification when a command ends in a terminal that isn't focused
