@@ -57,7 +57,7 @@ The mark on a **Terminal** whose program asked for attention, until the terminal
 _Avoid_: Alert, bell, badge, urgent, notification
 
 **Toolbar**:
-The row at the top of the window with the **Sidebar**'s two labels, the **Focused terminal**'s folder and branch, and the **Minimized bar**.
+The row at the top of the window with the **Sidebar**'s two labels, the **Focused terminal**'s folder and branch, and the **Minimized bar**. On Windows it ends in the minimize, maximize and close buttons that Ruta draws.
 _Avoid_: Title bar, header, tab bar
 
 **Minimized bar**:
