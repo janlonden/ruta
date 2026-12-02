@@ -32,7 +32,7 @@ The app icon was tried in a fifth prototype, over eight rounds. Jan chose T2 of 
 
 ## Terminal features
 
-Version 1 has scrollback, selection with copy and paste, select all, true color, and reflow on resize. It leaves out search in scrollback, clickable links, ligatures and inline images.
+Version 1 has scrollback, selection with copy and paste, select all, true color, and reflow on resize. It leaves out search in scrollback, ligatures and inline images.
 
 "Clear scrollback" drops the scrollback and the lines above the cursor, so the prompt moves to the top. The terminal clears them itself, because a shell that clears the screen pushes the screen into the scrollback. Only the cursor's line stays, so a prompt of two lines loses its upper line until the shell draws the next prompt. On the alternate screen it changes nothing, because a program such as vim owns that screen.
 
@@ -212,12 +212,13 @@ The mouse can do everything the keyboard can, except the sidebar's letter jump a
 - A right-click on a terminal's title row focuses that terminal and opens the context menu. Its entries are New terminal, Split side by side, Split one above the other, Minimize, Zoom, Close, Rename and Distribute evenly, each with its key. A right-click on a minimized terminal in the minimized bar offers Restore and Close. A right-click on a sidebar entry offers Copy path, Open in editor, Show in file manager, Open with default app and Close all folders.
 - The context menu is a box over the grid, like the palette. The up and down arrows move the selection, Enter runs it, and Esc or a click outside closes it.
 - A right-click in a terminal's text goes to the program when it has mouse mode on, and does nothing otherwise.
+- A terminal's text has two kinds of link: an `http` or `https` URL that the terminal finds in the text, and an OSC 8 hyperlink that a program printed. The terminal finds no other scheme in plain text. While `⌘` on macOS or Ctrl on Linux is held with no other modifier, the link under the pointer gets an underline and the pointer cursor shows. A click with that modifier opens the link, as in Ghostty: `http` and `https` in the default browser, and another scheme of an OSC 8 hyperlink, such as `mailto:` or `file:`, in the system's app for the scheme, as a link in Rendered Markdown does. The click opens the link also while a program has mouse mode on, and the program gets no report of it. A plain click still selects text. A URL that wraps onto the next line is one link. A period, a comma, a colon, a semicolon, a question mark, an exclamation mark or a quote at the end of a URL is not part of it, and neither is a closing parenthesis or bracket without an opening one in the URL. Only the terminal with the keyboard shows a link, because the first click on another terminal only focuses it.
 - On macOS the menu bar lists the commands with their keys. The app menu has About Ruta, Settings… and Quit. Settings… is "Open the config file". File has New window, New terminal, Split side by side, Split one above the other and Close terminal. Edit has Copy, Paste, Select all and Clear scrollback. Copy and Paste act on a text field while it has the keyboard. View has Show or hide the sidebar, Show file tree, Show changes list, Command palette, Find a file, Distribute evenly, Increase font size, Decrease font size, Reset font size and Enter or leave full screen. Window has Minimize terminal, Zoom terminal, one entry per minimized terminal, and the system's Minimize and Zoom. The config file doesn't change the menu bar. Linux has no menu bar.
 - In the sidebar a click selects an entry and moves the keyboard to the sidebar. A double click opens the preview of a file or the diff of a change. A click on a folder's arrow, or a double click on its name, opens or closes it, as Enter does. Dragging an entry onto a terminal types its path. The wheel scrolls. The sidebar scrolls the selected entry into view only when the selection moves: by a key, by a click, or because a new listing moved the entry to another line. A new listing that leaves the selected entry on its line keeps the scroll the wheel set, so the sidebar doesn't jump back while a build writes files.
 - The toolbar has a "Commands" label to the right of the focused terminal's folder, with the palette's key. A click on it opens the command palette.
 - The preview has a "close" label beside "copy path" and "open in editor", with `Esc` as its key. A Markdown file also has the label that switches between rendered and source. A click on a sidebar entry while the preview is open replaces the preview with that entry's.
 - The confirmation dialog has "Close" and "Cancel" buttons, and Enter and Esc still work. A click on a palette or file search entry runs or opens it, and a click outside closes the list.
-- The pointer cursor shows over clickable labels and menu entries. The entry under the pointer in the context menu, the palette, the file search and the sidebar has the faint gray background of a selected entry. Nothing else reacts to hover.
+- The pointer cursor shows over clickable labels and menu entries. The entry under the pointer in the context menu, the palette, the file search and the sidebar has the faint gray background of a selected entry. Nothing else reacts to hover, except a link in a terminal's text while `⌘` or Ctrl is held.
 
 ## Config
 
@@ -281,7 +282,7 @@ The look is variant C of the look prototype, with the hairlines taken out as in 
 - Workspaces and tabs
 - A daemon that keeps processes alive after quitting
 - Staging, committing and editing
-- Search in scrollback, clickable links, ligatures, inline images
+- Search in scrollback, ligatures, inline images
 - Exit status on the ended mark
 - Notification sequences (OSC 9, 777 and 99), and the message text they carry
 - A notification when a command ends in a terminal that isn't focused
