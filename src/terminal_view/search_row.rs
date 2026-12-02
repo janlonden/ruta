@@ -160,6 +160,7 @@ impl TerminalView {
                 .gap(px(BAR_ITEM_GAP))
                 .child(
                     div()
+                        .debug_selector(|| "search-row-field".into())
                         .flex_1()
                         .min_w_0()
                         .text_color(look::hsla(theme.foreground))

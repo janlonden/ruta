@@ -6,6 +6,8 @@ use alacritty_terminal::grid::Dimensions;
 use gpui::{Modifiers, MouseButton, TestAppContext};
 
 use super::*;
+use crate::actions::Find;
+use crate::colors::Theme;
 
 /// Prints three lines "found 1" to "found 3" into terminal `id`, each 100 lines above the
 /// next, and waits for the last line. The typed command doesn't hold the word "found", so
@@ -249,4 +251,56 @@ fn a_window_key_from_the_row_runs_and_the_row_gets_the_keyboard_back_after_a_box
     assert!(palette_is_open(&window, &mut cx));
     press("escape", &mut cx);
     assert!(row_has_keyboard(&window, id, &mut cx));
+}
+
+#[gpui::test]
+fn a_click_in_the_search_row_of_another_terminal_focuses_that_terminal(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-click-row"), cx);
+    window
+        .update(&mut cx, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
+    let first = focused(&window, &mut cx);
+    press("cmd-f", &mut cx);
+    press("cmd-t", &mut cx);
+    assert_ne!(focused(&window, &mut cx), first);
+    let at = cx.debug_bounds("search-row-field").unwrap().center();
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    assert_eq!(focused(&window, &mut cx), first);
+    assert!(row_has_keyboard(&window, first, &mut cx));
+}
+
+/// Presses `keys` in a screenshot window, one after another. `Keystroke::parse` takes a
+/// `&'static str`.
+fn press_in(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, keys: &[&'static str]) {
+    cx.update_window(window.into(), |_, window, cx| {
+        for key in keys {
+            window.dispatch_keystroke(gpui::Keystroke::parse(key).unwrap(), cx);
+        }
+    })
+    .unwrap();
+    repaint(cx, window);
+}
+
+#[test]
+fn the_current_match_is_drawn_on_yellow() {
+    let (mut cx, window) = screenshot_window(&testing::folder("shot-find"));
+    // "beta" alone on the third line, with the cursor hidden and sent home.
+    print(&mut cx, window, "\x1b[?25l\x1b[2J\x1b[3;1Hbeta\x1b[H");
+    dispatch(&mut cx, window, Find);
+    repaint(&mut cx, window);
+    press_in(&mut cx, window, &["b", "e", "t", "a"]);
+    let image = screenshot(&mut cx, window);
+    dump(&image, "find-current-match");
+
+    let (xs, ys) = extent(&image, Theme::light().yellow());
+    let width = xs.len() as f32 / SCALE;
+    let height = ys.len() as f32 / SCALE;
+    // Four character cells of about 7.4 pixels, on one line of 18.
+    assert!((28.0..31.0).contains(&width), "the yellow is {width} wide");
+    assert!(
+        (17.0..19.0).contains(&height),
+        "the yellow is {height} high"
+    );
 }
