@@ -102,7 +102,8 @@ impl TerminalView {
         });
         let focus_handle = cx.focus_handle();
         let focus = [
-            cx.on_focus(&focus_handle, window, |this, _, cx| {
+            cx.on_focus(&focus_handle, window, |this, window, cx| {
+                this.show_link_at_pointer(window.modifiers(), window, cx);
                 this.report_focus(true, cx);
             }),
             cx.on_blur(&focus_handle, window, |this, _, cx| {

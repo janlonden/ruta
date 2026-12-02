@@ -244,6 +244,37 @@ fn a_click_with_the_link_modifier_opens_a_relative_path_in_the_preview(cx: &mut 
     assert!(has_keyboard(&window, id, &mut cx));
 }
 
+#[gpui::test]
+fn a_second_click_with_the_link_modifier_opens_a_path_in_a_terminal_that_the_first_focused(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, left) = super::mouse::two_terminals("link-file-first-click", cx);
+    // GPUI tells a view that it got the keyboard only while its window is active.
+    window
+        .update(&mut cx, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-left"));
+    run(
+        "echo '# A' > a.md; echo a.md",
+        "a.md",
+        &window,
+        left,
+        &mut cx,
+    );
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-right"));
+
+    cx.simulate_click(text_point(1., 0.), link_modifier());
+    cx.run_until_parked();
+    assert!(has_keyboard(&window, left, &mut cx));
+    assert_eq!(preview_path(&window, &mut cx), None);
+
+    // The pointer doesn't move between the clicks.
+    cx.simulate_click(text_point(1., 0.), link_modifier());
+    wait_for("the preview opens", &mut cx, |cx| {
+        preview(&window, cx).is_some()
+    });
+}
+
 /// A screenshot window shows the link under the pointer while the link modifier is held.
 mod screenshots {
     use gpui::{Capslock, ModifiersChangedEvent, MouseMoveEvent, PlatformInput};

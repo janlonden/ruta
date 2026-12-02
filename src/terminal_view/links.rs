@@ -50,12 +50,24 @@ impl TerminalView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.show_link_at_pointer(event.modifiers, window, cx);
+    }
+
+    /// Shows the link under the pointer while the `held` modifiers are the link modifier. The terminal
+    /// calls it also when it gets the keyboard, because the first click on it only focuses it,
+    /// and the modifier held then sends no change.
+    pub(super) fn show_link_at_pointer(
+        &mut self,
+        held: gpui::Modifiers,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         let position = self
             .text_hitbox
             .as_ref()
             .is_some_and(|hitbox| hitbox.is_hovered(window))
             .then(|| window.mouse_position() - self.text_origin);
-        self.show_link(position, modifiers(event.modifiers), cx);
+        self.show_link(position, modifiers(held), cx);
     }
 
     /// Shows the link at `position`, relative to the top left corner of the text, while
