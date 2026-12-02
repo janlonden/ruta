@@ -148,16 +148,21 @@ fn a_hash_link_is_an_anchor_in_the_same_file() {
     );
 }
 
+/// A Windows file name can't hold `:`, so there such a link leads to no file, and only the
+/// scheme is checked: the link is a path and not a URL.
 #[test]
 fn a_colon_after_a_slash_or_a_dot_is_part_of_a_path() {
-    assert_eq!(
-        resolved("./a:b.md", &["/repo/docs/a:b.md"], &[]),
-        Link::File(PathBuf::from("/repo/docs/a:b.md"))
-    );
-    assert_eq!(
-        resolved("notes/a:b.md", &["/repo/docs/notes/a:b.md"], &[]),
-        Link::File(PathBuf::from("/repo/docs/notes/a:b.md"))
-    );
+    for (link, file) in [
+        ("./a:b.md", "/repo/docs/a:b.md"),
+        ("notes/a:b.md", "/repo/docs/notes/a:b.md"),
+    ] {
+        let resolved = resolved(link, &[file], &[]);
+        if cfg!(windows) {
+            assert!(matches!(resolved, Link::Missing(_)), "{resolved:?}");
+        } else {
+            assert_eq!(resolved, Link::File(PathBuf::from(file)));
+        }
+    }
 }
 
 /// The source text of the heading that `anchor` finds in `source`.
