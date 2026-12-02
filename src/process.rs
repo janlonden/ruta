@@ -1,6 +1,7 @@
 //! Questions about other processes, asked of the operating system. This module is in the
 //! edge layer.
 
+#[cfg(unix)]
 use std::path::PathBuf;
 
 /// The working directory of a process, or `None` when the process is gone or belongs to
@@ -120,8 +121,106 @@ fn live_member_name(pid: &str, group: i32) -> Option<String> {
     (process_group == group && state != "Z").then(|| stat[open + 1..close].to_string())
 }
 
+/// The file name of the program of the newest live child of the process `pid`, such as
+/// `PING.EXE`, or `None` when it has none or the system won't list the processes.
+#[cfg(windows)]
+pub(crate) fn newest_child_name(pid: u32) -> Option<String> {
+    let children = child_processes(pid)?;
+    let newest = children::newest_live_child(started(pid), &children)?;
+    Some(newest.name.clone())
+}
+
+/// The children of the process `parent` in a snapshot of the system's processes, or `None`
+/// when the system won't take the snapshot.
+#[cfg(windows)]
+fn child_processes(parent: u32) -> Option<Vec<children::Child>> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+
+    // SAFETY: CreateToolhelp32Snapshot takes plain integers, and returns INVALID_HANDLE_VALUE
+    // when it fails, checked below.
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == INVALID_HANDLE_VALUE {
+        return None;
+    }
+    // SAFETY: the handle is open, checked above, and nothing else owns it.
+    let snapshot = unsafe { OwnedHandle::from_raw_handle(snapshot) };
+    // SAFETY: `PROCESSENTRY32W` is plain C data, for which all zero bytes are a valid value.
+    let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
+    entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+    // SAFETY: `snapshot` is open, and `entry` is a PROCESSENTRY32W whose `dwSize` holds its
+    // size, as the call requires. The same holds for Process32NextW below.
+    let mut more = unsafe { Process32FirstW(snapshot.as_raw_handle(), &raw mut entry) } != 0;
+    let entries = std::iter::from_fn(|| {
+        if !more {
+            return None;
+        }
+        let current = entry;
+        // SAFETY: as for Process32FirstW above.
+        more = unsafe { Process32NextW(snapshot.as_raw_handle(), &raw mut entry) } != 0;
+        Some(current)
+    });
+    // The System Idle Process has the id 0 and calls 0 its parent.
+    let children = entries
+        .filter(|entry| entry.th32ParentProcessID == parent && entry.th32ProcessID != parent)
+        .map(|entry| {
+            let name = &entry.szExeFile;
+            let len = name
+                .iter()
+                .position(|&unit| unit == 0)
+                .unwrap_or(name.len());
+            children::Child {
+                threads: entry.cntThreads,
+                started: started(entry.th32ProcessID),
+                name: String::from_utf16_lossy(&name[..len]),
+            }
+        })
+        .collect();
+    Some(children)
+}
+
+/// When the process `pid` started, in the system's ticks of 100 nanoseconds, or `None` when
+/// it is gone or the system won't say.
+#[cfg(windows)]
+fn started(pid: u32) -> Option<u64> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+
+    // SAFETY: OpenProcess takes plain integers, and returns null when it fails, checked
+    // below.
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if process.is_null() {
+        return None;
+    }
+    // SAFETY: the handle is open, checked above, and nothing else owns it.
+    let process = unsafe { OwnedHandle::from_raw_handle(process) };
+    let mut created = FILETIME::default();
+    let mut exited = FILETIME::default();
+    let mut kernel = FILETIME::default();
+    let mut user = FILETIME::default();
+    // SAFETY: `process` is open with the access the call needs, and each pointer is to a
+    // FILETIME that the call fills.
+    let read = unsafe {
+        GetProcessTimes(
+            process.as_raw_handle(),
+            &raw mut created,
+            &raw mut exited,
+            &raw mut kernel,
+            &raw mut user,
+        )
+    } != 0;
+    read.then(|| u64::from(created.dwHighDateTime) << 32 | u64::from(created.dwLowDateTime))
+}
+
 /// Whether the process `pid` still exists. Tests wait on it.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) fn exists(pid: i32) -> bool {
     // SAFETY: kill with signal 0 sends nothing. It takes plain integers and only checks
     // that the process exists.
@@ -130,11 +229,13 @@ pub(crate) fn exists(pid: i32) -> bool {
 
 /// Sends SIGTERM to every process in the process group `group`. Tests use it to end a
 /// command as a user would.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) fn terminate_group(group: i32) {
     // SAFETY: kill takes plain integers and touches no memory of this process.
     unsafe { libc::kill(-group, libc::SIGTERM) };
 }
 
-#[cfg(test)]
+#[cfg(any(windows, test))]
+mod children;
+#[cfg(all(test, unix))]
 mod tests;

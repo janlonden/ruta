@@ -3,13 +3,6 @@
 use super::*;
 use crate::testing::{self, sh, wait_for};
 
-const SIZE: Size = Size {
-    columns: 80,
-    lines: 24,
-    cell_width: 8,
-    cell_height: 16,
-};
-
 fn screen_text(pty: &Pty) -> String {
     let term = pty.term().lock();
     let mut text = String::new();

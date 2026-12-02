@@ -1,0 +1,29 @@
+//! These tests start `cmd.exe` on real Windows pseudo consoles. A terminal on Windows is
+//! running while its shell has a child process.
+
+use super::*;
+use crate::testing::{self, wait_for};
+
+/// `cmd.exe` without echo and without the commands that the registry runs at its start, so
+/// nothing but the test starts a child.
+fn cmd() -> Shell {
+    Shell {
+        program: "cmd.exe".into(),
+        args: vec!["/d".into(), "/q".into()],
+    }
+}
+
+#[test]
+fn a_child_of_the_shell_runs_and_names_the_terminal_until_ctrl_c_stops_it() {
+    let (pty, _events) = Pty::spawn(&cmd(), &testing::folder("running"), SIZE).unwrap();
+    assert!(!pty.has_running_command());
+    assert_eq!(pty.foreground_command(), None);
+    pty.write(b"ping -n 30 127.0.0.1\r".to_vec());
+    wait_for("ping runs", || {
+        pty.foreground_command().as_deref() == Some("PING")
+    });
+    assert!(pty.has_running_command());
+    pty.write(vec![0x03]);
+    wait_for("Ctrl+C stops ping", || !pty.has_running_command());
+    assert_eq!(pty.foreground_command(), None);
+}

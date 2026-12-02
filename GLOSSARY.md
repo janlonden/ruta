@@ -33,7 +33,7 @@ A terminal that is taken out of the grid while its process keeps running.
 _Avoid_: Parked terminal, hidden terminal, background terminal
 
 **Running terminal**:
-A terminal whose shell has a command in the foreground.
+A terminal whose shell has a command in the foreground. On Windows, a terminal whose shell has a child process.
 _Avoid_: Busy terminal, active terminal
 
 **Idle terminal**:

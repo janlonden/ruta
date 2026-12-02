@@ -21,7 +21,6 @@ use alacritty_terminal::tty;
 use anyhow::Context;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
-#[cfg(unix)]
 use crate::process;
 
 /// Forwards events from the PTY reader thread to whoever holds the receiver.
@@ -128,8 +127,22 @@ impl Shell {
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or(&self.program);
-        name.strip_suffix(".exe").unwrap_or(name)
+        without_exe(name)
     }
+}
+
+/// `file_name` without an ending of `.exe` in any case. Windows ignores the case of a file
+/// name, and its own programs are named in capitals, such as `PING.EXE`.
+fn without_exe(file_name: &str) -> &str {
+    file_name
+        .len()
+        .checked_sub(".exe".len())
+        .filter(|&end| {
+            file_name
+                .get(end..)
+                .is_some_and(|ending| ending.eq_ignore_ascii_case(".exe"))
+        })
+        .map_or(file_name, |end| &file_name[..end])
 }
 
 /// A running shell. Dropping it ends the reader thread, which hangs up the shell.
@@ -137,11 +150,6 @@ pub(crate) struct Pty {
     term: Arc<FairMutex<Term<Listener>>>,
     sender: EventLoopSender,
     size: Size,
-    // Nothing on Windows asks about the shell's process yet.
-    #[cfg_attr(
-        windows,
-        allow(dead_code, reason = "only the tests read it on Windows")
-    )]
     pid: u32,
     #[cfg(unix)]
     master: OwnedFd,
@@ -257,12 +265,12 @@ impl Pty {
             .is_some_and(|group| group != self.pid as i32)
     }
 
-    /// Always `false`, because Windows has no foreground process group. Ruta can't yet tell
-    /// a running terminal there.
+    /// Whether the shell has a child process. Windows has no foreground process group, so a
+    /// child in the background, such as one that `Start-Process` started, counts too
+    /// (`docs/design.md`, Titles and marks).
     #[cfg(windows)]
-    #[expect(clippy::unused_self, reason = "the Unix version reads the PTY")]
     pub(crate) fn has_running_command(&self) -> bool {
-        false
+        self.foreground_command().is_some()
     }
 
     /// The name of the command in the foreground, or `None` while the shell is idle.
@@ -275,11 +283,13 @@ impl Pty {
         process::group_command_name(group)
     }
 
-    /// Always `None`, because Windows has no foreground process group.
+    /// The name of the shell's newest child process without `.exe`, or `None` while the
+    /// shell has no child.
     #[cfg(windows)]
-    #[expect(clippy::unused_self, reason = "the Unix version reads the PTY")]
     pub(crate) fn foreground_command(&self) -> Option<String> {
-        None
+        let mut name = process::newest_child_name(self.pid)?;
+        name.truncate(without_exe(&name).len());
+        Some(name)
     }
 
     /// The working directory of the command in the foreground, or of the shell when it is
