@@ -1,5 +1,6 @@
 //! Reading the config file from disk. This module is in the edge layer: it reads `HOME`,
 //! `XDG_CONFIG_HOME` or `APPDATA` and the file, and `Config::parse` checks what it hands over.
+//! It also looks for the shell program on the disk and on `PATH`.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
