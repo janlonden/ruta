@@ -127,44 +127,44 @@ On Windows a terminal runs `pwsh.exe` with `-NoLogo` when PowerShell 7 is on PAT
 
 The app uses direct chords and no leader key. Every binding is changeable in the config file. The mouse reaches every action that has a key (see "Mouse").
 
-| Action | macOS default | Linux default |
-| --- | --- | --- |
-| Command palette | `⌘⇧P` | `Ctrl+Shift+P` |
-| Find a file | `⌘P` | `Ctrl+Shift+Alt+P` |
-| New terminal | `⌘T` | `Ctrl+Shift+T` |
-| Split side by side | `⌘D` | `Ctrl+Shift+D` |
-| Split one above the other | `⌘⇧D` | `Ctrl+Shift+Super+D` |
-| Close terminal | `⌘W` | `Ctrl+Shift+W` |
-| Minimize terminal | `⌘M` | `Ctrl+Shift+M` |
-| Zoom or unzoom terminal | `⌘⇧Enter` | `Ctrl+Shift+Enter` |
-| Restore minimized terminal 1 to 9 | `⌘1` to `⌘9` | `Ctrl+Alt+1` to `Ctrl+Alt+9` |
-| Focus left, down, up, right | `⌘⌥` + arrows | `Ctrl+Shift+Alt` + arrows |
-| Swap with the neighbour | `⌘⌥⇧` + arrows | `Ctrl+Shift+Super` + arrows |
-| Move the right or bottom edge one cell in the arrow's direction | `⌘⌃` + arrows | `Ctrl+Shift` + arrows |
-| Distribute evenly | `⌘E` | `Ctrl+Shift+E` |
-| Increase font size | `⌘=` | `Ctrl+Alt+=` |
-| Decrease font size | `⌘-` | `Ctrl+Alt+-` |
-| Reset font size | `⌘0` | `Ctrl+Alt+0` |
-| Enter or leave full screen | `⌃⌘F` | `F11` |
-| Open the config file | `⌘,` | `Ctrl+Alt+,` |
-| Show or hide the sidebar | `⌘B` | `Ctrl+Shift+B` |
-| Show the file tree and move the keyboard there | `⌘⇧E` | `Ctrl+Shift+Super+E` |
-| Show the changes list and move the keyboard there | `⌘⇧G` | `Ctrl+Shift+G` |
-| Copy and paste in a terminal | `⌘C`, `⌘V` | `Ctrl+Shift+C`, `Ctrl+Shift+V` |
-| Select all in a terminal | `⌘A` | `Ctrl+Shift+A` |
-| Find in a terminal's scrollback | `⌘F` | `Ctrl+Shift+F` |
-| Clear the scrollback | `⌘K` | `Ctrl+Shift+K` |
-| Scroll the scrollback up or down one page | `⇧PageUp`, `⇧PageDown` | `Shift+PageUp`, `Shift+PageDown` |
-| Scroll to the top or the bottom of the scrollback | `⌘Home`, `⌘End` | `Ctrl+Shift+Home`, `Ctrl+Shift+End` |
-| Copy path, in the sidebar or the preview | `⌘⇧C` | `Ctrl+Shift+Alt+C` |
-| Open in editor, in the sidebar or the preview | `⌘O` | `Ctrl+Shift+O` |
-| Switch a Markdown file between rendered and source, in the preview | `⌘⇧V` | `Ctrl+Shift+Alt+V` |
-| New window | `⌘N` | `Ctrl+Shift+N` |
-| Quit | `⌘Q` | `Ctrl+Shift+Q` |
+| Action | macOS default | Linux default | Windows default |
+| --- | --- | --- | --- |
+| Command palette | `⌘⇧P` | `Ctrl+Shift+P` | `Ctrl+Shift+P` |
+| Find a file | `⌘P` | `Ctrl+Shift+Alt+P` | `Ctrl+Shift+J` |
+| New terminal | `⌘T` | `Ctrl+Shift+T` | `Ctrl+Shift+T` |
+| Split side by side | `⌘D` | `Ctrl+Shift+D` | `Ctrl+Shift+D` |
+| Split one above the other | `⌘⇧D` | `Ctrl+Shift+Super+D` | `Ctrl+Shift+S` |
+| Close terminal | `⌘W` | `Ctrl+Shift+W` | `Ctrl+Shift+W` |
+| Minimize terminal | `⌘M` | `Ctrl+Shift+M` | `Ctrl+Shift+M` |
+| Zoom or unzoom terminal | `⌘⇧Enter` | `Ctrl+Shift+Enter` | `Ctrl+Shift+Enter` |
+| Restore minimized terminal 1 to 9 | `⌘1` to `⌘9` | `Ctrl+Alt+1` to `Ctrl+Alt+9` | `Alt+1` to `Alt+9` |
+| Focus left, down, up, right | `⌘⌥` + arrows | `Ctrl+Shift+Alt` + arrows | `Ctrl+Shift+Alt` + arrows |
+| Swap with the neighbour | `⌘⌥⇧` + arrows | `Ctrl+Shift+Super` + arrows | `Ctrl+Alt` + arrows |
+| Move the right or bottom edge one cell in the arrow's direction | `⌘⌃` + arrows | `Ctrl+Shift` + arrows | `Ctrl+Shift` + arrows |
+| Distribute evenly | `⌘E` | `Ctrl+Shift+E` | `Ctrl+Shift+E` |
+| Increase font size | `⌘=` | `Ctrl+Alt+=` | `Ctrl+=` |
+| Decrease font size | `⌘-` | `Ctrl+Alt+-` | `Ctrl+-` |
+| Reset font size | `⌘0` | `Ctrl+Alt+0` | `Ctrl+0` |
+| Enter or leave full screen | `⌃⌘F` | `F11` | `F11` |
+| Open the config file | `⌘,` | `Ctrl+Alt+,` | `Ctrl+,` |
+| Show or hide the sidebar | `⌘B` | `Ctrl+Shift+B` | `Ctrl+Shift+B` |
+| Show the file tree and move the keyboard there | `⌘⇧E` | `Ctrl+Shift+Super+E` | `Ctrl+Shift+L` |
+| Show the changes list and move the keyboard there | `⌘⇧G` | `Ctrl+Shift+G` | `Ctrl+Shift+G` |
+| Copy and paste in a terminal | `⌘C`, `⌘V` | `Ctrl+Shift+C`, `Ctrl+Shift+V` | `Ctrl+Shift+C`, `Ctrl+Shift+V` |
+| Select all in a terminal | `⌘A` | `Ctrl+Shift+A` | `Ctrl+Shift+A` |
+| Find in a terminal's scrollback | `⌘F` | `Ctrl+Shift+F` | `Ctrl+Shift+F` |
+| Clear the scrollback | `⌘K` | `Ctrl+Shift+K` | `Ctrl+Shift+K` |
+| Scroll the scrollback up or down one page | `⇧PageUp`, `⇧PageDown` | `Shift+PageUp`, `Shift+PageDown` | `Shift+PageUp`, `Shift+PageDown` |
+| Scroll to the top or the bottom of the scrollback | `⌘Home`, `⌘End` | `Ctrl+Shift+Home`, `Ctrl+Shift+End` | `Ctrl+Shift+Home`, `Ctrl+Shift+End` |
+| Copy path, in the sidebar or the preview | `⌘⇧C` | `Ctrl+Shift+Alt+C` | `Ctrl+Shift+Y` |
+| Open in editor, in the sidebar or the preview | `⌘O` | `Ctrl+Shift+O` | `Ctrl+Shift+O` |
+| Switch a Markdown file between rendered and source, in the preview | `⌘⇧V` | `Ctrl+Shift+Alt+V` | `Ctrl+Shift+R` |
+| New window | `⌘N` | `Ctrl+Shift+N` | `Ctrl+Shift+N` |
+| Quit | `⌘Q` | `Ctrl+Shift+Q` | `Ctrl+Shift+Q` |
 
 On Linux the defaults use Ctrl+Shift where macOS uses Cmd, with ten exceptions. Swapping uses Super, because Ctrl+Shift+Alt and an arrow moves the focus. Restoring uses Ctrl+Alt and a digit, because GPUI on Linux reports Ctrl+Shift+1 as the symbol that Shift and 1 type, such as `ctrl-!`, so the config check refuses Shift with a digit there. The three font size keys use Ctrl+Alt for the same reason, because `Ctrl+Shift+0` would be refused, and the other two follow it. Showing the file tree and moving the keyboard there uses `Ctrl+Shift+Super+E`, because `Ctrl+Shift+E` distributes evenly. Splitting one above the other uses `Ctrl+Shift+Super+D`, because `Ctrl+Shift+D` splits side by side. Copying a path uses `Ctrl+Shift+Alt+C`, because `Ctrl+Shift+C` copies in a terminal. Switching a Markdown file between rendered and source uses `Ctrl+Shift+Alt+V`, because `Ctrl+Shift+V` pastes in a terminal. Finding a file uses `Ctrl+Shift+Alt+P`, because `Ctrl+Shift+P` opens the command palette. Full screen uses F11, as GNOME Terminal and Konsole do, so F11 doesn't reach a program in a terminal there. Opening the config file uses `Ctrl+Alt+,`, like the font size keys.
 
-Windows has the Linux defaults. A key label there writes the Win key as `Win+` where Linux writes `Super+`.
+On Windows the defaults are the Linux ones, except where those use Super, or Ctrl+Alt with a key that types a character. Windows reserves most chords with the Win key, and it reports AltGr as Ctrl+Alt, so a binding of `Ctrl+Alt+2` would take the `@` that AltGr+2 types on a Swedish layout. Arrows type no character, so swapping uses Ctrl+Alt and an arrow. Restoring uses Alt and a digit, which PowerShell and readline read as a digit argument that few people use. The font size keys and opening the config file use Ctrl alone, as Windows Terminal does. Splitting one above the other uses `Ctrl+Shift+S`, showing the file tree `Ctrl+Shift+L`, finding a file `Ctrl+Shift+J`, copying a path `Ctrl+Shift+Y`, and switching Markdown between rendered and source `Ctrl+Shift+R`. The config check refuses a key with Ctrl+Alt and a key that types a character on Windows. It accepts Shift with a digit there, because GPUI on Windows loads a binding through the keyboard layout, so `Ctrl+Shift+1` matches. A key label on Windows writes the Win key as `Win+` where Linux writes `Super+`.
 
 Renaming a terminal, showing git-ignored files, closing all folders, showing a file in the file manager and opening it with the default app have no default key. The command palette runs them.
 
@@ -210,7 +210,7 @@ Esc closes the palette, and the keyboard returns to where it was when the palett
 - A file whose extension is `.md` or `.markdown`, in any case, opens rendered when it comes from the file tree or the file search. An `.mdx` file and a file without an extension open as source. A diff of a Markdown file is a unified diff, as for any file.
 - Rendered Markdown has the text preview's limits. A file over 2 MB or 50,000 lines gets the same message.
 - The preview doesn't reload a file that changes on disk, rendered or not.
-- `⌘⇧V` on macOS and `Ctrl+Shift+Alt+V` on Linux and Windows switch between rendered and source. The title row shows the action as "Source" while the file is rendered and as "Rendered" while it shows source. Every file opens rendered, and the switch lasts while that file is in the preview. The palette leaves the command out, as it does the other preview commands.
+- `⌘⇧V` on macOS, `Ctrl+Shift+Alt+V` on Linux and `Ctrl+Shift+R` on Windows switch between rendered and source. The title row shows the action as "Source" while the file is rendered and as "Rendered" while it shows source. Every file opens rendered, and the switch lasts while that file is in the preview. The palette leaves the command out, as it does the other preview commands.
 - On rendered Markdown, `⌘F` on macOS and `Ctrl+F` on Linux and Windows switch to source and open the search. The file stays as source after Esc closes the search.
 - The arrows scroll one line. `PageUp`, `PageDown` and Space scroll one page. `Home`, `End`, `⌘↑` and `⌘↓` scroll to the top or the bottom.
 - The mouse selects text, and `⌘C` on macOS and `Ctrl+Shift+C` on Linux and Windows copy it as plain text.
