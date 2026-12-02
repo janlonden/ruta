@@ -35,6 +35,14 @@ fn a_linked_worktree_is_its_own_root_with_its_own_git_dir() {
 }
 
 #[test]
+fn a_root_in_utf8_keeps_its_characters() {
+    let location = parse_location("/tmp/café\n/tmp/café/.git\n".as_bytes()).unwrap();
+    assert_eq!(location.root, PathBuf::from("/tmp/café"));
+    assert_eq!(location.git_dir, Some(PathBuf::from("/tmp/café/.git")));
+}
+
+#[cfg(unix)]
+#[test]
 fn a_root_that_is_not_utf8_keeps_its_exact_bytes() {
     use std::os::unix::ffi::OsStrExt;
     let location = parse_location(b"/tmp/caf\xe9\n/tmp/caf\xe9/.git\n").unwrap();
@@ -166,6 +174,16 @@ fn ignored_names_the_paths_that_git_ignores() {
         found,
         vec![PathBuf::from("debug.log"), PathBuf::from("target")]
     );
+}
+
+#[test]
+fn ignored_names_a_path_outside_ascii() {
+    let repo = testing::repo("git-ignored-utf8", &[(".gitignore", "*.log\n")]);
+    write(&repo, "café.log", "");
+    write(&repo, "café.rs", "");
+    let paths = [PathBuf::from("café.log"), PathBuf::from("café.rs")];
+    let found: Vec<PathBuf> = ignored(&repo, &paths).into_iter().collect();
+    assert_eq!(found, vec![PathBuf::from("café.log")]);
 }
 
 #[test]

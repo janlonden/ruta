@@ -3,11 +3,10 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Read, Write};
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use parse::{parse_branch, parse_location, parse_numstat, parse_status, path_from};
+use parse::{parse_branch, parse_location, parse_numstat, parse_status, path_bytes, path_from};
 
 mod parse;
 
@@ -139,10 +138,11 @@ pub(crate) fn diff(root: &Path, change: &Change) -> String {
 ///
 /// Never in practice. The child's stdin is piped on the lines above.
 pub(crate) fn ignored(root: &Path, paths: &[PathBuf]) -> HashSet<PathBuf> {
-    let input: Vec<u8> = paths
-        .iter()
-        .flat_map(|path| path.as_os_str().as_bytes().iter().copied().chain([0]))
-        .collect();
+    let input = paths.iter().fold(Vec::new(), |mut input, path| {
+        input.extend_from_slice(&path_bytes(path));
+        input.push(0);
+        input
+    });
     let child = command(root)
         .args(["check-ignore", "-z", "--stdin"])
         .stdin(Stdio::piped())

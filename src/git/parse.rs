@@ -1,9 +1,9 @@
 //! Reading the output of the `git` binary into locations and changes. This module is in the
 //! pure core, and `git.rs` in the edge runs git and hands over the output.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
-use std::os::unix::ffi::OsStrExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Where the file tree of a folder is rooted.
@@ -158,9 +158,34 @@ pub(super) fn parse_numstat(output: &[u8]) -> HashMap<PathBuf, Option<(u32, u32)
     lines
 }
 
-/// A path from the bytes that git writes, which need not be UTF-8.
+/// A path from the bytes that git writes. On Unix they need not be UTF-8. Git for Windows
+/// writes UTF-8.
 pub(super) fn path_from(bytes: &[u8]) -> PathBuf {
-    std::ffi::OsStr::from_bytes(bytes).into()
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        std::ffi::OsStr::from_bytes(bytes).into()
+    }
+    #[cfg(windows)]
+    {
+        String::from_utf8_lossy(bytes).into_owned().into()
+    }
+}
+
+/// The bytes that git reads as `path`: its exact bytes on Unix, and UTF-8 on Windows.
+pub(super) fn path_bytes(path: &Path) -> Cow<'_, [u8]> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        Cow::Borrowed(path.as_os_str().as_bytes())
+    }
+    #[cfg(windows)]
+    {
+        match path.to_string_lossy() {
+            Cow::Borrowed(text) => Cow::Borrowed(text.as_bytes()),
+            Cow::Owned(text) => Cow::Owned(text.into_bytes()),
+        }
+    }
 }
 
 /// How many bytes at the start of a file git reads to tell whether the file is binary.
