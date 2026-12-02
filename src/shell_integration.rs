@@ -81,7 +81,18 @@ impl Integration {
     }
 }
 
-/// Whether `argument` is PowerShell's `-Command` or `-File`, in any case or as `-c` or `-f`.
+/// PowerShell's parameters that take the rest of the command line, each with the shortest
+/// prefix that PowerShell reads as it. PowerShell reads any longer prefix of the name too.
+const RUNS_USERS_OWN: [(&str, &str); 6] = [
+    ("command", "c"),
+    ("commandwithargs", "commandwithargs"),
+    ("cwa", "cwa"),
+    ("encodedcommand", "e"),
+    ("ec", "ec"),
+    ("file", "f"),
+];
+
+/// Whether `argument` is one of `RUNS_USERS_OWN`, in any case, as PowerShell reads it.
 #[cfg_attr(
     not(windows),
     allow(
@@ -90,9 +101,23 @@ impl Integration {
     )
 )]
 fn runs_users_own(argument: &str) -> bool {
-    ["-command", "-c", "-file", "-f"]
-        .iter()
-        .any(|parameter| argument.eq_ignore_ascii_case(parameter))
+    let Some(name) = parameter_name(argument) else {
+        return false;
+    };
+    RUNS_USERS_OWN.iter().any(|(parameter, shortest)| {
+        name.len() >= shortest.len()
+            && parameter
+                .get(..name.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(name))
+    })
+}
+
+/// The name of a PowerShell parameter without the `-`, `--` or `/` in front, or `None` when
+/// `argument` is no parameter. PowerShell takes the en, em and horizontal bar dashes for `-`.
+fn parameter_name(argument: &str) -> Option<&str> {
+    let is_dash = |character: char| matches!(character, '-' | '\u{2013}' | '\u{2014}' | '\u{2015}');
+    let name = argument.strip_prefix(|character: char| is_dash(character) || character == '/')?;
+    Some(name.strip_prefix(is_dash).unwrap_or(name))
 }
 
 /// Finds the folders that shell integration prints in a terminal's output, which arrives in
