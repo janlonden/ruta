@@ -148,7 +148,7 @@ impl Element for TerminalElement {
         let focused = view.focus_handle.is_focused(window);
         let marked_text = view.marked_text.as_str();
         let search = view.search();
-        let shown_link = view.shown_link.as_ref();
+        let shown_link = view.shown_link();
         let term = view.pty.term().clone();
         let term = term.lock();
         let content = term.renderable_content();

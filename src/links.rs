@@ -1,13 +1,15 @@
 //! Finds the link at a character cell of a terminal's line: an OSC 8 hyperlink that a program
-//! printed, an `http` or `https` URL in the text, or a path to a file (`docs/design.md`, Mouse).
-//! This module is in the pure core, so the view hands it the characters of the line and maps
-//! the result back to character cells.
+//! printed, an `http` or `https` URL in the text, or a path to a file (`docs/design.md`, Mouse),
+//! and decides which link shows while the link modifier is held. This module is in the pure
+//! core, so the view hands it the characters of the line and maps the result back to character
+//! cells.
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use alacritty_terminal::term::cell::Hyperlink;
 
+use crate::character_cells::Point;
 use crate::command::Platform;
 use crate::keys::Modifiers;
 use crate::markdown::link::Found;
@@ -39,6 +41,88 @@ pub(crate) enum Target {
     /// The absolute path of a file, which opens in the preview. A path in the text is a link
     /// only when it names a file, which the caller checks off the main thread.
     File(PathBuf),
+}
+
+/// A link in the terminal's text, with the character cells it covers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TextLink {
+    /// What the link opens.
+    pub(crate) target: Target,
+    /// The link's first character cell.
+    pub(crate) start: Point,
+    /// The link's last character cell. A link that wraps ends on a later line than it starts.
+    pub(crate) end: Point,
+}
+
+impl TextLink {
+    /// Whether the link covers the character cell at `point`.
+    pub(crate) fn has_character_cell(&self, point: Point) -> bool {
+        (self.start..=self.end).contains(&point)
+    }
+}
+
+/// What the pointer is on while the link modifier is held over the text of the terminal with
+/// the keyboard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Hover {
+    /// A character cell without a link.
+    Text(Point),
+    /// A path whose check runs or found no file. The paint shows nothing and a click opens
+    /// nothing.
+    Path(TextLink),
+    /// A link that the paint underlines and a click opens: a URL, or a path that names a file.
+    Link(TextLink),
+}
+
+impl Hover {
+    /// What the pointer at `pointer` is on, when `link` is the link there. A URL is a link at
+    /// once, and a path waits for the check that it names a file.
+    pub(crate) fn new(pointer: Point, link: Option<TextLink>) -> Hover {
+        match link {
+            None => Hover::Text(pointer),
+            Some(link) => match link.target {
+                Target::Url(_) => Hover::Link(link),
+                Target::File(_) => Hover::Path(link),
+            },
+        }
+    }
+
+    /// Whether the pointer at `pointer` is still on what this hover is on, so the line under it
+    /// needs no reading again: the same link or path, or the same character cell.
+    pub(crate) fn is_at(&self, pointer: Point) -> bool {
+        match self {
+            Hover::Text(point) => *point == pointer,
+            Hover::Path(link) | Hover::Link(link) => link.has_character_cell(pointer),
+        }
+    }
+
+    /// The hover after the check of `path` found whether it names a file, or `None` when
+    /// nothing changes: the path names no file, or the pointer has left it.
+    #[must_use]
+    pub(crate) fn checked(&self, path: &TextLink, is_file: bool) -> Option<Hover> {
+        match self {
+            Hover::Path(checked) if is_file && checked == path => {
+                Some(Hover::Link(checked.clone()))
+            }
+            Hover::Text(_) | Hover::Path(_) | Hover::Link(_) => None,
+        }
+    }
+
+    /// The link that the paint underlines and a click opens.
+    pub(crate) fn shown(&self) -> Option<&TextLink> {
+        match self {
+            Hover::Link(link) => Some(link),
+            Hover::Text(_) | Hover::Path(_) => None,
+        }
+    }
+
+    /// The path that the check of the file system looks at.
+    pub(crate) fn path(&self) -> Option<&TextLink> {
+        match self {
+            Hover::Path(path) => Some(path),
+            Hover::Text(_) | Hover::Link(_) => None,
+        }
+    }
 }
 
 /// The folders that a path in a terminal's text resolves against.

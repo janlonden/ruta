@@ -3,6 +3,7 @@
 
 use super::*;
 
+mod hover;
 mod paths;
 
 /// The characters of `text`, without hyperlinks.

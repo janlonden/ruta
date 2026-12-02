@@ -1,7 +1,10 @@
 //! Links in a terminal's text, from `docs/design.md`, section "Mouse". This module is in the
 //! shell: it reads the line under the pointer from the terminal, `links::at` finds the link in
-//! it, a background task checks that a path names a file, the paint underlines the link while
-//! the link modifier is held, and a click with the modifier opens it.
+//! it, `links::Hover` decides what shows, a background task checks that a path names a file,
+//! the paint underlines the link while the link modifier is held, and a click with the
+//! modifier opens it.
+
+use std::path::PathBuf;
 
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::term::cell::Flags;
@@ -12,32 +15,50 @@ use super::{TerminalEvent, TerminalView};
 use crate::character_cells::{self, Column, Line};
 use crate::command::Platform;
 use crate::keys::Modifiers;
-use crate::links::{self, Character, Places, Target};
+use crate::links::{self, Character, Hover, Places, Target, TextLink};
 use crate::preview;
+use crate::pty::Pty;
 
-/// A link in the terminal's text, with the character cells it covers.
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct TextLink {
-    /// What the link opens.
-    pub(super) target: Target,
-    /// The link's first character cell.
-    pub(super) start: character_cells::Point,
-    /// The link's last character cell. A link that wraps ends on a later line than it starts.
-    pub(super) end: character_cells::Point,
+/// The link modifier held over the text of the terminal with the keyboard.
+pub(super) struct HeldModifier {
+    /// What the pointer is on.
+    hover: Hover,
+    /// The folders that a path resolves against. The terminal's folder takes system calls, so
+    /// the view reads it once when the modifier goes down and not on each move.
+    folders: Folders,
+    /// The check whether the path in `hover` names a file.
+    _check: Option<Task<()>>,
 }
 
-impl TextLink {
-    /// Whether the link covers the character cell at `point`.
-    pub(super) fn has_character_cell(&self, point: character_cells::Point) -> bool {
-        (self.start..=self.end).contains(&point)
+/// The folders that a path in the text resolves against.
+struct Folders {
+    /// The terminal's folder, or `None` when the system doesn't say it.
+    folder: Option<PathBuf>,
+    home: PathBuf,
+}
+
+impl Folders {
+    fn read(pty: &Pty) -> Folders {
+        Folders {
+            folder: pty.folder(),
+            home: crate::window::home_folder(),
+        }
+    }
+
+    fn places(&self) -> Places<'_> {
+        Places {
+            folder: self.folder.as_deref(),
+            home: &self.home,
+        }
     }
 }
 
-/// A path under the pointer whose check, whether it names a file, runs or has run.
-pub(super) struct FileCheck {
-    /// The path, which the paint shows once the check finds a file.
-    link: TextLink,
-    _task: Task<()>,
+/// The characters of the line under the pointer and their character cells. The view keeps it
+/// between reads, so a read allocates only for a line longer than the ones before.
+#[derive(Default)]
+pub(super) struct LineBuffer {
+    points: Vec<character_cells::Point>,
+    characters: Vec<Character>,
 }
 
 impl TerminalView {
@@ -76,7 +97,14 @@ impl TerminalView {
     /// Whether the terminal shows a link under the pointer.
     #[cfg(test)]
     pub(crate) fn shows_link(&self) -> bool {
-        self.shown_link.is_some()
+        self.shown_link().is_some()
+    }
+
+    /// The link that the paint underlines.
+    pub(super) fn shown_link(&self) -> Option<&TextLink> {
+        self.held_modifier
+            .as_ref()
+            .and_then(|held| held.hover.shown())
     }
 
     /// Shows the link at `position`, relative to the top left corner of the text, while
@@ -91,67 +119,52 @@ impl TerminalView {
         let Some(position) =
             position.filter(|_| links::is_link_modifier(modifiers, Platform::current()))
         else {
-            self.file_check = None;
-            self.set_shown_link(None, cx);
+            self.hide_link(cx);
             return;
         };
-        // The pointer still on the shown link keeps it, so a move along a link reads no line.
-        // A move over other text with the modifier held reads one line per event.
+        // A move that stays on the same link, path or character cell reads no line.
         let pointer = self.point_at(position).0;
         if self
-            .shown_link
+            .held_modifier
             .as_ref()
-            .is_some_and(|link| link.has_character_cell(pointer))
+            .is_some_and(|held| held.hover.is_at(pointer))
         {
             return;
         }
-        let Some(link) = self.link_at(position) else {
-            self.file_check = None;
-            self.set_shown_link(None, cx);
+        let was_shown = self.shown_link().is_some();
+        let folders = self
+            .held_modifier
+            .take()
+            .map_or_else(|| Folders::read(&self.pty), |held| held.folders);
+        let hover = hover_at(&self.pty, &mut self.link_line, pointer, &folders.places());
+        let check = hover.path().map(|path| check_file(path.clone(), cx));
+        if was_shown || hover.shown().is_some() {
+            cx.notify();
+        }
+        self.held_modifier = Some(HeldModifier {
+            hover,
+            folders,
+            _check: check,
+        });
+    }
+
+    /// Hides the link under the pointer and stops the check of a path, once the link modifier
+    /// is up, the pointer leaves the text or the terminal loses the keyboard.
+    pub(super) fn hide_link(&mut self, cx: &mut Context<Self>) {
+        let was_shown = self.shown_link().is_some();
+        self.held_modifier = None;
+        if was_shown {
+            cx.notify();
+        }
+    }
+
+    /// Shows `path` when its check found a file and the pointer is still on it.
+    fn show_checked(&mut self, path: &TextLink, is_file: bool, cx: &mut Context<Self>) {
+        let Some(held) = &mut self.held_modifier else {
             return;
         };
-        match &link.target {
-            Target::Url(_) => {
-                self.file_check = None;
-                self.set_shown_link(Some(link), cx);
-            }
-            Target::File(_) => self.check_file(link, cx),
-        }
-    }
-
-    /// Checks off the main thread whether the path of `link` names a file, and shows the link
-    /// when it does. The last path checked isn't checked again while the pointer stays on it,
-    /// so a move along a path that names no file reads the file system once.
-    fn check_file(&mut self, link: TextLink, cx: &mut Context<Self>) {
-        if self
-            .file_check
-            .as_ref()
-            .is_some_and(|check| check.link == link)
-        {
-            return;
-        }
-        self.set_shown_link(None, cx);
-        let target = link.target.clone();
-        let task = cx.spawn(async move |this, cx| {
-            let is_link = cx
-                .background_spawn(async move { links::is_link(&target, preview::found) })
-                .await;
-            // The update fails only once the terminal is gone, and then nothing shows the link.
-            this.update(cx, |this, cx| {
-                let checked = this.file_check.as_ref().map(|check| check.link.clone());
-                if is_link {
-                    this.set_shown_link(checked, cx);
-                }
-            })
-            .ok();
-        });
-        self.file_check = Some(FileCheck { link, _task: task });
-    }
-
-    /// Shows `link`, or no link, and paints again when that changes.
-    fn set_shown_link(&mut self, link: Option<TextLink>, cx: &mut Context<Self>) {
-        if link != self.shown_link {
-            self.shown_link = link;
+        if let Some(hover) = held.hover.checked(path, is_file) {
+            held.hover = hover;
             cx.notify();
         }
     }
@@ -167,59 +180,95 @@ impl TerminalView {
         if !links::is_link_modifier(modifiers, Platform::current()) {
             return false;
         }
-        let Some(link) = self.link_at(position) else {
+        let pointer = self.point_at(position).0;
+        // A path opens once the check has found its file and the paint shows it.
+        let target = match &self.held_modifier {
+            Some(held) if held.hover.is_at(pointer) => {
+                held.hover.shown().map(|link| link.target.clone())
+            }
+            Some(held) => hover_at(
+                &self.pty,
+                &mut self.link_line,
+                pointer,
+                &held.folders.places(),
+            )
+            .shown()
+            .map(|link| link.target.clone()),
+            None => hover_at(
+                &self.pty,
+                &mut self.link_line,
+                pointer,
+                &Folders::read(&self.pty).places(),
+            )
+            .shown()
+            .map(|link| link.target.clone()),
+        };
+        let Some(target) = target else {
             return false;
         };
-        // A path is a link once the check has found its file, and the paint shows it.
-        let is_shown = self.shown_link.as_ref() == Some(&link);
-        match link.target {
+        match target {
             Target::Url(url) => cx.open_url(&url),
-            Target::File(path) if is_shown => cx.emit(TerminalEvent::OpenFile(path)),
-            Target::File(_) => return false,
+            Target::File(path) => cx.emit(TerminalEvent::OpenFile(path)),
         }
         true
     }
+}
 
-    /// The link at `position`, relative to the top left corner of the text. The line that
-    /// `links::at` reads goes on across the lines of the screen that it wraps onto.
-    pub(super) fn link_at(&self, position: Point<Pixels>) -> Option<TextLink> {
-        let (pointer, _) = self.point_at(position);
-        let term = self.pty.term().lock();
-        let first = term.line_search_left(pointer).line;
-        let last = term.line_search_right(pointer).line;
-        let columns = term.columns();
-        let grid = term.grid();
-        let (points, characters): (Vec<_>, Vec<_>) = (first.0..=last.0)
-            .flat_map(|line| {
-                (0..columns)
-                    .map(move |column| character_cells::Point::new(Line(line), Column(column)))
-            })
-            .filter_map(|point| {
-                let cell = &grid[point];
-                let spacer = Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER;
-                (!cell.flags.intersects(spacer)).then(|| {
-                    let character = Character {
-                        symbol: cell.c,
-                        hyperlink: cell.hyperlink(),
-                    };
-                    (point, character)
-                })
-            })
-            .unzip();
-        drop(term);
-        // The pointer on the spacer of a wide character is on the wide character.
-        let index = points.iter().rposition(|&point| point <= pointer)?;
-        let folder = self.pty.folder();
-        let home = crate::window::home_folder();
-        let places = Places {
-            folder: folder.as_deref(),
-            home: &home,
-        };
-        let link = links::at(&characters, index, &places)?;
-        Some(TextLink {
-            target: link.target,
-            start: points[link.characters.start],
-            end: points[link.characters.end - 1],
-        })
+/// Checks off the main thread whether `path` names a file, and shows it when it does and the
+/// pointer is still on it.
+fn check_file(path: TextLink, cx: &mut Context<TerminalView>) -> Task<()> {
+    cx.spawn(async move |this, cx| {
+        let target = path.target.clone();
+        let is_file = cx
+            .background_spawn(async move { links::is_link(&target, preview::found) })
+            .await;
+        // The update fails only once the terminal is gone, and then nothing shows the link.
+        this.update(cx, |this, cx| this.show_checked(&path, is_file, cx))
+            .ok();
+    })
+}
+
+/// What the pointer at `pointer` is on. The line that `links::at` reads goes on across the lines
+/// of the screen that it wraps onto, and `line` holds it.
+fn hover_at(
+    pty: &Pty,
+    line: &mut LineBuffer,
+    pointer: character_cells::Point,
+    places: &Places,
+) -> Hover {
+    let term = pty.term().lock();
+    let first = term.line_search_left(pointer).line;
+    let last = term.line_search_right(pointer).line;
+    let columns = term.columns();
+    let grid = term.grid();
+    let spacer = Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER;
+    line.points.clear();
+    line.characters.clear();
+    // The loop fills the view's buffer in place, because a read runs on mouse moves with the
+    // link modifier held (`docs/rust-standards.md`, "Ownership and speed").
+    for point in (first.0..=last.0).flat_map(|number| {
+        (0..columns).map(move |column| character_cells::Point::new(Line(number), Column(column)))
+    }) {
+        let cell = &grid[point];
+        if !cell.flags.intersects(spacer) {
+            line.points.push(point);
+            line.characters.push(Character {
+                symbol: cell.c,
+                hyperlink: cell.hyperlink(),
+            });
+        }
     }
+    drop(term);
+    // The pointer on the spacer of a wide character is on the wide character.
+    let found = line
+        .points
+        .iter()
+        .rposition(|&point| point <= pointer)
+        .and_then(|index| links::at(&line.characters, index, places))
+        .map(|link| TextLink {
+            target: link.target,
+            start: line.points[link.characters.start],
+            end: line.points[link.characters.end - 1],
+        });
+    Hover::new(pointer, found)
 }
