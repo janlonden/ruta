@@ -77,6 +77,14 @@ fn alt_with_a_letter_sends_escape_and_the_letter_on_linux_whatever_the_setting()
 }
 
 #[test]
+fn alt_with_a_letter_sends_escape_and_the_letter_on_windows_whatever_the_setting() {
+    for option in [OptionKey::Character, OptionKey::Meta] {
+        let windows = |modifiers, key| press_with(Platform::Windows, option, modifiers, key);
+        assert_eq!(windows("alt", "b"), Some(b"\x1bb".to_vec()));
+    }
+}
+
+#[test]
 fn a_letter_is_left_to_the_input_handler() {
     // The input handler writes typed text, so dead keys and input methods can compose it.
     assert_eq!(press("", "a", Some("a")), None);

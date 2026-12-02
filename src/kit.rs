@@ -45,7 +45,7 @@ pub fn init(cx: &mut App) {
 fn own_keys() -> Vec<KeyBinding> {
     let (search, platform_key) = if cfg!(target_os = "macos") {
         // Kit deletes one character with Ctrl+Backspace on macOS, and `docs/design.md`,
-        // section "Keyboard", has it delete the word before the caret on both platforms.
+        // section "Keyboard", has it delete the word before the caret on every platform.
         (
             "cmd-f",
             KeyBinding::new(
@@ -55,8 +55,8 @@ fn own_keys() -> Vec<KeyBinding> {
             ),
         )
     } else {
-        // Kit's text view copies with Ctrl+C on Linux, and Rendered Markdown copies with the
-        // terminal's copy key (`docs/design.md`, Rendered Markdown).
+        // Kit's text view copies with Ctrl+C on Linux and Windows, and Rendered Markdown copies
+        // with the terminal's copy key (`docs/design.md`, Rendered Markdown).
         (
             "ctrl-f",
             KeyBinding::new("ctrl-shift-c", Copy, Some(TEXT_VIEW_CONTEXT)),

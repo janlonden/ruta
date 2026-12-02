@@ -122,13 +122,17 @@ impl Scope {
 pub(crate) enum Platform {
     MacOs,
     Linux,
+    /// Windows, which has the Linux keys until it gets a column of its own.
+    Windows,
 }
 
 impl Platform {
-    /// The platform the app runs on. Every platform but macOS gets the Linux keys.
+    /// The platform the app runs on. Every platform but macOS and Windows gets the Linux keys.
     pub(crate) fn current() -> Platform {
         if cfg!(target_os = "macos") {
             Platform::MacOs
+        } else if cfg!(windows) {
+            Platform::Windows
         } else {
             Platform::Linux
         }
@@ -249,7 +253,7 @@ impl Command {
         let (_, _, macos, linux) = self.describe();
         match platform {
             Platform::MacOs => macos,
-            Platform::Linux => linux,
+            Platform::Linux | Platform::Windows => linux,
         }
     }
 

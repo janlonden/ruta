@@ -34,6 +34,30 @@ fn the_defaults_on_linux_are_a_valid_config_with_linux_keys() {
 }
 
 #[test]
+fn the_defaults_on_windows_are_a_valid_config_with_linux_keys_and_cascadia_mono() {
+    let config = Config::parse("", Platform::Windows).unwrap();
+    assert_eq!(config.keys(Command::NewTerminal), Some("ctrl-shift-t"));
+    assert_eq!(&*config.font_family, "Cascadia Mono");
+}
+
+#[test]
+fn without_cascadia_mono_windows_draws_with_consolas() {
+    let defaults = || Config::defaults(Platform::Windows);
+    let installed = |names: &[&str]| names.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let found = defaults().with_installed_font(&installed(&["Cascadia Mono", "Consolas"]));
+    assert_eq!(&*found.font_family, "Cascadia Mono");
+    let missing = defaults().with_installed_font(&installed(&["Consolas", "Segoe UI"]));
+    assert_eq!(&*missing.font_family, "Consolas");
+    let chosen = parse("[font]\nfamily = \"Iosevka\"\n").unwrap();
+    assert_eq!(
+        &*chosen
+            .with_installed_font(&installed(&["Consolas"]))
+            .font_family,
+        "Iosevka"
+    );
+}
+
+#[test]
 fn the_keys_that_open_the_config_file_pass_the_check() {
     let pass = |keys: &str, platform| {
         Config::parse(&format!("[keys]\nopen-config = \"{keys}\"\n"), platform).is_ok()
@@ -359,6 +383,11 @@ fn a_key_reads_with_symbols_on_macos_and_words_on_linux() {
         "Ctrl+Shift+Super+Left"
     );
     assert_eq!(key_label("secondary-t", Platform::Linux), "Ctrl+T");
+    assert_eq!(
+        key_label("ctrl-shift-super-left", Platform::Windows),
+        "Ctrl+Shift+Win+Left"
+    );
+    assert_eq!(key_label("secondary-t", Platform::Windows), "Ctrl+T");
 }
 
 #[test]

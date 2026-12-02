@@ -50,6 +50,18 @@ fn the_linux_defaults_use_ctrl_shift_where_macos_uses_cmd() {
 }
 
 #[test]
+fn windows_has_the_linux_defaults_until_it_gets_keys_of_its_own() {
+    for command in Command::ALL {
+        assert_eq!(
+            command.default_keys(Platform::Windows),
+            command.default_keys(Platform::Linux),
+            "{}",
+            command.name()
+        );
+    }
+}
+
+#[test]
 fn on_linux_swapping_uses_super_because_ctrl_shift_alt_moves_the_focus() {
     assert_eq!(
         Command::Swap(Direction::Left).default_keys(Platform::Linux),

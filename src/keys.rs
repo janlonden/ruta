@@ -56,10 +56,10 @@ pub(crate) fn encode(
         return cmd_chord(press, platform);
     }
     // GPUI on Linux gives the input handler no text while Alt is down, so Alt is always Meta
-    // there, as in GNOME Terminal and Konsole.
+    // there, as in GNOME Terminal and Konsole. Windows Terminal makes Alt Meta too.
     let alt_is_meta = match platform {
         Platform::MacOs => option == OptionKey::Meta,
-        Platform::Linux => true,
+        Platform::Linux | Platform::Windows => true,
     };
     if alt_is_meta && let Some(bytes) = meta(press) {
         return Some(bytes);

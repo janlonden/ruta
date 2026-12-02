@@ -88,7 +88,7 @@ pub(crate) fn problems(cx: &App) -> &[String] {
 /// Takes the result of reading the config file. Good settings replace the old ones and
 /// rebind the keys. A file with problems keeps the old settings and records the problems.
 pub(crate) fn apply(result: Result<Config, ConfigError>, cx: &mut App) {
-    let settings = match result {
+    let mut settings = match result {
         Ok(config) => {
             actions::bind_keys(&config, cx);
             Settings {
@@ -106,6 +106,12 @@ pub(crate) fn apply(result: Result<Config, ConfigError>, cx: &mut App) {
             }
         }
     };
+    // GPUI draws a family that isn't installed with a proportional font.
+    if cfg!(windows) {
+        settings.config = settings
+            .config
+            .with_installed_font(&cx.text_system().all_font_names());
+    }
     cx.set_global(settings);
     cx.refresh_windows();
 }

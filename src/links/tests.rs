@@ -186,4 +186,6 @@ fn the_link_modifier_is_cmd_on_macos_and_ctrl_on_linux_held_alone() {
     assert!(is_link_modifier(ctrl, Platform::Linux));
     assert!(!is_link_modifier(cmd, Platform::Linux));
     assert!(!is_link_modifier(Modifiers::default(), Platform::Linux));
+    assert!(is_link_modifier(ctrl, Platform::Windows));
+    assert!(!is_link_modifier(cmd, Platform::Windows));
 }

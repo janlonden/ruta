@@ -135,14 +135,14 @@ pub(crate) struct Places<'a> {
 }
 
 /// Whether `modifiers` are the ones that show and open links: `⌘` alone on macOS and Ctrl
-/// alone on Linux, as in Ghostty.
+/// alone on Linux and Windows, as in Ghostty.
 pub(crate) fn is_link_modifier(modifiers: Modifiers, platform: Platform) -> bool {
     let link = match platform {
         Platform::MacOs => Modifiers {
             platform: true,
             ..Modifiers::default()
         },
-        Platform::Linux => Modifiers {
+        Platform::Linux | Platform::Windows => Modifiers {
             control: true,
             ..Modifiers::default()
         },

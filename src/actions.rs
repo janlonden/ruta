@@ -286,6 +286,7 @@ fn binding_label(binding: &KeyBinding, platform: Platform) -> KeyLabel {
     let os = match platform {
         Platform::MacOs => OperatingSystem::Mac,
         Platform::Linux => OperatingSystem::Linux,
+        Platform::Windows => OperatingSystem::Windows,
     };
     let keys: Vec<String> = binding
         .keystrokes()

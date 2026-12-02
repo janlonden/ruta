@@ -35,6 +35,10 @@ const FONT_FAMILY_MACOS: &str = ".AppleSystemUIFontMonospaced";
 // GPUI on Linux matches a family by its exact name and falls back to a proportional font,
 // so the default is a monospace font that nearly every distribution installs.
 const FONT_FAMILY_LINUX: &str = "DejaVu Sans Mono";
+// Windows 11 has Cascadia Mono through Windows Terminal. GPUI on Windows also falls back to a
+// proportional font, so a system without it gets Consolas, which every Windows has.
+const FONT_FAMILY_WINDOWS: &str = "Cascadia Mono";
+const FONT_FAMILY_WINDOWS_FALLBACK: &str = "Consolas";
 
 /// The settings of the app, checked.
 #[derive(Clone, Debug, PartialEq)]
@@ -83,6 +87,7 @@ impl Config {
             font_family: match platform {
                 Platform::MacOs => FONT_FAMILY_MACOS,
                 Platform::Linux => FONT_FAMILY_LINUX,
+                Platform::Windows => FONT_FAMILY_WINDOWS,
             }
             .into(),
             font_fallbacks: Arc::default(),
@@ -96,6 +101,21 @@ impl Config {
                 .map(|command| (command, command.default_keys(platform).to_string()))
                 .filter(|(_, keys)| !keys.is_empty())
                 .collect(),
+        }
+    }
+
+    /// The config with Consolas in place of Cascadia Mono when `installed`, the font families
+    /// of the system, lacks Cascadia Mono.
+    #[must_use]
+    pub(crate) fn with_installed_font(self, installed: &[String]) -> Config {
+        if &*self.font_family != FONT_FAMILY_WINDOWS
+            || installed.iter().any(|name| name == FONT_FAMILY_WINDOWS)
+        {
+            return self;
+        }
+        Config {
+            font_family: FONT_FAMILY_WINDOWS_FALLBACK.into(),
+            ..self
         }
     }
 
@@ -246,7 +266,9 @@ fn key_problem(name: &str, keys: &str, platform: Platform) -> Option<String> {
         return Some(format!("keys.{name}: {keys} is not a key"));
     }
     match platform {
-        Platform::Linux => shifted_digit(keys).map(|problem| format!("keys.{name}: {problem}")),
+        Platform::Linux | Platform::Windows => {
+            shifted_digit(keys).map(|problem| format!("keys.{name}: {problem}"))
+        }
         Platform::MacOs => None,
     }
 }
@@ -260,7 +282,7 @@ fn file_path(home: Option<OsString>, config_home: Option<OsString>) -> PathBuf {
     folder.join("ruta").join("config.toml")
 }
 
-/// The key as the palette shows it: `⇧⌘P` on macOS and `Ctrl+Shift+P` on Linux.
+/// The key as the palette shows it: `⇧⌘P` on macOS and `Ctrl+Shift+P` on Linux and Windows.
 pub(crate) fn key_label(keys: &str, platform: Platform) -> KeyLabel {
     let whole = || KeyLabel {
         text: keys.to_string(),
@@ -281,7 +303,7 @@ pub(crate) fn key_label(keys: &str, platform: Platform) -> KeyLabel {
     // macOS are drawn apart (`docs/design.md`, Look).
     let symbols: Vec<&str> = match platform {
         Platform::MacOs => last.modifier_names(platform).collect(),
-        Platform::Linux => {
+        Platform::Linux | Platform::Windows => {
             text.extend(last.modifier_names(platform));
             Vec::new()
         }
@@ -495,7 +517,7 @@ fn parse_stroke(source: &str, platform: Platform) -> Option<Stroke> {
 #[must_use]
 fn with_modifier(stroke: Stroke, modifier: &str, platform: Platform) -> Option<Stroke> {
     let stroke = match (modifier.to_ascii_lowercase().as_str(), platform) {
-        ("ctrl", _) | ("secondary", Platform::Linux) => Stroke {
+        ("ctrl", _) | ("secondary", Platform::Linux | Platform::Windows) => Stroke {
             ctrl: true,
             ..stroke
         },
@@ -526,7 +548,7 @@ impl Stroke {
     }
 
     /// Each modifier in the order it comes before the key: `⇧` and `⌘` on macOS, and `Ctrl+`
-    /// and `Shift+` on Linux.
+    /// and `Shift+` on Linux and Windows.
     fn modifier_names(&self, platform: Platform) -> impl Iterator<Item = &'static str> {
         let names = match platform {
             Platform::MacOs => [
@@ -541,6 +563,13 @@ impl Stroke {
                 (self.shift, "Shift+"),
                 (self.alt, "Alt+"),
                 (self.platform, "Super+"),
+                (self.function, "Fn+"),
+            ],
+            Platform::Windows => [
+                (self.ctrl, "Ctrl+"),
+                (self.shift, "Shift+"),
+                (self.alt, "Alt+"),
+                (self.platform, "Win+"),
                 (self.function, "Fn+"),
             ],
         };
@@ -564,7 +593,7 @@ impl Stroke {
                 "delete" => "⌦".into(),
                 key => capitalized(key),
             },
-            Platform::Linux => capitalized(&self.key),
+            Platform::Linux | Platform::Windows => capitalized(&self.key),
         }
     }
 }

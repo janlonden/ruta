@@ -15,4 +15,9 @@ fn a_binding_has_the_label_that_the_palette_shows() {
     );
     let close = KeyBinding::new("escape", ClosePreview, None);
     assert_eq!(binding_label(&close, Platform::Linux), "Escape");
+    let swap = KeyBinding::new("ctrl-shift-super-left", CopyPath, None);
+    assert_eq!(
+        binding_label(&swap, Platform::Windows),
+        "Ctrl+Shift+Win+Left"
+    );
 }

@@ -7,7 +7,7 @@ use ruta::{config, settings};
 fn main() {
     gpui_platform::application().run(|cx: &mut App| {
         ruta::kit::init(cx);
-        // macOS has a system dialog that answers to the keyboard.
+        // macOS and Windows have a system dialog that answers to the keyboard.
         if cfg!(target_os = "linux") {
             ruta::confirmation_view::install(cx);
         }
