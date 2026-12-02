@@ -186,6 +186,7 @@ fn measured_fit(
     };
     let sizes = Sizes {
         room,
+        window_buttons: 0.,
         folder_floor: look::scaled(FOLDER_FLOOR, cx),
         branch_floor: look::scaled(BRANCH_FLOOR, cx),
         gap: BAR_ITEM_GAP,
