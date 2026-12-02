@@ -11,7 +11,7 @@ The first notification makes macOS ask whether Ruta may post notifications. Syst
 
 ## The icon
 
-`icon.svg` is the icon. It has dark lines on a light plate, in light and in dark mode.
+`icon.svg` is the icon. It has dark lines on a plain white plate, in light and in dark mode.
 
 `icon.png` is `icon.svg` at 1024 pixels, drawn by a browser. `bundle.sh` scales it with `sips` to the ten files of an iconset, and `iconutil` packs them into `Contents/Resources/Ruta.icns`, which `Info.plist` names. Both tools are part of macOS. `sips` can draw `icon.svg` too, but it leaves out the shadow under the lines.
 
