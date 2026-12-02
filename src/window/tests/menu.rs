@@ -202,9 +202,13 @@ fn the_menu_of_a_sidebar_entry_hands_its_path_to_the_file_manager_and_the_defaul
 fn the_menu_bar_lists_the_commands_and_the_minimized_terminals(cx: &mut TestAppContext) {
     let (window, mut cx, _) = two_terminals("menu-bar", cx);
     if !cfg!(target_os = "macos") {
+        // GPUI's test platform keeps the menus that the app sets, and its list is empty
+        // until then.
         assert!(
-            cx.update(|_, cx| cx.get_menus()).is_none(),
-            "Linux has no menu bar"
+            cx.update(|_, cx| cx.get_menus())
+                .unwrap_or_default()
+                .is_empty(),
+            "only macOS has a menu bar"
         );
         return;
     }
