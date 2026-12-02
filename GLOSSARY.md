@@ -101,7 +101,7 @@ The staged, unstaged and untracked files, with their added and removed line coun
 _Avoid_: Git panel, status
 
 **Preview**:
-The view that covers the **Grid** and shows a file or a diff from the **Sidebar**, or a file from the **File search**. Its title row shows the file's name and folder and the labels of its actions. It is not a **Box over the grid**.
+The view that covers the **Grid** and shows a file or a diff from the **Sidebar**, a file from the **File search**, or a file whose path a **Terminal**'s text shows. Its title row shows the file's name and folder and the labels of its actions. It is not a **Box over the grid**.
 _Avoid_: Viewer, popup
 
 **Rendered Markdown**:
