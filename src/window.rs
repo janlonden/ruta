@@ -18,7 +18,7 @@ use crate::arrangement::Arrangement;
 use crate::command::{Command, Platform};
 use crate::file_search_view::FileSearchView;
 use crate::grid::{Direction, Rect, Split, TerminalId};
-use crate::keyboard::{self, FocusMove, Keyboard};
+use crate::keyboard::{self, FocusMove, Keyboard, Opener};
 use crate::look::{
     self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_OVER_GRID_TOP,
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, WINDOW_BUTTONS_X,
@@ -336,6 +336,10 @@ impl RutaWindow {
                             window,
                             cx,
                         );
+                    }
+                    TerminalEvent::OpenFile(path) => {
+                        let target = crate::sidebar::Target::File(path.clone());
+                        this.open_preview(target, Opener::Terminal, window, cx);
                     }
                 },
             ),

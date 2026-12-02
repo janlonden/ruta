@@ -3,7 +3,7 @@
 //! the URL that `open_url` gets, and `opened_url` reads it.
 
 use alacritty_terminal::grid::Dimensions;
-use gpui::{Modifiers, TestAppContext};
+use gpui::{Modifiers, Pixels, Point, TestAppContext};
 
 use super::mouse::text_point;
 use super::*;
@@ -191,6 +191,57 @@ fn a_click_with_the_link_modifier_on_an_unfocused_terminal_only_focuses_it(
         cx.opened_url().as_deref(),
         Some("https://example.com/first")
     );
+}
+
+/// The path of the file in the preview, or `None` while the preview is closed.
+fn preview_path(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<PathBuf> {
+    window
+        .read_with(cx, |this, cx| {
+            this.preview()
+                .map(|view| view.read(cx).path().to_path_buf())
+        })
+        .unwrap()
+}
+
+/// Moves the pointer to `position` with the link modifier held, as the user does before a
+/// click, so the terminal checks whether the path under it names a file.
+fn point_with_link_modifier(position: Point<Pixels>, cx: &mut VisualTestContext) {
+    cx.simulate_mouse_move(position, None, link_modifier());
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_click_with_the_link_modifier_opens_a_relative_path_in_the_preview(cx: &mut TestAppContext) {
+    let repo = testing::repo("link-file", &[("docs/guide.md", "# Guide\n")]);
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+    let id = focused(&window, &mut cx);
+    // The path is relative to the shell's folder, which is not the root of the file tree.
+    run(
+        "cd docs && echo guide.md:$((1+2)):7",
+        "guide.md:3:7",
+        &window,
+        id,
+        &mut cx,
+    );
+
+    point_with_link_modifier(text_point(1., 0.), &mut cx);
+    cx.simulate_click(text_point(1., 0.), link_modifier());
+    wait_for("the preview opens", &mut cx, |cx| {
+        preview(&window, cx).is_some()
+    });
+    assert_eq!(
+        preview_path(&window, &mut cx),
+        Some(repo.join("docs/guide.md"))
+    );
+    assert!(
+        matches!(preview(&window, &mut cx), Some(Preview::Markdown { .. })),
+        "{:?}",
+        preview(&window, &mut cx)
+    );
+    assert_eq!(cx.opened_url(), None);
+
+    press("escape", &mut cx);
+    assert!(has_keyboard(&window, id, &mut cx));
 }
 
 /// A screenshot window shows the link under the pointer while the link modifier is held.
