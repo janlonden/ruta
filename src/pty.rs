@@ -3,9 +3,8 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::ffi::OsStr;
 #[cfg(unix)]
-use std::ffi::{CStr, OsString};
+use std::ffi::{CStr, OsStr, OsString};
 #[cfg(unix)]
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
@@ -102,23 +101,10 @@ impl Shell {
     /// and distribution).
     #[cfg(windows)]
     pub(crate) fn login() -> Shell {
-        Shell::powershell(&std::env::var_os("PATH").unwrap_or_default())
-    }
-
-    /// PowerShell 7 when `pwsh.exe` is in a folder of `path`, else Windows PowerShell, which
-    /// every Windows has. Windows looks the program up on PATH itself.
-    #[cfg(any(windows, test))]
-    fn powershell(path: &OsStr) -> Shell {
-        let has_pwsh = std::env::split_paths(path).any(|folder| folder.join("pwsh.exe").is_file());
-        Shell {
-            program: if has_pwsh {
-                "pwsh.exe"
-            } else {
-                "powershell.exe"
-            }
-            .into(),
-            args: vec!["-NoLogo".into()],
-        }
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        Shell::powershell(|program| {
+            crate::config::is_program(program, &path, crate::command::Platform::Windows)
+        })
     }
 }
 

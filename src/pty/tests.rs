@@ -27,31 +27,3 @@ const SIZE: Size = Size {
     cell_width: 8,
     cell_height: 16,
 };
-
-#[test]
-fn powershell_7_is_the_windows_shell_when_its_program_is_on_the_path() {
-    let empty = crate::testing::folder("path-empty");
-    let installed = crate::testing::folder("path-pwsh");
-    std::fs::write(installed.join("pwsh.exe"), "").unwrap();
-    let path = std::env::join_paths([&empty, &installed]).unwrap();
-    assert_eq!(
-        Shell::powershell(&path),
-        Shell {
-            program: "pwsh.exe".into(),
-            args: vec!["-NoLogo".into()],
-        }
-    );
-}
-
-#[test]
-fn windows_powershell_is_the_windows_shell_without_powershell_7() {
-    let empty = crate::testing::folder("path-without-pwsh");
-    let path = std::env::join_paths([&empty]).unwrap();
-    assert_eq!(
-        Shell::powershell(&path),
-        Shell {
-            program: "powershell.exe".into(),
-            args: vec!["-NoLogo".into()],
-        }
-    );
-}

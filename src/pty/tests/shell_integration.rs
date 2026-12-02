@@ -28,8 +28,7 @@ fn the_folder_follows_cd_in_cmd() {
 
 #[test]
 fn the_folder_follows_cd_in_powershell_7() {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let shell = Shell::powershell(&path);
+    let shell = Shell::login();
     if shell.program != "pwsh.exe" {
         eprintln!("PowerShell 7 isn't on PATH, so this test checks nothing");
         return;

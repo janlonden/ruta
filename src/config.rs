@@ -21,6 +21,8 @@ use crate::shell_program::Shell;
 
 mod file;
 
+#[cfg(windows)]
+pub(crate) use file::is_program;
 pub use file::path;
 pub(crate) use file::{load, make_folder};
 

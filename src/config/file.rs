@@ -9,6 +9,7 @@ use anyhow::Context;
 
 use super::{Config, ConfigError, file_path, windows_file_path};
 use crate::command::Platform;
+use crate::shell_program::program_files;
 
 /// Where the config file lives: `$XDG_CONFIG_HOME/ruta/config.toml`, or
 /// `~/.config/ruta/config.toml` when `XDG_CONFIG_HOME` is not set or empty. On Windows it is
@@ -39,26 +40,18 @@ pub(crate) fn load(path: &Path, platform: Platform) -> Result<Config, ConfigErro
         || Ok(Config::defaults(platform)),
         |text| {
             let path = std::env::var_os("PATH").unwrap_or_default();
-            Config::parse(&text, platform)?.with_shell_found(|program| is_program(program, &path))
+            Config::parse(&text, platform)?
+                .with_shell_found(|program| is_program(program, &path, platform))
         },
     )
 }
 
-/// Whether `program` names a file: as a path when it has a folder in it, and else in one of
-/// the folders of `path`, the value of PATH, where a shell is looked up when it starts.
-fn is_program(program: &str, path: &OsStr) -> bool {
-    let program = Path::new(program);
-    if program.components().count() > 1 {
-        return is_file(program);
-    }
-    std::env::split_paths(path).any(|folder| is_file(&folder.join(program)))
-}
-
-/// Whether `path` is a file. Windows starts a program named without an ending from its `.exe`
-/// file, so that counts there too.
-fn is_file(path: &Path) -> bool {
-    path.is_file()
-        || (cfg!(windows) && path.extension().is_none() && path.with_extension("exe").is_file())
+/// Whether one of the files that `program` may be on `platform` exists, with `path` the
+/// value of PATH (`program_files`).
+pub(crate) fn is_program(program: &str, path: &OsStr, platform: Platform) -> bool {
+    program_files(program, path, platform)
+        .iter()
+        .any(|file| file.is_file())
 }
 
 /// Makes the folder of the config file at `path` when it is missing, so that the watcher can
