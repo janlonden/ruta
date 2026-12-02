@@ -283,7 +283,7 @@ The look is variant C of the look prototype, with the hairlines taken out as in 
 - macOS and Linux are the supported targets. Windows stays possible through the library choices and is untested.
 - Each GitHub Release has a prebuilt `Ruta.app` for Apple Silicon Macs and a binary for x86_64 Linux. `install.sh` installs the latest one, and running it again updates Ruta. There is no auto-update and no signing beyond the ad-hoc signature. `docs/adr/0004-releases-with-an-install-script.md` has the reasons, and `docs/releasing.md` the steps.
 - Other machines build Ruta from source with `cargo`.
-- On macOS, `macos/bundle.sh` wraps the release build in `Ruta.app` and signs it ad hoc (`codesign -s -`), which needs no certificate. The bundle exists because macOS posts notifications only for a bundle. Its icon is `macos/icon.svg`, dark lines on a plain white plate, and the Dock shows it in light and in dark mode. Started with `cargo run`, the app has the system's default icon. Linux needs no bundle and has no icon.
+- On macOS, `macos/bundle.sh` wraps the release build in `Ruta.app` and signs it ad hoc (`codesign -s -`), which needs no certificate. The bundle exists because macOS posts notifications only for a bundle. Its icon is `macos/icon.svg`, light lines on a dark plate in the window and text colors of dark mode, and the Dock shows it in light and in dark mode. Started with `cargo run`, the app has the system's default icon. Linux needs no bundle and has no icon.
 
 ## Stack
 
