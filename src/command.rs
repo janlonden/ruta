@@ -153,24 +153,60 @@ impl Platform {
     }
 }
 
+/// A command's name in the config file, its label in the palette and its default keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Description {
+    name: &'static str,
+    label: &'static str,
+    macos: &'static str,
+    linux: &'static str,
+    /// The Windows key where it isn't the Linux key.
+    windows: Option<&'static str>,
+}
+
+impl Description {
+    /// A command whose Windows key is its Linux key.
+    const fn new(
+        name: &'static str,
+        label: &'static str,
+        macos: &'static str,
+        linux: &'static str,
+    ) -> Description {
+        Description {
+            name,
+            label,
+            macos,
+            linux,
+            windows: None,
+        }
+    }
+
+    /// The command with `keys` on Windows in place of its Linux key.
+    const fn on_windows(self, keys: &'static str) -> Description {
+        Description {
+            windows: Some(keys),
+            ..self
+        }
+    }
+}
+
 /// How many positions in the minimized bar have a command that restores the terminal there.
 const RESTORE_POSITIONS: usize = 9;
 
-/// The name, the label, and the default keys on macOS, Linux and Windows of restoring each
-/// position in the minimized bar. GPUI on Linux turns Ctrl+Shift+1 into `ctrl-!`, which
-/// `ctrl-shift-1` never matches, so restoring uses Ctrl+Alt there. Windows uses Alt alone,
-/// because `AltGr` arrives as Ctrl+Alt there.
+/// The descriptions of restoring each position in the minimized bar. GPUI on Linux turns
+/// Ctrl+Shift+1 into `ctrl-!`, which `ctrl-shift-1` never matches, so restoring uses Ctrl+Alt
+/// there. Windows uses Alt alone, because `AltGr` arrives as Ctrl+Alt there.
 #[rustfmt::skip]
-const RESTORE: [(&str, &str, &str, &str, &str); RESTORE_POSITIONS] = [
-    ("restore-minimized-1", "Restore minimized terminal 1", "cmd-1", "ctrl-alt-1", "alt-1"),
-    ("restore-minimized-2", "Restore minimized terminal 2", "cmd-2", "ctrl-alt-2", "alt-2"),
-    ("restore-minimized-3", "Restore minimized terminal 3", "cmd-3", "ctrl-alt-3", "alt-3"),
-    ("restore-minimized-4", "Restore minimized terminal 4", "cmd-4", "ctrl-alt-4", "alt-4"),
-    ("restore-minimized-5", "Restore minimized terminal 5", "cmd-5", "ctrl-alt-5", "alt-5"),
-    ("restore-minimized-6", "Restore minimized terminal 6", "cmd-6", "ctrl-alt-6", "alt-6"),
-    ("restore-minimized-7", "Restore minimized terminal 7", "cmd-7", "ctrl-alt-7", "alt-7"),
-    ("restore-minimized-8", "Restore minimized terminal 8", "cmd-8", "ctrl-alt-8", "alt-8"),
-    ("restore-minimized-9", "Restore minimized terminal 9", "cmd-9", "ctrl-alt-9", "alt-9"),
+const RESTORE: [Description; RESTORE_POSITIONS] = [
+    Description::new("restore-minimized-1", "Restore minimized terminal 1", "cmd-1", "ctrl-alt-1").on_windows("alt-1"),
+    Description::new("restore-minimized-2", "Restore minimized terminal 2", "cmd-2", "ctrl-alt-2").on_windows("alt-2"),
+    Description::new("restore-minimized-3", "Restore minimized terminal 3", "cmd-3", "ctrl-alt-3").on_windows("alt-3"),
+    Description::new("restore-minimized-4", "Restore minimized terminal 4", "cmd-4", "ctrl-alt-4").on_windows("alt-4"),
+    Description::new("restore-minimized-5", "Restore minimized terminal 5", "cmd-5", "ctrl-alt-5").on_windows("alt-5"),
+    Description::new("restore-minimized-6", "Restore minimized terminal 6", "cmd-6", "ctrl-alt-6").on_windows("alt-6"),
+    Description::new("restore-minimized-7", "Restore minimized terminal 7", "cmd-7", "ctrl-alt-7").on_windows("alt-7"),
+    Description::new("restore-minimized-8", "Restore minimized terminal 8", "cmd-8", "ctrl-alt-8").on_windows("alt-8"),
+    Description::new("restore-minimized-9", "Restore minimized terminal 9", "cmd-9", "ctrl-alt-9").on_windows("alt-9"),
 ];
 
 impl Command {
@@ -255,21 +291,21 @@ impl Command {
 
     /// The name in the `[keys]` table of the config file.
     pub(crate) fn name(self) -> &'static str {
-        self.describe().0
+        self.describe().name
     }
 
     /// The text in the command palette.
     pub(crate) fn label(self) -> &'static str {
-        self.describe().1
+        self.describe().label
     }
 
     /// The default key, or an empty string for a command without one.
     pub(crate) fn default_keys(self, platform: Platform) -> &'static str {
-        let (_, _, macos, linux, windows) = self.describe();
+        let description = self.describe();
         match platform {
-            Platform::MacOs => macos,
-            Platform::Linux => linux,
-            Platform::Windows => windows,
+            Platform::MacOs => description.macos,
+            Platform::Linux => description.linux,
+            Platform::Windows => description.windows.unwrap_or(description.linux),
         }
     }
 
@@ -373,410 +409,324 @@ impl Command {
 
     /// The name, the label, and the default keys on macOS, Linux and Windows. Linux uses
     /// Ctrl+Shift where macOS uses Cmd. Swapping uses Super on Linux, because Ctrl+Shift+Alt
-    /// and an arrow moves the focus there. Windows has the Linux keys except where they use
-    /// Super, or Ctrl+Alt with a key that types a character, because Windows reserves most
-    /// chords with the Win key and `AltGr` arrives as Ctrl+Alt (`docs/design.md`, Keyboard).
-    fn describe(
-        self,
-    ) -> (
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-    ) {
+    /// and an arrow moves the focus there. Windows has the Linux key unless `on_windows` names
+    /// another. It does where the Linux key uses Super, or Ctrl+Alt with a key that types a
+    /// character, because Windows reserves most chords with the Win key and `AltGr` arrives
+    /// as Ctrl+Alt (`docs/design.md`, Keyboard).
+    fn describe(self) -> Description {
         match self {
-            Command::CommandPalette => (
+            Command::CommandPalette => Description::new(
                 "command-palette",
                 "Command palette",
                 "cmd-shift-p",
                 "ctrl-shift-p",
-                "ctrl-shift-p",
             ),
-            Command::NewTerminal => (
-                "new-terminal",
-                "New terminal",
-                "cmd-t",
-                "ctrl-shift-t",
-                "ctrl-shift-t",
-            ),
-            Command::SplitSideBySide => (
+            Command::NewTerminal => {
+                Description::new("new-terminal", "New terminal", "cmd-t", "ctrl-shift-t")
+            }
+            Command::SplitSideBySide => Description::new(
                 "split-side-by-side",
                 "Split side by side",
                 "cmd-d",
                 "ctrl-shift-d",
-                "ctrl-shift-d",
             ),
             // On Linux, ctrl-shift-d splits side by side.
-            Command::SplitOneAboveTheOther => (
+            Command::SplitOneAboveTheOther => Description::new(
                 "split-one-above-the-other",
                 "Split one above the other",
                 "cmd-shift-d",
                 "ctrl-shift-super-d",
-                "ctrl-shift-s",
-            ),
-            Command::CloseTerminal => (
-                "close-terminal",
-                "Close terminal",
-                "cmd-w",
-                "ctrl-shift-w",
-                "ctrl-shift-w",
-            ),
+            )
+            .on_windows("ctrl-shift-s"),
+            Command::CloseTerminal => {
+                Description::new("close-terminal", "Close terminal", "cmd-w", "ctrl-shift-w")
+            }
             Command::Focus(direction) => match direction {
-                Direction::Left => (
+                Direction::Left => Description::new(
                     "focus-left",
                     "Focus left",
                     "cmd-alt-left",
                     "ctrl-shift-alt-left",
-                    "ctrl-shift-alt-left",
                 ),
-                Direction::Down => (
+                Direction::Down => Description::new(
                     "focus-down",
                     "Focus down",
                     "cmd-alt-down",
                     "ctrl-shift-alt-down",
-                    "ctrl-shift-alt-down",
                 ),
-                Direction::Up => (
-                    "focus-up",
-                    "Focus up",
-                    "cmd-alt-up",
-                    "ctrl-shift-alt-up",
-                    "ctrl-shift-alt-up",
-                ),
-                Direction::Right => (
+                Direction::Up => {
+                    Description::new("focus-up", "Focus up", "cmd-alt-up", "ctrl-shift-alt-up")
+                }
+                Direction::Right => Description::new(
                     "focus-right",
                     "Focus right",
                     "cmd-alt-right",
                     "ctrl-shift-alt-right",
-                    "ctrl-shift-alt-right",
                 ),
             },
             Command::Swap(direction) => match direction {
-                Direction::Left => (
+                Direction::Left => Description::new(
                     "swap-left",
                     "Swap with the terminal to the left",
                     "cmd-alt-shift-left",
                     "ctrl-shift-super-left",
-                    "ctrl-alt-left",
-                ),
-                Direction::Down => (
+                )
+                .on_windows("ctrl-alt-left"),
+                Direction::Down => Description::new(
                     "swap-down",
                     "Swap with the terminal below",
                     "cmd-alt-shift-down",
                     "ctrl-shift-super-down",
-                    "ctrl-alt-down",
-                ),
-                Direction::Up => (
+                )
+                .on_windows("ctrl-alt-down"),
+                Direction::Up => Description::new(
                     "swap-up",
                     "Swap with the terminal above",
                     "cmd-alt-shift-up",
                     "ctrl-shift-super-up",
-                    "ctrl-alt-up",
-                ),
-                Direction::Right => (
+                )
+                .on_windows("ctrl-alt-up"),
+                Direction::Right => Description::new(
                     "swap-right",
                     "Swap with the terminal to the right",
                     "cmd-alt-shift-right",
                     "ctrl-shift-super-right",
-                    "ctrl-alt-right",
-                ),
+                )
+                .on_windows("ctrl-alt-right"),
             },
             Command::Resize(direction) => match direction {
-                Direction::Left => (
+                Direction::Left => Description::new(
                     "resize-left",
                     "Resize left",
                     "cmd-ctrl-left",
                     "ctrl-shift-left",
-                    "ctrl-shift-left",
                 ),
-                Direction::Down => (
+                Direction::Down => Description::new(
                     "resize-down",
                     "Resize down",
                     "cmd-ctrl-down",
                     "ctrl-shift-down",
-                    "ctrl-shift-down",
                 ),
-                Direction::Up => (
-                    "resize-up",
-                    "Resize up",
-                    "cmd-ctrl-up",
-                    "ctrl-shift-up",
-                    "ctrl-shift-up",
-                ),
-                Direction::Right => (
+                Direction::Up => {
+                    Description::new("resize-up", "Resize up", "cmd-ctrl-up", "ctrl-shift-up")
+                }
+                Direction::Right => Description::new(
                     "resize-right",
                     "Resize right",
                     "cmd-ctrl-right",
                     "ctrl-shift-right",
-                    "ctrl-shift-right",
                 ),
             },
-            Command::DistributeEvenly => (
+            Command::DistributeEvenly => Description::new(
                 "distribute-evenly",
                 "Distribute evenly",
                 "cmd-e",
                 "ctrl-shift-e",
-                "ctrl-shift-e",
             ),
             // The Linux keys use Ctrl+Alt, because the config check refuses Shift with a digit
             // there, so Ctrl+Shift+0 would not load. The Windows keys are Windows Terminal's.
-            Command::IncreaseFontSize => (
+            Command::IncreaseFontSize => Description::new(
                 "increase-font-size",
                 "Increase font size",
                 "cmd-=",
                 "ctrl-alt-=",
-                "ctrl-=",
-            ),
-            Command::DecreaseFontSize => (
+            )
+            .on_windows("ctrl-="),
+            Command::DecreaseFontSize => Description::new(
                 "decrease-font-size",
                 "Decrease font size",
                 "cmd--",
                 "ctrl-alt--",
-                "ctrl--",
-            ),
-            Command::ResetFontSize => (
-                "reset-font-size",
-                "Reset font size",
-                "cmd-0",
-                "ctrl-alt-0",
-                "ctrl-0",
-            ),
+            )
+            .on_windows("ctrl--"),
+            Command::ResetFontSize => {
+                Description::new("reset-font-size", "Reset font size", "cmd-0", "ctrl-alt-0")
+                    .on_windows("ctrl-0")
+            }
             // F11 is the full screen key of GNOME Terminal and Konsole, so it doesn't reach a
             // program in a terminal on Linux.
-            Command::ToggleFullScreen => (
+            Command::ToggleFullScreen => Description::new(
                 "toggle-full-screen",
                 "Enter or leave full screen",
                 "ctrl-cmd-f",
                 "f11",
-                "f11",
             ),
             // `⌘,` opens the settings of a macOS app. The Linux key uses Ctrl+Alt like the font
             // size keys. The Windows key is Windows Terminal's.
-            Command::OpenConfig => (
-                "open-config",
-                "Open the config file",
-                "cmd-,",
-                "ctrl-alt-,",
-                "ctrl-,",
-            ),
-            Command::MinimizeTerminal => (
+            Command::OpenConfig => {
+                Description::new("open-config", "Open the config file", "cmd-,", "ctrl-alt-,")
+                    .on_windows("ctrl-,")
+            }
+            Command::MinimizeTerminal => Description::new(
                 "minimize-terminal",
                 "Minimize terminal",
                 "cmd-m",
                 "ctrl-shift-m",
-                "ctrl-shift-m",
             ),
             // The keys that iTerm2 gives the same command.
-            Command::ZoomTerminal => (
+            Command::ZoomTerminal => Description::new(
                 "zoom-terminal",
                 "Zoom or unzoom terminal",
                 "cmd-shift-enter",
                 "ctrl-shift-enter",
-                "ctrl-shift-enter",
             ),
             Command::RestoreMinimized(position) => RESTORE[position],
             // The design's key table has no key for renaming.
-            Command::RenameTerminal => ("rename-terminal", "Rename terminal", "", "", ""),
-            Command::Copy => ("copy", "Copy", "cmd-c", "ctrl-shift-c", "ctrl-shift-c"),
-            Command::Paste => ("paste", "Paste", "cmd-v", "ctrl-shift-v", "ctrl-shift-v"),
-            Command::SelectAll => (
-                "select-all",
-                "Select all",
-                "cmd-a",
-                "ctrl-shift-a",
-                "ctrl-shift-a",
-            ),
+            Command::RenameTerminal => {
+                Description::new("rename-terminal", "Rename terminal", "", "")
+            }
+            Command::Copy => Description::new("copy", "Copy", "cmd-c", "ctrl-shift-c"),
+            Command::Paste => Description::new("paste", "Paste", "cmd-v", "ctrl-shift-v"),
+            Command::SelectAll => {
+                Description::new("select-all", "Select all", "cmd-a", "ctrl-shift-a")
+            }
             // Ctrl+F on Linux goes to the program, as Ctrl and a letter do in other terminals.
-            Command::Find => ("find", "Find", "cmd-f", "ctrl-shift-f", "ctrl-shift-f"),
-            Command::ClearScrollback => (
+            Command::Find => Description::new("find", "Find", "cmd-f", "ctrl-shift-f"),
+            Command::ClearScrollback => Description::new(
                 "clear-scrollback",
                 "Clear scrollback",
                 "cmd-k",
                 "ctrl-shift-k",
-                "ctrl-shift-k",
             ),
             // Without Shift, PageUp and PageDown go to the program, as in other terminals.
-            Command::ScrollPageUp => (
+            Command::ScrollPageUp => Description::new(
                 "scroll-page-up",
                 "Scroll up one page",
                 "shift-pageup",
                 "shift-pageup",
-                "shift-pageup",
             ),
-            Command::ScrollPageDown => (
+            Command::ScrollPageDown => Description::new(
                 "scroll-page-down",
                 "Scroll down one page",
                 "shift-pagedown",
                 "shift-pagedown",
-                "shift-pagedown",
             ),
-            Command::ScrollToTop => (
+            Command::ScrollToTop => Description::new(
                 "scroll-to-top",
                 "Scroll to the top",
                 "cmd-home",
                 "ctrl-shift-home",
-                "ctrl-shift-home",
             ),
-            Command::ScrollToBottom => (
+            Command::ScrollToBottom => Description::new(
                 "scroll-to-bottom",
                 "Scroll to the bottom",
                 "cmd-end",
                 "ctrl-shift-end",
-                "ctrl-shift-end",
             ),
-            Command::Quit => ("quit", "Quit", "cmd-q", "ctrl-shift-q", "ctrl-shift-q"),
-            Command::NewWindow => (
-                "new-window",
-                "New window",
-                "cmd-n",
-                "ctrl-shift-n",
-                "ctrl-shift-n",
-            ),
-            Command::ToggleSidebar => (
+            Command::Quit => Description::new("quit", "Quit", "cmd-q", "ctrl-shift-q"),
+            Command::NewWindow => {
+                Description::new("new-window", "New window", "cmd-n", "ctrl-shift-n")
+            }
+            Command::ToggleSidebar => Description::new(
                 "toggle-sidebar",
                 "Show or hide the sidebar",
                 "cmd-b",
                 "ctrl-shift-b",
-                "ctrl-shift-b",
             ),
             // On Linux, ctrl-shift-e distributes evenly.
-            Command::ShowFileTree => (
+            Command::ShowFileTree => Description::new(
                 "show-file-tree",
                 "Show the file tree",
                 "cmd-shift-e",
                 "ctrl-shift-super-e",
-                "ctrl-shift-l",
-            ),
-            Command::ShowChangesList => (
+            )
+            .on_windows("ctrl-shift-l"),
+            Command::ShowChangesList => Description::new(
                 "show-changes-list",
                 "Show the changes list",
                 "cmd-shift-g",
                 "ctrl-shift-g",
-                "ctrl-shift-g",
             ),
-            Command::ShowIgnoredFiles => (
+            Command::ShowIgnoredFiles => Description::new(
                 "show-ignored-files",
                 "Show or hide git-ignored files",
                 "",
                 "",
-                "",
             ),
-            Command::CloseAllFolders => ("close-all-folders", "Close all folders", "", "", ""),
+            Command::CloseAllFolders => {
+                Description::new("close-all-folders", "Close all folders", "", "")
+            }
             // On Linux, ctrl-shift-p opens the command palette.
-            Command::FindFile => (
-                "find-file",
-                "Find a file",
-                "cmd-p",
-                "ctrl-shift-alt-p",
-                "ctrl-shift-j",
-            ),
+            Command::FindFile => {
+                Description::new("find-file", "Find a file", "cmd-p", "ctrl-shift-alt-p")
+                    .on_windows("ctrl-shift-j")
+            }
             // On Linux, ctrl-shift-c copies in the terminal.
-            Command::CopyPath => (
-                "copy-path",
-                "Copy path",
-                "cmd-shift-c",
-                "ctrl-shift-alt-c",
-                "ctrl-shift-y",
-            ),
-            Command::OpenInEditor => (
-                "open-in-editor",
-                "Open in editor",
-                "cmd-o",
-                "ctrl-shift-o",
-                "ctrl-shift-o",
-            ),
+            Command::CopyPath => {
+                Description::new("copy-path", "Copy path", "cmd-shift-c", "ctrl-shift-alt-c")
+                    .on_windows("ctrl-shift-y")
+            }
+            Command::OpenInEditor => {
+                Description::new("open-in-editor", "Open in editor", "cmd-o", "ctrl-shift-o")
+            }
             Command::ShowInFileManager => {
-                ("show-in-file-manager", "Show in file manager", "", "", "")
+                Description::new("show-in-file-manager", "Show in file manager", "", "")
             }
             Command::OpenWithDefaultApp => {
-                ("open-with-default-app", "Open with default app", "", "", "")
+                Description::new("open-with-default-app", "Open with default app", "", "")
             }
-            Command::PaletteSelectNext => (
+            Command::PaletteSelectNext => Description::new(
                 "palette-select-next",
                 "Select the next entry of the palette",
                 "down",
                 "down",
-                "down",
             ),
-            Command::PaletteSelectPrevious => (
+            Command::PaletteSelectPrevious => Description::new(
                 "palette-select-previous",
                 "Select the previous entry of the palette",
                 "up",
                 "up",
-                "up",
             ),
-            Command::PaletteRun => (
+            Command::PaletteRun => Description::new(
                 "palette-run",
                 "Run the selected entry of the palette",
                 "enter",
                 "enter",
-                "enter",
             ),
-            Command::PaletteDismiss => (
-                "palette-dismiss",
-                "Close the palette",
-                "escape",
-                "escape",
-                "escape",
-            ),
-            Command::SidebarSelectNext => (
+            Command::PaletteDismiss => {
+                Description::new("palette-dismiss", "Close the palette", "escape", "escape")
+            }
+            Command::SidebarSelectNext => Description::new(
                 "sidebar-select-next",
                 "Select the next entry",
                 "down",
                 "down",
-                "down",
             ),
-            Command::SidebarSelectPrevious => (
+            Command::SidebarSelectPrevious => Description::new(
                 "sidebar-select-previous",
                 "Select the previous entry",
                 "up",
                 "up",
-                "up",
             ),
-            Command::SidebarOpenFolder => (
-                "sidebar-open-folder",
-                "Open the folder",
-                "right",
-                "right",
-                "right",
-            ),
-            Command::SidebarCloseFolder => (
-                "sidebar-close-folder",
-                "Close the folder",
-                "left",
-                "left",
-                "left",
-            ),
-            Command::SidebarOpenEntry => (
+            Command::SidebarOpenFolder => {
+                Description::new("sidebar-open-folder", "Open the folder", "right", "right")
+            }
+            Command::SidebarCloseFolder => {
+                Description::new("sidebar-close-folder", "Close the folder", "left", "left")
+            }
+            Command::SidebarOpenEntry => Description::new(
                 "sidebar-open-entry",
                 "Open the preview or the diff",
                 "enter",
                 "enter",
-                "enter",
             ),
-            Command::SidebarLeave => (
+            Command::SidebarLeave => Description::new(
                 "sidebar-leave",
                 "Give the keyboard back to the terminal",
                 "escape",
                 "escape",
-                "escape",
             ),
-            Command::ClosePreview => (
-                "close-preview",
-                "Close the preview",
-                "escape",
-                "escape",
-                "escape",
-            ),
+            Command::ClosePreview => {
+                Description::new("close-preview", "Close the preview", "escape", "escape")
+            }
             // Ctrl+Shift+V pastes in a terminal (`docs/design.md`, Keyboard).
-            Command::ToggleMarkdownSource => (
+            Command::ToggleMarkdownSource => Description::new(
                 "toggle-markdown-source",
                 "Switch Markdown between rendered and source",
                 "cmd-shift-v",
                 "ctrl-shift-alt-v",
-                "ctrl-shift-r",
-            ),
+            )
+            .on_windows("ctrl-shift-r"),
         }
     }
 }
