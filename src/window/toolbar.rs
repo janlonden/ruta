@@ -14,7 +14,7 @@ use crate::actions::{CommandPalette, RestoreMinimized, shown_key};
 use crate::look::{
     self, BAR_ITEM_GAP, BRANCH_FLOOR, FOLDER_FLOOR, GAP, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH,
     MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, PADDING, PART_GAP, SIDEBAR_WIDTH,
-    WINDOW_BUTTONS_WIDTH,
+    TOOLBAR_INSET_MACOS,
 };
 use crate::status::MinimizedTerminal;
 use crate::toolbar::{self, Commands, Fit, Sizes, Wanted};
@@ -33,7 +33,7 @@ impl RutaWindow {
         let sidebar_shown = self.sidebar_state(cx).shown;
         // In full screen macOS hides its three buttons.
         let inset = if cfg!(target_os = "macos") && !window.is_fullscreen() {
-            WINDOW_BUTTONS_WIDTH
+            TOOLBAR_INSET_MACOS
         } else {
             PADDING + GAP
         };

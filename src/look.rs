@@ -53,7 +53,7 @@ const WINDOW_BUTTONS_SPAN: f32 = 60.;
 /// How far the toolbar's content starts from the left edge on macOS, where the system draws
 /// the close, minimize and zoom buttons over the toolbar. The zoom button gets the same space
 /// after it as the items of the toolbar have between them.
-pub(crate) const WINDOW_BUTTONS_WIDTH: f32 = WINDOW_BUTTONS_X + WINDOW_BUTTONS_SPAN + BAR_ITEM_GAP;
+pub(crate) const TOOLBAR_INSET_MACOS: f32 = WINDOW_BUTTONS_X + WINDOW_BUTTONS_SPAN + BAR_ITEM_GAP;
 /// The width of each of the minimize, maximize and close buttons that Ruta draws at the
 /// toolbar's right end on Windows, as Windows 11 draws them in a title bar.
 pub(crate) const WINDOW_BUTTON_WIDTH: f32 = 46.;
