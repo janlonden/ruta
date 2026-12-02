@@ -37,7 +37,7 @@ fn the_menus_are_the_ones_the_design_lists() {
     );
     assert_eq!(
         names(&menus[2]),
-        ["Copy", "Paste", "Select all", "Clear scrollback"]
+        ["Copy", "Paste", "Select all", "Find", "Clear scrollback"]
     );
     assert_eq!(
         names(&menus[3]),

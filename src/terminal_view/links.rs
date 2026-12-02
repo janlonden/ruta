@@ -62,12 +62,21 @@ impl TerminalView {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let position = self
-            .text_hitbox
-            .as_ref()
-            .is_some_and(|hitbox| hitbox.is_hovered(window))
-            .then(|| window.mouse_position() - self.text_origin);
+        // The search row's field is inside the terminal's key context, and while it has the
+        // keyboard a click on the text only gives the text the keyboard, so it shows no link.
+        let position = (self.focus_handle.is_focused(window)
+            && self
+                .text_hitbox
+                .as_ref()
+                .is_some_and(|hitbox| hitbox.is_hovered(window)))
+        .then(|| window.mouse_position() - self.text_origin);
         self.show_link(position, modifiers(held), cx);
+    }
+
+    /// Whether the terminal shows a link under the pointer.
+    #[cfg(test)]
+    pub(crate) fn shows_link(&self) -> bool {
+        self.shown_link.is_some()
     }
 
     /// Shows the link at `position`, relative to the top left corner of the text, while

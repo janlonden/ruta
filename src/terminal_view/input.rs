@@ -19,9 +19,13 @@ impl TerminalView {
     pub(super) fn key_down(
         &mut self,
         event: &KeyDownEvent,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A key in the search row's field belongs to the field.
+        if !self.focus_handle.is_focused(window) {
+            return;
+        }
         let press = typing::pressed(event);
         let mode = *self.pty.term().lock().mode();
         // A key the encoder leaves alone types text, and the input handler writes it.

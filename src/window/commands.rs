@@ -141,6 +141,7 @@ impl RutaWindow {
             | Command::Copy
             | Command::Paste
             | Command::SelectAll
+            | Command::Find
             | Command::ClearScrollback
             | Command::ScrollPageUp
             | Command::ScrollPageDown

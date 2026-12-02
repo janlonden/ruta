@@ -84,6 +84,8 @@ actions!(
         Paste,
         /// Selects every line of the scrollback and the screen.
         SelectAll,
+        /// Opens the search row of the terminal, or gives its field the keyboard.
+        Find,
         /// Drops the scrollback and the lines above the cursor's line.
         ClearScrollback,
         /// Scrolls the scrollback up by the lines of the screen.
@@ -183,6 +185,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::Copy => Box::new(Copy),
         Command::Paste => Box::new(Paste),
         Command::SelectAll => Box::new(SelectAll),
+        Command::Find => Box::new(Find),
         Command::ClearScrollback => Box::new(ClearScrollback),
         Command::ScrollPageUp => Box::new(ScrollPageUp),
         Command::ScrollPageDown => Box::new(ScrollPageDown),

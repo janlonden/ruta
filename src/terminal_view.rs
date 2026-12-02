@@ -1,6 +1,7 @@
 //! The view of one terminal: it paints the character cells, sends keys and pasted text to the
-//! shell, selects and copies text, scrolls back and opens links. This module is in the shell. Its
-//! children are `paint`, `input`, `links`, `mouse_events` and `selection`.
+//! shell, selects and copies text, scrolls back, opens links and finds text in the scrollback.
+//! This module is in the shell. Its children are `paint`, `input`, `links`, `mouse_events`,
+//! `search_row` and `selection`.
 
 use alacritty_terminal::grid::Scroll;
 use futures::StreamExt;
@@ -20,9 +21,11 @@ mod input;
 mod links;
 mod mouse_events;
 mod paint;
+mod search_row;
 mod selection;
 
 use paint::TerminalElement;
+use search_row::SearchRow;
 
 /// The size a PTY starts with. The view's first paint sets the real size.
 pub(crate) const INITIAL_SIZE: Size = Size {
@@ -68,6 +71,8 @@ pub(crate) struct TerminalView {
     marked_text: String,
     /// The cursor's character cell in window coordinates, where an input method opens its window.
     cursor_bounds: Option<Bounds<Pixels>>,
+    /// Present while the search row is open.
+    search_row: Option<SearchRow>,
     _events: Task<()>,
     _focus: [Subscription; 2],
 }
@@ -130,6 +135,7 @@ impl TerminalView {
             text_hitbox: None,
             marked_text: String::new(),
             cursor_bounds: None,
+            search_row: None,
             _events: events,
             _focus: focus,
         }
@@ -199,9 +205,14 @@ impl Focusable for TerminalView {
 }
 
 impl Render for TerminalView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The search row is inside the terminal's focus handle, so the window sees the
+        // terminal take the keyboard when the row's field takes it. Its field's own keys are
+        // deeper than the terminal's, so they win while it has the keyboard.
         div()
             .size_full()
+            .flex()
+            .flex_col()
             .key_context(TERMINAL_CONTEXT)
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::key_down))
@@ -209,12 +220,19 @@ impl Render for TerminalView {
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::select_all))
+            .on_action(cx.listener(Self::find))
             .on_action(cx.listener(Self::clear_scrollback))
             .on_action(cx.listener(Self::scroll_display::<ScrollPageUp>(Scroll::PageUp)))
             .on_action(cx.listener(Self::scroll_display::<ScrollPageDown>(Scroll::PageDown)))
             .on_action(cx.listener(Self::scroll_display::<ScrollToTop>(Scroll::Top)))
             .on_action(cx.listener(Self::scroll_display::<ScrollToBottom>(Scroll::Bottom)))
             .on_scroll(cx.listener(Self::scroll))
-            .child(TerminalElement { view: cx.entity() })
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(TerminalElement { view: cx.entity() }),
+            )
+            .children(self.render_search_row(window, cx))
     }
 }

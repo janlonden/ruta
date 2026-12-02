@@ -343,8 +343,9 @@ impl RutaWindow {
                     }
                 },
             ),
-            // A click moves the keyboard to a terminal, and the arrangement follows it.
-            cx.on_focus(&focus_handle, window, move |this, window, cx| {
+            // A click moves the keyboard to a terminal or its search row, and the arrangement
+            // follows it.
+            cx.on_focus_in(&focus_handle, window, move |this, window, cx| {
                 this.change_arrangement(|arrangement| arrangement.focus(id), window, cx);
                 this.see_focused(window, cx);
                 cx.notify();
@@ -398,7 +399,7 @@ impl RutaWindow {
     fn focus_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let focused = self.arrangement.focused().and_then(|id| self.terminal(id));
         match focused {
-            Some(view) => view.read(cx).focus_handle(cx).focus(window, cx),
+            Some(view) => view.read(cx).keyboard_handle(cx).focus(window, cx),
             None => self.focus_handle.focus(window, cx),
         }
         self.follow_focus(window, cx);

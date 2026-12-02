@@ -40,6 +40,9 @@ pub(crate) enum Command {
     Paste,
     /// Selects every line of the scrollback and the screen.
     SelectAll,
+    /// Opens the search row of the focused terminal, which finds text in its scrollback and
+    /// screen.
+    Find,
     /// Drops the scrollback and the lines above the cursor's line.
     ClearScrollback,
     /// Scrolls the scrollback up by the lines of the screen.
@@ -153,7 +156,7 @@ const RESTORE: [(&str, &str, &str, &str); RESTORE_POSITIONS] = [
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 67] = [
+    pub(crate) const ALL: [Command; 68] = [
         Command::CommandPalette,
         Command::NewTerminal,
         Command::SplitSideBySide,
@@ -192,6 +195,7 @@ impl Command {
         Command::Copy,
         Command::Paste,
         Command::SelectAll,
+        Command::Find,
         Command::ClearScrollback,
         Command::ScrollPageUp,
         Command::ScrollPageDown,
@@ -281,6 +285,7 @@ impl Command {
             Command::Copy
             | Command::Paste
             | Command::SelectAll
+            | Command::Find
             | Command::ClearScrollback
             | Command::ScrollPageUp
             | Command::ScrollPageDown
@@ -491,6 +496,8 @@ impl Command {
             Command::Copy => ("copy", "Copy", "cmd-c", "ctrl-shift-c"),
             Command::Paste => ("paste", "Paste", "cmd-v", "ctrl-shift-v"),
             Command::SelectAll => ("select-all", "Select all", "cmd-a", "ctrl-shift-a"),
+            // Ctrl+F on Linux goes to the program, as Ctrl and a letter do in other terminals.
+            Command::Find => ("find", "Find", "cmd-f", "ctrl-shift-f"),
             Command::ClearScrollback => (
                 "clear-scrollback",
                 "Clear scrollback",

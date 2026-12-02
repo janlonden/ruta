@@ -1,0 +1,122 @@
+use alacritty_terminal::event::VoidListener;
+use alacritty_terminal::index::{Column, Line, Point};
+use alacritty_terminal::term::test::TermSize;
+use alacritty_terminal::term::{Config, Term};
+use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
+
+use super::*;
+
+/// A terminal of `columns` by `lines` that has printed `text`.
+fn term(columns: usize, lines: usize, text: &str) -> Term<VoidListener> {
+    let mut term = Term::new(
+        Config::default(),
+        &TermSize::new(columns, lines),
+        VoidListener,
+    );
+    let mut processor: Processor<StdSyncHandler> = Processor::new();
+    processor.advance(&mut term, text.as_bytes());
+    term
+}
+
+/// The lines "line 1" to "line `count`", each with its line break.
+fn numbered_lines(count: usize) -> String {
+    (1..=count)
+        .map(|n| format!("line {n}"))
+        .collect::<Vec<_>>()
+        .join("\r\n")
+        + "\r\n"
+}
+
+/// The line and column where the current match starts.
+fn current_start(search: &Search) -> Option<(i32, usize)> {
+    search
+        .current()
+        .map(|found| (found.start().line.0, found.start().column.0))
+}
+
+#[test]
+fn a_query_goes_to_the_match_nearest_the_bottom() {
+    let term = term(20, 5, "apple\r\npear\r\napple pie\r\nplum");
+    let search = Search::find(&term, "apple");
+    assert_eq!(current_start(&search), Some((2, 0)));
+}
+
+#[test]
+fn a_query_is_plain_text_and_not_a_regex() {
+    let term = term(20, 5, "a.c (x)\r\nabc x\r\n");
+    assert_eq!(current_start(&Search::find(&term, "a.c (x)")), Some((0, 0)));
+    assert_eq!(current_start(&Search::find(&term, "a.c (x")), Some((0, 0)));
+    assert_eq!(current_start(&Search::find(&term, "[a]")), None);
+}
+
+#[test]
+fn a_lowercase_query_matches_any_case() {
+    let term = term(20, 5, "Ruta\r\nruta\r\nRUTA\r\n");
+    assert_eq!(Search::find(&term, "ruta").count(), 3);
+}
+
+#[test]
+fn a_query_with_a_capital_letter_matches_case_exactly() {
+    let term = term(20, 5, "Ruta\r\nruta\r\nRUTA\r\n");
+    let search = Search::find(&term, "Ruta");
+    assert_eq!(search.count(), 1);
+    assert_eq!(current_start(&search), Some((0, 0)));
+}
+
+#[test]
+fn enter_goes_to_older_matches_and_stops_at_the_oldest() {
+    let term = term(20, 5, "ab\r\nab\r\nab\r\n");
+    let search = Search::find(&term, "ab").older();
+    assert_eq!(current_start(&search), Some((1, 0)));
+    let search = search.older().older();
+    assert_eq!(current_start(&search), Some((0, 0)));
+}
+
+#[test]
+fn shift_enter_goes_to_newer_matches_and_stops_at_the_newest() {
+    let term = term(20, 5, "ab\r\nab\r\nab\r\n");
+    let search = Search::find(&term, "ab").older().older().newer();
+    assert_eq!(current_start(&search), Some((1, 0)));
+    let search = search.newer().newer();
+    assert_eq!(current_start(&search), Some((2, 0)));
+}
+
+#[test]
+fn enter_and_shift_enter_without_a_match_change_nothing() {
+    let term = term(20, 5, "ab\r\n");
+    let search = Search::find(&term, "xy");
+    assert_eq!(search.clone().older(), search);
+    assert_eq!(search.clone().newer(), search);
+}
+
+#[test]
+fn the_search_covers_the_scrollback_above_the_screen() {
+    let term = term(20, 5, &numbered_lines(20));
+    let search = Search::find(&term, "line 3");
+    // The screen shows lines 17 to 20, so line 3 is 14 lines above its top.
+    assert_eq!(current_start(&search), Some((-14, 0)));
+}
+
+#[test]
+fn a_match_may_wrap_onto_the_next_line() {
+    let term = term(5, 5, "xxxabcdef\r\n");
+    let found = Search::find(&term, "abcd").current().cloned().unwrap();
+    assert_eq!(*found.start(), Point::new(Line(0), Column(3)));
+    assert_eq!(*found.end(), Point::new(Line(1), Column(1)));
+}
+
+#[test]
+fn on_the_alternate_screen_the_search_covers_the_screen_only() {
+    let text = numbered_lines(20) + "\x1b[?1049hline on the alternate screen";
+    let term = term(20, 5, &text);
+    let search = Search::find(&term, "line");
+    assert_eq!(search.count(), 1);
+}
+
+#[test]
+fn a_query_without_a_match_says_so_and_an_empty_query_does_not() {
+    let term = term(20, 5, "ab\r\n");
+    assert!(Search::find(&term, "xy").has_no_match());
+    assert!(!Search::find(&term, "ab").has_no_match());
+    assert!(!Search::find(&term, "").has_no_match());
+}

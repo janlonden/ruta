@@ -123,6 +123,7 @@ pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::Copy
         | Command::Paste
         | Command::SelectAll
+        | Command::Find
         | Command::ClearScrollback
         | Command::ScrollPageUp
         | Command::ScrollPageDown

@@ -100,6 +100,10 @@ _Avoid_: Explorer, file browser
 The staged, unstaged and untracked files, with their added and removed line counts.
 _Avoid_: Git panel, status
 
+**Search row**:
+The row at the bottom of a **Terminal** with the field that finds text in its scrollback and screen, a note when nothing matches, and a "close" label. It belongs to that one terminal and is not a **Box over the grid**.
+_Avoid_: Find bar, search bar, search box, overlay
+
 **Preview**:
 The view that covers the **Grid** and shows a file or a diff from the **Sidebar**, a file from the **File search**, or a file whose path a **Terminal**'s text shows. Its title row shows the file's name and folder and the labels of its actions. It is not a **Box over the grid**.
 _Avoid_: Viewer, popup
