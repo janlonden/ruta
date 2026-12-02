@@ -121,7 +121,7 @@ fn live_member_name(pid: &str, group: i32) -> Option<String> {
 }
 
 /// Whether the process `pid` still exists. Tests wait on it.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) fn exists(pid: i32) -> bool {
     // SAFETY: kill with signal 0 sends nothing. It takes plain integers and only checks
     // that the process exists.
@@ -130,11 +130,13 @@ pub(crate) fn exists(pid: i32) -> bool {
 
 /// Sends SIGTERM to every process in the process group `group`. Tests use it to end a
 /// command as a user would.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) fn terminate_group(group: i32) {
     // SAFETY: kill takes plain integers and touches no memory of this process.
     unsafe { libc::kill(-group, libc::SIGTERM) };
 }
 
-#[cfg(test)]
+#[cfg(any(windows, test))]
+mod children;
+#[cfg(all(test, unix))]
 mod tests;
