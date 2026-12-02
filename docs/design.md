@@ -94,10 +94,11 @@ On Windows a terminal runs `pwsh.exe` with `-NoLogo` when PowerShell 7 is on PAT
 ## Toolbar
 
 - The toolbar is the top 40 pixels of the window. On macOS it takes the place of the title bar, and the system's close, minimize and zoom buttons sit at its left end.
+- On Windows the toolbar takes the place of the title bar too, and Ruta draws minimize, maximize and close at its right end, after the minimized bar. They look as Windows 11 draws them: each 46 pixels wide and as high as the toolbar, with a glyph of Segoe Fluent Icons, a faint background under the pointer and red behind close. Maximize shows the restore glyph while the window is maximized. A system without Segoe Fluent Icons, such as Windows 10, gets the glyphs drawn as lines. Windows itself handles a click on a button, so Windows 11 shows its snap layouts while the pointer is over maximize.
 - Above the sidebar the toolbar has the sidebar's two labels. In the middle it shows the focused terminal's folder, with `~` for the home folder, then the branch of its repo, and the "Commands" label. At its right end it has the minimized bar.
 - The branch is dim, like the folder. A detached HEAD shows the first 7 characters of its commit hash, a repo without commits shows the branch it will commit to, and a folder outside a repo shows no branch. The sidebar reads the branch with the changes, from one `git status`, so a `git switch` shows when the changes list updates.
 - The middle keeps at least the whole "Commands" label with its key, 12 characters of the folder and 16 characters of the branch. A branch that is too long ends in an ellipsis. A folder that is too long starts with one, as in `…/ruta.worktrees/toolbar-fix`, because the end names the folder. There are no tooltips. The palette shows the full titles, and the sidebar's file tree shows the folder.
-- As the window narrows, the toolbar gives up space in this order. No two items overlap, and none passes the window's edge.
+- As the window narrows, the toolbar gives up space in this order. The window buttons on Windows keep their width, and the other items share the rest. No two items overlap, and none passes the window's edge.
   1. The minimized bar shrinks to its cap.
   2. The branch shortens down to 16 characters.
   3. The folder shortens down to 12 characters.
@@ -106,7 +107,7 @@ On Windows a terminal runs `pwsh.exe` with `-NoLogo` when PowerShell 7 is on PAT
   6. The folder hides.
   7. The "Commands" label drops its key, and then hides.
 - The widths of 12, 16 and 24 characters are those of SF Mono at 12 pixels, and they grow with the font size like the other toolbar sizes.
-- Dragging the toolbar moves the window.
+- Dragging the toolbar moves the window. A double click on it does what a double click on a title bar does on the system, and on Windows it maximizes the window or restores it.
 
 ## Sidebar
 
