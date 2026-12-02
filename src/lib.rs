@@ -48,6 +48,7 @@ mod process;
 mod pty;
 mod rename_field;
 mod saved;
+mod search;
 pub mod settings;
 mod shell_quoting;
 mod sidebar;

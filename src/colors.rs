@@ -158,14 +158,16 @@ impl Theme {
     }
 
     /// The colors that `cell` is drawn in: inverse swaps its text and background, dim dims its
-    /// text, and hidden text takes the background's color. A `selected` character cell gets
-    /// `accent_share` of the accent mixed into its background. The terminal's paint calls it for
-    /// every character cell on every frame, so it returns a `Copy` value and allocates nothing.
+    /// text, and hidden text takes the background's color. A selected character cell gets
+    /// `accent_share` of the accent mixed into its background. The current match of a search
+    /// has the yellow of the 16 colors behind text in the terminal's background, whatever the
+    /// program's colors. The terminal's paint calls it for every character cell on every frame,
+    /// so it returns a `Copy` value and allocates nothing.
     pub(crate) fn cell_colors(
         &self,
         cell: &Cell,
         colors: &Colors,
-        selected: bool,
+        highlight: Highlight,
         accent_share: f32,
     ) -> CellColors {
         let (text, background) = (self.resolve(cell.fg, colors), self.resolve(cell.bg, colors));
@@ -184,12 +186,17 @@ impl Theme {
         } else {
             text
         };
-        let background = if selected {
-            self.selected_background(background, accent_share)
-        } else {
-            background
-        };
-        CellColors { text, background }
+        match highlight {
+            Highlight::None => CellColors { text, background },
+            Highlight::Selected => CellColors {
+                text,
+                background: self.selected_background(background, accent_share),
+            },
+            Highlight::CurrentMatch => CellColors {
+                text: self.terminal_background,
+                background: self.yellow(),
+            },
+        }
     }
 
     /// Answers an OSC color query, where 0 to 255 are the palette and 256 to 258 are the
@@ -237,6 +244,16 @@ impl Theme {
             }
         }
     }
+}
+
+/// What marks a character cell beyond the colors its program gave it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Highlight {
+    None,
+    /// The cell is part of the selected text.
+    Selected,
+    /// The cell is part of the match that the search row went to. It wins over the selection.
+    CurrentMatch,
 }
 
 /// The text and background colors of one character cell.

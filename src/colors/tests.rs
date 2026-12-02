@@ -131,19 +131,19 @@ fn gray_on_black(flags: Flags) -> Cell {
 }
 
 /// The colors of `cell` in the dark theme with an orange accent, mixed in at one half when
-/// `selected`.
-fn colors_of(cell: &Cell, selected: bool) -> CellColors {
+/// `highlight` is `Selected`.
+fn colors_of(cell: &Cell, highlight: Highlight) -> CellColors {
     let theme = Theme {
         accent: rgb(0xc86400),
         ..Theme::dark()
     };
-    theme.cell_colors(cell, &Colors::default(), selected, 0.5)
+    theme.cell_colors(cell, &Colors::default(), highlight, 0.5)
 }
 
 #[test]
 fn a_plain_cell_has_its_own_text_and_background() {
     assert_eq!(
-        colors_of(&gray_on_black(Flags::empty()), false),
+        colors_of(&gray_on_black(Flags::empty()), Highlight::None),
         CellColors {
             text: rgb(0x969696),
             background: rgb(0x000000)
@@ -154,7 +154,7 @@ fn a_plain_cell_has_its_own_text_and_background() {
 #[test]
 fn an_inverse_cell_swaps_its_text_and_background() {
     assert_eq!(
-        colors_of(&gray_on_black(Flags::INVERSE), false),
+        colors_of(&gray_on_black(Flags::INVERSE), Highlight::None),
         CellColors {
             text: rgb(0x000000),
             background: rgb(0x969696)
@@ -165,16 +165,19 @@ fn an_inverse_cell_swaps_its_text_and_background() {
 #[test]
 fn a_dim_cell_has_text_at_two_thirds_of_its_strength() {
     assert_eq!(
-        colors_of(&gray_on_black(Flags::DIM), false).text,
+        colors_of(&gray_on_black(Flags::DIM), Highlight::None).text,
         rgb(0x636363)
     );
 }
 
 #[test]
 fn hidden_text_takes_the_color_of_the_background_it_ends_up_on() {
-    let hidden = colors_of(&gray_on_black(Flags::HIDDEN), false);
+    let hidden = colors_of(&gray_on_black(Flags::HIDDEN), Highlight::None);
     assert_eq!(hidden.text, rgb(0x000000));
-    let inverse = colors_of(&gray_on_black(Flags::HIDDEN | Flags::INVERSE), false);
+    let inverse = colors_of(
+        &gray_on_black(Flags::HIDDEN | Flags::INVERSE),
+        Highlight::None,
+    );
     assert_eq!(inverse.text, rgb(0x969696));
     assert_eq!(inverse.background, rgb(0x969696));
 }
@@ -182,10 +185,23 @@ fn hidden_text_takes_the_color_of_the_background_it_ends_up_on() {
 #[test]
 fn a_selected_cell_mixes_the_accent_into_its_background_and_keeps_its_text() {
     assert_eq!(
-        colors_of(&gray_on_black(Flags::empty()), true),
+        colors_of(&gray_on_black(Flags::empty()), Highlight::Selected),
         CellColors {
             text: rgb(0x969696),
             background: rgb(0x643200)
+        }
+    );
+}
+
+#[test]
+fn the_current_match_of_a_search_is_drawn_on_yellow_in_the_terminal_background() {
+    let theme = Theme::dark();
+    let cell = gray_on_black(Flags::INVERSE);
+    assert_eq!(
+        theme.cell_colors(&cell, &Colors::default(), Highlight::CurrentMatch, 0.5),
+        CellColors {
+            text: rgb(0x232325),
+            background: rgb(0xffd60a)
         }
     );
 }

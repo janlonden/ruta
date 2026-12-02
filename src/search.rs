@@ -1,0 +1,108 @@
+//! Find in a terminal's scrollback, from `docs/design.md`, section "Find in the scrollback":
+//! the matches of a plain-text query, their order, the case rule and which match Enter and
+//! Shift+Enter go to. This module is in the pure core.
+
+use alacritty_terminal::Term;
+use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::index::{Column, Direction, Point};
+use alacritty_terminal::term::search::{Match, RegexIter, RegexSearch};
+
+/// The matches of one query in a terminal's scrollback and screen, and the current match.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Search {
+    query: String,
+    /// Newest first: the match nearest the bottom comes first.
+    matches: Vec<Match>,
+    /// An index into `matches`.
+    current: usize,
+}
+
+impl Search {
+    /// The matches of `query` in `term`, with the newest one current.
+    pub(crate) fn find<T>(term: &Term<T>, query: &str) -> Search {
+        let Some(mut regex) = regex(query) else {
+            return Search {
+                query: query.to_string(),
+                ..Search::default()
+            };
+        };
+        let bottom = Point::new(term.bottommost_line(), term.last_column());
+        let top = Point::new(term.topmost_line(), Column(0));
+        Search {
+            query: query.to_string(),
+            matches: RegexIter::new(bottom, top, Direction::Left, term, &mut regex).collect(),
+            current: 0,
+        }
+    }
+
+    /// The current match, or `None` when nothing matches.
+    pub(crate) fn current(&self) -> Option<&Match> {
+        self.matches.get(self.current)
+    }
+
+    /// The search with the next older match current, the one above, which Enter goes to. At
+    /// the oldest match it stays.
+    #[must_use]
+    pub(crate) fn older(self) -> Search {
+        Search {
+            current: (self.current + 1).min(self.matches.len().saturating_sub(1)),
+            ..self
+        }
+    }
+
+    /// The search with the next newer match current, the one below, which Shift+Enter goes
+    /// to. At the newest match it stays.
+    #[must_use]
+    pub(crate) fn newer(self) -> Search {
+        Search {
+            current: self.current.saturating_sub(1),
+            ..self
+        }
+    }
+
+    /// Whether the query finds nothing, which the search row says. An empty query looks for
+    /// nothing, so it has no such note.
+    pub(crate) fn has_no_match(&self) -> bool {
+        !self.query.is_empty() && self.matches.is_empty()
+    }
+
+    /// How many matches there are.
+    #[cfg(test)]
+    pub(crate) fn count(&self) -> usize {
+        self.matches.len()
+    }
+}
+
+/// The regex that finds `query` as plain text, or `None` for an empty query, which finds
+/// nothing.
+fn regex(query: &str) -> Option<RegexSearch> {
+    if query.is_empty() {
+        return None;
+    }
+    // alacritty's `RegexSearch` applies the same rule to the regex it gets, and the flag keeps
+    // the rule here, where the design's case rule lives.
+    let flag = if matches_case(query) { "(?-i)" } else { "(?i)" };
+    let pattern: String = flag
+        .chars()
+        .chain(query.chars().flat_map(|character| {
+            let escape = REGEX_SPECIAL.contains(character).then_some('\\');
+            escape.into_iter().chain([character])
+        }))
+        .collect();
+    // An escaped query is a valid regex, and alacritty's limits on the size of a regex are far
+    // above a query that a person types, so a failure here has no case to show.
+    RegexSearch::new(&pattern).ok()
+}
+
+/// Whether `query` matches case exactly, which a capital letter in it asks for. A query in
+/// lowercase matches any case.
+fn matches_case(query: &str) -> bool {
+    query.chars().any(char::is_uppercase)
+}
+
+/// The characters that mean something in a regex, which a plain-text query escapes. They are
+/// the ones that `regex_syntax::escape` escapes.
+const REGEX_SPECIAL: &str = "\\.+*?()|[]{}^$#&-~";
+
+#[cfg(test)]
+mod tests;

@@ -36,6 +36,7 @@ mod markdown;
 mod menu;
 mod minimized;
 mod mouse;
+mod search;
 mod sidebar;
 mod terminals;
 mod text_lines;

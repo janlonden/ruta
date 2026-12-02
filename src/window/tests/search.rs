@@ -1,0 +1,252 @@
+//! The search row of a terminal: `⌘F` opens it, typing finds the newest match in the
+//! scrollback and the screen, Enter and Shift+Enter move between matches, and Esc or the
+//! "close" label closes it.
+
+use alacritty_terminal::grid::Dimensions;
+use gpui::{Modifiers, MouseButton, TestAppContext};
+
+use super::*;
+
+/// Prints three lines "found 1" to "found 3" into terminal `id`, each 100 lines above the
+/// next, and waits for the last line. The typed command doesn't hold the word "found", so
+/// only the output matches it.
+fn print_three_matches(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) {
+    type_line(
+        "for n in 1 2 3; do printf 'fou%s %s\\n' nd $n; seq 1 100; done; echo done-$((6*7))",
+        cx,
+    );
+    wait_for("the shell prints the last line", cx, |cx| {
+        screen_text(window, id, cx).contains("done-42")
+    });
+}
+
+/// The text of the current match of terminal `id`'s search, while its search row is open.
+fn current_match(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> Option<String> {
+    window
+        .read_with(cx, |this, cx| {
+            let view = this.terminal(id).unwrap().read(cx);
+            let found = view.search()?.current()?.clone();
+            let term = view.pty().term().lock();
+            Some(term.bounds_to_string(*found.start(), *found.end()))
+        })
+        .unwrap()
+}
+
+/// Whether the current match of terminal `id` lies on its screen at the current scroll.
+fn current_match_shows(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> bool {
+    window
+        .read_with(cx, |this, cx| {
+            let view = this.terminal(id).unwrap().read(cx);
+            let Some(found) = view.search().and_then(|search| search.current().cloned()) else {
+                return false;
+            };
+            let term = view.pty().term().lock();
+            let top = -(term.grid().display_offset() as i32);
+            let bottom = top + term.screen_lines() as i32;
+            (top..bottom).contains(&found.start().line.0)
+        })
+        .unwrap()
+}
+
+/// How many lines terminal `id` is scrolled up into its scrollback.
+fn display_offset(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> usize {
+    read_term(window, id, cx, |term| term.grid().display_offset())
+}
+
+fn row_is_open(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> bool {
+    window
+        .read_with(cx, |this, cx| {
+            this.terminal(id).unwrap().read(cx).search().is_some()
+        })
+        .unwrap()
+}
+
+/// Whether the field of terminal `id`'s search row has the keyboard.
+fn row_has_keyboard(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> bool {
+    window
+        .update(cx, |this, window, cx| {
+            this.terminal(id)
+                .unwrap()
+                .read(cx)
+                .search_field_has_keyboard(window, cx)
+        })
+        .unwrap()
+}
+
+#[gpui::test]
+fn cmd_f_opens_the_search_row_with_the_keyboard(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-opens"), cx);
+    let id = focused(&window, &mut cx);
+    press("cmd-f", &mut cx);
+    assert!(row_is_open(&window, id, &mut cx));
+    assert!(row_has_keyboard(&window, id, &mut cx));
+    assert!(!has_keyboard(&window, id, &mut cx));
+}
+
+#[gpui::test]
+fn typing_goes_to_the_newest_match_and_scrolls_the_scrollback_to_it(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-typing"), cx);
+    let id = focused(&window, &mut cx);
+    print_three_matches(&window, id, &mut cx);
+    press("cmd-f", &mut cx);
+    cx.simulate_input("found");
+    cx.run_until_parked();
+    assert_eq!(
+        current_match(&window, id, &mut cx).as_deref(),
+        Some("found")
+    );
+    // "found 3" is more than 100 lines above the bottom, so the terminal scrolled up to it.
+    assert!(display_offset(&window, id, &mut cx) > 0);
+    assert!(current_match_shows(&window, id, &mut cx));
+    cx.simulate_input(" 3");
+    cx.run_until_parked();
+    assert_eq!(
+        current_match(&window, id, &mut cx).as_deref(),
+        Some("found 3")
+    );
+}
+
+#[gpui::test]
+fn enter_goes_to_older_matches_and_shift_enter_to_newer_ones_up_to_the_ends(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-enter"), cx);
+    let id = focused(&window, &mut cx);
+    print_three_matches(&window, id, &mut cx);
+    press("cmd-f", &mut cx);
+    cx.simulate_input("found ");
+    cx.run_until_parked();
+    let mut steps = Vec::new();
+    for key in [
+        "enter",
+        "enter",
+        "enter",
+        "shift-enter",
+        "shift-enter",
+        "shift-enter",
+    ] {
+        press(key, &mut cx);
+        // The match is "found " and the number after it tells which one is current.
+        let line = window
+            .read_with(&cx, |this, cx| {
+                let view = this.terminal(id).unwrap().read(cx);
+                let found = view.search().unwrap().current().unwrap().clone();
+                let term = view.pty().term().lock();
+                let mut after = *found.end();
+                after.column += 1;
+                term.bounds_to_string(after, after)
+            })
+            .unwrap();
+        assert!(current_match_shows(&window, id, &mut cx));
+        steps.push(line);
+    }
+    assert_eq!(steps, ["2", "1", "1", "2", "3", "3"]);
+}
+
+#[gpui::test]
+fn a_query_without_a_match_says_so_and_leaves_the_scroll(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-none"), cx);
+    let id = focused(&window, &mut cx);
+    print_three_matches(&window, id, &mut cx);
+    press("cmd-f", &mut cx);
+    cx.simulate_input("found");
+    cx.run_until_parked();
+    let scrolled = display_offset(&window, id, &mut cx);
+    cx.simulate_input("x");
+    cx.run_until_parked();
+    let says_no_match = window
+        .read_with(&cx, |this, cx| {
+            let view = this.terminal(id).unwrap().read(cx);
+            view.search().unwrap().has_no_match()
+        })
+        .unwrap();
+    assert!(says_no_match);
+    assert_eq!(current_match(&window, id, &mut cx), None);
+    assert_eq!(display_offset(&window, id, &mut cx), scrolled);
+}
+
+#[gpui::test]
+fn esc_closes_the_row_scrolls_to_the_bottom_and_gives_the_keyboard_back(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-esc"), cx);
+    let id = focused(&window, &mut cx);
+    print_three_matches(&window, id, &mut cx);
+    press("cmd-f", &mut cx);
+    cx.simulate_input("found");
+    cx.run_until_parked();
+    press("escape", &mut cx);
+    assert!(!row_is_open(&window, id, &mut cx));
+    assert_eq!(display_offset(&window, id, &mut cx), 0);
+    assert!(has_keyboard(&window, id, &mut cx));
+}
+
+#[gpui::test]
+fn the_close_label_closes_the_row(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-close"), cx);
+    let id = focused(&window, &mut cx);
+    press("cmd-f", &mut cx);
+    let at = cx.debug_bounds("search-row-close").unwrap().center();
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    assert!(!row_is_open(&window, id, &mut cx));
+    assert!(has_keyboard(&window, id, &mut cx));
+}
+
+#[gpui::test]
+fn the_config_file_can_change_the_key_of_find(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-key"), cx);
+    let id = focused(&window, &mut cx);
+    change_config("[keys]\nfind = \"cmd-ctrl-g\"\n", &mut cx);
+    cx.simulate_keystrokes("cmd-ctrl-g");
+    cx.run_until_parked();
+    assert!(row_is_open(&window, id, &mut cx));
+}
+
+#[gpui::test]
+fn the_palette_runs_find_in_the_terminal_it_opened_from(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-palette"), cx);
+    let id = focused(&window, &mut cx);
+    cx.dispatch_action(CommandPalette);
+    cx.simulate_input("Find");
+    cx.run_until_parked();
+    // The palette lists "Find" before "Find a file", in the order of the commands.
+    press("enter", &mut cx);
+    assert!(row_is_open(&window, id, &mut cx));
+    assert!(row_has_keyboard(&window, id, &mut cx));
+}
+
+#[gpui::test]
+fn a_window_key_from_the_row_runs_and_the_row_gets_the_keyboard_back_after_a_box(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-box"), cx);
+    let id = focused(&window, &mut cx);
+    press("cmd-f", &mut cx);
+    cx.dispatch_action(CommandPalette);
+    assert!(palette_is_open(&window, &mut cx));
+    press("escape", &mut cx);
+    assert!(row_has_keyboard(&window, id, &mut cx));
+}

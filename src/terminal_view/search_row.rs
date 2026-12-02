@@ -1,0 +1,172 @@
+//! The search row at the bottom of a terminal, from `docs/design.md`, section "Find in the
+//! scrollback": a text field, a note when the query finds nothing, and a "close" label. This
+//! module is in the shell. `crate::search` finds the matches and decides which one is current.
+
+use alacritty_terminal::grid::Scroll;
+use gpui::{
+    App, Context, Div, Entity, FocusHandle, Focusable, MouseButton, Subscription, Window, div,
+    prelude::*, px,
+};
+use gpui_kit::component::input::{self, Enter, InputEvent, InputState};
+
+use super::TerminalView;
+use crate::actions::{self, Find};
+use crate::look::{self, BAR_ITEM_GAP, TITLE_ROW_HEIGHT};
+use crate::search::Search;
+use crate::text_field;
+
+/// What the search row's field shows while it is empty.
+const PLACEHOLDER: &str = "Find in the scrollback";
+/// What the search row says when the query finds nothing.
+const NO_MATCH: &str = "No match";
+
+/// The search row while it is open: the field that holds the query and what the query found.
+pub(super) struct SearchRow {
+    input: Entity<InputState>,
+    search: Search,
+    _changes: Subscription,
+}
+
+impl TerminalView {
+    /// Opens the search row with the keyboard in its field. On an open row it selects the
+    /// query, so typing replaces it.
+    pub(super) fn find(&mut self, _: &Find, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(row) = &self.search_row {
+            row.input.update(cx, |input, cx| {
+                input.select_all(window, cx);
+                input.focus(window, cx);
+            });
+            return;
+        }
+        let input = text_field::new("", PLACEHOLDER, window, cx);
+        input.update(cx, |input, cx| input.focus(window, cx));
+        let changes = cx.subscribe(&input, |this, input, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                let query = input.read(cx).value();
+                this.search_for(&query, cx);
+            }
+        });
+        self.search_row = Some(SearchRow {
+            input,
+            search: Search::default(),
+            _changes: changes,
+        });
+        cx.notify();
+    }
+
+    /// Finds `query` and scrolls to its newest match. A query with no match leaves the scroll
+    /// where it was.
+    fn search_for(&mut self, query: &str, cx: &mut Context<Self>) {
+        let Some(row) = &mut self.search_row else {
+            return;
+        };
+        row.search = Search::find(&self.pty.term().lock(), query);
+        self.show_current_match();
+        cx.notify();
+    }
+
+    /// Goes to the older match on Enter and to the newer one on Shift+Enter.
+    fn step(&mut self, enter: &Enter, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(row) = &mut self.search_row else {
+            return;
+        };
+        let search = std::mem::take(&mut row.search);
+        row.search = if enter.shift {
+            search.newer()
+        } else {
+            search.older()
+        };
+        self.show_current_match();
+        cx.notify();
+    }
+
+    /// Scrolls the terminal so the current match shows, its start at least when it is taller
+    /// than the screen.
+    fn show_current_match(&self) {
+        let Some(found) = self.search().and_then(Search::current) else {
+            return;
+        };
+        let mut term = self.pty.term().lock();
+        term.scroll_to_point(*found.end());
+        term.scroll_to_point(*found.start());
+    }
+
+    /// Closes the search row, which clears the highlight, scrolls to the bottom and gives the
+    /// keyboard back to the terminal.
+    pub(super) fn close_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search_row = None;
+        self.pty.term().lock().scroll_display(Scroll::Bottom);
+        self.focus_handle.focus(window, cx);
+        cx.notify();
+    }
+
+    /// What the open search row found, or `None` while the row is closed.
+    pub(crate) fn search(&self) -> Option<&Search> {
+        self.search_row.as_ref().map(|row| &row.search)
+    }
+
+    /// Where the keyboard goes when the window gives it to this terminal: the field of the
+    /// open search row, or the terminal's text.
+    pub(crate) fn keyboard_handle(&self, cx: &App) -> FocusHandle {
+        self.search_row.as_ref().map_or_else(
+            || self.focus_handle.clone(),
+            |row| row.input.read(cx).focus_handle(cx),
+        )
+    }
+
+    /// Whether the field of the open search row has the keyboard.
+    #[cfg(test)]
+    pub(crate) fn search_field_has_keyboard(&self, window: &Window, cx: &App) -> bool {
+        self.search_row
+            .as_ref()
+            .is_some_and(|row| row.input.read(cx).focus_handle(cx).is_focused(window))
+    }
+
+    /// The search row under the terminal's text, while it is open.
+    pub(super) fn render_search_row(&self, window: &Window, cx: &mut Context<Self>) -> Option<Div> {
+        let row = self.search_row.as_ref()?;
+        let theme = look::theme(cx).clone();
+        let field = row.input.read(cx).focus_handle(cx);
+        // Kit's field binds Esc, so its binding names the key beside "close".
+        let key = actions::shown_key(&input::Escape, Some(&field), window);
+        let close = look::action_label("close", key.as_ref(), &theme, cx)
+            .id("search-row-close")
+            .debug_selector(|| "search-row-close".into())
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    this.close_search(window, cx);
+                    cx.stop_propagation();
+                }),
+            );
+        let note = row.search.has_no_match().then(|| {
+            div()
+                .flex_none()
+                .text_color(look::hsla(theme.dim))
+                .child(NO_MATCH)
+        });
+        Some(
+            div()
+                // The field lets Enter and Esc go on to the element around it.
+                .on_action(cx.listener(Self::step))
+                .on_action(cx.listener(|this, _: &input::Escape, window, cx| {
+                    this.close_search(window, cx);
+                }))
+                .map(text_field::with_field_events)
+                .flex_none()
+                .h(px(look::scaled(TITLE_ROW_HEIGHT, cx)))
+                .flex()
+                .items_center()
+                .gap(px(BAR_ITEM_GAP))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(look::hsla(theme.foreground))
+                        .child(text_field::input(&row.input, cx)),
+                )
+                .children(note)
+                .child(close),
+        )
+    }
+}
