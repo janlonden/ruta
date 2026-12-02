@@ -55,14 +55,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
-      # The build dependencies from linux/Dockerfile, without the tools that drive the app.
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            clang cmake pkg-config \
-            libfontconfig-dev libfreetype-dev \
-            libvulkan-dev libwayland-dev libx11-dev libx11-xcb-dev libxcb1-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev
+      - run: linux/install-build-packages.sh
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo build --release --locked
       - name: Upload the binary
