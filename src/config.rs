@@ -17,6 +17,7 @@ use crate::command::{Command, Platform};
 use crate::font_size;
 use crate::grid::GridSize;
 use crate::keys::OptionKey;
+use crate::pty::Shell;
 
 mod file;
 
@@ -39,6 +40,9 @@ const FONT_FAMILY_LINUX: &str = "DejaVu Sans Mono";
 // proportional font, so a system without it gets Consolas, which every Windows has.
 const FONT_FAMILY_WINDOWS: &str = "Cascadia Mono";
 const FONT_FAMILY_WINDOWS_FALLBACK: &str = "Consolas";
+/// The problem with a `shell` that names no program.
+const SHELL_WITHOUT_PROGRAM: &str =
+    r#"shell must start with a program, as in shell = ["/bin/zsh", "-l"]"#;
 
 /// The settings of the app, checked.
 #[derive(Clone, Debug, PartialEq)]
@@ -62,6 +66,9 @@ pub(crate) struct Config {
     pub(crate) editor: Option<String>,
     /// What Option and a character key send on macOS, from `option-as-meta`.
     pub(crate) option_key: OptionKey,
+    /// The program that a new terminal runs, with its arguments. `None` means the login
+    /// shell, which `Shell::login` finds.
+    pub(crate) shell: Option<Shell>,
     /// The commands that have a key, and the key as the file writes it.
     keys: BTreeMap<Command, String>,
 }
@@ -96,6 +103,7 @@ impl Config {
             dark: Theme::dark(),
             editor: None,
             option_key: OptionKey::Character,
+            shell: None,
             keys: Command::ALL
                 .into_iter()
                 .map(|command| (command, command.default_keys(platform).to_string()))
@@ -183,6 +191,18 @@ impl Config {
         }
 
         config.editor = file.editor;
+        if let Some(words) = file.shell {
+            let mut words = words.into_iter();
+            match words.next().filter(|program| !program.trim().is_empty()) {
+                Some(program) => {
+                    config.shell = Some(Shell {
+                        program,
+                        args: words.collect(),
+                    });
+                }
+                None => problems.push(SHELL_WITHOUT_PROGRAM.into()),
+            }
+        }
         if file.option_as_meta == Some(true) {
             config.option_key = OptionKey::Meta;
         }
@@ -211,6 +231,27 @@ impl Config {
             Ok(config)
         } else {
             Err(ConfigError { problems })
+        }
+    }
+
+    /// The config, when its `shell` names a program that `is_program`, the caller's look at
+    /// the file system, finds. A config without `shell` needs no look.
+    ///
+    /// # Errors
+    ///
+    /// Returns the problem that the shell program is neither a file nor a program on PATH.
+    pub(crate) fn with_shell_found(
+        self,
+        is_program: impl FnOnce(&str) -> bool,
+    ) -> Result<Config, ConfigError> {
+        match &self.shell {
+            Some(shell) if !is_program(&shell.program) => Err(ConfigError {
+                problems: vec![format!(
+                    "shell: {} is neither a file nor a program on PATH",
+                    shell.program
+                )],
+            }),
+            Some(_) | None => Ok(self),
         }
     }
 
@@ -641,6 +682,7 @@ struct File {
     colors: Option<ColorsTable>,
     keys: Option<BTreeMap<String, String>>,
     editor: Option<String>,
+    shell: Option<Vec<String>>,
     #[serde(rename = "option-as-meta")]
     option_as_meta: Option<bool>,
 }

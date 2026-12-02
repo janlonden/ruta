@@ -39,6 +39,7 @@ const OPENED_SPLIT: Split = Split::LongerSide;
 pub(crate) struct RutaWindow {
     arrangement: Arrangement,
     terminals: HashMap<TerminalId, Terminal>,
+    /// The shell that a new terminal runs when the config file names none.
     shell: Shell,
     /// Present while a box over the grid has the keyboard.
     over_grid: Option<BoxOverGrid>,
@@ -122,8 +123,8 @@ impl RutaWindow {
         }
     }
 
-    /// A window whose first terminal runs `shell` in `folder`. Later terminals run the same
-    /// shell.
+    /// A window whose first terminal runs `shell` in `folder`. Each terminal runs the shell of
+    /// the config file at its start, or `shell` when the file names none.
     pub(crate) fn new(
         shell: Shell,
         folder: &Path,
@@ -312,15 +313,17 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let (pty, events) = match Pty::spawn(&self.shell, folder, INITIAL_SIZE) {
+        let shell = settings::config(cx).shell.as_ref().unwrap_or(&self.shell);
+        let quoting = Quoting::of_program(&shell.program);
+        let shell_name = shell.name().to_string();
+        let (pty, events) = match Pty::spawn(shell, folder, INITIAL_SIZE) {
             Ok(spawned) => spawned,
             Err(error) => {
-                eprintln!("ruta: could not start {}: {error:#}", self.shell.program);
+                eprintln!("ruta: could not start {}: {error:#}", shell.program);
                 self.change_arrangement(|arrangement| arrangement.close(id), window, cx);
                 return false;
             }
         };
-        let quoting = Quoting::of_program(&self.shell.program);
         let view = cx.new(|cx| TerminalView::new(pty, quoting, events, window, cx));
         let focus_handle = view.read(cx).focus_handle(cx);
         let subscriptions = [
@@ -360,9 +363,8 @@ impl RutaWindow {
                 _subscriptions: subscriptions,
             },
         );
-        let shell = self.shell.name().to_string();
         self.change_arrangement(
-            |arrangement| arrangement.started(id, &shell, name),
+            |arrangement| arrangement.started(id, &shell_name, name),
             window,
             cx,
         );
