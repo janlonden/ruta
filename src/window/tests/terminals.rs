@@ -35,9 +35,16 @@ fn the_editing_keys_send_their_bytes_to_the_shell(cx: &mut TestAppContext) {
     let id = focused(&window, &mut cx);
     start_cat(&window, id, &mut cx);
     cx.simulate_keystrokes("cmd-left cmd-right cmd-backspace ctrl-backspace enter");
+    // Only macOS has the Cmd chords that edit the line. Super with these keys sends nothing
+    // on Linux, so only Ctrl+Backspace reaches cat there.
+    let codes = label("^A^E^U^W", "^W");
     wait_for("cat prints the control codes", &mut cx, |cx| {
-        screen_text(&window, id, cx).contains("^A^E^U^W")
+        screen_text(&window, id, cx).contains(&codes)
     });
+    assert_eq!(
+        screen_text(&window, id, &mut cx).contains("^A"),
+        cfg!(target_os = "macos")
+    );
 }
 
 #[gpui::test]
