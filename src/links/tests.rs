@@ -8,7 +8,10 @@ mod paths;
 /// The characters of `text`, without hyperlinks.
 fn line(text: &str) -> Vec<Character> {
     text.chars()
-        .map(|c| Character { c, hyperlink: None })
+        .map(|symbol| Character {
+            symbol,
+            hyperlink: None,
+        })
         .collect()
 }
 
@@ -116,8 +119,8 @@ fn a_url_that_wraps_onto_the_next_line_of_the_screen_is_one_url() {
 fn hyperlinked(id: &str, text: &str, uri: &str) -> Vec<Character> {
     let hyperlink = Hyperlink::new(Some(id), uri.to_string());
     text.chars()
-        .map(|c| Character {
-            c,
+        .map(|symbol| Character {
+            symbol,
             hyperlink: Some(hyperlink.clone()),
         })
         .collect()

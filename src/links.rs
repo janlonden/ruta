@@ -16,7 +16,7 @@ use crate::markdown::link::Found;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Character {
     /// The character that the character cell shows.
-    pub(crate) c: char,
+    pub(crate) symbol: char,
     /// The OSC 8 hyperlink the program printed the character with.
     pub(crate) hyperlink: Option<Hyperlink>,
 }
@@ -88,26 +88,21 @@ pub(crate) fn is_link(target: &Target, found: impl FnOnce(&Path) -> Found) -> bo
 /// program printed with the same hyperlink.
 fn hyperlink_at(line: &[Character], index: usize) -> Option<Link> {
     let hyperlink = line.get(index)?.hyperlink.as_ref()?;
-    let same = |character: &Character| character.hyperlink.as_ref() == Some(hyperlink);
-    let start = line[..index]
-        .iter()
-        .rposition(|character| !same(character))
-        .map_or(0, |before| before + 1);
-    let end = line[index..]
-        .iter()
-        .position(|character| !same(character))
-        .map_or(line.len(), |length| index + length);
     Some(Link {
         target: Target::Url(hyperlink.uri().to_string()),
-        characters: start..end,
+        characters: run_around(line, index, |character| {
+            character.hyperlink.as_ref() == Some(hyperlink)
+        }),
     })
 }
 
 /// The `http` or `https` URL in the text that covers the character at `index`.
 fn text_url_at(line: &[Character], index: usize) -> Option<Link> {
-    let text: Vec<char> = line.iter().map(|character| character.c).collect();
-    let characters = url_at(&text, index)?;
-    let url = text[characters.clone()].iter().collect();
+    let characters = url_at(line, index)?;
+    let url = line[characters.clone()]
+        .iter()
+        .map(|character| character.symbol)
+        .collect();
     Some(Link {
         target: Target::Url(url),
         characters,
@@ -120,27 +115,41 @@ fn path_at(line: &[Character], index: usize, places: &Places) -> Option<Link> {
     if !is_path_character(line.get(index)?) {
         return None;
     }
-    let start = line[..index]
+    let run = run_around(line, index, is_path_character);
+    let kept = line[run.clone()]
         .iter()
-        .rposition(|character| !is_path_character(character))
-        .map_or(0, |before| before + 1);
-    let end = line[index..]
-        .iter()
-        .position(|character| !is_path_character(character))
-        .map_or(line.len(), |length| index + length);
-    let written: String = line[start..end]
-        .iter()
-        .map(|character| character.c)
-        .collect();
-    let written = written.trim_end_matches(['.', '?', '!']);
-    let characters = start..start + written.chars().count();
+        .rposition(|character| !".?!".contains(character.symbol))
+        .map_or(0, |last| last + 1);
+    let characters = run.start..run.start + kept;
     if !characters.contains(&index) {
         return None;
     }
+    let written: String = line[characters.clone()]
+        .iter()
+        .map(|character| character.symbol)
+        .collect();
     Some(Link {
-        target: Target::File(resolved(written, places)?),
+        target: Target::File(resolved(&written, places)?),
         characters,
     })
+}
+
+/// The characters around the one at `index` of `line` that `belongs` accepts, as indices into
+/// the line. The character at `index` belongs.
+fn run_around(
+    line: &[Character],
+    index: usize,
+    belongs: impl Fn(&Character) -> bool,
+) -> Range<usize> {
+    let start = line[..index]
+        .iter()
+        .rposition(|character| !belongs(character))
+        .map_or(0, |before| before + 1);
+    let end = line[index..]
+        .iter()
+        .position(|character| !belongs(character))
+        .map_or(line.len(), |length| index + length);
+    start..end
 }
 
 /// The absolute path that `written` names: as it is when it starts with `/`, in the home folder
@@ -160,44 +169,46 @@ fn resolved(written: &str, places: &Places) -> Option<PathBuf> {
 /// an OSC 8 hyperlink. A colon ends it so that the line and column after a path, as in
 /// `src/grid.rs:42:7`, are not part of it.
 fn is_path_character(character: &Character) -> bool {
-    let c = character.c;
+    let symbol = character.symbol;
     character.hyperlink.is_none()
-        && !c.is_whitespace()
-        && !c.is_control()
-        && !"\"'`<>()[]{}|,;:“”‘’".contains(c)
+        && !symbol.is_whitespace()
+        && !symbol.is_control()
+        && !"\"'`<>()[]{}|,;:“”‘’".contains(symbol)
 }
 
 /// The schemes of the URLs that the text links, in lower case.
 const SCHEMES: [&str; 2] = ["http://", "https://"];
 
-/// The URL in `text` that covers the character at `index`. A URL inside another, as in
+/// The URL in `line` that covers the character at `index`. A URL inside another, as in
 /// `https://a.example/?next=https://b.example`, belongs to the outer one.
-fn url_at(text: &[char], index: usize) -> Option<Range<usize>> {
-    (0..text.len())
-        .filter_map(|start| url_from(text, start))
+fn url_at(line: &[Character], index: usize) -> Option<Range<usize>> {
+    (0..line.len())
+        .filter_map(|start| url_from(line, start))
         .find(|url| url.contains(&index))
 }
 
-/// The URL that starts at `start` of `text`, when a scheme starts there.
-fn url_from(text: &[char], start: usize) -> Option<Range<usize>> {
+/// The URL that starts at `start` of `line`, when a scheme starts there.
+fn url_from(line: &[Character], start: usize) -> Option<Range<usize>> {
     let scheme = SCHEMES
         .iter()
-        .find(|scheme| starts_with(&text[start..], scheme))?;
+        .find(|scheme| starts_with(&line[start..], scheme))?;
     let after_scheme = start + scheme.len();
-    let end = text[after_scheme..]
+    let end = line[after_scheme..]
         .iter()
-        .position(|&c| !is_url_character(c))
-        .map_or(text.len(), |length| after_scheme + length);
-    let end = start + without_trailing_punctuation(&text[start..end]).len();
+        .position(|character| !is_url_character(character.symbol))
+        .map_or(line.len(), |length| after_scheme + length);
+    let end = start + without_trailing_punctuation(&line[start..end]).len();
     (end > after_scheme).then_some(start..end)
 }
 
 /// `url` without the punctuation at its end that ends a sentence around it: a period, a comma,
 /// a colon, a semicolon, a question or an exclamation mark, a quote, and a closing bracket
 /// that closes no bracket in the URL.
-fn without_trailing_punctuation(url: &[char]) -> &[char] {
+fn without_trailing_punctuation(url: &[Character]) -> &[Character] {
     match url.split_last() {
-        Some((&last, rest)) if ".,:;!?'".contains(last) || closes_nothing(last, url) => {
+        Some((last, rest))
+            if ".,:;!?'".contains(last.symbol) || closes_nothing(last.symbol, url) =>
+        {
             without_trailing_punctuation(rest)
         }
         _ => url,
@@ -206,29 +217,33 @@ fn without_trailing_punctuation(url: &[char]) -> &[char] {
 
 /// Whether `last`, the last character of `url`, is a closing bracket with more closing than
 /// opening brackets of its kind in the URL.
-fn closes_nothing(last: char, url: &[char]) -> bool {
+fn closes_nothing(last: char, url: &[Character]) -> bool {
     let opening = match last {
         ')' => '(',
         ']' => '[',
         _ => return false,
     };
-    let count = |bracket: char| url.iter().filter(|&&c| c == bracket).count();
+    let count = |bracket: char| {
+        url.iter()
+            .filter(|character| character.symbol == bracket)
+            .count()
+    };
     count(opening) < count(last)
 }
 
-/// Whether `text` starts with `prefix`, in any case.
-fn starts_with(text: &[char], prefix: &str) -> bool {
-    text.len() >= prefix.len()
-        && text
+/// Whether `line` starts with `prefix`, in any case.
+fn starts_with(line: &[Character], prefix: &str) -> bool {
+    line.len() >= prefix.len()
+        && line
             .iter()
             .zip(prefix.chars())
-            .all(|(c, expected)| c.eq_ignore_ascii_case(&expected))
+            .all(|(character, expected)| character.symbol.eq_ignore_ascii_case(&expected))
 }
 
-/// Whether `c` can be part of a URL in the text. White space, control characters, quotes and
-/// the brackets that usually surround a URL end it, as in Alacritty.
-fn is_url_character(c: char) -> bool {
-    !c.is_whitespace() && !c.is_control() && !"<>\"{}|^`⟨⟩".contains(c)
+/// Whether `symbol` can be part of a URL in the text. White space, control characters, quotes
+/// and the brackets that usually surround a URL end it, as in Alacritty.
+fn is_url_character(symbol: char) -> bool {
+    !symbol.is_whitespace() && !symbol.is_control() && !"<>\"{}|^`⟨⟩".contains(symbol)
 }
 
 #[cfg(test)]

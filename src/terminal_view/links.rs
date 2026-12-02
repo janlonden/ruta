@@ -199,7 +199,7 @@ impl TerminalView {
                 let spacer = Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER;
                 (!cell.flags.intersects(spacer)).then(|| {
                     let character = Character {
-                        c: cell.c,
+                        symbol: cell.c,
                         hyperlink: cell.hyperlink(),
                     };
                     (point, character)
