@@ -65,6 +65,7 @@ fn menus(minimized: &[String]) -> Vec<Menu> {
             command(Command::Copy),
             command(Command::Paste),
             command(Command::SelectAll),
+            command(Command::Find),
             command(Command::ClearScrollback),
         ]),
         Menu::new("View").items([

@@ -221,6 +221,11 @@ fn clearing_the_scrollback_works_in_the_terminal_with_cmd_k_and_ctrl_shift_k() {
 }
 
 #[test]
+fn find_works_in_the_terminal_with_cmd_f_and_ctrl_shift_f() {
+    assert_command("find", "Find", "cmd-f", "ctrl-shift-f", Scope::Terminal);
+}
+
+#[test]
 fn the_scroll_commands_work_in_the_terminal_and_page_with_shift() {
     let terminal = Scope::Terminal;
     let up = "Scroll up one page";
