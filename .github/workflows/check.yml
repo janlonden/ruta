@@ -1,0 +1,52 @@
+# Runs the gate of docs/rust-standards.md on macOS, Linux and Windows, for each push to main
+# and each pull request. The macOS and Linux runners are the ones release.yml builds on.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    strategy:
+      # A failure on one platform doesn't cancel the others, so each run shows all three.
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Git on the Windows runner turns LF into CRLF on checkout. With that off, the Windows
+      # job tests the same bytes as the repo has, as the other jobs do.
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      # The window tests run on GPUI's test platform and need no display. The screenshot
+      # tests paint with Vulkan, which Mesa's lavapipe gives a runner without a GPU, and
+      # DejaVu is the font of the Linux default config and of the screenshots' text system.
+      - if: runner.os == 'Linux'
+        run: linux/install-build-packages.sh mesa-vulkan-drivers fonts-dejavu-core
+      - run: |
+          rustup update stable --no-self-update && rustup default stable
+          rustup component add rustfmt clippy
+      # The crates that cargo downloaded, and each platform's build. ~/.cargo/bin is left
+      # out, because it holds rustup and the toolchain that the runner image installs.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+      - run: cargo fmt --check
+      # `--locked` stops the run when Cargo.lock doesn't match Cargo.toml, as in release.yml.
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
