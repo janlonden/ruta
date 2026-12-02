@@ -2,13 +2,13 @@
 //! through shell integration (ADR 0005).
 
 use super::*;
-use crate::testing::wait_for;
+use crate::testing::{self, wait_for};
 
 /// Starts `shell` in one folder, types `cd` into another, and waits for `Pty::folder` to
 /// follow.
 fn assert_folder_follows_cd(shell: &Shell, cd: impl Fn(&Path) -> String) {
-    let start = plain_folder("integration-start");
-    let target = plain_folder("integration-target");
+    let start = testing::folder("integration-start");
+    let target = testing::folder("integration-target");
     let (pty, _events) = Pty::spawn(shell, &start, SIZE).unwrap();
     assert_eq!(pty.folder(), Some(start));
     pty.write(format!("{}\r", cd(&target)).into_bytes());

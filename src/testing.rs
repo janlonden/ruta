@@ -49,7 +49,16 @@ pub(crate) fn folder(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("ruta-{name}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
-    folder.canonicalize().unwrap()
+    without_verbatim_prefix(folder.canonicalize().unwrap())
+}
+
+/// `path` without the `\\?\` that `canonicalize` puts in front on Windows. Git, cmd and a
+/// user's shell write a folder without it, and `git worktree add` and cmd refuse it.
+fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
+    match path.to_str().and_then(|text| text.strip_prefix(r"\\?\")) {
+        Some(plain) => PathBuf::from(plain),
+        None => path,
+    }
 }
 
 /// A new repo with one commit holding `files`.

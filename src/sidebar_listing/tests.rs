@@ -58,7 +58,7 @@ fn the_listing_finds_the_root_of_a_folder_below_it_and_lists_the_tree(cx: &mut T
             .location()
             .map(|location| location.root.clone())
     });
-    assert_eq!(root, Some(repo.canonicalize().unwrap()));
+    assert_eq!(root, Some(repo.clone()));
     assert_eq!(
         listing.read_with(cx, |listing, _| listing.folder().map(Path::to_path_buf)),
         Some(repo.join("src"))
