@@ -1,18 +1,19 @@
 //! Links in a terminal's text, from `docs/design.md`, section "Mouse". This module is in the
 //! shell: it reads the line under the pointer from the terminal, `links::at` finds the link in
-//! it, the paint underlines it while the link modifier is held, and a click with the modifier
-//! opens it.
+//! it, a background task checks that a path names a file, the paint underlines the link while
+//! the link modifier is held, and a click with the modifier opens it.
 
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::term::cell::Flags;
-use gpui::{Context, ModifiersChangedEvent, Pixels, Point, Window};
+use gpui::{AppContext as _, Context, ModifiersChangedEvent, Pixels, Point, Task, Window};
 
-use super::TerminalView;
 use super::mouse_events::modifiers;
+use super::{TerminalEvent, TerminalView};
 use crate::character_cells::{self, Column, Line};
 use crate::command::Platform;
 use crate::keys::Modifiers;
-use crate::links::{self, Character, Target};
+use crate::links::{self, Character, Places, Target};
+use crate::preview;
 
 /// A link in the terminal's text, with the character cells it covers.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,6 +33,13 @@ impl TextLink {
     }
 }
 
+/// A path under the pointer whose check, whether it names a file, runs or has run.
+pub(super) struct FileCheck {
+    /// The path, which the paint shows once the check finds a file.
+    link: TextLink,
+    _task: Task<()>,
+}
+
 impl TerminalView {
     /// Shows or hides the link under the pointer when the link modifier goes down or up. The
     /// window sends the change only along the path of the keyboard, so only the terminal with
@@ -42,6 +50,18 @@ impl TerminalView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.show_link_at_pointer(event.modifiers, window, cx);
+    }
+
+    /// Shows the link under the pointer while the `held` modifiers are the link modifier. The
+    /// terminal calls it also when it gets the keyboard, because the first click on it only
+    /// focuses it, and the modifier held then sends no change.
+    pub(super) fn show_link_at_pointer(
+        &mut self,
+        held: gpui::Modifiers,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         // The search row's field is inside the terminal's key context, and while it has the
         // keyboard a click on the text only gives the text the keyboard, so it shows no link.
         let position = (self.focus_handle.is_focused(window)
@@ -50,7 +70,7 @@ impl TerminalView {
                 .as_ref()
                 .is_some_and(|hitbox| hitbox.is_hovered(window)))
         .then(|| window.mouse_position() - self.text_origin);
-        self.show_link(position, modifiers(event.modifiers), cx);
+        self.show_link(position, modifiers(held), cx);
     }
 
     /// Whether the terminal shows a link under the pointer.
@@ -68,23 +88,70 @@ impl TerminalView {
         modifiers: Modifiers,
         cx: &mut Context<Self>,
     ) {
-        let position = position.filter(|_| links::is_link_modifier(modifiers, Platform::current()));
-        let shown = match position {
-            // The pointer still on the shown link keeps it, so a move along a link reads no
-            // line. A move over other text with the modifier held reads one line per event.
-            Some(position)
-                if self
-                    .shown_link
-                    .as_ref()
-                    .is_some_and(|link| link.covers(self.point_at(position).0)) =>
-            {
-                return;
-            }
-            Some(position) => self.link_at(position),
-            None => None,
+        let Some(position) =
+            position.filter(|_| links::is_link_modifier(modifiers, Platform::current()))
+        else {
+            self.file_check = None;
+            self.set_shown_link(None, cx);
+            return;
         };
-        if shown != self.shown_link {
-            self.shown_link = shown;
+        // The pointer still on the shown link keeps it, so a move along a link reads no line.
+        // A move over other text with the modifier held reads one line per event.
+        let pointer = self.point_at(position).0;
+        if self
+            .shown_link
+            .as_ref()
+            .is_some_and(|link| link.covers(pointer))
+        {
+            return;
+        }
+        let Some(link) = self.link_at(position) else {
+            self.file_check = None;
+            self.set_shown_link(None, cx);
+            return;
+        };
+        match &link.target {
+            Target::Url(_) => {
+                self.file_check = None;
+                self.set_shown_link(Some(link), cx);
+            }
+            Target::File(_) => self.check_file(link, cx),
+        }
+    }
+
+    /// Checks off the main thread whether the path of `link` names a file, and shows the link
+    /// when it does. The last path checked isn't checked again while the pointer stays on it,
+    /// so a move along a path that names no file reads the file system once.
+    fn check_file(&mut self, link: TextLink, cx: &mut Context<Self>) {
+        if self
+            .file_check
+            .as_ref()
+            .is_some_and(|check| check.link == link)
+        {
+            return;
+        }
+        self.set_shown_link(None, cx);
+        let target = link.target.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let is_link = cx
+                .background_spawn(async move { links::is_link(&target, preview::found) })
+                .await;
+            // The update fails only once the terminal is gone, and then nothing shows the link.
+            this.update(cx, |this, cx| {
+                let checked = this.file_check.as_ref().map(|check| check.link.clone());
+                if is_link {
+                    this.set_shown_link(checked, cx);
+                }
+            })
+            .ok();
+        });
+        self.file_check = Some(FileCheck { link, _task: task });
+    }
+
+    /// Shows `link`, or no link, and paints again when that changes.
+    fn set_shown_link(&mut self, link: Option<TextLink>, cx: &mut Context<Self>) {
+        if link != self.shown_link {
+            self.shown_link = link;
             cx.notify();
         }
     }
@@ -103,8 +170,12 @@ impl TerminalView {
         let Some(link) = self.link_at(position) else {
             return false;
         };
+        // A path is a link once the check has found its file, and the paint shows it.
+        let is_shown = self.shown_link.as_ref() == Some(&link);
         match link.target {
             Target::Url(url) => cx.open_url(&url),
+            Target::File(path) if is_shown => cx.emit(TerminalEvent::OpenFile(path)),
+            Target::File(_) => return false,
         }
         true
     }
@@ -138,7 +209,13 @@ impl TerminalView {
         drop(term);
         // The pointer on the spacer of a wide character is on the wide character.
         let index = points.iter().rposition(|&point| point <= pointer)?;
-        let link = links::at(&characters, index)?;
+        let folder = self.pty.folder();
+        let home = crate::window::home_folder();
+        let places = Places {
+            folder: folder.as_deref(),
+            home: &home,
+        };
+        let link = links::at(&characters, index, &places)?;
         Some(TextLink {
             target: link.target,
             start: points[link.characters.start],

@@ -98,6 +98,11 @@ fn a_closed_preview_gives_the_keyboard_to_the_focused_terminal_otherwise() {
         false,
         Opener::FileSearch
     ));
+    assert!(!preview_returns_to_sidebar(
+        Keyboard::Preview,
+        true,
+        Opener::Terminal
+    ));
 }
 
 #[test]

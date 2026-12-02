@@ -44,6 +44,9 @@ pub(crate) enum TerminalEvent {
     Bell,
     /// The program set its title with OSC 0 or OSC 2, or reset it with `None`.
     Title(Option<String>),
+    /// A click with the link modifier on a path in the text asks to open this file in the
+    /// preview.
+    OpenFile(std::path::PathBuf),
 }
 
 /// One terminal's shell, its text and the selection.
@@ -58,6 +61,8 @@ pub(crate) struct TerminalView {
     mouse: crate::mouse::TextMouse,
     /// The link under the pointer while the link modifier is held, which the paint underlines.
     shown_link: Option<links::TextLink>,
+    /// The check of the path under the pointer while the link modifier is held.
+    file_check: Option<links::FileCheck>,
     /// The top left corner of the text in window coordinates, from the last paint.
     text_origin: Point<Pixels>,
     /// The text's hitbox from the last paint, which tells whether the pointer is over the text.
@@ -102,13 +107,15 @@ impl TerminalView {
         });
         let focus_handle = cx.focus_handle();
         let focus = [
-            cx.on_focus(&focus_handle, window, |this, _, cx| {
+            cx.on_focus(&focus_handle, window, |this, window, cx| {
+                this.show_link_at_pointer(window.modifiers(), window, cx);
                 this.report_focus(true, cx);
             }),
             cx.on_blur(&focus_handle, window, |this, _, cx| {
                 // The modifier's events reach only the terminal with the keyboard, so a shown
                 // link would stay.
                 this.shown_link = None;
+                this.file_check = None;
                 this.report_focus(false, cx);
             }),
         ];
@@ -123,6 +130,7 @@ impl TerminalView {
             click_anchor: None,
             mouse: crate::mouse::TextMouse::default(),
             shown_link: None,
+            file_check: None,
             text_origin: Point::default(),
             text_hitbox: None,
             marked_text: String::new(),

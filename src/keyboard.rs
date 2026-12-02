@@ -28,11 +28,12 @@ pub(crate) enum FocusMove {
     Sidebar,
 }
 
-/// The list that opened the preview.
+/// What opened the preview: a list, or a path in a terminal's text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Opener {
     Sidebar,
     FileSearch,
+    Terminal,
 }
 
 /// Where the focus key towards `direction` sends the keyboard. In a terminal it moves the
@@ -66,9 +67,9 @@ pub(crate) fn preview_returns_to_sidebar(
     opener: Opener,
 ) -> bool {
     match (keyboard, opener) {
-        (Keyboard::Sidebar, Opener::Sidebar | Opener::FileSearch) => true,
+        (Keyboard::Sidebar, Opener::Sidebar | Opener::FileSearch | Opener::Terminal) => true,
         (Keyboard::Grid | Keyboard::Preview, Opener::Sidebar) => sidebar_shown,
-        (Keyboard::Grid | Keyboard::Preview, Opener::FileSearch) => false,
+        (Keyboard::Grid | Keyboard::Preview, Opener::FileSearch | Opener::Terminal) => false,
     }
 }
 
