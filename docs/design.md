@@ -54,7 +54,7 @@ A terminal runs the user's login shell with `TERM=xterm-256color` and `COLORTERM
 - While the row is open, the window gives the keyboard back to its field, such as after the palette closes or a focus key returns to the terminal. A click in the terminal's text gives the text the keyboard and leaves the row open.
 - The field edits as the rename field does (see "Keyboard"). Its Enter, Shift+Enter and Esc are GPUI Kit's keys, and the config file doesn't change them.
 - Output that arrives while the row is open finds the query again, which updates the count and the highlights. The current match stays on the same text, and the terminal doesn't scroll to it. A newer match below it raises its place by one.
-- The search keeps the current match by its place counted from the oldest match. When the scrollback is full, new output drops its oldest lines, and each match that leaves with them moves the current match to the next newer one. The same happens when a program rewrites a match above the current one.
+- The search keeps the current match by its place counted from the oldest match. When the scrollback is full, new output drops its oldest lines, and each match that leaves with them moves the current match to the next newer one. A program that rewrites the screen above the current match and removes or adds a match there also moves the current match to another one.
 
 ## Titles and marks
 
