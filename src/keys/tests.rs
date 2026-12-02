@@ -3,24 +3,19 @@
 use super::*;
 
 /// Builds a key press the way macOS delivers it. `key` is the key on the keyboard, and
-/// `key_char` is the character the layout types. The encoder never reads `key_char`, and the
-/// tests keep it to show which keys type text.
+/// `key_char` is the character the layout types.
 fn press(modifiers: &str, key: &str, key_char: Option<&str>) -> Option<Vec<u8>> {
     press_in(TermMode::empty(), modifiers, key, key_char)
 }
 
-fn press_in(
-    mode: TermMode,
-    modifiers: &str,
-    key: &str,
-    _key_char: Option<&str>,
-) -> Option<Vec<u8>> {
-    press_on(Platform::MacOs, mode, modifiers, key)
+fn press_in(mode: TermMode, modifiers: &str, key: &str, key_char: Option<&str>) -> Option<Vec<u8>> {
+    let option = OptionKey::Character;
+    encode_with(Platform::MacOs, option, mode, modifiers, key, key_char)
 }
 
 /// Builds a key press on `platform`. The `cmd` modifier is Cmd on macOS and Super on Linux.
 fn press_on(platform: Platform, mode: TermMode, modifiers: &str, key: &str) -> Option<Vec<u8>> {
-    encode_with(platform, OptionKey::Character, mode, modifiers, key)
+    encode_with(platform, OptionKey::Character, mode, modifiers, key, None)
 }
 
 /// Builds a key press on `platform` with the Option key set to `option`.
@@ -30,7 +25,18 @@ fn press_with(
     modifiers: &str,
     key: &str,
 ) -> Option<Vec<u8>> {
-    encode_with(platform, option, TermMode::empty(), modifiers, key)
+    encode_with(platform, option, TermMode::empty(), modifiers, key, None)
+}
+
+/// Builds a key press on `platform` whose keys type `key_char`.
+fn typing_on(
+    platform: Platform,
+    modifiers: &str,
+    key: &str,
+    key_char: Option<&str>,
+) -> Option<Vec<u8>> {
+    let (option, mode) = (OptionKey::Character, TermMode::empty());
+    encode_with(platform, option, mode, modifiers, key, key_char)
 }
 
 fn encode_with(
@@ -39,6 +45,7 @@ fn encode_with(
     mode: TermMode,
     modifiers: &str,
     key: &str,
+    character: Option<&str>,
 ) -> Option<Vec<u8>> {
     let modifiers = Modifiers {
         control: modifiers.contains("ctrl"),
@@ -46,7 +53,12 @@ fn encode_with(
         shift: modifiers.contains("shift"),
         platform: modifiers.contains("cmd"),
     };
-    encode(&KeyPress { key, modifiers }, mode, platform, option)
+    let press = KeyPress {
+        key,
+        modifiers,
+        character,
+    };
+    encode(&press, mode, platform, option)
 }
 
 #[test]
@@ -81,6 +93,44 @@ fn alt_with_a_letter_sends_escape_and_the_letter_on_windows_whatever_the_setting
     for option in [OptionKey::Character, OptionKey::Meta] {
         let windows = |modifiers, key| press_with(Platform::Windows, option, modifiers, key);
         assert_eq!(windows("alt", "b"), Some(b"\x1bb".to_vec()));
+    }
+}
+
+#[test]
+fn altgr_with_a_letter_is_left_to_the_input_handler_on_windows() {
+    // Windows reports AltGr as Ctrl+Alt. Swedish: AltGr+E types €. German: AltGr+Q types @.
+    let windows = |key, key_char| typing_on(Platform::Windows, "ctrl alt", key, Some(key_char));
+    assert_eq!(windows("e", "€"), None);
+    assert_eq!(windows("q", "@"), None);
+}
+
+#[test]
+fn altgr_with_a_digit_is_left_to_the_input_handler_on_windows() {
+    // Swedish: AltGr+2 types @.
+    assert_eq!(
+        typing_on(Platform::Windows, "ctrl alt", "2", Some("@")),
+        None
+    );
+}
+
+#[test]
+fn ctrl_alt_with_an_arrow_sends_the_xterm_sequence_on_windows() {
+    let windows = typing_on(Platform::Windows, "ctrl alt", "left", None);
+    assert_eq!(windows, Some(b"\x1b[1;7D".to_vec()));
+}
+
+#[test]
+fn ctrl_alt_with_a_letter_that_has_no_altgr_character_sends_its_control_code_on_windows() {
+    // Swedish: AltGr+A types nothing, so GPUI gives no character.
+    let windows = typing_on(Platform::Windows, "ctrl alt", "a", None);
+    assert_eq!(windows, Some(vec![0x01]));
+}
+
+#[test]
+fn ctrl_alt_with_a_character_sends_its_control_code_on_macos_and_linux() {
+    for platform in [Platform::MacOs, Platform::Linux] {
+        let chord = typing_on(platform, "ctrl alt", "e", Some("€"));
+        assert_eq!(chord, Some(vec![0x05]));
     }
 }
 

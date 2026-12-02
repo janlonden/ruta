@@ -37,14 +37,18 @@ pub(crate) struct KeyPress<'a> {
     pub(crate) key: &'a str,
     /// The modifier keys held down.
     pub(crate) modifiers: Modifiers,
+    /// The text that the layout types for the key with the modifier keys held, such as `€`
+    /// for `AltGr` and E on a Swedish layout. `None` for a key that types nothing.
+    pub(crate) character: Option<&'a str>,
 }
 
 /// Returns the bytes for a key that is not text: named keys, Ctrl chords, modified arrows and,
-/// on macOS, the Cmd chords that edit the line. Where Alt is Meta (always on Linux, and on
-/// macOS with `OptionKey::Meta`), Alt and a key that types a character also returns ESC and
-/// that character. Returns `None` for other Cmd chords, which are Ruta's commands, and for
-/// keys that type text, which the view's input handler writes so that dead keys and input
-/// methods can compose.
+/// on macOS, the Cmd chords that edit the line. Where Alt is Meta (always on Linux and
+/// Windows, and on macOS with `OptionKey::Meta`), Alt and a key that types a character also
+/// returns ESC and that character. Returns `None` for other Cmd chords, which are Ruta's
+/// commands, and for keys that type text, which the view's input handler writes so that dead
+/// keys and input methods can compose. On Windows that includes Ctrl+Alt with a key that
+/// types a character, because Windows reports `AltGr` as Ctrl+Alt.
 pub(crate) fn encode(
     press: &KeyPress,
     mode: TermMode,
@@ -54,6 +58,9 @@ pub(crate) fn encode(
     let modifiers = press.modifiers;
     if modifiers.platform {
         return cmd_chord(press, platform);
+    }
+    if platform == Platform::Windows && altgr_character(press) {
+        return None;
     }
     // GPUI on Linux gives the input handler no text while Alt is down, so Alt is always Meta
     // there, as in GNOME Terminal and Konsole. Windows Terminal makes Alt Meta too.
@@ -147,6 +154,17 @@ fn meta(press: &KeyPress) -> Option<Vec<u8>> {
         push(key);
     }
     Some(bytes)
+}
+
+/// Whether Ctrl and Alt are down and the key types a character, as `AltGr` and E type `€` on a
+/// Swedish layout. A Ctrl+Alt chord that types nothing, such as Ctrl+Alt and an arrow, has no
+/// character.
+fn altgr_character(press: &KeyPress) -> bool {
+    press.modifiers.control
+        && press.modifiers.alt
+        && press
+            .character
+            .is_some_and(|text| !text.is_empty() && !text.chars().any(char::is_control))
 }
 
 /// The bytes that paste `text` into the shell. Line breaks become returns, as a typed Enter

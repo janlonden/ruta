@@ -18,6 +18,7 @@ pub(crate) fn pressed(event: &KeyDownEvent) -> KeyPress<'_> {
             shift: keystroke.modifiers.shift,
             platform: keystroke.modifiers.platform,
         },
+        character: keystroke.key_char.as_deref(),
     }
 }
 

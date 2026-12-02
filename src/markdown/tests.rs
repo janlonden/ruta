@@ -4,7 +4,11 @@ use super::*;
 use crate::keys::Modifiers;
 
 fn press(key: &str, modifiers: Modifiers) -> Option<Scroll> {
-    scroll(&KeyPress { key, modifiers })
+    scroll(&KeyPress {
+        key,
+        modifiers,
+        character: None,
+    })
 }
 
 const NONE: Modifiers = Modifiers {
