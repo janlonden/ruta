@@ -1,6 +1,6 @@
 //! The view of one terminal: it paints the character cells, sends keys and pasted text to the
-//! shell, selects and copies text, and scrolls back. This module is in the shell. Its children are
-//! `paint`, `input`, `mouse_events` and `selection`.
+//! shell, selects and copies text, scrolls back and opens links. This module is in the shell. Its
+//! children are `paint`, `input`, `links`, `mouse_events` and `selection`.
 
 use alacritty_terminal::grid::Scroll;
 use futures::StreamExt;
@@ -17,6 +17,7 @@ use crate::look;
 use crate::pty::{Event, Pty, Size};
 
 mod input;
+mod links;
 mod mouse_events;
 mod paint;
 mod selection;

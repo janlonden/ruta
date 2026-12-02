@@ -31,7 +31,7 @@ const LINE: f32 = 18.;
 
 /// A window position in the text of the terminal in the grid's top left corner: `x` pixels
 /// into line `line`, counted from 0.
-fn text_point(x: f32, line: f32) -> Point<Pixels> {
+pub(super) fn text_point(x: f32, line: f32) -> Point<Pixels> {
     // The grid's gap and the terminal's gap, then the padding or the title row.
     let left = 2. * GAP + PADDING;
     let top = TOOLBAR_HEIGHT + GAP + TITLE_ROW_HEIGHT;
@@ -51,7 +51,7 @@ fn drag(from: Point<Pixels>, to: Point<Pixels>, modifiers: Modifiers, cx: &mut V
     cx.run_until_parked();
 }
 
-fn selection(
+pub(super) fn selection(
     window: &WindowHandle<RutaWindow>,
     id: TerminalId,
     cx: &mut VisualTestContext,
@@ -189,7 +189,7 @@ fn a_drag_that_starts_in_the_text_selects_even_across_an_edge(cx: &mut TestAppCo
 /// `cat -v`. The mode goes on after `stty`, so input after the wait skips the line editing.
 /// The program runs in `sh -c`, without job control, because under load the shell's job
 /// control may fail to make a new process group and print an error over the first line.
-fn start_mouse_program(
+pub(super) fn start_mouse_program(
     window: &WindowHandle<RutaWindow>,
     id: TerminalId,
     cx: &mut VisualTestContext,
@@ -350,7 +350,7 @@ mod screenshots {
 }
 
 /// Two terminals side by side, with the right one focused. Returns the left one.
-fn two_terminals(
+pub(super) fn two_terminals(
     name: &str,
     cx: &mut TestAppContext,
 ) -> (WindowHandle<RutaWindow>, VisualTestContext, TerminalId) {
