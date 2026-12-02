@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use crate::colors::{Theme, mix};
-use crate::config::KeyLabel;
+use crate::config::{self, KeyLabel};
 use crate::{font_size, settings};
 
 /// The height of a line of terminal text, as a multiple of the font size.
@@ -247,10 +247,12 @@ struct WindowButtonFont(bool);
 
 impl Global for WindowButtonFont {}
 
-/// Notes whether `installed`, the font families of the system, has `WINDOW_BUTTON_FONT`.
-pub(crate) fn find_window_button_font(installed: &[String], cx: &mut App) {
-    let found = installed.iter().any(|name| name == WINDOW_BUTTON_FONT);
-    cx.set_global(WindowButtonFont(found));
+/// Records whether `installed`, the font families of the system, has `WINDOW_BUTTON_FONT`.
+pub(crate) fn record_window_button_font_installed(installed: &[String], cx: &mut App) {
+    cx.set_global(WindowButtonFont(config::is_installed(
+        WINDOW_BUTTON_FONT,
+        installed,
+    )));
 }
 
 /// Whether the window buttons draw their glyphs from `WINDOW_BUTTON_FONT`. Without it they

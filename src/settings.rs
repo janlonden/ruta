@@ -111,7 +111,7 @@ pub(crate) fn apply(result: Result<Config, ConfigError>, cx: &mut App) {
     if cfg!(windows) {
         let installed = cx.text_system().all_font_names();
         settings.config = settings.config.with_installed_font(&installed);
-        look::find_window_button_font(&installed, cx);
+        look::record_window_button_font_installed(&installed, cx);
     }
     cx.set_global(settings);
     cx.refresh_windows();

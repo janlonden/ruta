@@ -44,6 +44,12 @@ const FONT_FAMILY_WINDOWS_FALLBACK: &str = "Consolas";
 const SHELL_WITHOUT_PROGRAM: &str =
     r#"shell must start with a program, as in shell = ["/bin/zsh", "-l"]"#;
 
+/// Whether `installed`, the font families of the system, has `family`. GPUI draws a family
+/// that isn't installed with a proportional font.
+pub(crate) fn is_installed(family: &str, installed: &[String]) -> bool {
+    installed.iter().any(|name| name == family)
+}
+
 /// The settings of the app, checked.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Config {
@@ -116,8 +122,7 @@ impl Config {
     /// of the system, lacks Cascadia Mono.
     #[must_use]
     pub(crate) fn with_installed_font(self, installed: &[String]) -> Config {
-        if &*self.font_family != FONT_FAMILY_WINDOWS
-            || installed.iter().any(|name| name == FONT_FAMILY_WINDOWS)
+        if &*self.font_family != FONT_FAMILY_WINDOWS || is_installed(FONT_FAMILY_WINDOWS, installed)
         {
             return self;
         }
