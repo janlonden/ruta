@@ -53,9 +53,9 @@ impl TerminalView {
         self.show_link_at_pointer(event.modifiers, window, cx);
     }
 
-    /// Shows the link under the pointer while the `held` modifiers are the link modifier. The terminal
-    /// calls it also when it gets the keyboard, because the first click on it only focuses it,
-    /// and the modifier held then sends no change.
+    /// Shows the link under the pointer while the `held` modifiers are the link modifier. The
+    /// terminal calls it also when it gets the keyboard, because the first click on it only
+    /// focuses it, and the modifier held then sends no change.
     pub(super) fn show_link_at_pointer(
         &mut self,
         held: gpui::Modifiers,
@@ -111,8 +111,8 @@ impl TerminalView {
     }
 
     /// Checks off the main thread whether the path of `link` names a file, and shows the link
-    /// when it does. A path that was checked last stays checked, so a move along it, or along
-    /// text that names no file, checks nothing again until the modifier goes up.
+    /// when it does. The last path checked isn't checked again while the pointer stays on it,
+    /// so a move along a path that names no file reads the file system once.
     fn check_file(&mut self, link: TextLink, cx: &mut Context<Self>) {
         if self
             .file_check
