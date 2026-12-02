@@ -5,8 +5,8 @@
 
 use alacritty_terminal::grid::Scroll;
 use gpui::{
-    App, Context, Div, Entity, FocusHandle, Focusable, MouseButton, Subscription, Window, div,
-    prelude::*, px,
+    App, Context, Div, Entity, FocusHandle, Focusable, MouseButton, SharedString, Subscription,
+    Window, div, prelude::*, px,
 };
 use gpui_kit::component::input::{self, Enter, InputEvent, InputState};
 
@@ -23,10 +23,18 @@ const PLACEHOLDER: &str = "Find in the scrollback";
 pub(super) struct SearchRow {
     input: Entity<InputState>,
     search: Search,
+    /// What the row says about `search`, made when the search changes and not on each paint.
+    note: Option<SharedString>,
     _changes: Subscription,
 }
 
 impl SearchRow {
+    /// Replaces the search and the note about it.
+    fn set_search(&mut self, search: Search) {
+        self.note = search.note().map(SharedString::from);
+        self.search = search;
+    }
+
     /// The focus handle of the row's field.
     fn field_handle(&self, cx: &App) -> FocusHandle {
         self.input.read(cx).focus_handle(cx)
@@ -55,6 +63,7 @@ impl TerminalView {
         self.search_row = Some(SearchRow {
             input,
             search: Search::default(),
+            note: None,
             _changes: changes,
         });
         cx.notify();
@@ -66,7 +75,7 @@ impl TerminalView {
         let Some(row) = &mut self.search_row else {
             return;
         };
-        row.search = Search::find(&self.pty.term().lock(), query);
+        row.set_search(Search::find(&self.pty.term().lock(), query));
         self.show_current_match();
         cx.notify();
     }
@@ -78,7 +87,7 @@ impl TerminalView {
             return;
         };
         let search = std::mem::take(&mut row.search);
-        row.search = search.after_output(&self.pty.term().lock());
+        row.set_search(search.after_output(&self.pty.term().lock()));
     }
 
     /// Goes to the older match on Enter and to the newer one on Shift+Enter.
@@ -87,11 +96,11 @@ impl TerminalView {
             return;
         };
         let search = std::mem::take(&mut row.search);
-        row.search = if enter.shift {
+        row.set_search(if enter.shift {
             search.newer()
         } else {
             search.older()
-        };
+        });
         self.show_current_match();
         cx.notify();
     }
@@ -136,6 +145,13 @@ impl TerminalView {
         Some(row.input.read(cx).value().to_string())
     }
 
+    /// The note that the open search row draws, such as "3 of 17".
+    #[cfg(test)]
+    pub(crate) fn search_note(&self) -> Option<String> {
+        let row = self.search_row.as_ref()?;
+        row.note.as_ref().map(ToString::to_string)
+    }
+
     /// Whether the field of the open search row has the keyboard.
     #[cfg(test)]
     pub(crate) fn search_field_has_keyboard(&self, window: &Window, cx: &App) -> bool {
@@ -161,7 +177,7 @@ impl TerminalView {
                     cx.stop_propagation();
                 }),
             );
-        let note = row.search.note().map(|note| {
+        let note = row.note.clone().map(|note| {
             div()
                 .debug_selector(|| "search-row-note".into())
                 .flex_none()

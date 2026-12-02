@@ -82,7 +82,7 @@ fn shown_note(
     cx.debug_bounds("search-row-note")?;
     window
         .read_with(cx, |this, cx| {
-            this.terminal(id).unwrap().read(cx).search()?.note()
+            this.terminal(id).unwrap().read(cx).search_note()
         })
         .unwrap()
 }
