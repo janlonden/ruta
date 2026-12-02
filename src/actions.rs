@@ -275,7 +275,7 @@ fn scope_predicate(scope: Scope) -> Option<String> {
 }
 
 /// Binds the default keys of the current platform, as a launch without a config file does.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) fn bind_default_keys(cx: &mut App) {
     bind_keys(&Config::defaults(Platform::current()), cx);
 }

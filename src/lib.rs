@@ -12,10 +12,6 @@
 //!   `saved/file.rs`.
 //! - The shell holds the GPUI views, windows and actions: every other module.
 
-// The window tests are Unix only, so on Windows the views' `#[cfg(test)]` accessors that only
-// those tests read are unused.
-#![cfg_attr(all(test, windows), allow(dead_code))]
-
 mod actions;
 mod arrangement;
 mod character_cells;

@@ -39,13 +39,13 @@ impl PaletteView {
     }
 
     /// The palette's query, matches and selection.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn palette(&self) -> &Palette {
         &self.palette
     }
 
     /// The query field.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn query(&self) -> &QueryField {
         &self.query
     }

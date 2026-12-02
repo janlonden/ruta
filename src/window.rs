@@ -200,7 +200,7 @@ impl RutaWindow {
     }
 
     /// The terminals on the grid, the minimized ones and the focus.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn arrangement(&self) -> &Arrangement {
         &self.arrangement
     }
@@ -247,7 +247,7 @@ impl RutaWindow {
     }
 
     /// The command palette, while it is open.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     fn palette(&self) -> Option<&Entity<PaletteView>> {
         match &self.over_grid.as_ref()?.open {
             OpenBox::Palette(subscribed) => Some(&subscribed.view),
@@ -256,7 +256,7 @@ impl RutaWindow {
     }
 
     /// The lines of the problems that this window shows.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     fn problem_lines(&self) -> Vec<String> {
         self.problems.as_ref().map_or_else(Vec::new, |problems| {
             problems.lines.iter().map(ToString::to_string).collect()

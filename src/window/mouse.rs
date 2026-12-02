@@ -29,7 +29,7 @@ const EDGE_REACH: f32 = 5.;
 
 impl RutaWindow {
     /// Whether an edge or a title is being dragged.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(super) fn is_dragging(&self) -> bool {
         self.drag.is_some()
     }

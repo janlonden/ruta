@@ -93,7 +93,7 @@ impl Look {
 }
 
 /// How far Rendered Markdown has scrolled, in pixels, as a test reads it.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ScrollPosition {
     /// How far the page is below the top of the file.
@@ -105,7 +105,7 @@ pub(crate) struct ScrollPosition {
 }
 
 /// The block of Rendered Markdown at the top of the page, as a test reads it.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TopBlock {
     /// The block's index from the start of the file.
@@ -144,13 +144,13 @@ impl MarkdownView {
     }
 
     /// The text that the view shows, as copying all of it gives it.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn rendered_text(&self, cx: &App) -> String {
         self.state.read(cx).rendered_text().as_str().to_string()
     }
 
     /// How far the view has scrolled.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn scroll_position(&self, cx: &App) -> ScrollPosition {
         let list = self.state.read(cx).list_state();
         ScrollPosition {
@@ -161,7 +161,7 @@ impl MarkdownView {
     }
 
     /// The block at the top of the page.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn top_block(&self, cx: &App) -> TopBlock {
         let top = self.state.read(cx).list_state().logical_scroll_top();
         TopBlock {

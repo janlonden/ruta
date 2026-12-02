@@ -42,7 +42,7 @@ impl RenameField {
     }
 
     /// Kit's field, which holds the text.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn input(&self) -> &Entity<InputState> {
         &self.input
     }

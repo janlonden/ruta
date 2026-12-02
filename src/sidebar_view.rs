@@ -88,7 +88,7 @@ impl SidebarView {
     }
 
     /// How far the list has scrolled, in pixels.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn scrolled(&self) -> f32 {
         -f32::from(self.scroll.0.borrow().base_handle.offset().y)
     }

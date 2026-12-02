@@ -268,7 +268,7 @@ impl Pty {
     }
 
     /// The process id of the shell.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn pid(&self) -> u32 {
         self.pid
     }

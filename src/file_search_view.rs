@@ -84,13 +84,13 @@ impl FileSearchView {
     }
 
     /// The search with its query, its matches and its selection.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn search(&self) -> &FileSearch {
         &self.search
     }
 
     /// The query field.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn query(&self) -> &QueryField {
         &self.query
     }

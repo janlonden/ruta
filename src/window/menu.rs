@@ -27,7 +27,7 @@ pub(super) struct OpenMenu {
 
 impl RutaWindow {
     /// The context menu, while it is open.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(super) fn menu(&self) -> Option<&gpui::Entity<MenuView>> {
         self.open_menu().map(|open| &open.subscribed.view)
     }

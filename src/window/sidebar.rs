@@ -89,7 +89,7 @@ impl WindowSidebar {
 
 impl RutaWindow {
     /// The view of the sidebar.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(super) fn sidebar_view(&self) -> &Entity<SidebarView> {
         &self.sidebar.view
     }
@@ -111,7 +111,7 @@ impl RutaWindow {
     }
 
     /// The window with the sidebar hidden, so the grid takes the whole width.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(super) fn without_sidebar(mut self, cx: &mut Context<Self>) -> Self {
         self.change_sidebar(|sidebar| sidebar.set_shown(false), cx);
         self

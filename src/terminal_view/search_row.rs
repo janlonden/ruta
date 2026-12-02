@@ -202,21 +202,21 @@ impl TerminalView {
     }
 
     /// The text in the field of the open search row.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn search_query(&self, cx: &App) -> Option<String> {
         let row = self.search_row.as_ref()?;
         Some(row.input.read(cx).value().to_string())
     }
 
     /// The note that the open search row draws, such as "3 of 17".
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn search_note(&self) -> Option<String> {
         let row = self.search_row.as_ref()?;
         row.note.as_ref().map(ToString::to_string)
     }
 
     /// Whether the field of the open search row has the keyboard.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn search_field_has_keyboard(&self, window: &Window, cx: &App) -> bool {
         self.search_row
             .as_ref()

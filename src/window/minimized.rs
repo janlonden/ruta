@@ -58,7 +58,7 @@ impl RutaWindow {
     }
 
     /// Kit's field in the open rename field, or `None` while it is closed.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(super) fn rename_input(
         &self,
         cx: &App,

@@ -96,7 +96,7 @@ impl TerminalView {
     }
 
     /// Whether the terminal shows a link under the pointer.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn shows_link(&self) -> bool {
         self.shown_link().is_some()
     }

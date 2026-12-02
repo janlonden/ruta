@@ -20,7 +20,7 @@ use crate::look::{
 };
 use crate::markdown::link::{self, Link};
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
-#[cfg(test)]
+#[cfg(all(test, unix))]
 use crate::markdown_view::{ScrollPosition, TopBlock};
 use crate::preview::{self, MarkdownForm, Preview, TitleRow};
 use crate::sidebar::Target;
@@ -48,7 +48,7 @@ pub(crate) struct PreviewView {
 
 /// The state of the search in the text preview, as a test reads it. Kit doesn't export the
 /// type of its search session.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Search {
     /// The search is closed, or the preview shows no text.
@@ -152,13 +152,13 @@ impl PreviewView {
     }
 
     /// What the preview shows, once it has loaded.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn preview(&self) -> Option<&Preview> {
         self.preview.as_ref()
     }
 
     /// The search of the text preview, or `None` for a preview without text.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn search(&self, cx: &App) -> Option<Search> {
         self.text().map(|editor| {
             let session = editor.read(cx).search_session();
@@ -186,26 +186,26 @@ impl PreviewView {
     }
 
     /// The focus handle of the text, which a click in it focuses.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn text_focus_handle(&self, cx: &App) -> Option<FocusHandle> {
         self.text().map(|editor| editor.read(cx).focus_handle(cx))
     }
 
     /// The text that the editor shows, or `None` for a preview without it.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn source_text(&self, cx: &App) -> Option<String> {
         self.text()
             .map(|editor| editor.read(cx).value().to_string())
     }
 
     /// The text that the Rendered Markdown shows, or `None` for a preview without it.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn rendered_text(&self, cx: &App) -> Option<String> {
         self.markdown().map(|view| view.read(cx).rendered_text(cx))
     }
 
     /// How far the Rendered Markdown has scrolled, or `None` for a preview without it.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn markdown_scroll_position(&self, cx: &App) -> Option<ScrollPosition> {
         self.markdown()
             .map(|view| view.read(cx).scroll_position(cx))
@@ -221,7 +221,7 @@ impl PreviewView {
     }
 
     /// The Rendered Markdown, or `None` for a preview without it.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     fn markdown(&self) -> Option<&Entity<MarkdownView>> {
         match &self.shown {
             Some(Shown::Markdown(view)) => Some(view),
@@ -240,7 +240,7 @@ impl PreviewView {
 
     /// The block at the top of the Rendered Markdown's page, or `None` for a preview without
     /// it.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn markdown_top_block(&self, cx: &App) -> Option<TopBlock> {
         self.markdown().map(|view| view.read(cx).top_block(cx))
     }

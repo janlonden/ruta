@@ -27,7 +27,7 @@ pub(crate) const PADDING: f32 = 12.;
 /// The space under a terminal's text.
 pub(crate) const PADDING_BOTTOM: f32 = 10.;
 /// The height of the toolbar at the top of the window at the default font size.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) const TOOLBAR_HEIGHT: f32 = font_size::TOOLBAR_MINIMUM;
 /// The height of the row above a terminal's text with its mark and title at the default font
 /// size.
