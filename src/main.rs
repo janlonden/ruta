@@ -1,6 +1,10 @@
 //! Starts Ruta: it watches the config file, restores the windows and runs the app. This file is
 //! in the shell.
 
+// A release of ruta.exe opens no console window next to its own. A debug build keeps the
+// console, so `cargo run` on Windows shows a panic.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use gpui::App;
 use ruta::{config, settings};
 
