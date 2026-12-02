@@ -1,8 +1,9 @@
 # Builds a release when a tag such as v0.1.0 is pushed. docs/releasing.md has the steps.
 #
-# The release starts as a draft, and each build uploads its archive and the archive's
-# checksum to it. The last job publishes it, so `releases/latest/download` in install.sh
-# never points at a release with a file missing.
+# The release starts as a draft with install.sh and install.ps1, and each build uploads its
+# archive and the archive's checksum to it. The last job publishes it, so
+# `releases/latest/download` in the install scripts never points at a release with a file
+# missing.
 name: Release
 
 on:
@@ -29,7 +30,7 @@ jobs:
           plist=$(grep -c "<string>$version</string>" macos/Info.plist || true)
           [ "$TAG" = "v$version" ] || { echo "The tag $TAG doesn't match version $version in Cargo.toml."; exit 1; }
           [ "$plist" = 2 ] || { echo "macos/Info.plist doesn't have version $version twice."; exit 1; }
-      - run: gh release create "$TAG" install.sh --draft --title "Ruta ${TAG#v}" --generate-notes
+      - run: gh release create "$TAG" install.sh install.ps1 --draft --title "Ruta ${TAG#v}" --generate-notes
 
   macos:
     needs: draft
@@ -65,8 +66,31 @@ jobs:
           sha256sum "$archive" >"$archive.sha256"
           gh release upload "$TAG" "$archive" "$archive.sha256"
 
+  windows:
+    needs: draft
+    runs-on: windows-latest
+    steps:
+      # Git on the Windows runner turns LF into CRLF on checkout. With that off, the build
+      # compiles the same bytes as the other jobs, as in check.yml.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - run: rustup update stable --no-self-update && rustup default stable
+      # A release build compiles GPUI's shaders with fxc.exe, which GPUI's build script finds
+      # in the Windows SDK of the runner. build.rs embeds the icon and the version with rc.exe
+      # from the same SDK.
+      - run: cargo build --release --locked
+      # The checksum file has the layout of sha256sum's, as on the other platforms.
+      - name: Upload ruta.exe
+        shell: pwsh
+        run: |
+          $archive = 'ruta-windows-x86_64.zip'
+          Compress-Archive -Path target/release/ruta.exe -DestinationPath $archive
+          $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path "$archive.sha256" -Value "$hash  $archive`n" -NoNewline
+          gh release upload $env:TAG $archive "$archive.sha256"
+
   publish:
-    needs: [macos, linux]
+    needs: [macos, linux, windows]
     runs-on: ubuntu-latest
     steps:
       - run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
