@@ -56,6 +56,10 @@ gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features =
 # The frame type that `render_to_image` returns, and the PNG files of the image tests.
 image = { version = "0.25", default-features = false, features = ["png"] }
 
+[build-dependencies]
+# Compiles the icon and the version into `ruta.exe` when the target is Windows, and does nothing for other targets. A `cfg(windows)` table would match the machine that builds, not the target. GPUI builds this crate on every machine already.
+embed-resource = "3"
+
 [target.'cfg(unix)'.dependencies]
 # The calls to the operating system that `pty.rs` and `process.rs` make, such as the foreground process group.
 libc = "0.2"
