@@ -24,6 +24,15 @@ fn a_windows_shell_is_named_without_its_extension() {
 }
 
 #[test]
+fn a_windows_program_in_capitals_is_named_without_its_extension() {
+    let shell = Shell {
+        program: "PING.EXE".into(),
+        args: vec![],
+    };
+    assert_eq!(shell.name(), "PING");
+}
+
+#[test]
 fn powershell_7_is_the_windows_shell_when_its_program_is_on_the_path() {
     let empty = crate::testing::folder("path-empty");
     let installed = crate::testing::folder("path-pwsh");

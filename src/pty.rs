@@ -128,8 +128,22 @@ impl Shell {
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or(&self.program);
-        name.strip_suffix(".exe").unwrap_or(name)
+        without_exe(name)
     }
+}
+
+/// `file_name` without an ending of `.exe` in any case. Windows ignores the case of a file
+/// name, and its own programs are named in capitals, such as `PING.EXE`.
+fn without_exe(file_name: &str) -> &str {
+    file_name
+        .len()
+        .checked_sub(".exe".len())
+        .filter(|&end| {
+            file_name
+                .get(end..)
+                .is_some_and(|ending| ending.eq_ignore_ascii_case(".exe"))
+        })
+        .map_or(file_name, |end| &file_name[..end])
 }
 
 /// A running shell. Dropping it ends the reader thread, which hangs up the shell.
