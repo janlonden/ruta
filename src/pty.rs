@@ -21,6 +21,7 @@ use alacritty_terminal::tty;
 use anyhow::Context;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
+#[cfg(unix)]
 use crate::process;
 
 /// Forwards events from the PTY reader thread to whoever holds the receiver.
@@ -136,9 +137,17 @@ pub(crate) struct Pty {
     term: Arc<FairMutex<Term<Listener>>>,
     sender: EventLoopSender,
     size: Size,
+    // Nothing on Windows asks about the shell's process yet.
+    #[cfg_attr(
+        windows,
+        allow(dead_code, reason = "only the tests read it on Windows")
+    )]
     pid: u32,
     #[cfg(unix)]
     master: OwnedFd,
+    /// The folder the shell started in.
+    #[cfg(windows)]
+    folder: PathBuf,
 }
 
 impl Pty {
@@ -209,6 +218,8 @@ impl Pty {
             pid,
             #[cfg(unix)]
             master,
+            #[cfg(windows)]
+            folder: folder.to_path_buf(),
         };
         Ok((pty, events_rx))
     }
@@ -281,10 +292,12 @@ impl Pty {
             .or_else(|| process::working_directory(self.pid))
     }
 
-    /// The working directory of the shell.
+    /// The folder the shell started in. PowerShell's `Set-Location` doesn't change the working
+    /// directory of its process, so the process can't tell where a `cd` went (ADR 0005).
     #[cfg(windows)]
+    #[expect(clippy::unnecessary_wraps, reason = "the Unix version can fail")]
     pub(crate) fn folder(&self) -> Option<PathBuf> {
-        process::working_directory(self.pid)
+        Some(self.folder.clone())
     }
 
     /// Sends `bytes` to the shell as if they were typed.

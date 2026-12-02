@@ -49,6 +49,7 @@ mod palette_view;
 mod pointer;
 mod preview;
 mod preview_view;
+#[cfg(unix)]
 mod process;
 mod pty;
 mod rename_field;

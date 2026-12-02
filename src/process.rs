@@ -40,13 +40,6 @@ pub(crate) fn working_directory(pid: u32) -> Option<PathBuf> {
     std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
 }
 
-/// `None`, because PowerShell's `Set-Location` doesn't change the working directory of its
-/// process. On Windows the shell reports its folder itself (ADR 0005).
-#[cfg(windows)]
-pub(crate) fn working_directory(_pid: u32) -> Option<PathBuf> {
-    None
-}
-
 /// The command name of a live process in a process group: the group leader's, or another
 /// member's once the leader has exited. The name is the executable's file name, cut to 15
 /// bytes by the kernel. `None` when the group has no live process.
@@ -128,7 +121,7 @@ fn live_member_name(pid: &str, group: i32) -> Option<String> {
 }
 
 /// Whether the process `pid` still exists. Tests wait on it.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 pub(crate) fn exists(pid: i32) -> bool {
     // SAFETY: kill with signal 0 sends nothing. It takes plain integers and only checks
     // that the process exists.
@@ -137,11 +130,11 @@ pub(crate) fn exists(pid: i32) -> bool {
 
 /// Sends SIGTERM to every process in the process group `group`. Tests use it to end a
 /// command as a user would.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 pub(crate) fn terminate_group(group: i32) {
     // SAFETY: kill takes plain integers and touches no memory of this process.
     unsafe { libc::kill(-group, libc::SIGTERM) };
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests;
