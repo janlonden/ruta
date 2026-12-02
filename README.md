@@ -2,7 +2,7 @@
 
 # Ruta
 
-Ruta is a desktop app that arranges terminals on a grid and shows the files and git changes of the focused terminal's folder. Each terminal covers a rectangle of whole cells on the grid, and terminals never overlap. A sidebar lists the files and the git changes of the focused terminal's folder, and a preview shows a file or its diff. Ruta runs on macOS and Linux.
+Ruta is a desktop app that arranges terminals on a grid and shows the files and git changes of the focused terminal's folder. Each terminal covers a rectangle of whole cells on the grid, and terminals never overlap. A sidebar lists the files and the git changes of the focused terminal's folder, and a preview shows a file or its diff. Ruta runs on macOS, Linux and Windows.
 
 ## Install
 
@@ -37,9 +37,15 @@ On macOS, a bare binary can't post notifications. `macos/bundle.sh` builds `Ruta
 
 On Linux, the build needs the development packages of fontconfig, freetype, Vulkan, Wayland, X11, xcb and xkbcommon. `linux/Dockerfile` lists them for Debian. `linux/README.md` builds, tests and runs Ruta in a container under X11 and Wayland.
 
+Windows has no prebuilt release yet, so Windows 11 builds Ruta from source. The build needs Rust's `x86_64-pc-windows-msvc` toolchain, which `rustup` installs by default, and the Visual Studio Build Tools with the "Desktop development with C++" workload. That workload brings the MSVC linker and the Windows SDK. The SDK has `rc.exe`, which embeds GPUI's manifest in the binary, and `fxc.exe`, which a release build uses for the shaders. The sidebar runs `git`, so Git for Windows must be on PATH. Run the build in PowerShell:
+
+    cargo run --release
+
+A terminal runs PowerShell 7 (`pwsh.exe`) when it is on PATH, and Windows PowerShell otherwise.
+
 ## Config
 
-All settings live in `~/.config/ruta/config.toml`: the grid size, the keys, the font, the colors, the editor command and `option-as-meta`. Ruta reloads the file when it changes and never writes it.
+All settings live in `~/.config/ruta/config.toml`, or in `%APPDATA%\ruta\config.toml` on Windows: the grid size, the keys, the font, the colors, the editor command and `option-as-meta`. Ruta reloads the file when it changes and never writes it.
 
 ## Docs
 
