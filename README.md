@@ -14,7 +14,15 @@ On macOS the script puts `Ruta.app` in `/Applications`, or in `~/Applications` w
 
 The app has an ad-hoc signature and Apple hasn't notarized it. The script downloads it with curl, which doesn't mark the file as downloaded, so macOS opens it without a warning. `docs/adr/0004-releases-with-an-install-script.md` has the reasons for this setup.
 
-Running the command again updates Ruta to the latest release. Ruta doesn't update itself.
+On x86_64 Windows 11, in PowerShell:
+
+    irm https://github.com/janlonden/ruta/releases/latest/download/install.ps1 | iex
+
+The script puts `ruta.exe` in `%LOCALAPPDATA%\Programs\Ruta` and the shortcut `Ruta.lnk` in the Start menu, and doesn't change PATH. Start Ruta from the Start menu. The shortcut carries Ruta's AppUserModelID, so Windows shows Ruta's name and icon on its notifications. `ruta.exe` is unsigned. `Invoke-RestMethod` doesn't mark the file as downloaded, so SmartScreen doesn't check it. `docs/adr/0006-a-windows-release-with-a-powershell-install-script.md` has the reasons.
+
+Windows on Arm has no release, and the script stops there. Build Ruta from source, as below.
+
+Running the command again updates Ruta to the latest release. Ruta doesn't update itself. On Windows, quit Ruta first, because Windows doesn't let the script replace the `ruta.exe` of a running Ruta.
 
 To uninstall, delete the app and, if you want, its config and saved windows. The commands below use the default folders:
 
@@ -23,6 +31,12 @@ To uninstall, delete the app and, if you want, its config and saved windows. The
 
     # Linux
     rm -rf ~/.local/bin/ruta ~/.local/share/applications/ruta.desktop ~/.config/ruta ~/.local/state/ruta
+
+On Windows, the last command removes the registry key with Ruta's AppUserModelID, which Ruta writes so that Windows can show its notifications:
+
+    Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\Ruta", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Ruta.lnk"
+    Remove-Item -Recurse "$env:APPDATA\ruta", "$env:LOCALAPPDATA\ruta"
+    Remove-Item -Recurse HKCU:\Software\Classes\AppUserModelId\io.github.janlonden.ruta
 
 ## Build from source
 
@@ -37,7 +51,7 @@ On macOS, a bare binary can't post notifications. `macos/bundle.sh` builds `Ruta
 
 On Linux, the build needs the development packages of fontconfig, freetype, Vulkan, Wayland, X11, xcb and xkbcommon. `linux/Dockerfile` lists them for Debian. `linux/README.md` builds, tests and runs Ruta in a container under X11 and Wayland.
 
-Windows has no prebuilt release yet, so Windows 11 builds Ruta from source. The build needs Rust's `x86_64-pc-windows-msvc` toolchain, which `rustup` installs by default, and the Visual Studio Build Tools with the "Desktop development with C++" workload. That workload brings the MSVC linker and the Windows SDK. The SDK has `rc.exe`, which embeds GPUI's manifest in the binary, and `fxc.exe`, which a release build uses for the shaders. The sidebar runs `git`, so Git for Windows must be on PATH. Run the build in PowerShell:
+On Windows, the build needs Rust's `x86_64-pc-windows-msvc` toolchain, which `rustup` installs by default, and the Visual Studio Build Tools with the "Desktop development with C++" workload. That workload brings the MSVC linker and the Windows SDK. The SDK has `rc.exe`, which embeds GPUI's manifest and Ruta's icon and version in the binary, and `fxc.exe`, which a release build uses for the shaders. The sidebar runs `git`, so Git for Windows must be on PATH. Run the build in PowerShell:
 
     cargo run --release
 

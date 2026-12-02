@@ -84,6 +84,7 @@ The file name of the shell program, in any case and without `.exe`, picks how a 
 - A click on the notification activates the terminal's window and makes the terminal the focused terminal. A minimized terminal is restored first. On Wayland the window may stay behind, marked as demanding attention. When the terminal is gone, the click only activates the app.
 - The app removes the notification when the mark clears or the terminal closes.
 - macOS posts notifications only from an app bundle. `macos/bundle.sh` builds `Ruta.app` with the bundle identifier `io.github.janlonden.ruta` and signs it ad hoc, and `open` starts it. Started with `cargo run`, the app posts no notification and only bounces the Dock icon. `docs/adr/0003-a-local-app-bundle-for-notifications-on-macos.md` has the reasons.
+- On Windows a notification shows Ruta's name and icon through the Start menu shortcut that `install.ps1` adds, which carries the app's ID `io.github.janlonden.ruta`.
 - Claude Code rings the bell when it waits for the user only with `"preferredNotifChannel": "terminal_bell"` in its settings. By default it sends nothing to a terminal it doesn't recognise.
 
 ## Minimized terminals
@@ -296,9 +297,9 @@ The look is variant C of the look prototype, with the hairlines taken out as in 
 - macOS, Linux and Windows 11 are the supported targets. Windows 10 may work and is untested.
 - On Windows the window tests that type into `/bin/sh` and the screenshot tests don't run, because GPUI on Windows has no headless renderer and keeps its text system private. The gate there runs the other tests.
 - Each GitHub Release has a prebuilt `Ruta.app` for Apple Silicon Macs and a binary for x86_64 Linux. `install.sh` installs the latest one, and running it again updates Ruta. There is no auto-update and no signing beyond the ad-hoc signature. `docs/adr/0004-releases-with-an-install-script.md` has the reasons, and `docs/releasing.md` the steps.
-- Windows has no prebuilt release yet. `docs/adr/0006-a-windows-release-with-a-powershell-install-script.md` has the plan.
-- Other machines, and Windows, build Ruta from source with `cargo`.
-- On macOS, `macos/bundle.sh` wraps the release build in `Ruta.app` and signs it ad hoc (`codesign -s -`), which needs no certificate. The bundle exists because macOS posts notifications only for a bundle. Its icon is `macos/icon.svg`, dark lines on a light plate, and the Dock shows it in light and in dark mode. Started with `cargo run`, the app has the system's default icon. Linux and Windows need no bundle and have no icon.
+- Each release also has `ruta.exe` for x86_64 Windows, unsigned. `install.ps1` puts it in `%LOCALAPPDATA%\Programs\Ruta`, adds a Start menu shortcut that carries the app's ID, and leaves PATH alone. Running it again updates Ruta, once Ruta has quit. `docs/adr/0006-a-windows-release-with-a-powershell-install-script.md` has the reasons.
+- Other machines, such as Windows on Arm, build Ruta from source with `cargo`.
+- On macOS, `macos/bundle.sh` wraps the release build in `Ruta.app` and signs it ad hoc (`codesign -s -`), which needs no certificate. The bundle exists because macOS posts notifications only for a bundle. Its icon is `macos/icon.svg`, dark lines on a light plate, and the Dock shows it in light and in dark mode. Started with `cargo run`, the app has the system's default icon. Linux needs no bundle and has no icon. On Windows, `build.rs` embeds `windows/icon.ico` and the version in `ruta.exe`.
 
 ## Stack
 

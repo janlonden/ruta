@@ -17,6 +17,8 @@ The first notification makes macOS ask whether Ruta may post notifications. Syst
 
 A change to `icon.svg` needs a new `icon.png`. Draw the SVG file on a canvas of 1024 by 1024 pixels in a browser and save the canvas as a PNG file.
 
+A new `icon.png` needs a new `windows/icon.ico`. `windows/README.md` says how to make it.
+
 ## Without the bundle
 
 `cargo run` starts the bare binary. It runs as before, posts no notifications, and prints `ruta: notifications are off` at launch. A bell in a terminal of a window that isn't active still gives the attention mark and bounces the Dock icon once.
