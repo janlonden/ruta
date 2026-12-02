@@ -64,6 +64,16 @@ impl TerminalView {
         cx.notify();
     }
 
+    /// Finds the query again after new output, with the current match on the same text. It
+    /// doesn't scroll, so the terminal stays where the user left it.
+    pub(super) fn search_after_output(&mut self) {
+        let Some(row) = &mut self.search_row else {
+            return;
+        };
+        let search = std::mem::take(&mut row.search);
+        row.search = search.after_output(&self.pty.term().lock());
+    }
+
     /// Goes to the older match on Enter and to the newer one on Shift+Enter.
     fn step(&mut self, enter: &Enter, _: &mut Window, cx: &mut Context<Self>) {
         let Some(row) = &mut self.search_row else {

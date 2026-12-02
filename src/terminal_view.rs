@@ -140,7 +140,11 @@ impl TerminalView {
 
     fn handle_event(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
-            Event::Wakeup | Event::ChildExit(_) => cx.notify(),
+            Event::Wakeup => {
+                self.search_after_output();
+                cx.notify();
+            }
+            Event::ChildExit(_) => cx.notify(),
             // Only the reader thread sends this, after the shell exited and its last output
             // was read.
             Event::Exit => cx.emit(TerminalEvent::Exited),

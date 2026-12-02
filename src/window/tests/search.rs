@@ -222,6 +222,41 @@ fn the_row_counts_the_matches_and_enter_and_shift_enter_change_the_place(cx: &mu
 }
 
 #[gpui::test]
+fn output_while_the_row_is_open_counts_new_matches_and_keeps_the_current_one(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-output"), cx);
+    let id = focused(&window, &mut cx);
+    print_three_matches(&window, id, &mut cx);
+    // The shell prints a fourth match and 50 lines after it once it reads a line.
+    type_line("read x; printf 'fou%s 4\\n' nd; seq 1 50", &mut cx);
+    press("cmd-f", &mut cx);
+    cx.simulate_input("found ");
+    press("enter", &mut cx);
+    assert_eq!(shown_note(&window, id, &mut cx).as_deref(), Some("2 of 3"));
+    // The place counts from the newest match, so a new match below moves it up by one.
+    window
+        .read_with(&cx, |this, cx| {
+            this.terminal(id).unwrap().read(cx).pty().write(&b"\n"[..]);
+        })
+        .unwrap();
+    wait_for("the fourth match arrives", &mut cx, |cx| {
+        shown_note(&window, id, cx).as_deref() == Some("3 of 4")
+    });
+    let number = window
+        .read_with(&cx, |this, cx| {
+            let view = this.terminal(id).unwrap().read(cx);
+            let found = view.search().unwrap().current().unwrap().clone();
+            let term = view.pty().term().lock();
+            let mut after = *found.end();
+            after.column += 1;
+            term.bounds_to_string(*found.start(), after)
+        })
+        .unwrap();
+    assert_eq!(number, "found 2");
+}
+
+#[gpui::test]
 fn esc_closes_the_row_scrolls_to_the_bottom_and_gives_the_keyboard_back(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("find-esc"), cx);
     let id = focused(&window, &mut cx);

@@ -35,6 +35,22 @@ impl Search {
         }
     }
 
+    /// The search after new output in `term`: the query's matches found again, with the
+    /// current match on the same text. New output moves text up, so the current match keeps
+    /// its place counted from the oldest match. Before any match, the newest one is current.
+    #[must_use]
+    pub(crate) fn after_output<T>(self, term: &Term<T>) -> Search {
+        let found = Search::find(term, &self.query);
+        if self.matches.is_empty() {
+            return found;
+        }
+        let from_oldest = self.matches.len() - 1 - self.current;
+        Search {
+            current: found.matches.len().saturating_sub(from_oldest + 1),
+            ..found
+        }
+    }
+
     /// The current match, or `None` when nothing matches.
     pub(crate) fn current(&self) -> Option<&Match> {
         self.matches.get(self.current)

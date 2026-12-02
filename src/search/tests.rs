@@ -13,9 +13,14 @@ fn term(columns: usize, lines: usize, text: &str) -> Term<VoidListener> {
         &TermSize::new(columns, lines),
         VoidListener,
     );
-    let mut processor: Processor<StdSyncHandler> = Processor::new();
-    processor.advance(&mut term, text.as_bytes());
+    print(&mut term, text);
     term
+}
+
+/// Prints `text` into `term`, as output from its program.
+fn print(term: &mut Term<VoidListener>, text: &str) {
+    let mut processor: Processor<StdSyncHandler> = Processor::new();
+    processor.advance(term, text.as_bytes());
 }
 
 /// The lines "line 1" to "line `count`", each with its line break.
@@ -131,4 +136,25 @@ fn the_note_counts_the_current_match_from_the_newest() {
     let search = search.older();
     assert_eq!(search.note().as_deref(), Some("2 of 3"));
     assert_eq!(search.older().older().note().as_deref(), Some("3 of 3"));
+}
+
+#[test]
+fn new_output_counts_new_matches_and_keeps_the_current_match_on_the_same_text() {
+    let mut term = term(20, 5, "1 ab\r\n2 ab\r\n");
+    let search = Search::find(&term, "ab").older();
+    assert_eq!(current_start(&search), Some((0, 2)));
+    // Four lines from the third line down scroll the screen up by two lines.
+    print(&mut term, "x\r\n3 ab\r\ny\r\nz\r\n");
+    let search = search.after_output(&term);
+    assert_eq!(current_start(&search), Some((-2, 2)));
+    assert_eq!(search.note().as_deref(), Some("3 of 3"));
+}
+
+#[test]
+fn output_that_brings_the_first_match_makes_it_current() {
+    let mut term = term(20, 5, "x\r\n");
+    let search = Search::find(&term, "ab");
+    print(&mut term, "1 ab\r\n2 ab\r\n");
+    let search = search.after_output(&term);
+    assert_eq!(current_start(&search), Some((2, 2)));
 }
