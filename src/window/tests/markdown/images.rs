@@ -82,8 +82,8 @@ fn a_local_image_shows_at_its_size_a_wide_one_fits_the_sheet_and_others_show_alt
         "{width} {height}"
     );
     let (xs, ys) = extent(&image, BLUE);
-    // The sheet is 700 pixels wide, and its body lies 10 pixels inside each edge.
-    let line = 680.;
+    // The sheet is 700 pixels wide, and its body lies 12 pixels inside each side.
+    let line = 676.;
     let (width, height) = (logical(xs), logical(ys.clone()));
     // GPUI snaps the image's edges to device pixels and draws the image at its aspect ratio
     // inside them, so a device pixel of height moves the width by the aspect ratio in device

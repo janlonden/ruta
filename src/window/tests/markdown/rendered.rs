@@ -168,9 +168,10 @@ fn headings_one_and_two_are_larger_and_the_others_have_the_font_size() {
         "# HH\n\n## HH\n\n### HH\n\nHH\n",
         900.,
     );
-    // The heights of the runs of rows with text on the sheet, from x = 288 to 869, below its
-    // title row, which ends at y = 108: the letters' cap heights.
-    let rows: Vec<bool> = (113 * SCALE as u32..565 * SCALE as u32)
+    // The heights of the runs of rows with text on the sheet, from x = 288 to 869, between its
+    // title row, which ends at y = 112, and its row of actions, which starts at y = 524: the
+    // letters' cap heights.
+    let rows: Vec<bool> = (117 * SCALE as u32..520 * SCALE as u32)
         .map(|y| {
             let y = y as f32 / SCALE;
             area_has(&image, 290.0..868.0, y..y + 1. / SCALE, dark)
@@ -198,9 +199,9 @@ fn lines_wrap_at_the_width_of_the_sheets_body_in_a_wide_window() {
             crate::look::text_width("0", FontWeight::NORMAL, window, cx)
         })
         .unwrap();
-    // The sheet is 700 pixels wide, and its body lies 10 pixels inside each edge, so a line
+    // The sheet is 700 pixels wide, and its body lies 12 pixels inside each side, so a line
     // is narrower than the 100 character cells that cap Rendered Markdown.
-    let line = 680.;
+    let line = 676.;
     assert!(line < 100. * cell);
     let (xs, _) = extent_where(&image, 263.0..1800.0, 100.0..590.0, dark);
     let width = (xs.end - xs.start) as f32 / SCALE;

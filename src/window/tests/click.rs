@@ -1,5 +1,5 @@
 //! The mouse in the sidebar, the toolbar, the preview, the palette and the file search, the
-//! sidebar's scroll, and the sizes of the sidebar's rows and the preview's title row at larger
+//! sidebar's scroll, and the sizes of the sidebar's rows and the preview's rows at larger
 //! font sizes.
 
 use gpui::{
@@ -8,7 +8,7 @@ use gpui::{
 };
 
 use super::*;
-use crate::look::{self, ROW_HEIGHT, TITLE_ROW_HEIGHT};
+use crate::look::{self, ROW_HEIGHT};
 use crate::sidebar::{Entry, View};
 use crate::testing::write;
 
@@ -49,7 +49,7 @@ fn preview_path(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -
         .unwrap()
 }
 
-fn click(selector: &'static str, count: usize, cx: &mut VisualTestContext) {
+pub(super) fn click(selector: &'static str, count: usize, cx: &mut VisualTestContext) {
     let position = cx.debug_bounds(selector).unwrap().center();
     click_at(position, count, cx);
 }
@@ -345,7 +345,7 @@ fn the_sidebar_row_height_and_width_grow_with_the_font_size(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn at_72_pixels_the_sidebar_row_and_the_preview_title_row_hold_their_text(cx: &mut TestAppContext) {
+fn at_72_pixels_the_sidebar_row_and_the_preview_rows_hold_their_text(cx: &mut TestAppContext) {
     let (window, mut cx, _) = window_in_repo("font-72", cx);
     change_config("[font]\nsize = 72", &mut cx);
     let entry = cx.debug_bounds("sidebar-entry-0").unwrap();
@@ -355,9 +355,13 @@ fn at_72_pixels_the_sidebar_row_and_the_preview_title_row_hold_their_text(cx: &m
     wait_for("the preview opens", &mut cx, |cx| {
         preview_path(&window, cx).is_some()
     });
-    let close = cx.debug_bounds("preview-Close").unwrap();
     let sheet = cx.debug_bounds("preview-sheet").unwrap();
-    let title_row = cx.update(|_, cx| look::scaled(TITLE_ROW_HEIGHT, cx));
+    // The title row is 44 pixels at 12 pixels, and the row of actions 48.
+    let (title_row, actions_row) = (44. * 6., 48. * 6.);
+    let close = cx.debug_bounds("preview-Close").unwrap();
     assert!(f32::from(close.size.height) <= title_row);
-    assert!(f32::from(close.bottom() - sheet.top()) <= title_row + 2.);
+    assert!(f32::from(close.bottom() - sheet.top()) <= title_row);
+    let copy = cx.debug_bounds("preview-Copy path").unwrap();
+    assert!(f32::from(copy.size.height) <= actions_row);
+    assert!(f32::from(sheet.bottom() - copy.top()) <= actions_row);
 }

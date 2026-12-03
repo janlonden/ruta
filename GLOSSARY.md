@@ -109,7 +109,7 @@ The row at the bottom of a **Terminal** with the field that finds text in its sc
 _Avoid_: Find bar, search bar, search box, overlay
 
 **Preview**:
-The sheet over the middle of the **Grid**, with the terminals drawn behind a veil, that shows a file or a diff from the **Sidebar**, a file from the **File search**, or a file whose path a **Terminal**'s text shows. Its title row shows the file's name and folder and the labels of its actions. It is not a **Box over the grid**.
+The sheet over the middle of the **Grid**, with the terminals drawn behind a veil, that shows a file or a diff from the **Sidebar**, a file from the **File search**, or a file whose path a **Terminal**'s text shows. Its title row shows the file's name and folder and "Close", and a row under its body holds its other actions. It is not a **Box over the grid**.
 _Avoid_: Viewer, popup
 
 **Rendered Markdown**:
