@@ -330,7 +330,13 @@ fn the_wheel_keeps_the_part_of_a_line_it_has_not_turned_yet() {
     assert_eq!(step, Step::Nothing);
     assert!((mouse.wheel_remainder - 0.75).abs() < f32::EPSILON);
     let (mouse, step) = turn(mouse, 1.5);
-    assert_eq!(step, Step::Scrollback(2));
+    assert_eq!(
+        step,
+        Step::Scrollback {
+            lines: 2,
+            drag: false
+        }
+    );
     assert!((mouse.wheel_remainder - 0.25).abs() < f32::EPSILON);
 }
 
@@ -345,5 +351,71 @@ fn the_wheel_goes_to_a_program_in_mouse_mode_once_per_line() {
         ..NO_KEYS
     };
     let (_, step) = TextMouse::default().wheel(3., (0, 0), shift, SGR);
-    assert_eq!(step, Step::Scrollback(3));
+    assert_eq!(
+        step,
+        Step::Scrollback {
+            lines: 3,
+            drag: false
+        }
+    );
+}
+
+/// A press that selects in a terminal on `mode`'s screen.
+fn selecting(mode: TermMode) -> TextMouse {
+    TextMouse::default()
+        .down(Button::Left, 1, (1, 1), NO_KEYS, mode)
+        .unwrap()
+        .0
+}
+
+/// A text of 10 lines of 18 pixels.
+const TEXT_HEIGHT: f32 = 180.;
+const LINE_HEIGHT: f32 = 18.;
+
+#[test]
+fn a_drag_that_selects_scrolls_past_the_edge_faster_the_further_out_it_is() {
+    let mouse = selecting(TermMode::empty());
+    let lines = |y: f32| mouse.edge_scroll(y, TEXT_HEIGHT, LINE_HEIGHT, TermMode::empty());
+    assert_eq!(lines(0.), 0);
+    assert_eq!(lines(179.), 0);
+    // Above the text it scrolls back, and below it forward.
+    assert_eq!(lines(-1.), 1);
+    assert_eq!(lines(-18.), 2);
+    assert_eq!(lines(-40.), 3);
+    assert_eq!(lines(180.), -1);
+    assert_eq!(lines(200.), -2);
+}
+
+#[test]
+fn nothing_scrolls_past_the_edge_without_a_drag_that_selects_in_the_scrollback() {
+    let above = -20.;
+    let none = TextMouse::default();
+    assert_eq!(
+        none.edge_scroll(above, TEXT_HEIGHT, LINE_HEIGHT, TermMode::empty()),
+        0
+    );
+    // A program in mouse mode gets the drag.
+    let reported = selecting(SGR);
+    assert_eq!(
+        reported.edge_scroll(above, TEXT_HEIGHT, LINE_HEIGHT, SGR),
+        0
+    );
+    // The alternate screen has no scrollback.
+    let alternate = selecting(TermMode::ALT_SCREEN);
+    assert_eq!(
+        alternate.edge_scroll(above, TEXT_HEIGHT, LINE_HEIGHT, TermMode::ALT_SCREEN),
+        0
+    );
+}
+
+#[test]
+fn the_wheel_during_a_drag_that_selects_moves_the_selection_end_too() {
+    let (_, step) = selecting(TermMode::empty()).wheel(2., (0, 0), NO_KEYS, TermMode::empty());
+    assert_eq!(
+        step,
+        Step::Scrollback {
+            lines: 2,
+            drag: true
+        }
+    );
 }

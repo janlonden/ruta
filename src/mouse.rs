@@ -2,9 +2,15 @@
 //! modes, the selection and the wheel. This module is in the pure core, so the view converts
 //! GPUI's events first and carries out the `Step` that each event returns.
 
+use std::time::Duration;
+
 use alacritty_terminal::term::TermMode;
 
 use crate::keys::{self, Modifiers};
+
+/// The time between two steps of the edge scroll, which scrolls while a drag that selects is
+/// past the top or the bottom of the text (`docs/design.md`, Terminal features).
+pub(crate) const EDGE_SCROLL_INTERVAL: Duration = Duration::from_millis(50);
 
 /// The mouse in one terminal's text between events.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -34,14 +40,48 @@ pub(crate) enum Step {
     Drag,
     /// A press that selected has ended, and the view copies the selection, if there is one.
     CopySelection,
-    /// The view scrolls back by this many lines, up when positive.
-    Scrollback(i32),
+    /// The view scrolls back by this many lines, up when positive. With `drag`, a drag that
+    /// selects is under way, and the selection end follows to the pointer.
+    Scrollback {
+        lines: i32,
+        drag: bool,
+    },
 }
 
 impl TextMouse {
     /// Whether a button went down in the text and hasn't come up yet.
     pub(crate) fn is_pressed(&self) -> bool {
         self.press.is_some()
+    }
+
+    /// Whether a left press that selects is down, so a drag moves the selection end.
+    fn selects(&self) -> bool {
+        self.press.is_some_and(|press| !press.reported)
+    }
+
+    /// How many lines each step of the edge scroll moves, with the pointer `y` pixels below the
+    /// top of a text `text_height` pixels high: up into the scrollback when positive. One line
+    /// just past the edge, and one more for each `line_height` further out, so the user sets
+    /// the speed. Zero over the text, without a drag that selects, and on the alternate screen,
+    /// which has no scrollback.
+    pub(crate) fn edge_scroll(
+        &self,
+        y: f32,
+        text_height: f32,
+        line_height: f32,
+        mode: TermMode,
+    ) -> i32 {
+        if !self.selects() || mode.contains(TermMode::ALT_SCREEN) {
+            return 0;
+        }
+        let lines_past = |distance: f32| 1 + (distance / line_height).floor() as i32;
+        if y < 0. {
+            lines_past(-y)
+        } else if y >= text_height {
+            -lines_past(y - text_height)
+        } else {
+            0
+        }
     }
 
     /// A button going down in `character_cell`, the `click_count`th click in a row. Returns
@@ -127,7 +167,10 @@ impl TextMouse {
                 }
             }
             Wheel::Arrows(lines) => (turned, Step::Write(keys::wheel_arrows(lines, mode))),
-            Wheel::Scrollback(lines) => (turned, Step::Scrollback(lines)),
+            Wheel::Scrollback(lines) => {
+                let drag = turned.selects();
+                (turned, Step::Scrollback { lines, drag })
+            }
         }
     }
 

@@ -5,12 +5,20 @@
 use alacritty_terminal::grid::Scroll;
 use gpui::{
     Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent,
-    Window, px,
+    Task, Window, px,
 };
 
 use super::TerminalView;
 use crate::keys::Modifiers;
-use crate::mouse::{self, Held, Step};
+use crate::mouse::{self, EDGE_SCROLL_INTERVAL, Held, Step};
+
+/// The edge scroll of a drag that selects past the top or the bottom of the text: the
+/// pointer's last position, relative to the top left corner of the text, and the timer that
+/// scrolls while the pointer rests there.
+pub(super) struct EdgeScroll {
+    position: Point<Pixels>,
+    _timer: Task<()>,
+}
 
 impl TerminalView {
     /// Handles a press in the text, at `position` relative to its top left corner. Returns
@@ -126,13 +134,73 @@ impl TerminalView {
             Step::Select { click_count, shift } => {
                 self.select_from(position, click_count, shift, cx);
             }
-            Step::Drag => self.mouse_drag(position, cx),
+            Step::Drag => {
+                self.mouse_drag(position, cx);
+                self.follow_edge(position, cx);
+            }
             Step::CopySelection => self.copy_selection(cx),
-            Step::Scrollback(lines) => {
+            Step::Scrollback { lines, drag } => {
                 self.pty.term().lock().scroll_display(Scroll::Delta(lines));
+                if drag {
+                    self.mouse_drag(position, cx);
+                }
                 cx.notify();
             }
         }
+    }
+
+    /// Starts the edge scroll when a drag that selects goes past the top or the bottom of the
+    /// text, moves it to the pointer's new position, or stops it over the text.
+    fn follow_edge(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        if self.edge_scroll_lines(position) == 0 {
+            self.edge_scroll = None;
+            return;
+        }
+        if let Some(edge_scroll) = &mut self.edge_scroll {
+            edge_scroll.position = position;
+            return;
+        }
+        let timer = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(EDGE_SCROLL_INTERVAL).await;
+                // The update fails only once the terminal is gone, and then nothing scrolls.
+                let goes_on = this.update(cx, Self::step_edge_scroll).unwrap_or(false);
+                if !goes_on {
+                    break;
+                }
+            }
+        });
+        self.edge_scroll = Some(EdgeScroll {
+            position,
+            _timer: timer,
+        });
+    }
+
+    /// One step of the edge scroll: scrolls and moves the selection end to the line at the
+    /// edge. Returns whether the edge scroll goes on, which it doesn't once the button is up or
+    /// the pointer is back over the text.
+    fn step_edge_scroll(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(position) = self.edge_scroll.as_ref().map(|edge| edge.position) else {
+            return false;
+        };
+        let lines = self.edge_scroll_lines(position);
+        if lines == 0 {
+            self.edge_scroll = None;
+            return false;
+        }
+        self.pty.term().lock().scroll_display(Scroll::Delta(lines));
+        self.mouse_drag(position, cx);
+        true
+    }
+
+    /// The lines that a step of the edge scroll moves with the pointer at `position`, as
+    /// `mouse::TextMouse::edge_scroll` decides.
+    fn edge_scroll_lines(&self, position: Point<Pixels>) -> i32 {
+        let mode = *self.pty.term().lock().mode();
+        let line_height = self.character_cell.height;
+        let text_height = f32::from(self.size.1) * line_height;
+        self.mouse
+            .edge_scroll(f32::from(position.y), text_height, line_height, mode)
     }
 
     /// The visible character cell under `position`, relative to the top left corner of the text.

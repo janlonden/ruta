@@ -64,6 +64,8 @@ pub(crate) struct TerminalView {
     /// Where a single click went down, so that dragging from there starts a selection.
     click_anchor: Option<(character_cells::Point, Side)>,
     mouse: crate::mouse::TextMouse,
+    /// Present while a drag that selects is past the top or the bottom of the text.
+    edge_scroll: Option<mouse_events::EdgeScroll>,
     /// Present while the link modifier is held over the text.
     held_modifier: Option<links::HeldModifier>,
     /// The line under the pointer that the last search for a link read.
@@ -143,6 +145,7 @@ impl TerminalView {
             marked_text: String::new(),
             cursor_bounds: None,
             search_row: None,
+            edge_scroll: None,
             _events: events,
             _focus: focus,
         }

@@ -1,11 +1,12 @@
 //! The mouse in a window: edge drags, title drags, the minimized bar, clicks and drags inside
-//! a terminal's text, the first click on a terminal that isn't focused, and files and sidebar
+//! a terminal's text, the edge scroll of a drag past the text, the first click on a terminal that isn't focused, and files and sidebar
 //! entries dropped on a terminal.
 
 use gpui::{ExternalPaths, FileDropEvent, Modifiers, MouseButton, Point, TestAppContext, point};
 
 use super::*;
 use crate::look::{TITLE_ROW_HEIGHT, TOOLBAR_HEIGHT};
+use crate::mouse::EDGE_SCROLL_INTERVAL;
 
 fn rect_of(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestContext) -> Rect {
     window
@@ -183,6 +184,121 @@ fn a_drag_that_starts_in_the_text_selects_even_across_an_edge(cx: &mut TestAppCo
     assert_eq!(rect_of(&window, left, &mut cx), before);
     let selected = selection(&window, left, &mut cx).unwrap_or_default();
     assert!(selected.starts_with("select-42"), "selected {selected:?}");
+}
+
+/// Prints the numbers 1 to 300 on lines of their own, so the scrollback holds numbered lines
+/// above the screen. The command line holds no "300", so it can't end the wait.
+fn print_numbers(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestContext) {
+    type_line("clear; seq 1 $((150*2))", cx);
+    wait_for("seq prints its last line", cx, |cx| {
+        screen_text(window, id, cx).contains("300")
+    });
+}
+
+/// The numbers on the selected lines, which must be one line after another.
+fn selected_numbers(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> Vec<u32> {
+    let selected = selection(window, id, cx).unwrap_or_default();
+    let numbers: Vec<u32> = selected
+        .lines()
+        .filter_map(|line| line.trim().parse().ok())
+        .collect();
+    assert!(
+        numbers.windows(2).all(|pair| pair[1] == pair[0] + 1),
+        "selected {selected:?}"
+    );
+    numbers
+}
+
+fn display_offset(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> usize {
+    read_term(window, id, cx, |term| term.grid().display_offset())
+}
+
+/// Moves the clock by `steps` steps of the edge scroll.
+fn edge_scroll_steps(steps: u32, cx: &mut VisualTestContext) {
+    for _ in 0..steps {
+        cx.executor().advance_clock(EDGE_SCROLL_INTERVAL);
+        cx.run_until_parked();
+    }
+}
+
+/// Presses the left button at `from` and moves to `to` with it held.
+fn press_and_move(from: Point<Pixels>, to: Point<Pixels>, cx: &mut VisualTestContext) {
+    let none = Modifiers::default();
+    cx.simulate_mouse_move(from, None, none);
+    cx.simulate_mouse_down(from, MouseButton::Left, none);
+    cx.simulate_mouse_move(to, MouseButton::Left, none);
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_drag_held_above_the_text_scrolls_back_and_selects_lines_of_the_scrollback(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("edge-up"), cx);
+    let id = focused(&window, &mut cx);
+    print_numbers(&window, id, &mut cx);
+
+    // From after the number on line 2 to half a line above the text, where each step
+    // scrolls one line.
+    let above = text_point(1., -1.);
+    press_and_move(text_point(30., 2.), above, &mut cx);
+    edge_scroll_steps(10, &mut cx);
+    assert_eq!(display_offset(&window, id, &mut cx), 10);
+
+    cx.simulate_mouse_up(above, MouseButton::Left, Modifiers::default());
+    edge_scroll_steps(3, &mut cx);
+    assert_eq!(display_offset(&window, id, &mut cx), 10);
+    // Lines 0 to 2 of the screen and the 10 lines above it.
+    assert_eq!(selected_numbers(&window, id, &mut cx).len(), 13);
+}
+
+#[gpui::test]
+fn a_drag_held_below_the_text_scrolls_forward_and_extends_the_selection(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("edge-down"), cx);
+    let id = focused(&window, &mut cx);
+    print_numbers(&window, id, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("shift-pageup shift-pageup"));
+    let scrolled = display_offset(&window, id, &mut cx);
+    assert!(scrolled > 6, "scrolled back {scrolled} lines");
+    let lines = read_term(&window, id, &mut cx, Dimensions::screen_lines);
+
+    // Half a line below the text, where each step scrolls one line.
+    let below = text_point(60., lines as f32);
+    press_and_move(text_point(1., 2.), below, &mut cx);
+    edge_scroll_steps(5, &mut cx);
+    assert_eq!(display_offset(&window, id, &mut cx), scrolled - 5);
+
+    cx.simulate_mouse_up(below, MouseButton::Left, Modifiers::default());
+    // Line 2 to the last line of the screen, and the 5 lines below it.
+    assert_eq!(selected_numbers(&window, id, &mut cx).len(), lines - 2 + 5);
+}
+
+#[gpui::test]
+fn the_wheel_during_a_drag_extends_the_selection_without_a_move(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("drag-wheel"), cx);
+    let id = focused(&window, &mut cx);
+    print_numbers(&window, id, &mut cx);
+
+    let top = text_point(1., 0.);
+    press_and_move(text_point(30., 2.), top, &mut cx);
+    assert_eq!(selected_numbers(&window, id, &mut cx).len(), 3);
+    cx.simulate_event(gpui::ScrollEvent {
+        position: top,
+        delta: gpui::ScrollDelta::Lines(point(0., 3.)),
+        modifiers: Modifiers::default(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    assert_eq!(selected_numbers(&window, id, &mut cx).len(), 6);
+    cx.simulate_mouse_up(top, MouseButton::Left, Modifiers::default());
 }
 
 /// Starts a program in mouse mode 1000 with the SGR encoding, which prints what it reads with
