@@ -38,7 +38,14 @@ impl TerminalView {
 
     /// Copies the selected text.
     pub(super) fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = self.pty.term().lock().selection_to_string() {
+        self.copy_selection(cx);
+    }
+
+    /// Writes the selected text to the clipboard. A double click on an empty character cell
+    /// selects no text, and the clipboard keeps what it has.
+    pub(super) fn copy_selection(&self, cx: &mut Context<Self>) {
+        let text = self.pty.term().lock().selection_to_string();
+        if let Some(text) = text.filter(|text| !text.is_empty()) {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
     }

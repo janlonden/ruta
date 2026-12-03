@@ -85,29 +85,52 @@ fn closing_a_terminal_ends_its_shell_while_the_view_is_still_held(cx: &mut TestA
 fn a_triple_click_selects_a_line_and_cmd_c_copies_it(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("copy"), cx);
     let id = focused(&window, &mut cx);
-    type_line("clear; echo copy-$((6*7))", &mut cx);
-    wait_for("the shell prints the line", &mut cx, |cx| {
-        screen_text(&window, id, cx).starts_with("copy-42")
-    });
-
-    // The first line of text starts after the toolbar, the gaps and the title row.
-    let position = gpui::point(px(24.), px(TOOLBAR_HEIGHT + 42.));
-    cx.simulate_event(gpui::MouseDownEvent {
-        button: gpui::MouseButton::Left,
-        position,
-        modifiers: gpui::Modifiers::default(),
-        click_count: 3,
-        first_mouse: false,
-    });
-    cx.simulate_event(gpui::MouseUpEvent {
-        button: gpui::MouseButton::Left,
-        position,
-        modifiers: gpui::Modifiers::default(),
-        click_count: 3,
-    });
+    print_first_line("copy", &window, id, &mut cx);
+    click_at(FIRST_LINE, 3, &mut cx);
+    // The click copied the line already, so the clipboard gets other text before `⌘C`.
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("other".into()));
     cx.simulate_keystrokes(&crate::test_keys("cmd-c"));
-    let copied = cx.read_from_clipboard().and_then(|item| item.text());
-    assert_eq!(copied.as_deref().map(str::trim_end), Some("copy-42"));
+    assert_eq!(clipboard_text(&mut cx).as_deref(), Some("copy-42"));
+}
+
+#[gpui::test]
+fn a_selection_with_the_mouse_is_copied_and_a_plain_click_keeps_the_clipboard(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("copy-on-select"), cx);
+    let id = focused(&window, &mut cx);
+    print_first_line("selected", &window, id, &mut cx);
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("before".into()));
+    click_at(FIRST_LINE, 3, &mut cx);
+    assert_eq!(clipboard_text(&mut cx).as_deref(), Some("selected-42"));
+
+    // A plain click clears the selection and has nothing to copy.
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("after".into()));
+    click_at(FIRST_LINE, 1, &mut cx);
+    assert_eq!(clipboard_text(&mut cx).as_deref(), Some("after"));
+}
+
+/// The first line of text, which starts after the toolbar, the gaps and the title row.
+const FIRST_LINE: gpui::Point<Pixels> = gpui::point(px(24.), px(TOOLBAR_HEIGHT + 42.));
+
+/// Clears the screen and prints `<word>-42` on its first line.
+fn print_first_line(
+    word: &str,
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) {
+    type_line(&format!("clear; echo {word}-$((6*7))"), cx);
+    let line = format!("{word}-42");
+    wait_for("the shell prints the line", cx, |cx| {
+        screen_text(window, id, cx).starts_with(&line)
+    });
+}
+
+/// The clipboard's text without the spaces at the end of its lines.
+fn clipboard_text(cx: &mut VisualTestContext) -> Option<String> {
+    let text = cx.read_from_clipboard().and_then(|item| item.text())?;
+    Some(text.trim_end().to_string())
 }
 
 #[gpui::test]

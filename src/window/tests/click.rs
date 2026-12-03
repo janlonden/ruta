@@ -2,10 +2,7 @@
 //! sidebar's scroll, and the sizes of the sidebar's rows and the preview's title row at larger
 //! font sizes.
 
-use gpui::{
-    Modifiers, MouseButton, MouseDownEvent, Point, ScrollDelta, ScrollEvent, TestAppContext,
-    TouchPhase, point,
-};
+use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, point};
 
 use super::*;
 use crate::look::{self, ROW_HEIGHT, TITLE_ROW_HEIGHT};
@@ -52,19 +49,6 @@ fn preview_path(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -
 fn click(selector: &'static str, count: usize, cx: &mut VisualTestContext) {
     let position = cx.debug_bounds(selector).unwrap().center();
     click_at(position, count, cx);
-}
-
-fn click_at(position: Point<gpui::Pixels>, count: usize, cx: &mut VisualTestContext) {
-    for click_count in 1..=count {
-        cx.simulate_event(MouseDownEvent {
-            position,
-            modifiers: Modifiers::default(),
-            button: MouseButton::Left,
-            click_count,
-            first_mouse: false,
-        });
-        cx.simulate_mouse_up(position, MouseButton::Left, Modifiers::default());
-    }
 }
 
 /// A repo with a folder, two files and a changed file, and a window with its entries listed.

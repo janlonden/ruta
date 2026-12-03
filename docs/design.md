@@ -34,6 +34,8 @@ The app icon was tried in a fifth prototype, over eight rounds. Jan chose T2 of 
 
 Version 1 has scrollback, search in the scrollback, selection with copy and paste, select all, true color, and reflow on resize. It leaves out ligatures and inline images.
 
+When the button comes up after a selection with the mouse in a terminal, Ruta copies the selected text to the clipboard as plain text. That holds for a drag, a double click that selects a word, a triple click that selects a line, and a Shift-click that extends the selection. A plain click clears the selection and leaves the clipboard as it was, and so does a selection with no text in it. Select all doesn't copy, so `⌘A` and then `⌘C` on macOS, or `Ctrl+Shift+A` and then `Ctrl+Shift+C` on Linux and Windows, copy everything. The preview doesn't copy a selection when the button comes up.
+
 "Clear scrollback" drops the scrollback and the lines above the cursor, so the prompt moves to the top. The terminal clears them itself, because a shell that clears the screen pushes the screen into the scrollback. Only the cursor's line stays, so a prompt of two lines loses its upper line until the shell draws the next prompt. On the alternate screen it changes nothing, because a program such as vim owns that screen.
 
 The wheel and four keys scroll the scrollback: Shift+PageUp and Shift+PageDown by one page, and `⌘Home` and `⌘End` to the top and the bottom. PageUp and PageDown without Shift go to the program, as in other terminals. The alternate screen has no scrollback, so the four keys do nothing there. Typing scrolls back to the bottom.
@@ -336,7 +338,7 @@ The look is variant C of the look prototype, with the hairlines taken out as in 
 - Notification sequences (OSC 9, 777 and 99), and the message text they carry
 - A notification when a command ends in a terminal that isn't focused
 - Automatic redistribution when a terminal opens or closes
-- Copy on select, and middle-click paste of the primary selection
+- Middle-click paste of the primary selection
 - Settings for the cursor shape and blink, environment variables, a startup command and the scrollback size
 - Reopening a closed terminal
 - Search inside file contents, and a side-by-side diff

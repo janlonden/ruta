@@ -159,6 +159,24 @@ fn rects(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<(
         .unwrap()
 }
 
+/// `count` clicks in a row of the left button at `position`, as a double or triple click arrives.
+fn click_at(position: gpui::Point<Pixels>, count: usize, cx: &mut VisualTestContext) {
+    for click_count in 1..=count {
+        cx.simulate_event(gpui::MouseDownEvent {
+            position,
+            modifiers: gpui::Modifiers::default(),
+            button: gpui::MouseButton::Left,
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_mouse_up(
+            position,
+            gpui::MouseButton::Left,
+            gpui::Modifiers::default(),
+        );
+    }
+}
+
 /// The focused terminal. The tests that call this have a terminal on the grid.
 fn focused(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> TerminalId {
     window

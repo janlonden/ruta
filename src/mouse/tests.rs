@@ -223,6 +223,10 @@ const NO_KEYS: Modifiers = Modifiers {
     shift: false,
     platform: false,
 };
+const SHIFT: Modifiers = Modifiers {
+    shift: true,
+    ..NO_KEYS
+};
 
 fn written(step: &Step) -> &[u8] {
     match step {
@@ -274,12 +278,27 @@ fn a_left_press_outside_a_mouse_mode_selects_and_a_drag_extends_the_selection() 
     let (mouse, step) = mouse.moved(Held::Left, (3, 0), NO_KEYS, TermMode::empty());
     assert_eq!(step, Step::Drag);
     let (mouse, step) = mouse.up(Button::Left, (3, 0), NO_KEYS, TermMode::empty());
-    assert_eq!(step, Step::Nothing);
+    assert_eq!(step, Step::CopySelection);
     assert!(!mouse.is_pressed());
     assert_eq!(
         TextMouse::default().down(Button::Right, 1, (0, 0), NO_KEYS, TermMode::empty()),
         None
     );
+}
+
+#[test]
+fn a_press_with_shift_selects_and_copies_also_in_a_program_with_mouse_mode() {
+    let (mouse, _) = TextMouse::default()
+        .down(Button::Left, 1, (0, 0), SHIFT, SGR)
+        .unwrap();
+    let (_, step) = mouse.up(Button::Left, (3, 0), SHIFT, SGR);
+    assert_eq!(step, Step::CopySelection);
+    // A release of another button leaves the press as it was.
+    let (mouse, _) = TextMouse::default()
+        .down(Button::Left, 1, (0, 0), NO_KEYS, TermMode::empty())
+        .unwrap();
+    let (_, step) = mouse.up(Button::Right, (3, 0), NO_KEYS, TermMode::empty());
+    assert_eq!(step, Step::Nothing);
 }
 
 #[test]
@@ -292,12 +311,12 @@ fn a_move_with_no_button_held_ends_a_press_whose_release_went_elsewhere() {
     assert!(!mouse.is_pressed());
 
     // A press that selected has no release to report, also when the program has asked for
-    // the mouse since.
+    // the mouse since. It copies its selection.
     let (mouse, _) = TextMouse::default()
         .down(Button::Left, 1, (1, 1), NO_KEYS, TermMode::empty())
         .unwrap();
     let (mouse, step) = mouse.moved(Held::Nothing, (9, 9), NO_KEYS, SGR);
-    assert_eq!(step, Step::Nothing);
+    assert_eq!(step, Step::CopySelection);
     assert!(!mouse.is_pressed());
 }
 
