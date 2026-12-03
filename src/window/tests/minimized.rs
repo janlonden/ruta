@@ -2,6 +2,7 @@
 
 use gpui::TestAppContext;
 
+use super::sheet::open_from_file_search;
 use super::*;
 use crate::actions::{MinimizeTerminal, RenameTerminal, RestoreMinimized};
 use crate::process;
@@ -30,6 +31,25 @@ fn cmd_m_minimizes_and_cmd_1_restores_every_rectangle(cx: &mut TestAppContext) {
     assert_eq!(minimized(&window, &mut cx), Vec::new());
     assert_eq!(focused(&window, &mut cx), third);
     assert!(has_keyboard(&window, third, &mut cx));
+}
+
+#[gpui::test]
+fn restoring_from_the_palette_closes_the_preview_and_the_restored_terminal_has_the_keyboard(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("restore-preview", &[]);
+    testing::write_bytes(&repo, "a.txt", b"a\n");
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    let restored = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-m"));
+    open_from_file_search(&window, &mut cx);
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("restore", &mut cx);
+    assert_eq!(preview(&window, &mut cx), None);
+    assert_eq!(focused(&window, &mut cx), restored);
+    assert!(has_keyboard(&window, restored, &mut cx));
 }
 
 #[gpui::test]

@@ -52,8 +52,8 @@ pub(super) struct WindowSidebar {
 /// The preview while it is open.
 pub(super) struct OpenPreview {
     pub(super) subscribed: SubscribedView<PreviewView>,
-    /// The list the preview opened from. The sidebar gets the keyboard back when the preview
-    /// closes.
+    /// What opened the preview: a list or a path in a terminal's text. It decides where the
+    /// keyboard goes when the preview closes.
     opener: Opener,
 }
 
@@ -137,7 +137,8 @@ impl RutaWindow {
         self.preview.as_ref().map(|open| &open.subscribed.view)
     }
 
-    /// Moves the sidebar to the folder of the focused terminal's foreground process.
+    /// Moves the sidebar to the focused terminal's folder: its foreground process's, or on
+    /// Windows the one its shell last reported (ADR 0005).
     pub(super) fn follow_focused_folder(&mut self, cx: &mut Context<Self>) {
         let Some(folder) = self.focused_folder(cx) else {
             return;
