@@ -9,7 +9,7 @@
 //!   `shell_quoting`, `sidebar`, `status`, `toolbar` and `update`.
 //! - The edge does I/O without GPUI: `git`, `old_program`, `process`, `pty`, `watch`, and the
 //!   files `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`, `preview/read.rs`,
-//!   `saved/file.rs` and `update/release.rs`.
+//!   `saved/file.rs`, `update/program_file.rs` and `update/release.rs`.
 //! - The shell holds the GPUI views, windows and actions: every other module.
 
 mod actions;

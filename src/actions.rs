@@ -33,6 +33,8 @@ actions!(
         /// Opens the config file with the editor command in a new terminal.
         OpenConfig,
         Quit,
+        /// Starts the program file that an install put in place, and quits.
+        Restart,
         /// Opens a window with one terminal in the folder of the active window's focused
         /// terminal, or in the home folder.
         NewWindow,

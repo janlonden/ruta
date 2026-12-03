@@ -1,16 +1,18 @@
 //! The app's windows: the windows a launch restores, the command that opens a new window,
-//! saving the arrangement on quit, and the confirmation before quitting. This module is in the
-//! shell. `docs/design.md`, section "Windows and quitting", holds the rules.
+//! saving the arrangement on quit, and the confirmation before quitting or restarting. This
+//! module is in the shell. `docs/design.md`, sections "Windows and quitting" and "Updates",
+//! holds the rules.
 
 use std::path::{Path, PathBuf};
 
 use gpui::{App, AppContext, Bounds, WindowHandle, point, px, size};
 
-use crate::actions::{NewWindow, Quit};
+use crate::actions::{NewWindow, Quit, Restart};
 use crate::confirmation_view::ask_before_ending;
 use crate::saved::{self, Saved, SavedWindow};
 use crate::settings;
 use crate::shell_program::Shell;
+use crate::update;
 use crate::window::{RutaWindow, home_folder, start_notifications};
 
 /// Opens the saved windows, or one window on a first launch, and starts the checks for an
@@ -32,7 +34,21 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
         move |_: &Quit, cx| {
             // The window that got the key can't be read until its dispatch ends.
             let saved_path = saved_path.clone();
-            cx.defer(move |cx| quit(saved_path, cx));
+            cx.defer(move |cx| end(saved_path, Ending::Quit, cx));
+        }
+    });
+    cx.on_action({
+        let saved_path = saved_path.clone();
+        move |_: &Restart, cx| {
+            // The palette and the update pill offer the restart only once the program file
+            // changed.
+            let Some(program) = crate::updates::changed_program(cx) else {
+                return;
+            };
+            let ending = Ending::Restart(update::restart_path(program).to_path_buf());
+            // The window that got the key can't be read until its dispatch ends.
+            let saved_path = saved_path.clone();
+            cx.defer(move |cx| end(saved_path, ending, cx));
         }
     });
     cx.on_action({
@@ -157,9 +173,27 @@ fn save(saved_path: Option<&Path>, cx: &mut App) {
     }
 }
 
-/// Saves the windows and quits. GPUI can't cancel a quit once it has started, so the
-/// confirmation comes first.
-fn quit(saved_path: Option<PathBuf>, cx: &mut App) {
+/// How the app ends once it saved the windows.
+enum Ending {
+    Quit,
+    /// A restart that starts this path, the program file or the app bundle around it, after
+    /// the app quit. The launch restores the saved windows.
+    Restart(PathBuf),
+}
+
+impl Ending {
+    /// The detail and the answer of the confirmation while a command runs.
+    fn confirmation(&self) -> (&'static str, &'static str) {
+        match self {
+            Ending::Quit => ("Quitting ends it.", "Quit"),
+            Ending::Restart(_) => ("Restarting ends it.", "Restart"),
+        }
+    }
+}
+
+/// Saves the windows and ends the app as `ending` says. GPUI can't cancel a quit once it has
+/// started, so the confirmation comes first.
+fn end(saved_path: Option<PathBuf>, ending: Ending, cx: &mut App) {
     let running = ruta_windows(cx).into_iter().any(|handle| {
         handle
             .read_with(cx, RutaWindow::has_running_command)
@@ -167,32 +201,34 @@ fn quit(saved_path: Option<PathBuf>, cx: &mut App) {
     });
     let asking = cx.active_window().or_else(|| cx.windows().first().copied());
     let Some(asking) = asking.filter(|_| running) else {
-        save(saved_path.as_deref(), cx);
-        cx.quit();
+        save_and_end(saved_path.as_deref(), ending, cx);
         return;
     };
+    let (detail, answer) = ending.confirmation();
     // The update fails only once the window that asks is closed, and then the app has no
     // window left to ask in and nothing left to quit.
     asking
         .update(cx, |_, window, cx| {
-            let quit = ask_before_ending(
-                "A command is running.",
-                "Quitting ends it.",
-                "Quit",
-                window,
-                cx,
-            );
+            let ends = ask_before_ending("A command is running.", detail, answer, window, cx);
             cx.spawn(async move |cx| {
-                if quit.await {
-                    cx.update(|cx| {
-                        save(saved_path.as_deref(), cx);
-                        cx.quit();
-                    });
+                if ends.await {
+                    cx.update(|cx| save_and_end(saved_path.as_deref(), ending, cx));
                 }
             })
             .detach();
         })
         .ok();
+}
+
+fn save_and_end(saved_path: Option<&Path>, ending: Ending, cx: &mut App) {
+    save(saved_path, cx);
+    match ending {
+        Ending::Quit => cx.quit(),
+        Ending::Restart(path) => {
+            cx.set_restart_path(path);
+            cx.restart();
+        }
+    }
 }
 
 // These tests run `/bin/sh` in each terminal.

@@ -92,6 +92,12 @@ fn only_an_installed_ruta_with_the_key_on_checks() {
 }
 
 #[test]
+fn only_an_installed_ruta_watches_its_program_file() {
+    assert!(Build::Installed.watches_program_file());
+    assert!(!Build::FromSource.watches_program_file());
+}
+
+#[test]
 fn a_build_without_the_release_flag_is_from_source() {
     // The tests build without the flag that `.github/workflows/release.yml` sets.
     assert_eq!(Build::CURRENT, Build::FromSource);
@@ -111,4 +117,75 @@ fn the_about_dialog_names_the_running_version_and_an_update() {
 fn the_update_pill_names_the_updates_version() {
     let update = update(&release("v0.4.0"), "0.3.0").unwrap();
     assert_eq!(update.pill_label(), "Update 0.4.0");
+}
+
+/// The program file at launch in the tests of the comparison.
+fn at_launch() -> ProgramFile {
+    ProgramFile {
+        modified: std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000),
+        size: 4_000,
+    }
+}
+
+#[test]
+fn the_same_time_and_size_are_no_change_of_the_program_file() {
+    assert!(!at_launch().has_changed(Some(&at_launch())));
+}
+
+#[test]
+fn a_different_time_or_size_is_a_change_of_the_program_file() {
+    let later = ProgramFile {
+        modified: at_launch().modified + std::time::Duration::from_secs(1),
+        ..at_launch()
+    };
+    let larger = ProgramFile {
+        size: 4_001,
+        ..at_launch()
+    };
+    assert!(at_launch().has_changed(Some(&later)));
+    assert!(at_launch().has_changed(Some(&larger)));
+}
+
+#[test]
+fn a_missing_program_file_is_no_change_because_an_install_may_be_putting_it_in_place() {
+    assert!(!at_launch().has_changed(None));
+}
+
+#[test]
+fn a_restart_starts_the_app_bundle_that_holds_the_program_file() {
+    assert_eq!(
+        restart_path(Path::new("/Applications/Ruta.app/Contents/MacOS/ruta")),
+        Path::new("/Applications/Ruta.app")
+    );
+}
+
+#[test]
+fn a_restart_outside_an_app_bundle_starts_the_program_file() {
+    for program in [
+        "/home/jan/.local/bin/ruta",
+        "/opt/Contents/MacOS/ruta",
+        "/Applications/Ruta.app/Contents/ruta",
+    ] {
+        assert_eq!(restart_path(Path::new(program)), Path::new(program));
+    }
+}
+
+#[test]
+fn a_changed_program_file_offers_a_restart_in_place_of_the_install() {
+    let update = update(&release("v0.4.0"), "0.3.0").unwrap();
+    assert_eq!(offer(None, false), None);
+    assert_eq!(offer(Some(&update), false), Some(Offer::Install(&update)));
+    assert_eq!(offer(None, true), Some(Offer::Restart(None)));
+    assert_eq!(
+        offer(Some(&update), true),
+        Some(Offer::Restart(Some(&update)))
+    );
+}
+
+#[test]
+fn the_update_pill_reads_restart_ruta_once_the_program_file_changed() {
+    let update = update(&release("v0.4.0"), "0.3.0").unwrap();
+    assert_eq!(Offer::Install(&update).pill_label(), "Update 0.4.0");
+    assert_eq!(Offer::Restart(Some(&update)).pill_label(), "Restart Ruta");
+    assert_eq!(Offer::Restart(None).pill_label(), "Restart Ruta");
 }

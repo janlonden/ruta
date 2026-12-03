@@ -5,13 +5,16 @@ use gpui::{App, Context, IntoElement, MouseButton, SharedString, Window, div, pr
 use gpui_kit::component::tooltip::Tooltip;
 
 use super::RutaWindow;
+use crate::actions::Restart;
 use crate::look::{self, MINIMIZED_BAR_PADDING, UPDATE_PILL_ICON};
 use crate::toolbar::UpdatePill;
+use crate::update::Offer;
 use crate::updates;
 
 impl RutaWindow {
     /// The update pill, with `label` or, as `pill` says, its icon and `label` in a tooltip. A
-    /// click on it installs the Update.
+    /// click on it installs the Update, or restarts Ruta once an install changed the program
+    /// file.
     pub(super) fn render_update_pill(
         label: SharedString,
         pill: UpdatePill,
@@ -23,6 +26,7 @@ impl RutaWindow {
         };
         div()
             .id("update-pill")
+            .debug_selector(|| format!("update-pill: {label}"))
             .flex_none()
             .mr(px(MINIMIZED_BAR_PADDING))
             .child(
@@ -37,7 +41,11 @@ impl RutaWindow {
                 cx.listener(|this, _, window, cx| {
                     // The toolbar under the pill would start to move the window.
                     cx.stop_propagation();
-                    this.install_update(window, cx);
+                    if matches!(updates::offer(cx), Some(Offer::Restart(_))) {
+                        window.dispatch_action(Box::new(Restart), cx);
+                    } else {
+                        this.install_update(window, cx);
+                    }
                 }),
             )
     }

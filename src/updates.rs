@@ -1,23 +1,33 @@
-//! The Update that the app has found, and the checks that look for one at launch and then
-//! every 24 hours (`docs/design.md`, Updates). This module is in the shell. The state is a
-//! GPUI global, because the checks belong to the app and not to a window.
+//! The Update that the app has found, the checks that look for one at launch and then every
+//! 24 hours, and the watch of the program file that offers a restart after an install
+//! (`docs/design.md`, Updates). This module is in the shell. The state is a GPUI global,
+//! because the checks and the watch belong to the app and not to a window.
 
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
+use anyhow::Context;
 use gpui::{App, AppContext, Global, Task};
 
 use crate::settings::{self, Settings};
-use crate::update::{self, Build, Update};
+use crate::update::{self, Build, Offer, Update};
 
 /// How long the app waits after a check before the next one.
 const CHECK_INTERVAL: Duration = Duration::from_hours(24);
 
-/// The Update the last check found, and the checks while they run.
+/// How long the app waits between two reads of the program file.
+const WATCH_INTERVAL: Duration = Duration::from_secs(2);
+
+/// The Update the last check found, the checks while they run, and the program file once an
+/// install changed it.
 #[derive(Default)]
 struct Updates {
     update: Option<Update>,
     /// The loop of checks. Dropping it stops them.
     checks: Option<Task<()>>,
+    /// The program file the app started from, once it differs from the file at launch.
+    changed_program: Option<PathBuf>,
 }
 
 impl Global for Updates {}
@@ -25,6 +35,26 @@ impl Global for Updates {}
 /// The Update that the toolbar, the palette and the About dialog offer, if there is one.
 pub(crate) fn update(cx: &App) -> Option<&Update> {
     cx.try_global::<Updates>()?.update.as_ref()
+}
+
+/// What the update pill and the palette offer: the install of the Update, or a restart once an
+/// install changed the program file.
+pub(crate) fn offer(cx: &App) -> Option<Offer<'_>> {
+    let updates = cx.try_global::<Updates>()?;
+    update::offer(updates.update.as_ref(), updates.changed_program.is_some())
+}
+
+/// The program file the app started from, once an install changed it.
+pub(crate) fn changed_program(cx: &App) -> Option<&Path> {
+    cx.try_global::<Updates>()?.changed_program.as_deref()
+}
+
+/// Records that an install changed the program file at `program` and redraws every window, so
+/// each toolbar's update pill offers the restart. The window tests call it in place of the
+/// watch.
+pub(crate) fn set_program_changed(program: PathBuf, cx: &mut App) {
+    cx.default_global::<Updates>().changed_program = Some(program);
+    cx.refresh_windows();
 }
 
 /// Records what a check found and redraws every window, so each toolbar shows the update pill
@@ -37,10 +67,14 @@ pub(crate) fn set_update(update: Option<Update>, cx: &mut App) {
     }
 }
 
-/// Starts the checks when the config file has them on, and follows each reload of the file.
+/// Starts the checks when the config file has them on, follows each reload of the file, and
+/// starts the watch of the program file in an Installed Ruta.
 pub(crate) fn start(cx: &mut App) {
     follow_settings(cx);
     cx.observe_global::<Settings>(follow_settings).detach();
+    if Build::CURRENT.watches_program_file() {
+        watch_program_file(cx);
+    }
 }
 
 /// Starts the checks when the settings turn them on, so a reload to `true` checks at once,
@@ -75,4 +109,39 @@ fn check_every_day(cx: &mut App) -> Task<()> {
             cx.background_executor().timer(CHECK_INTERVAL).await;
         }
     })
+}
+
+/// Reads the program file at launch and then every `WATCH_INTERVAL` off the main thread, until
+/// an install changes it.
+fn watch_program_file(cx: &mut App) {
+    cx.spawn(async move |cx| {
+        let at_launch = cx
+            .background_spawn(async {
+                // On Linux the path reads `ruta (deleted)` once an install replaced the file,
+                // so the app takes it once, at launch.
+                let program = std::env::current_exe().context("finding the program file")?;
+                let file = update::read_program_file(&program)?;
+                anyhow::Ok((Arc::<Path>::from(program), file))
+            })
+            .await;
+        // Without the program file at launch there is nothing to compare with, and Ruta
+        // offers no restart.
+        let Ok((program, at_launch)) = at_launch else {
+            return;
+        };
+        loop {
+            cx.background_executor().timer(WATCH_INTERVAL).await;
+            let path = Arc::clone(&program);
+            // A file that can't be read is missing for the comparison, which waits for the
+            // install to put the new file in place.
+            let now = cx
+                .background_spawn(async move { update::read_program_file(&path).ok() })
+                .await;
+            if at_launch.has_changed(now.as_ref()) {
+                cx.update(|cx| set_program_changed(program.to_path_buf(), cx));
+                return;
+            }
+        }
+    })
+    .detach();
 }

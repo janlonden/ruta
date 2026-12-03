@@ -13,7 +13,7 @@ use gpui::{
     WindowOptions, deferred, div, point, prelude::*, px, relative, size,
 };
 
-use crate::actions::{About, MinimizeWindow, WINDOW_CONTEXT, ZoomWindow, action};
+use crate::actions::{About, MinimizeWindow, Restart, WINDOW_CONTEXT, ZoomWindow, action};
 use crate::arrangement::Arrangement;
 use crate::command::{Command, Platform};
 use crate::file_search_view::FileSearchView;
@@ -541,7 +541,7 @@ impl RutaWindow {
             settings::config(cx),
             Platform::current(),
             &minimized,
-            crate::updates::update(cx),
+            crate::updates::offer(cx),
         );
         let returns_to = self.keyboard(window, cx);
         let view = cx.new(|cx| PaletteView::new(entries, window, cx));
@@ -619,6 +619,7 @@ impl RutaWindow {
             Target::Minimized(id) => self.restore(id, window, cx),
             Target::InstallUpdate => self.install_update(window, cx),
             Target::OpenReleaseNotes => Self::open_release_notes(cx),
+            Target::Restart => window.dispatch_action(Box::new(Restart), cx),
         }
     }
 

@@ -46,8 +46,7 @@ impl RutaWindow {
         let folder = self.focused_folder_label(cx);
         let branch = self.branch_label(cx).map(Arc::clone);
         let minimized = self.arrangement.minimized_terminals();
-        let update_label =
-            updates::update(cx).map(|update| SharedString::from(update.pill_label()));
+        let update_label = updates::offer(cx).map(|offer| SharedString::from(offer.pill_label()));
         let room = f32::from(window.viewport_size().width) - left_width;
         let fit = measured_fit(
             folder.as_deref(),

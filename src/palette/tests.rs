@@ -4,7 +4,7 @@ use super::*;
 use crate::command::Platform;
 use crate::config::Config;
 use crate::status::Mark;
-use crate::update::Update;
+use crate::update::{Offer, Update};
 
 fn defaults() -> Config {
     Config::defaults(Platform::MacOs)
@@ -158,7 +158,12 @@ fn an_update_has_an_install_entry_and_a_release_notes_entry_after_the_minimized_
         version: "0.4.0".into(),
         url: "https://github.com/janlonden/ruta/releases/tag/v0.4.0".into(),
     };
-    let entries = entries(&defaults(), Platform::MacOs, &minimized, Some(&update));
+    let entries = entries(
+        &defaults(),
+        Platform::MacOs,
+        &minimized,
+        Some(Offer::Install(&update)),
+    );
     assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT + 3);
     assert_eq!(entries[0].target, Target::Minimized(TerminalId(3)));
     assert_eq!(entries[1].label, "Install Ruta 0.4.0");
@@ -168,6 +173,39 @@ fn an_update_has_an_install_entry_and_a_release_notes_entry_after_the_minimized_
     assert_eq!(entries[2].key, None);
     assert_eq!(entries[2].target, Target::OpenReleaseNotes);
     assert_eq!(entries[3].target, Target::Command(Command::NewTerminal));
+}
+
+#[test]
+fn a_restart_lists_restart_ruta_in_place_of_the_install() {
+    let update = Update {
+        version: "0.4.0".into(),
+        url: "https://github.com/janlonden/ruta/releases/tag/v0.4.0".into(),
+    };
+    let entries = entries(
+        &defaults(),
+        Platform::MacOs,
+        &[],
+        Some(Offer::Restart(Some(&update))),
+    );
+    assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT + 2);
+    assert_eq!(entries[0].label, "Restart Ruta");
+    assert_eq!(entries[0].key, None);
+    assert_eq!(entries[0].target, Target::Restart);
+    assert_eq!(entries[1].target, Target::OpenReleaseNotes);
+    assert_eq!(entries[2].target, Target::Command(Command::NewTerminal));
+}
+
+#[test]
+fn a_restart_without_an_update_lists_restart_ruta_alone() {
+    let entries = entries(
+        &defaults(),
+        Platform::MacOs,
+        &[],
+        Some(Offer::Restart(None)),
+    );
+    assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT + 1);
+    assert_eq!(entries[0].target, Target::Restart);
+    assert_eq!(entries[1].target, Target::Command(Command::NewTerminal));
 }
 
 #[test]

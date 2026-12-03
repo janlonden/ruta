@@ -1,5 +1,6 @@
 //! The update pill, the palette's entries of an Update and the About dialog's line. The tests
-//! set the Update as a check would, and make no request (`docs/design.md`, Updates).
+//! set the Update as a check would and the changed program file as the watch would, and make
+//! no request (`docs/design.md`, Updates).
 
 use super::*;
 use crate::actions::About;
@@ -27,6 +28,18 @@ fn open_with_update(
     });
     cx.run_until_parked();
     (window, cx)
+}
+
+/// Records that an install replaced the program file, as the watch would.
+fn change_program_file(cx: &mut VisualTestContext) {
+    cx.update(|_, cx| updates::set_program_changed(testing::folder("program").join("ruta"), cx));
+}
+
+/// Whether the toolbar has the update pill with `label`.
+fn pill_reads(label: &str, cx: &mut VisualTestContext) -> bool {
+    cx.run_until_parked();
+    let selector = format!("update-pill: {label}").leak();
+    cx.debug_bounds(selector).is_some()
 }
 
 fn pill_is_drawn(cx: &mut VisualTestContext) -> bool {
@@ -99,4 +112,33 @@ fn the_about_dialog_says_that_the_update_is_available(cx: &mut TestAppContext) {
         detail.ends_with("\n\nRuta 0.4.0 is available."),
         "the About dialog says {detail:?}"
     );
+}
+
+#[gpui::test]
+fn a_changed_program_file_turns_the_update_pill_into_restart_ruta(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open_with_update("update-restart-pill", cx);
+    assert!(pill_reads("Update 0.4.0", &mut cx));
+    change_program_file(&mut cx);
+    assert!(pill_reads("Restart Ruta", &mut cx));
+    assert!(!pill_reads("Update 0.4.0", &mut cx));
+}
+
+#[gpui::test]
+fn a_changed_program_file_shows_restart_ruta_without_an_update(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open(&testing::folder("update-restart-alone"), cx);
+    change_program_file(&mut cx);
+    assert!(pill_reads("Restart Ruta", &mut cx));
+}
+
+#[gpui::test]
+fn the_palette_lists_restart_ruta_in_place_of_the_install_once_the_program_file_changed(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_with_update("update-restart-palette", cx);
+    change_program_file(&mut cx);
+    press("cmd-shift-p", &mut cx);
+    let labels = palette_labels(&window, &mut cx);
+    assert!(labels.contains(&"Restart Ruta".to_string()));
+    assert!(!labels.contains(&"Install Ruta 0.4.0".to_string()));
+    assert!(labels.contains(&"Open release notes for 0.4.0".to_string()));
 }

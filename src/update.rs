@@ -1,6 +1,10 @@
 //! The reading of GitHub's latest Release and the comparison of its version with the running
-//! Ruta's, which decide whether there is an Update (`docs/design.md`, Updates). This module is
-//! in the pure core.
+//! Ruta's, which decide whether there is an Update, and the comparison of the program file that
+//! offers a restart after an install (`docs/design.md`, Updates). This module is in the pure
+//! core.
+
+use std::path::Path;
+use std::time::SystemTime;
 
 use serde::Deserialize;
 
@@ -31,6 +35,42 @@ impl Update {
     pub(crate) fn release_notes_label(&self) -> String {
         format!("Open release notes for {}", self.version)
     }
+}
+
+/// What the update pill and the palette offer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Offer<'a> {
+    /// The install of this Update.
+    Install(&'a Update),
+    /// Restart Ruta, because an install changed the program file, with the Update that a check
+    /// found, if any.
+    Restart(Option<&'a Update>),
+}
+
+impl Offer<'_> {
+    /// The update pill's label, such as "Update 0.4.0" or "Restart Ruta".
+    pub(crate) fn pill_label(&self) -> String {
+        match self {
+            Offer::Install(update) => update.pill_label(),
+            Offer::Restart(_) => restart_label(),
+        }
+    }
+}
+
+/// What the app offers for `update` while the program file `program_changed` or not. Once an
+/// install changed the program file, however the install ran, a restart replaces the install
+/// (`docs/design.md`, Updates).
+pub(crate) fn offer(update: Option<&Update>, program_changed: bool) -> Option<Offer<'_>> {
+    if program_changed {
+        Some(Offer::Restart(update))
+    } else {
+        update.map(Offer::Install)
+    }
+}
+
+/// The update pill's label and the palette's entry once the program file changed.
+pub(crate) fn restart_label() -> String {
+    format!("Restart {APP_NAME}")
 }
 
 /// The text of the About dialog for the running version `running`, with a line that names
@@ -69,6 +109,49 @@ impl Build {
             Build::FromSource => false,
         }
     }
+
+    /// Whether this build compares its program file with the one it started from, to offer a
+    /// restart after an install.
+    pub(crate) fn watches_program_file(self) -> bool {
+        match self {
+            Build::Installed => true,
+            Build::FromSource => false,
+        }
+    }
+}
+
+/// The modification time and size of the running Ruta's program file, which an install
+/// changes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ProgramFile {
+    pub(crate) modified: SystemTime,
+    pub(crate) size: u64,
+}
+
+impl ProgramFile {
+    /// Whether the program file `now`, as the app reads it while it runs, differs from this
+    /// one, read at launch. A missing file is no change, because an install may be between
+    /// removing the old file and putting the new one in place.
+    pub(crate) fn has_changed(&self, now: Option<&ProgramFile>) -> bool {
+        now.is_some_and(|now| now != self)
+    }
+}
+
+/// What a restart starts for the program file `program`: on macOS the app bundle around it,
+/// such as `Ruta.app` for `Ruta.app/Contents/MacOS/ruta`, so the new process posts
+/// notifications as a bundle does, and else the program file itself.
+pub(crate) fn restart_path(program: &Path) -> &Path {
+    program
+        .parent()
+        .filter(|folder| folder.ends_with("Contents/MacOS"))
+        .and_then(Path::parent)
+        .and_then(Path::parent)
+        .filter(|bundle| {
+            bundle
+                .extension()
+                .is_some_and(|extension| extension == "app")
+        })
+        .unwrap_or(program)
 }
 
 /// The Update in `json`, the answer to `GET /repos/janlonden/ruta/releases/latest`, when its
@@ -104,7 +187,9 @@ struct LatestRelease {
     html_url: String,
 }
 
+mod program_file;
 mod release;
+pub(crate) use program_file::read_program_file;
 pub(crate) use release::latest_release;
 
 #[cfg(test)]
