@@ -22,7 +22,7 @@ The script puts `ruta.exe` in `%LOCALAPPDATA%\Programs\Ruta` and the shortcut `R
 
 The Windows release is an x86_64 build. Windows on Arm runs it through emulation, and the script installs it there too. Jan tests Ruta only on x86_64 Windows.
 
-Running the command again updates Ruta to the latest release. Ruta doesn't update itself. On Windows the command also works while Ruta runs. The script renames the running `ruta.exe` to `ruta.exe.old`, the next start of Ruta uses the new version, and that start deletes `ruta.exe.old`.
+Running the command again updates Ruta to the latest release. A Ruta that the command installed checks GitHub for a newer release at launch and once a day, and offers to run the command for you in a new terminal. `check-for-updates = false` in the config file turns the check off. On Windows the command also works while Ruta runs. The script renames the running `ruta.exe` to `ruta.exe.old`, the next start of Ruta uses the new version, and that start deletes `ruta.exe.old`.
 
 To uninstall, delete the app and, if you want, its config and saved windows. The commands below use the default folders:
 
@@ -59,7 +59,7 @@ A terminal runs PowerShell 7 (`pwsh.exe`) when it is on PATH, and Windows PowerS
 
 ## Config
 
-All settings live in `~/.config/ruta/config.toml`, in `$XDG_CONFIG_HOME/ruta/config.toml` when `XDG_CONFIG_HOME` is set and not empty, or in `%APPDATA%\ruta\config.toml` on Windows: the grid size, the keys, the font, the colors, the editor command, the shell and `option-as-meta`. Ruta reloads the file when it changes and never writes it.
+All settings live in `~/.config/ruta/config.toml`, in `$XDG_CONFIG_HOME/ruta/config.toml` when `XDG_CONFIG_HOME` is set and not empty, or in `%APPDATA%\ruta\config.toml` on Windows: the grid size, the keys, the font, the colors, the editor command, the shell, `option-as-meta` and `check-for-updates`. Ruta reloads the file when it changes and never writes it.
 
 `shell` is a program and its arguments, as in `shell = ["C:\\Program Files\\Git\\bin\\bash.exe", "-l"]`. Without it a terminal runs `$SHELL` with `-l` on macOS and Linux, and `pwsh` or else `powershell` on Windows. A change applies to the next new terminal. `editor` is the command that "Open in editor" runs. Without it the shell runs `${EDITOR:-vi}` on macOS and Linux, which gives `vi` when `EDITOR` is unset or empty. On Windows Ruta runs `EDITOR`, or `edit` when `EDITOR` is unset or empty.
 
