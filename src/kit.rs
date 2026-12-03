@@ -102,14 +102,15 @@ pub(crate) fn follow_look(cx: &mut App) {
     // The preview and the field that renames a terminal sit on the focused terminal's
     // background, so a selection in them has the color of a selection in a terminal. The fields
     // of the palette and the file search share Kit's one theme, so they get that color too.
+    let sheet = look::hsla(theme.terminal_background);
     let colors = [
-        look::hsla(theme.terminal_background),
+        sheet,
         look::hsla(theme.foreground),
-        look::hsla(theme.terminal_background),
+        sheet,
         look::hsla(theme.dim),
         look::hsla(theme.cursor),
         look::selected_text(&theme, theme.terminal_background),
-        look::hsla(theme.terminal_background),
+        sheet,
     ];
     let kit = Theme::global(cx);
     let current = [
@@ -121,7 +122,7 @@ pub(crate) fn follow_look(cx: &mut App) {
         kit.colors.selection,
         kit.colors.muted,
     ];
-    let gutter = Some(look::hsla(theme.terminal_background));
+    let gutter = Some(sheet);
     // The preview and the fields call this on every render, so a matching theme must not be
     // written again.
     if kit.font_family == family
