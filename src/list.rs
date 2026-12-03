@@ -150,7 +150,9 @@ impl Selection {
         }
     }
 
-    /// The selection on `index`, with the rows moved as little as it takes to show it.
+    /// The selection on `index`, with the rows moved as little as it takes to show it. The part
+    /// of a row that the wheel turned before is dropped, so the next turn starts from whole
+    /// rows.
     fn showing(self, index: usize, count: usize) -> Selection {
         let first = if index < self.first {
             index
@@ -160,21 +162,26 @@ impl Selection {
         Selection {
             index,
             first: first.min(first_shown_at_end(count)),
-            ..self
+            remainder: 0.,
         }
     }
 
     /// The selection after the wheel turned `rows` rows in a list of `count`, down for a
-    /// positive number. The rows stop at the first and the last row.
+    /// positive number. The rows stop at the first and the last row, and the part of a row
+    /// that turned past them is dropped.
     #[must_use]
     pub(crate) fn scrolled(self, rows: f32, count: usize) -> Selection {
         let turned = self.remainder + rows;
         let whole = turned.trunc();
-        let first = (self.first.min(first_shown_at_end(count)) as f32 + whole)
-            .clamp(0., first_shown_at_end(count) as f32) as usize;
+        let last = first_shown_at_end(count);
+        let first = (self.first.min(last) as f32 + whole).clamp(0., last as f32) as usize;
+        let remainder = turned - whole;
+        // A part of a row past the end where the rows stopped would delay the next turn
+        // back by that part.
+        let past_an_end = (first == 0 && remainder < 0.) || (first == last && remainder > 0.);
         Selection {
             first,
-            remainder: turned - whole,
+            remainder: if past_an_end { 0. } else { remainder },
             ..self
         }
     }

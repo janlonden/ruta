@@ -164,3 +164,17 @@ fn the_rows_shown_keep_their_positions_in_the_list() {
     let shown: Vec<_> = shown_rows(items, 1..3).collect();
     assert_eq!(shown, [(1, "b"), (2, "c")]);
 }
+
+#[test]
+fn a_scroll_that_stops_at_an_end_keeps_no_part_of_a_row_past_it() {
+    let bottom = Selection::default().scrolled(100., 30).scrolled(0.5, 30);
+    assert_eq!(bottom.scrolled(-1., 30).shown(30), 17..29);
+    let top = Selection::default().scrolled(-0.5, 30);
+    assert_eq!(top.scrolled(1., 30).shown(30), 1..13);
+}
+
+#[test]
+fn an_arrow_key_drops_the_part_of_a_row_that_the_wheel_turned() {
+    let after_key = Selection::default().scrolled(0.5, 30).next(30);
+    assert_eq!(after_key.scrolled(0.5, 30).shown(30), 0..12);
+}
