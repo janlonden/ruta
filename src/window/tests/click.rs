@@ -356,8 +356,12 @@ fn at_72_pixels_the_sidebar_row_and_the_preview_rows_hold_their_text(cx: &mut Te
         preview_path(&window, cx).is_some()
     });
     let sheet = cx.debug_bounds("preview-sheet").unwrap();
-    // The title row is 44 pixels at 12 pixels, and the row of actions 48.
-    let (title_row, actions_row) = (44. * 6., 48. * 6.);
+    let (title_row, actions_row) = cx.update(|_, cx| {
+        (
+            look::scaled(look::PREVIEW_TITLE_ROW_HEIGHT, cx),
+            look::scaled(look::PREVIEW_ACTIONS_ROW_HEIGHT, cx),
+        )
+    });
     let close = cx.debug_bounds("preview-Close").unwrap();
     assert!(f32::from(close.size.height) <= title_row);
     assert!(f32::from(close.bottom() - sheet.top()) <= title_row);
