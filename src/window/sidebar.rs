@@ -78,7 +78,7 @@ impl WindowSidebar {
         let sidebar_changes = cx.observe(&view, |_, _, cx| cx.notify());
         let folder_timer = RutaWindow::every(
             FOLDER_INTERVAL,
-            |this, _, cx| this.follow_focused_folder(cx),
+            async |this, cx| this.update(cx, RutaWindow::follow_focused_folder),
             window,
             cx,
         );

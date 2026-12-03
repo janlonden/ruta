@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui::{
-    Action, AnyElement, AnyView, App, Bounds, Context, Div, Entity, EventEmitter, FocusHandle,
-    Focusable, IntoElement, MouseButton, MouseDownEvent, Pixels, Render, SharedString,
-    Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, deferred, div, point,
-    prelude::*, px, relative, size,
+    Action, AnyElement, AnyView, App, AsyncWindowContext, Bounds, Context, Div, Entity,
+    EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent, Pixels, Render,
+    SharedString, Subscription, Task, TitlebarOptions, WeakEntity, Window, WindowBounds,
+    WindowOptions, deferred, div, point, prelude::*, px, relative, size,
 };
 
 use crate::actions::{About, MinimizeWindow, WINDOW_CONTEXT, ZoomWindow, action};
@@ -189,17 +189,19 @@ impl RutaWindow {
         }
     }
 
-    /// Runs `poll` on the window once per `interval` until the window closes.
+    /// Runs `step` once per `interval` until it fails, which it does once the window has
+    /// closed.
     fn every(
         interval: Duration,
-        poll: fn(&mut Self, &mut Window, &mut Context<Self>),
+        mut step: impl AsyncFnMut(&WeakEntity<Self>, &mut AsyncWindowContext) -> anyhow::Result<()>
+        + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<()> {
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(interval).await;
-                if this.update_in(cx, poll).is_err() {
+                if step(&this, cx).await.is_err() {
                     break;
                 }
             }

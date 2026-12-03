@@ -131,21 +131,14 @@ impl RutaWindow {
     /// Asks each terminal for its command in the foreground once per `STATUS_INTERVAL` until
     /// the window closes, and updates the titles and marks that changed.
     pub(super) fn poll_statuses(window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
-        cx.spawn_in(window, async move |this, cx| {
-            loop {
-                cx.background_executor().timer(STATUS_INTERVAL).await;
-                let Ok(commands) = foreground_commands(&this, cx).await else {
-                    break;
-                };
-                let poll = |arrangement: &Arrangement| arrangement.poll(&commands);
-                let updated = this.update_in(cx, |this, window, cx| {
-                    this.change_arrangement(poll, window, cx);
-                });
-                if updated.is_err() {
-                    break;
-                }
-            }
-        })
+        let step = async |this: &WeakEntity<Self>, cx: &mut AsyncWindowContext| {
+            let commands = foreground_commands(this, cx).await?;
+            let poll = |arrangement: &Arrangement| arrangement.poll(&commands);
+            this.update_in(cx, |this, window, cx| {
+                this.change_arrangement(poll, window, cx);
+            })
+        };
+        Self::every(STATUS_INTERVAL, step, window, cx)
     }
 
     /// Gives the window the focused terminal's title, so that the Window menu, Mission Control
