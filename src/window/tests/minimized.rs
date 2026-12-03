@@ -36,8 +36,7 @@ fn cmd_m_minimizes_and_cmd_1_restores_every_rectangle(cx: &mut TestAppContext) {
 fn restoring_from_the_palette_closes_the_preview_and_the_restored_terminal_has_the_keyboard(
     cx: &mut TestAppContext,
 ) {
-    let repo = testing::repo("restore-preview", &[]);
-    testing::write_bytes(&repo, "a.txt", b"a\n");
+    let repo = testing::repo("restore-preview", &[("a.txt", "a\n")]);
     let (window, mut cx) = open_without_sidebar(&repo, cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
     let restored = focused(&window, &mut cx);
