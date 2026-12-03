@@ -14,7 +14,9 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-The workflow `.github/workflows/check.yml` runs the gate on macOS, Linux and Windows for each push to `main` and each pull request. On Windows the window tests and the screenshot tests are `cfg(unix)`, so the gate there runs the core tests and the tests that need no POSIX shell.
+The workflow `.github/workflows/check.yml` runs the gate on macOS, Linux and Windows for each push to `main` and each pull request. On Windows the window tests and the screenshot tests are `cfg(unix)`, so the gate there runs the core tests and the tests that need no POSIX shell. When clippy or a test fails there, `.github/annotate.sh` turns the failure into annotations, which the public API serves at `api.github.com/repos/janlonden/ruta/check-runs/<job id>/annotations` without a login. The job's log needs one.
+
+`./check.sh` runs the same on the Mac: the gate, the gate in the Linux container of `linux/README.md`, and clippy for the Windows target. Run it before a push to `main`. The Windows tests run only in CI.
 
 `rustfmt.toml` sets only `edition = "2024"`. Formatting has no other options, so no one argues about it.
 

@@ -25,7 +25,8 @@ ENV PATH=/home/dev/.cargo/bin:/usr/local/bin:/usr/bin:/bin \
     CARGO_TARGET_DIR=/target \
     XDG_RUNTIME_DIR=/run/user/1000 \
     SHELL=/bin/bash
-RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal
+RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal \
+    --component clippy
 
 COPY display.sh /usr/local/bin/ruta-display
 
