@@ -80,12 +80,12 @@ pub(crate) fn key_bindings(cx: &App) -> Vec<KeyBinding> {
 }
 
 /// Gives Kit's views Ruta's font, colors and light or dark mode. Kit's border color is the
-/// preview's background, because no hairline is drawn anywhere (`docs/design.md`, Look). Kit
-/// draws a line in that color under the diff's row with the file's name. Kit's muted color is
-/// the preview's background too, because a diff has one background apart from its added and
-/// removed lines, and Kit fills the row at the start of each hunk with it. The line numbers of a
-/// text file have the preview's background as well, because a text file sits straight on the
-/// sheet (`docs/design.md`, Sidebar).
+/// preview's background, because no hairline is drawn anywhere (`docs/design.md`, Look), so a
+/// line that Kit draws in it, such as the frame of the editor's search, doesn't show. Kit's
+/// muted color is the preview's background too, because a diff has one background apart from
+/// its added and removed lines, and Kit fills the row at the start of each hunk with it. The
+/// line numbers of a text file have the preview's background as well, because a text file sits
+/// straight on the sheet (`docs/design.md`, Sidebar).
 pub(crate) fn follow_look(cx: &mut App) {
     init(cx);
     let mode = if look::is_dark(cx) {
