@@ -175,6 +175,27 @@ fn a_click_on_the_notification_closes_an_open_palette_first(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn a_click_on_the_notification_of_a_terminal_on_the_grid_closes_the_preview(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("bell-preview", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+    activate(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    let id = focused(&window, &mut cx);
+    ring_on_signal(&repo, 1, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-left"));
+    open_from_file_search(&window, &mut cx);
+    cx.deactivate_window();
+
+    ring(&repo, &window, id, &mut cx);
+    click(&notifications(&cx)[0], &mut cx);
+    assert_eq!(preview(&window, &mut cx), None);
+    assert_eq!(focused(&window, &mut cx), id);
+    assert!(has_keyboard(&window, id, &mut cx));
+}
+
+#[gpui::test]
 fn closing_a_terminal_with_the_attention_mark_removes_its_notification(cx: &mut TestAppContext) {
     let folder = testing::folder("bell-close");
     let (window, mut cx) = open(&folder, cx);

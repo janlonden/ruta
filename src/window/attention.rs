@@ -128,9 +128,10 @@ impl RutaWindow {
             return;
         }
         window.activate_window();
-        // The terminal takes the keyboard, so a box over the grid closes first and leaves no
-        // box drawn without it.
+        // The terminal takes the keyboard, so a box over the grid and the preview close first
+        // and leave nothing drawn over the grid without it.
         self.close_box(window, cx);
+        self.close_preview(window, cx);
         if self.arrangement.minimized().contains(&id) {
             self.restore(id, window, cx);
         } else if self.change_arrangement(|arrangement| arrangement.focus(id), window, cx) {
