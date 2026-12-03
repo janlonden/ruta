@@ -42,6 +42,7 @@ mod sheet;
 mod sidebar;
 mod terminals;
 mod text_lines;
+mod text_preview;
 mod toolbar;
 mod zoom;
 

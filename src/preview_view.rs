@@ -198,6 +198,23 @@ impl PreviewView {
             .map(|editor| editor.read(cx).value().to_string())
     }
 
+    /// Each line that the editor has laid out, counted from zero, with the rows it takes, or
+    /// `None` for a preview without text. A line that doesn't fit the sheet wraps onto more rows.
+    #[cfg(all(test, unix))]
+    pub(crate) fn rows_of_laid_out_lines(&self, cx: &App) -> Option<Vec<(usize, usize)>> {
+        let editor = self.text()?.read(cx);
+        let line_height = editor.line_height()?;
+        let lines = editor.visible_row_range()?;
+        Some(
+            lines
+                .filter_map(|line| {
+                    let bounds = editor.row_bounds(line)?;
+                    Some((line, (bounds.size.height / line_height).round() as usize))
+                })
+                .collect(),
+        )
+    }
+
     /// The text that the Rendered Markdown shows, or `None` for a preview without it.
     #[cfg(all(test, unix))]
     pub(crate) fn rendered_text(&self, cx: &App) -> Option<String> {
@@ -361,8 +378,9 @@ impl PreviewView {
         match (&self.shown, &self.preview) {
             (Some(Shown::Text(editor) | Shown::MarkdownSource(editor)), _) => Editor::new(editor)
                 .readonly(true)
-                // No hairline is drawn anywhere (`docs/design.md`, Look).
-                .bordered(false)
+                // A text file sits straight on the sheet, with no box of Kit's around it
+                // (`docs/design.md`, Sidebar).
+                .appearance(false)
                 .size_full()
                 .into_any_element(),
             (Some(Shown::Markdown(view)), _) => view.clone().into_any_element(),
