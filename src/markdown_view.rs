@@ -21,8 +21,8 @@ use crate::colors::Theme;
 use crate::look::{
     self, CORNER_RADIUS, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX, MARKDOWN_BAR_THICKNESS,
     MARKDOWN_BOX_MIX, MARKDOWN_BOX_PADDING_X, MARKDOWN_BOX_PADDING_Y, MARKDOWN_FONT,
-    MARKDOWN_LARGE_HEADINGS, MARKDOWN_LINE_HEIGHT, MARKDOWN_PADDING, PADDING, RULE_MIX, RULE_SPACE,
-    RULE_WIDTH, TABLE_HEAD_MIX,
+    MARKDOWN_LARGE_HEADINGS, MARKDOWN_LINE_HEIGHT, MARKDOWN_PADDING, PADDING, QUOTE_BAR_MIX,
+    QUOTE_TEXT_MIX, RULE_MIX, RULE_SPACE, RULE_WIDTH, TABLE_HEAD_MIX,
 };
 use crate::markdown::{self, Images, Scroll, link};
 use crate::settings;
@@ -423,8 +423,8 @@ impl MarkdownPlugin for Rule {
 }
 
 /// The colors and sizes of Rendered Markdown, from the config file's colors and the font size
-/// (`docs/design.md`, Look). Borders take the preview's background, because no hairline is
-/// drawn anywhere.
+/// (`docs/design.md`, Look). No hairline is drawn anywhere, so each line that Kit draws takes
+/// the color of the box it lies on.
 fn style(window: &Window, cx: &App) -> TextViewStyle {
     let theme = look::theme(cx);
     let background = theme.terminal_background;
@@ -439,9 +439,9 @@ fn style(window: &Window, cx: &App) -> TextViewStyle {
         .with_link(look::hsla(theme.accent))
         .with_selection(look::selected_text(theme, background))
         .with_code_background(window_background)
-        // Kit draws the frame of a table and the line under each of its rows in this color,
-        // and takes no other color for the lines under the rows, so it is the table's own
-        // background and no line shows. The code block and the quote set their own.
+        // Kit draws the line under each row of a table in this color and takes no other
+        // color for it, so it is the table's own background and no line shows. The code block
+        // and the quote set their own, and a rule is Ruta's own.
         .with_border(look::text_mix(theme, MARKDOWN_BOX_MIX))
         .with_inline_code(gpui::HighlightStyle {
             background_color: Some(look::text_mix(theme, INLINE_CODE_MIX)),
@@ -458,9 +458,19 @@ fn style(window: &Window, cx: &App) -> TextViewStyle {
                 .border_color(window_background)
                 .px(px(MARKDOWN_BOX_PADDING_X)),
         )
+        // The paragraphs of a quote take its text color.
+        .with_blockquote_style(
+            StyleRefinement::default()
+                .border_l(px(MARKDOWN_BAR_THICKNESS))
+                .border_color(look::text_mix(theme, QUOTE_BAR_MIX))
+                .text_color(look::text_mix(theme, QUOTE_TEXT_MIX))
+                .pl(px(MARKDOWN_BOX_PADDING_X)),
+        )
         .with_table(
             StyleRefinement::default()
                 .bg(look::text_mix(theme, MARKDOWN_BOX_MIX))
+                // Without Kit's frame the head row's background reaches the table's edge.
+                .border_0()
                 .rounded(px(CORNER_RADIUS)),
         )
         // Kit draws a line under the head row and between the cells in these colors. A

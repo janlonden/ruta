@@ -222,6 +222,10 @@ pub(crate) const MARKDOWN_BOX_PADDING_X: f32 = 14.;
 pub(crate) const MARKDOWN_BOX_PADDING_Y: f32 = 8.;
 /// The thickness of a quote's bar and of a rule in Rendered Markdown.
 pub(crate) const MARKDOWN_BAR_THICKNESS: f32 = 3.;
+/// How much of the text color a quote's bar in Rendered Markdown has.
+pub(crate) const QUOTE_BAR_MIX: f32 = 0.2;
+/// How much of the text color a quote's text in Rendered Markdown has.
+pub(crate) const QUOTE_TEXT_MIX: f32 = 0.7;
 /// The width of a rule in Rendered Markdown, a short bar in the middle of the sheet, because no
 /// hairline is drawn anywhere.
 pub(crate) const RULE_WIDTH: f32 = 40.;

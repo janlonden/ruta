@@ -273,3 +273,62 @@ fn frontmatter_with_a_long_value_shows_one_row_per_key_and_its_values_start_at_o
     }
     assert!(rows[0].1.bottom() <= rows[1].1.top() && rows[1].1.bottom() <= rows[2].1.top());
 }
+
+/// A table, a code block, a quote and a rule, which fit on the sheet together.
+const ALL_BOXES: &str = "| Key | Value |\n| --- | --- |\n| one | two |\n\n\
+                         ```rust\nfn main() {}\n```\n\n> A quote.\n\n---\n";
+
+#[test]
+fn no_line_is_drawn_in_the_preview_of_markdown_with_a_table_a_code_block_a_quote_and_a_rule() {
+    for (name, appearance) in [
+        ("shot-markdown-lines-light", WindowAppearance::Light),
+        ("shot-markdown-lines-dark", WindowAppearance::Dark),
+    ] {
+        let (_cx, _window, image) = rendered_shot_in(name, ALL_BOXES, 900., appearance);
+        let theme = theme(appearance);
+        let sheet = theme.terminal_background;
+        // Between the sheet's left edge and the boxes there is only the sheet.
+        assert!(area_is(&image, 288.0..TEXT.start, BODY, sheet), "{name}");
+        // Down a strip inside each box, past its corners, each pixel is the sheet or the
+        // background of a box, so no line runs along a box's top or bottom.
+        let fills = [
+            near(crate::look::hsla(sheet).into()),
+            near(text_mix(&theme, 0.045)),
+            near(text_mix(&theme, 0.09)),
+            near(crate::look::hsla(theme.window_background).into()),
+        ];
+        let stray = count(&image, MARGIN, BODY, |pixel| {
+            !fills.iter().any(|fill| fill(pixel))
+        });
+        assert_eq!(stray, 0, "{name}");
+        // The quote's bar is 3 pixels wide in a 20 % mix, with the sheet right of it, and its
+        // text is a 70 % mix.
+        let bar = near(text_mix(&theme, 0.2));
+        let (bar_xs, quote) = extent_where(&image, TEXT.start..MARGIN.start, BODY, &bar);
+        assert_eq!(logical(bar_xs.end - bar_xs.start), 3., "{name}: {bar_xs:?}");
+        let quote = logical_range(&quote);
+        assert!(
+            area_is(&image, 315.0..MARGIN.end, quote.clone(), sheet),
+            "{name}"
+        );
+        let text = TEXT.start + 16.0..TEXT.end;
+        assert!(
+            area_has(
+                &image,
+                text.clone(),
+                quote.clone(),
+                near(text_mix(&theme, 0.7))
+            ),
+            "{name}"
+        );
+        assert!(
+            !area_has(
+                &image,
+                text,
+                quote,
+                near(crate::look::hsla(theme.foreground).into())
+            ),
+            "{name}"
+        );
+    }
+}
