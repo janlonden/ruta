@@ -23,7 +23,9 @@ use crate::config::{COLUMNS, Config, ROWS};
 use crate::grid::Rect;
 use crate::grid::tests::rect;
 use crate::preview::Preview;
+use crate::preview_view::Search;
 use crate::pty::Listener;
+use crate::sidebar::Entry;
 use crate::status::MinimizedTerminal;
 use crate::testing::{self, png, sh};
 
@@ -270,6 +272,50 @@ fn has_keyboard(
 fn sidebar_has_keyboard(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> bool {
     window
         .update(cx, |this, window, cx| this.sidebar_has_keyboard(window, cx))
+        .unwrap()
+}
+
+/// The entries of the sidebar's current view, as `<area> <path>` for a change and the path for
+/// a file.
+fn entries(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<String> {
+    window
+        .read_with(cx, |this, cx| {
+            let sidebar = this.sidebar(cx);
+            sidebar
+                .entries()
+                .iter()
+                .map(|entry| match entry {
+                    Entry::Change(change) => {
+                        format!("{:?} {}", change.area, change.path.display())
+                    }
+                    Entry::File { file, .. } => file.path.display().to_string(),
+                })
+                .collect()
+        })
+        .unwrap()
+}
+
+/// The selected entry of the sidebar's current view, as `entries` writes it.
+fn selected(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<String> {
+    let index = window
+        .read_with(cx, |this, cx| this.sidebar(cx).selected())
+        .unwrap()?;
+    entries(window, cx).get(index).cloned()
+}
+
+/// Whether the preview or a part of it, such as its search, has the keyboard.
+fn preview_has_keyboard(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> bool {
+    window
+        .update(cx, |this, window, cx| this.preview_has_keyboard(window, cx))
+        .unwrap()
+}
+
+/// The search of the text preview, or `None` without a text preview.
+fn search(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<Search> {
+    window
+        .read_with(cx, |this, cx| {
+            this.preview().and_then(|view| view.read(cx).search(cx))
+        })
         .unwrap()
 }
 

@@ -9,7 +9,7 @@ use crate::actions::{
 };
 use crate::menu::Handoff;
 use crate::preview_view::Search;
-use crate::sidebar::{Entry, SidebarState, View};
+use crate::sidebar::{SidebarState, View};
 use crate::testing::{write, write_bytes};
 use crate::window::sidebar::Handoffs;
 
@@ -23,44 +23,10 @@ fn root(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option
         .unwrap()
 }
 
-/// The entries of the sidebar's current view, as `<area> <path>` for a change and the path for
-/// a file.
-pub(super) fn entries(
-    window: &WindowHandle<RutaWindow>,
-    cx: &mut VisualTestContext,
-) -> Vec<String> {
-    window
-        .read_with(cx, |this, cx| {
-            let sidebar = this.sidebar(cx);
-            sidebar
-                .entries()
-                .iter()
-                .map(|entry| match entry {
-                    Entry::Change(change) => {
-                        format!("{:?} {}", change.area, change.path.display())
-                    }
-                    Entry::File { file, .. } => file.path.display().to_string(),
-                })
-                .collect()
-        })
-        .unwrap()
-}
-
 fn state(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> SidebarState {
     window
         .read_with(cx, |this, cx| this.sidebar(cx).state())
         .unwrap()
-}
-
-/// The selected entry of the sidebar's current view, as `entries` writes it.
-pub(super) fn selected(
-    window: &WindowHandle<RutaWindow>,
-    cx: &mut VisualTestContext,
-) -> Option<String> {
-    let index = window
-        .read_with(cx, |this, cx| this.sidebar(cx).selected())
-        .unwrap()?;
-    entries(window, cx).get(index).cloned()
 }
 
 /// Waits for the file tree to list `files`, and opens the preview of the first one.
@@ -81,15 +47,6 @@ fn open_text_preview(
 fn terminal_has_keyboard(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> bool {
     let id = focused(window, cx);
     has_keyboard(window, id, cx)
-}
-
-pub(super) fn preview_has_keyboard(
-    window: &WindowHandle<RutaWindow>,
-    cx: &mut VisualTestContext,
-) -> bool {
-    window
-        .update(cx, |this, window, cx| this.preview_has_keyboard(window, cx))
-        .unwrap()
 }
 
 #[gpui::test]
@@ -573,18 +530,6 @@ fn escape_in_the_text_closes_an_open_search_before_the_preview(cx: &mut TestAppC
     assert!(preview(&window, &mut cx).is_some());
     cx.simulate_keystrokes(&crate::test_keys("escape"));
     assert_eq!(preview(&window, &mut cx), None);
-}
-
-/// The search of the text preview, or `None` without a text preview.
-pub(super) fn search(
-    window: &WindowHandle<RutaWindow>,
-    cx: &mut VisualTestContext,
-) -> Option<Search> {
-    window
-        .read_with(cx, |this, cx| {
-            this.preview().and_then(|view| view.read(cx).search(cx))
-        })
-        .unwrap()
 }
 
 /// Whether the search of the text preview is open.

@@ -4,7 +4,6 @@
 
 use gpui::{Bounds, FontWeight, TestAppContext};
 
-use super::super::sidebar::{entries, preview_has_keyboard};
 use super::super::toolbar::app_with_real_text;
 use super::*;
 

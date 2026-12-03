@@ -3,7 +3,6 @@
 
 use gpui::{Bounds, ImgResourceLoader, Modifiers, Resource, Size, TestAppContext, point};
 
-use super::sidebar::entries;
 use super::*;
 
 mod diff_and_image;

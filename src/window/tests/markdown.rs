@@ -5,7 +5,6 @@
 
 use gpui::{Pixels, Point, WindowAppearance, point};
 
-use super::sidebar::entries;
 use super::*;
 
 mod blocks;

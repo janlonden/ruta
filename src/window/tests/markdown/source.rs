@@ -2,7 +2,6 @@
 
 use gpui::TestAppContext;
 
-use super::super::sidebar::{preview_has_keyboard, search};
 use super::*;
 use crate::preview_view::Search;
 

@@ -4,7 +4,6 @@
 
 use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, point};
 
-use super::sidebar::{entries, selected};
 use super::*;
 use crate::look::{self, ROW_HEIGHT};
 use crate::sidebar::View;

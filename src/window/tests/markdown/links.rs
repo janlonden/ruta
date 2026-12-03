@@ -2,7 +2,6 @@
 
 use gpui::{Modifiers, MouseButton};
 
-use super::super::sidebar::preview_has_keyboard;
 use super::super::toolbar::app_with_real_text;
 use super::*;
 use crate::markdown_view::TopBlock;
