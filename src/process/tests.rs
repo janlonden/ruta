@@ -1,12 +1,11 @@
 //! These tests ask the operating system about real child processes.
 
 use super::*;
+use crate::testing;
 
 #[test]
 fn the_working_directory_of_a_child_is_the_folder_it_started_in() {
-    let folder = std::env::temp_dir().join(format!("ruta-process-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    let folder = folder.canonicalize().unwrap();
+    let folder = testing::folder("process");
     let mut child = std::process::Command::new("sleep")
         .arg("5")
         .current_dir(&folder)

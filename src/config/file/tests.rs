@@ -1,10 +1,11 @@
 //! These tests read config files from a scratch folder.
 
 use super::*;
+use crate::testing;
 
 #[test]
 fn a_missing_file_gives_the_defaults() {
-    let path = std::env::temp_dir().join(format!("ruta-missing-{}.toml", std::process::id()));
+    let path = testing::folder("missing").join("ruta.toml");
     assert_eq!(
         load(&path, Platform::MacOs),
         Ok(Config::defaults(Platform::MacOs))
@@ -13,20 +14,19 @@ fn a_missing_file_gives_the_defaults() {
 
 #[test]
 fn a_file_is_read_from_disk() {
-    let path = std::env::temp_dir().join(format!("ruta-load-{}.toml", std::process::id()));
-    std::fs::write(&path, "[grid]\ncolumns = 30\n").unwrap();
+    let folder = testing::folder("load");
+    let path = folder.join("ruta.toml");
+    testing::write(&folder, "ruta.toml", "[grid]\ncolumns = 30\n");
     assert_eq!(load(&path, Platform::MacOs).unwrap().grid.columns(), 30);
-    std::fs::write(&path, "[grid]\ncolumns = 3\n").unwrap();
+    testing::write(&folder, "ruta.toml", "[grid]\ncolumns = 3\n");
     assert!(load(&path, Platform::MacOs).is_err());
-    std::fs::remove_file(&path).unwrap();
 }
 
 #[test]
 fn a_shell_program_is_found_by_its_path_or_in_a_folder_on_path() {
-    let folder = std::env::temp_dir().join(format!("ruta-programs-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = testing::folder("programs");
+    testing::write(&folder, "myshell", "");
     let program = folder.join("myshell");
-    std::fs::write(&program, "").unwrap();
     let path = std::env::join_paths([Path::new("/nowhere"), &folder]).unwrap();
 
     assert!(is_program(
@@ -46,14 +46,12 @@ fn a_shell_program_is_found_by_its_path_or_in_a_folder_on_path() {
         &path,
         Platform::MacOs
     ));
-    std::fs::remove_dir_all(&folder).unwrap();
 }
 
 #[test]
 fn a_shell_program_on_windows_is_found_without_its_exe_ending() {
-    let folder = std::env::temp_dir().join(format!("ruta-exe-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("myshell.exe"), "").unwrap();
+    let folder = testing::folder("exe");
+    testing::write(&folder, "myshell.exe", "");
 
     assert!(is_program("myshell", folder.as_os_str(), Platform::Windows));
     assert!(is_program(
@@ -62,5 +60,4 @@ fn a_shell_program_on_windows_is_found_without_its_exe_ending() {
         Platform::Windows
     ));
     assert!(!is_program("myshell", folder.as_os_str(), Platform::MacOs));
-    std::fs::remove_dir_all(&folder).unwrap();
 }
