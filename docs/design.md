@@ -121,6 +121,7 @@ The file name of the shell program, in any case and without `.exe`, picks how a 
 ## Sidebar
 
 - The sidebar is on the left of the window, from the toolbar down to the bottom. It follows the focused terminal's folder, and updates when the folder changes. A repo made in the folder, such as by `git init`, shows its branch and changes without a change of folder.
+- When the sidebar can't watch its folder, such as at the inotify limit on Linux, it still lists the folder when it moves there, but files that change on disk don't show by themselves. Under its entries it says so in dim text, with the reason. The text goes when the sidebar moves to another folder.
 - The sidebar shows either the file tree or the changes list. The toolbar has two labels above the sidebar, "Files" and "Changes" with the number of changed files. The label of the current view is marked, and a click on the other label switches to it.
 - The file tree is rooted at the root of the git repo or worktree. Outside a repo it is rooted at the folder itself.
 - The file tree hides git-ignored files by default, and a command shows them. It always shows dotfiles.

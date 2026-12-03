@@ -179,11 +179,17 @@ impl SidebarListing {
                 .await;
             let watcher = match watcher {
                 Ok(watcher) => watcher,
-                Err(error) => {
+                Err(mut error) => {
                     // The sidebar still lists the root when it moves there and when it is
                     // asked to, so only changes on disk go unseen. The message says why, such
-                    // as the inotify limit on Linux.
-                    eprintln!("ruta: {} is not watched: {error}", location.root.display());
+                    // as the inotify limit on Linux. It speaks of this folder, so the paths
+                    // would only crowd the narrow sidebar.
+                    error.paths.clear();
+                    let reason = error.to_string();
+                    this.update(cx, |this, cx| {
+                        this.change(|sidebar| sidebar.not_watched(&reason), cx);
+                    })
+                    .ok();
                     return;
                 }
             };
