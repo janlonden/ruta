@@ -140,7 +140,7 @@ fn title(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestC
 /// The title and the text of the dialog that "About Ruta" shows.
 fn about_dialog() -> (String, String) {
     (
-        "Ruta".into(),
+        crate::APP_NAME.into(),
         format!("Version {}", env!("CARGO_PKG_VERSION")),
     )
 }

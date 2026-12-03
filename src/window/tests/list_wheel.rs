@@ -1,11 +1,11 @@
 //! The wheel in the command palette and the file search, from `docs/design.md`, sections
 //! "Command palette" and "Find a file".
 
-use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, point};
+use gpui::{Modifiers, Point, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, point};
 
 use super::mouse::{display_offset, print_numbers};
 use super::*;
-use crate::list::Scroll;
+use crate::list::{Scroll, VISIBLE_ROWS};
 use crate::look::{self, ROW_HEIGHT};
 use crate::palette::Target;
 
@@ -22,12 +22,27 @@ fn palette_rows(
         .unwrap()
 }
 
-/// Turns the wheel over the first row that shows by `delta`, which is positive toward the
-/// top, as GPUI gives it.
+/// The rows that show when `first` is the first of them and the list is long enough.
+fn rows_from(first: usize) -> Range<usize> {
+    first..first + VISIBLE_ROWS
+}
+
+/// The debug selector of the palette's row at `index`.
+fn palette_row(index: usize) -> &'static str {
+    Box::leak(format!("palette-row-{index}").into())
+}
+
+/// Turns the wheel over the element that `selector` names by `delta`, which is positive
+/// toward the top, as GPUI gives it.
 fn wheel(selector: &'static str, delta: ScrollDelta, cx: &mut VisualTestContext) {
     let over = bounds(selector, cx).center();
+    wheel_at(over, delta, cx);
+}
+
+/// Turns the wheel at `position` by `delta`, as `wheel` does.
+fn wheel_at(position: Point<Pixels>, delta: ScrollDelta, cx: &mut VisualTestContext) {
     cx.simulate_event(ScrollEvent {
-        position: over,
+        position,
         delta,
         modifiers: Modifiers::default(),
         touch_phase: TouchPhase::Moved,
@@ -39,8 +54,11 @@ fn wheel(selector: &'static str, delta: ScrollDelta, cx: &mut VisualTestContext)
 /// Turns a mouse wheel over the palette by `rows` lines, down for a positive number.
 fn wheel_palette(rows: f32, window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) {
     let (shown, _) = palette_rows(window, cx);
-    let selector: &'static str = Box::leak(format!("palette-row-{}", shown.start).into());
-    wheel(selector, ScrollDelta::Lines(point(0., -rows)), cx);
+    wheel(
+        palette_row(shown.start),
+        ScrollDelta::Lines(point(0., -rows)),
+        cx,
+    );
 }
 
 fn open_palette(cx: &mut TestAppContext) -> (WindowHandle<RutaWindow>, VisualTestContext) {
@@ -58,18 +76,21 @@ fn the_wheel_scrolls_the_palette_and_stops_at_both_ends(cx: &mut TestAppContext)
             this.palette().unwrap().read(cx).palette().matches().len()
         })
         .unwrap();
-    assert!(count > 12 + 3);
-    assert_eq!(palette_rows(&window, &mut cx), (0..12, 0));
+    assert!(count > VISIBLE_ROWS + 3);
+    assert_eq!(palette_rows(&window, &mut cx), (rows_from(0), 0));
 
     wheel_palette(3., &window, &mut cx);
-    assert_eq!(palette_rows(&window, &mut cx), (3..15, 0));
+    assert_eq!(palette_rows(&window, &mut cx), (rows_from(3), 0));
     assert!(cx.debug_bounds("palette-row-14").is_some());
     assert!(cx.debug_bounds("palette-row-0").is_none());
 
     wheel_palette(1000., &window, &mut cx);
-    assert_eq!(palette_rows(&window, &mut cx), (count - 12..count, 0));
+    assert_eq!(
+        palette_rows(&window, &mut cx),
+        (rows_from(count - VISIBLE_ROWS), 0)
+    );
     wheel_palette(-1000., &window, &mut cx);
-    assert_eq!(palette_rows(&window, &mut cx), (0..12, 0));
+    assert_eq!(palette_rows(&window, &mut cx), (rows_from(0), 0));
 }
 
 #[gpui::test]
@@ -79,14 +100,14 @@ fn an_arrow_key_after_a_scroll_moves_the_selection_from_its_entry_and_shows_it(
     let (window, mut cx) = open_palette(cx);
     wheel_palette(5., &window, &mut cx);
     cx.simulate_keystrokes("down");
-    assert_eq!(palette_rows(&window, &mut cx), (1..13, 1));
+    assert_eq!(palette_rows(&window, &mut cx), (rows_from(1), 1));
 }
 
 #[gpui::test]
 fn a_query_after_a_scroll_shows_the_best_match_at_the_top_selected(cx: &mut TestAppContext) {
     let (window, mut cx) = open_palette(cx);
     wheel_palette(5., &window, &mut cx);
-    assert_eq!(palette_rows(&window, &mut cx), (5..17, 0));
+    assert_eq!(palette_rows(&window, &mut cx), (rows_from(5), 0));
     cx.simulate_input("focus");
     cx.run_until_parked();
     assert_eq!(palette_rows(&window, &mut cx), (0..4, 0));
@@ -100,9 +121,9 @@ fn a_slow_swipe_of_a_trackpad_scrolls_the_palette(cx: &mut TestAppContext) {
         .unwrap();
     let half_a_row = ScrollDelta::Pixels(point(px(0.), px(-row / 2.)));
     wheel("palette-row-0", half_a_row, &mut cx);
-    assert_eq!(palette_rows(&window, &mut cx), (0..12, 0));
+    assert_eq!(palette_rows(&window, &mut cx), (rows_from(0), 0));
     wheel("palette-row-0", half_a_row, &mut cx);
-    assert_eq!(palette_rows(&window, &mut cx), (1..13, 0));
+    assert_eq!(palette_rows(&window, &mut cx), (rows_from(1), 0));
 }
 
 #[gpui::test]
@@ -120,14 +141,13 @@ fn a_click_on_a_row_that_the_wheel_brought_into_view_runs_its_entry(cx: &mut Tes
                 .unwrap()
         })
         .unwrap();
-    assert!(index >= 12);
+    assert!(index >= VISIBLE_ROWS);
     wheel_palette(index as f32, &window, &mut cx);
     let (shown, selected) = palette_rows(&window, &mut cx);
     assert!(shown.contains(&index));
     assert_eq!(selected, 0);
 
-    let row: &'static str = Box::leak(format!("palette-row-{index}").into());
-    click(row, 1, &mut cx);
+    click(palette_row(index), 1, &mut cx);
     assert!(!palette_is_open(&window, &mut cx));
     assert!(
         window
@@ -143,24 +163,16 @@ fn the_wheel_over_the_palette_does_not_scroll_the_terminal_under_it(cx: &mut Tes
     print_numbers(&window, id, &mut cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
     wheel_palette(5., &window, &mut cx);
-    let over = bounds("palette-row-5", &mut cx).center();
-    let up = ScrollEvent {
-        position: over,
-        delta: ScrollDelta::Lines(point(0., 3.)),
-        modifiers: Modifiers::default(),
-        touch_phase: TouchPhase::Moved,
-        ..Default::default()
-    };
-    cx.simulate_event(up.clone());
-    cx.run_until_parked();
-    assert_eq!(palette_rows(&window, &mut cx), (2..14, 0));
+    let over = bounds(palette_row(5), &mut cx).center();
+    let up = ScrollDelta::Lines(point(0., 3.));
+    wheel_at(over, up, &mut cx);
+    assert_eq!(palette_rows(&window, &mut cx), (rows_from(2), 0));
     assert_eq!(display_offset(&window, id, &mut cx), 0);
 
     // Without the palette, the same turn of the wheel scrolls the terminal back.
     cx.simulate_keystrokes("escape");
     assert!(!palette_is_open(&window, &mut cx));
-    cx.simulate_event(up);
-    cx.run_until_parked();
+    wheel_at(over, up, &mut cx);
     assert_eq!(display_offset(&window, id, &mut cx), 3);
 }
 
@@ -184,20 +196,21 @@ fn the_wheel_scrolls_the_file_search(cx: &mut TestAppContext) {
             .unwrap()
     };
     wait_for("the search lists the files", &mut cx, |cx| rows(cx).0 == 20);
-    assert_eq!(rows(&mut cx), (20, 0..12, Some(0)));
+    assert_eq!(rows(&mut cx), (20, rows_from(0), Some(0)));
 
     wheel(
         "file-search-row-0",
         ScrollDelta::Lines(point(0., -3.)),
         &mut cx,
     );
-    assert_eq!(rows(&mut cx), (20, 3..15, Some(0)));
+    assert_eq!(rows(&mut cx), (20, rows_from(3), Some(0)));
     wheel(
         "file-search-row-3",
         ScrollDelta::Lines(point(0., -100.)),
         &mut cx,
     );
-    assert_eq!(rows(&mut cx), (20, 8..20, Some(0)));
+    let last_rows = rows_from(20 - VISIBLE_ROWS);
+    assert_eq!(rows(&mut cx), (20, last_rows.clone(), Some(0)));
     cx.simulate_keystrokes("up");
-    assert_eq!(rows(&mut cx), (20, 8..20, Some(19)));
+    assert_eq!(rows(&mut cx), (20, last_rows, Some(19)));
 }
