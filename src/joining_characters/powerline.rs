@@ -6,26 +6,25 @@
 use super::{CharacterCellPen, Point, Polygon, Shape};
 
 /// Draws a Powerline separator, and returns false for any other character.
-pub(super) fn draw(character: char, cell: &CharacterCellPen, mut emit: impl FnMut(Shape)) -> bool {
+pub(super) fn draw(
+    character: char,
+    character_cell: &CharacterCellPen,
+    mut emit: impl FnMut(Shape),
+) -> bool {
     let polygon = match character {
-        '\u{e0b0}' => Polygon::Triangle(solid(cell)),
-        '\u{e0b1}' => Polygon::Hexagon(thin(cell)),
-        '\u{e0b2}' => Polygon::Triangle(mirror(cell, solid(cell))),
-        '\u{e0b3}' => Polygon::Hexagon(mirror(cell, thin(cell))),
+        '\u{e0b0}' => Polygon::Triangle(solid(character_cell)),
+        '\u{e0b1}' => Polygon::Hexagon(thin(character_cell)),
+        '\u{e0b2}' => Polygon::Triangle(mirror(character_cell, solid(character_cell))),
+        '\u{e0b3}' => Polygon::Hexagon(mirror(character_cell, thin(character_cell))),
         _ => return false,
     };
     emit(Shape::Polygon(polygon));
     true
 }
 
-/// The character cell's left, top, right and bottom edges on whole device pixels.
-fn edges(cell: &CharacterCellPen) -> (f32, f32, f32, f32) {
-    (cell.x(0.), cell.y(0.), cell.x(1.), cell.y(1.))
-}
-
 /// The arrow that points right, filled.
-fn solid(cell: &CharacterCellPen) -> [Point; 3] {
-    let (left, top, right, bottom) = edges(cell);
+fn solid(character_cell: &CharacterCellPen) -> [Point; 3] {
+    let (left, top, right, bottom) = character_cell.edges();
     let middle = f32::midpoint(top, bottom);
     [(left, top), (right, middle), (left, bottom)].map(|(x, y)| Point { x, y })
 }
@@ -33,11 +32,11 @@ fn solid(cell: &CharacterCellPen) -> [Point; 3] {
 /// The arrow that points right as a light line from the left corners to the point. The inner
 /// edge runs at a light line's thickness from the outer one, and the line ends square at the
 /// left edge.
-fn thin(cell: &CharacterCellPen) -> [Point; 6] {
-    let (left, top, right, bottom) = edges(cell);
+fn thin(character_cell: &CharacterCellPen) -> [Point; 6] {
+    let (left, top, right, bottom) = character_cell.edges();
     let middle = f32::midpoint(top, bottom);
     let (width, half_height) = (right - left, middle - top);
-    let line = cell.middle_x(1) - cell.middle_x(-1);
+    let line = character_cell.middle_x(1) - character_cell.middle_x(-1);
     // How far the inner edge lies below the outer one along the left edge, and how far its
     // point lies left of the outer point.
     let drop = line * width.hypot(half_height) / width;
@@ -54,8 +53,8 @@ fn thin(cell: &CharacterCellPen) -> [Point; 6] {
 }
 
 /// The arrow turned to point left.
-fn mirror<const N: usize>(cell: &CharacterCellPen, points: [Point; N]) -> [Point; N] {
-    let (left, _, right, _) = edges(cell);
+fn mirror<const N: usize>(character_cell: &CharacterCellPen, points: [Point; N]) -> [Point; N] {
+    let (left, _, right, _) = character_cell.edges();
     points.map(|point| Point {
         x: left + right - point.x,
         y: point.y,

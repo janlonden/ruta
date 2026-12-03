@@ -17,7 +17,7 @@ One unit of the grid. Every edge of a terminal lies on a cell boundary.
 _Avoid_: Slot, square
 
 **Character cell**:
-The space that one character takes in a terminal, as opposed to a **Cell** of the grid. Only the PTY's `cell_width` and `cell_height` keep alacritty's word "cell" for it, because they mirror the fields of alacritty's `WindowSize`. Other identifiers and comments say "character cell".
+The space that one character takes in a terminal, as opposed to a **Cell** of the grid. Only names that mirror alacritty keep its word "cell" for it: alacritty's `Cell` type and a value of it named `cell`, and the PTY's `cell_width` and `cell_height`, which mirror the fields of alacritty's `WindowSize`. Other identifiers and comments say "character cell".
 _Avoid_: Cell, when it means this
 
 **Joining character**:

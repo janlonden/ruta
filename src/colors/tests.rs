@@ -132,19 +132,19 @@ fn gray_on_black(flags: Flags) -> Cell {
 
 /// The colors of `cell` in the dark theme with an orange accent, mixed in at one half when
 /// `highlight` is `Selected`.
-fn colors_of(cell: &Cell, highlight: Highlight) -> CellColors {
+fn colors_of(cell: &Cell, highlight: Highlight) -> CharacterCellColors {
     let theme = Theme {
         accent: rgb(0xc86400),
         ..Theme::dark()
     };
-    theme.cell_colors(cell, &Colors::default(), highlight, 0.5)
+    theme.character_cell_colors(cell, &Colors::default(), highlight, 0.5)
 }
 
 #[test]
-fn a_plain_cell_has_its_own_text_and_background() {
+fn a_plain_character_cell_has_its_own_text_and_background() {
     assert_eq!(
         colors_of(&gray_on_black(Flags::empty()), Highlight::None),
-        CellColors {
+        CharacterCellColors {
             text: rgb(0x969696),
             background: rgb(0x000000)
         }
@@ -152,10 +152,10 @@ fn a_plain_cell_has_its_own_text_and_background() {
 }
 
 #[test]
-fn an_inverse_cell_swaps_its_text_and_background() {
+fn an_inverse_character_cell_swaps_its_text_and_background() {
     assert_eq!(
         colors_of(&gray_on_black(Flags::INVERSE), Highlight::None),
-        CellColors {
+        CharacterCellColors {
             text: rgb(0x000000),
             background: rgb(0x969696)
         }
@@ -163,7 +163,7 @@ fn an_inverse_cell_swaps_its_text_and_background() {
 }
 
 #[test]
-fn a_dim_cell_has_text_at_two_thirds_of_its_strength() {
+fn a_dim_character_cell_has_text_at_two_thirds_of_its_strength() {
     assert_eq!(
         colors_of(&gray_on_black(Flags::DIM), Highlight::None).text,
         rgb(0x636363)
@@ -183,10 +183,10 @@ fn hidden_text_takes_the_color_of_the_background_it_ends_up_on() {
 }
 
 #[test]
-fn a_selected_cell_mixes_the_accent_into_its_background_and_keeps_its_text() {
+fn a_selected_character_cell_mixes_the_accent_into_its_background_and_keeps_its_text() {
     assert_eq!(
         colors_of(&gray_on_black(Flags::empty()), Highlight::Selected),
-        CellColors {
+        CharacterCellColors {
             text: rgb(0x969696),
             background: rgb(0x643200)
         }
@@ -198,8 +198,8 @@ fn the_current_match_of_a_search_is_drawn_on_yellow_in_the_terminal_background()
     let theme = Theme::dark();
     let cell = gray_on_black(Flags::INVERSE);
     assert_eq!(
-        theme.cell_colors(&cell, &Colors::default(), Highlight::CurrentMatch, 0.5),
-        CellColors {
+        theme.character_cell_colors(&cell, &Colors::default(), Highlight::CurrentMatch, 0.5),
+        CharacterCellColors {
             text: rgb(0x232325),
             background: rgb(0xffd60a)
         }
@@ -211,8 +211,8 @@ fn another_match_of_a_search_mixes_yellow_into_its_background_and_keeps_its_text
     let theme = Theme::dark();
     let cell = gray_on_black(Flags::empty());
     assert_eq!(
-        theme.cell_colors(&cell, &Colors::default(), Highlight::Match, 0.5),
-        CellColors {
+        theme.character_cell_colors(&cell, &Colors::default(), Highlight::Match, 0.5),
+        CharacterCellColors {
             text: rgb(0x969696),
             background: rgb(0x806b05)
         }

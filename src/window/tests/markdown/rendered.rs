@@ -283,8 +283,8 @@ fn a_paragraph_is_in_a_proportional_font_and_a_code_block_in_the_apps_font() {
         panic!("four lines of text: {widths:?}");
     };
     assert!(prose_m > 3. * prose_i, "{widths:?}");
-    // Eight characters of a monospace font take eight cells, and the ink of an "i" or an "M"
-    // sits inside its cell.
+    // Eight characters of a monospace font take eight character cells, and the ink of an "i" or
+    // an "M" sits inside its character cell.
     assert!((code_m - code_i).abs() < 0.25 * code_m, "{widths:?}");
 }
 
