@@ -384,9 +384,14 @@ impl PreviewView {
                 .size_full()
                 .into_any_element(),
             (Some(Shown::Markdown(view)), _) => view.clone().into_any_element(),
-            (Some(Shown::Diff(diff)), _) => Diff::new(diff).size_full().into_any_element(),
+            (Some(Shown::Diff(diff)), _) => Diff::new(diff)
+                // Kit's frame has the sheet's color, so it would show nothing and only take room
+                // from the diff.
+                .border_0()
+                .size_full()
+                .into_any_element(),
             (None, Some(Preview::Image(path))) => img(path.clone())
-                .object_fit(ObjectFit::Contain)
+                .object_fit(ObjectFit::ScaleDown)
                 .with_fallback({
                     let dim = look::hsla(theme.dim);
                     move || {

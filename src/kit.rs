@@ -81,8 +81,10 @@ pub(crate) fn key_bindings(cx: &App) -> Vec<KeyBinding> {
 
 /// Gives Kit's views Ruta's font, colors and light or dark mode. Kit's border color is the
 /// preview's background, because no hairline is drawn anywhere (`docs/design.md`, Look). Kit
-/// draws a line in that color around the diff and under its row with the file's name. The line
-/// numbers of a text file have that background too, because a text file sits straight on the
+/// draws a line in that color under the diff's row with the file's name. Kit's muted color is
+/// the preview's background too, because a diff has one background apart from its added and
+/// removed lines, and Kit fills the row at the start of each hunk with it. The line numbers of a
+/// text file have the preview's background as well, because a text file sits straight on the
 /// sheet (`docs/design.md`, Sidebar).
 pub(crate) fn follow_look(cx: &mut App) {
     init(cx);
@@ -107,6 +109,7 @@ pub(crate) fn follow_look(cx: &mut App) {
         look::hsla(theme.dim),
         look::hsla(theme.cursor),
         look::selected_text(&theme, theme.terminal_background),
+        look::hsla(theme.terminal_background),
     ];
     let kit = Theme::global(cx);
     let current = [
@@ -116,6 +119,7 @@ pub(crate) fn follow_look(cx: &mut App) {
         kit.colors.muted_foreground,
         kit.colors.caret,
         kit.colors.selection,
+        kit.colors.muted,
     ];
     let gutter = Some(look::hsla(theme.terminal_background));
     // The preview and the fields call this on every render, so a matching theme must not be
@@ -134,6 +138,7 @@ pub(crate) fn follow_look(cx: &mut App) {
         muted_foreground,
         caret,
         selection,
+        muted,
     ] = colors;
     Theme::update(cx, |kit| {
         kit.font_family = family.clone();
@@ -147,6 +152,7 @@ pub(crate) fn follow_look(cx: &mut App) {
         kit.colors.muted_foreground = muted_foreground;
         kit.colors.caret = caret;
         kit.colors.selection = selection;
+        kit.colors.muted = muted;
         let mut highlight = (*kit.highlight_theme).clone();
         highlight.style.editor_gutter_background = gutter;
         kit.highlight_theme = Arc::new(highlight);

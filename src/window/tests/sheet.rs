@@ -6,6 +6,7 @@ use gpui::{Bounds, Modifiers, TestAppContext, point};
 use super::sidebar::entries;
 use super::*;
 
+mod diff_and_image;
 mod rows;
 
 /// The bounds of the sheet, once the preview has drawn.
@@ -20,15 +21,6 @@ fn grid(cx: &mut VisualTestContext) -> Bounds<Pixels> {
     cx.debug_bounds("grid").expect("the grid is drawn")
 }
 
-/// A PNG file of one pixel.
-fn png() -> Vec<u8> {
-    let mut bytes = std::io::Cursor::new(Vec::new());
-    image::RgbImage::from_pixel(1, 1, image::Rgb([255, 0, 255]))
-        .write_to(&mut bytes, image::ImageFormat::Png)
-        .unwrap();
-    bytes.into_inner()
-}
-
 /// Whether the preview shows one kind of file.
 type IsKind = fn(&Preview) -> bool;
 
@@ -40,7 +32,12 @@ fn the_sheet_has_the_same_bounds_for_a_text_a_markdown_file_a_diff_an_image_and_
         "sheet-kinds",
         &[("a.txt", "a\n"), ("b.md", "# B\n"), ("d.bin", "\0\0\0")],
     );
-    testing::write_bytes(&repo, "c.png", &png());
+    let magenta = Rgb {
+        r: 255,
+        g: 0,
+        b: 255,
+    };
+    testing::write_bytes(&repo, "c.png", &png(1, 1, magenta));
     testing::git(&repo, &["add", "c.png"]);
     testing::git(&repo, &["commit", "-q", "-m", "c"]);
     // The one change, which the changes list selects.
