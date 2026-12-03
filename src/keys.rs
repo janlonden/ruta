@@ -48,7 +48,9 @@ pub(crate) struct KeyPress<'a> {
 /// returns ESC and that character. Returns `None` for other Cmd chords, which are Ruta's
 /// commands, and for keys that type text, which the view's input handler writes so that dead
 /// keys and input methods can compose. On Windows that includes Ctrl+Alt with a key that
-/// types a character, because Windows reports `AltGr` as Ctrl+Alt.
+/// types a character, because Windows reports `AltGr` as Ctrl+Alt. While the program has
+/// turned on the Kitty keyboard protocol, the keys that the protocol tells apart send its
+/// sequences instead (`kitty`).
 pub(crate) fn encode(
     press: &KeyPress,
     mode: TermMode,
@@ -68,6 +70,9 @@ pub(crate) fn encode(
         Platform::MacOs => option == OptionKey::Meta,
         Platform::Linux | Platform::Windows => true,
     };
+    if let Some(bytes) = kitty(press, mode, alt_is_meta) {
+        return Some(bytes);
+    }
     if alt_is_meta && let Some(bytes) = meta(press) {
         return Some(bytes);
     }
@@ -112,6 +117,89 @@ pub(crate) fn encode(
         return control_code(press.key).map(|code| vec![code]);
     }
     None
+}
+
+/// The Kitty keyboard protocol's sequence for a key that legacy bytes can't tell apart, for a
+/// program that turned the protocol on. Returns `None` for the keys whose legacy bytes the
+/// protocol keeps: unmodified keys, arrows, Home and End, which already carry xterm's
+/// modifier, and Alt or Ctrl alone with Backspace, which edit the line (`docs/design.md`,
+/// Keyboard). Keys that type text with no modifier or with Shift alone stay with the input
+/// handler, even when the program asks for every key as a sequence, so that dead keys and
+/// input methods can compose.
+fn kitty(press: &KeyPress, mode: TermMode, alt_is_meta: bool) -> Option<Vec<u8>> {
+    let every_key = mode.contains(TermMode::REPORT_ALL_KEYS_AS_ESC);
+    if !every_key && !mode.contains(TermMode::DISAMBIGUATE_ESC_CODES) {
+        return None;
+    }
+    let modifiers = press.modifiers;
+    let parameter = xterm_modifier(modifiers);
+    let modified = parameter.is_some();
+    let parameter = parameter.unwrap_or(1);
+    let csi_u = |code: String| match parameter {
+        1 => format!("\x1b[{code}u").into_bytes(),
+        _ => format!("\x1b[{code};{parameter}u").into_bytes(),
+    };
+    let tilde = |number: u8| format!("\x1b[{number};{parameter}~").into_bytes();
+    let line_editing = modifiers
+        == Modifiers {
+            alt: true,
+            ..Modifiers::default()
+        }
+        || modifiers
+            == Modifiers {
+                control: true,
+                ..Modifiers::default()
+            };
+    match press.key {
+        "escape" => Some(csi_u("27".into())),
+        "enter" if modified || every_key => Some(csi_u("13".into())),
+        "tab" if modified || every_key => Some(csi_u("9".into())),
+        "backspace" if (modified && !line_editing) || (every_key && !modified) => {
+            Some(csi_u("127".into()))
+        }
+        _ if !modified => None,
+        "insert" => Some(tilde(2)),
+        "delete" => Some(tilde(3)),
+        "pageup" => Some(tilde(5)),
+        "pagedown" => Some(tilde(6)),
+        "f1" => Some(format!("\x1b[1;{parameter}P").into_bytes()),
+        "f2" => Some(format!("\x1b[1;{parameter}Q").into_bytes()),
+        // The protocol moves F3 off `CSI R`, which is also the cursor position report.
+        "f3" => Some(tilde(13)),
+        "f4" => Some(format!("\x1b[1;{parameter}S").into_bytes()),
+        "f5" => Some(tilde(15)),
+        "f6" => Some(tilde(17)),
+        "f7" => Some(tilde(18)),
+        "f8" => Some(tilde(19)),
+        "f9" => Some(tilde(20)),
+        "f10" => Some(tilde(21)),
+        "f11" => Some(tilde(23)),
+        "f12" => Some(tilde(24)),
+        _ if !(modifiers.control || (modifiers.alt && alt_is_meta)) => None,
+        "space" => Some(csi_u("32".into())),
+        key => {
+            let mut chars = key.chars();
+            let (Some(character), None) = (chars.next(), chars.next()) else {
+                return None;
+            };
+            let code = u32::from(character);
+            let mut shifted = character.to_uppercase();
+            let alternate = match (shifted.next(), shifted.next()) {
+                (Some(upper), None)
+                    if modifiers.shift
+                        && upper != character
+                        && mode.contains(TermMode::REPORT_ALTERNATE_KEYS) =>
+                {
+                    Some(u32::from(upper))
+                }
+                _ => None,
+            };
+            Some(csi_u(match alternate {
+                Some(upper) => format!("{code}:{upper}"),
+                None => code.to_string(),
+            }))
+        }
+    }
 }
 
 /// The line-editing bytes that Ghostty sends on macOS for `⌘←`, `⌘→` and `⌘⌫`. Linux

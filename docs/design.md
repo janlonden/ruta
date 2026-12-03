@@ -199,6 +199,15 @@ On Linux and Windows, Alt and a key that types a character send ESC and that cha
 
 Windows reports AltGr as Ctrl+Alt. Ctrl+Alt and a key that types a character there types that character, so AltGr+E types `€` on a Swedish layout and AltGr+Q types `@` on a German one. A Ctrl+Alt chord that types no character keeps its bytes: Ctrl+Alt and an arrow sends the xterm sequence, and Ctrl+Alt and a letter that has no AltGr character sends the letter's control code. On macOS and Linux, Ctrl+Alt and a letter always sends the control code.
 
+A program can turn on the Kitty keyboard protocol, as Claude Code, fish and Neovim do, and Ruta then sends the protocol's sequences for the keys that legacy bytes can't tell apart. Claude Code asks for it at startup, so Shift+Enter there sends `ESC [13;2u` and adds a new line, where plain Enter sends a return. Esc sends `ESC [27u`. Enter, Tab and Backspace with a modifier send their code and the modifier, as in `ESC [9;2u` for Shift+Tab. Ctrl with a key that types a character sends the key's code, so `Ctrl+C` sends `ESC [99;5u`. Alt does the same where Alt is Meta. Insert, Delete, Page Up, Page Down and the function keys with a modifier send xterm's sequence with the modifier, and F3 sends `ESC [13~` there. When the program asks for alternate keys, a letter with Shift adds its upper case, as in `ESC [97:65;6u` for `Ctrl+Shift+A`. These keys keep their bytes:
+
+- Keys with no modifier, other than Esc. When the program asks for every key as a sequence, Enter, Tab and Backspace send theirs too.
+- Arrows, Home and End, whose xterm sequences already carry the modifier.
+- The keys in the table above, and AltGr on Windows.
+- Keys that type text with no modifier or with Shift. The input handler writes them, so dead keys and input methods can compose, even when the program asks for every key as a sequence.
+
+Ruta sends no key release, no associated text and no key of the base layout.
+
 ## Command palette
 
 `⌘⇧P` opens the palette. It lists every command with its key, and one entry per minimized terminal. The entry of a minimized terminal restores it and shows the key that restores its position in the minimized bar, so the restore commands appear as these entries and not on their own. The palette leaves out the commands that work only inside the palette, the sidebar, or the preview.

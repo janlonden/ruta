@@ -1,6 +1,8 @@
 //! These tests start real POSIX shells on real PTYs, and put `~/.local/bin` on a POSIX PATH.
 
 use super::*;
+use alacritty_terminal::term::TermMode;
+
 use crate::testing::{self, sh, wait_for};
 
 #[test]
@@ -187,4 +189,15 @@ fn an_empty_path_becomes_local_bin() {
         with_local_bin(OsStr::new(""), &home),
         Some(local_bin.into_os_string())
     );
+}
+
+#[test]
+fn a_program_can_turn_on_the_kitty_keyboard_protocol() {
+    let (pty, _events) = Pty::spawn(&sh(), &testing::folder("kitty"), SIZE).unwrap();
+    // Claude Code pushes these flags: disambiguate the escape codes and report alternate keys.
+    pty.write(b"printf '\\033[>5u'\r".to_vec());
+    let flags = TermMode::DISAMBIGUATE_ESC_CODES | TermMode::REPORT_ALTERNATE_KEYS;
+    wait_for("the terminal takes the flags", || {
+        pty.term().lock().mode().contains(flags)
+    });
 }

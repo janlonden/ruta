@@ -289,3 +289,170 @@ fn a_program_that_asked_for_focus_reports_gets_them() {
     );
     assert_eq!(focus_report(true, TermMode::empty()), None);
 }
+
+/// The flags that Claude Code turns on: disambiguate the escape codes and report alternate
+/// keys.
+const KITTY: TermMode = TermMode::DISAMBIGUATE_ESC_CODES.union(TermMode::REPORT_ALTERNATE_KEYS);
+
+#[test]
+fn shift_enter_is_told_from_enter_under_the_kitty_protocol() {
+    assert_eq!(
+        press_in(KITTY, "", "enter", Some("\n")),
+        Some(b"\r".to_vec())
+    );
+    let shift_enter = press_in(KITTY, "shift", "enter", Some("\n"));
+    assert_eq!(shift_enter, Some(b"\x1b[13;2u".to_vec()));
+    assert_eq!(
+        press_in(KITTY, "ctrl", "enter", None),
+        Some(b"\x1b[13;5u".to_vec())
+    );
+    assert_eq!(
+        press_in(KITTY, "alt", "enter", None),
+        Some(b"\x1b[13;3u".to_vec())
+    );
+}
+
+#[test]
+fn escape_sends_its_code_under_the_kitty_protocol() {
+    assert_eq!(
+        press_in(KITTY, "", "escape", None),
+        Some(b"\x1b[27u".to_vec())
+    );
+    assert_eq!(
+        press_in(KITTY, "shift", "escape", None),
+        Some(b"\x1b[27;2u".to_vec())
+    );
+}
+
+#[test]
+fn modified_tab_and_backspace_send_their_codes_under_the_kitty_protocol() {
+    assert_eq!(press_in(KITTY, "", "tab", Some("\t")), Some(b"\t".to_vec()));
+    assert_eq!(
+        press_in(KITTY, "shift", "tab", None),
+        Some(b"\x1b[9;2u".to_vec())
+    );
+    assert_eq!(press_in(KITTY, "", "backspace", None), Some(vec![0x7f]));
+    let shift_backspace = press_in(KITTY, "shift", "backspace", None);
+    assert_eq!(shift_backspace, Some(b"\x1b[127;2u".to_vec()));
+}
+
+#[test]
+fn the_line_editing_backspaces_keep_their_bytes_under_the_kitty_protocol() {
+    assert_eq!(
+        press_in(KITTY, "alt", "backspace", None),
+        Some(b"\x1b\x7f".to_vec())
+    );
+    assert_eq!(press_in(KITTY, "ctrl", "backspace", None), Some(vec![0x17]));
+}
+
+#[test]
+fn ctrl_chords_send_the_key_code_and_modifier_under_the_kitty_protocol() {
+    assert_eq!(
+        press_in(KITTY, "ctrl", "c", None),
+        Some(b"\x1b[99;5u".to_vec())
+    );
+    assert_eq!(
+        press_in(KITTY, "ctrl", "1", None),
+        Some(b"\x1b[49;5u".to_vec())
+    );
+    assert_eq!(
+        press_in(KITTY, "ctrl", "space", Some(" ")),
+        Some(b"\x1b[32;5u".to_vec())
+    );
+    assert_eq!(
+        press_in(KITTY, "ctrl alt", "e", Some("€")),
+        Some(b"\x1b[101;7u".to_vec())
+    );
+}
+
+#[test]
+fn a_shifted_letter_reports_its_upper_case_when_the_program_asks_for_alternate_keys() {
+    let alternate = press_in(KITTY, "ctrl shift", "a", None);
+    assert_eq!(alternate, Some(b"\x1b[97:65;6u".to_vec()));
+    let plain = press_in(TermMode::DISAMBIGUATE_ESC_CODES, "ctrl shift", "a", None);
+    assert_eq!(plain, Some(b"\x1b[97;6u".to_vec()));
+}
+
+#[test]
+fn alt_with_a_letter_follows_the_option_setting_under_the_kitty_protocol() {
+    let meta = encode_with(Platform::MacOs, OptionKey::Meta, KITTY, "alt", "b", None);
+    assert_eq!(meta, Some(b"\x1b[98;3u".to_vec()));
+    assert_eq!(press_in(KITTY, "alt", "a", Some("å")), None);
+    let linux = encode_with(
+        Platform::Linux,
+        OptionKey::Character,
+        KITTY,
+        "alt",
+        "b",
+        None,
+    );
+    assert_eq!(linux, Some(b"\x1b[98;3u".to_vec()));
+}
+
+#[test]
+fn altgr_still_types_its_character_on_windows_under_the_kitty_protocol() {
+    let altgr = encode_with(
+        Platform::Windows,
+        OptionKey::Character,
+        KITTY,
+        "ctrl alt",
+        "e",
+        Some("€"),
+    );
+    assert_eq!(altgr, None);
+}
+
+#[test]
+fn text_arrows_and_line_editing_keys_keep_their_bytes_under_the_kitty_protocol() {
+    assert_eq!(press_in(KITTY, "", "a", Some("a")), None);
+    assert_eq!(press_in(KITTY, "shift", "a", Some("A")), None);
+    assert_eq!(press_in(KITTY, "", "up", None), Some(b"\x1b[A".to_vec()));
+    assert_eq!(
+        press_in(KITTY, "ctrl", "right", None),
+        Some(b"\x1b[1;5C".to_vec())
+    );
+    assert_eq!(
+        press_in(KITTY, "alt", "left", None),
+        Some(b"\x1bb".to_vec())
+    );
+    assert_eq!(press_in(KITTY, "cmd", "backspace", None), Some(vec![0x15]));
+    assert_eq!(press_in(KITTY, "", "f3", None), Some(b"\x1bOR".to_vec()));
+}
+
+#[test]
+fn modified_function_and_editing_keys_carry_the_modifier_under_the_kitty_protocol() {
+    assert_eq!(
+        press_in(KITTY, "ctrl", "delete", None),
+        Some(b"\x1b[3;5~".to_vec())
+    );
+    assert_eq!(
+        press_in(KITTY, "shift", "f1", None),
+        Some(b"\x1b[1;2P".to_vec())
+    );
+    assert_eq!(
+        press_in(KITTY, "shift", "f3", None),
+        Some(b"\x1b[13;2~".to_vec())
+    );
+    assert_eq!(
+        press_in(KITTY, "alt", "f5", None),
+        Some(b"\x1b[15;3~".to_vec())
+    );
+}
+
+#[test]
+fn enter_tab_and_backspace_send_their_codes_when_the_program_asks_for_every_key() {
+    let every = TermMode::REPORT_ALL_KEYS_AS_ESC;
+    assert_eq!(
+        press_in(every, "", "enter", Some("\n")),
+        Some(b"\x1b[13u".to_vec())
+    );
+    assert_eq!(
+        press_in(every, "", "tab", Some("\t")),
+        Some(b"\x1b[9u".to_vec())
+    );
+    assert_eq!(
+        press_in(every, "", "backspace", None),
+        Some(b"\x1b[127u".to_vec())
+    );
+    assert_eq!(press_in(every, "", "a", Some("a")), None);
+}

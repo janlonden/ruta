@@ -144,7 +144,13 @@ impl Pty {
     ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
         let (events_tx, events_rx) = unbounded();
         let listener = Listener(events_tx);
-        let term = Term::new(Config::default(), &size, listener.clone());
+        // Programs such as Claude Code ask for the Kitty keyboard protocol to tell Shift+Enter
+        // from Enter, and alacritty_terminal ignores the request unless this is on.
+        let config = Config {
+            kitty_keyboard: true,
+            ..Config::default()
+        };
+        let term = Term::new(config, &size, listener.clone());
         let term = Arc::new(FairMutex::new(term));
 
         let mut env = HashMap::from([
