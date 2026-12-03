@@ -1,11 +1,10 @@
 //! The task list items of Rendered Markdown, whose checkbox Ruta draws (`docs/design.md`,
 //! Look).
 
-use gpui::{Modifiers, MouseButton};
-
+use super::super::click::click_at;
 use super::super::toolbar::app_with_real_text;
 use super::*;
-use crate::colors::{Theme, mix};
+use crate::colors::Theme;
 use crate::look::INLINE_CODE_MIX;
 
 /// The sheet in the window of `rendered_shot`, 900 pixels wide: from its left edge to the
@@ -18,11 +17,7 @@ fn dark_shot(
     window: WindowHandle<RutaWindow>,
     name: &str,
 ) -> RgbaImage {
-    cx.update_window(window.into(), |_, _, cx| {
-        crate::look::follow_appearance(gpui::WindowAppearance::Dark, cx);
-        cx.refresh_windows();
-    })
-    .unwrap();
+    follow_appearance(cx, window, WindowAppearance::Dark);
     repaint(cx, window);
     let image = screenshot(cx, window);
     dump(&image, name);
@@ -76,14 +71,6 @@ fn the_checkboxes_of_a_task_list_have_the_dim_text_color_in_light_and_in_dark_mo
     }
 }
 
-/// Clicks the left button at `at`.
-fn click_at(at: Point<Pixels>, cx: &mut VisualTestContext) {
-    cx.simulate_mouse_move(at, None, Modifiers::default());
-    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
-    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
-    cx.run_until_parked();
-}
-
 #[test]
 fn a_task_shows_its_bold_text_inline_code_and_link_and_a_click_on_the_link_follows_it() {
     let mut app = app_with_real_text();
@@ -105,6 +92,7 @@ fn a_task_shows_its_bold_text_inline_code_and_link_and_a_click_on_the_link_follo
     let gap = px(crate::look::TASK_BOX_GAP);
     click_at(
         point(checkbox.right() + gap + px(2.), checkbox.center().y),
+        1,
         &mut cx,
     );
     wait_for("the guide is rendered", &mut cx, |cx| {
@@ -128,13 +116,13 @@ fn a_task_draws_its_bold_text_inline_code_and_link() {
     };
     // The same letters are wider in bold.
     assert!(width(&lines[1]) > width(&lines[0]));
-    let code = mix(theme.foreground, theme.terminal_background, INLINE_CODE_MIX);
-    for color in [theme.accent, code] {
+    let code = crate::look::text_mix(&theme, INLINE_CODE_MIX);
+    for color in [crate::look::hsla(theme.accent), code] {
         assert!(area_has(
             &image,
             xs.clone(),
             lines[2].clone(),
-            near(crate::look::hsla(color).into())
+            near(color.into())
         ));
     }
 }
@@ -149,7 +137,7 @@ fn a_click_on_a_checkbox_changes_neither_the_file_nor_what_the_preview_shows() {
     let shown = |cx: &mut VisualTestContext| (preview(&window, cx), rendered_text(&window, cx));
     let before = shown(&mut cx);
     for name in ["task Open", "task Done"] {
-        click_at(cx.debug_bounds(name).unwrap().center(), &mut cx);
+        click_at(cx.debug_bounds(name).unwrap().center(), 1, &mut cx);
         assert_eq!(shown(&mut cx), before);
     }
     assert_eq!(std::fs::read_to_string(repo.join("a.md")).unwrap(), text);

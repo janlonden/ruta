@@ -54,7 +54,10 @@ pub(super) fn click(selector: &'static str, count: usize, cx: &mut VisualTestCon
     click_at(position, count, cx);
 }
 
-fn click_at(position: Point<gpui::Pixels>, count: usize, cx: &mut VisualTestContext) {
+/// Moves the pointer to `position` and clicks the left button there `count` times, as a double
+/// click does for 2.
+pub(super) fn click_at(position: Point<gpui::Pixels>, count: usize, cx: &mut VisualTestContext) {
+    cx.simulate_mouse_move(position, None, Modifiers::default());
     for click_count in 1..=count {
         cx.simulate_event(MouseDownEvent {
             position,
@@ -65,6 +68,7 @@ fn click_at(position: Point<gpui::Pixels>, count: usize, cx: &mut VisualTestCont
         });
         cx.simulate_mouse_up(position, MouseButton::Left, Modifiers::default());
     }
+    cx.run_until_parked();
 }
 
 /// A repo with a folder, two files and a changed file, and a window with its entries listed.

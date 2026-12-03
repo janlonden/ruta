@@ -9,13 +9,6 @@ use super::super::sidebar::{entries, preview_has_keyboard};
 use super::super::toolbar::app_with_real_text;
 use super::*;
 
-/// The bounds of the element whose debug selector is `selector`.
-fn bounds(selector: &'static str, cx: &mut VisualTestContext) -> Bounds<Pixels> {
-    cx.run_until_parked();
-    cx.debug_bounds(selector)
-        .unwrap_or_else(|| panic!("{selector} is drawn"))
-}
-
 /// A window of 1600 by 800 logical pixels with the sidebar hidden, showing `path`, the one
 /// file of a repo, in the preview.
 fn preview_of(
@@ -23,10 +16,7 @@ fn preview_of(
     path: &str,
     cx: &mut TestAppContext,
 ) -> (WindowHandle<RutaWindow>, VisualTestContext) {
-    let repo = testing::repo(name, &[(path, "a\n")]);
-    let (window, mut cx) = open_without_sidebar(&repo, cx);
-    cx.simulate_resize(size(px(1600.), px(800.)));
-    open_from_file_search(&window, &mut cx);
+    let (window, cx, _) = window_with_file(name, path, b"a\n", size(px(1600.), px(800.)), cx);
     (window, cx)
 }
 

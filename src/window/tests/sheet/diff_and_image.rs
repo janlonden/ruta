@@ -213,15 +213,10 @@ fn shot(name: &str, dark: bool) -> String {
     format!("shot-sheet-{name}-{}", if dark { "dark" } else { "light" })
 }
 
-/// The device pixels of a range of logical pixels.
-fn device(range: Range<f32>) -> Range<u32> {
-    (range.start * SCALE) as u32..(range.end * SCALE) as u32
-}
-
 /// Whether an image's extent covers `body` from edge to edge. A device pixel at each edge may
 /// blend the image with the sheet.
 fn spans(extent: &Range<u32>, body: Range<f32>) -> bool {
-    let body = device(body);
+    let body = device(&body);
     extent.start.abs_diff(body.start) <= 1 && extent.end.abs_diff(body.end) <= 1
 }
 
@@ -237,7 +232,7 @@ fn a_small_image_keeps_its_size_on_the_usual_sheet() {
         let (xs, ys) = image_extent(&shot("small-image", dark), 48, 32, dark);
         assert!(is_long(&xs, 48), "{xs:?}");
         assert!(is_long(&ys, 32), "{ys:?}");
-        assert!(xs.start >= device(BODY.0).start && xs.end <= device(BODY.0).end);
+        assert!(xs.start >= device(&BODY.0).start && xs.end <= device(&BODY.0).end);
     }
 }
 
@@ -277,7 +272,7 @@ fn an_image_1000_by_2000_is_scaled_down_to_the_bodys_height_on_the_usual_sheet()
         let (xs, ys) = image_extent(&shot("image-1000-by-2000", dark), 1000, 2000, dark);
         assert!(spans(&ys, BODY.1), "{ys:?}");
         assert!(xs.len().abs_diff(ys.len() / 2) <= 2, "{xs:?}");
-        assert!(xs.start >= device(BODY.0).start && xs.end <= device(BODY.0).end);
+        assert!(xs.start >= device(&BODY.0).start && xs.end <= device(&BODY.0).end);
     }
 }
 

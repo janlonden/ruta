@@ -5,7 +5,8 @@
 
 use super::super::toolbar::app_with_real_text;
 use super::*;
-use crate::colors::{Theme, mix};
+use crate::colors::Theme;
+use crate::look::text_mix;
 
 /// The left and the right end of the text of Rendered Markdown on the sheet.
 const TEXT: Range<f32> = 312.0..845.0;
@@ -20,11 +21,6 @@ fn theme(appearance: WindowAppearance) -> Theme {
     }
 }
 
-/// `share` of the text color over the sheet's background, as the design gives a mix.
-fn text_mix(theme: &Theme, share: f32) -> Rgba {
-    crate::look::hsla(mix(theme.foreground, theme.terminal_background, share)).into()
-}
-
 /// A strip a corner inside the left edge of a box, left of its text. The edges of letters blend
 /// into every color, and the box's corners blend with the sheet, so the top and bottom of a
 /// box come from this strip.
@@ -33,11 +29,6 @@ const MARGIN: Range<f32> = 320.0..324.0;
 /// The logical pixel of the device pixel at `device`.
 fn logical(device: u32) -> f32 {
     device as f32 / SCALE
-}
-
-/// The device pixels of `range`, given in logical pixels.
-fn device(range: &Range<f32>) -> Range<u32> {
-    (range.start * SCALE) as u32..(range.end * SCALE) as u32
 }
 
 /// `range` of device pixels in logical pixels.
@@ -89,13 +80,13 @@ fn a_tables_body_has_the_box_color_and_no_line_between_its_rows_and_cells() {
     ] {
         let (_cx, _window, image) = rendered_shot_in(name, TABLE, 900., appearance);
         let theme = theme(appearance);
-        let is_box = near(text_mix(&theme, 0.045));
+        let is_box = near(text_mix(&theme, 0.045).into());
         let corner = crate::look::CORNER_RADIUS;
         let across = extent_where(&image, TEXT, BODY, &is_box).0;
         let [down] = &boxes(&image, &is_box)[..] else {
             panic!("{name}: one table");
         };
-        let head = extent_where(&image, MARGIN, BODY, near(text_mix(&theme, 0.09))).1;
+        let head = extent_where(&image, MARGIN, BODY, near(text_mix(&theme, 0.09).into())).1;
         // The body runs from under the head row to the table's bottom, and the corners of the
         // box blend with the sheet, so the scan stays a corner inside each side.
         let xs = logical(across.start) + corner..logical(across.end) - corner;
@@ -223,7 +214,12 @@ fn a_rule_is_a_short_bar_in_the_middle_of_the_sheet_and_no_line_spans_the_sheet(
         let theme = theme(appearance);
         // The edges of the letters at the left blend into every color, so the bar is looked
         // for right of them.
-        let (xs, ys) = extent_where(&image, 400.0..TEXT.end, BODY, near(text_mix(&theme, 0.16)));
+        let (xs, ys) = extent_where(
+            &image,
+            400.0..TEXT.end,
+            BODY,
+            near(text_mix(&theme, 0.16).into()),
+        );
         let (width, height) = (logical(xs.end - xs.start), logical(ys.end - ys.start));
         assert!(
             (width - 40.).abs() <= 1. && (height - 3.).abs() <= 1.,
@@ -318,8 +314,8 @@ fn no_line_is_drawn_in_the_preview_of_markdown_with_a_table_a_code_block_a_quote
         // background of a box, so no line runs along a box's top or bottom.
         let fills = [
             near(crate::look::hsla(sheet).into()),
-            near(text_mix(&theme, 0.045)),
-            near(text_mix(&theme, 0.09)),
+            near(text_mix(&theme, 0.045).into()),
+            near(text_mix(&theme, 0.09).into()),
             near(crate::look::hsla(theme.window_background).into()),
         ];
         let stray = count(&image, MARGIN, BODY, |pixel| {
@@ -328,7 +324,7 @@ fn no_line_is_drawn_in_the_preview_of_markdown_with_a_table_a_code_block_a_quote
         assert_eq!(stray, 0, "{name}");
         // The quote's bar is 3 pixels wide in a 20 % mix, with the sheet right of it, and its
         // text is a 70 % mix.
-        let bar = near(text_mix(&theme, 0.2));
+        let bar = near(text_mix(&theme, 0.2).into());
         let (bar_xs, quote) = extent_where(&image, TEXT.start..MARGIN.start, BODY, &bar);
         assert_eq!(logical(bar_xs.end - bar_xs.start), 3., "{name}: {bar_xs:?}");
         let quote = logical_range(&quote);
@@ -342,7 +338,7 @@ fn no_line_is_drawn_in_the_preview_of_markdown_with_a_table_a_code_block_a_quote
                 &image,
                 text.clone(),
                 quote.clone(),
-                near(text_mix(&theme, 0.7))
+                near(text_mix(&theme, 0.7).into())
             ),
             "{name}"
         );

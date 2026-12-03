@@ -348,6 +348,11 @@ fn screenshot(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) -> 
     cx.capture_screenshot(window.into()).unwrap()
 }
 
+/// The device pixels of `range`, given in logical pixels.
+fn device(range: &Range<f32>) -> Range<u32> {
+    (range.start * SCALE) as u32..(range.end * SCALE) as u32
+}
+
 /// The logical heights of the row of device pixels at `y`.
 fn row(y: f32) -> Range<f32> {
     y..y + 1. / SCALE

@@ -3,7 +3,7 @@
 //! selection, `source` the switch to the source, `links` the links, `images` the images and
 //! `blocks` the boxes of a table, a code block, frontmatter, a quote and a rule.
 
-use gpui::{Pixels, Point, Rgba, WindowAppearance, point};
+use gpui::{Pixels, Point, WindowAppearance, point};
 
 use super::sidebar::entries;
 use super::*;
@@ -96,11 +96,7 @@ fn shot(
         testing::write_bytes(&repo, path, bytes);
     }
     let (mut cx, window) = open_headless(&repo, size(px(width), px(600.)), |this, _| this);
-    cx.update_window(window.into(), |_, _, cx| {
-        crate::look::follow_appearance(appearance, cx);
-        cx.refresh_windows();
-    })
-    .unwrap();
+    follow_appearance(&mut cx, window, appearance);
     wait_until("the sidebar lists the file", &mut cx, window, |this, cx| {
         this.sidebar(cx).location().is_some()
     });
@@ -114,6 +110,19 @@ fn shot(
     let image = screenshot(&mut cx, window);
     dump(&image, name);
     (cx, window, image)
+}
+
+/// Switches the window to the light or the dark `appearance`.
+fn follow_appearance(
+    cx: &mut HeadlessAppContext,
+    window: WindowHandle<RutaWindow>,
+    appearance: WindowAppearance,
+) {
+    cx.update_window(window.into(), |_, _, cx| {
+        crate::look::follow_appearance(appearance, cx);
+        cx.refresh_windows();
+    })
+    .unwrap();
 }
 
 /// A pixel of text in the text color or close to it.

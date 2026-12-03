@@ -9,11 +9,16 @@ use super::*;
 mod diff_and_image;
 mod rows;
 
+/// The bounds of the element whose debug selector is `selector`, once the window has drawn.
+fn bounds(selector: &'static str, cx: &mut VisualTestContext) -> Bounds<Pixels> {
+    cx.run_until_parked();
+    cx.debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{selector} is drawn"))
+}
+
 /// The bounds of the sheet, once the preview has drawn.
 fn sheet(cx: &mut VisualTestContext) -> Bounds<Pixels> {
-    cx.run_until_parked();
-    cx.debug_bounds("preview-sheet")
-        .expect("the sheet is drawn")
+    bounds("preview-sheet", cx)
 }
 
 /// The bounds of the grid, where the terminals and the veil lie.
