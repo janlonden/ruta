@@ -472,7 +472,6 @@ fn on_windows_a_backslash_follows_the_tilde_of_the_home_folder() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn the_toolbar_writes_the_home_folder_as_a_tilde() {
     let home = Path::new("/Users/jan");

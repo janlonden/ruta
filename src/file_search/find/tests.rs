@@ -93,17 +93,30 @@ fn it_stops_at_the_limit_and_says_so() {
     assert_eq!((paths.len(), limited), (3, true));
 }
 
-#[cfg(unix)]
-#[test]
-fn in_a_repo_it_finds_the_files_of_a_repo_inside_it_and_a_broken_link() {
-    let root = testing::repo("search-nested", &[("a.rs", "")]);
+/// A repo in the folder `nested` of `root`, with the file `inner/b.rs`, and the folder.
+fn nested_repo(root: &Path) -> PathBuf {
     let nested = root.join("nested");
     std::fs::create_dir(&nested).unwrap();
     testing::git(&nested, &["init", "-q"]);
     testing::write(&nested, "inner/b.rs", "");
+    nested
+}
+
+#[test]
+fn in_a_repo_it_finds_the_files_of_a_repo_inside_it() {
+    let root = testing::repo("search-nested", &[("a.rs", "")]);
+    nested_repo(&root);
+    let (paths, _) = find_all(&root, false, 100);
+    assert_eq!(paths, ["a.rs", "nested/inner/b.rs"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn in_a_repo_it_finds_a_broken_link() {
+    let root = testing::repo("search-broken-link", &[("a.rs", "")]);
     std::os::unix::fs::symlink("missing", root.join("broken")).unwrap();
     let (paths, _) = find_all(&root, false, 100);
-    assert_eq!(paths, ["a.rs", "broken", "nested/inner/b.rs"]);
+    assert_eq!(paths, ["a.rs", "broken"]);
 }
 
 #[cfg(unix)]
@@ -113,10 +126,7 @@ fn in_a_repo_a_tracked_link_to_a_folder_is_not_walked_so_every_file_is_listed_on
     std::fs::create_dir(root.join("src")).unwrap();
     std::os::unix::fs::symlink("..", root.join("src/up")).unwrap();
     testing::git(&root, &["add", "src/up"]);
-    let nested = root.join("nested");
-    std::fs::create_dir(&nested).unwrap();
-    testing::git(&nested, &["init", "-q"]);
-    testing::write(&nested, "inner/b.rs", "");
+    let nested = nested_repo(&root);
     std::os::unix::fs::symlink("..", nested.join("up")).unwrap();
     let (paths, _) = find_all(&root, false, 100);
     assert_eq!(paths, ["a.rs", "nested/inner/b.rs"]);
