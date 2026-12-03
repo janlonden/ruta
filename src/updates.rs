@@ -100,8 +100,8 @@ fn check_every_day(cx: &mut App) -> Task<()> {
             let answer = cx
                 .background_spawn(async { update::latest_release() })
                 .await;
-            // A failed request or a missing curl shows nothing (`docs/design.md`, Updates),
-            // and the next check tries again.
+            // A failed request or a missing curl keeps what the last check found
+            // (`docs/design.md`, Updates), and the next check tries again.
             if let Ok(json) = answer {
                 let found = update::update(&json, crate::VERSION);
                 cx.update(|cx| set_update(found, cx));
