@@ -68,16 +68,6 @@ fn a_file_outside_the_root_shows_its_whole_folder() {
 }
 
 #[test]
-fn the_preview_calls_its_close_action_close_and_the_others_by_their_labels() {
-    assert_eq!(action_label(Command::ClosePreview), "Close");
-    assert_eq!(action_label(Command::CopyPath), Command::CopyPath.label());
-    assert_eq!(
-        action_label(Command::OpenInEditor),
-        Command::OpenInEditor.label()
-    );
-}
-
-#[test]
 fn a_file_ending_in_md_or_markdown_in_any_case_renders() {
     for name in [
         "README.md",
@@ -123,24 +113,19 @@ fn the_switch_turns_rendered_markdown_into_source_and_back() {
 }
 
 #[test]
-fn the_title_row_names_the_form_that_the_switch_shows_and_only_for_markdown() {
+fn close_is_alone_in_the_title_row_and_the_others_are_under_the_body() {
+    assert_eq!(TITLE_ROW_ACTION, (Command::ClosePreview, "Close"));
     let labels = |markdown| {
-        title_row_actions(markdown)
+        row_of_actions(markdown)
             .map(|(_, label)| label)
             .collect::<Vec<_>>()
     };
     let copy = Command::CopyPath.label();
     let open = Command::OpenInEditor.label();
-    assert_eq!(labels(None), [copy, open, "Close"]);
-    assert_eq!(
-        labels(Some(MarkdownForm::Rendered)),
-        [copy, open, "Source", "Close"]
-    );
-    assert_eq!(
-        labels(Some(MarkdownForm::Source)),
-        [copy, open, "Rendered", "Close"]
-    );
-    let commands: Vec<Command> = title_row_actions(Some(MarkdownForm::Source))
+    assert_eq!(labels(None), [copy, open]);
+    assert_eq!(labels(Some(MarkdownForm::Rendered)), [copy, open, "Source"]);
+    assert_eq!(labels(Some(MarkdownForm::Source)), [copy, open, "Rendered"]);
+    let commands: Vec<Command> = row_of_actions(Some(MarkdownForm::Source))
         .map(|(command, _)| command)
         .collect();
     assert_eq!(
@@ -148,8 +133,7 @@ fn the_title_row_names_the_form_that_the_switch_shows_and_only_for_markdown() {
         [
             Command::CopyPath,
             Command::OpenInEditor,
-            Command::ToggleMarkdownSource,
-            Command::ClosePreview
+            Command::ToggleMarkdownSource
         ]
     );
 }

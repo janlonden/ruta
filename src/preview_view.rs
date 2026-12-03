@@ -16,7 +16,7 @@ use crate::actions::{self, ClosePreview, PREVIEW_CONTEXT, SIDEBAR_CONTEXT, Toggl
 use crate::command::Command;
 use crate::kit;
 use crate::look::{
-    self, BAR_ITEM_GAP, PADDING, PADDING_BOTTOM, PREVIEW_NAME_GAP, PREVIEW_TITLE_ROW_HEIGHT,
+    self, PADDING, PILL_GAP, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_NAME_GAP, PREVIEW_TITLE_ROW_HEIGHT,
 };
 use crate::markdown::link::{self, Link};
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
@@ -407,14 +407,14 @@ impl Render for PreviewView {
         // time, as a change to the font size or the config file may come while it is open.
         kit::follow_look(cx);
         let theme = look::theme(cx).clone();
-        let button = |(command, label): (Command, &'static str)| {
+        let pill = |(command, label): (Command, &'static str)| {
             let action = actions::action(command);
             let key = actions::shown_key(action.as_ref(), Some(&self.focus_handle), window);
-            // The preview closes and switches through its own entity, so these labels work
+            // The preview closes and switches through its own entity, so these pills work
             // whichever element has the keyboard. A click in the sidebar gives it the keyboard
             // with the preview open, and an action dispatched from there misses the preview.
             let this = cx.entity();
-            look::action_label(label, key.as_ref(), &theme, cx)
+            look::pill(label, key.as_ref(), &theme, cx)
                 .id(label)
                 .debug_selector(move || format!("preview-{label}"))
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
@@ -443,16 +443,20 @@ impl Render for PreviewView {
                     .flex_col()
                     .overflow_hidden()
                     .child(
+                        // Two spacers of one share put the name in the middle. The right one
+                        // holds "Close" and never shrinks below it, so a long folder gives way
+                        // and "Close" stays at the row's end.
                         div()
+                            .debug_selector(|| "preview-title-row".into())
                             .flex_none()
                             .h(px(look::scaled(PREVIEW_TITLE_ROW_HEIGHT, cx)))
                             .px(px(PADDING))
                             .flex()
                             .items_center()
-                            .gap(px(BAR_ITEM_GAP))
+                            .child(div().flex_1())
                             .child(
                                 div()
-                                    .flex_1()
+                                    .debug_selector(|| "preview-title".into())
                                     .min_w_0()
                                     .flex()
                                     .gap(px(PREVIEW_NAME_GAP))
@@ -460,28 +464,53 @@ impl Render for PreviewView {
                                     .whitespace_nowrap()
                                     .child(
                                         div()
+                                            .debug_selector(|| "preview-name".into())
                                             .flex_none()
                                             .font_weight(FontWeight::MEDIUM)
                                             .child(self.title_row.name.clone()),
                                     )
                                     .child(
+                                        // The end of a path names the folder, so the start
+                                        // gives way, as in the toolbar.
                                         div()
+                                            .debug_selector(|| "preview-folder".into())
                                             .min_w_0()
-                                            .truncate()
+                                            .overflow_hidden()
+                                            .whitespace_nowrap()
+                                            .text_ellipsis_start()
                                             .text_color(look::hsla(theme.dim))
                                             .child(self.title_row.folder.clone()),
                                     ),
                             )
-                            .children(preview::title_row_actions(self.markdown_form()).map(button)),
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .flex()
+                                    .justify_end()
+                                    .child(pill(preview::TITLE_ROW_ACTION)),
+                            ),
                     )
-                    // Absolute, so an image's own size can't stretch the preview.
+                    // Absolute, so an image's own size can't stretch the preview. The rows
+                    // above and below hold the body's space at its top and bottom.
                     .child(
                         div()
+                            .debug_selector(|| "preview-body".into())
                             .flex_1()
                             .min_h_0()
                             .relative()
-                            .m(px(PADDING_BOTTOM))
+                            .mx(px(PADDING))
                             .child(div().absolute().inset_0().child(self.render_body(cx))),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| "preview-actions".into())
+                            .flex_none()
+                            .h(px(look::scaled(PREVIEW_ACTIONS_ROW_HEIGHT, cx)))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .gap(px(PILL_GAP))
+                            .children(preview::row_of_actions(self.markdown_form()).map(pill)),
                     ),
             )
             .size_full()

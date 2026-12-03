@@ -22,7 +22,8 @@ pub(crate) const GAP: f32 = 3.;
 /// The corner of a box: a terminal, the preview's sheet, the palette, the file search, the
 /// context menu, a confirmation and the problems with the config file.
 pub(crate) const CORNER_RADIUS: f32 = 8.;
-/// The space between a terminal's left or right edge and its text.
+/// The space between a terminal's left or right edge and its text, and between the preview's
+/// sheet and its body.
 pub(crate) const PADDING: f32 = 12.;
 /// The space under a terminal's text.
 pub(crate) const PADDING_BOTTOM: f32 = 10.;
@@ -144,7 +145,7 @@ pub(crate) const ANSWER_GAP: f32 = 6.;
 /// The extra space above a confirmation's answers.
 pub(crate) const ANSWERS_TOP: f32 = 8.;
 /// The corner of a row of the palette, the file search and the context menu, of a
-/// confirmation's answer and of an entry of the sidebar.
+/// confirmation's answer, of an entry of the sidebar and of a pill in the preview.
 pub(crate) const ENTRY_CORNER_RADIUS: f32 = 6.;
 
 /// The width of the sidebar at the default font size.
@@ -172,9 +173,18 @@ pub(crate) const SHEET_WIDTH: f32 = 700.;
 /// The space between the grid's edge and the preview's sheet: above and below it, and at
 /// each side when the grid is narrower than the sheet's widest.
 pub(crate) const SHEET_MARGIN: f32 = 28.;
-/// The height of the preview's title row, with the file's name and the actions, at the
-/// default font size.
-pub(crate) const PREVIEW_TITLE_ROW_HEIGHT: f32 = 40.;
+/// The height of the preview's title row, with the file's name and folder in the middle and
+/// "Close" at its right end, at the default font size.
+pub(crate) const PREVIEW_TITLE_ROW_HEIGHT: f32 = 44.;
+/// The height of the row under the preview's body with the other actions, at the default font
+/// size.
+pub(crate) const PREVIEW_ACTIONS_ROW_HEIGHT: f32 = 48.;
+/// The space between two pills in the row of the preview's actions.
+pub(crate) const PILL_GAP: f32 = 8.;
+/// The space between a pill's left or right edge and its label or key.
+const PILL_PADDING_X: f32 = 10.;
+/// The space between a pill's top or bottom edge and its label.
+const PILL_PADDING_Y: f32 = 4.;
 /// The space between the file's name and its folder in the preview.
 pub(crate) const PREVIEW_NAME_GAP: f32 = 10.;
 /// The space between a key and its value in the frontmatter of Rendered Markdown.
@@ -427,6 +437,21 @@ pub(crate) fn action_label(
         .text_color(hsla(theme.dim))
         .child(label)
         .children(key.map(|key| key_label(key, theme, cx)))
+}
+
+/// A preview's action as a pill: `action_label` on the background of a selected entry on the
+/// sheet, with the corner of an entry.
+pub(crate) fn pill(
+    label: impl IntoElement,
+    key: Option<&KeyLabel>,
+    theme: &Theme,
+    cx: &App,
+) -> Div {
+    action_label(label, key, theme, cx)
+        .px(px(PILL_PADDING_X))
+        .py(px(PILL_PADDING_Y))
+        .rounded(px(ENTRY_CORNER_RADIUS))
+        .bg(selection(theme, theme.terminal_background))
 }
 
 /// The box of the palette, the file search, the context menu, a confirmation and a dragged

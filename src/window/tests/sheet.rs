@@ -6,6 +6,8 @@ use gpui::{Bounds, Modifiers, TestAppContext, point};
 use super::sidebar::entries;
 use super::*;
 
+mod rows;
+
 /// The bounds of the sheet, once the preview has drawn.
 fn sheet(cx: &mut VisualTestContext) -> Bounds<Pixels> {
     cx.run_until_parked();
