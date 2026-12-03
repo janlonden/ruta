@@ -1,7 +1,8 @@
 #!/bin/sh
-# Makes the stills of the README and the site: one PNG per feature, in light and in dark mode,
-# at scale 2, with the macOS window frame, buttons and shadow drawn around each. It runs on
-# macOS, because the stills show macOS, and needs Swift from the Xcode Command Line Tools.
+# Makes the images of the README and the site: one still per feature in light and in dark mode,
+# at scale 2, with the macOS window frame, buttons and shadow drawn around each, and the share
+# image. It runs on macOS, because the images show macOS, and needs Swift from the Xcode Command
+# Line Tools.
 #
 #     site/shots.sh [output folder]
 #
@@ -16,7 +17,7 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 raw=$out/raw
 rm -rf "$raw"
-rm -f "$out"/*-light.png "$out"/*-dark.png
+rm -f "$out"/*-light.png "$out"/*-dark.png "$out"/share.png
 mkdir -p "$raw"
 
 # The test writes the sample repo into HOME, so HOME is a scratch folder, and the toolbar shows
@@ -31,4 +32,5 @@ CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}
     window::tests::shots::stills
 
 swift "$root/site/compose.swift" "$raw" "$out"
+swift "$root/site/share.swift" "$root/macos/icon.png" "$out/grid-dark.png" "$out/share.png"
 ls "$out"/*.png
