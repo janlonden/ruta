@@ -22,19 +22,9 @@ pub(super) fn draw(
     true
 }
 
-/// The character cell's left, top, right and bottom edges on whole device pixels.
-fn edges(character_cell: &CharacterCellPen) -> (f32, f32, f32, f32) {
-    (
-        character_cell.x(0.),
-        character_cell.y(0.),
-        character_cell.x(1.),
-        character_cell.y(1.),
-    )
-}
-
 /// The arrow that points right, filled.
 fn solid(character_cell: &CharacterCellPen) -> [Point; 3] {
-    let (left, top, right, bottom) = edges(character_cell);
+    let (left, top, right, bottom) = character_cell.edges();
     let middle = f32::midpoint(top, bottom);
     [(left, top), (right, middle), (left, bottom)].map(|(x, y)| Point { x, y })
 }
@@ -43,7 +33,7 @@ fn solid(character_cell: &CharacterCellPen) -> [Point; 3] {
 /// edge runs at a light line's thickness from the outer one, and the line ends square at the
 /// left edge.
 fn thin(character_cell: &CharacterCellPen) -> [Point; 6] {
-    let (left, top, right, bottom) = edges(character_cell);
+    let (left, top, right, bottom) = character_cell.edges();
     let middle = f32::midpoint(top, bottom);
     let (width, half_height) = (right - left, middle - top);
     let line = character_cell.middle_x(1) - character_cell.middle_x(-1);
@@ -64,7 +54,7 @@ fn thin(character_cell: &CharacterCellPen) -> [Point; 6] {
 
 /// The arrow turned to point left.
 fn mirror<const N: usize>(character_cell: &CharacterCellPen, points: [Point; N]) -> [Point; N] {
-    let (left, _, right, _) = edges(character_cell);
+    let (left, _, right, _) = character_cell.edges();
     points.map(|point| Point {
         x: left + right - point.x,
         y: point.y,

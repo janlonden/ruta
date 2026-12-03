@@ -142,6 +142,11 @@ impl CharacterCellPen<'_> {
         pen.top + pen.character_cell.height * (self.row as f32 + fraction)
     }
 
+    /// The character cell's left, top, right and bottom edges on whole device pixels.
+    fn edges(&self) -> (f32, f32, f32, f32) {
+        (self.x(0.), self.y(0.), self.x(1.), self.y(1.))
+    }
+
     /// The rectangle between two fractions of the character cell's width and two of its height.
     fn fractions(&self, left: f32, top: f32, right: f32, bottom: f32) -> Rect {
         Rect {

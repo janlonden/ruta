@@ -388,20 +388,10 @@ impl Arc {
     }
 }
 
-/// The corners of the character cell on whole device pixels: left, top, right, bottom.
-fn corners(character_cell: &CharacterCellPen) -> (f32, f32, f32, f32) {
-    (
-        character_cell.x(0.),
-        character_cell.y(0.),
-        character_cell.x(1.),
-        character_cell.y(1.),
-    )
-}
-
 /// How far a light diagonal from corner to corner reaches along the top and bottom edges and
 /// along the left and right edges, from the corner it runs through.
 fn diagonal_reach(character_cell: &CharacterCellPen) -> (f32, f32) {
-    let (left, top, right, bottom) = corners(character_cell);
+    let (left, top, right, bottom) = character_cell.edges();
     let (width, height) = (right - left, bottom - top);
     let length = width.hypot(height);
     let half_line = (character_cell.middle_x(1) - character_cell.middle_x(-1)) / 2.;
@@ -411,7 +401,7 @@ fn diagonal_reach(character_cell: &CharacterCellPen) -> (f32, f32) {
 /// The light diagonal from the lower left corner to the upper right one, cut at the character
 /// cell's edges.
 fn rising_diagonal(character_cell: &CharacterCellPen) -> [Point; 6] {
-    let (left, top, right, bottom) = corners(character_cell);
+    let (left, top, right, bottom) = character_cell.edges();
     let (along_x, along_y) = diagonal_reach(character_cell);
     [
         (right - along_x, top),
@@ -427,7 +417,7 @@ fn rising_diagonal(character_cell: &CharacterCellPen) -> [Point; 6] {
 /// The light diagonal from the upper left corner to the lower right one, cut at the character
 /// cell's edges.
 fn falling_diagonal(character_cell: &CharacterCellPen) -> [Point; 6] {
-    let (left, top, right, bottom) = corners(character_cell);
+    let (left, top, right, bottom) = character_cell.edges();
     let (along_x, along_y) = diagonal_reach(character_cell);
     [
         (left, top),
