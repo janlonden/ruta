@@ -48,5 +48,13 @@ jobs:
           restore-keys: ${{ runner.os }}-cargo-
       - run: cargo fmt --check
       # `--locked` stops the run when Cargo.lock doesn't match Cargo.toml, as in release.yml.
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
+      # GitHub's bash runs with pipefail, so a step fails when cargo fails, and the log goes to
+      # .github/annotate.sh, which turns the failure into public annotations.
+      - id: clippy
+        run: cargo clippy --locked --all-targets -- -D warnings 2>&1 | tee cargo.log
+      - if: failure() && steps.clippy.outcome == 'failure'
+        run: .github/annotate.sh cargo.log
+      - id: test
+        run: cargo test --locked 2>&1 | tee cargo.log
+      - if: failure() && steps.test.outcome == 'failure'
+        run: .github/annotate.sh cargo.log
