@@ -242,7 +242,7 @@ fn a_rule_is_a_short_bar_in_the_middle_of_the_sheet_and_no_line_spans_the_sheet(
 }
 
 #[test]
-fn frontmatter_with_a_long_value_shows_one_row_per_key_and_its_values_start_at_one_x() {
+fn frontmatter_with_a_long_value_wraps_it_in_its_column_and_its_values_start_at_one_x() {
     let mut app = app_with_real_text();
     let long = "a long description of the repo ".repeat(8);
     let text = format!("---\ntitle: Ruta\ndescription: {long}\ntags: terminals\n---\n\nText.\n");
@@ -268,10 +268,35 @@ fn frontmatter_with_a_long_value_shows_one_row_per_key_and_its_values_start_at_o
     for (index, (key, value)) in rows.iter().enumerate() {
         assert_eq!(value.left(), first.left(), "value {index}");
         assert_eq!(value.top(), key.top(), "row {index}");
-        assert_eq!(value.size.height, first.size.height, "value {index} wraps");
         assert!(key.right() < value.left(), "key {index}");
     }
     assert!(rows[0].1.bottom() <= rows[1].1.top() && rows[1].1.bottom() <= rows[2].1.top());
+    // The first value has one line, and the long one wraps onto more lines that hold all of its
+    // text, with no ellipsis.
+    let (_, wrapped) = rows[1];
+    let lines = (wrapped.size.height / first.size.height).round();
+    assert!(lines >= 2., "{wrapped:?} {first:?}");
+    let full = cx.update(|window, cx| {
+        let run = gpui::TextRun {
+            len: long.trim_end().len(),
+            font: gpui::font(crate::look::MARKDOWN_FONT),
+            color: gpui::Hsla::default(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let size = px(crate::look::frontmatter_size(cx));
+        f32::from(
+            window
+                .text_system()
+                .layout_line(long.trim_end(), size, &[run], None)
+                .width,
+        )
+    });
+    assert!(
+        f32::from(wrapped.size.width) * lines >= full,
+        "{wrapped:?} {full}"
+    );
 }
 
 /// A table, a code block, a quote and a rule, which fit on the sheet together.

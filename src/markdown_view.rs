@@ -387,46 +387,43 @@ impl MarkdownPlugin for Frontmatter {
 
     fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = look::theme(cx);
+        let dim = look::hsla(theme.dim);
         let entries = node
             .data::<Entries>()
             .map_or_default(|entries| entries.0.as_slice());
+        // Each column of the grid is as wide as its widest text, up to an equal share of the
+        // room, so the keys take the width of the longest key and a long value wraps in the
+        // rest. A key and its value share a row of the grid, so they stay level.
         div()
-            .flex()
-            .gap(px(FRONTMATTER_KEY_GAP))
+            .grid()
+            .grid_cols_max_content(2)
+            .gap_x(px(FRONTMATTER_KEY_GAP))
             .px(px(MARKDOWN_BOX_PADDING_X))
             .py(px(MARKDOWN_BOX_PADDING_Y))
             .rounded(px(CORNER_RADIUS))
             .bg(look::text_mix(theme, MARKDOWN_BOX_MIX))
             .text_size(px(look::frontmatter_size(cx)))
-            .child(
-                frontmatter_column("key", entries.iter().map(|(key, _)| key))
-                    .flex_none()
-                    .text_color(look::hsla(theme.dim)),
-            )
-            .child(
-                frontmatter_column("value", entries.iter().map(|(_, value)| value))
-                    .flex_1()
-                    .min_w_0(),
+            .children(
+                entries
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(index, (key, value))| {
+                        [
+                            frontmatter_cell("key", index, key).text_color(dim),
+                            frontmatter_cell("value", index, value),
+                        ]
+                    }),
             )
     }
 }
 
-/// One column of the frontmatter, its keys or its values, one line each. A line that doesn't
-/// fit ends in an ellipsis, because a wrapped value would move the rows of the two columns
-/// apart. `part` names the lines for the tests.
-fn frontmatter_column<'a>(
-    part: &'static str,
-    texts: impl Iterator<Item = &'a SharedString>,
-) -> gpui::Div {
+/// The cell of the frontmatter that holds `text`, the key or the value of the entry at `index`.
+/// `part` names the cell for the tests.
+fn frontmatter_cell(part: &'static str, index: usize, text: &SharedString) -> gpui::Div {
     div()
-        .flex()
-        .flex_col()
-        .children(texts.enumerate().map(|(index, text)| {
-            div()
-                .truncate()
-                .debug_selector(|| format!("frontmatter-{part}-{index}"))
-                .child(text.clone())
-        }))
+        .min_w_0()
+        .debug_selector(move || format!("frontmatter-{part}-{index}"))
+        .child(text.clone())
 }
 
 /// A rule as a short bar in the middle of the sheet, in place of Kit's hairline, because no
