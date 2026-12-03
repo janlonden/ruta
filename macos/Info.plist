@@ -22,5 +22,11 @@
 	<string>0.2.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Terminal programs running in Ruta can use the microphone, for example for voice input.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Terminal programs running in Ruta can use the camera.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Terminal programs running in Ruta can use AppleScript to control other apps.</string>
 </dict>
 </plist>

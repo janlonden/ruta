@@ -9,6 +9,12 @@ macOS posts notifications only for an app bundle. `bundle.sh` builds the release
 
 The first notification makes macOS ask whether Ruta may post notifications. System Settings, Notifications, Ruta changes the answer later.
 
+## Permissions for terminal programs
+
+macOS asks for the microphone, the camera and control of other apps on behalf of the app that runs a program, so Claude Code's voice mode in a Ruta terminal asks as Ruta. macOS asks only when the app's `Info.plist` gives a reason, and without one it turns the request down without asking. `Info.plist` has `NSMicrophoneUsageDescription`, `NSCameraUsageDescription` and `NSAppleEventsUsageDescription` for that reason. Add another usage description when a program run in Ruta needs a permission that isn't listed.
+
+macOS stores the answer against the ad hoc signature, which changes with each build. After `bundle.sh` runs, macOS may ask again. System Settings, Privacy & Security changes an answer later.
+
 ## The icon
 
 `icon.svg` is the icon. It has white lines on a dark plate, which has the window background of dark mode, `#151516`. The Dock shows the same icon in light and in dark mode.
