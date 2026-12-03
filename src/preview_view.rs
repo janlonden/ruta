@@ -388,6 +388,8 @@ impl PreviewView {
                 // Kit's frame has the sheet's color, so it would show nothing and only take room
                 // from the diff.
                 .border_0()
+                // The sheet's title row names the file already (`docs/design.md`, Look).
+                .header_visible(false)
                 .size_full()
                 .into_any_element(),
             (None, Some(Preview::Image(path))) => img(path.clone())

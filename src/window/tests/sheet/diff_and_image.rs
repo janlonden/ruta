@@ -136,6 +136,41 @@ fn the_diff_has_the_sheets_background(theme: &Theme, dark: bool) {
     );
 }
 
+/// The rows of device pixels from the body's top to the first row of an added or removed
+/// line, whose background spans the body.
+fn above_the_first_change(image: &RgbaImage) -> Range<f32> {
+    let (xs, ys) = BODY;
+    let (_, changed) = extent_where(
+        image,
+        xs.start..xs.start + 4.,
+        ys.clone(),
+        is_added_or_removed,
+    );
+    ys.start..changed.start as f32 / SCALE
+}
+
+#[test]
+fn a_diff_shows_no_row_of_kits_above_its_first_hunk() {
+    for (theme, dark) in [(Theme::light(), false), (Theme::dark(), true)] {
+        let name = &shot("diff-top", dark);
+        let (mut cx, window) = open_first_change(name, dark, |repo| {
+            testing::write(repo, "a.rs", &changed());
+        });
+        let image = screenshot(&mut cx, window);
+        dump(&image, name);
+        // GPUI Kit's row names the file and counts its added and removed lines at its right
+        // end. Lines 1 to 3 are short, so above the first added line the right end of the
+        // body is empty.
+        let right_end = BODY.0.end - 80.0..BODY.0.end;
+        assert!(area_is(
+            &image,
+            right_end,
+            above_the_first_change(&image),
+            theme.terminal_background
+        ));
+    }
+}
+
 #[test]
 fn a_diff_has_one_background_apart_from_its_added_and_removed_lines_in_light_mode() {
     the_diff_has_the_sheets_background(&Theme::light(), false);
