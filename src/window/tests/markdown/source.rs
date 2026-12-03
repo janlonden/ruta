@@ -37,13 +37,22 @@ fn the_switch_key_shows_the_source_and_then_the_rendered_markdown_again(cx: &mut
     assert!(preview_has_keyboard(&window, &mut cx));
 }
 
-/// Whether the preview's title row shows the label whose debug selector is `selector`.
+/// Whether the preview shows the pill whose debug selector is `selector`. A pill that it shows
+/// must lie in the row of actions under the body.
 fn shows(selector: &'static str, cx: &mut VisualTestContext) -> bool {
-    cx.debug_bounds(selector).is_some()
+    let Some(pill) = cx.debug_bounds(selector) else {
+        return false;
+    };
+    let actions = bounds("preview-actions", cx);
+    assert!(
+        actions.contains(&pill.center()),
+        "{selector} at {pill:?} lies in the row of actions at {actions:?}"
+    );
+    true
 }
 
 #[gpui::test]
-fn the_title_row_label_names_the_other_form_and_a_click_on_it_switches(cx: &mut TestAppContext) {
+fn the_pill_of_the_switch_names_the_other_form_and_a_click_on_it_switches(cx: &mut TestAppContext) {
     let source = "# Ruta\n";
     let repo = testing::repo("markdown-switch-label", &[("README.md", source)]);
     let (window, mut cx) = open(&repo, cx);
@@ -64,7 +73,7 @@ fn the_title_row_label_names_the_other_form_and_a_click_on_it_switches(cx: &mut 
 }
 
 #[gpui::test]
-fn a_text_an_image_and_a_diff_have_no_label_for_the_switch(cx: &mut TestAppContext) {
+fn a_text_an_image_and_a_diff_have_no_pill_for_the_switch(cx: &mut TestAppContext) {
     let repo = testing::repo(
         "markdown-no-switch",
         &[("a.md", "# A\n"), ("b.png", "png"), ("c.txt", "c\n")],
