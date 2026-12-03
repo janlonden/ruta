@@ -1,6 +1,7 @@
 //! The decisions of Rendered Markdown (`docs/design.md`, Rendered Markdown): which key scrolls
-//! how far, and in its children, which image shows its file (`image`) and where a link leads
-//! (`link`). This module is in the pure core, and `markdown_view` in the shell draws the text.
+//! how far, and in its children, which image shows its file (`image`), where a link leads
+//! (`link`) and how a task list reads (`task`). This module is in the pure core, and
+//! `markdown_view` in the shell draws the text.
 
 use markdown::mdast::Node;
 
@@ -8,6 +9,7 @@ use crate::keys::{KeyPress, Modifiers};
 
 mod image;
 pub(crate) mod link;
+pub(crate) mod task;
 mod url;
 
 pub(crate) use image::Images;

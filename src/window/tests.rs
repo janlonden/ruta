@@ -380,6 +380,16 @@ fn is(color: Rgb) -> impl Fn(Rgb) -> bool {
     move |pixel| pixel == color
 }
 
+/// The test of `count` and `area_has` for a color and the colors within a step of rounding of
+/// it.
+fn near(color: Rgb) -> impl Fn(Rgb) -> bool {
+    move |pixel: Rgb| {
+        [(pixel.r, color.r), (pixel.g, color.g), (pixel.b, color.b)]
+            .iter()
+            .all(|&(a, b)| a.abs_diff(b) <= 2)
+    }
+}
+
 /// Writes `bytes` into the focused terminal's screen as if its program had printed them, once
 /// the shell has printed its prompt, and paints the window again.
 fn print(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, bytes: &str) {

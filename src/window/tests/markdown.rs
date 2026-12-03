@@ -11,6 +11,7 @@ mod images;
 mod links;
 mod rendered;
 mod source;
+mod tasks;
 
 /// Waits for the file tree to list `files`, and opens the first one, which is Markdown.
 fn open_rendered(window: &WindowHandle<RutaWindow>, files: &[&str], cx: &mut VisualTestContext) {

@@ -211,6 +211,19 @@ pub(crate) const MARKDOWN_LARGE_HEADINGS: u8 = 3;
 /// The sizes of the large headings of Rendered Markdown, level 1 first, as multiples of the
 /// size of its prose.
 const MARKDOWN_HEADING_SCALES: [f32; MARKDOWN_LARGE_HEADINGS as usize] = [1.8, 1.35, 1.1];
+/// The space between two items of a task list in Rendered Markdown, as a multiple of the size
+/// of its prose, as GPUI Kit puts between two items of any other list.
+const MARKDOWN_ITEM_GAP: f32 = 0.25;
+/// The side of the checkbox of a task list item in Rendered Markdown, as a multiple of the
+/// size of its prose.
+const TASK_BOX_SCALE: f32 = 0.8;
+/// The corner of the checkbox of a task list item in Rendered Markdown.
+pub(crate) const TASK_BOX_CORNER: f32 = 3.;
+/// The space between the checkbox of a task list item in Rendered Markdown and its text.
+pub(crate) const TASK_BOX_GAP: f32 = 8.;
+/// The check in the checkbox of a done task: a line through these points, each a share of the
+/// side of the box's inside from its top left corner.
+pub(crate) const TASK_CHECK: [(f32, f32); 3] = [(0.24, 0.52), (0.42, 0.7), (0.76, 0.3)];
 
 /// How much of the text color a selected entry's background has.
 const SELECTION_STRENGTH: f32 = 0.06;
@@ -359,6 +372,17 @@ pub(crate) fn markdown_paragraph_gap(cx: &App) -> f32 {
 /// The size of inline code in Rendered Markdown.
 pub(crate) fn inline_code_size(cx: &App) -> f32 {
     markdown_body_size(cx) * INLINE_CODE_SCALE
+}
+
+/// The space between two items of a task list in Rendered Markdown.
+pub(crate) fn markdown_item_gap(cx: &App) -> f32 {
+    markdown_body_size(cx) * MARKDOWN_ITEM_GAP
+}
+
+/// The side of the checkbox of a task list item in Rendered Markdown, in whole pixels, so its
+/// lines stay sharp.
+pub(crate) fn task_box_size(cx: &App) -> f32 {
+    (markdown_body_size(cx) * TASK_BOX_SCALE).round()
 }
 
 /// The size of a heading of Rendered Markdown at `level`, from 1 to 6 (`docs/design.md`,
