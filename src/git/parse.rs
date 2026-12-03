@@ -185,7 +185,7 @@ pub(super) fn path_bytes(path: &Path) -> Cow<'_, [u8]> {
     }
     #[cfg(windows)]
     {
-        Cow::Owned(path.to_string_lossy().replace('\\', "/").into_bytes())
+        Cow::Owned(to_git_path(path).into_bytes())
     }
 }
 
@@ -199,8 +199,14 @@ pub(super) fn path_arg(path: &Path) -> std::ffi::OsString {
     }
     #[cfg(windows)]
     {
-        path.to_string_lossy().replace('\\', "/").into()
+        to_git_path(path).into()
     }
+}
+
+/// `path` in UTF-8 with `/` between folders, as git on Windows writes a path.
+#[cfg(windows)]
+fn to_git_path(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
 }
 
 /// How many bytes at the start of a file git reads to tell whether the file is binary.
