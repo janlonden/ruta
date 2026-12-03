@@ -55,10 +55,14 @@ impl RutaWindow {
     /// restoring comes here, and an open preview closes, because the sheet covers the grid
     /// and would stay drawn without the keyboard.
     pub(super) fn restore(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
-        if self.change_arrangement(|arrangement| arrangement.restore(id).ok(), window, cx) {
-            self.close_preview(window, cx);
-            self.focus_terminal(window, cx);
-        }
+        let Ok(restored) = self.arrangement.restore(id) else {
+            return;
+        };
+        // The preview closes before the arrangement changes, as the restore key closes it
+        // before its command runs (`keyboard::closes_preview`).
+        self.close_preview(window, cx);
+        self.set_arrangement(restored, window, cx);
+        self.focus_terminal(window, cx);
     }
 
     /// Kit's field in the open rename field, or `None` while it is closed.
