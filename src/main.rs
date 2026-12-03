@@ -5,12 +5,18 @@
 // console, so `cargo run` on Windows shows a panic.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use gpui::App;
+use gpui::{App, AppContext};
 use ruta::{config, settings};
 
 fn main() {
     gpui_platform::application().run(|cx: &mut App| {
         ruta::kit::init(cx);
+        // install.ps1 renames a running ruta.exe to ruta.exe.old, and only a launch after the
+        // update can delete it (docs/design.md, Updates).
+        if cfg!(windows) {
+            cx.background_spawn(async { ruta::old_program::remove_beside_program() })
+                .detach();
+        }
         // macOS and Windows have a system dialog that answers to the keyboard.
         if cfg!(target_os = "linux") {
             ruta::confirmation_view::install(cx);
