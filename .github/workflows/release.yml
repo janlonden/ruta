@@ -35,7 +35,10 @@ jobs:
           plist=$(grep -c "<string>$version</string>" macos/Info.plist || true)
           [ "$TAG" = "v$version" ] || { echo "The tag $TAG doesn't match version $version in Cargo.toml."; exit 1; }
           [ "$plist" = 2 ] || { echo "macos/Info.plist doesn't have version $version twice."; exit 1; }
-      - run: gh release create "$TAG" install.sh install.ps1 --draft --title "Ruta ${TAG#v}" --generate-notes
+          [ -s "docs/releases/$version.md" ] || { echo "docs/releases/$version.md, the release notes, is missing or empty."; exit 1; }
+      # GitHub's generated notes list merged pull requests, and Ruta has none, so the notes come
+      # from the repo.
+      - run: gh release create "$TAG" install.sh install.ps1 --draft --title "Ruta ${TAG#v}" --notes-file "docs/releases/${TAG#v}.md"
 
   macos:
     needs: draft
