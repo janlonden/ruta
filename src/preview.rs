@@ -241,25 +241,41 @@ impl TitleRow {
     }
 }
 
+/// An action of the preview, which a pill shows (`docs/design.md`, Look).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Action {
+    /// The command that a click on the pill runs.
+    pub(crate) command: Command,
+    /// The pill's label.
+    pub(crate) label: &'static str,
+}
+
 /// The one action at the right end of the preview's title row. The design names "Close
 /// preview" just "Close" there, as the preview is what it closes.
-pub(crate) const TITLE_ROW_ACTION: (Command, &str) = (Command::ClosePreview, "Close");
+pub(crate) const TITLE_ROW_ACTION: Action = Action {
+    command: Command::ClosePreview,
+    label: "Close",
+};
 
 /// The actions of the row under the preview's body in order, with their labels. A Markdown
 /// file has the switch between rendered and source, labelled with the form it shows next
 /// (`docs/design.md`, Rendered Markdown).
-pub(crate) fn row_of_actions(
-    markdown: Option<MarkdownForm>,
-) -> impl Iterator<Item = (Command, &'static str)> {
+pub(crate) fn row_of_actions(markdown: Option<MarkdownForm>) -> impl Iterator<Item = Action> {
     let switch = markdown.map(|form| {
         let label = match form.switched() {
             MarkdownForm::Rendered => "Rendered",
             MarkdownForm::Source => "Source",
         };
-        (Command::ToggleMarkdownSource, label)
+        Action {
+            command: Command::ToggleMarkdownSource,
+            label,
+        }
     });
     [Command::CopyPath, Command::OpenInEditor]
-        .map(|command| (command, command.label()))
+        .map(|command| Action {
+            command,
+            label: command.label(),
+        })
         .into_iter()
         .chain(switch)
 }

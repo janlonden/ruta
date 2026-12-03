@@ -461,7 +461,7 @@ impl Render for PreviewView {
         // time, as a change to the font size or the config file may come while it is open.
         kit::follow_look(cx);
         let theme = look::theme(cx).clone();
-        let pill = |(command, label): (Command, &'static str)| {
+        let pill = |preview::Action { command, label }| {
             let action = actions::action(command);
             let key = actions::shown_key(action.as_ref(), Some(&self.focus_handle), window);
             // The preview closes and switches through its own entity, so these pills work

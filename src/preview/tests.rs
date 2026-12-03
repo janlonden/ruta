@@ -114,10 +114,16 @@ fn the_switch_turns_rendered_markdown_into_source_and_back() {
 
 #[test]
 fn close_is_alone_in_the_title_row_and_the_others_are_under_the_body() {
-    assert_eq!(TITLE_ROW_ACTION, (Command::ClosePreview, "Close"));
+    assert_eq!(
+        TITLE_ROW_ACTION,
+        Action {
+            command: Command::ClosePreview,
+            label: "Close"
+        }
+    );
     let labels = |markdown| {
         row_of_actions(markdown)
-            .map(|(_, label)| label)
+            .map(|action| action.label)
             .collect::<Vec<_>>()
     };
     let copy = Command::CopyPath.label();
@@ -126,7 +132,7 @@ fn close_is_alone_in_the_title_row_and_the_others_are_under_the_body() {
     assert_eq!(labels(Some(MarkdownForm::Rendered)), [copy, open, "Source"]);
     assert_eq!(labels(Some(MarkdownForm::Source)), [copy, open, "Rendered"]);
     let commands: Vec<Command> = row_of_actions(Some(MarkdownForm::Source))
-        .map(|(command, _)| command)
+        .map(|action| action.command)
         .collect();
     assert_eq!(
         commands,
