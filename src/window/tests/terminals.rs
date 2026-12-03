@@ -1,6 +1,8 @@
 //! Terminals in a window driven by the default keys: typing, splitting, closing, focus,
 //! copy and paste, and how a terminal is painted.
 
+use std::os::unix::fs::PermissionsExt;
+
 use alacritty_terminal::grid::Dimensions;
 use gpui::TestAppContext;
 
@@ -8,7 +10,6 @@ use super::*;
 use crate::grid::Direction;
 use crate::look::TOOLBAR_HEIGHT;
 use crate::process;
-use std::os::unix::fs::PermissionsExt;
 
 #[gpui::test]
 fn a_window_starts_with_one_terminal_that_has_the_keyboard(cx: &mut TestAppContext) {
