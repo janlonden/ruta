@@ -19,8 +19,9 @@ use gpui_kit::component::tooltip::Tooltip;
 
 use crate::colors::Theme;
 use crate::look::{
-    self, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX, MARKDOWN_FONT, MARKDOWN_LARGE_HEADINGS,
-    MARKDOWN_LINE_HEIGHT, MARKDOWN_PADDING, PADDING,
+    self, CORNER_RADIUS, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX, MARKDOWN_BOX_MIX,
+    MARKDOWN_BOX_PADDING_X, MARKDOWN_BOX_PADDING_Y, MARKDOWN_FONT, MARKDOWN_LARGE_HEADINGS,
+    MARKDOWN_LINE_HEIGHT, MARKDOWN_PADDING, PADDING, TABLE_HEAD_MIX,
 };
 use crate::markdown::{self, Images, Scroll, link};
 use crate::settings;
@@ -371,13 +372,36 @@ fn style(window: &Window, cx: &App) -> TextViewStyle {
         .with_link(look::hsla(theme.accent))
         .with_selection(look::selected_text(theme, background))
         .with_code_background(code_background)
-        .with_border(look::hsla(background))
+        // Kit draws the frame of a table and the line under each of its rows in this color,
+        // and takes no other color for the lines under the rows, so it is the table's own
+        // background and no line shows. The code block and the quote set their own.
+        .with_border(look::text_mix(theme, MARKDOWN_BOX_MIX))
         .with_inline_code(gpui::HighlightStyle {
             background_color: Some(look::text_mix(theme, INLINE_CODE_MIX)),
             ..Default::default()
         })
         .with_inline_code_style(
             StyleRefinement::default().text_size(px(look::inline_code_size(cx))),
+        )
+        .with_table(
+            StyleRefinement::default()
+                .bg(look::text_mix(theme, MARKDOWN_BOX_MIX))
+                .rounded(px(CORNER_RADIUS)),
+        )
+        // Kit draws a line under the head row and between the cells in these colors. A
+        // transparent line shows the row's own background.
+        .with_table_head(
+            StyleRefinement::default()
+                .bg(look::text_mix(theme, TABLE_HEAD_MIX))
+                .border_color(gpui::transparent_black())
+                .text_color(dim)
+                .font_weight(FontWeight::MEDIUM),
+        )
+        .with_table_cell(
+            StyleRefinement::default()
+                .border_color(gpui::transparent_black())
+                .px(px(MARKDOWN_BOX_PADDING_X))
+                .py(px(MARKDOWN_BOX_PADDING_Y)),
         )
         // Kit takes the gap in rems, and Ruta leaves the rem at GPUI's size.
         .with_paragraph_gap(rems(
