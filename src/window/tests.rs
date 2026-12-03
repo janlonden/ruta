@@ -105,6 +105,13 @@ fn change_config(text: &str, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
+/// The lines of the problems box over the bottom of the grid.
+fn problems(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<String> {
+    window
+        .read_with(cx, |this, _| this.problem_lines())
+        .unwrap()
+}
+
 /// Presses `keys` and waits until the window has handled them.
 fn press(keys: &str, cx: &mut VisualTestContext) {
     cx.simulate_keystrokes(&crate::test_keys(keys));
