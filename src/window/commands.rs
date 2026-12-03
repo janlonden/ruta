@@ -8,7 +8,6 @@ use super::RutaWindow;
 use crate::actions::{Focus, Resize, RestoreMinimized, Swap, action};
 use crate::command::Command;
 use crate::grid::Split;
-use crate::keyboard;
 use crate::menu::Handoff;
 use crate::settings;
 use crate::sidebar::{Sidebar, View};
@@ -73,9 +72,7 @@ impl RutaWindow {
     /// closes next when `keyboard::closes_preview` says so, for the same reason.
     fn run_command(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         self.close_box(window, cx);
-        if keyboard::closes_preview(command, self.keyboard(window, cx)) {
-            self.close_preview(window, cx);
-        }
+        self.close_preview_before(command, window, cx);
         match command {
             Command::CommandPalette => self.open_palette(window, cx),
             Command::NewTerminal => self.split_focused(Split::LongerSide, window, cx),

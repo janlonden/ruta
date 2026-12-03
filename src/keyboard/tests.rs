@@ -192,12 +192,13 @@ fn the_focus_keys_and_the_keys_that_keep_the_keyboard_in_the_preview_leave_it_op
 }
 
 #[test]
-fn focus_right_and_cmd_b_in_the_sidebar_close_the_preview_because_a_terminal_gets_the_keyboard() {
+fn the_sidebar_keys_that_give_a_terminal_the_keyboard_close_the_preview() {
     assert!(closes_preview(
         Command::Focus(Direction::Right),
         Keyboard::Sidebar
     ));
     assert!(closes_preview(Command::ToggleSidebar, Keyboard::Sidebar));
+    assert!(closes_preview(Command::SidebarLeave, Keyboard::Sidebar));
 }
 
 #[test]

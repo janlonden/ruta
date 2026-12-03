@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use super::{RutaWindow, SubscribedView};
-use crate::command::Platform;
+use crate::command::{Command, Platform};
 use crate::editor;
 use crate::keyboard::{self, Keyboard, Opener};
 use crate::look::{
@@ -73,7 +73,7 @@ impl WindowSidebar {
                     }
                 }
                 SidebarEvent::Menu(position) => this.open_sidebar_menu(*position, window, cx),
-                SidebarEvent::Leave => this.focus_terminal(window, cx),
+                SidebarEvent::Leave => this.leave_sidebar(window, cx),
             });
         let sidebar_changes = cx.observe(&view, |_, _, cx| cx.notify());
         let folder_timer = RutaWindow::every(
@@ -204,6 +204,13 @@ impl RutaWindow {
         cx.notify();
     }
 
+    /// Gives the keyboard from the sidebar to the focused terminal. An open preview closes
+    /// first, because it would stay drawn over the grid without the keyboard.
+    fn leave_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_preview_before(Command::SidebarLeave, window, cx);
+        self.focus_terminal(window, cx);
+    }
+
     /// Gives the keyboard to the shown sidebar. It skips `take_keyboard`, so a sidebar with no
     /// selection doesn't get its first entry selected.
     pub(super) fn focus_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -265,6 +272,18 @@ impl RutaWindow {
             self.focus_terminal(window, cx);
         }
         cx.notify();
+    }
+
+    /// Closes the preview before `command` runs, when `keyboard::closes_preview` says so.
+    pub(super) fn close_preview_before(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if keyboard::closes_preview(command, self.keyboard(window, cx)) {
+            self.close_preview(window, cx);
+        }
     }
 
     /// The file in the preview, or the selected entry of the sidebar.

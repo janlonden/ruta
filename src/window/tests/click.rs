@@ -134,15 +134,22 @@ fn preview_with_the_keyboard_in_the_sidebar(
     (window, cx)
 }
 
+fn assert_preview_closed_and_terminal_has_keyboard(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) {
+    assert_eq!(preview_path(window, cx), None);
+    let terminal = focused(window, cx);
+    assert!(has_keyboard(window, terminal, cx));
+}
+
 #[gpui::test]
 fn focus_right_from_the_sidebar_closes_the_preview_and_the_terminal_has_the_keyboard(
     cx: &mut TestAppContext,
 ) {
     let (window, mut cx) = preview_with_the_keyboard_in_the_sidebar("click-preview-focus", cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-alt-right"));
-    assert_eq!(preview_path(&window, &mut cx), None);
-    let terminal = focused(&window, &mut cx);
-    assert!(has_keyboard(&window, terminal, &mut cx));
+    assert_preview_closed_and_terminal_has_keyboard(&window, &mut cx);
 }
 
 #[gpui::test]
@@ -151,9 +158,16 @@ fn cmd_b_from_the_sidebar_closes_the_preview_and_the_terminal_has_the_keyboard(
 ) {
     let (window, mut cx) = preview_with_the_keyboard_in_the_sidebar("click-preview-hide", cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-b"));
-    assert_eq!(preview_path(&window, &mut cx), None);
-    let terminal = focused(&window, &mut cx);
-    assert!(has_keyboard(&window, terminal, &mut cx));
+    assert_preview_closed_and_terminal_has_keyboard(&window, &mut cx);
+}
+
+#[gpui::test]
+fn esc_from_the_sidebar_closes_the_preview_and_the_terminal_has_the_keyboard(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = preview_with_the_keyboard_in_the_sidebar("click-preview-esc", cx);
+    cx.simulate_keystrokes("escape");
+    assert_preview_closed_and_terminal_has_keyboard(&window, &mut cx);
 }
 
 /// A repo with more files than the sidebar shows at once, and a window with them listed and

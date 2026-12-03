@@ -84,14 +84,14 @@ pub(crate) fn back_to(was: Keyboard, sidebar_shown: bool, preview_open: bool) ->
     }
 }
 
-/// Whether a window command closes an open preview before it runs, with `keyboard` where the
+/// Whether a command closes an open preview before it runs, with `keyboard` where the
 /// keyboard is. A command that changes the arrangement or moves the keyboard to a terminal or
 /// the sidebar closes it, because the preview covers the grid and would stay drawn without
-/// the keyboard. While the sidebar has the keyboard, Focus right and hiding the sidebar give
-/// it to a terminal, so they close the preview too. The focus keys do nothing in the preview,
-/// and the other commands act on the preview's file, open a box that returns to it, or leave
-/// the keyboard where it is (`docs/design.md`, Keyboard). "Open in editor" and "Open the
-/// config file" close the preview once their terminal opens. A restore closes it in
+/// the keyboard. While the sidebar has the keyboard, Focus right, hiding the sidebar and
+/// leaving the sidebar give it to a terminal, so they close the preview too. The focus keys do nothing in the
+/// preview, and the other commands act on the preview's file, open a box that returns to it,
+/// or leave the keyboard where it is (`docs/design.md`, Keyboard). "Open in editor" and "Open
+/// the config file" close the preview once their terminal opens. A restore closes it in
 /// `RutaWindow::restore`, which every way of restoring goes through.
 pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
     match command {
@@ -113,7 +113,9 @@ pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::ZoomTerminal
         | Command::RenameTerminal
         | Command::ShowFileTree
-        | Command::ShowChangesList => true,
+        | Command::ShowChangesList
+        // The sidebar's own key, so the sidebar has the keyboard when it runs.
+        | Command::SidebarLeave => true,
         Command::CommandPalette
         | Command::IncreaseFontSize
         | Command::DecreaseFontSize
@@ -144,7 +146,6 @@ pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::SidebarOpenFolder
         | Command::SidebarCloseFolder
         | Command::SidebarOpenEntry
-        | Command::SidebarLeave
         | Command::PaletteSelectNext
         | Command::PaletteSelectPrevious
         | Command::PaletteRun
