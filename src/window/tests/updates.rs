@@ -262,3 +262,21 @@ fn the_palette_lists_restart_ruta_in_place_of_the_install_once_the_program_file_
     assert!(!labels.contains(&"Install Ruta 0.4.0".to_string()));
     assert!(labels.contains(&"Open release notes for 0.4.0".to_string()));
 }
+
+#[gpui::test]
+fn a_reload_that_turns_the_checks_off_hides_restart_ruta_until_they_are_on_again(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_with_update("update-restart-off", cx);
+    change_program_file(&mut cx);
+    change_config("check-for-updates = false\n", &mut cx);
+    assert!(!pill_is_drawn(&mut cx));
+    press("cmd-shift-p", &mut cx);
+    let labels = palette_labels(&window, &mut cx);
+    assert!(!labels.contains(&"Restart Ruta".to_string()));
+    assert!(!labels.contains(&"Open release notes for 0.4.0".to_string()));
+    press("escape", &mut cx);
+
+    change_config("check-for-updates = true\n", &mut cx);
+    assert!(pill_reads("Restart Ruta", &mut cx));
+}

@@ -79,10 +79,31 @@ fn a_running_version_that_does_not_parse_has_no_update() {
 
 #[test]
 fn only_an_installed_ruta_with_the_key_on_checks() {
-    assert!(Build::Installed.checks(true));
-    assert!(!Build::Installed.checks(false));
-    assert!(!Build::FromSource.checks(true));
-    assert!(!Build::FromSource.checks(false));
+    assert_eq!(Build::Installed.checks(true), Checks::On);
+    assert_eq!(Build::Installed.checks(false), Checks::Off);
+    assert_eq!(Build::FromSource.checks(true), Checks::FromSource);
+    assert_eq!(Build::FromSource.checks(false), Checks::Off);
+}
+
+#[test]
+fn a_reload_that_turns_the_checks_on_checks_at_once() {
+    assert_eq!(Checks::On.reload(false), Reload::StartChecks);
+}
+
+#[test]
+fn a_reload_that_keeps_the_checks_on_leaves_them_running() {
+    assert_eq!(Checks::On.reload(true), Reload::Keep);
+}
+
+#[test]
+fn a_reload_that_turns_the_checks_off_stops_them_and_takes_away_the_update() {
+    assert_eq!(Checks::Off.reload(true), Reload::TurnOff);
+    assert_eq!(Checks::Off.reload(false), Reload::TurnOff);
+}
+
+#[test]
+fn a_reload_of_a_build_from_source_never_starts_the_checks() {
+    assert_eq!(Checks::FromSource.reload(false), Reload::Keep);
 }
 
 #[test]
@@ -167,12 +188,36 @@ fn a_restart_outside_an_app_bundle_starts_the_program_file() {
 #[test]
 fn a_changed_program_file_offers_a_restart_in_place_of_the_install() {
     let update = update(&release("v0.4.0"), "0.3.0").unwrap();
-    assert_eq!(offer(None, false), None);
-    assert_eq!(offer(Some(&update), false), Some(Offer::Install(&update)));
-    assert_eq!(offer(None, true), Some(Offer::Restart(None)));
+    assert_eq!(offer(None, false, Checks::On), None);
     assert_eq!(
-        offer(Some(&update), true),
+        offer(Some(&update), false, Checks::On),
+        Some(Offer::Install(&update))
+    );
+    assert_eq!(offer(None, true, Checks::On), Some(Offer::Restart(None)));
+    assert_eq!(
+        offer(Some(&update), true, Checks::On),
         Some(Offer::Restart(Some(&update)))
+    );
+}
+
+#[test]
+fn with_the_checks_off_nothing_is_offered_and_no_restart_either() {
+    let update = update(&release("v0.4.0"), "0.3.0").unwrap();
+    assert_eq!(offer(Some(&update), false, Checks::Off), None);
+    assert_eq!(offer(Some(&update), true, Checks::Off), None);
+    assert_eq!(offer(None, true, Checks::Off), None);
+}
+
+#[test]
+fn a_build_from_source_offers_what_the_window_tests_set() {
+    let update = update(&release("v0.4.0"), "0.3.0").unwrap();
+    assert_eq!(
+        offer(Some(&update), false, Checks::FromSource),
+        Some(Offer::Install(&update))
+    );
+    assert_eq!(
+        offer(None, true, Checks::FromSource),
+        Some(Offer::Restart(None))
     );
 }
 

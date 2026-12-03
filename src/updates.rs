@@ -11,7 +11,7 @@ use anyhow::Context;
 use gpui::{App, AppContext, Global, Task};
 
 use crate::settings::{self, Settings};
-use crate::update::{self, Build, Offer, Update};
+use crate::update::{self, Build, Offer, Reload, Update};
 
 /// How long the app waits after a check before the next one.
 const CHECK_INTERVAL: Duration = Duration::from_hours(24);
@@ -41,7 +41,12 @@ pub(crate) fn update(cx: &App) -> Option<&Update> {
 /// install changed the program file.
 pub(crate) fn offer(cx: &App) -> Option<Offer<'_>> {
     let updates = cx.try_global::<Updates>()?;
-    update::offer(updates.update.as_ref(), updates.changed_program.is_some())
+    let checks = Build::CURRENT.checks(settings::config(cx).check_for_updates);
+    update::offer(
+        updates.update.as_ref(),
+        updates.changed_program.is_some(),
+        checks,
+    )
 }
 
 /// The program file the app started from, once an install changed it.
@@ -78,18 +83,24 @@ pub(crate) fn start(cx: &mut App) {
 }
 
 /// Starts the checks when the settings turn them on, so a reload to `true` checks at once,
-/// and stops them and hides the Update when the settings turn them off.
+/// and stops them and takes away the Update when the settings turn them off.
 fn follow_settings(cx: &mut App) {
-    let check_for_updates = settings::config(cx).check_for_updates;
-    let checking = cx.default_global::<Updates>().checks.is_some();
-    if !Build::CURRENT.checks(check_for_updates) {
-        cx.global_mut::<Updates>().checks = None;
-    } else if !checking {
-        let checks = check_every_day(cx);
-        cx.global_mut::<Updates>().checks = Some(checks);
-    }
-    if !check_for_updates {
-        set_update(None, cx);
+    let checks = Build::CURRENT.checks(settings::config(cx).check_for_updates);
+    let running = cx
+        .try_global::<Updates>()
+        .is_some_and(|updates| updates.checks.is_some());
+    match checks.reload(running) {
+        Reload::StartChecks => {
+            let checks = check_every_day(cx);
+            cx.default_global::<Updates>().checks = Some(checks);
+        }
+        Reload::Keep => {}
+        // Each window redraws on a change of the settings, and the redraw hides the pill.
+        Reload::TurnOff => {
+            let updates = cx.default_global::<Updates>();
+            updates.checks = None;
+            updates.update = None;
+        }
     }
 }
 

@@ -93,13 +93,18 @@ impl<'a> Offer<'a> {
 }
 
 /// What the app offers for `update` while the program file `program_changed` or not. Once an
-/// install changed the program file, however the install ran, a restart replaces the install
-/// (`docs/design.md`, Updates).
-pub(crate) fn offer(update: Option<&Update>, program_changed: bool) -> Option<Offer<'_>> {
-    if program_changed {
-        Some(Offer::Restart(update))
-    } else {
-        update.map(Offer::Install)
+/// install changed the program file, however the install ran, a restart replaces the install.
+/// With the checks off the app offers nothing, the restart included (`docs/design.md`,
+/// Updates).
+pub(crate) fn offer(
+    update: Option<&Update>,
+    program_changed: bool,
+    checks: Checks,
+) -> Option<Offer<'_>> {
+    match (checks, program_changed) {
+        (Checks::Off, _) => None,
+        (Checks::On | Checks::FromSource, true) => Some(Offer::Restart(update)),
+        (Checks::On | Checks::FromSource, false) => update.map(Offer::Install),
     }
 }
 
@@ -164,12 +169,13 @@ impl Build {
         Build::FromSource
     };
 
-    /// Whether this build asks GitHub for the latest Release while the config file's
-    /// `check-for-updates` is `check_for_updates`.
-    pub(crate) fn checks(self, check_for_updates: bool) -> bool {
-        match self {
-            Build::Installed => check_for_updates,
-            Build::FromSource => false,
+    /// The checks of this build while the config file's `check-for-updates` is
+    /// `check_for_updates`.
+    pub(crate) fn checks(self, check_for_updates: bool) -> Checks {
+        match (self, check_for_updates) {
+            (_, false) => Checks::Off,
+            (Build::Installed, true) => Checks::On,
+            (Build::FromSource, true) => Checks::FromSource,
         }
     }
 
@@ -179,6 +185,43 @@ impl Build {
         match self {
             Build::Installed => true,
             Build::FromSource => false,
+        }
+    }
+}
+
+/// Whether the app asks GitHub for the latest Release, from the build and the config file's
+/// `check-for-updates`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Checks {
+    /// An Installed Ruta with the key `true` checks at launch and then every day.
+    On,
+    /// The key `false` turns the checks off, and the app offers nothing, not even "Restart
+    /// Ruta".
+    Off,
+    /// A build from source with the key `true` makes no request. It offers only what the
+    /// window tests set.
+    FromSource,
+}
+
+/// What a reload of the config file does to the checks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reload {
+    /// Start the checks, whose first check runs at once.
+    StartChecks,
+    /// Leave the checks and the Update as they are.
+    Keep,
+    /// Stop the checks and take away the Update.
+    TurnOff,
+}
+
+impl Checks {
+    /// What a reload that reads these checks does, while the checks are `running` or not. A
+    /// reload that turns the checks on checks at once (`docs/design.md`, Updates).
+    pub(crate) fn reload(self, running: bool) -> Reload {
+        match (self, running) {
+            (Checks::On, false) => Reload::StartChecks,
+            (Checks::On, true) | (Checks::FromSource, _) => Reload::Keep,
+            (Checks::Off, _) => Reload::TurnOff,
         }
     }
 }
