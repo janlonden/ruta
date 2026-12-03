@@ -40,15 +40,6 @@ fn a_readme_with_remote_and_missing_images_shows_their_alt_text_and_makes_no_req
     assert_eq!(requests.load(Ordering::SeqCst), 0);
 }
 
-/// A PNG file of one color, `width` by `height` pixels.
-fn png(width: u32, height: u32, color: [u8; 3]) -> Vec<u8> {
-    let mut bytes = std::io::Cursor::new(Vec::new());
-    image::RgbImage::from_pixel(width, height, image::Rgb(color))
-        .write_to(&mut bytes, image::ImageFormat::Png)
-        .unwrap();
-    bytes.into_inner()
-}
-
 #[test]
 fn a_local_image_shows_at_its_size_a_wide_one_fits_the_sheet_and_others_show_alt_text() {
     const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
@@ -57,8 +48,8 @@ fn a_local_image_shows_at_its_size_a_wide_one_fits_the_sheet_and_others_show_alt
                 ![wide](wide.png)\n\n\
                 ![Build status](https://example.com/badge.png)\n\n\
                 ![Missing logo](gone.png)\n";
-    let small = png(120, 60, [RED.r, RED.g, RED.b]);
-    let wide = png(1600, 400, [BLUE.r, BLUE.g, BLUE.b]);
+    let small = png(120, 60, RED);
+    let wide = png(1600, 400, BLUE);
     let (mut cx, window, _) = rendered_shot_with(
         "shot-markdown-images",
         text,

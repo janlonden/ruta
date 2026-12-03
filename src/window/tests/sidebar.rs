@@ -889,8 +889,8 @@ mod screenshots {
             area_has(&image, GRID, HEIGHT, is(magenta))
         });
         dump(&image, "sidebar-image");
-        // The square image is fitted into the wider preview, so it stays clear of the
-        // preview's left edge and of the bottom of the window.
+        // The small image shows at its own size in the middle of the sheet, so it stays clear
+        // of the sheet's left edge and of the bottom of the window.
         let left_edge = GRID.start..GRID.start + 34.;
         assert!(!area_has(&image, left_edge, HEIGHT, is(magenta)));
         assert!(!area_has(&image, GRID, 346.0..360.0, is(magenta)));

@@ -79,7 +79,9 @@ pub(crate) fn key_bindings(cx: &App) -> Vec<KeyBinding> {
 
 /// Gives Kit's views Ruta's font, colors and light or dark mode. Kit's border color is the
 /// preview's background, because no hairline is drawn anywhere (`docs/design.md`, Look). Kit
-/// draws a line in that color around the diff and under its row with the file's name.
+/// draws a line in that color under the diff's row with the file's name. Kit's muted color is
+/// the preview's background too, because a diff has one background apart from its added and
+/// removed lines, and Kit fills the row at the start of each hunk with it.
 pub(crate) fn follow_look(cx: &mut App) {
     init(cx);
     let mode = if look::is_dark(cx) {
@@ -103,6 +105,7 @@ pub(crate) fn follow_look(cx: &mut App) {
         look::hsla(theme.dim),
         look::hsla(theme.cursor),
         look::selected_text(&theme, theme.terminal_background),
+        look::hsla(theme.terminal_background),
     ];
     let kit = Theme::global(cx);
     let current = [
@@ -112,6 +115,7 @@ pub(crate) fn follow_look(cx: &mut App) {
         kit.colors.muted_foreground,
         kit.colors.caret,
         kit.colors.selection,
+        kit.colors.muted,
     ];
     // The preview and the fields call this on every render, so a matching theme must not be
     // written again.
@@ -125,6 +129,7 @@ pub(crate) fn follow_look(cx: &mut App) {
         muted_foreground,
         caret,
         selection,
+        muted,
     ] = colors;
     Theme::update(cx, |kit| {
         kit.font_family = family.clone();
@@ -138,5 +143,6 @@ pub(crate) fn follow_look(cx: &mut App) {
         kit.colors.muted_foreground = muted_foreground;
         kit.colors.caret = caret;
         kit.colors.selection = selection;
+        kit.colors.muted = muted;
     });
 }

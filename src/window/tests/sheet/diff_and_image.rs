@@ -1,0 +1,204 @@
+//! Screenshots of a diff and an image on the sheet (`docs/design.md`, Look), in a window of
+//! 1400 by 800 logical pixels with the sidebar. The sheet spans x = 478.5 to 1178.5 and y = 68
+//! to 769, and its body lies 10 pixels inside it, under the row with the file's name.
+
+use std::collections::HashMap;
+
+use super::*;
+use crate::actions::{OpenEntry, ShowChangesList};
+use crate::colors::Theme;
+
+/// The x and y of the sheet's body.
+const BODY: (Range<f32>, Range<f32>) = (488.5..1168.5, 118.0..759.0);
+
+/// A file of 60 lines, of which every seventh is longer than 80 characters.
+fn source() -> String {
+    (1..=60)
+        .map(|line| {
+            if line % 7 == 0 {
+                format!(
+                    "let line_{line} = \"a line that runs past eighty characters, so the diff \
+                     scrolls it sideways\";\n"
+                )
+            } else {
+                format!("let line_{line} = {line};\n")
+            }
+        })
+        .collect()
+}
+
+/// `source` with a long line added, a line removed beside a changed one, and another line
+/// removed, in three hunks.
+fn changed() -> String {
+    source()
+        .lines()
+        .enumerate()
+        .flat_map(|(index, line)| match index {
+            3 => vec![
+                "let added = \"an added line that is longer than eighty characters, to see \
+                 where it ends\";"
+                    .to_string(),
+                line.to_string(),
+            ],
+            25 | 50 => vec![],
+            26 => vec![format!("{line} // changed")],
+            _ => vec![line.to_string()],
+        })
+        .map(|line| line + "\n")
+        .collect()
+}
+
+/// Opens a window in a repo with `a.rs`, in dark or light mode, lets `change` change the repo,
+/// and opens the first change in the preview.
+fn open_first_change(
+    name: &str,
+    dark: bool,
+    change: impl FnOnce(&Path),
+) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
+    let repo = testing::repo(name, &[("a.rs", &source())]);
+    change(&repo);
+    let (mut cx, window) = open_headless(&repo, size(px(1400.), px(800.)), |this, _| this);
+    cx.update_window(window.into(), |_, _, cx| {
+        let appearance = if dark {
+            gpui::WindowAppearance::Dark
+        } else {
+            gpui::WindowAppearance::Light
+        };
+        look::follow_appearance(appearance, cx);
+        cx.refresh_windows();
+    })
+    .unwrap();
+    wait_until(
+        "the sidebar lists the change",
+        &mut cx,
+        window,
+        |this, cx| this.sidebar(cx).changed_files() > 0,
+    );
+    dispatch(&mut cx, window, ShowChangesList);
+    dispatch(&mut cx, window, OpenEntry);
+    wait_until("the preview loads", &mut cx, window, |this, cx| {
+        this.preview()
+            .is_some_and(|view| view.read(cx).preview().is_some())
+    });
+    (cx, window)
+}
+
+/// The color that most pixels of the row of device pixels at `y` have, between `xs`.
+fn background_of_row(image: &RgbaImage, xs: &Range<f32>, y: u32) -> Rgb {
+    let xs = (xs.start * SCALE) as u32..(xs.end * SCALE) as u32;
+    let counts = xs.fold(HashMap::new(), |mut counts, x| {
+        let [r, g, b, _] = image.get_pixel(x, y).0;
+        *counts.entry((r, g, b)).or_insert(0) += 1;
+        counts
+    });
+    let ((r, g, b), _) = counts.into_iter().max_by_key(|&(_, count)| count).unwrap();
+    Rgb { r, g, b }
+}
+
+/// Whether `pixel` is the green of an added line or the red of a removed one.
+fn is_added_or_removed(pixel: Rgb) -> bool {
+    let (r, g, b) = (i32::from(pixel.r), i32::from(pixel.g), i32::from(pixel.b));
+    (g > r + 6 && g > b) || (r > g + 6 && r > b)
+}
+
+/// Opens the diff of `changed` and checks that each row of the body has the sheet's background
+/// behind the line numbers and behind the text, unless it is an added or a removed line.
+fn the_diff_has_the_sheets_background(theme: &Theme, dark: bool) {
+    let name = &shot("diff", dark);
+    let (mut cx, window) = open_first_change(name, dark, |repo| {
+        testing::write(repo, "a.rs", &changed());
+    });
+    let image = screenshot(&mut cx, window);
+    dump(&image, name);
+    let (_, ys) = BODY;
+    // Left of the line numbers, and right of the short lines of code.
+    let strips = [488.5..496.0, 1100.0..1166.0];
+    let rows = (ys.start * SCALE) as u32..(ys.end * SCALE) as u32;
+    let backgrounds: Vec<Rgb> = rows
+        .flat_map(|y| strips.iter().map(move |xs| (xs, y)))
+        .map(|(xs, y)| background_of_row(&image, xs, y))
+        .collect();
+    assert!(
+        backgrounds.iter().any(|&each| is_added_or_removed(each)),
+        "the diff shows its added and removed lines"
+    );
+    let other = backgrounds
+        .into_iter()
+        .find(|&each| each != theme.terminal_background && !is_added_or_removed(each));
+    assert_eq!(other, None);
+    // An added line's background spans the body, so GPUI Kit keeps no frame of its own around
+    // the diff.
+    let (xs, _) = extent_where(&image, BODY.0, BODY.1, is_added_or_removed);
+    assert_eq!(
+        xs,
+        (BODY.0.start * SCALE) as u32..(BODY.0.end * SCALE) as u32
+    );
+}
+
+#[test]
+fn a_diff_has_one_background_apart_from_its_added_and_removed_lines_in_light_mode() {
+    the_diff_has_the_sheets_background(&Theme::light(), false);
+}
+
+#[test]
+fn a_diff_has_one_background_apart_from_its_added_and_removed_lines_in_dark_mode() {
+    the_diff_has_the_sheets_background(&Theme::dark(), true);
+}
+
+/// Opens an untracked PNG of `width` by `height` pixels in one color, and returns the
+/// rectangle of device pixels that the color covers once the image has decoded.
+fn image_extent(name: &str, width: u32, height: u32, dark: bool) -> (Range<u32>, Range<u32>) {
+    const MAGENTA: Rgb = Rgb {
+        r: 200,
+        g: 40,
+        b: 160,
+    };
+    let (mut cx, window) = open_first_change(name, dark, |repo| {
+        testing::write_bytes(repo, "b.png", &png(width, height, MAGENTA));
+    });
+    let (xs, ys) = BODY;
+    let mut image = screenshot(&mut cx, window);
+    testing::wait_for("the image decodes", || {
+        cx.run_until_parked();
+        repaint(&mut cx, window);
+        image = screenshot(&mut cx, window);
+        area_has(&image, xs.clone(), ys.clone(), is(MAGENTA))
+    });
+    dump(&image, name);
+    extent_where(&image, xs, ys, is(MAGENTA))
+}
+
+/// The name of a screenshot in dark or light mode.
+fn shot(name: &str, dark: bool) -> String {
+    format!("shot-sheet-{name}-{}", if dark { "dark" } else { "light" })
+}
+
+#[test]
+fn an_image_larger_than_the_sheet_is_scaled_down_to_the_body() {
+    let (across, down) = BODY;
+    let device = |range: Range<f32>| (range.start * SCALE) as u32..(range.end * SCALE) as u32;
+    // A device pixel at each edge may blend the image with the sheet.
+    let spans = |extent: &Range<u32>, body: Range<u32>| {
+        extent.start.abs_diff(body.start) <= 1 && extent.end.abs_diff(body.end) <= 1
+    };
+    for dark in [false, true] {
+        let (xs, ys) = image_extent(&shot("wide-image", dark), 2400, 1600, dark);
+        assert!(spans(&xs, device(across.clone())), "{xs:?}");
+        assert!(ys.len().abs_diff(xs.len() * 2 / 3) <= 2, "{ys:?}");
+
+        let (xs, ys) = image_extent(&shot("tall-image", dark), 400, 1600, dark);
+        assert!(spans(&ys, device(down.clone())), "{ys:?}");
+        assert!(xs.len().abs_diff(ys.len() / 4) <= 2, "{xs:?}");
+    }
+}
+
+#[test]
+fn a_small_image_keeps_its_size() {
+    for dark in [false, true] {
+        let (xs, ys) = image_extent(&shot("small-image", dark), 48, 32, dark);
+        // The image sits in the middle of the body, which can put its edges between device
+        // pixels, where they blend with the sheet.
+        assert!(xs.len().abs_diff(48 * 2) <= 2, "{xs:?}");
+        assert!(ys.len().abs_diff(32 * 2) <= 2, "{ys:?}");
+    }
+}
