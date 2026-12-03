@@ -7,7 +7,7 @@ use std::sync::Arc;
 use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, FontWeight, ImageCacheError, ImageSource,
     IntoElement, KeyDownEvent, ListOffset, Render, ScrollEvent, SharedString, SharedUri,
-    StyleRefinement, Task, Window, div, prelude::*, px, relative, rems,
+    StyleRefinement, Task, WeakEntity, Window, div, prelude::*, px, relative, rems,
 };
 use gpui_kit::base::TextSelectionLayer;
 use gpui_kit::base::text::{
@@ -27,6 +27,8 @@ use crate::look::{
 use crate::markdown::{self, Images, Scroll, link};
 use crate::settings;
 use crate::typing;
+
+mod tasks;
 
 /// The name of the node that holds the keys and values of YAML frontmatter.
 const FRONTMATTER: &str = "frontmatter";
@@ -65,6 +67,8 @@ pub(crate) struct MarkdownView {
 struct Look {
     source: LookSource,
     style: TextViewStyle,
+    /// The style of the text of a done task, which is dim.
+    done: TextViewStyle,
 }
 
 /// What `Look` comes from: the colors, the appearance, the font and the font size.
@@ -92,9 +96,13 @@ impl LookSource {
 
 impl Look {
     fn new(source: LookSource, window: &Window, cx: &App) -> Look {
+        let style = style(window, cx);
         Look {
             source,
-            style: style(window, cx),
+            done: style
+                .clone()
+                .with_foreground(look::hsla(look::theme(cx).dim)),
+            style,
         }
     }
 }
@@ -138,7 +146,8 @@ impl MarkdownView {
                 .plugin(Rule)
                 .plugin(AltText {
                     images: images.clone(),
-                }),
+                })
+                .plugin(tasks::Tasks::new(cx.weak_entity())),
             images,
             look: None,
             finding_heading: Task::ready(()),
@@ -186,6 +195,37 @@ impl MarkdownView {
             Some(_) | None => Look::new(source, window, cx),
         };
         self.look.insert(look)
+    }
+
+    /// `text_view` with `style` and with the plugins, the links and the images of the file, as
+    /// the file's text view and the text of each task list item take them.
+    fn text_view(
+        &self,
+        text_view: TextView,
+        style: TextViewStyle,
+        this: WeakEntity<Self>,
+    ) -> TextView {
+        text_view
+            .style(style)
+            // Kit takes the extensions by value every frame, so the clone copies their lists of
+            // handlers. Kit's `TextView` has no way to keep them.
+            .markdown_extensions(self.extensions.clone())
+            .on_link_click(move |url, event, _, cx| {
+                // Only the left button follows a link, as a click does elsewhere.
+                if event.standard_click() {
+                    // The update fails only once the view is gone.
+                    this.update(cx, |_, cx| {
+                        cx.emit(MarkdownEvent::FollowLink(url.clone()));
+                    })
+                    .ok();
+                }
+            })
+            .link_tooltip(|url, window, cx| Tooltip::new(url.clone()).build(window, cx))
+            .image_source({
+                let images = self.images.clone();
+                move |url| image_source(url, &images)
+            })
+            .line_height(relative(MARKDOWN_LINE_HEIGHT))
     }
 
     /// Scrolls by the key of `event`, when it is one of the scroll keys.
@@ -530,34 +570,9 @@ impl Render for MarkdownView {
                     .size_full()
                     .debug_selector(|| "markdown-text".into())
                     .child(
-                        TextView::new(&self.state)
-                            .style(style)
-                            // Kit takes the extensions by value every frame, so the clone copies
-                            // their lists of handlers. Kit's `TextView` has no way to keep them.
-                            .markdown_extensions(self.extensions.clone())
+                        self.text_view(TextView::new(&self.state), style, cx.weak_entity())
                             .scrollable(true)
-                            .selectable(true)
-                            .on_link_click({
-                                let this = cx.weak_entity();
-                                move |url, event, _, cx| {
-                                    // Only the left button follows a link, as a click does elsewhere.
-                                    if event.standard_click() {
-                                        // The update fails only once the view is gone.
-                                        this.update(cx, |_, cx| {
-                                            cx.emit(MarkdownEvent::FollowLink(url.clone()));
-                                        })
-                                        .ok();
-                                    }
-                                }
-                            })
-                            .link_tooltip(|url, window, cx| {
-                                Tooltip::new(url.clone()).build(window, cx)
-                            })
-                            .image_source({
-                                let images = self.images.clone();
-                                move |url| image_source(url, &images)
-                            })
-                            .line_height(relative(MARKDOWN_LINE_HEIGHT)),
+                            .selectable(true),
                     ),
             )
     }

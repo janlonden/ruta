@@ -13,6 +13,7 @@ mod images;
 mod links;
 mod rendered;
 mod source;
+mod tasks;
 
 /// Waits for the file tree to list `files`, and opens the first one, which is Markdown.
 fn open_rendered(window: &WindowHandle<RutaWindow>, files: &[&str], cx: &mut VisualTestContext) {
@@ -118,15 +119,4 @@ fn shot(
 /// A pixel of text in the text color or close to it.
 fn dark(pixel: Rgb) -> bool {
     pixel.r < 110 && pixel.g < 110 && pixel.b < 110
-}
-
-/// Whether `pixel` is within a step of rounding of `color`.
-fn near(color: Rgba) -> impl Fn(Rgb) -> bool {
-    let channel = |value: f32| (value * 255.).round() as i32;
-    let [r, g, b] = [channel(color.r), channel(color.g), channel(color.b)];
-    move |pixel: Rgb| {
-        (i32::from(pixel.r) - r).abs() <= 2
-            && (i32::from(pixel.g) - g).abs() <= 2
-            && (i32::from(pixel.b) - b).abs() <= 2
-    }
 }
