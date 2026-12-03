@@ -2,8 +2,6 @@
 
 use std::sync::Arc;
 
-use alacritty_terminal::vte::ansi::Rgb;
-
 use super::*;
 use crate::git::{self, Area};
 use crate::markdown::link::Found;
@@ -37,34 +35,8 @@ fn an_image_file_is_shown_as_an_image() {
     let path = folder.join("logo.PNG");
     assert_eq!(
         load(&Target::File(path.clone()), &folder),
-        Preview::Image(Image { path, width: None })
+        Preview::Image(path)
     );
-}
-
-#[test]
-fn an_image_file_is_shown_with_the_width_that_its_header_gives() {
-    let folder = testing::folder("preview-image-width");
-    let gray = Rgb {
-        r: 128,
-        g: 128,
-        b: 128,
-    };
-    write_bytes(&folder, "wide.png", &testing::png(900, 30, gray));
-    write(
-        &folder,
-        "drawing.svg",
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="320" height="40"></svg>"#,
-    );
-    for (name, width) in [("wide.png", 900), ("drawing.svg", 320)] {
-        let path = folder.join(name);
-        assert_eq!(
-            load(&Target::File(path.clone()), &folder),
-            Preview::Image(Image {
-                path,
-                width: Some(width),
-            })
-        );
-    }
 }
 
 #[test]
@@ -134,10 +106,7 @@ fn a_changed_text_file_shows_its_diff_and_a_changed_image_shows_the_image() {
     }
     assert_eq!(
         load(&Target::Change(changes[1].clone()), &repo),
-        Preview::Image(Image {
-            path: repo.join("shot.png"),
-            width: None,
-        })
+        Preview::Image(repo.join("shot.png"))
     );
 }
 

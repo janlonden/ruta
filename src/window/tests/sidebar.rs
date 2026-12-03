@@ -8,7 +8,6 @@ use crate::actions::{
     MinimizeTerminal, OpenEntry, ShowChangesList, ShowFileTree, ShowInFileManager,
 };
 use crate::menu::Handoff;
-use crate::preview::Image;
 use crate::preview_view::Search;
 use crate::sidebar::{Entry, SidebarState, View};
 use crate::testing::{write, write_bytes};
@@ -500,11 +499,7 @@ fn the_arrow_keys_open_a_folder_and_enter_shows_an_image(cx: &mut TestAppContext
     });
     cx.simulate_keystrokes(&crate::test_keys("down enter"));
     wait_for("the image is shown", &mut cx, |cx| {
-        preview(&window, cx)
-            == Some(Preview::Image(Image {
-                path: repo.join("img/logo.png"),
-                width: None,
-            }))
+        preview(&window, cx) == Some(Preview::Image(repo.join("img/logo.png")))
     });
 }
 

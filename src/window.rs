@@ -701,9 +701,16 @@ impl RutaWindow {
         close: fn(&mut Self, &mut Window, &mut Context<Self>),
         cx: &Context<Self>,
     ) -> Div {
-        let content = buttons.iter().fold(content, |content, &button| {
-            content.on_mouse_down(button, |_, _, cx| cx.stop_propagation())
-        });
+        Self::closing_layer(buttons, close, cx).child(keeps_presses(content, buttons))
+    }
+
+    /// A layer over the whole window where a press of one of `buttons` runs `close`. Content
+    /// on it keeps its own presses through `keeps_presses`.
+    fn closing_layer(
+        buttons: &[MouseButton],
+        close: fn(&mut Self, &mut Window, &mut Context<Self>),
+        cx: &Context<Self>,
+    ) -> Div {
         buttons
             .iter()
             .fold(div().absolute().inset_0().occlude(), |backdrop, &button| {
@@ -714,7 +721,6 @@ impl RutaWindow {
                     }),
                 )
             })
-            .child(content)
     }
 
     /// The problems with the config file, over the bottom of the grid until they are fixed.
@@ -824,6 +830,14 @@ impl Render for RutaWindow {
             .children(self.render_list_over_grid(cx))
             .children(self.render_menu(window, cx))
     }
+}
+
+/// `content` with a press of one of `buttons` stopped there, so that it doesn't reach the
+/// layer under it.
+fn keeps_presses(content: Div, buttons: &[MouseButton]) -> Div {
+    buttons.iter().fold(content, |content, &button| {
+        content.on_mouse_down(button, |_, _, cx| cx.stop_propagation())
+    })
 }
 
 /// The home folder from `HOME`, or from `USERPROFILE` on Windows. It is `/` when the variable

@@ -1,21 +1,26 @@
 //! The sidebar in a window, the preview over the grid, and their commands, from
 //! `docs/design.md`, section "Sidebar". This module is in the shell.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
     App, ClipboardItem, Context, Div, Entity, Focusable, FontWeight, IntoElement, MouseButton,
-    SharedString, Subscription, Task, Window, div, prelude::*, px,
+    SharedString, Subscription, Task, Window, container_query, div, prelude::*, px,
 };
 
 use super::{RutaWindow, SubscribedView};
 use crate::command::Platform;
 use crate::editor;
 use crate::keyboard::{self, Keyboard, Opener};
-use crate::look::{self, SHEET_MARGIN, SHEET_WIDTH, SIDEBAR_WIDTH, VEIL_OPACITY};
+use crate::look::{
+    self, PADDING, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT, SHEET_MARGIN, SHEET_WIDTH,
+    SIDEBAR_WIDTH, VEIL_OPACITY,
+};
 use crate::menu::Handoff;
-use crate::preview_view::{PreviewEvent, PreviewView};
+use crate::preview::SheetRoom;
+use crate::preview_view::{self, PreviewEvent, PreviewView};
 use crate::settings;
 use crate::sidebar::{self, Sidebar, SidebarState, View};
 use crate::sidebar_listing::SidebarListing;
@@ -410,26 +415,43 @@ impl RutaWindow {
 
     /// The preview's sheet in the middle of the grid, over a veil that lets the terminals show
     /// through and takes their clicks (`docs/design.md`, Look). A click on the veil closes the
-    /// preview, as Esc does.
+    /// preview, as Esc does. The sheet's width depends on the room inside the veil's margins,
+    /// so the sheet is laid out once GPUI knows that room.
     pub(super) fn render_preview(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
-        let subscribed = &self.preview.as_ref()?.subscribed;
-        let width = subscribed
-            .view
-            .read(cx)
-            .sheet_width(look::scaled(SHEET_WIDTH, cx));
-        let sheet = look::sheet(cx)
-            .debug_selector(|| "preview-sheet".into())
-            .h_full()
-            .w_full()
-            .max_w(px(width))
-            .child(subscribed.view.clone());
+        let view = self.preview.as_ref()?.subscribed.view.clone();
+        let buttons = [MouseButton::Left];
         let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
+        let room = container_query(move |room, window, cx| {
+            let image = view
+                .read(cx)
+                .image_path()
+                .map(Arc::<Path>::from)
+                .and_then(|path| preview_view::decoded_size(&path, window, cx));
+            let width = SheetRoom {
+                usual: look::scaled(SHEET_WIDTH, cx),
+                widest: f32::from(room.width),
+                body_height: f32::from(room.height)
+                    - look::scaled(PREVIEW_TITLE_ROW_HEIGHT, cx)
+                    - look::scaled(PREVIEW_ACTIONS_ROW_HEIGHT, cx),
+                body_padding: PADDING,
+            }
+            .sheet_width(image);
+            let sheet = look::sheet(cx)
+                .debug_selector(|| "preview-sheet".into())
+                .h_full()
+                .w(px(width))
+                .child(view);
+            div()
+                .size_full()
+                .flex()
+                .justify_center()
+                .child(super::keeps_presses(sheet, &buttons))
+        });
         Some(
-            Self::backdrop(sheet, &[MouseButton::Left], Self::close_preview, cx)
+            Self::closing_layer(&buttons, Self::close_preview, cx)
                 .bg(veil)
                 .p(px(SHEET_MARGIN))
-                .flex()
-                .justify_center(),
+                .child(room),
         )
     }
 }

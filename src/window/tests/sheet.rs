@@ -1,7 +1,7 @@
 //! The preview as a sheet over the grid, with the terminals drawn behind a veil
 //! (`docs/design.md`, Look): its size and place, and a click on the veil.
 
-use gpui::{Bounds, Modifiers, TestAppContext, point};
+use gpui::{Bounds, ImgResourceLoader, Modifiers, Resource, Size, TestAppContext, point};
 
 use super::sidebar::entries;
 use super::*;
@@ -84,52 +84,83 @@ fn window_with_preview(
     width: f32,
     cx: &mut TestAppContext,
 ) -> (WindowHandle<RutaWindow>, VisualTestContext) {
-    window_with_file(name, "a.txt", b"a\n", width, cx)
+    let (window, cx, _) = window_with_file(name, "a.txt", b"a\n", size(px(width), px(800.)), cx);
+    (window, cx)
 }
 
-/// A window of `width` by 800 logical pixels with the sidebar hidden, showing `file` with
-/// `bytes`, the one file of its folder, in the preview.
+/// A window of `window_size` with the sidebar hidden, showing `file` with `bytes`, the one
+/// file of its folder, in the preview. Returns the file's path too.
 fn window_with_file(
     name: &str,
     file: &str,
     bytes: &[u8],
-    width: f32,
+    window_size: Size<Pixels>,
     cx: &mut TestAppContext,
-) -> (WindowHandle<RutaWindow>, VisualTestContext) {
+) -> (WindowHandle<RutaWindow>, VisualTestContext, PathBuf) {
     let repo = testing::repo(name, &[]);
     testing::write_bytes(&repo, file, bytes);
     let (window, mut cx) = open_without_sidebar(&repo, cx);
-    cx.simulate_resize(size(px(width), px(800.)));
+    cx.simulate_resize(window_size);
     open_from_file_search(&window, &mut cx);
-    (window, cx)
+    (window, cx, repo.join(file))
 }
 
-/// The sheet and the grid of a window 1600 pixels wide that shows an image of `width` by 40
-/// pixels.
+/// The bounds of the sheet, the grid and the sheet's body in a window of `window_size` that
+/// shows the image `file` with `bytes`, once GPUI has decoded the image.
 fn sheet_of_image(
+    name: &str,
+    file: &str,
+    bytes: &[u8],
+    window_size: Size<Pixels>,
+    cx: &mut TestAppContext,
+) -> (Bounds<Pixels>, Bounds<Pixels>, Bounds<Pixels>) {
+    let (_, mut cx, path) = window_with_file(name, file, bytes, window_size, cx);
+    let image = Resource::Path(path.into());
+    wait_for("the image decodes", &mut cx, |cx| {
+        cx.update(|_, cx| matches!(cx.fetch_asset::<ImgResourceLoader>(&image), Some(Ok(_))))
+    });
+    let sheet = sheet(&mut cx);
+    let body = cx.debug_bounds("preview-body").expect("the body is drawn");
+    (sheet, grid(&mut cx), body)
+}
+
+/// The bounds of the sheet and the grid in a window of 1600 by 800 pixels that shows a PNG of
+/// `width` by 40 pixels.
+fn sheet_of_png(
     name: &str,
     width: u32,
     cx: &mut TestAppContext,
 ) -> (Bounds<Pixels>, Bounds<Pixels>) {
+    let (sheet, grid, _) = sheet_of_image(
+        name,
+        "a.png",
+        &gray_png(width, 40),
+        size(px(1600.), px(800.)),
+        cx,
+    );
+    (sheet, grid)
+}
+
+/// A PNG file of `width` by `height` gray pixels.
+fn gray_png(width: u32, height: u32) -> Vec<u8> {
     let gray = Rgb {
         r: 128,
         g: 128,
         b: 128,
     };
-    let (_, mut cx) = window_with_file(name, "a.png", &png(width, 40, gray), 1600., cx);
-    (sheet(&mut cx), grid(&mut cx))
+    png(width, height, gray)
 }
 
 #[gpui::test]
 fn an_image_no_wider_than_the_usual_body_gets_the_usual_sheet(cx: &mut TestAppContext) {
-    let (sheet, grid) = sheet_of_image("sheet-image-narrow", 600, cx);
+    let (sheet, grid) = sheet_of_png("sheet-image-narrow", 600, cx);
     assert_eq!(f32::from(sheet.size.width), 700.);
     assert_eq!(sheet.center().x, grid.center().x);
 }
 
 #[gpui::test]
 fn a_wide_image_widens_the_sheet_to_its_width_and_the_bodys_padding(cx: &mut TestAppContext) {
-    let (sheet, grid) = sheet_of_image("sheet-image-wide", 1000, cx);
+    let (sheet, grid) = sheet_of_png("sheet-image-wide", 1000, cx);
     assert_eq!(f32::from(sheet.size.width), 1024.);
     assert_eq!(sheet.center().x, grid.center().x);
     assert_eq!(f32::from(sheet.top() - grid.top()), 28.);
@@ -140,9 +171,61 @@ fn a_wide_image_widens_the_sheet_to_its_width_and_the_bodys_padding(cx: &mut Tes
 fn an_image_wider_than_the_grid_widens_the_sheet_to_28_pixels_from_each_side(
     cx: &mut TestAppContext,
 ) {
-    let (sheet, grid) = sheet_of_image("sheet-image-very-wide", 2400, cx);
+    let (sheet, grid) = sheet_of_png("sheet-image-very-wide", 2400, cx);
     assert_eq!(f32::from(sheet.left() - grid.left()), 28.);
     assert_eq!(f32::from(grid.right() - sheet.right()), 28.);
+}
+
+#[gpui::test]
+fn an_svg_widens_the_sheet_to_the_width_that_it_declares(cx: &mut TestAppContext) {
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="40"></svg>"#;
+    let (sheet, _, _) = sheet_of_image(
+        "sheet-image-svg",
+        "a.svg",
+        svg,
+        size(px(1600.), px(800.)),
+        cx,
+    );
+    assert_eq!(f32::from(sheet.size.width), 1024.);
+}
+
+#[gpui::test]
+fn a_tall_image_gets_a_sheet_as_wide_as_it_is_drawn_and_never_narrower_than_the_usual_sheet(
+    cx: &mut TestAppContext,
+) {
+    let image = gray_png(1000, 2000);
+    // At 800 pixels high the body is about 609 high, where the image is drawn about 305 wide.
+    let (sheet, _, body) = sheet_of_image(
+        "sheet-image-tall-low-window",
+        "a.png",
+        &image,
+        size(px(1600.), px(800.)),
+        cx,
+    );
+    assert!(f32::from(body.size.height) / 2. < 676.);
+    assert_eq!(f32::from(sheet.size.width), 700.);
+
+    // At 1800 pixels high the image is drawn wider than the usual body, and the body is as
+    // wide as the image, with no space beside it.
+    let (sheet, grid, body) = sheet_of_image(
+        "sheet-image-tall-high-window",
+        "a.png",
+        &image,
+        size(px(1600.), px(1800.)),
+        cx,
+    );
+    let drawn = f32::from(body.size.height) / 2.;
+    assert!(drawn > 676., "{drawn}");
+    assert!(
+        (f32::from(body.size.width) - drawn).abs() <= 0.5,
+        "{body:?}"
+    );
+    assert!(
+        (f32::from(sheet.size.width) - (drawn + 24.)).abs() <= 0.5,
+        "{sheet:?}"
+    );
+    // The sheet's width is a fraction of a pixel, which GPUI rounds at its edges.
+    assert!(f32::from(sheet.center().x - grid.center().x).abs() <= 0.5);
 }
 
 /// Opens `a.txt`, the one file of the window's folder, from the file search.

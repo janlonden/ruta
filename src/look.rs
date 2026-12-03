@@ -168,7 +168,8 @@ const KEY_SYMBOL_GAP: f32 = 3.6;
 /// background at this opacity, so the terminals show through it.
 pub(crate) const VEIL_OPACITY: f32 = 0.72;
 /// The widest the preview's sheet gets at the default font size: a text file's line numbers of
-/// up to four digits and 80 characters on one row. Only an image wider than its body widens it.
+/// up to four digits and 80 characters on one row. Only an image drawn wider than its body
+/// widens it.
 pub(crate) const SHEET_WIDTH: f32 = 700.;
 /// The space between the grid's edge and the preview's sheet: above and below it, and at
 /// each side when the grid is narrower than the sheet's widest.

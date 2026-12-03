@@ -1,7 +1,8 @@
 //! Screenshots of a diff and an image on the sheet (`docs/design.md`, Look), in a window of
 //! 1400 by 800 logical pixels with the sidebar. The usual sheet spans x = 478.5 to 1178.5 and
-//! y = 68 to 769, and an image wider than its body widens it. Its body lies 12 pixels in from its left and right edges, between the row with the
-//! file's name and the row of actions.
+//! y = 68 to 769, and an image drawn wider than its body widens it. The body lies 12 pixels in
+//! from the sheet's left and right edges, between the row with the file's name and the row of
+//! actions.
 
 use std::collections::HashMap;
 
@@ -267,5 +268,26 @@ fn a_tall_image_is_scaled_down_to_the_bodys_height() {
         let (xs, ys) = image_extent(&shot("tall-image", dark), 400, 1600, dark);
         assert!(spans(&ys, BODY.1), "{ys:?}");
         assert!(xs.len().abs_diff(ys.len() / 4) <= 2, "{xs:?}");
+    }
+}
+
+#[test]
+fn an_image_1000_by_2000_is_scaled_down_to_the_bodys_height_on_the_usual_sheet() {
+    for dark in [false, true] {
+        let (xs, ys) = image_extent(&shot("image-1000-by-2000", dark), 1000, 2000, dark);
+        assert!(spans(&ys, BODY.1), "{ys:?}");
+        assert!(xs.len().abs_diff(ys.len() / 2) <= 2, "{xs:?}");
+        assert!(xs.start >= device(BODY.0).start && xs.end <= device(BODY.0).end);
+    }
+}
+
+#[test]
+fn a_wide_image_taller_than_the_body_gets_a_sheet_as_wide_as_it_is_drawn() {
+    // At the body's 609 pixels of height, 1600 by 1000 is drawn about 974 wide, less than the
+    // widest body of 1057.
+    for dark in [false, true] {
+        let (xs, ys) = image_extent(&shot("wide-and-tall-image", dark), 1600, 1000, dark);
+        assert!(spans(&ys, BODY.1), "{ys:?}");
+        assert!(is_long(&xs, 974), "{xs:?}");
     }
 }

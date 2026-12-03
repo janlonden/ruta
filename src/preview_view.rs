@@ -4,10 +4,12 @@
 //! draws images.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
-    IntoElement, MouseButton, ObjectFit, Render, Window, div, img, prelude::*, px,
+    ImgResourceLoader, IntoElement, MouseButton, ObjectFit, Render, Resource,
+    SMOOTH_SVG_SCALE_FACTOR, Window, div, img, prelude::*, px,
 };
 use gpui_kit::component::diff::{Diff, DiffFile, DiffState};
 use gpui_kit::component::input::{self, Editor, EditorState};
@@ -22,7 +24,7 @@ use crate::markdown::link::{self, Link};
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
 #[cfg(all(test, unix))]
 use crate::markdown_view::{ScrollPosition, TopBlock};
-use crate::preview::{self, MarkdownForm, Preview, TitleRow};
+use crate::preview::{self, ImageSize, MarkdownForm, Preview, TitleRow};
 use crate::sidebar::Target;
 
 /// What the preview asks of the window.
@@ -151,12 +153,10 @@ impl PreviewView {
         &self.title_row.path
     }
 
-    /// The widest the sheet gets for what the preview shows, given `usual`, the widest for a
-    /// text file. The sheet has its usual width while the file loads.
-    pub(crate) fn sheet_width(&self, usual: f32) -> f32 {
-        self.preview
-            .as_ref()
-            .map_or(usual, |preview| preview.sheet_width(usual, PADDING))
+    /// The path of the image that the preview shows, or `None` while the file loads and for a
+    /// preview without an image.
+    pub(crate) fn image_path(&self) -> Option<&Path> {
+        self.preview.as_ref()?.image_path()
     }
 
     /// What the preview shows, once it has loaded.
@@ -400,7 +400,7 @@ impl PreviewView {
                 .header_visible(false)
                 .size_full()
                 .into_any_element(),
-            (None, Some(Preview::Image(image))) => img(image.path.clone())
+            (None, Some(Preview::Image(path))) => img(path.clone())
                 .object_fit(ObjectFit::ScaleDown)
                 .with_fallback({
                     let dim = look::hsla(theme.dim);
@@ -426,6 +426,27 @@ impl PreviewView {
             ) => message("Loading…".into()),
         }
     }
+}
+
+/// The size that `img` draws the image file at `path` at, from GPUI's decode of the file,
+/// which `img` draws from too. `None` until the decode finishes, and then GPUI draws the view
+/// that asked again. Only call it while GPUI lays out or paints.
+pub(crate) fn decoded_size(
+    path: &Arc<Path>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<ImageSize> {
+    let resource = Resource::Path(path.clone());
+    // A file that GPUI can't decode shows "This image can't be shown." on the usual sheet, so
+    // the reason doesn't matter here.
+    let decode = window.use_asset::<ImgResourceLoader>(&resource, cx)?.ok()?;
+    let pixels = decode.size(0);
+    Some(ImageSize::drawn(
+        path,
+        pixels.width.0 as u32,
+        pixels.height.0 as u32,
+        SMOOTH_SVG_SCALE_FACTOR,
+    ))
 }
 
 impl Focusable for PreviewView {

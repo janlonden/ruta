@@ -41,39 +41,88 @@ pub(crate) enum Preview {
         text: String,
         images: Images,
     },
-    Image(Image),
+    Image(PathBuf),
     /// A unified diff from git.
     Diff(String),
     /// Why there is nothing to show.
     Message(String),
 }
 
-/// An image file that the preview shows.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Image {
-    pub(crate) path: PathBuf,
-    /// The image's width in pixels, which GPUI draws as as many logical pixels, or `None` when
-    /// the file's header can't be read.
-    pub(crate) width: Option<u32>,
-}
-
 impl Preview {
-    /// The widest the sheet gets for this preview, given `usual`, the widest for a text file,
-    /// and `body_padding`, the space at each side of the sheet's body. An image wider than the
-    /// usual body widens the sheet to its own width, and every other preview gets the usual
-    /// sheet (`docs/design.md`, Look). The grid's width less its margins caps the sheet.
-    #[must_use]
-    pub(crate) fn sheet_width(&self, usual: f32, body_padding: f32) -> f32 {
+    /// The path of the image file that the preview shows, or `None` when it shows no image.
+    pub(crate) fn image_path(&self) -> Option<&Path> {
         match self {
-            Preview::Image(Image {
-                width: Some(width), ..
-            }) => usual.max(*width as f32 + 2. * body_padding),
-            Preview::Image(Image { width: None, .. })
-            | Preview::Text { .. }
+            Preview::Image(path) => Some(path),
+            Preview::Text { .. }
             | Preview::Markdown { .. }
             | Preview::Diff(_)
-            | Preview::Message(_) => usual,
+            | Preview::Message(_) => None,
         }
+    }
+}
+
+/// The size that GPUI draws an image at, in logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ImageSize {
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+}
+
+impl ImageSize {
+    /// The size that GPUI draws the image file at `path` at, from the `width` and `height` in
+    /// pixels of GPUI's decode of it. GPUI draws a pixel of an image as a logical pixel, and
+    /// rasterizes an SVG at `svg_scale` times the size that the file declares, for smooth
+    /// edges, so it draws the SVG at that declared size.
+    #[must_use]
+    pub(crate) fn drawn(path: &Path, width: u32, height: u32, svg_scale: f32) -> ImageSize {
+        let scale = if has_extension(path, &["svg"]) {
+            svg_scale
+        } else {
+            1.
+        };
+        ImageSize {
+            width: width as f32 / scale,
+            height: height as f32 / scale,
+        }
+    }
+}
+
+/// The room that the grid gives the preview's sheet, in logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct SheetRoom {
+    /// The sheet's width for a text file, which every other preview gets too.
+    pub(crate) usual: f32,
+    /// The grid's width less the sheet's margin at each side.
+    pub(crate) widest: f32,
+    /// The height of the sheet's body, between its title row and its row of actions.
+    pub(crate) body_height: f32,
+    /// The space at each side of the sheet's body.
+    pub(crate) body_padding: f32,
+}
+
+impl SheetRoom {
+    /// The width of the sheet for a preview of an image of size `image`, or of anything else
+    /// when `image` is `None`, as before an image's decode. The sheet fits the width that the
+    /// image is drawn at, plus the body's padding, and is never narrower than the usual sheet
+    /// nor wider than the room (`docs/design.md`, Look).
+    #[must_use]
+    pub(crate) fn sheet_width(self, image: Option<ImageSize>) -> f32 {
+        let fitted = image.map_or(0., |image| self.drawn_width(image) + 2. * self.body_padding);
+        fitted.max(self.usual).min(self.widest)
+    }
+
+    /// The width that GPUI draws `image` at in the widest body: its own width, scaled down to
+    /// fit the body's height and width, as `ObjectFit::ScaleDown` does. An image without
+    /// pixels is drawn at no width.
+    fn drawn_width(self, image: ImageSize) -> f32 {
+        if image.width <= 0. || image.height <= 0. {
+            return 0.;
+        }
+        let widest_body = self.widest - 2. * self.body_padding;
+        image
+            .width
+            .min(widest_body)
+            .min(image.width * self.body_height / image.height)
     }
 }
 
