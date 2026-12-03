@@ -31,11 +31,7 @@ pub fn start(cx: &mut App) {
 fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     cx.on_action({
         let saved_path = saved_path.clone();
-        move |_: &Quit, cx| {
-            // The window that got the key can't be read until its dispatch ends.
-            let saved_path = saved_path.clone();
-            cx.defer(move |cx| end(saved_path, Ending::Quit, cx));
-        }
+        move |_: &Quit, cx| end_after_dispatch(saved_path.clone(), Ending::Quit, cx)
     });
     cx.on_action({
         let saved_path = saved_path.clone();
@@ -46,9 +42,7 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
                 return;
             };
             let ending = Ending::Restart(update::restart_path(program).to_path_buf());
-            // The window that got the key can't be read until its dispatch ends.
-            let saved_path = saved_path.clone();
-            cx.defer(move |cx| end(saved_path, ending, cx));
+            end_after_dispatch(saved_path.clone(), ending, cx);
         }
     });
     cx.on_action({
@@ -89,6 +83,12 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     for window in &windows {
         open_window(Start::Saved(window), shell.clone(), cx);
     }
+}
+
+/// Ends the app as `ending` says once the dispatch of the action ends, because the window
+/// that got the key can't be read until then.
+fn end_after_dispatch(saved_path: Option<PathBuf>, ending: Ending, cx: &mut App) {
+    cx.defer(move |cx| end(saved_path, ending, cx));
 }
 
 /// What a window opens with.
