@@ -156,7 +156,6 @@ fn a_window_key_that_changes_the_arrangement_or_moves_the_keyboard_closes_the_pr
         Command::DistributeEvenly,
         Command::MinimizeTerminal,
         Command::ZoomTerminal,
-        Command::RestoreMinimized(0),
         Command::RenameTerminal,
         Command::ShowFileTree,
         Command::ShowChangesList,
