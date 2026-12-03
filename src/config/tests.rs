@@ -396,9 +396,24 @@ fn a_color_that_is_not_hex_or_a_palette_of_the_wrong_length_is_refused() {
 }
 
 #[test]
+fn a_color_with_a_sign_is_refused() {
+    assert_eq!(
+        problems("[colors.light]\naccent = \"#+12345\"\n"),
+        vec!["colors.light.accent: #+12345 is not a color like #4271ae"]
+    );
+}
+
+#[test]
 fn the_editor_command_is_kept() {
     let config = parse("editor = \"nvim\"\n").unwrap();
     assert_eq!(config.editor.as_deref(), Some("nvim"));
+}
+
+#[test]
+fn an_empty_editor_is_refused() {
+    for text in [r#"editor = """#, r#"editor = "  ""#] {
+        assert_eq!(problems(text), ["editor must not be empty"], "{text}");
+    }
 }
 
 #[test]
@@ -436,7 +451,7 @@ fn a_shell_program_that_does_not_exist_is_refused() {
     );
     assert_eq!(
         config.with_shell_found(|_| false).unwrap_err().problems,
-        ["shell: nushell is neither a file nor a program on PATH"]
+        ["shell: nushell is neither a file that can run nor a program on PATH"]
     );
     let defaults = Config::defaults(Platform::MacOs);
     assert_eq!(

@@ -121,19 +121,32 @@ fn live_member_name(pid: &str, group: i32) -> Option<String> {
     (process_group == group && state != "Z").then(|| stat[open + 1..close].to_string())
 }
 
-/// The file name of the program of the newest live child of the process `pid`, such as
-/// `PING.EXE`, or `None` when it has none or the system won't list the processes.
+/// The file name of the program of the newest live child of each of the processes `shells`,
+/// in their order, such as `PING.EXE`. An entry is `None` when its shell has no child or the
+/// system won't list the processes. One snapshot of the system's processes answers for all
+/// the shells.
 #[cfg(windows)]
-pub(crate) fn newest_child_name(pid: u32) -> Option<String> {
-    let children = child_processes(pid)?;
-    let newest = children::newest_live_child(started(pid), &children)?;
-    Some(newest.name.clone())
+pub(crate) fn newest_child_names(shells: &[u32]) -> Vec<Option<String>> {
+    let Some(processes) = children_of(shells) else {
+        return vec![None; shells.len()];
+    };
+    let shells: Vec<_> = shells
+        .iter()
+        .map(|&pid| children::ShellProcess {
+            pid,
+            started: started(pid),
+        })
+        .collect();
+    children::newest_live_children(&shells, &processes)
+        .into_iter()
+        .map(|child| child.map(|child| child.name.clone()))
+        .collect()
 }
 
-/// The children of the process `parent` in a snapshot of the system's processes, or `None`
-/// when the system won't take the snapshot.
+/// The processes whose parent is one of `parents`, in one snapshot of the system's processes,
+/// or `None` when the system won't take the snapshot.
 #[cfg(windows)]
-fn child_processes(parent: u32) -> Option<Vec<children::Child>> {
+fn children_of(parents: &[u32]) -> Option<Vec<children::Process>> {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
@@ -164,19 +177,24 @@ fn child_processes(parent: u32) -> Option<Vec<children::Child>> {
         more = unsafe { Process32NextW(snapshot.as_raw_handle(), &raw mut entry) } != 0;
         Some(current)
     });
-    // The System Idle Process has the id 0 and calls 0 its parent.
+    // Only the shells' children are asked when they started, because each answer opens the
+    // process.
     let children = entries
-        .filter(|entry| entry.th32ParentProcessID == parent && entry.th32ProcessID != parent)
+        .filter(|entry| parents.contains(&entry.th32ParentProcessID))
         .map(|entry| {
             let name = &entry.szExeFile;
             let len = name
                 .iter()
                 .position(|&unit| unit == 0)
                 .unwrap_or(name.len());
-            children::Child {
-                threads: entry.cntThreads,
-                started: started(entry.th32ProcessID),
-                name: String::from_utf16_lossy(&name[..len]),
+            children::Process {
+                pid: entry.th32ProcessID,
+                parent: entry.th32ParentProcessID,
+                child: children::Child {
+                    threads: entry.cntThreads,
+                    started: started(entry.th32ProcessID),
+                    name: String::from_utf16_lossy(&name[..len]),
+                },
             }
         })
         .collect();
@@ -201,7 +219,7 @@ pub(crate) fn pass_ctrl_c_to_children() {
 /// saw when it fails.
 #[cfg(all(test, windows))]
 pub(crate) fn listed_children(pid: u32) -> String {
-    format!("{:?}", child_processes(pid))
+    format!("{:?}", children_of(&[pid]))
 }
 
 /// When the process `pid` started, in the system's ticks of 100 nanoseconds, or `None` when

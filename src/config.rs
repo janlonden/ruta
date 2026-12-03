@@ -197,7 +197,12 @@ impl Config {
             problems.extend(found);
         }
 
-        config.editor = file.editor;
+        match file.editor {
+            Some(editor) if editor.trim().is_empty() => {
+                problems.push("editor must not be empty".into());
+            }
+            editor => config.editor = editor,
+        }
         if let Some(words) = file.shell {
             let mut words = words.into_iter();
             match words.next().filter(|program| !program.trim().is_empty()) {
@@ -246,7 +251,8 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns the problem that the shell program is neither a file nor a program on PATH.
+    /// Returns the problem that the shell program is neither a file that can run nor a
+    /// program on PATH.
     pub(crate) fn with_shell_found(
         self,
         is_program: impl FnOnce(&str) -> bool,
@@ -254,7 +260,7 @@ impl Config {
         match &self.shell {
             Some(shell) if !is_program(&shell.program) => Err(ConfigError {
                 problems: vec![format!(
-                    "shell: {} is neither a file nor a program on PATH",
+                    "shell: {} is neither a file that can run nor a program on PATH",
                     shell.program
                 )],
             }),
@@ -810,7 +816,7 @@ impl ColorTable {
 fn parse_color(name: &str, value: &str) -> Result<Rgb, String> {
     value
         .strip_prefix('#')
-        .filter(|hex| hex.len() == 6)
+        .filter(|hex| hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
         .and_then(|hex| u32::from_str_radix(hex, 16).ok())
         .map(rgb)
         .ok_or_else(|| format!("{name}: {value} is not a color like #4271ae"))
