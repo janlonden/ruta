@@ -8,9 +8,18 @@ use markdown::mdast::{List, ListItem, Node};
 pub(crate) struct TaskList {
     /// The items, in the order of the source.
     pub(crate) items: Vec<Item>,
-    /// Whether a blank line stands between two items or two blocks of an item, which puts the
-    /// space between two paragraphs between them.
-    pub(crate) spread: bool,
+    /// The space between two items and between two blocks of an item.
+    pub(crate) gap: Gap,
+}
+
+/// The space between two items of a task list and between two blocks of an item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Gap {
+    /// The space between two items of any other list, when no blank line stands between them.
+    Item,
+    /// The space between two paragraphs, when a blank line stands between two items or two
+    /// blocks of an item.
+    Paragraph,
 }
 
 /// One item of a task list.
@@ -68,7 +77,11 @@ pub(crate) fn task_list(node: &Node, source: &str) -> Option<TaskList> {
         return None;
     }
     Some(TaskList {
-        spread: list.spread || items.iter().any(|item| item.spread),
+        gap: if list.spread || items.iter().any(|item| item.spread) {
+            Gap::Paragraph
+        } else {
+            Gap::Item
+        },
         items: items
             .iter()
             .zip(0..)

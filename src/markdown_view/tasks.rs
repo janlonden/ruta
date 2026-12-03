@@ -13,7 +13,7 @@ use gpui_kit::base::text::{
 
 use super::MarkdownView;
 use crate::look::{self, TASK_BOX_CORNER, TASK_BOX_GAP, TASK_CHECK, TEXT_LINE_THICKNESS};
-use crate::markdown::task::{self, Marker};
+use crate::markdown::task::{self, Gap, Marker};
 
 /// The name of the node that holds a task list.
 const TASKS: &str = "tasks";
@@ -36,9 +36,8 @@ struct List {
     /// another list's.
     start: usize,
     items: Vec<Item>,
-    /// Whether a blank line stands between items or blocks, which puts the space between two
-    /// paragraphs between them.
-    spread: bool,
+    /// The space between two items and between two blocks of an item.
+    gap: Gap,
 }
 
 /// An item of a task list as drawing it needs it.
@@ -92,7 +91,7 @@ impl MarkdownPlugin for Tasks {
                 List {
                     start,
                     items,
-                    spread: list.spread,
+                    gap: list.gap,
                 },
             )
             .text(text)
@@ -110,11 +109,7 @@ impl MarkdownPlugin for Tasks {
         };
         let dim = look::hsla(look::theme(cx).dim);
         let (line, side) = (look::markdown_line_height(cx), look::task_box_size(cx));
-        let gap = if list.spread {
-            look::markdown_paragraph_gap(cx)
-        } else {
-            look::markdown_item_gap(cx)
-        };
+        let gap = look::task_list_gap(list.gap, cx);
         div()
             .id(("tasks", list.start))
             .flex()

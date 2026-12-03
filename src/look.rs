@@ -12,6 +12,7 @@ use gpui::{
 
 use crate::colors::{Theme, mix};
 use crate::config::{self, KeyLabel};
+use crate::markdown::task::Gap;
 use crate::markdown::{Heading, LargeHeading};
 use crate::{font_size, settings};
 
@@ -406,9 +407,13 @@ pub(crate) fn frontmatter_size(cx: &App) -> f32 {
     markdown_body_size(cx) * FRONTMATTER_SCALE
 }
 
-/// The space between two items of a task list in Rendered Markdown.
-pub(crate) fn markdown_item_gap(cx: &App) -> f32 {
-    markdown_body_size(cx) * MARKDOWN_ITEM_GAP
+/// The space `gap` between two items of a task list in Rendered Markdown, or between two
+/// blocks of an item.
+pub(crate) fn task_list_gap(gap: Gap, cx: &App) -> f32 {
+    match gap {
+        Gap::Item => markdown_body_size(cx) * MARKDOWN_ITEM_GAP,
+        Gap::Paragraph => markdown_paragraph_gap(cx),
+    }
 }
 
 /// The side of the checkbox of a task list item in Rendered Markdown, in whole pixels, so its

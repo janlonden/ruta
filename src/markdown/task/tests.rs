@@ -38,7 +38,7 @@ fn each_task_is_open_or_done_and_keeps_its_inline_markdown() {
         ]
     );
     assert_eq!(list.text(), "A done task\nAn open task");
-    assert!(!list.spread);
+    assert_eq!(list.gap, Gap::Item);
 }
 
 #[test]
@@ -69,5 +69,15 @@ fn an_item_without_a_checkbox_keeps_its_bullet_or_its_number() {
 fn the_continuation_of_an_ordered_item_loses_the_width_of_its_number() {
     let list = read("10. [ ] a\n    b\n\n    c\n").unwrap();
     assert_eq!(list.items[0].blocks, ["a\nb", "c"]);
-    assert!(list.spread);
+    assert_eq!(list.gap, Gap::Paragraph);
+}
+
+#[test]
+fn items_are_an_item_gap_apart_unless_a_blank_line_stands_between_them() {
+    assert_eq!(read("- [ ] a\n- [ ] b\n").unwrap().gap, Gap::Item);
+    assert_eq!(read("- [ ] a\n\n- [ ] b\n").unwrap().gap, Gap::Paragraph);
+    assert_eq!(
+        read("- [ ] a\n\n  more\n- [ ] b\n").unwrap().gap,
+        Gap::Paragraph
+    );
 }
