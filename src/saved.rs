@@ -106,7 +106,10 @@ impl SavedWindow {
         });
         let arrangement = scaled
             .or_else(|| Arrangement::with_terminals(size, rects.clone(), focused).ok())
-            .unwrap_or_else(|| open_one_by_one(size, rects, focused))
+            .unwrap_or_else(|| {
+                let scaled = rects.map(|(id, rect)| (id, self.rect_on(rect, size)));
+                open_one_by_one(size, scaled, focused)
+            })
             .with_minimized(
                 minimized
                     .iter()

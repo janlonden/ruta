@@ -308,6 +308,31 @@ fn a_minimized_terminal_saved_on_half_the_grid_restores_to_the_same_share() {
     );
 }
 
+#[test]
+fn a_terminal_that_no_longer_fits_goes_to_the_minimized_bar_with_its_rectangle_scaled() {
+    let scratch = testing::folder("refused-scaled");
+    // Six terminals at the smallest width fill 24 columns and can't scale down to 20, so
+    // the grid opens them one by one and has room for five.
+    let saved = SavedWindow {
+        bounds: None,
+        grid: Some(GridSize::new(24, 12).unwrap()),
+        terminals: (0..6)
+            .map(|index| terminal(rect(index * 4, 0, 4, 12), "/", None))
+            .collect(),
+        minimized: vec![],
+        focused: Some(0),
+        sidebar: SidebarState::default(),
+    };
+    let restored = saved.rebuild(GridSize::new(20, 12).unwrap(), &scratch, Path::is_dir);
+    let arrangement = &restored.arrangement;
+    let refused: Vec<(TerminalId, Option<Rect>)> = arrangement
+        .minimized()
+        .into_iter()
+        .map(|id| (id, arrangement.minimized_rect(id)))
+        .collect();
+    assert_eq!(refused, vec![(TerminalId(6), Some(rect(17, 0, 3, 12)))]);
+}
+
 /// The window that `saved` rebuilds on a grid of 24 by 12 with the home folder `/home`.
 fn rebuilt_on_the_saved_size(saved: &SavedWindow) -> Restored {
     saved.rebuild(GridSize::new(24, 12).unwrap(), Path::new("/home"), |_| true)
