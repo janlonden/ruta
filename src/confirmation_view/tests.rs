@@ -15,6 +15,14 @@ impl Render for Blank {
 }
 
 fn ask(cx: &mut TestAppContext) -> (oneshot::Receiver<usize>, VisualTestContext) {
+    ask_with(&["Quit", "Cancel"], cx)
+}
+
+/// Asks with `answers`, as "About Ruta" asks with "OK" alone.
+fn ask_with(
+    answers: &[&str],
+    cx: &mut TestAppContext,
+) -> (oneshot::Receiver<usize>, VisualTestContext) {
     cx.update(install);
     let window = cx.add_window(|_, _| Blank);
     let mut cx = VisualTestContext::from_window(window.into(), cx);
@@ -24,7 +32,7 @@ fn ask(cx: &mut TestAppContext) -> (oneshot::Receiver<usize>, VisualTestContext)
                 PromptLevel::Warning,
                 "A command is running.",
                 Some("Quitting ends it."),
-                &["Quit", "Cancel"],
+                answers,
                 cx,
             )
         })
@@ -76,4 +84,13 @@ fn a_click_on_the_first_button_picks_it(cx: &mut TestAppContext) {
     let first = cx.debug_bounds("answer-0").unwrap();
     cx.simulate_click(first.center(), gpui::Modifiers::default());
     assert_eq!(answer.try_recv(), Ok(Some(0)));
+}
+
+#[gpui::test]
+fn enter_and_escape_close_a_confirmation_with_one_answer(cx: &mut TestAppContext) {
+    for key in ["enter", "escape"] {
+        let (mut answer, mut cx) = ask_with(&["OK"], cx);
+        cx.simulate_keystrokes(key);
+        assert_eq!(answer.try_recv(), Ok(Some(0)), "{key}");
+    }
 }

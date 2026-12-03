@@ -1,6 +1,7 @@
-//! The confirmation that closing a terminal and quitting ask for, drawn in the window. This
-//! module is in the shell. GPUI on Linux has no system dialog, and its own replacement answers
-//! only to the mouse and ignores Ruta's font, so `install` puts this view in its place.
+//! The confirmation that closing a terminal and quitting ask for, and the dialog of "About
+//! Ruta", drawn in the window. This module is in the shell. GPUI on Linux has no system
+//! dialog, and its own replacement answers only to the mouse and ignores Ruta's font, so
+//! `install` puts this view in its place.
 
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement, KeyDownEvent,

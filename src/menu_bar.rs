@@ -4,7 +4,7 @@
 
 use gpui::{App, Global, Menu, MenuItem};
 
-use crate::actions::{About, MinimizeWindow, RestoreMinimized, ZoomWindow, action};
+use crate::actions::{MinimizeWindow, RestoreMinimized, ZoomWindow, action};
 use crate::command::Command;
 use crate::palette::restore_label;
 
@@ -48,7 +48,7 @@ fn menus(minimized: &[String]) -> Vec<Menu> {
     ]);
     vec![
         Menu::new(crate::APP_NAME).items([
-            MenuItem::action(format!("About {}", crate::APP_NAME), About),
+            command(Command::About),
             MenuItem::separator(),
             command(Command::OpenConfig),
             MenuItem::separator(),

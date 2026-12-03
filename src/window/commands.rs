@@ -131,6 +131,7 @@ impl RutaWindow {
             Command::OpenWithDefaultApp => {
                 self.hand_off_current(Handoff::OpenWithDefaultApp, cx);
             }
+            Command::About => Self::about(window, cx),
             // `Command::runs_in_window` leaves these to the app, a terminal, the sidebar, the
             // palette and the preview, so their actions never reach this listener.
             Command::Quit

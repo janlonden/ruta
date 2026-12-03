@@ -182,7 +182,7 @@ On Linux the defaults use Ctrl+Shift where macOS uses Cmd, with ten exceptions. 
 
 On Windows the defaults are the Linux ones, except where those use Super, or Ctrl+Alt with a key that types a character. Windows reserves most chords with the Win key, and it reports AltGr as Ctrl+Alt, so a binding of `Ctrl+Alt+2` would take the `@` that AltGr+2 types on a Swedish layout. Arrows type no character, so swapping uses Ctrl+Alt and an arrow. Restoring uses Alt and a digit, which PowerShell and readline read as a digit argument that few people use. The font size keys and opening the config file use Ctrl alone, as Windows Terminal does. Splitting one above the other uses `Ctrl+Shift+S`, showing the file tree `Ctrl+Shift+L`, finding a file `Ctrl+Shift+J`, copying a path `Ctrl+Shift+Y`, and switching Markdown between rendered and source `Ctrl+Shift+R`. The config check refuses a key with Ctrl+Alt and a key that types a character on Windows. It accepts Shift with a digit there, because GPUI on Windows loads a binding through the keyboard layout, so `Ctrl+Shift+1` matches. A key label on Windows writes the Win key as `Win+` where Linux writes `Super+`.
 
-Renaming a terminal, showing git-ignored files, closing all folders, showing a file in the file manager and opening it with the default app have no default key. The command palette runs them.
+Renaming a terminal, showing git-ignored files, closing all folders, showing a file in the file manager, opening it with the default app and "About Ruta" have no default key. The command palette runs them.
 
 `⌘B` keeps the view the sidebar last had. `⌘⇧E` and `⌘⇧G` show the sidebar when it is hidden, and do nothing when their view already has the keyboard.
 
@@ -221,6 +221,8 @@ Ruta sends no key release, no associated text and no key of the base layout.
 ## Command palette
 
 `⌘⇧P` opens the palette. It lists every command except itself with its key, and one entry per minimized terminal. The entry of a minimized terminal restores it and shows the key that restores its position in the minimized bar, so the restore commands appear as these entries and not on their own. The palette leaves out the commands that work only inside the palette, the sidebar, or the preview.
+
+"About Ruta" shows a dialog with the name Ruta, "Version" and the version number, and one "OK" button. Linux and Windows have no menu bar, so on those two the palette is the way to see the version. The macOS app menu's "About Ruta" runs the same command. macOS and Windows show the system's dialog. On Linux Ruta draws it as a box over the grid, as it draws the confirmation, and Enter and Esc close it.
 
 The palette shows at most 12 rows. The wheel and a trackpad scroll them, as in VS Code's palette, and stop at the first and the last row without wrapping. A trackpad's small steps add up to whole rows, so a slow swipe scrolls too. A scroll leaves the selection on its entry, even when that entry scrolls out of view. An arrow key then moves the selection from that entry and scrolls it back into view, and a change to the query shows the best match at the top, selected. The wheel over the palette doesn't reach the terminal or the preview under it.
 
