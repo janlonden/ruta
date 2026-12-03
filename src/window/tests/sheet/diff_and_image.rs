@@ -1,6 +1,6 @@
 //! Screenshots of a diff and an image on the sheet (`docs/design.md`, Look), in a window of
-//! 1400 by 800 logical pixels with the sidebar. The sheet spans x = 478.5 to 1178.5 and y = 68
-//! to 769. Its body lies 12 pixels in from its left and right edges, between the row with the
+//! 1400 by 800 logical pixels with the sidebar. The usual sheet spans x = 478.5 to 1178.5 and
+//! y = 68 to 769, and an image wider than its body widens it. Its body lies 12 pixels in from its left and right edges, between the row with the
 //! file's name and the row of actions.
 
 use std::collections::HashMap;
@@ -136,6 +136,41 @@ fn the_diff_has_the_sheets_background(theme: &Theme, dark: bool) {
     );
 }
 
+/// The rows of device pixels from the body's top to the first row of an added or removed
+/// line, whose background spans the body.
+fn above_the_first_change(image: &RgbaImage) -> Range<f32> {
+    let (xs, ys) = BODY;
+    let (_, changed) = extent_where(
+        image,
+        xs.start..xs.start + 4.,
+        ys.clone(),
+        is_added_or_removed,
+    );
+    ys.start..changed.start as f32 / SCALE
+}
+
+#[test]
+fn a_diff_shows_no_row_of_kits_above_its_first_hunk() {
+    for (theme, dark) in [(Theme::light(), false), (Theme::dark(), true)] {
+        let name = &shot("diff-top", dark);
+        let (mut cx, window) = open_first_change(name, dark, |repo| {
+            testing::write(repo, "a.rs", &changed());
+        });
+        let image = screenshot(&mut cx, window);
+        dump(&image, name);
+        // GPUI Kit's row names the file and counts its added and removed lines at its right
+        // end. Lines 1 to 3 are short, so above the first added line the right end of the
+        // body is empty.
+        let right_end = BODY.0.end - 80.0..BODY.0.end;
+        assert!(area_is(
+            &image,
+            right_end,
+            above_the_first_change(&image),
+            theme.terminal_background
+        ));
+    }
+}
+
 #[test]
 fn a_diff_has_one_background_apart_from_its_added_and_removed_lines_in_light_mode() {
     the_diff_has_the_sheets_background(&Theme::light(), false);
@@ -145,6 +180,9 @@ fn a_diff_has_one_background_apart_from_its_added_and_removed_lines_in_light_mod
 fn a_diff_has_one_background_apart_from_its_added_and_removed_lines_in_dark_mode() {
     the_diff_has_the_sheets_background(&Theme::dark(), true);
 }
+
+/// The x of the grid, right of the sidebar, where an image on a sheet of any width lies.
+const GRID_ACROSS: Range<f32> = 260.0..1400.0;
 
 /// Opens an untracked PNG of `width` by `height` pixels in one color, and returns the
 /// rectangle of device pixels that the color covers once the image has decoded.
@@ -157,16 +195,16 @@ fn image_extent(name: &str, width: u32, height: u32, dark: bool) -> (Range<u32>,
     let (mut cx, window) = open_first_change(name, dark, |repo| {
         testing::write_bytes(repo, "b.png", &png(width, height, MAGENTA));
     });
-    let (xs, ys) = BODY;
+    let (_, ys) = BODY;
     let mut image = screenshot(&mut cx, window);
     testing::wait_for("the image decodes", || {
         cx.run_until_parked();
         repaint(&mut cx, window);
         image = screenshot(&mut cx, window);
-        area_has(&image, xs.clone(), ys.clone(), is(MAGENTA))
+        area_has(&image, GRID_ACROSS, ys.clone(), is(MAGENTA))
     });
     dump(&image, name);
-    extent_where(&image, xs, ys, is(MAGENTA))
+    extent_where(&image, GRID_ACROSS, ys, is(MAGENTA))
 }
 
 /// The name of a screenshot in dark or light mode.
@@ -174,32 +212,60 @@ fn shot(name: &str, dark: bool) -> String {
     format!("shot-sheet-{name}-{}", if dark { "dark" } else { "light" })
 }
 
-#[test]
-fn an_image_larger_than_the_sheet_is_scaled_down_to_the_body() {
-    let (across, down) = BODY;
-    let device = |range: Range<f32>| (range.start * SCALE) as u32..(range.end * SCALE) as u32;
-    // A device pixel at each edge may blend the image with the sheet.
-    let spans = |extent: &Range<u32>, body: Range<u32>| {
-        extent.start.abs_diff(body.start) <= 1 && extent.end.abs_diff(body.end) <= 1
-    };
-    for dark in [false, true] {
-        let (xs, ys) = image_extent(&shot("wide-image", dark), 2400, 1600, dark);
-        assert!(spans(&xs, device(across.clone())), "{xs:?}");
-        assert!(ys.len().abs_diff(xs.len() * 2 / 3) <= 2, "{ys:?}");
+/// The device pixels of a range of logical pixels.
+fn device(range: Range<f32>) -> Range<u32> {
+    (range.start * SCALE) as u32..(range.end * SCALE) as u32
+}
 
-        let (xs, ys) = image_extent(&shot("tall-image", dark), 400, 1600, dark);
-        assert!(spans(&ys, device(down.clone())), "{ys:?}");
-        assert!(xs.len().abs_diff(ys.len() / 4) <= 2, "{xs:?}");
+/// Whether an image's extent covers `body` from edge to edge. A device pixel at each edge may
+/// blend the image with the sheet.
+fn spans(extent: &Range<u32>, body: Range<f32>) -> bool {
+    let body = device(body);
+    extent.start.abs_diff(body.start) <= 1 && extent.end.abs_diff(body.end) <= 1
+}
+
+/// Whether an image's extent is `pixels` logical pixels long. The image sits in the middle of
+/// the body, which can put its edges between device pixels, where they blend with the sheet.
+fn is_long(extent: &Range<u32>, pixels: u32) -> bool {
+    extent.len().abs_diff((pixels as f32 * SCALE) as usize) <= 2
+}
+
+#[test]
+fn a_small_image_keeps_its_size_on_the_usual_sheet() {
+    for dark in [false, true] {
+        let (xs, ys) = image_extent(&shot("small-image", dark), 48, 32, dark);
+        assert!(is_long(&xs, 48), "{xs:?}");
+        assert!(is_long(&ys, 32), "{ys:?}");
+        assert!(xs.start >= device(BODY.0).start && xs.end <= device(BODY.0).end);
     }
 }
 
 #[test]
-fn a_small_image_keeps_its_size() {
+fn a_wide_image_widens_the_sheet_and_keeps_its_size() {
     for dark in [false, true] {
-        let (xs, ys) = image_extent(&shot("small-image", dark), 48, 32, dark);
-        // The image sits in the middle of the body, which can put its edges between device
-        // pixels, where they blend with the sheet.
-        assert!(xs.len().abs_diff(48 * 2) <= 2, "{xs:?}");
-        assert!(ys.len().abs_diff(32 * 2) <= 2, "{ys:?}");
+        let (xs, ys) = image_extent(&shot("wide-image", dark), 900, 300, dark);
+        assert!(is_long(&xs, 900), "{xs:?}");
+        assert!(is_long(&ys, 300), "{ys:?}");
+    }
+}
+
+#[test]
+fn an_image_wider_than_the_widest_sheet_is_scaled_down_to_its_body() {
+    // The grid spans x = 260 to 1397 and the sheet 28 pixels inside it, with its body 12
+    // pixels inside the sheet.
+    let widest_body = 300.0..1357.0;
+    for dark in [false, true] {
+        let (xs, ys) = image_extent(&shot("very-wide-image", dark), 2400, 400, dark);
+        assert!(spans(&xs, widest_body.clone()), "{xs:?}");
+        assert!(ys.len().abs_diff(xs.len() / 6) <= 2, "{ys:?}");
+    }
+}
+
+#[test]
+fn a_tall_image_is_scaled_down_to_the_bodys_height() {
+    for dark in [false, true] {
+        let (xs, ys) = image_extent(&shot("tall-image", dark), 400, 1600, dark);
+        assert!(spans(&ys, BODY.1), "{ys:?}");
+        assert!(xs.len().abs_diff(ys.len() / 4) <= 2, "{xs:?}");
     }
 }

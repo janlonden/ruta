@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use alacritty_terminal::vte::ansi::Rgb;
+
 #[cfg(unix)]
 use crate::shell_program::Shell;
 
@@ -138,4 +140,13 @@ fn git_output(root: &Path, args: &[&str]) -> Vec<u8> {
         String::from_utf8_lossy(&output.stderr)
     );
     output.stdout
+}
+
+/// A PNG file of `width` by `height` pixels in one color.
+pub(crate) fn png(width: u32, height: u32, color: Rgb) -> Vec<u8> {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(width, height, image::Rgb([color.r, color.g, color.b]))
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .unwrap();
+    bytes.into_inner()
 }

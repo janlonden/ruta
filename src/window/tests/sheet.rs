@@ -25,7 +25,7 @@ fn grid(cx: &mut VisualTestContext) -> Bounds<Pixels> {
 type IsKind = fn(&Preview) -> bool;
 
 #[gpui::test]
-fn the_sheet_has_the_same_bounds_for_a_text_a_markdown_file_a_diff_an_image_and_a_message(
+fn the_sheet_has_the_same_bounds_for_a_text_a_markdown_file_a_diff_a_small_image_and_a_message(
     cx: &mut TestAppContext,
 ) {
     let repo = testing::repo(
@@ -84,11 +84,65 @@ fn window_with_preview(
     width: f32,
     cx: &mut TestAppContext,
 ) -> (WindowHandle<RutaWindow>, VisualTestContext) {
-    let repo = testing::repo(name, &[("a.txt", "a\n")]);
+    window_with_file(name, "a.txt", b"a\n", width, cx)
+}
+
+/// A window of `width` by 800 logical pixels with the sidebar hidden, showing `file` with
+/// `bytes`, the one file of its folder, in the preview.
+fn window_with_file(
+    name: &str,
+    file: &str,
+    bytes: &[u8],
+    width: f32,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext) {
+    let repo = testing::repo(name, &[]);
+    testing::write_bytes(&repo, file, bytes);
     let (window, mut cx) = open_without_sidebar(&repo, cx);
     cx.simulate_resize(size(px(width), px(800.)));
     open_from_file_search(&window, &mut cx);
     (window, cx)
+}
+
+/// The sheet and the grid of a window 1600 pixels wide that shows an image of `width` by 40
+/// pixels.
+fn sheet_of_image(
+    name: &str,
+    width: u32,
+    cx: &mut TestAppContext,
+) -> (Bounds<Pixels>, Bounds<Pixels>) {
+    let gray = Rgb {
+        r: 128,
+        g: 128,
+        b: 128,
+    };
+    let (_, mut cx) = window_with_file(name, "a.png", &png(width, 40, gray), 1600., cx);
+    (sheet(&mut cx), grid(&mut cx))
+}
+
+#[gpui::test]
+fn an_image_no_wider_than_the_usual_body_gets_the_usual_sheet(cx: &mut TestAppContext) {
+    let (sheet, grid) = sheet_of_image("sheet-image-narrow", 600, cx);
+    assert_eq!(f32::from(sheet.size.width), 700.);
+    assert_eq!(sheet.center().x, grid.center().x);
+}
+
+#[gpui::test]
+fn a_wide_image_widens_the_sheet_to_its_width_and_the_bodys_padding(cx: &mut TestAppContext) {
+    let (sheet, grid) = sheet_of_image("sheet-image-wide", 1000, cx);
+    assert_eq!(f32::from(sheet.size.width), 1024.);
+    assert_eq!(sheet.center().x, grid.center().x);
+    assert_eq!(f32::from(sheet.top() - grid.top()), 28.);
+    assert_eq!(f32::from(grid.bottom() - sheet.bottom()), 28.);
+}
+
+#[gpui::test]
+fn an_image_wider_than_the_grid_widens_the_sheet_to_28_pixels_from_each_side(
+    cx: &mut TestAppContext,
+) {
+    let (sheet, grid) = sheet_of_image("sheet-image-very-wide", 2400, cx);
+    assert_eq!(f32::from(sheet.left() - grid.left()), 28.);
+    assert_eq!(f32::from(grid.right() - sheet.right()), 28.);
 }
 
 /// Opens `a.txt`, the one file of the window's folder, from the file search.

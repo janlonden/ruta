@@ -413,11 +413,15 @@ impl RutaWindow {
     /// preview, as Esc does.
     pub(super) fn render_preview(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
         let subscribed = &self.preview.as_ref()?.subscribed;
+        let width = subscribed
+            .view
+            .read(cx)
+            .sheet_width(look::scaled(SHEET_WIDTH, cx));
         let sheet = look::sheet(cx)
             .debug_selector(|| "preview-sheet".into())
             .h_full()
             .w_full()
-            .max_w(px(look::scaled(SHEET_WIDTH, cx)))
+            .max_w(px(width))
             .child(subscribed.view.clone());
         let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
         Some(
