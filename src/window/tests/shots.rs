@@ -23,6 +23,8 @@ use crate::look::{
 use crate::shell_program::Shell;
 use crate::status::Mark;
 
+mod gif;
+
 /// How long a wait for a shell or git may take before the run fails. A still is worth more
 /// than a fast failure, so it is longer than the window tests' wait.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -349,8 +351,7 @@ build)
 esac
 "#;
 
-/// A sample repo at `~/code/lantern` with five commits, a staged change, two changed files and
-/// a new file, so the changes list and the diff have content. Returns the repo.
+/// A sample repo at `~/code/lantern` with five commits and no changes. Returns the repo.
 fn sample_repo(home: &Path) -> PathBuf {
     let repo = home.join("code/lantern");
     std::fs::create_dir_all(&repo).unwrap();
@@ -401,12 +402,17 @@ fn sample_repo(home: &Path) -> PathBuf {
             .unwrap();
         assert!(status.success(), "git commit {message:?}");
     }
-    testing::write(&repo, "Cargo.toml", &CARGO_TOML.replace("0.3.0", "0.4.0"));
-    git(&repo, &["add", "Cargo.toml"]);
-    testing::write(&repo, "src/routes.rs", ROUTES_WITH_VERSION);
-    testing::write(&repo, "src/version.rs", VERSION);
-    testing::write(&repo, "README.md", &README.replace(README_ROADMAP, ""));
     repo
+}
+
+/// Gives the sample repo a staged change, two changed files and a new file, so the changes
+/// list and the diff have content.
+fn change_repo(repo: &Path) {
+    testing::write(repo, "Cargo.toml", &CARGO_TOML.replace("0.3.0", "0.4.0"));
+    git(repo, &["add", "Cargo.toml"]);
+    testing::write(repo, "src/routes.rs", ROUTES_WITH_VERSION);
+    testing::write(repo, "src/version.rs", VERSION);
+    testing::write(repo, "README.md", &README.replace(README_ROADMAP, ""));
 }
 
 /// Runs git in `root` with the config of the scratch home.
@@ -636,6 +642,7 @@ fn stills() {
     let home = scratch_home();
     write_home(&home);
     let repo = sample_repo(&home);
+    change_repo(&repo);
     let (cx, window) = open_window(&repo);
     let mut shots = Shots {
         cx,
