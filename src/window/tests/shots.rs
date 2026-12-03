@@ -762,12 +762,12 @@ fn stills() {
     );
     writeln!(
         shots.pointer,
-        "arrangement\t{}\t{}",
+        "swap\t{}\t{}",
         f32::from(to.x),
         f32::from(to.y)
     )
     .unwrap();
-    shots.shoot("arrangement");
+    shots.shoot("swap");
     // A title dropped on its own terminal changes nothing.
     shots.mouse(mouse_move(from, Some(MouseButton::Left)));
     shots.mouse(PlatformInput::MouseUp(MouseUpEvent {
