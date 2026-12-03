@@ -1,7 +1,6 @@
 //! The font size of running windows, changed with the three commands and with the config
 //! file.
 
-use alacritty_terminal::grid::Dimensions;
 use gpui::TestAppContext;
 
 use super::*;
@@ -13,14 +12,6 @@ fn font_size(cx: &mut VisualTestContext) -> f32 {
 
 fn change(cx: &mut VisualTestContext) -> i32 {
     cx.update(|_, cx| settings::font_size_change(cx))
-}
-
-/// The columns and rows of text that a window's focused terminal has.
-fn text_size(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> (usize, usize) {
-    let id = window
-        .read_with(cx, |this, _| this.arrangement().focused().unwrap())
-        .unwrap();
-    read_term(window, id, cx, |term| (term.columns(), term.screen_lines()))
 }
 
 #[gpui::test]
@@ -93,16 +84,20 @@ fn an_edit_of_the_font_size_setting_moves_the_font_size_and_keeps_the_change(
 fn the_change_applies_to_every_window(cx: &mut TestAppContext) {
     let (first, mut first_cx) = open(&testing::folder("two-windows-a"), cx);
     let (second, mut second_cx) = open(&testing::folder("two-windows-b"), cx);
+    let (first_id, second_id) = (
+        focused(&first, &mut first_cx),
+        focused(&second, &mut second_cx),
+    );
     let before = (
-        text_size(&first, &mut first_cx),
-        text_size(&second, &mut second_cx),
+        columns_and_rows(&first, first_id, &mut first_cx),
+        columns_and_rows(&second, second_id, &mut second_cx),
     );
     press("cmd-=", &mut second_cx);
     press("cmd-=", &mut second_cx);
     first_cx.run_until_parked();
     let after = (
-        text_size(&first, &mut first_cx),
-        text_size(&second, &mut second_cx),
+        columns_and_rows(&first, first_id, &mut first_cx),
+        columns_and_rows(&second, second_id, &mut second_cx),
     );
     assert!(after.0.0 < before.0.0, "{before:?} {after:?}");
     assert!(after.1.0 < before.1.0, "{before:?} {after:?}");
@@ -118,12 +113,12 @@ fn a_larger_font_gives_a_terminal_fewer_columns_and_rows_and_its_shell_the_new_s
     let rect_before = window
         .read_with(&cx, |this, _| this.arrangement().grid().terminals().next())
         .unwrap();
-    let (columns, rows) = text_size(&window, &mut cx);
+    let (columns, rows) = columns_and_rows(&window, id, &mut cx);
 
     for _ in 0..6 {
         press("cmd-=", &mut cx);
     }
-    let (new_columns, new_rows) = text_size(&window, &mut cx);
+    let (new_columns, new_rows) = columns_and_rows(&window, id, &mut cx);
     assert!(new_columns < columns && new_rows < rows);
     let rect_after = window
         .read_with(&cx, |this, _| this.arrangement().grid().terminals().next())

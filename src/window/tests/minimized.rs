@@ -2,7 +2,6 @@
 
 use gpui::TestAppContext;
 
-use super::sheet::open_from_file_search;
 use super::*;
 use crate::actions::{MinimizeTerminal, RenameTerminal, RestoreMinimized};
 use crate::process;

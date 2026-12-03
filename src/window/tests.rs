@@ -6,10 +6,12 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::term::Term;
 use alacritty_terminal::vte::ansi::{Processor, Rgb, StdSyncHandler};
 use gpui::{
-    Action, HeadlessAppContext, Size, TestAppContext, VisualTestContext, WindowHandle, size,
+    Action, HeadlessAppContext, Size, TestAppContext, VisualTestContext, WindowAppearance,
+    WindowHandle, size,
 };
 use image::RgbaImage;
 
@@ -141,15 +143,31 @@ fn start_cat(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualT
 /// Ends the shell of terminal `id` as if the user typed `exit` in it, also when the terminal
 /// doesn't have the keyboard.
 fn exit_shell(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestContext) {
+    write_to_shell(window, id, b"exit\r", cx);
+}
+
+/// Writes `bytes` to the shell of terminal `id`, as if the user typed them, also when the
+/// terminal doesn't have the keyboard.
+fn write_to_shell(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    bytes: &'static [u8],
+    cx: &mut VisualTestContext,
+) {
     window
         .read_with(cx, |this, cx| {
-            this.terminal(id)
-                .unwrap()
-                .read(cx)
-                .pty()
-                .write(b"exit\r".to_vec());
+            this.terminal(id).unwrap().read(cx).pty().write(bytes);
         })
         .unwrap();
+}
+
+/// The columns and rows of text that terminal `id` has.
+fn columns_and_rows(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> (usize, usize) {
+    read_term(window, id, cx, |term| (term.columns(), term.screen_lines()))
 }
 
 /// The terminals on the grid with their rectangles.
@@ -180,6 +198,25 @@ fn click_at(position: gpui::Point<Pixels>, count: usize, cx: &mut VisualTestCont
         );
     }
     cx.run_until_parked();
+}
+
+/// Clicks the middle of the element whose debug selector is `selector` `count` times in a row.
+fn click(selector: &'static str, count: usize, cx: &mut VisualTestContext) {
+    let position = bounds(selector, cx).center();
+    click_at(position, count, cx);
+}
+
+/// The bounds of the element whose debug selector is `selector`, once the window has drawn.
+fn bounds(selector: &'static str, cx: &mut VisualTestContext) -> gpui::Bounds<Pixels> {
+    cx.run_until_parked();
+    cx.debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{selector} is drawn"))
+}
+
+/// The bounds of the title row of terminal `id`.
+fn title_bounds(id: TerminalId, cx: &mut VisualTestContext) -> gpui::Bounds<Pixels> {
+    // GPUI keeps a debug selector for the whole test, so the name lives as long.
+    bounds(format!("title-{}", id.0).leak(), cx)
 }
 
 /// The focused terminal. The tests that call this have a terminal on the grid.
@@ -287,6 +324,38 @@ fn preview(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Opt
         .unwrap()
 }
 
+/// A window of `window_size` with the sidebar hidden, showing `file` with `bytes`, the one
+/// file of its folder, in the preview. Returns the file's path too.
+fn window_with_file(
+    name: &str,
+    file: &str,
+    bytes: &[u8],
+    window_size: Size<Pixels>,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext, PathBuf) {
+    let repo = testing::repo(name, &[]);
+    testing::write_bytes(&repo, file, bytes);
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+    cx.simulate_resize(window_size);
+    open_from_file_search(&window, &mut cx);
+    (window, cx, repo.join(file))
+}
+
+/// Opens the one file of the window's folder from the file search.
+fn open_from_file_search(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes(&crate::test_keys("cmd-p"));
+    wait_for("the file search finds the file", cx, |cx| {
+        window
+            .read_with(cx, |this, cx| {
+                this.file_search()
+                    .is_some_and(|view| view.read(cx).search().matches().count() == 1)
+            })
+            .unwrap()
+    });
+    cx.simulate_keystrokes(&crate::test_keys("enter"));
+    wait_for("the file loads", cx, |cx| preview(window, cx).is_some());
+}
+
 /// The device pixels per logical pixel of a screenshot.
 const SCALE: f32 = 2.;
 
@@ -328,6 +397,28 @@ fn open_headless(
         .unwrap();
     cx.run_until_parked();
     (cx, window)
+}
+
+/// Switches the window to the light or the dark `appearance`.
+fn follow_appearance(
+    cx: &mut HeadlessAppContext,
+    window: WindowHandle<RutaWindow>,
+    appearance: WindowAppearance,
+) {
+    cx.update_window(window.into(), |_, _, cx| {
+        look::follow_appearance(appearance, cx);
+        cx.refresh_windows();
+    })
+    .unwrap();
+}
+
+/// The dark appearance if `dark` holds, and the light one otherwise.
+fn appearance(dark: bool) -> WindowAppearance {
+    if dark {
+        WindowAppearance::Dark
+    } else {
+        WindowAppearance::Light
+    }
 }
 
 fn dispatch(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, action: impl Action) {
@@ -381,8 +472,7 @@ fn row(y: f32) -> Range<f32> {
 
 /// How many pixels that pass `test` lie in a rectangle given in logical pixels.
 fn count(image: &RgbaImage, xs: Range<f32>, ys: Range<f32>, test: impl Fn(Rgb) -> bool) -> usize {
-    let xs = (xs.start * SCALE) as u32..(xs.end * SCALE) as u32;
-    let ys = (ys.start * SCALE) as u32..(ys.end * SCALE) as u32;
+    let (xs, ys) = (device(&xs), device(&ys));
     ys.flat_map(|y| xs.clone().map(move |x| (x, y)))
         .filter(|&(x, y)| {
             let [r, g, b, _] = image.get_pixel(x, y).0;
@@ -409,12 +499,22 @@ fn is(color: Rgb) -> impl Fn(Rgb) -> bool {
 /// The test of `count` and `area_has` for a color and the colors within a step of rounding of
 /// it.
 fn near(color: gpui::Rgba) -> impl Fn(Rgb) -> bool {
-    let channel = |value: f32| (value * 255.).round() as i32;
-    let [r, g, b] = [channel(color.r), channel(color.g), channel(color.b)];
+    let color = rgb(color);
     move |pixel: Rgb| {
-        (i32::from(pixel.r) - r).abs() <= 2
-            && (i32::from(pixel.g) - g).abs() <= 2
-            && (i32::from(pixel.b) - b).abs() <= 2
+        pixel.r.abs_diff(color.r) <= 2
+            && pixel.g.abs_diff(color.g) <= 2
+            && pixel.b.abs_diff(color.b) <= 2
+    }
+}
+
+/// The color of a pixel that GPUI paints in `color`.
+fn rgb(color: impl Into<gpui::Rgba>) -> Rgb {
+    let color = color.into();
+    let channel = |value: f32| (value * 255.).round() as u8;
+    Rgb {
+        r: channel(color.r),
+        g: channel(color.g),
+        b: channel(color.b),
     }
 }
 
@@ -457,8 +557,7 @@ fn extent_where(
     ys: Range<f32>,
     test: impl Fn(Rgb) -> bool,
 ) -> (Range<u32>, Range<u32>) {
-    let xs = (xs.start * SCALE) as u32..(xs.end * SCALE) as u32;
-    let ys = (ys.start * SCALE) as u32..(ys.end * SCALE) as u32;
+    let (xs, ys) = (device(&xs), device(&ys));
     let pixels: Vec<(u32, u32)> = ys
         .flat_map(|y| xs.clone().map(move |x| (x, y)))
         .filter(|&(x, y)| {

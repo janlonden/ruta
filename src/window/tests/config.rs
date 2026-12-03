@@ -337,10 +337,7 @@ fn renaming_runs_from_the_palette(cx: &mut TestAppContext) {
     cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
     type_line("rename", &mut cx);
     cx.simulate_keystrokes(&crate::test_keys("a p i enter"));
-    let title = window
-        .read_with(&cx, |this, _| this.status(id).unwrap().title().to_string())
-        .unwrap();
-    assert_eq!(title, "api");
+    assert_eq!(title(&window, id, &mut cx), "api");
 }
 
 #[gpui::test]
@@ -486,11 +483,7 @@ mod screenshots {
     #[test]
     fn the_palette_in_dark_mode_is_brighter_than_the_focused_terminal() {
         let (mut cx, window) = screenshot_window_with_sidebar(&testing::folder("shot-dark"));
-        cx.update_window(window.into(), |_, _, cx| {
-            look::follow_appearance(gpui::WindowAppearance::Dark, cx);
-            cx.refresh_windows();
-        })
-        .unwrap();
+        follow_appearance(&mut cx, window, gpui::WindowAppearance::Dark);
         let theme = Theme::dark();
         // The strip above the palette's field lies over the first line of the focused
         // terminal, right of its prompt.

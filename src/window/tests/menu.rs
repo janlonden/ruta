@@ -42,15 +42,10 @@ fn two_terminals(
     (window, cx, first)
 }
 
-fn title_of(id: TerminalId, cx: &mut VisualTestContext) -> gpui::Point<Pixels> {
-    let selector: &'static str = Box::leak(format!("title-{}", id.0).into_boxed_str());
-    cx.debug_bounds(selector).unwrap().center()
-}
-
 #[gpui::test]
 fn a_right_click_on_a_title_focuses_the_terminal_and_opens_its_menu(cx: &mut TestAppContext) {
     let (window, mut cx, first) = two_terminals("menu-open", cx);
-    let at = title_of(first, &mut cx);
+    let at = title_bounds(first, &mut cx).center();
     right_click(at, &mut cx);
     assert_eq!(focused(&window, &mut cx), first);
     assert_eq!(
@@ -71,7 +66,7 @@ fn a_right_click_on_a_title_focuses_the_terminal_and_opens_its_menu(cx: &mut Tes
 #[gpui::test]
 fn the_arrows_and_enter_run_an_item_of_the_menu(cx: &mut TestAppContext) {
     let (window, mut cx, first) = two_terminals("menu-keys", cx);
-    right_click(title_of(first, &mut cx), &mut cx);
+    right_click(title_bounds(first, &mut cx).center(), &mut cx);
     // Minimize is the fourth item.
     cx.simulate_keystrokes("down down down enter");
     assert!(menu_labels(&window, &mut cx).is_none());
@@ -80,7 +75,7 @@ fn the_arrows_and_enter_run_an_item_of_the_menu(cx: &mut TestAppContext) {
 
     // Up from the first item wraps to the last, Distribute evenly, which changes nothing.
     let rest = focused(&window, &mut cx);
-    right_click(title_of(rest, &mut cx), &mut cx);
+    right_click(title_bounds(rest, &mut cx).center(), &mut cx);
     cx.simulate_keystrokes("up enter");
     assert!(menu_labels(&window, &mut cx).is_none());
     assert_eq!(rects(&window, &mut cx).len(), 1);
@@ -89,7 +84,7 @@ fn the_arrows_and_enter_run_an_item_of_the_menu(cx: &mut TestAppContext) {
 #[gpui::test]
 fn escape_closes_the_menu_and_the_keyboard_returns_to_the_terminal(cx: &mut TestAppContext) {
     let (window, mut cx, first) = two_terminals("menu-escape", cx);
-    right_click(title_of(first, &mut cx), &mut cx);
+    right_click(title_bounds(first, &mut cx).center(), &mut cx);
     cx.simulate_keystrokes("escape");
     assert!(menu_labels(&window, &mut cx).is_none());
     assert_eq!(rects(&window, &mut cx).len(), 2);
@@ -102,7 +97,7 @@ fn escape_closes_the_menu_and_the_keyboard_returns_to_the_terminal(cx: &mut Test
 #[gpui::test]
 fn a_click_outside_closes_the_menu_and_runs_nothing(cx: &mut TestAppContext) {
     let (window, mut cx, first) = two_terminals("menu-outside", cx);
-    right_click(title_of(first, &mut cx), &mut cx);
+    right_click(title_bounds(first, &mut cx).center(), &mut cx);
     let item = cx.debug_bounds("menu-item-0").unwrap();
     // The menu opens at the pointer, so the window's bottom right corner is outside it.
     let corner = gpui::point(item.right() + px(300.), item.bottom() + px(300.));
@@ -114,7 +109,7 @@ fn a_click_outside_closes_the_menu_and_runs_nothing(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_click_on_an_item_runs_it(cx: &mut TestAppContext) {
     let (window, mut cx, first) = two_terminals("menu-click", cx);
-    right_click(title_of(first, &mut cx), &mut cx);
+    right_click(title_bounds(first, &mut cx).center(), &mut cx);
     let item = cx.debug_bounds("menu-item-1").unwrap();
     cx.simulate_click(item.center(), Modifiers::default());
     assert!(menu_labels(&window, &mut cx).is_none());
@@ -163,10 +158,7 @@ fn a_right_click_on_a_sidebar_entry_offers_its_menu_and_copy_path_copies(cx: &mu
     );
     cx.simulate_keystrokes("enter");
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
-    assert_eq!(
-        copied.map(PathBuf::from),
-        Some(repo.canonicalize().unwrap().join("a.txt"))
-    );
+    assert_eq!(copied.map(PathBuf::from), Some(repo.join("a.txt")));
     assert!(menu_labels(&window, &mut cx).is_none());
 }
 
@@ -187,7 +179,7 @@ fn the_menu_of_a_sidebar_entry_hands_its_path_to_the_file_manager_and_the_defaul
     right_click(entry.center(), &mut cx);
     cx.simulate_keystrokes("down down down enter");
 
-    let path = repo.canonicalize().unwrap().join("a.txt");
+    let path = repo.join("a.txt");
     let handoffs = cx.update(|_, cx| cx.default_global::<Handoffs>().0.clone());
     assert_eq!(
         handoffs,

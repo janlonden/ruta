@@ -4,7 +4,6 @@
 
 use gpui::{Bounds, FontWeight, TestAppContext};
 
-use super::super::click::click;
 use super::super::sidebar::{entries, preview_has_keyboard};
 use super::super::toolbar::app_with_real_text;
 use super::*;
@@ -250,7 +249,7 @@ fn a_click_on_open_in_editor_opens_the_previewed_file_with_the_keyboard_in_the_p
 mod screenshots {
     use super::*;
     use crate::actions::{OpenEntry, ShowFileTree};
-    use crate::colors::{Theme, mix};
+    use crate::colors::Theme;
 
     /// The row of actions under the body, inside the sheet.
     const ACTIONS: (Range<f32>, Range<f32>) = (300.0..680.0, 290.0..329.0);
@@ -263,18 +262,7 @@ mod screenshots {
     fn pills_have_the_background_of_a_selected_entry(name: &str, theme: &Theme, dark: bool) {
         let repo = testing::repo(name, &[("a.txt", "a\n")]);
         let (mut cx, window) = screenshot_window_with_sidebar(&repo);
-        cx.update_window(window.into(), |_, _, cx| {
-            look::follow_appearance(
-                if dark {
-                    gpui::WindowAppearance::Dark
-                } else {
-                    gpui::WindowAppearance::Light
-                },
-                cx,
-            );
-            cx.refresh_windows();
-        })
-        .unwrap();
+        follow_appearance(&mut cx, window, appearance(dark));
         wait_until("the sidebar lists the file", &mut cx, window, |this, cx| {
             this.sidebar(cx).location().is_some()
         });
@@ -286,7 +274,7 @@ mod screenshots {
         });
         let image = screenshot(&mut cx, window);
         dump(&image, name);
-        let pill = mix(theme.foreground, theme.terminal_background, 0.06);
+        let pill = rgb(look::text_mix(theme, 0.06));
         assert_ne!(pill, theme.terminal_background);
         // Two pills of at least 20 by 20 pixels, and the pill of "Close".
         let area = 20. * 20. * SCALE * SCALE;

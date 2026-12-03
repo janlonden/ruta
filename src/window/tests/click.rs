@@ -4,32 +4,11 @@
 
 use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, point};
 
+use super::sidebar::{entries, selected};
 use super::*;
 use crate::look::{self, ROW_HEIGHT};
-use crate::sidebar::{Entry, View};
+use crate::sidebar::View;
 use crate::testing::write;
-
-fn entries(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<String> {
-    window
-        .read_with(cx, |this, cx| {
-            this.sidebar(cx)
-                .entries()
-                .iter()
-                .map(|entry| match entry {
-                    Entry::Change(change) => change.path.display().to_string(),
-                    Entry::File { file, .. } => file.path.display().to_string(),
-                })
-                .collect()
-        })
-        .unwrap()
-}
-
-fn selected(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<String> {
-    let index = window
-        .read_with(cx, |this, cx| this.sidebar(cx).selected())
-        .unwrap()?;
-    entries(window, cx).get(index).cloned()
-}
 
 fn preview_path(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<String> {
     window
@@ -44,11 +23,6 @@ fn preview_path(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -
             })
         })
         .unwrap()
-}
-
-pub(super) fn click(selector: &'static str, count: usize, cx: &mut VisualTestContext) {
-    let position = cx.debug_bounds(selector).unwrap().center();
-    click_at(position, count, cx);
 }
 
 /// A repo with a folder, two files and a changed file, and a window with its entries listed.
@@ -105,7 +79,7 @@ fn a_double_click_opens_the_preview_of_a_file_and_the_diff_of_a_change(cx: &mut 
         View::ChangesList
     );
     wait_for("the changes list has the change", &mut cx, |cx| {
-        entries(&window, cx) == ["a.txt"]
+        entries(&window, cx) == ["Unstaged a.txt"]
     });
     click("sidebar-entry-0", 2, &mut cx);
     wait_for("the diff loads", &mut cx, |cx| {
@@ -332,24 +306,24 @@ fn the_sidebar_row_height_and_width_grow_with_the_font_size(cx: &mut TestAppCont
 fn at_72_pixels_the_sidebar_row_and_the_preview_rows_hold_their_text(cx: &mut TestAppContext) {
     let (window, mut cx, _) = window_in_repo("font-72", cx);
     change_config("[font]\nsize = 72", &mut cx);
-    let entry = cx.debug_bounds("sidebar-entry-0").unwrap();
+    let entry = bounds("sidebar-entry-0", &mut cx);
     // A line of text at 72 pixels is 1.5 times that high, and the row is 26 / 12 times it.
     assert!(f32::from(entry.size.height) >= 72. * 1.5);
     click("sidebar-entry-1", 2, &mut cx);
     wait_for("the preview opens", &mut cx, |cx| {
         preview_path(&window, cx).is_some()
     });
-    let sheet = cx.debug_bounds("preview-sheet").unwrap();
+    let sheet = bounds("preview-sheet", &mut cx);
     let (title_row, actions_row) = cx.update(|_, cx| {
         (
             look::scaled(look::PREVIEW_TITLE_ROW_HEIGHT, cx),
             look::scaled(look::PREVIEW_ACTIONS_ROW_HEIGHT, cx),
         )
     });
-    let close = cx.debug_bounds("preview-Close").unwrap();
+    let close = bounds("preview-Close", &mut cx);
     assert!(f32::from(close.size.height) <= title_row);
     assert!(f32::from(close.bottom() - sheet.top()) <= title_row);
-    let copy = cx.debug_bounds("preview-Copy path").unwrap();
+    let copy = bounds("preview-Copy path", &mut cx);
     assert!(f32::from(copy.size.height) <= actions_row);
     assert!(f32::from(sheet.bottom() - copy.top()) <= actions_row);
 }

@@ -363,8 +363,7 @@ fn a_right_click_in_the_rename_field_opens_no_menu(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("field-right-click"), cx);
     let id = focused(&window, &mut cx);
     cx.dispatch_action(RenameTerminal);
-    let selector: &'static str = Box::leak(format!("title-{}", id.0).into_boxed_str());
-    let at = cx.debug_bounds(selector).unwrap().center();
+    let at = title_bounds(id, &mut cx).center();
     cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
     cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
     let menu_open = window

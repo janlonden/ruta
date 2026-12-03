@@ -9,13 +9,6 @@ use super::*;
 mod diff_and_image;
 mod rows;
 
-/// The bounds of the element whose debug selector is `selector`, once the window has drawn.
-fn bounds(selector: &'static str, cx: &mut VisualTestContext) -> Bounds<Pixels> {
-    cx.run_until_parked();
-    cx.debug_bounds(selector)
-        .unwrap_or_else(|| panic!("{selector} is drawn"))
-}
-
 /// The bounds of the sheet, once the preview has drawn.
 fn sheet(cx: &mut VisualTestContext) -> Bounds<Pixels> {
     bounds("preview-sheet", cx)
@@ -23,7 +16,7 @@ fn sheet(cx: &mut VisualTestContext) -> Bounds<Pixels> {
 
 /// The bounds of the grid, where the terminals and the veil lie.
 fn grid(cx: &mut VisualTestContext) -> Bounds<Pixels> {
-    cx.debug_bounds("grid").expect("the grid is drawn")
+    bounds("grid", cx)
 }
 
 /// Whether the preview shows one kind of file.
@@ -93,23 +86,6 @@ fn window_with_preview(
     (window, cx)
 }
 
-/// A window of `window_size` with the sidebar hidden, showing `file` with `bytes`, the one
-/// file of its folder, in the preview. Returns the file's path too.
-fn window_with_file(
-    name: &str,
-    file: &str,
-    bytes: &[u8],
-    window_size: Size<Pixels>,
-    cx: &mut TestAppContext,
-) -> (WindowHandle<RutaWindow>, VisualTestContext, PathBuf) {
-    let repo = testing::repo(name, &[]);
-    testing::write_bytes(&repo, file, bytes);
-    let (window, mut cx) = open_without_sidebar(&repo, cx);
-    cx.simulate_resize(window_size);
-    open_from_file_search(&window, &mut cx);
-    (window, cx, repo.join(file))
-}
-
 /// The bounds of the sheet, the grid and the sheet's body in a window of `window_size` that
 /// shows the image `file` with `bytes`, once GPUI has decoded the image.
 fn sheet_of_image(
@@ -125,7 +101,7 @@ fn sheet_of_image(
         cx.update(|_, cx| matches!(cx.fetch_asset::<ImgResourceLoader>(&image), Some(Ok(_))))
     });
     let sheet = sheet(&mut cx);
-    let body = cx.debug_bounds("preview-body").expect("the body is drawn");
+    let body = bounds("preview-body", &mut cx);
     (sheet, grid(&mut cx), body)
 }
 
@@ -231,21 +207,6 @@ fn a_tall_image_gets_a_sheet_as_wide_as_it_is_drawn_and_never_narrower_than_the_
     );
     // The sheet's width is a fraction of a pixel, which GPUI rounds at its edges.
     assert!(f32::from(sheet.center().x - grid.center().x).abs() <= 0.5);
-}
-
-/// Opens `a.txt`, the one file of the window's folder, from the file search.
-pub(super) fn open_from_file_search(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) {
-    cx.simulate_keystrokes(&crate::test_keys("cmd-p"));
-    wait_for("the file search finds the file", cx, |cx| {
-        window
-            .read_with(cx, |this, cx| {
-                this.file_search()
-                    .is_some_and(|view| view.read(cx).search().matches().count() == 1)
-            })
-            .unwrap()
-    });
-    cx.simulate_keystrokes(&crate::test_keys("enter"));
-    wait_for("the file loads", cx, |cx| preview(window, cx).is_some());
 }
 
 /// Clicks the veil at `x` pixels from the grid's left edge, halfway down the grid.
@@ -375,18 +336,7 @@ mod screenshots {
     fn blocks_show_through_the_veil(name: &str, theme: &Theme, dark: bool) {
         let repo = testing::repo(name, &[("a.txt", "a\n")]);
         let (mut cx, window) = open_headless(&repo, size(px(1400.), px(400.)), |this, _| this);
-        cx.update_window(window.into(), |_, _, cx| {
-            look::follow_appearance(
-                if dark {
-                    gpui::WindowAppearance::Dark
-                } else {
-                    gpui::WindowAppearance::Light
-                },
-                cx,
-            );
-            cx.refresh_windows();
-        })
-        .unwrap();
+        follow_appearance(&mut cx, window, appearance(dark));
         let red = theme.ansi[1];
         print(
             &mut cx,

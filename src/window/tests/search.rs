@@ -3,7 +3,7 @@
 //! "close" label closes it.
 
 use alacritty_terminal::grid::Dimensions;
-use gpui::{Modifiers, MouseButton, TestAppContext};
+use gpui::{Modifiers, TestAppContext};
 
 use super::mouse::text_point;
 use super::*;
@@ -250,11 +250,7 @@ fn output_while_the_row_is_open_counts_new_matches_and_keeps_the_current_one(
     press("enter", &mut cx);
     assert_eq!(shown_note(&window, id, &mut cx).as_deref(), Some("2 of 3"));
     // The place counts from the newest match, so a new match below moves it up by one.
-    window
-        .read_with(&cx, |this, cx| {
-            this.terminal(id).unwrap().read(cx).pty().write(&b"\n"[..]);
-        })
-        .unwrap();
+    write_to_shell(&window, id, b"\n", &mut cx);
     // The first search can run between the fourth match and the 50 lines, which then scroll
     // the current match up before the next search.
     wait_for("the 50 lines arrive", &mut cx, |cx| {
@@ -301,11 +297,7 @@ fn output_during_the_pause_after_a_search_is_found_when_the_pause_ends(cx: &mut 
     cx.simulate_input("found ");
     cx.run_until_parked();
     assert_eq!(shown_note(&window, id, &mut cx).as_deref(), Some("1 of 3"));
-    window
-        .read_with(&cx, |this, cx| {
-            this.terminal(id).unwrap().read(cx).pty().write(&b"\n"[..]);
-        })
-        .unwrap();
+    write_to_shell(&window, id, b"\n", &mut cx);
     // The app's clock stands still here, so the pause doesn't end.
     testing::wait_for("the fourth match arrives", || {
         cx.run_until_parked();
@@ -370,9 +362,7 @@ fn the_close_label_closes_the_row(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("find-close"), cx);
     let id = focused(&window, &mut cx);
     press("cmd-f", &mut cx);
-    let at = cx.debug_bounds("search-row-close").unwrap().center();
-    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
-    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    click("search-row-close", 1, &mut cx);
     assert!(!row_is_open(&window, id, &mut cx));
     assert!(has_keyboard(&window, id, &mut cx));
 }
@@ -424,9 +414,7 @@ fn a_click_in_the_search_row_of_another_terminal_focuses_that_terminal(cx: &mut 
     press("cmd-f", &mut cx);
     press("cmd-t", &mut cx);
     assert_ne!(focused(&window, &mut cx), first);
-    let at = cx.debug_bounds("search-row-field").unwrap().center();
-    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
-    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    click("search-row-field", 1, &mut cx);
     assert_eq!(focused(&window, &mut cx), first);
     assert!(row_has_keyboard(&window, first, &mut cx));
 }

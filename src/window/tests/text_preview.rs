@@ -2,7 +2,6 @@
 //! (`docs/design.md`, Sidebar): one background behind the text and the numbers, and a line of
 //! 80 characters on one row.
 
-use super::sheet::open_from_file_search;
 use super::toolbar::app_with_real_text;
 use super::*;
 use crate::actions::{OpenEntry, ShowFileTree, ToggleMarkdownSource};
@@ -35,11 +34,14 @@ fn a_file_of_1200_lines_of_80_characters_shows_each_line_on_one_row() {
     // (`docs/design.md`, Look).
     let line = format!("{}abcdefgh\n", "abcdefg ".repeat(9));
     assert_eq!(line.len(), 81);
-    let repo = testing::repo("text-eighty", &[("a.txt", &line.repeat(1200))]);
     let mut app = app_with_real_text();
-    let (window, mut cx) = open_without_sidebar(&repo, &mut app);
-    cx.simulate_resize(size(px(1600.), px(800.)));
-    open_from_file_search(&window, &mut cx);
+    let (window, mut cx, _) = window_with_file(
+        "text-eighty",
+        "a.txt",
+        line.repeat(1200).as_bytes(),
+        size(px(1600.), px(800.)),
+        &mut app,
+    );
 
     let top = rows_of_laid_out_lines(&window, &mut cx);
     assert!(each_on_one_row(&top, 0), "{top:?}");
@@ -64,18 +66,7 @@ mod screenshots {
     fn shot(name: &str, file: &str, text: &str, dark: bool) -> RgbaImage {
         let repo = testing::repo(name, &[(file, text)]);
         let (mut cx, window) = screenshot_window_with_sidebar(&repo);
-        cx.update_window(window.into(), |_, _, cx| {
-            look::follow_appearance(
-                if dark {
-                    gpui::WindowAppearance::Dark
-                } else {
-                    gpui::WindowAppearance::Light
-                },
-                cx,
-            );
-            cx.refresh_windows();
-        })
-        .unwrap();
+        follow_appearance(&mut cx, window, appearance(dark));
         wait_until("the sidebar lists the file", &mut cx, window, |this, cx| {
             this.sidebar(cx).location().is_some()
         });

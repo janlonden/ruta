@@ -1,6 +1,6 @@
 //! The switch between Rendered Markdown and its source.
 
-use gpui::{Modifiers, TestAppContext};
+use gpui::TestAppContext;
 
 use super::super::sidebar::{preview_has_keyboard, search};
 use super::*;
@@ -51,15 +51,12 @@ fn the_title_row_label_names_the_other_form_and_a_click_on_it_switches(cx: &mut 
     assert!(shows("preview-Source", &mut cx));
     assert!(!shows("preview-Rendered", &mut cx));
 
-    let at = cx.debug_bounds("preview-Source").unwrap().center();
-    cx.simulate_click(at, Modifiers::default());
-    cx.run_until_parked();
+    click("preview-Source", 1, &mut cx);
     assert_eq!(source_text(&window, &mut cx).as_deref(), Some(source));
     assert!(shows("preview-Rendered", &mut cx));
     assert!(!shows("preview-Source", &mut cx));
 
-    let at = cx.debug_bounds("preview-Rendered").unwrap().center();
-    cx.simulate_click(at, Modifiers::default());
+    click("preview-Rendered", 1, &mut cx);
     wait_for("the Markdown is rendered again", &mut cx, |cx| {
         rendered_text(&window, cx).as_deref() == Some("Ruta\n")
     });

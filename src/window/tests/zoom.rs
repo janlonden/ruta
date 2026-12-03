@@ -1,6 +1,5 @@
 //! Zooming the focused terminal with its key, and the changes that end the zoom.
 
-use alacritty_terminal::grid::Dimensions;
 use gpui::TestAppContext;
 
 use super::*;
@@ -9,15 +8,6 @@ fn zoomed(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Opti
     window
         .read_with(cx, |this, _| this.arrangement().zoomed())
         .unwrap()
-}
-
-/// The columns and rows of text that terminal `id` has.
-fn text_size(
-    window: &WindowHandle<RutaWindow>,
-    id: TerminalId,
-    cx: &mut VisualTestContext,
-) -> (usize, usize) {
-    read_term(window, id, cx, |term| (term.columns(), term.screen_lines()))
 }
 
 #[gpui::test]
@@ -29,15 +19,15 @@ fn cmd_shift_enter_fills_the_grid_with_the_focused_terminal_and_brings_the_grid_
     press("cmd-d", &mut cx);
     let second = focused(&window, &mut cx);
     let before = rects(&window, &mut cx);
-    let half = text_size(&window, second, &mut cx);
-    let first_size = text_size(&window, first, &mut cx);
+    let half = columns_and_rows(&window, second, &mut cx);
+    let first_size = columns_and_rows(&window, first, &mut cx);
 
     press("cmd-shift-enter", &mut cx);
     assert_eq!(zoomed(&window, &mut cx), Some(second));
     assert_eq!(rects(&window, &mut cx), before);
-    let whole = text_size(&window, second, &mut cx);
+    let whole = columns_and_rows(&window, second, &mut cx);
     assert!(whole.0 > half.0, "{whole:?} is wider than {half:?}");
-    assert_eq!(text_size(&window, first, &mut cx), first_size);
+    assert_eq!(columns_and_rows(&window, first, &mut cx), first_size);
     assert!(has_keyboard(&window, second, &mut cx));
 
     type_line("stty size", &mut cx);
@@ -49,7 +39,7 @@ fn cmd_shift_enter_fills_the_grid_with_the_focused_terminal_and_brings_the_grid_
     press("cmd-shift-enter", &mut cx);
     assert_eq!(zoomed(&window, &mut cx), None);
     assert_eq!(rects(&window, &mut cx), before);
-    assert_eq!(text_size(&window, second, &mut cx), half);
+    assert_eq!(columns_and_rows(&window, second, &mut cx), half);
 }
 
 #[gpui::test]

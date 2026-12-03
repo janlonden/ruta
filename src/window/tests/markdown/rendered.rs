@@ -125,8 +125,8 @@ fn the_text_lies_24_pixels_inside_each_edge_of_the_sheet() {
     let (window, mut cx) = open(&repo, &mut app);
     cx.simulate_resize(size(px(1600.), px(800.)));
     open_rendered(&window, &["a.md"], &mut cx);
-    let sheet = cx.debug_bounds("preview-sheet").unwrap();
-    let text = cx.debug_bounds("markdown-text").unwrap();
+    let sheet = bounds("preview-sheet", &mut cx);
+    let text = bounds("markdown-text", &mut cx);
     assert_eq!(f32::from(text.left() - sheet.left()), 24.);
     assert_eq!(f32::from(sheet.right() - text.right()), 24.);
 }

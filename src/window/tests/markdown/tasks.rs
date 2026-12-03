@@ -137,7 +137,7 @@ fn a_click_on_a_checkbox_changes_neither_the_file_nor_what_the_preview_shows() {
     let shown = |cx: &mut VisualTestContext| (preview(&window, cx), rendered_text(&window, cx));
     let before = shown(&mut cx);
     for name in ["task Open", "task Done"] {
-        click_at(cx.debug_bounds(name).unwrap().center(), 1, &mut cx);
+        click(name, 1, &mut cx);
         assert_eq!(shown(&mut cx), before);
     }
     assert_eq!(std::fs::read_to_string(repo.join("a.md")).unwrap(), text);

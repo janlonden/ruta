@@ -53,7 +53,10 @@ fn state(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Sideb
 }
 
 /// The selected entry of the sidebar's current view, as `entries` writes it.
-fn selected(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<String> {
+pub(super) fn selected(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> Option<String> {
     let index = window
         .read_with(cx, |this, cx| this.sidebar(cx).selected())
         .unwrap()?;
@@ -683,14 +686,6 @@ mod screenshots {
     const GRID: Range<f32> = 266.0..714.0;
     const HEIGHT: Range<f32> = 44.0..354.0;
 
-    /// A 16 by 16 PNG in magenta.
-    const MAGENTA_PNG: [u8; 79] = [
-        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 16, 0, 0, 0, 16, 8,
-        2, 0, 0, 0, 144, 145, 104, 54, 0, 0, 0, 22, 73, 68, 65, 84, 120, 218, 99, 248, 207, 240,
-        159, 36, 196, 48, 170, 97, 84, 195, 240, 213, 0, 0, 32, 211, 254, 16, 21, 69, 130, 143, 0,
-        0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
-    ];
-
     fn has_changes(this: &RutaWindow, cx: &App) -> bool {
         this.sidebar(cx).changed_files() > 0
     }
@@ -869,19 +864,19 @@ mod screenshots {
 
     #[test]
     fn an_image_file_is_shown_over_the_grid() {
+        let magenta = Rgb {
+            r: 255,
+            g: 0,
+            b: 255,
+        };
         let repo = testing::repo("shot-image", &[]);
-        testing::write_bytes(&repo, "dot.png", &MAGENTA_PNG);
+        testing::write_bytes(&repo, "dot.png", &png(16, 16, magenta));
         let (mut cx, window) = screenshot_window_with_sidebar(&repo);
         wait_until("the sidebar lists the image", &mut cx, window, has_changes);
         dispatch(&mut cx, window, ShowChangesList);
         // The untracked image is the first change.
         dispatch(&mut cx, window, OpenEntry);
         wait_until("the image loads", &mut cx, window, has_preview);
-        let magenta = Rgb {
-            r: 255,
-            g: 0,
-            b: 255,
-        };
         // The image decodes in the background.
         let mut image = screenshot(&mut cx, window);
         testing::wait_for("a magenta pixel over the grid", || {

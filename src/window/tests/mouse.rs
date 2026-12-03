@@ -497,9 +497,7 @@ fn dragging_a_sidebar_entry_onto_a_terminal_types_its_path_and_gives_it_the_keyb
         .unwrap();
 
     let from = cx.debug_bounds("sidebar-entry-0").unwrap().center();
-    // GPUI keeps a debug selector for the whole test, so the name lives as long.
-    let selector = format!("title-{}", terminal.0).leak();
-    let title = cx.debug_bounds(selector).unwrap();
+    let title = title_bounds(terminal, &mut cx);
     let to = point(title.center().x, title.bottom() + px(LINE));
     drag(from, to, Modifiers::default(), &mut cx);
     assert!(has_keyboard(&window, terminal, &mut cx));
@@ -525,9 +523,7 @@ fn a_sidebar_entry_dropped_on_a_terminal_that_is_not_focused_types_there_and_foc
     });
 
     let from = cx.debug_bounds("sidebar-entry-0").unwrap().center();
-    // GPUI keeps a debug selector for the whole test, so the name lives as long.
-    let selector = format!("title-{}", left.0).leak();
-    let title = cx.debug_bounds(selector).unwrap();
+    let title = title_bounds(left, &mut cx);
     let to = point(title.center().x, title.bottom() + px(LINE));
     drag(from, to, Modifiers::default(), &mut cx);
     assert_eq!(focused(&window, &mut cx), left);

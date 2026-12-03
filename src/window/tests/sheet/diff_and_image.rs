@@ -60,16 +60,7 @@ fn open_first_change(
     let repo = testing::repo(name, &[("a.rs", &source())]);
     change(&repo);
     let (mut cx, window) = open_headless(&repo, size(px(1400.), px(800.)), |this, _| this);
-    cx.update_window(window.into(), |_, _, cx| {
-        let appearance = if dark {
-            gpui::WindowAppearance::Dark
-        } else {
-            gpui::WindowAppearance::Light
-        };
-        look::follow_appearance(appearance, cx);
-        cx.refresh_windows();
-    })
-    .unwrap();
+    follow_appearance(&mut cx, window, appearance(dark));
     wait_until(
         "the sidebar lists the change",
         &mut cx,
@@ -87,8 +78,7 @@ fn open_first_change(
 
 /// The color that most pixels of the row of device pixels at `y` have, between `xs`.
 fn background_of_row(image: &RgbaImage, xs: &Range<f32>, y: u32) -> Rgb {
-    let xs = (xs.start * SCALE) as u32..(xs.end * SCALE) as u32;
-    let counts = xs.fold(HashMap::new(), |mut counts, x| {
+    let counts = device(xs).fold(HashMap::new(), |mut counts, x| {
         let [r, g, b, _] = image.get_pixel(x, y).0;
         *counts.entry((r, g, b)).or_insert(0) += 1;
         counts
@@ -115,8 +105,7 @@ fn the_diff_has_the_sheets_background(theme: &Theme, dark: bool) {
     let (_, ys) = BODY;
     // Left of the line numbers, and right of the short lines of code.
     let strips = [490.5..498.0, 1100.0..1166.0];
-    let rows = (ys.start * SCALE) as u32..(ys.end * SCALE) as u32;
-    let backgrounds: Vec<Rgb> = rows
+    let backgrounds: Vec<Rgb> = device(&ys)
         .flat_map(|y| strips.iter().map(move |xs| (xs, y)))
         .map(|(xs, y)| background_of_row(&image, xs, y))
         .collect();
@@ -131,10 +120,7 @@ fn the_diff_has_the_sheets_background(theme: &Theme, dark: bool) {
     // An added line's background spans the body, so GPUI Kit keeps no frame of its own around
     // the diff.
     let (xs, _) = extent_where(&image, BODY.0, BODY.1, is_added_or_removed);
-    assert_eq!(
-        xs,
-        (BODY.0.start * SCALE) as u32..(BODY.0.end * SCALE) as u32
-    );
+    assert_eq!(xs, device(&BODY.0));
 }
 
 /// The rows of device pixels from the body's top to the first row of an added or removed

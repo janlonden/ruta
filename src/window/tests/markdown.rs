@@ -112,19 +112,6 @@ fn shot(
     (cx, window, image)
 }
 
-/// Switches the window to the light or the dark `appearance`.
-fn follow_appearance(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<RutaWindow>,
-    appearance: WindowAppearance,
-) {
-    cx.update_window(window.into(), |_, _, cx| {
-        crate::look::follow_appearance(appearance, cx);
-        cx.refresh_windows();
-    })
-    .unwrap();
-}
-
 /// A pixel of text in the text color or close to it.
 fn dark(pixel: Rgb) -> bool {
     pixel.r < 110 && pixel.g < 110 && pixel.b < 110
