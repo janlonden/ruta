@@ -15,6 +15,7 @@ use crate::settings;
 use crate::sidebar::{SidebarState, View};
 use crate::status::Mark;
 use crate::testing::{self, sh};
+use crate::updates;
 use crate::window::RutaWindow;
 
 fn start(saved_path: &Path, cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWindow>> {
@@ -392,6 +393,72 @@ fn quitting_with_a_running_command_asks_first(cx: &mut TestAppContext) {
     window_cx.simulate_prompt_answer("Quit");
     window_cx.run_until_parked();
     assert_eq!(saved::load(&path).windows.len(), 1);
+}
+
+/// The program file in the restart tests, in the app bundle that a restart starts.
+const PROGRAM: &str = "/Applications/Ruta.app/Contents/MacOS/ruta";
+
+/// Records that an install replaced the program file, as the watch would, and runs "Restart
+/// Ruta" from the palette.
+fn restart_ruta(window_cx: &mut VisualTestContext) {
+    window_cx.update(|_, cx| updates::set_program_changed(PathBuf::from(PROGRAM), cx));
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    window_cx.simulate_input("restart ruta");
+    window_cx.simulate_keystrokes(&crate::test_keys("enter"));
+    window_cx.run_until_parked();
+}
+
+#[gpui::test]
+fn restart_ruta_while_idle_saves_and_starts_the_app_bundle_without_asking(cx: &mut TestAppContext) {
+    let path = testing::folder("restart-idle").join("windows.json");
+    let windows = start(&path, cx);
+    let mut restarted = cx.expect_restart();
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    restart_ruta(&mut window_cx);
+    assert!(!window_cx.has_pending_prompt());
+    assert_eq!(saved::load(&path).windows.len(), 1);
+    assert_eq!(
+        restarted.try_recv().unwrap(),
+        Some((Some(PathBuf::from("/Applications/Ruta.app")), Vec::new()))
+    );
+}
+
+#[gpui::test]
+fn a_click_on_the_update_pill_restarts_ruta_once_the_program_file_changed(cx: &mut TestAppContext) {
+    let path = testing::folder("restart-pill").join("windows.json");
+    let windows = start(&path, cx);
+    let mut restarted = cx.expect_restart();
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.update(|_, cx| updates::set_program_changed(PathBuf::from(PROGRAM), cx));
+    window_cx.run_until_parked();
+    let pill = window_cx.debug_bounds("update-pill").unwrap().center();
+    window_cx.simulate_click(pill, gpui::Modifiers::default());
+    window_cx.run_until_parked();
+    assert!(restarted.try_recv().unwrap().is_some());
+}
+
+#[gpui::test]
+fn restart_ruta_with_a_running_command_asks_first(cx: &mut TestAppContext) {
+    let path = testing::folder("restart-running").join("windows.json");
+    let windows = start(&path, cx);
+    let mut restarted = cx.expect_restart();
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.simulate_input("sleep 30");
+    window_cx.simulate_keystrokes(&crate::test_keys("enter"));
+    wait_for("sleep runs", cx, |cx| has_running_command(windows[0], cx));
+
+    restart_ruta(&mut window_cx);
+    assert!(window_cx.has_pending_prompt());
+    window_cx.simulate_prompt_answer("Cancel");
+    window_cx.run_until_parked();
+    assert!(!path.exists());
+    assert_eq!(restarted.try_recv().unwrap(), None);
+
+    restart_ruta(&mut window_cx);
+    window_cx.simulate_prompt_answer("Restart");
+    window_cx.run_until_parked();
+    assert_eq!(saved::load(&path).windows.len(), 1);
+    assert!(restarted.try_recv().unwrap().is_some());
 }
 
 #[gpui::test]

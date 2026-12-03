@@ -77,6 +77,9 @@ pub(crate) struct Config {
     /// The program that a new terminal runs, with its arguments. `None` means the login
     /// shell, which `Shell::login` finds.
     pub(crate) shell: Option<Shell>,
+    /// Whether an Installed Ruta looks for an Update, from `check-for-updates`
+    /// (`docs/design.md`, Updates).
+    pub(crate) check_for_updates: bool,
     /// The commands that have a key, and the key as the file writes it.
     keys: BTreeMap<Command, String>,
 }
@@ -112,6 +115,7 @@ impl Config {
             editor: None,
             option_key: OptionKey::Character,
             shell: None,
+            check_for_updates: true,
             keys: Command::ALL
                 .into_iter()
                 .map(|command| (command, command.default_keys(platform).to_string()))
@@ -217,6 +221,9 @@ impl Config {
         }
         if file.option_as_meta == Some(true) {
             config.option_key = OptionKey::Meta;
+        }
+        if let Some(check_for_updates) = file.check_for_updates {
+            config.check_for_updates = check_for_updates;
         }
 
         let (keys, key_problems) = file.keys.unwrap_or_default().into_iter().fold(
@@ -719,6 +726,8 @@ struct File {
     shell: Option<Vec<String>>,
     #[serde(rename = "option-as-meta")]
     option_as_meta: Option<bool>,
+    #[serde(rename = "check-for-updates")]
+    check_for_updates: Option<bool>,
 }
 
 #[derive(Deserialize, Default)]

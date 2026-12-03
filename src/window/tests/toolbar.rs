@@ -19,7 +19,7 @@ const LONG_TITLES: [&str; 4] = [
 ];
 
 /// The debug selectors of the toolbar's items, from left to right.
-const ITEMS: [&str; 10] = [
+const ITEMS: [&str; 11] = [
     "sidebar-label-files",
     "sidebar-label-changes",
     "toolbar-folder",
@@ -30,6 +30,7 @@ const ITEMS: [&str; 10] = [
     "minimized-2",
     "minimized-3",
     "minimized-more",
+    "update-pill",
 ];
 
 /// A test app whose windows lay text out with the platform's fonts, as the app does.
@@ -79,11 +80,21 @@ fn items_at(width: f32, cx: &mut VisualTestContext) -> Vec<(&'static str, Bounds
     items
 }
 
+/// Sets an Update, as a check would, so the toolbar has the update pill.
+fn find_update(cx: &mut VisualTestContext) {
+    cx.update(|_, cx| {
+        crate::updates::set_update(Some(crate::update::Update::example()), cx);
+    });
+}
+
 /// Checks that no two of the toolbar's items overlap and none passes the window's edges at
-/// each width.
-fn assert_items_fit(sidebar: bool) {
+/// each width, with the update pill when `update`.
+fn assert_items_fit(sidebar: bool, update: bool) {
     let mut app = app_with_real_text();
     let (_window, mut cx) = crowded_window(sidebar, &mut app);
+    if update {
+        find_update(&mut cx);
+    }
     for width in [400., 800., 1800.] {
         let items = items_at(width, &mut cx);
         assert!(
@@ -110,10 +121,45 @@ fn assert_items_fit(sidebar: bool) {
 
 #[test]
 fn the_toolbar_items_fit_beside_the_sidebar_at_every_width() {
-    assert_items_fit(true);
+    assert_items_fit(true, false);
 }
 
 #[test]
 fn the_toolbar_items_fit_without_the_sidebar_at_every_width() {
-    assert_items_fit(false);
+    assert_items_fit(false, false);
+}
+
+#[test]
+fn the_toolbar_items_and_the_update_pill_fit_at_every_width() {
+    assert_items_fit(true, true);
+    assert_items_fit(false, true);
+}
+
+#[test]
+fn the_update_pill_keeps_its_label_until_only_the_more_entry_is_left_beside_it() {
+    let mut app = app_with_real_text();
+    let (_window, mut cx) = crowded_window(false, &mut app);
+    find_update(&mut cx);
+    let pill_width = |items: &[(&str, Bounds<Pixels>)]| {
+        items
+            .iter()
+            .find(|(item, _)| *item == "update-pill")
+            .map(|(_, bounds)| f32::from(bounds.size.width))
+            .expect("the toolbar has the update pill")
+    };
+    let with_label = pill_width(&items_at(1800., &mut cx));
+    for width in (100..1800).step_by(50) {
+        let items = items_at(width as f32, &mut cx);
+        let others_show = items
+            .iter()
+            .any(|(item, _)| !matches!(*item, "minimized-more" | "update-pill"));
+        if others_show {
+            assert_eq!(pill_width(&items), with_label, "at {width}: {items:?}");
+        }
+    }
+    let narrowest = items_at(100., &mut cx);
+    assert!(
+        pill_width(&narrowest) < with_label,
+        "the pill drops its label: {narrowest:?}"
+    );
 }

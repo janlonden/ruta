@@ -137,5 +137,5 @@ The copy of Ruta that the install command put in place. A build from source is n
 _Avoid_: Release build, app (on its own)
 
 **Update pill**:
-The pill at the right end of the **Toolbar** that offers an **Update** and, once it is installed, "Restart Ruta". Only an **Installed Ruta** shows it.
+The pill at the right end of the **Toolbar** that offers an **Update**, and "Restart Ruta" once an install changed the program file of the running Ruta, with or without an **Update**. Only an **Installed Ruta** shows it, and `check-for-updates = false` hides it.
 _Avoid_: Update mark, update button, badge

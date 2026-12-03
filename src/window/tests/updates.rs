@@ -1,0 +1,282 @@
+//! The update pill, the palette's entries of an Update, the About dialog's line and the
+//! terminal "Update Ruta". The tests set the Update as a check would and the changed program
+//! file as the watch would, make no request, and replace the install command
+//! (`docs/design.md`, Updates).
+
+use super::*;
+use crate::actions::{About, RenameTerminal};
+use crate::update::Update;
+use crate::updates;
+use crate::window::updates::InstallCommand;
+
+/// Opens a window in a folder named `name`, with the app's checks started and
+/// `Update::example()` set as if a check had found it.
+fn open_with_update(
+    name: &str,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext) {
+    let (window, mut cx) = open(&testing::folder(name), cx);
+    cx.update(|_, cx| {
+        updates::start(cx);
+        updates::set_update(Some(Update::example()), cx);
+    });
+    cx.run_until_parked();
+    (window, cx)
+}
+
+/// Records that an install replaced the program file, as the watch would.
+fn change_program_file(cx: &mut VisualTestContext) {
+    cx.update(|_, cx| updates::set_program_changed(testing::folder("program").join("ruta"), cx));
+}
+
+/// Whether the toolbar has the update pill with `label`.
+fn pill_reads(label: &str, cx: &mut VisualTestContext) -> bool {
+    cx.run_until_parked();
+    let selector = format!("update-pill: {label}").leak();
+    cx.debug_bounds(selector).is_some()
+}
+
+fn pill_is_drawn(cx: &mut VisualTestContext) -> bool {
+    cx.run_until_parked();
+    cx.debug_bounds("update-pill").is_some()
+}
+
+/// The labels of the palette's entries.
+fn palette_labels(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<String> {
+    window
+        .read_with(cx, |this, cx| {
+            this.palette()
+                .unwrap()
+                .read(cx)
+                .palette()
+                .matches()
+                .iter()
+                .map(|entry| entry.label.clone())
+                .collect()
+        })
+        .unwrap()
+}
+
+#[gpui::test]
+fn the_toolbar_shows_the_update_pill_only_while_there_is_an_update(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open(&testing::folder("update-pill"), cx);
+    assert!(!pill_is_drawn(&mut cx));
+    cx.update(|_, cx| updates::set_update(Some(Update::example()), cx));
+    assert!(pill_is_drawn(&mut cx));
+    cx.update(|_, cx| updates::set_update(None, cx));
+    assert!(!pill_is_drawn(&mut cx));
+}
+
+#[gpui::test]
+fn a_reload_that_turns_the_checks_off_hides_the_update_pill(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open_with_update("update-pill-off", cx);
+    change_config("font.size = 14\n", &mut cx);
+    assert!(pill_is_drawn(&mut cx));
+    change_config("check-for-updates = false\n", &mut cx);
+    assert!(!pill_is_drawn(&mut cx));
+    change_config("check-for-updates = true\n", &mut cx);
+    assert!(!pill_is_drawn(&mut cx));
+}
+
+#[gpui::test]
+fn the_palette_lists_the_install_and_the_release_notes_of_an_update(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_with_update("update-palette", cx);
+    press("cmd-shift-p", &mut cx);
+    let labels = palette_labels(&window, &mut cx);
+    assert!(labels.contains(&"Install Ruta 0.4.0".to_string()));
+    assert!(labels.contains(&"Open release notes for 0.4.0".to_string()));
+}
+
+#[gpui::test]
+fn open_release_notes_opens_the_releases_page(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_with_update("update-release-notes", cx);
+    press("cmd-shift-p", &mut cx);
+    type_line("release notes", &mut cx);
+    cx.run_until_parked();
+    assert!(!palette_is_open(&window, &mut cx));
+    assert_eq!(cx.opened_url(), Some(Update::example().url));
+}
+
+/// Replaces the install command with one that writes `installed` into `folder`, so a test
+/// installs nothing.
+fn install_into(folder: &Path, cx: &mut VisualTestContext) {
+    let command = format!("echo installed > '{}/installed'", folder.display());
+    cx.update(|_, cx| cx.set_global(InstallCommand(command)));
+}
+
+/// Whether the replaced install command has run in `folder`.
+fn installed(folder: &Path) -> bool {
+    std::fs::read_to_string(folder.join("installed")).is_ok_and(|text| text == "installed\n")
+}
+
+#[gpui::test]
+fn a_click_on_the_update_pill_opens_the_terminal_update_ruta_and_types_the_install_command(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("update-install");
+    let (window, mut cx) = open_with_update("update-install-window", cx);
+    install_into(&folder, &mut cx);
+    let first = focused(&window, &mut cx);
+
+    let terminal = install(&window, &folder, &mut cx);
+    assert_ne!(terminal, first);
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+    assert_eq!(title(&window, terminal, &mut cx), "Update Ruta");
+    // The shell typed the command, so it shows, and the terminal stays open after it ends.
+    assert!(screen_text(&window, terminal, &mut cx).contains("echo installed"));
+}
+
+/// Clicks the update pill and waits until the terminal "Update Ruta" has run the install
+/// command, which it returns.
+fn install(
+    window: &WindowHandle<RutaWindow>,
+    folder: &Path,
+    cx: &mut VisualTestContext,
+) -> TerminalId {
+    click("update-pill", 1, cx);
+    wait_for("the install command runs", cx, |_| installed(folder));
+    focused(window, cx)
+}
+
+#[gpui::test]
+fn while_the_terminal_update_ruta_exists_the_pill_and_the_palette_focus_it(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("update-install-again");
+    let (window, mut cx) = open_with_update("update-install-again-window", cx);
+    install_into(&folder, &mut cx);
+    let first = focused(&window, &mut cx);
+    let terminal = install(&window, &folder, &mut cx);
+
+    click_at(title_bounds(first, &mut cx).center(), 1, &mut cx);
+    assert_eq!(focused(&window, &mut cx), first);
+    click("update-pill", 1, &mut cx);
+    assert_eq!(focused(&window, &mut cx), terminal);
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+
+    click_at(title_bounds(first, &mut cx).center(), 1, &mut cx);
+    press("cmd-shift-p", &mut cx);
+    type_line("Install Ruta", &mut cx);
+    cx.run_until_parked();
+    assert_eq!(focused(&window, &mut cx), terminal);
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+}
+
+#[gpui::test]
+fn a_click_after_the_terminal_update_ruta_closed_opens_a_new_one(cx: &mut TestAppContext) {
+    let folder = testing::folder("update-install-closed");
+    let (window, mut cx) = open_with_update("update-install-closed-window", cx);
+    install_into(&folder, &mut cx);
+    let terminal = install(&window, &folder, &mut cx);
+    exit_shell(&window, terminal, &mut cx);
+    wait_for("the terminal Update Ruta closes", &mut cx, |cx| {
+        rects(&window, cx).len() == 1
+    });
+    std::fs::remove_file(folder.join("installed")).unwrap();
+
+    let again = install(&window, &folder, &mut cx);
+    assert_ne!(again, terminal);
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+    assert_eq!(title(&window, again, &mut cx), "Update Ruta");
+}
+
+#[gpui::test]
+fn a_terminal_the_user_renamed_update_ruta_is_not_the_install_terminal(cx: &mut TestAppContext) {
+    let folder = testing::folder("update-install-renamed");
+    let (window, mut cx) = open_with_update("update-install-renamed-window", cx);
+    install_into(&folder, &mut cx);
+    let renamed = focused(&window, &mut cx);
+    cx.dispatch_action(RenameTerminal);
+    type_line("Update Ruta", &mut cx);
+    assert_eq!(title(&window, renamed, &mut cx), "Update Ruta");
+
+    click("update-pill", 1, &mut cx);
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+    assert_ne!(focused(&window, &mut cx), renamed);
+    wait_for("the install command runs", &mut cx, |_| installed(&folder));
+}
+
+#[gpui::test]
+fn a_click_restores_the_terminal_update_ruta_from_the_minimized_bar(cx: &mut TestAppContext) {
+    let folder = testing::folder("update-install-minimized");
+    let (window, mut cx) = open_with_update("update-install-minimized-window", cx);
+    install_into(&folder, &mut cx);
+    let terminal = install(&window, &folder, &mut cx);
+    press("cmd-m", &mut cx);
+    assert_eq!(minimized(&window, &mut cx).len(), 1);
+
+    click("update-pill", 1, &mut cx);
+    assert_eq!(minimized(&window, &mut cx).len(), 0);
+    assert_eq!(focused(&window, &mut cx), terminal);
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+}
+
+#[gpui::test]
+fn the_about_dialog_says_that_the_update_is_available(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open_with_update("update-about", cx);
+    cx.dispatch_action(About);
+    let (_, detail) = cx.pending_prompt().unwrap();
+    assert!(
+        detail.ends_with("\n\nRuta 0.4.0 is available."),
+        "the About dialog says {detail:?}"
+    );
+}
+
+#[gpui::test]
+fn about_ruta_in_the_palette_says_that_the_update_is_available(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open_with_update("update-palette-about", cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("about", &mut cx);
+    let (_, detail) = cx.pending_prompt().unwrap();
+    assert!(
+        detail.ends_with("\n\nRuta 0.4.0 is available."),
+        "the About dialog says {detail:?}"
+    );
+}
+
+#[gpui::test]
+fn a_changed_program_file_turns_the_update_pill_into_restart_ruta(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open_with_update("update-restart-pill", cx);
+    assert!(pill_reads("Update 0.4.0", &mut cx));
+    change_program_file(&mut cx);
+    assert!(pill_reads("Restart Ruta", &mut cx));
+    assert!(!pill_reads("Update 0.4.0", &mut cx));
+}
+
+#[gpui::test]
+fn a_changed_program_file_shows_restart_ruta_without_an_update(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open(&testing::folder("update-restart-alone"), cx);
+    change_program_file(&mut cx);
+    assert!(pill_reads("Restart Ruta", &mut cx));
+}
+
+#[gpui::test]
+fn the_palette_lists_restart_ruta_in_place_of_the_install_once_the_program_file_changed(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_with_update("update-restart-palette", cx);
+    change_program_file(&mut cx);
+    press("cmd-shift-p", &mut cx);
+    let labels = palette_labels(&window, &mut cx);
+    assert!(labels.contains(&"Restart Ruta".to_string()));
+    assert!(!labels.contains(&"Install Ruta 0.4.0".to_string()));
+    assert!(labels.contains(&"Open release notes for 0.4.0".to_string()));
+}
+
+#[gpui::test]
+fn a_reload_that_turns_the_checks_off_hides_restart_ruta_until_they_are_on_again(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_with_update("update-restart-off", cx);
+    change_program_file(&mut cx);
+    change_config("check-for-updates = false\n", &mut cx);
+    assert!(!pill_is_drawn(&mut cx));
+    press("cmd-shift-p", &mut cx);
+    let labels = palette_labels(&window, &mut cx);
+    assert!(!labels.contains(&"Restart Ruta".to_string()));
+    assert!(!labels.contains(&"Open release notes for 0.4.0".to_string()));
+    press("escape", &mut cx);
+
+    change_config("check-for-updates = true\n", &mut cx);
+    assert!(pill_reads("Restart Ruta", &mut cx));
+}

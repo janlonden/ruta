@@ -6,10 +6,10 @@
 //!   `git/parse.rs`, `grid`, `joining_characters`, `keyboard`, `keys`, `links`, `list`,
 //!   `markdown`, `menu`, `mouse`, `palette`, `percent_decoding`, `pointer`, `preview`,
 //!   `process/children.rs`, `saved`, `search`, `shell_integration`, `shell_program`,
-//!   `shell_quoting`, `sidebar`, `status` and `toolbar`.
-//! - The edge does I/O without GPUI: `git`, `process`, `pty`, `watch`, and the files
-//!   `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`, `preview/read.rs` and
-//!   `saved/file.rs`.
+//!   `shell_quoting`, `sidebar`, `status`, `toolbar` and `update`.
+//! - The edge does I/O without GPUI: `git`, `old_program`, `process`, `pty`, `watch`, and the
+//!   files `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`, `preview/read.rs`,
+//!   `saved/file.rs`, `update/program_file.rs` and `update/release.rs`.
 //! - The shell holds the GPUI views, windows and actions: every other module.
 
 mod actions;
@@ -41,6 +41,7 @@ mod menu;
 mod menu_bar;
 mod menu_view;
 mod mouse;
+pub mod old_program;
 mod palette;
 mod palette_view;
 mod percent_decoding;
@@ -64,6 +65,8 @@ mod terminal_view;
 mod text_field;
 mod toolbar;
 mod typing;
+mod update;
+mod updates;
 mod watch;
 mod window;
 pub mod windows;
@@ -71,6 +74,9 @@ pub mod windows;
 /// The app's name, as the menu bar, the About dialog and a window without a focused terminal
 /// show it.
 pub(crate) const APP_NAME: &str = "Ruta";
+
+/// The running Ruta's version, such as `0.3.0`.
+pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[cfg(test)]
 mod testing;

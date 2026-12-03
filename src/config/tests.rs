@@ -483,6 +483,21 @@ fn option_as_meta_sets_the_option_key_and_is_off_by_default() {
 }
 
 #[test]
+fn check_for_updates_is_on_by_default_and_the_file_can_turn_it_off() {
+    assert!(parse("").unwrap().check_for_updates);
+    assert!(
+        !parse("check-for-updates = false\n")
+            .unwrap()
+            .check_for_updates
+    );
+    assert!(
+        parse("check-for-updates = true\n")
+            .unwrap()
+            .check_for_updates
+    );
+}
+
+#[test]
 fn an_unknown_setting_names_its_line() {
     let problems = problems("[grid]\ncolums = 30\n");
     assert_eq!(problems.len(), 1);

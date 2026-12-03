@@ -26,7 +26,7 @@ impl RutaWindow {
         let mut this = RutaWindow::with_arrangement(shell, restored.arrangement, window, cx);
         for terminal in restored.terminals {
             let name = terminal.name.as_deref();
-            this.start_shell(terminal.id, &terminal.folder, name, window, cx);
+            this.start_shell(terminal.id, &terminal.folder, None, name, window, cx);
         }
         this.change_sidebar(|sidebar| sidebar.set_state(saved.sidebar), cx);
         this.focus_terminal(window, cx);

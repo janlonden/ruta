@@ -156,3 +156,15 @@ fn a_minimized_terminal_keeps_the_attention_mark_until_it_is_restored_and_seen()
     let seen = restored.see_focused().unwrap();
     assert_eq!(seen.effects_since(&restored).dismissed, [first]);
 }
+
+#[test]
+fn showing_a_terminal_focuses_it_and_restores_it_from_the_minimized_bar() {
+    let (arrangement, first, _) = two_started();
+    let shown = arrangement.show(first).unwrap();
+    assert_eq!(shown.focused(), Some(first));
+    let minimized = arrangement.minimize(first, None).unwrap();
+    let restored = minimized.show(first).unwrap();
+    assert_eq!(restored.focused(), Some(first));
+    assert_eq!(restored.minimized_terminals().len(), 0);
+    assert_eq!(arrangement.show(TerminalId(9)), None);
+}

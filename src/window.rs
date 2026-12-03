@@ -13,7 +13,7 @@ use gpui::{
     WindowOptions, deferred, div, point, prelude::*, px, relative, size,
 };
 
-use crate::actions::{MinimizeWindow, WINDOW_CONTEXT, ZoomWindow, action};
+use crate::actions::{MinimizeWindow, Restart, WINDOW_CONTEXT, ZoomWindow, action};
 use crate::arrangement::Arrangement;
 use crate::command::{Command, Platform};
 use crate::file_search_view::FileSearchView;
@@ -56,6 +56,10 @@ pub(crate) struct RutaWindow {
     /// The title the window last gave the system, so that a render asks the system again only
     /// when the focused terminal's title changed.
     window_title: String,
+    /// The terminal that this window opened for the install of an Update. A click on the
+    /// update pill focuses it while it is open. A terminal with the same rename is not it,
+    /// such as one the user renamed or one a launch restored (`docs/design.md`, Updates).
+    install_terminal: Option<TerminalId>,
     /// Why the shell of the last new terminal couldn't start, until a shell starts or the
     /// config file changes.
     shell_problem: Option<String>,
@@ -171,6 +175,7 @@ impl RutaWindow {
             .detach();
         RutaWindow {
             problems: problems(&arrangement, None, cx),
+            install_terminal: None,
             shell_problem: None,
             arrangement,
             terminals: HashMap::new(),
@@ -295,7 +300,7 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<TerminalId> {
-        self.split_terminal(OPENED_SPLIT, folder, window, cx)
+        self.split_terminal(OPENED_SPLIT, folder, None, window, cx)
     }
 
     /// Whether the focused terminal is big enough for `open_terminal` to split it.
@@ -303,10 +308,13 @@ impl RutaWindow {
         self.arrangement.split(OPENED_SPLIT).is_ok()
     }
 
+    /// Adds a terminal that splits the focused one, and runs `shell` in it, or the shell that
+    /// `start_shell` picks when `shell` is `None`.
     fn split_terminal(
         &mut self,
         split: Split,
         folder: &Path,
+        shell: Option<&Shell>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<TerminalId> {
@@ -316,23 +324,27 @@ impl RutaWindow {
         // the keyboard.
         self.close_box(window, cx);
         self.set_arrangement(arrangement, window, cx);
-        let started = self.start_shell(id, folder, None, window, cx);
+        let started = self.start_shell(id, folder, shell, None, window, cx);
         self.focus_terminal(window, cx);
         started.then_some(id)
     }
 
     /// Starts the shell of a terminal that the arrangement already has, with `name` as its
-    /// rename. When the shell can't start, the terminal leaves the arrangement and the
-    /// problems box says why. Says whether the shell started.
+    /// rename. The shell is `shell`, else the config file's, else the window's. When the shell
+    /// can't start, the terminal leaves the arrangement and the problems box says why. Says
+    /// whether the shell started.
     fn start_shell(
         &mut self,
         id: TerminalId,
         folder: &Path,
+        shell: Option<&Shell>,
         name: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let shell = settings::config(cx).shell.as_ref().unwrap_or(&self.shell);
+        let shell = shell
+            .or(settings::config(cx).shell.as_ref())
+            .unwrap_or(&self.shell);
         let shell_kind = ShellKind::of_program(&shell.program);
         let shell_name = shell.name().to_string();
         let (pty, events) = match Pty::spawn(shell, folder, INITIAL_SIZE) {
@@ -476,12 +488,14 @@ impl RutaWindow {
         cx.notify();
     }
 
-    /// Shows the app's name and version in a dialog with one answer.
+    /// Shows the app's name and version in a dialog with one answer, with a line that names
+    /// the Update when there is one.
     fn about(window: &mut Window, cx: &mut App) {
+        let detail = crate::update::about(crate::VERSION, crate::updates::update(cx));
         let answer = window.prompt(
             gpui::PromptLevel::Info,
             crate::APP_NAME,
-            Some(concat!("Version ", env!("CARGO_PKG_VERSION"))),
+            Some(&detail),
             &["OK"],
             cx,
         );
@@ -536,7 +550,12 @@ impl RutaWindow {
 
     pub(super) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let minimized = self.arrangement.minimized_terminals();
-        let entries = palette::entries(settings::config(cx), Platform::current(), &minimized);
+        let entries = palette::entries(
+            settings::config(cx),
+            Platform::current(),
+            &minimized,
+            crate::updates::offer(cx),
+        );
         let returns_to = self.keyboard(window, cx);
         let view = cx.new(|cx| PaletteView::new(entries, window, cx));
         let palette = Self::open_subscribed_view(
@@ -606,11 +625,15 @@ impl RutaWindow {
 
     /// Runs an entry of the palette from where the keyboard returned when the palette closed,
     /// so that a command reaches the same handler as its key would there: the terminal's, the
-    /// sidebar's, the preview's, the window's or the app's.
+    /// sidebar's, the preview's, the window's or the app's. A click on the update pill runs its
+    /// offer here too.
     fn run(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         match target {
             Target::Command(command) => window.dispatch_action(action(command), cx),
             Target::Minimized(id) => self.restore(id, window, cx),
+            Target::InstallUpdate => self.install_update(window, cx),
+            Target::OpenReleaseNotes => Self::open_release_notes(cx),
+            Target::Restart => window.dispatch_action(Box::new(Restart), cx),
         }
     }
 
@@ -632,7 +655,7 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) {
         let folder = self.focused_folder(cx).unwrap_or_else(home_folder);
-        self.split_terminal(split, &folder, window, cx);
+        self.split_terminal(split, &folder, None, window, cx);
     }
 
     /// Closes the focused terminal, after asking when a command runs in it.
@@ -901,6 +924,7 @@ mod minimized;
 mod mouse;
 mod sidebar;
 mod toolbar;
+mod updates;
 mod window_buttons;
 pub(crate) use attention::start_notifications;
 

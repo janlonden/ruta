@@ -14,16 +14,17 @@ use crate::actions::{CommandPalette, RestoreMinimized, shown_key};
 use crate::look::{
     self, BAR_ITEM_GAP, BRANCH_FLOOR, FOLDER_FLOOR, GAP, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH,
     MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, PADDING, PART_GAP, SIDEBAR_WIDTH,
-    TOOLBAR_INSET_MACOS,
+    TOOLBAR_INSET_MACOS, UPDATE_PILL_ICON,
 };
 use crate::status::MinimizedTerminal;
-use crate::toolbar::{self, Commands, Fit, Sizes, Wanted};
+use crate::toolbar::{self, Commands, Fit, Sizes, UpdatePillWidths, Wanted};
+use crate::updates;
 
 impl RutaWindow {
     /// The toolbar at the top of the window: the sidebar's two labels above the sidebar, the
     /// focused terminal's folder in the middle, and the minimized bar at the right end, with
-    /// the window buttons after it on Windows. A drag on it moves the window, and a double
-    /// click does what the system does for a title bar.
+    /// the update pill and on Windows the window buttons after it. A drag on it moves the
+    /// window, and a double click does what the system does for a title bar.
     pub(super) fn render_toolbar(
         &self,
         window: &Window,
@@ -45,11 +46,13 @@ impl RutaWindow {
         let folder = self.focused_folder_label(cx);
         let branch = self.branch_label(cx).map(Arc::clone);
         let minimized = self.arrangement.minimized_terminals();
+        let update_label = updates::offer(cx).map(|offer| SharedString::from(offer.pill_label()));
         let room = f32::from(window.viewport_size().width) - left_width;
         let fit = measured_fit(
             folder.as_deref(),
             branch.as_deref(),
             &minimized,
+            update_label.as_deref(),
             room,
             window,
             cx,
@@ -124,7 +127,12 @@ impl RutaWindow {
                 fit.shown_entries,
                 window,
                 cx,
-            ));
+            ))
+            .children(
+                update_label
+                    .zip(fit.update)
+                    .map(|(label, pill)| Self::render_update_pill(label, pill, cx)),
+            );
         // The buttons are beside the drag area and not in it, because Windows takes the first
         // control area under the pointer in the order GPUI paints them.
         div()
@@ -175,6 +183,7 @@ fn measured_fit(
     folder: Option<&str>,
     branch: Option<&str>,
     minimized: &[MinimizedTerminal],
+    update_label: Option<&str>,
     room: f32,
     window: &Window,
     cx: &Context<RutaWindow>,
@@ -198,6 +207,12 @@ fn measured_fit(
         commands_key: key_width(shown_key(&CommandPalette, None, window)),
         entries,
         more: MARK_SIZE + PART_GAP + width(&toolbar::more_label(minimized.len())),
+        // `render_update_pill` keeps the bar's padding after the pill.
+        update: update_label.map(|label| UpdatePillWidths {
+            label: look::pill_widths(label, None, window, cx).label + MINIMIZED_BAR_PADDING,
+            icon: look::pill_widths(UPDATE_PILL_ICON, None, window, cx).label
+                + MINIMIZED_BAR_PADDING,
+        }),
     };
     let sizes = Sizes {
         room,
