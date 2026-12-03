@@ -23,7 +23,7 @@ use crate::grid::tests::rect;
 use crate::preview::Preview;
 use crate::pty::Listener;
 use crate::status::MinimizedTerminal;
-use crate::testing::{self, sh};
+use crate::testing::{self, png, sh};
 
 mod attention;
 mod boxes;
@@ -447,13 +447,4 @@ fn dump(image: &RgbaImage, name: &str) {
         out.extend_from_slice(&pixel.0[..3]);
     }
     std::fs::write(Path::new(&folder).join(format!("{name}.ppm")), out).unwrap();
-}
-
-/// A PNG file of `width` by `height` pixels in one color.
-fn png(width: u32, height: u32, color: Rgb) -> Vec<u8> {
-    let mut bytes = std::io::Cursor::new(Vec::new());
-    image::RgbImage::from_pixel(width, height, image::Rgb([color.r, color.g, color.b]))
-        .write_to(&mut bytes, image::ImageFormat::Png)
-        .unwrap();
-    bytes.into_inner()
 }

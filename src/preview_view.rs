@@ -151,6 +151,14 @@ impl PreviewView {
         &self.title_row.path
     }
 
+    /// The widest the sheet gets for what the preview shows, given `usual`, the widest for a
+    /// text file. The sheet has its usual width while the file loads.
+    pub(crate) fn sheet_width(&self, usual: f32) -> f32 {
+        self.preview
+            .as_ref()
+            .map_or(usual, |preview| preview.sheet_width(usual, PADDING))
+    }
+
     /// What the preview shows, once it has loaded.
     #[cfg(all(test, unix))]
     pub(crate) fn preview(&self) -> Option<&Preview> {
@@ -388,9 +396,11 @@ impl PreviewView {
                 // Kit's frame has the sheet's color, so it would show nothing and only take room
                 // from the diff.
                 .border_0()
+                // The sheet's title row names the file already (`docs/design.md`, Look).
+                .header_visible(false)
                 .size_full()
                 .into_any_element(),
-            (None, Some(Preview::Image(path))) => img(path.clone())
+            (None, Some(Preview::Image(image))) => img(image.path.clone())
                 .object_fit(ObjectFit::ScaleDown)
                 .with_fallback({
                     let dim = look::hsla(theme.dim);
