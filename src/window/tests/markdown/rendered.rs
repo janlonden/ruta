@@ -1,10 +1,12 @@
 //! Rendered Markdown's look, its scroll keys and its selection.
 
-use gpui::{FontWeight, Modifiers, MouseButton, Rgba, TestAppContext};
+use gpui::{Modifiers, MouseButton, Rgba, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase};
 
 use super::super::sidebar::preview_has_keyboard;
 use super::super::toolbar::app_with_real_text;
 use super::*;
+use crate::colors::Theme;
+use crate::command::Command;
 use crate::markdown_view::ScrollPosition;
 
 #[gpui::test]
@@ -43,7 +45,7 @@ fn the_keys_scroll_a_line_a_page_and_to_either_end(cx: &mut TestAppContext) {
     let repo = testing::repo("markdown-scroll", &[("long.md", &text)]);
     let (window, mut cx) = open(&repo, cx);
     open_rendered(&window, &["long.md"], &mut cx);
-    let line = cx.update(|_, cx| crate::look::font_size(cx) * crate::look::LINE_HEIGHT);
+    let line = cx.update(|_, cx| crate::look::markdown_line_height(cx));
     let ScrollPosition {
         offset: top,
         end: bottom,
@@ -69,6 +71,33 @@ fn the_keys_scroll_a_line_a_page_and_to_either_end(cx: &mut TestAppContext) {
     assert!(preview_has_keyboard(&window, &mut cx));
 }
 
+/// Turns the wheel down by three lines at `at`.
+fn wheel_down(at: Point<Pixels>, cx: &mut VisualTestContext) {
+    cx.simulate_event(ScrollEvent {
+        position: at,
+        delta: ScrollDelta::Lines(point(0., -3.)),
+        modifiers: Modifiers::default(),
+        touch_phase: TouchPhase::Moved,
+        ..Default::default()
+    });
+}
+
+#[test]
+fn the_wheel_beside_the_text_scrolls_the_file_as_far_as_over_the_text() {
+    let mut app = app_with_real_text();
+    let text = "A paragraph.\n\n".repeat(300);
+    let repo = testing::repo("markdown-wheel", &[("long.md", &text)]);
+    let (window, mut cx) = open(&repo, &mut app);
+    open_rendered(&window, &["long.md"], &mut cx);
+    let text = cx.debug_bounds("markdown-text").unwrap();
+    wheel_down(text.center(), &mut cx);
+    let over = scrolled(&window, &mut cx).offset;
+    assert!(over > 0.);
+    press("home", &mut cx);
+    wheel_down(point(text.left() - px(4.), text.center().y), &mut cx);
+    assert_eq!(scrolled(&window, &mut cx).offset, over);
+}
+
 #[test]
 fn the_mouse_selects_text_and_the_copy_key_copies_it_as_plain_text() {
     let mut app = app_with_real_text();
@@ -87,6 +116,19 @@ fn the_mouse_selects_text_and_the_copy_key_copies_it_as_plain_text() {
     press("cmd-c", &mut cx);
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
     assert_eq!(copied.as_deref(), Some("Plain bold and code text."));
+}
+
+#[test]
+fn the_text_lies_24_pixels_inside_each_edge_of_the_sheet() {
+    let mut app = app_with_real_text();
+    let repo = testing::repo("markdown-margins", &[("a.md", &"word ".repeat(400))]);
+    let (window, mut cx) = open(&repo, &mut app);
+    cx.simulate_resize(size(px(1600.), px(800.)));
+    open_rendered(&window, &["a.md"], &mut cx);
+    let sheet = cx.debug_bounds("preview-sheet").unwrap();
+    let text = cx.debug_bounds("markdown-text").unwrap();
+    assert_eq!(f32::from(text.left() - sheet.left()), 24.);
+    assert_eq!(f32::from(sheet.right() - text.right()), 24.);
 }
 
 /// A Markdown file with each part that `docs/design.md` gives a look: frontmatter, headings,
@@ -162,7 +204,7 @@ fn rendered_markdown_has_highlighted_code_frontmatter_tasks_and_html_as_source()
 }
 
 #[test]
-fn headings_one_and_two_are_larger_and_the_others_have_the_font_size() {
+fn headings_one_two_and_three_are_1_8_1_35_and_1_1_times_the_body_size() {
     let (_cx, _window, image) = rendered_shot(
         "shot-markdown-headings",
         "# HH\n\n## HH\n\n### HH\n\nHH\n",
@@ -185,25 +227,117 @@ fn headings_one_and_two_are_larger_and_the_others_have_the_font_size() {
     let [h1, h2, h3, body] = heights[..] else {
         panic!("four lines of text: {heights:?}");
     };
-    assert!((h1 / body - 1.5).abs() < 0.1, "{heights:?}");
-    assert!((h2 / body - 1.25).abs() < 0.1, "{heights:?}");
-    assert!((h3 - body).abs() <= 1., "{heights:?}");
+    // A cap height is whole device pixels, which moves a ratio by up to a twentieth.
+    assert!((h1 / body - 1.8).abs() < 0.06, "{heights:?}");
+    assert!((h2 / body - 1.35).abs() < 0.05, "{heights:?}");
+    assert!((h3 / body - 1.1).abs() < 0.05, "{heights:?}");
 }
 
 #[test]
-fn lines_wrap_at_the_width_of_the_sheets_body_in_a_wide_window() {
+fn a_long_paragraph_wraps_24_pixels_inside_the_sheets_right_edge() {
     let paragraph = "word ".repeat(400);
-    let (mut cx, window, image) = rendered_shot("shot-markdown-width", &paragraph, 1800.);
-    let cell = cx
-        .update_window(window.into(), |_, window, cx| {
-            crate::look::text_width("0", FontWeight::NORMAL, window, cx)
+    let (_cx, _window, image) = rendered_shot("shot-markdown-width", &paragraph, 1800.);
+    // The sheet is the one area of the focused terminal's background that the veil doesn't
+    // cover, and its shadows blend with the veil outside it.
+    let sheet = |y: f32| {
+        extent_where(
+            &image,
+            263.0..1800.0,
+            row(y),
+            is(Theme::light().terminal_background),
+        )
+        .0
+    };
+    let (sheet, (text, _)) = (
+        sheet(300.),
+        extent_where(&image, 263.0..1800.0, 100.0..590.0, dark),
+    );
+    let logical = |x: u32| x as f32 / SCALE;
+    let (left, right) = (
+        logical(text.start - sheet.start),
+        logical(sheet.end - text.end),
+    );
+    // A line ends at a word, and the next word didn't fit.
+    let word = 40.;
+    assert!((24.0..25.).contains(&left), "{left}");
+    assert!(right >= 24. && right < 24. + word, "{right}");
+}
+
+/// The x extents of the lines of text in a rectangle given in logical pixels, top to bottom,
+/// in device pixels: one for each run of rows that has a pixel of text. A gap of up to 3
+/// logical pixels stays inside a line, as between the dot and the stem of an "i".
+fn lines(image: &RgbaImage, xs: Range<f32>, ys: Range<f32>) -> Vec<Range<u32>> {
+    let rows: Vec<u32> = (ys.start as u32 * SCALE as u32..ys.end as u32 * SCALE as u32)
+        .filter(|&y| area_has(image, xs.clone(), row(y as f32 / SCALE), dark))
+        .collect();
+    rows.chunk_by(|a, b| b - a <= 3 * SCALE as u32)
+        .map(|run| {
+            let top = run[0] as f32 / SCALE;
+            let bottom = (run[run.len() - 1] + 1) as f32 / SCALE;
+            extent_where(image, xs.clone(), top..bottom, dark).0
+        })
+        .collect()
+}
+
+#[test]
+fn a_paragraph_is_in_a_proportional_font_and_a_code_block_in_the_apps_font() {
+    let (_cx, _window, image) = rendered_shot(
+        "shot-markdown-fonts",
+        "iiiiiiii\n\nMMMMMMMM\n\n```\niiiiiiii\nMMMMMMMM\n```\n",
+        1800.,
+    );
+    let widths: Vec<f32> = lines(&image, 263.0..1800.0, 100.0..520.0)
+        .into_iter()
+        .map(|xs| (xs.end - xs.start) as f32 / SCALE)
+        .collect();
+    let [prose_i, prose_m, code_i, code_m] = widths[..] else {
+        panic!("four lines of text: {widths:?}");
+    };
+    assert!(prose_m > 3. * prose_i, "{widths:?}");
+    // Eight characters of a monospace font take eight cells, and the ink of an "i" or an "M"
+    // sits inside its cell.
+    assert!((code_m - code_i).abs() < 0.25 * code_m, "{widths:?}");
+}
+
+#[test]
+fn increase_font_size_grows_the_prose_and_the_code() {
+    // A link has the accent and a keyword the highlighter's color, and nothing else on the
+    // sheet has either, so their widths measure the prose and the code.
+    let (mut cx, window, before) = rendered_shot(
+        "shot-markdown-font-size",
+        "[MMMMMMMM](https://example.com)\n\n```rust\nfn fn fn fn\n```\n",
+        1800.,
+    );
+    let keyword: Rgba = window
+        .read_with(&cx, |_, cx| {
+            gpui_kit::component::Theme::global(cx)
+                .highlight_theme
+                .style("keyword")
+                .and_then(|style| style.color)
+        })
+        .unwrap()
+        .unwrap()
+        .into();
+    let link: Rgba = crate::look::hsla(Theme::light().accent).into();
+    let widths = |image: &RgbaImage| {
+        let width = |color: Rgba| {
+            let (xs, _) = extent_where(image, 263.0..1800.0, 0.0..600.0, near(color));
+            (xs.end - xs.start) as f32 / SCALE
+        };
+        (width(link), width(keyword))
+    };
+    let (prose, code) = widths(&before);
+    for _ in 0..4 {
+        cx.update_window(window.into(), |_, window, cx| {
+            window.dispatch_action(crate::actions::action(Command::IncreaseFontSize), cx);
         })
         .unwrap();
-    // The sheet is 700 pixels wide, and its body lies 12 pixels inside each side, so a line
-    // is narrower than the 100 character cells that cap Rendered Markdown.
-    let line = 676.;
-    assert!(line < 100. * cell);
-    let (xs, _) = extent_where(&image, 263.0..1800.0, 100.0..590.0, dark);
-    let width = (xs.end - xs.start) as f32 / SCALE;
-    assert!(width <= line && width > line - 6. * cell, "{width} {line}");
+    }
+    repaint(&mut cx, window);
+    let after = screenshot(&mut cx, window);
+    dump(&after, "shot-markdown-font-size-16");
+    let (larger_prose, larger_code) = widths(&after);
+    // From 12 to 16 pixels, a third larger.
+    assert!(larger_prose > 1.25 * prose, "{prose} {larger_prose}");
+    assert!(larger_code > 1.25 * code, "{code} {larger_code}");
 }

@@ -73,8 +73,8 @@ fn a_local_image_shows_at_its_size_a_wide_one_fits_the_sheet_and_others_show_alt
         "{width} {height}"
     );
     let (xs, ys) = extent(&image, BLUE);
-    // The sheet is 700 pixels wide, and its body lies 12 pixels inside each side.
-    let line = 676.;
+    // The sheet is 700 pixels wide, and the text lies 24 pixels inside each edge.
+    let line = 652.;
     let (width, height) = (logical(xs), logical(ys.clone()));
     // GPUI snaps the image's edges to device pixels and draws the image at its aspect ratio
     // inside them, so a device pixel of height moves the width by the aspect ratio in device
@@ -85,7 +85,7 @@ fn a_local_image_shows_at_its_size_a_wide_one_fits_the_sheet_and_others_show_alt
     // The alt text of the remote and the missing image shows below the wide image.
     let below = ys.end as f32 / SCALE..590.;
     let (_, text_ys) = extent_where(&image, 263.0..1800.0, below, dark);
-    let line_height = cx.update(|cx| crate::look::font_size(cx) * crate::look::LINE_HEIGHT);
+    let line_height = cx.update(|cx| crate::look::markdown_line_height(cx));
     assert!(logical(text_ys) > line_height, "two lines of alt text");
     let shown = window
         .read_with(&cx, |this, cx| {

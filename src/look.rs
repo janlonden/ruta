@@ -189,13 +189,28 @@ const PILL_PADDING_Y: f32 = 4.;
 pub(crate) const PREVIEW_NAME_GAP: f32 = 10.;
 /// The space between a key and its value in the frontmatter of Rendered Markdown.
 pub(crate) const FRONTMATTER_KEY_GAP: f32 = 10.;
-/// The widest line of Rendered Markdown, in character cells of the font (`docs/design.md`,
-/// Look). A narrower preview wraps the lines at its own width.
-pub(crate) const MARKDOWN_LINE_CELLS: f32 = 100.;
-/// The size of a level 1 heading of Rendered Markdown, as a multiple of the font size.
-const MARKDOWN_H1_SCALE: f32 = 1.5;
-/// The size of a level 2 heading of Rendered Markdown, as a multiple of the font size.
-const MARKDOWN_H2_SCALE: f32 = 1.25;
+/// The space between the sheet's left or right edge and the text of Rendered Markdown.
+pub(crate) const MARKDOWN_PADDING: f32 = 24.;
+/// The font of the prose of Rendered Markdown: GPUI's name for the system's sans-serif. Code
+/// blocks and inline code keep the one font (`docs/design.md`, Look).
+pub(crate) const MARKDOWN_FONT: &str = ".SystemUIFont";
+/// The size of the prose of Rendered Markdown, as a multiple of the font size.
+const MARKDOWN_BODY_SCALE: f32 = 1.15;
+/// The height of a line of Rendered Markdown, as a multiple of its size.
+pub(crate) const MARKDOWN_LINE_HEIGHT: f32 = 1.6;
+/// The space between two paragraphs of Rendered Markdown, as a multiple of the size of its
+/// prose.
+const MARKDOWN_PARAGRAPH_GAP: f32 = 0.9;
+/// The size of inline code in Rendered Markdown, as a multiple of the size of its prose.
+const INLINE_CODE_SCALE: f32 = 0.9;
+/// How much of the text color the background of inline code in Rendered Markdown has.
+pub(crate) const INLINE_CODE_MIX: f32 = 0.09;
+/// The headings of levels 1 to this one of Rendered Markdown are larger than its prose and
+/// semibold. The lower ones have the size of the prose and are medium and dim.
+pub(crate) const MARKDOWN_LARGE_HEADINGS: u8 = 3;
+/// The sizes of the large headings of Rendered Markdown, level 1 first, as multiples of the
+/// size of its prose.
+const MARKDOWN_HEADING_SCALES: [f32; MARKDOWN_LARGE_HEADINGS as usize] = [1.8, 1.35, 1.1];
 
 /// How much of the text color a selected entry's background has.
 const SELECTION_STRENGTH: f32 = 0.06;
@@ -325,15 +340,35 @@ pub(crate) fn font_size(cx: &App) -> f32 {
     )
 }
 
-/// The font size of a heading of Rendered Markdown at `level`, from 1 to 6. The headings
-/// below level 2 have the font size (`docs/design.md`, Look).
+/// The size of the prose of Rendered Markdown, which the sizes of its headings and its inline
+/// code follow.
+pub(crate) fn markdown_body_size(cx: &App) -> f32 {
+    font_size(cx) * MARKDOWN_BODY_SCALE
+}
+
+/// The height of a line of the prose of Rendered Markdown, which an arrow key scrolls.
+pub(crate) fn markdown_line_height(cx: &App) -> f32 {
+    markdown_body_size(cx) * MARKDOWN_LINE_HEIGHT
+}
+
+/// The space between two paragraphs of Rendered Markdown.
+pub(crate) fn markdown_paragraph_gap(cx: &App) -> f32 {
+    markdown_body_size(cx) * MARKDOWN_PARAGRAPH_GAP
+}
+
+/// The size of inline code in Rendered Markdown.
+pub(crate) fn inline_code_size(cx: &App) -> f32 {
+    markdown_body_size(cx) * INLINE_CODE_SCALE
+}
+
+/// The size of a heading of Rendered Markdown at `level`, from 1 to 6 (`docs/design.md`,
+/// Look).
 pub(crate) fn markdown_heading_size(level: u8, cx: &App) -> f32 {
-    let scale = match level {
-        1 => MARKDOWN_H1_SCALE,
-        2 => MARKDOWN_H2_SCALE,
-        _ => 1.,
-    };
-    font_size(cx) * scale
+    let scale = MARKDOWN_HEADING_SCALES
+        .get(usize::from(level).wrapping_sub(1))
+        .copied()
+        .unwrap_or(1.);
+    markdown_body_size(cx) * scale
 }
 
 /// The length of a part of the layout that grows with the font size: `at_default` pixels
@@ -364,6 +399,11 @@ pub(crate) fn follow_appearance(appearance: WindowAppearance, cx: &mut App) -> b
 /// The background of a selected entry on `base`: a little of the text color over it.
 pub(crate) fn selection(theme: &Theme, base: Rgb) -> Hsla {
     hsla(mix(theme.foreground, base, SELECTION_STRENGTH))
+}
+
+/// `share` of the text color over the sheet's background, which is the focused terminal's.
+pub(crate) fn text_mix(theme: &Theme, share: f32) -> Hsla {
+    hsla(mix(theme.foreground, theme.terminal_background, share))
 }
 
 /// The background of selected text in a text field on `base`, the same as in a terminal.

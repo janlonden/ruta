@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, FontWeight, ImageCacheError, ImageSource,
-    IntoElement, KeyDownEvent, ListOffset, Pixels, Render, SharedString, SharedUri,
-    StyleRefinement, Task, Window, div, prelude::*, px, relative,
+    IntoElement, KeyDownEvent, ListOffset, Render, ScrollEvent, SharedString, SharedUri,
+    StyleRefinement, Task, Window, div, prelude::*, px, relative, rems,
 };
 use gpui_kit::base::TextSelectionLayer;
 use gpui_kit::base::text::{
@@ -18,7 +18,10 @@ use gpui_kit::component::text::FrontmatterPlugin;
 use gpui_kit::component::tooltip::Tooltip;
 
 use crate::colors::Theme;
-use crate::look::{self, FRONTMATTER_KEY_GAP, LINE_HEIGHT, MARKDOWN_LINE_CELLS};
+use crate::look::{
+    self, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX, MARKDOWN_FONT, MARKDOWN_LARGE_HEADINGS,
+    MARKDOWN_LINE_HEIGHT, MARKDOWN_PADDING, PADDING,
+};
 use crate::markdown::{self, Images, Scroll, link};
 use crate::settings;
 use crate::typing;
@@ -43,18 +46,17 @@ pub(crate) struct MarkdownView {
     extensions: MarkdownExtensions,
     /// The images that show a file, which `AltText` and the image source look up.
     images: Arc<Images>,
-    /// The style and the widest line of the last frame.
+    /// The style of the last frame.
     look: Option<Look>,
     /// The search for the heading of the last `#heading` link.
     finding_heading: Task<()>,
 }
 
-/// The style of the text view and the widest line, kept until the look they come from
-/// changes, because building the style and measuring a cell every frame repeats the same work.
+/// The style of the text view, kept until the look it comes from changes, because building
+/// the style every frame repeats the same work.
 struct Look {
     source: LookSource,
     style: TextViewStyle,
-    line_width: Pixels,
 }
 
 /// What `Look` comes from: the colors, the appearance, the font and the font size.
@@ -84,10 +86,7 @@ impl Look {
     fn new(source: LookSource, window: &Window, cx: &App) -> Look {
         Look {
             source,
-            style: style(cx),
-            line_width: px(
-                look::text_width("0", FontWeight::NORMAL, window, cx) * MARKDOWN_LINE_CELLS
-            ),
+            style: style(window, cx),
         }
     }
 }
@@ -170,7 +169,7 @@ impl MarkdownView {
         }
     }
 
-    /// The style and the widest line for the look of now, made again only when it changed.
+    /// The style for the look of now, made again only when it changed.
     fn look(&mut self, window: &Window, cx: &App) -> &Look {
         let source = LookSource::of(cx);
         let look = match self.look.take() {
@@ -186,7 +185,7 @@ impl MarkdownView {
             return;
         };
         let list = self.state.read(cx).list_state().clone();
-        let line = px(look::font_size(cx) * LINE_HEIGHT);
+        let line = px(look::markdown_line_height(cx));
         let page = list.viewport_bounds().size.height;
         match scroll {
             Scroll::LineUp => list.scroll_by(-line),
@@ -197,6 +196,15 @@ impl MarkdownView {
             Scroll::Bottom => list.scroll_to_end(),
         }
         cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// Scrolls by the wheel beside the text, as far as the wheel scrolls over it. Kit's list
+    /// takes the wheel only over itself, and the text has space at each side.
+    fn wheel(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let list = self.state.read(cx).list_state().clone();
+        // Kit's text view counts a line of the wheel this way.
+        list.scroll_by(-event.delta.pixel_delta(window.line_height()).y);
         cx.notify();
     }
 
@@ -289,8 +297,8 @@ fn image_source(url: &SharedUri, images: &Images) -> ImageSource {
 }
 
 /// YAML frontmatter as a list of its keys and values, parsed by Kit's frontmatter plugin. Kit's
-/// own renderer draws the keys at a larger size on a gray column, and the design has one font
-/// at one size (`docs/design.md`, Look).
+/// own renderer draws the keys at a larger size on a gray column, and the design draws them
+/// at the size of the prose (`docs/design.md`, Look).
 struct Frontmatter;
 
 /// The keys and values of YAML frontmatter, split once while parsing, so drawing them
@@ -346,81 +354,102 @@ impl MarkdownPlugin for Frontmatter {
     }
 }
 
-/// The colors and heading sizes of Rendered Markdown, from the config file's colors and the
-/// font size (`docs/design.md`, Look). Borders take the preview's background, because no
-/// hairline is drawn anywhere.
-fn style(cx: &App) -> TextViewStyle {
+/// The colors and sizes of Rendered Markdown, from the config file's colors and the font size
+/// (`docs/design.md`, Look). Borders take the preview's background, because no hairline is
+/// drawn anywhere.
+fn style(window: &Window, cx: &App) -> TextViewStyle {
     let theme = look::theme(cx);
     let background = theme.terminal_background;
     let code_background = look::selection(theme, background);
     let foreground = look::hsla(theme.foreground);
+    let dim = look::hsla(theme.dim);
     let sizes: [f32; 6] =
         std::array::from_fn(|index| look::markdown_heading_size(index as u8 + 1, cx));
     TextViewStyle::default()
         .with_foreground(foreground)
-        .with_muted_foreground(look::hsla(theme.dim))
+        .with_muted_foreground(dim)
         .with_link(look::hsla(theme.accent))
         .with_selection(look::selected_text(theme, background))
         .with_code_background(code_background)
         .with_border(look::hsla(background))
         .with_inline_code(gpui::HighlightStyle {
-            background_color: Some(code_background),
+            background_color: Some(look::text_mix(theme, INLINE_CODE_MIX)),
             ..Default::default()
         })
-        // Kit draws inline code at 0.875 times the font size, and the design has one size.
-        .with_inline_code_style(StyleRefinement::default().text_size(px(look::font_size(cx))))
+        .with_inline_code_style(
+            StyleRefinement::default().text_size(px(look::inline_code_size(cx))),
+        )
+        // Kit takes the gap in rems, and Ruta leaves the rem at GPUI's size.
+        .with_paragraph_gap(rems(
+            look::markdown_paragraph_gap(cx) / f32::from(window.rem_size()),
+        ))
         .with_heading(move |level| {
             let size = sizes[usize::from(level.clamp(1, 6)) - 1];
+            // The lower headings stand apart from the prose by weight and color, not size.
+            let (weight, color) = if level <= MARKDOWN_LARGE_HEADINGS {
+                (FontWeight::SEMIBOLD, foreground)
+            } else {
+                (FontWeight::MEDIUM, dim)
+            };
             StyleRefinement::default()
                 .text_size(px(size))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(foreground)
+                .font_weight(weight)
+                .text_color(color)
         })
         .with_dark(look::is_dark(cx))
 }
 
 impl Render for MarkdownView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let look = self.look(window, cx);
-        let (style, line_width) = (look.style.clone(), look.line_width);
+        let style = self.look(window, cx).style.clone();
         div()
             .size_full()
+            // The preview's body lies inside the sheet already.
+            .px(px(MARKDOWN_PADDING - PADDING))
+            // Kit draws the prose in the font and at the size of the element around its text
+            // view, and code in the font of its theme, which is the one font.
+            .font_family(MARKDOWN_FONT)
+            .text_size(px(look::markdown_body_size(cx)))
             .debug_selector(|| "markdown".into())
             .on_key_down(cx.listener(Self::key_down))
+            .on_scroll(cx.listener(Self::wheel))
             // The mouse selects text in Kit's text view only under a selection layer, and
             // no other view of the window needs one.
             .child(TextSelectionLayer)
-            // The cap is on the text view's container, because an image in the text scales
-            // down to the container's width.
             .child(
-                div().size_full().max_w(line_width).child(
-                    TextView::new(&self.state)
-                        .style(style)
-                        // Kit takes the extensions by value every frame, so the clone copies
-                        // their lists of handlers. Kit's `TextView` has no way to keep them.
-                        .markdown_extensions(self.extensions.clone())
-                        .scrollable(true)
-                        .selectable(true)
-                        .on_link_click({
-                            let this = cx.weak_entity();
-                            move |url, event, _, cx| {
-                                // Only the left button follows a link, as a click does elsewhere.
-                                if event.standard_click() {
-                                    // The update fails only once the view is gone.
-                                    this.update(cx, |_, cx| {
-                                        cx.emit(MarkdownEvent::FollowLink(url.clone()));
-                                    })
-                                    .ok();
+                div()
+                    .size_full()
+                    .debug_selector(|| "markdown-text".into())
+                    .child(
+                        TextView::new(&self.state)
+                            .style(style)
+                            // Kit takes the extensions by value every frame, so the clone copies
+                            // their lists of handlers. Kit's `TextView` has no way to keep them.
+                            .markdown_extensions(self.extensions.clone())
+                            .scrollable(true)
+                            .selectable(true)
+                            .on_link_click({
+                                let this = cx.weak_entity();
+                                move |url, event, _, cx| {
+                                    // Only the left button follows a link, as a click does elsewhere.
+                                    if event.standard_click() {
+                                        // The update fails only once the view is gone.
+                                        this.update(cx, |_, cx| {
+                                            cx.emit(MarkdownEvent::FollowLink(url.clone()));
+                                        })
+                                        .ok();
+                                    }
                                 }
-                            }
-                        })
-                        .link_tooltip(|url, window, cx| Tooltip::new(url.clone()).build(window, cx))
-                        .image_source({
-                            let images = self.images.clone();
-                            move |url| image_source(url, &images)
-                        })
-                        .line_height(relative(LINE_HEIGHT)),
-                ),
+                            })
+                            .link_tooltip(|url, window, cx| {
+                                Tooltip::new(url.clone()).build(window, cx)
+                            })
+                            .image_source({
+                                let images = self.images.clone();
+                                move |url| image_source(url, &images)
+                            })
+                            .line_height(relative(MARKDOWN_LINE_HEIGHT)),
+                    ),
             )
     }
 }
