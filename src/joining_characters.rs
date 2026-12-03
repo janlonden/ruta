@@ -142,9 +142,9 @@ impl CharacterCellPen<'_> {
         pen.top + pen.character_cell.height * (self.row as f32 + fraction)
     }
 
-    /// The character cell's left, top, right and bottom edges on whole device pixels.
-    fn edges(&self) -> (f32, f32, f32, f32) {
-        (self.x(0.), self.y(0.), self.x(1.), self.y(1.))
+    /// The character cell's edges on whole device pixels.
+    fn edges(&self) -> Rect {
+        self.fractions(0., 0., 1., 1.)
     }
 
     /// The rectangle between two fractions of the character cell's width and two of its height.
@@ -162,6 +162,13 @@ impl CharacterCellPen<'_> {
     fn half_line(&self) -> f32 {
         let scale = self.pen.scale;
         (self.pen.line * scale).round().max(1.) / scale / 2.
+    }
+
+    /// The thickness of a light line as it is drawn, between the snapped edges of a vertical
+    /// line. A diagonal, an arc and a thin Powerline arrow take it, so that they are as thick as
+    /// the straight lines they meet.
+    fn light_line(&self) -> f32 {
+        self.middle_x(1) - self.middle_x(-1)
     }
 
     /// The x that lies `halves` half light lines right of the character cell's middle, on a whole

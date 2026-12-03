@@ -308,7 +308,7 @@ fn draw_arc(
 ) {
     let middle_x = f32::midpoint(character_cell.middle_x(-1), character_cell.middle_x(1));
     let middle_y = f32::midpoint(character_cell.middle_y(-1), character_cell.middle_y(1));
-    let half_line = (character_cell.middle_x(1) - character_cell.middle_x(-1)) / 2.;
+    let half_line = character_cell.light_line() / 2.;
     let (sign_x, edge_x) = if across == Direction::Right {
         (1., character_cell.x(1.))
     } else {
@@ -391,17 +391,27 @@ impl Arc {
 /// How far a light diagonal from corner to corner reaches along the top and bottom edges and
 /// along the left and right edges, from the corner it runs through.
 fn diagonal_reach(character_cell: &CharacterCellPen) -> (f32, f32) {
-    let (left, top, right, bottom) = character_cell.edges();
+    let Rect {
+        left,
+        top,
+        right,
+        bottom,
+    } = character_cell.edges();
     let (width, height) = (right - left, bottom - top);
     let length = width.hypot(height);
-    let half_line = (character_cell.middle_x(1) - character_cell.middle_x(-1)) / 2.;
+    let half_line = character_cell.light_line() / 2.;
     (half_line * length / height, half_line * length / width)
 }
 
 /// The light diagonal from the lower left corner to the upper right one, cut at the character
 /// cell's edges.
 fn rising_diagonal(character_cell: &CharacterCellPen) -> [Point; 6] {
-    let (left, top, right, bottom) = character_cell.edges();
+    let Rect {
+        left,
+        top,
+        right,
+        bottom,
+    } = character_cell.edges();
     let (along_x, along_y) = diagonal_reach(character_cell);
     [
         (right - along_x, top),
@@ -417,7 +427,12 @@ fn rising_diagonal(character_cell: &CharacterCellPen) -> [Point; 6] {
 /// The light diagonal from the upper left corner to the lower right one, cut at the character
 /// cell's edges.
 fn falling_diagonal(character_cell: &CharacterCellPen) -> [Point; 6] {
-    let (left, top, right, bottom) = character_cell.edges();
+    let Rect {
+        left,
+        top,
+        right,
+        bottom,
+    } = character_cell.edges();
     let (along_x, along_y) = diagonal_reach(character_cell);
     [
         (left, top),

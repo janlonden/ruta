@@ -3,7 +3,7 @@
 //! point in the middle of the other, so it is as high as the background beside it. This module
 //! is in the pure core.
 
-use super::{CharacterCellPen, Point, Polygon, Shape};
+use super::{CharacterCellPen, Point, Polygon, Rect, Shape};
 
 /// Draws a Powerline separator, and returns false for any other character.
 pub(super) fn draw(
@@ -24,7 +24,12 @@ pub(super) fn draw(
 
 /// The arrow that points right, filled.
 fn solid(character_cell: &CharacterCellPen) -> [Point; 3] {
-    let (left, top, right, bottom) = character_cell.edges();
+    let Rect {
+        left,
+        top,
+        right,
+        bottom,
+    } = character_cell.edges();
     let middle = f32::midpoint(top, bottom);
     [(left, top), (right, middle), (left, bottom)].map(|(x, y)| Point { x, y })
 }
@@ -33,10 +38,15 @@ fn solid(character_cell: &CharacterCellPen) -> [Point; 3] {
 /// edge runs at a light line's thickness from the outer one, and the line ends square at the
 /// left edge.
 fn thin(character_cell: &CharacterCellPen) -> [Point; 6] {
-    let (left, top, right, bottom) = character_cell.edges();
+    let Rect {
+        left,
+        top,
+        right,
+        bottom,
+    } = character_cell.edges();
     let middle = f32::midpoint(top, bottom);
     let (width, half_height) = (right - left, middle - top);
-    let line = character_cell.middle_x(1) - character_cell.middle_x(-1);
+    let line = character_cell.light_line();
     // How far the inner edge lies below the outer one along the left edge, and how far its
     // point lies left of the outer point.
     let drop = line * width.hypot(half_height) / width;
@@ -54,7 +64,7 @@ fn thin(character_cell: &CharacterCellPen) -> [Point; 6] {
 
 /// The arrow turned to point left.
 fn mirror<const N: usize>(character_cell: &CharacterCellPen, points: [Point; N]) -> [Point; N] {
-    let (left, _, right, _) = character_cell.edges();
+    let Rect { left, right, .. } = character_cell.edges();
     points.map(|point| Point {
         x: left + right - point.x,
         y: point.y,
