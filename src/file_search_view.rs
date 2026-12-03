@@ -12,9 +12,9 @@ use gpui::{
 
 use crate::file_search::{self, FileSearch, LIMIT, Reading};
 use crate::git::Location;
-use crate::list::first_visible;
-use crate::list_view::{ListView, QueryField, chosen_on_click, with_list_keys};
-use crate::list_view::{VISIBLE_ROWS, frame, row};
+use crate::list::Scroll;
+use crate::list_view::{ListView, QueryField, chosen_on_click, with_list_keys, with_wheel};
+use crate::list_view::{frame, row};
 use crate::look;
 
 /// What the file search asks of the window.
@@ -129,13 +129,13 @@ impl Render for FileSearchView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
         let selected = self.search.selected_index();
-        let count = self.search.matches().len();
+        let shown = self.search.shown();
         let rows = self
             .search
             .matches()
             .enumerate()
-            .skip(first_visible(selected.unwrap_or(0), count, VISIBLE_ROWS))
-            .take(VISIBLE_ROWS)
+            .skip(shown.start)
+            .take(shown.len())
             .map(|(index, path)| {
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
                 let folder = path.parent().unwrap_or(Path::new("")).display();
@@ -156,5 +156,6 @@ impl Render for FileSearchView {
         let note = self.search.note(self.reading);
         frame(&self.query, rows, note.as_deref(), &theme, cx)
             .map(|search| with_list_keys(search, cx))
+            .map(|search| with_wheel(search, cx))
     }
 }

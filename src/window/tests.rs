@@ -37,6 +37,7 @@ mod fields;
 mod font_size;
 mod joining_characters;
 mod links;
+mod list_wheel;
 mod markdown;
 mod menu;
 mod minimized;

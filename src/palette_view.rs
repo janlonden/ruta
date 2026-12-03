@@ -6,10 +6,10 @@ use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, Window, prelude::*,
 };
 
-use crate::list::first_visible;
+use crate::list::Scroll;
 use crate::list_view::{
-    ListView, QueryField, VISIBLE_ROWS, chosen_on_click, frame, row, with_label_and_key,
-    with_list_keys,
+    ListView, QueryField, chosen_on_click, frame, row, with_label_and_key, with_list_keys,
+    with_wheel,
 };
 use crate::look;
 use crate::palette::{Entry, Palette, Target};
@@ -80,11 +80,12 @@ impl Render for PaletteView {
         let theme = look::theme(cx).clone();
         let matches = self.palette.matches();
         let selected = self.palette.selected_index();
+        let shown = self.palette.shown();
         let rows = matches
             .iter()
             .enumerate()
-            .skip(first_visible(selected, matches.len(), VISIBLE_ROWS))
-            .take(VISIBLE_ROWS)
+            .skip(shown.start)
+            .take(shown.len())
             .map(|(index, entry)| {
                 row(index, index == selected, &theme, cx)
                     .debug_selector(move || format!("palette-row-{index}"))
@@ -95,6 +96,8 @@ impl Render for PaletteView {
             })
             .collect::<Vec<_>>();
         let note = matches.is_empty().then_some("No command matches");
-        frame(&self.query, rows, note, &theme, cx).map(|palette| with_list_keys(palette, cx))
+        frame(&self.query, rows, note, &theme, cx)
+            .map(|palette| with_list_keys(palette, cx))
+            .map(|palette| with_wheel(palette, cx))
     }
 }

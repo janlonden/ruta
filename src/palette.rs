@@ -1,10 +1,12 @@
 //! What the command palette lists, and what typing and the arrow keys do to the list. This
 //! module is in the pure core.
 
+use std::ops::Range;
+
 use crate::command::{Command, Platform};
 use crate::config::{Config, KeyLabel};
 use crate::grid::TerminalId;
-use crate::list::{self, List, Query};
+use crate::list::{List, Query, Scroll, Selection};
 use crate::status::MinimizedTerminal;
 
 /// What an entry does when it runs.
@@ -64,8 +66,8 @@ pub(crate) fn restore_label(title: &str) -> String {
 pub(crate) struct Palette {
     entries: Vec<Entry>,
     query: String,
-    /// An index into `matches()`.
-    selected: usize,
+    /// An index into `matches()`, and the rows that show.
+    selection: Selection,
 }
 
 impl Palette {
@@ -74,7 +76,7 @@ impl Palette {
         Palette {
             entries,
             query: String::new(),
-            selected: 0,
+            selection: Selection::default(),
         }
     }
 
@@ -99,12 +101,12 @@ impl Palette {
 
     /// The selected match, or `None` when nothing matches.
     pub(crate) fn selected(&self) -> Option<&Entry> {
-        self.matches().get(self.selected).copied()
+        self.matches().get(self.selection.index()).copied()
     }
 
     /// The position of the selected entry in `matches()`.
     pub(crate) fn selected_index(&self) -> usize {
-        self.selected
+        self.selection.index()
     }
 }
 
@@ -112,13 +114,13 @@ impl List for Palette {
     type Choice = Target;
 
     fn select_next(self) -> Palette {
-        let selected = list::next(self.selected, self.matches().len());
-        Palette { selected, ..self }
+        let selection = self.selection.next(self.matches().len());
+        Palette { selection, ..self }
     }
 
     fn select_previous(self) -> Palette {
-        let selected = list::previous(self.selected, self.matches().len());
-        Palette { selected, ..self }
+        let selection = self.selection.previous(self.matches().len());
+        Palette { selection, ..self }
     }
 
     fn chosen(&self) -> Option<Target> {
@@ -133,9 +135,20 @@ impl Query for Palette {
         text.push_str(query);
         Palette {
             query: text,
-            selected: 0,
+            selection: Selection::default(),
             ..self
         }
+    }
+}
+
+impl Scroll for Palette {
+    fn shown(&self) -> Range<usize> {
+        self.selection.shown(self.matches().len())
+    }
+
+    fn scrolled(self, rows: f32) -> Palette {
+        let selection = self.selection.scrolled(rows, self.matches().len());
+        Palette { selection, ..self }
     }
 }
 

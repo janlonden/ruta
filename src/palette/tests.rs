@@ -195,3 +195,19 @@ fn the_selection_starts_at_the_first_match_and_wraps_around() {
     let palette = palette.with_query("focus ");
     assert_eq!(palette.selected().unwrap().label, "Focus left");
 }
+
+#[test]
+fn the_wheel_scrolls_the_rows_and_leaves_the_selection_on_its_entry() {
+    let palette = Palette::new(entries(&defaults(), Platform::MacOs, &[])).scrolled(5.);
+    assert_eq!(palette.shown(), 5..17);
+    assert_eq!(palette.selected().unwrap().label, "New terminal");
+}
+
+#[test]
+fn a_query_after_a_scroll_shows_the_best_match_at_the_top_selected() {
+    let palette = Palette::new(entries(&defaults(), Platform::MacOs, &[]))
+        .scrolled(5.)
+        .with_query("focus");
+    assert_eq!(palette.shown(), 0..4);
+    assert_eq!(palette.selected().unwrap().label, "Focus left");
+}
