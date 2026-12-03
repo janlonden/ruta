@@ -455,6 +455,7 @@ impl KeyLabel {
     }
 }
 
+#[cfg(test)]
 impl PartialEq<&str> for KeyLabel {
     fn eq(&self, other: &&str) -> bool {
         self.text == *other

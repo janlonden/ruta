@@ -126,6 +126,18 @@ fn minimizing_and_restoring_have_keys_and_renaming_has_none() {
     assert_eq!(linux(Command::RenameTerminal), "");
 }
 
+/// The minimized bar holds any number of terminals, but only the first nine have a key.
+#[test]
+fn restoring_a_position_past_the_ninth_has_no_key_and_no_name() {
+    for position in [9, 10, 100] {
+        let command = Command::RestoreMinimized(position);
+        for platform in [Platform::MacOs, Platform::Linux, Platform::Windows] {
+            assert_eq!(command.default_keys(platform), "");
+        }
+        assert_eq!(Command::from_name(command.name()), None);
+    }
+}
+
 /// GPUI on Linux reports Ctrl+Shift+1 as `ctrl-!` on a US layout and as other symbols on
 /// other layouts, so `ctrl-shift-1` would never match.
 #[test]

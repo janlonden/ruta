@@ -3,6 +3,8 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use crate::shell_integration;
+
 /// The local path that `url`, written in a Markdown file in `folder`, names, or `None` for a
 /// URL that the network or another app serves: one with a scheme, such as `https:` or
 /// `mailto:`, and one that starts with `//`. A relative path resolves against `folder`. Its
@@ -32,24 +34,8 @@ pub(super) fn scheme(link: &str) -> Option<&str> {
 /// `text` with each `%` and two hex digits replaced by the byte they stand for, as a link
 /// writes a space as `%20`. Text that doesn't decode to UTF-8 stays as written.
 pub(super) fn percent_decoded(text: &str) -> String {
-    // Each piece after the first followed a `%`.
-    let decoded: Vec<u8> = text
-        .split('%')
-        .enumerate()
-        .flat_map(|(index, piece)| {
-            let byte = piece
-                .get(..2)
-                .filter(|hex| index > 0 && hex.bytes().all(|digit| digit.is_ascii_hexdigit()))
-                .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-            let (first, rest) = match (index, byte) {
-                (0, _) => (None, piece),
-                (_, Some(byte)) => (Some(byte), &piece[2..]),
-                (_, None) => (Some(b'%'), piece),
-            };
-            first.into_iter().chain(rest.bytes())
-        })
-        .collect();
-    String::from_utf8(decoded).unwrap_or_else(|_| text.to_string())
+    String::from_utf8(shell_integration::percent_decoded(text.as_bytes()))
+        .unwrap_or_else(|_| text.to_string())
 }
 
 /// `path` without its `.` parts, and with each `..` taking away the part before it, so the

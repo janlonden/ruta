@@ -102,8 +102,8 @@ fn windows_path(path: &[u8]) -> Option<String> {
 }
 
 /// `text` with each `%` and two hex digits replaced by the byte they name. A `%` without two
-/// hex digits after it stays as it is.
-fn percent_decoded(text: &[u8]) -> Vec<u8> {
+/// hex digits after it stays as it is. The URL of a link in Markdown is decoded with it too.
+pub(crate) fn percent_decoded(text: &[u8]) -> Vec<u8> {
     let mut rest = text;
     std::iter::from_fn(|| {
         let (&first, after) = rest.split_first()?;
