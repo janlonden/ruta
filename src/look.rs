@@ -187,8 +187,11 @@ const PILL_PADDING_X: f32 = 10.;
 const PILL_PADDING_Y: f32 = 4.;
 /// The space between the file's name and its folder in the preview.
 pub(crate) const PREVIEW_NAME_GAP: f32 = 10.;
-/// The space between a key and its value in the frontmatter of Rendered Markdown.
-pub(crate) const FRONTMATTER_KEY_GAP: f32 = 10.;
+/// The space between the column of keys and the column of values in the frontmatter of
+/// Rendered Markdown.
+pub(crate) const FRONTMATTER_KEY_GAP: f32 = 18.;
+/// The size of the frontmatter of Rendered Markdown, as a multiple of the size of its prose.
+const FRONTMATTER_SCALE: f32 = 0.92;
 /// The space between the sheet's left or right edge and the text of Rendered Markdown.
 pub(crate) const MARKDOWN_PADDING: f32 = 24.;
 /// The font of the prose of Rendered Markdown: GPUI's name for the system's sans-serif. Code
@@ -380,6 +383,11 @@ pub(crate) fn markdown_paragraph_gap(cx: &App) -> f32 {
 /// The size of inline code in Rendered Markdown.
 pub(crate) fn inline_code_size(cx: &App) -> f32 {
     markdown_body_size(cx) * INLINE_CODE_SCALE
+}
+
+/// The size of the keys and values of the frontmatter of Rendered Markdown.
+pub(crate) fn frontmatter_size(cx: &App) -> f32 {
+    markdown_body_size(cx) * FRONTMATTER_SCALE
 }
 
 /// The size of a heading of Rendered Markdown at `level`, from 1 to 6 (`docs/design.md`,

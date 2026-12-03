@@ -346,21 +346,47 @@ impl MarkdownPlugin for Frontmatter {
     }
 
     fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let dim = look::hsla(look::theme(cx).dim);
+        let theme = look::theme(cx);
         let entries = node
             .data::<Entries>()
             .map_or_default(|entries| entries.0.as_slice());
         div()
             .flex()
-            .flex_col()
-            .children(entries.iter().map(|(key, value)| {
-                div()
-                    .flex()
-                    .gap(px(FRONTMATTER_KEY_GAP))
-                    .child(div().flex_none().text_color(dim).child(key.clone()))
-                    .child(div().min_w_0().child(value.clone()))
-            }))
+            .gap(px(FRONTMATTER_KEY_GAP))
+            .px(px(MARKDOWN_BOX_PADDING_X))
+            .py(px(MARKDOWN_BOX_PADDING_Y))
+            .rounded(px(CORNER_RADIUS))
+            .bg(look::text_mix(theme, MARKDOWN_BOX_MIX))
+            .text_size(px(look::frontmatter_size(cx)))
+            .child(
+                frontmatter_column("key", entries.iter().map(|(key, _)| key))
+                    .flex_none()
+                    .text_color(look::hsla(theme.dim)),
+            )
+            .child(
+                frontmatter_column("value", entries.iter().map(|(_, value)| value))
+                    .flex_1()
+                    .min_w_0(),
+            )
     }
+}
+
+/// One column of the frontmatter, its keys or its values, one line each. A line that doesn't
+/// fit ends in an ellipsis, because a wrapped value would move the rows of the two columns
+/// apart. `part` names the lines for the tests.
+fn frontmatter_column<'a>(
+    part: &'static str,
+    texts: impl Iterator<Item = &'a SharedString>,
+) -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .children(texts.enumerate().map(|(index, text)| {
+            div()
+                .truncate()
+                .debug_selector(|| format!("frontmatter-{part}-{index}"))
+                .child(text.clone())
+        }))
 }
 
 /// A rule as a short bar in the middle of the sheet, in place of Kit's hairline, because no

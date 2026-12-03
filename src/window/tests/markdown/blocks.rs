@@ -3,6 +3,7 @@
 //! sidebar. The sheet runs from x = 288 to 869, its title row ends at y = 112, its row of
 //! actions starts at y = 524, and the text lies 24 pixels inside each side of the sheet.
 
+use super::super::toolbar::app_with_real_text;
 use super::*;
 use crate::colors::{Theme, mix};
 
@@ -238,4 +239,37 @@ fn a_rule_is_a_short_bar_in_the_middle_of_the_sheet_and_no_line_spans_the_sheet(
             device(&BODY).find(|&y| !area_has(&image, TEXT, row(logical(y)), is(background)));
         assert_eq!(spans, None, "{name}");
     }
+}
+
+#[test]
+fn frontmatter_with_a_long_value_shows_one_row_per_key_and_its_values_start_at_one_x() {
+    let mut app = app_with_real_text();
+    let long = "a long description of the repo ".repeat(8);
+    let text = format!("---\ntitle: Ruta\ndescription: {long}\ntags: terminals\n---\n\nText.\n");
+    let repo = testing::repo("markdown-frontmatter", &[("a.md", &text)]);
+    let (window, mut cx) = open(&repo, &mut app);
+    open_rendered(&window, &["a.md"], &mut cx);
+    // GPUI looks a debug selector up by a static name.
+    let rows: Vec<_> = [
+        ("frontmatter-key-0", "frontmatter-value-0"),
+        ("frontmatter-key-1", "frontmatter-value-1"),
+        ("frontmatter-key-2", "frontmatter-value-2"),
+    ]
+    .into_iter()
+    .map(|(key, value)| {
+        let mut bounds = |selector| {
+            cx.debug_bounds(selector)
+                .unwrap_or_else(|| panic!("{selector} is drawn"))
+        };
+        (bounds(key), bounds(value))
+    })
+    .collect();
+    let (_, first) = rows[0];
+    for (index, (key, value)) in rows.iter().enumerate() {
+        assert_eq!(value.left(), first.left(), "value {index}");
+        assert_eq!(value.top(), key.top(), "row {index}");
+        assert_eq!(value.size.height, first.size.height, "value {index} wraps");
+        assert!(key.right() < value.left(), "key {index}");
+    }
+    assert!(rows[0].1.bottom() <= rows[1].1.top() && rows[1].1.bottom() <= rows[2].1.top());
 }
