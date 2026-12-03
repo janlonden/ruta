@@ -10,7 +10,7 @@ use crate::command::Platform;
 use crate::look::{self, MINIMIZED_BAR_PADDING, UPDATE_PILL_ICON};
 use crate::shell_program::Shell;
 use crate::toolbar::UpdatePill;
-use crate::update::{INSTALL_TERMINAL_TITLE, Offer};
+use crate::update::{self, Offer};
 use crate::updates;
 
 impl RutaWindow {
@@ -54,10 +54,14 @@ impl RutaWindow {
 
     /// Installs the Update, from a click on the update pill or the palette's "Install Ruta":
     /// opens the terminal "Update Ruta", which splits the focused terminal, and types the
-    /// install command into its shell (`docs/design.md`, Updates). While that terminal exists,
-    /// it focuses that terminal instead.
+    /// install command into its shell (`docs/design.md`, Updates). While the terminal that
+    /// this window opened for the install is open, it focuses that terminal instead.
     pub(super) fn install_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(id) = self.arrangement.named(INSTALL_TERMINAL_TITLE) {
+        // A closed terminal's id stays here, and the arrangement never gives it to another one.
+        let open = self
+            .install_terminal
+            .filter(|id| self.terminals.contains_key(id));
+        if let Some(id) = open {
             if let Some(shown) = self.arrangement.show(id) {
                 self.close_preview(window, cx);
                 self.set_arrangement(shown, window, cx);
@@ -71,16 +75,14 @@ impl RutaWindow {
         }
         self.close_preview(window, cx);
         let shell = install_shell();
-        let Some(id) = self.split_terminal(
-            OPENED_SPLIT,
-            &home_folder(),
-            shell.as_ref(),
-            Some(INSTALL_TERMINAL_TITLE),
-            window,
-            cx,
-        ) else {
+        let Some(id) =
+            self.split_terminal(OPENED_SPLIT, &home_folder(), shell.as_ref(), window, cx)
+        else {
             return;
         };
+        self.install_terminal = Some(id);
+        let rename = update::install_terminal_rename();
+        self.change_arrangement(|arrangement| arrangement.rename(id, &rename), window, cx);
         let Some(view) = self.terminal(id) else {
             return;
         };

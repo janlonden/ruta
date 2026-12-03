@@ -93,8 +93,10 @@ pub(crate) fn about(running: &str, update: Option<&Update>) -> String {
     }
 }
 
-/// The title of the terminal that runs the install command.
-pub(crate) const INSTALL_TERMINAL_TITLE: &str = "Update Ruta";
+/// The rename of the terminal that runs the install command, "Update Ruta".
+pub(crate) fn install_terminal_rename() -> String {
+    format!("Update {APP_NAME}")
+}
 
 /// The README's install command for `platform`, which installs the latest Release over the
 /// running Ruta.

@@ -4,7 +4,7 @@
 //! (`docs/design.md`, Updates).
 
 use super::*;
-use crate::actions::About;
+use crate::actions::{About, RenameTerminal};
 use crate::update::Update;
 use crate::updates;
 use crate::window::updates::InstallCommand;
@@ -178,6 +178,22 @@ fn a_click_after_the_terminal_update_ruta_closed_opens_a_new_one(cx: &mut TestAp
     assert_ne!(again, terminal);
     assert_eq!(rects(&window, &mut cx).len(), 2);
     assert_eq!(title(&window, again, &mut cx), "Update Ruta");
+}
+
+#[gpui::test]
+fn a_terminal_the_user_renamed_update_ruta_is_not_the_install_terminal(cx: &mut TestAppContext) {
+    let folder = testing::folder("update-install-renamed");
+    let (window, mut cx) = open_with_update("update-install-renamed-window", cx);
+    install_into(&folder, &mut cx);
+    let renamed = focused(&window, &mut cx);
+    cx.dispatch_action(RenameTerminal);
+    type_line("Update Ruta", &mut cx);
+    assert_eq!(title(&window, renamed, &mut cx), "Update Ruta");
+
+    click("update-pill", 1, &mut cx);
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+    assert_ne!(focused(&window, &mut cx), renamed);
+    wait_for("the install command runs", &mut cx, |_| installed(&folder));
 }
 
 #[gpui::test]

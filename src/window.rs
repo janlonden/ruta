@@ -56,6 +56,10 @@ pub(crate) struct RutaWindow {
     /// The title the window last gave the system, so that a render asks the system again only
     /// when the focused terminal's title changed.
     window_title: String,
+    /// The terminal that this window opened for the install of an Update. A click on the
+    /// update pill focuses it while it is open. A terminal with the same rename is not it,
+    /// such as one the user renamed or one a launch restored (`docs/design.md`, Updates).
+    install_terminal: Option<TerminalId>,
     /// Why the shell of the last new terminal couldn't start, until a shell starts or the
     /// config file changes.
     shell_problem: Option<String>,
@@ -171,6 +175,7 @@ impl RutaWindow {
             .detach();
         RutaWindow {
             problems: problems(&arrangement, None, cx),
+            install_terminal: None,
             shell_problem: None,
             arrangement,
             terminals: HashMap::new(),
@@ -295,7 +300,7 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<TerminalId> {
-        self.split_terminal(OPENED_SPLIT, folder, None, None, window, cx)
+        self.split_terminal(OPENED_SPLIT, folder, None, window, cx)
     }
 
     /// Whether the focused terminal is big enough for `open_terminal` to split it.
@@ -303,14 +308,13 @@ impl RutaWindow {
         self.arrangement.split(OPENED_SPLIT).is_ok()
     }
 
-    /// Adds a terminal that splits the focused one, with `name` as its rename, and runs `shell`
-    /// in it, or the shell that `start_shell` picks when `shell` is `None`.
+    /// Adds a terminal that splits the focused one, and runs `shell` in it, or the shell that
+    /// `start_shell` picks when `shell` is `None`.
     fn split_terminal(
         &mut self,
         split: Split,
         folder: &Path,
         shell: Option<&Shell>,
-        name: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<TerminalId> {
@@ -320,7 +324,7 @@ impl RutaWindow {
         // the keyboard.
         self.close_box(window, cx);
         self.set_arrangement(arrangement, window, cx);
-        let started = self.start_shell(id, folder, shell, name, window, cx);
+        let started = self.start_shell(id, folder, shell, None, window, cx);
         self.focus_terminal(window, cx);
         started.then_some(id)
     }
@@ -650,7 +654,7 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) {
         let folder = self.focused_folder(cx).unwrap_or_else(home_folder);
-        self.split_terminal(split, &folder, None, None, window, cx);
+        self.split_terminal(split, &folder, None, window, cx);
     }
 
     /// Closes the focused terminal, after asking when a command runs in it.

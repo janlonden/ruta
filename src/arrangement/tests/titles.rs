@@ -158,21 +158,6 @@ fn a_minimized_terminal_keeps_the_attention_mark_until_it_is_restored_and_seen()
 }
 
 #[test]
-fn a_terminal_is_found_by_its_rename_and_not_by_a_program_title() {
-    let (arrangement, first, second) = two_started();
-    assert_eq!(arrangement.named("Update Ruta"), None);
-    let titled = arrangement
-        .set_program_title(first, Some("Update Ruta"))
-        .unwrap();
-    assert_eq!(titled.named("Update Ruta"), None);
-    let renamed = titled.rename(second, "Update Ruta").unwrap();
-    assert_eq!(renamed.named("Update Ruta"), Some(second));
-    let minimized = renamed.minimize(second, None).unwrap();
-    assert_eq!(minimized.named("Update Ruta"), Some(second));
-    assert_eq!(minimized.close(second).unwrap().named("Update Ruta"), None);
-}
-
-#[test]
 fn showing_a_terminal_focuses_it_and_restores_it_from_the_minimized_bar() {
     let (arrangement, first, _) = two_started();
     let shown = arrangement.show(first).unwrap();
