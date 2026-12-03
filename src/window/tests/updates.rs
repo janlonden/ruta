@@ -1,10 +1,12 @@
-//! The update pill, the palette's entries of an Update and the About dialog's line. The tests
-//! set the Update as a check would, and make no request (`docs/design.md`, Updates).
+//! The update pill, the palette's entries of an Update, the About dialog's line and the
+//! terminal "Update Ruta". The tests set the Update as a check would, make no request, and
+//! replace the install command (`docs/design.md`, Updates).
 
 use super::*;
 use crate::actions::About;
 use crate::update::Update;
 use crate::updates;
+use crate::window::updates::InstallCommand;
 
 /// The Update that the tests find.
 fn update() -> Update {
@@ -88,6 +90,104 @@ fn open_release_notes_opens_the_releases_page(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(!palette_is_open(&window, &mut cx));
     assert_eq!(cx.opened_url(), Some(update().url));
+}
+
+/// Replaces the install command with one that writes `installed` into `folder`, so a test
+/// installs nothing.
+fn install_into(folder: &Path, cx: &mut VisualTestContext) {
+    let command = format!("echo installed > '{}/installed'", folder.display());
+    cx.update(|_, cx| cx.set_global(InstallCommand(command)));
+}
+
+/// Whether the replaced install command has run in `folder`.
+fn installed(folder: &Path) -> bool {
+    std::fs::read_to_string(folder.join("installed")).is_ok_and(|text| text == "installed\n")
+}
+
+#[gpui::test]
+fn a_click_on_the_update_pill_opens_the_terminal_update_ruta_and_types_the_install_command(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("update-install");
+    let (window, mut cx) = open_with_update("update-install-window", cx);
+    install_into(&folder, &mut cx);
+    let first = focused(&window, &mut cx);
+
+    let terminal = install(&window, &folder, &mut cx);
+    assert_ne!(terminal, first);
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+    assert_eq!(title(&window, terminal, &mut cx), "Update Ruta");
+    // The shell typed the command, so it shows, and the terminal stays open after it ends.
+    assert!(screen_text(&window, terminal, &mut cx).contains("echo installed"));
+}
+
+/// Clicks the update pill and waits until the terminal "Update Ruta" has run the install
+/// command, which it returns.
+fn install(
+    window: &WindowHandle<RutaWindow>,
+    folder: &Path,
+    cx: &mut VisualTestContext,
+) -> TerminalId {
+    click("update-pill", 1, cx);
+    wait_for("the install command runs", cx, |_| installed(folder));
+    focused(window, cx)
+}
+
+#[gpui::test]
+fn while_the_terminal_update_ruta_exists_the_pill_and_the_palette_focus_it(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("update-install-again");
+    let (window, mut cx) = open_with_update("update-install-again-window", cx);
+    install_into(&folder, &mut cx);
+    let first = focused(&window, &mut cx);
+    let terminal = install(&window, &folder, &mut cx);
+
+    click_at(title_bounds(first, &mut cx).center(), 1, &mut cx);
+    assert_eq!(focused(&window, &mut cx), first);
+    click("update-pill", 1, &mut cx);
+    assert_eq!(focused(&window, &mut cx), terminal);
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+
+    click_at(title_bounds(first, &mut cx).center(), 1, &mut cx);
+    press("cmd-shift-p", &mut cx);
+    type_line("Install Ruta", &mut cx);
+    cx.run_until_parked();
+    assert_eq!(focused(&window, &mut cx), terminal);
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+}
+
+#[gpui::test]
+fn a_click_after_the_terminal_update_ruta_closed_opens_a_new_one(cx: &mut TestAppContext) {
+    let folder = testing::folder("update-install-closed");
+    let (window, mut cx) = open_with_update("update-install-closed-window", cx);
+    install_into(&folder, &mut cx);
+    let terminal = install(&window, &folder, &mut cx);
+    exit_shell(&window, terminal, &mut cx);
+    wait_for("the terminal Update Ruta closes", &mut cx, |cx| {
+        rects(&window, cx).len() == 1
+    });
+    std::fs::remove_file(folder.join("installed")).unwrap();
+
+    let again = install(&window, &folder, &mut cx);
+    assert_ne!(again, terminal);
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+    assert_eq!(title(&window, again, &mut cx), "Update Ruta");
+}
+
+#[gpui::test]
+fn a_click_restores_the_terminal_update_ruta_from_the_minimized_bar(cx: &mut TestAppContext) {
+    let folder = testing::folder("update-install-minimized");
+    let (window, mut cx) = open_with_update("update-install-minimized-window", cx);
+    install_into(&folder, &mut cx);
+    let terminal = install(&window, &folder, &mut cx);
+    press("cmd-m", &mut cx);
+    assert_eq!(minimized(&window, &mut cx).len(), 1);
+
+    click("update-pill", 1, &mut cx);
+    assert_eq!(minimized(&window, &mut cx).len(), 0);
+    assert_eq!(focused(&window, &mut cx), terminal);
+    assert_eq!(rects(&window, &mut cx).len(), 2);
 }
 
 #[gpui::test]

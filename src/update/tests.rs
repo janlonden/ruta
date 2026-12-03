@@ -112,3 +112,19 @@ fn the_update_pill_names_the_updates_version() {
     let update = update(&release("v0.4.0"), "0.3.0").unwrap();
     assert_eq!(update.pill_label(), "Update 0.4.0");
 }
+
+#[test]
+fn the_install_commands_are_the_readmes() {
+    let readme = include_str!("../../README.md");
+    let unix =
+        "curl -fsSL https://github.com/janlonden/ruta/releases/latest/download/install.sh | sh";
+    let windows =
+        "irm https://github.com/janlonden/ruta/releases/latest/download/install.ps1 | iex";
+    assert_eq!(install_command(Platform::MacOs), unix);
+    assert_eq!(install_command(Platform::Linux), unix);
+    assert_eq!(install_command(Platform::Windows), windows);
+    for platform in [Platform::MacOs, Platform::Linux, Platform::Windows] {
+        let command = install_command(platform);
+        assert!(readme.contains(&format!("    {command}\n")), "{command}");
+    }
+}

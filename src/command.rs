@@ -147,6 +147,15 @@ impl Platform {
         }
     }
 
+    /// The byte of the Enter key that ends a line typed into a shell. Windows gets `\r`,
+    /// because `ConPTY` may read a line feed as another key.
+    pub(crate) fn enter(self) -> char {
+        match self {
+            Platform::MacOs | Platform::Linux => '\n',
+            Platform::Windows => '\r',
+        }
+    }
+
     /// Whether `character` separates the folders of a path. Windows reads `/` as `\` too.
     pub(crate) fn is_separator(self, character: char) -> bool {
         character == '/' || character == self.separator()

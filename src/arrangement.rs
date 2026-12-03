@@ -272,6 +272,14 @@ impl Arrangement {
         })
     }
 
+    /// The arrangement with terminal `id` focused, restored first when it is in the minimized
+    /// bar. Returns `None` for a terminal that the arrangement doesn't have, or one that
+    /// doesn't fit back on the grid.
+    #[must_use]
+    pub(crate) fn show(&self, id: TerminalId) -> Option<Arrangement> {
+        self.focus(id).or_else(|| self.restore(id).ok())
+    }
+
     /// The arrangement with the focus on the neighbour of the focused terminal in
     /// `direction`, if it has one.
     #[must_use]

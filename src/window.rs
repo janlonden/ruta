@@ -295,7 +295,7 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<TerminalId> {
-        self.split_terminal(OPENED_SPLIT, folder, window, cx)
+        self.split_terminal(OPENED_SPLIT, folder, None, None, window, cx)
     }
 
     /// Whether the focused terminal is big enough for `open_terminal` to split it.
@@ -303,10 +303,14 @@ impl RutaWindow {
         self.arrangement.split(OPENED_SPLIT).is_ok()
     }
 
+    /// Adds a terminal that splits the focused one, with `name` as its rename, and runs `shell`
+    /// in it, or the shell that `start_shell` picks when `shell` is `None`.
     fn split_terminal(
         &mut self,
         split: Split,
         folder: &Path,
+        shell: Option<&Shell>,
+        name: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<TerminalId> {
@@ -316,23 +320,27 @@ impl RutaWindow {
         // the keyboard.
         self.close_box(window, cx);
         self.set_arrangement(arrangement, window, cx);
-        let started = self.start_shell(id, folder, None, window, cx);
+        let started = self.start_shell(id, folder, shell, name, window, cx);
         self.focus_terminal(window, cx);
         started.then_some(id)
     }
 
     /// Starts the shell of a terminal that the arrangement already has, with `name` as its
-    /// rename. When the shell can't start, the terminal leaves the arrangement and the
-    /// problems box says why. Says whether the shell started.
+    /// rename. The shell is `shell`, else the config file's, else the window's. When the shell
+    /// can't start, the terminal leaves the arrangement and the problems box says why. Says
+    /// whether the shell started.
     fn start_shell(
         &mut self,
         id: TerminalId,
         folder: &Path,
+        shell: Option<&Shell>,
         name: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let shell = settings::config(cx).shell.as_ref().unwrap_or(&self.shell);
+        let shell = shell
+            .or(settings::config(cx).shell.as_ref())
+            .unwrap_or(&self.shell);
         let shell_kind = ShellKind::of_program(&shell.program);
         let shell_name = shell.name().to_string();
         let (pty, events) = match Pty::spawn(shell, folder, INITIAL_SIZE) {
@@ -640,7 +648,7 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) {
         let folder = self.focused_folder(cx).unwrap_or_else(home_folder);
-        self.split_terminal(split, &folder, window, cx);
+        self.split_terminal(split, &folder, None, None, window, cx);
     }
 
     /// Closes the focused terminal, after asking when a command runs in it.
