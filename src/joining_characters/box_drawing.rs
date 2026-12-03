@@ -87,7 +87,11 @@ const ARMS: [&str; 128] = [
 const ARC_SEGMENTS: usize = 16;
 
 /// Draws a box-drawing character, and returns false for any other character.
-pub(super) fn draw(character: char, cell: &CharacterCellPen, mut emit: impl FnMut(Shape)) -> bool {
+pub(super) fn draw(
+    character: char,
+    character_cell: &CharacterCellPen,
+    mut emit: impl FnMut(Shape),
+) -> bool {
     let code = character as u32;
     if !(0x2500..=0x257f).contains(&code) {
         return false;
@@ -97,20 +101,32 @@ pub(super) fn draw(character: char, cell: &CharacterCellPen, mut emit: impl FnMu
         0x2504..=0x250b => {
             let index = code - 0x2504;
             let count = if index < 4 { 3 } else { 4 };
-            draw_dashes(cell, dashed_line(index % 4), count, &mut emit);
+            draw_dashes(character_cell, dashed_line(index % 4), count, &mut emit);
         }
-        0x254c..=0x254f => draw_dashes(cell, dashed_line(code - 0x254c), 2, &mut emit),
-        0x256d => draw_arc(cell, Direction::Right, Direction::Down, &mut emit),
-        0x256e => draw_arc(cell, Direction::Left, Direction::Down, &mut emit),
-        0x256f => draw_arc(cell, Direction::Left, Direction::Up, &mut emit),
-        0x2570 => draw_arc(cell, Direction::Right, Direction::Up, &mut emit),
-        0x2571 => emit(Shape::Polygon(Polygon::Hexagon(rising_diagonal(cell)))),
-        0x2572 => emit(Shape::Polygon(Polygon::Hexagon(falling_diagonal(cell)))),
+        0x254c..=0x254f => draw_dashes(character_cell, dashed_line(code - 0x254c), 2, &mut emit),
+        0x256d => draw_arc(character_cell, Direction::Right, Direction::Down, &mut emit),
+        0x256e => draw_arc(character_cell, Direction::Left, Direction::Down, &mut emit),
+        0x256f => draw_arc(character_cell, Direction::Left, Direction::Up, &mut emit),
+        0x2570 => draw_arc(character_cell, Direction::Right, Direction::Up, &mut emit),
+        0x2571 => emit(Shape::Polygon(Polygon::Hexagon(rising_diagonal(
+            character_cell,
+        )))),
+        0x2572 => emit(Shape::Polygon(Polygon::Hexagon(falling_diagonal(
+            character_cell,
+        )))),
         0x2573 => {
-            emit(Shape::Polygon(Polygon::Hexagon(rising_diagonal(cell))));
-            emit(Shape::Polygon(Polygon::Hexagon(falling_diagonal(cell))));
+            emit(Shape::Polygon(Polygon::Hexagon(rising_diagonal(
+                character_cell,
+            ))));
+            emit(Shape::Polygon(Polygon::Hexagon(falling_diagonal(
+                character_cell,
+            ))));
         }
-        _ => draw_arms(cell, parse(ARMS[(code - 0x2500) as usize]), &mut emit),
+        _ => draw_arms(
+            character_cell,
+            parse(ARMS[(code - 0x2500) as usize]),
+            &mut emit,
+        ),
     }
     true
 }
@@ -128,7 +144,7 @@ fn parse(letters: &str) -> Arms {
     arms
 }
 
-fn draw_arms(cell: &CharacterCellPen, arms: Arms, emit: &mut impl FnMut(Shape)) {
+fn draw_arms(character_cell: &CharacterCellPen, arms: Arms, emit: &mut impl FnMut(Shape)) {
     for direction in Direction::ALL {
         let Some(weight) = arm(arms, direction) else {
             continue;
@@ -139,7 +155,7 @@ fn draw_arms(cell: &CharacterCellPen, arms: Arms, emit: &mut impl FnMut(Shape)) 
                 let outer = weight.outer();
                 let start = single_start(arms, direction);
                 emit(Shape::Fill(arm_rect(
-                    cell,
+                    character_cell,
                     direction,
                     start,
                     (-outer, outer),
@@ -150,8 +166,18 @@ fn draw_arms(cell: &CharacterCellPen, arms: Arms, emit: &mut impl FnMut(Shape)) 
                 // upper side.
                 let first = double_start(first_side, second_side);
                 let second = double_start(second_side, first_side);
-                emit(Shape::Fill(arm_rect(cell, direction, first, (-3, -1))));
-                emit(Shape::Fill(arm_rect(cell, direction, second, (1, 3))));
+                emit(Shape::Fill(arm_rect(
+                    character_cell,
+                    direction,
+                    first,
+                    (-3, -1),
+                )));
+                emit(Shape::Fill(arm_rect(
+                    character_cell,
+                    direction,
+                    second,
+                    (1, 3),
+                )));
             }
         }
     }
@@ -188,32 +214,37 @@ fn double_start(near: Option<Weight>, far: Option<Weight>) -> i32 {
 /// The rectangle of an arm toward `direction` that starts `start` half light lines past the
 /// middle and runs to the edge, between `across.0` and `across.1` half light lines from the
 /// middle across it.
-fn arm_rect(cell: &CharacterCellPen, direction: Direction, start: i32, across: (i32, i32)) -> Rect {
+fn arm_rect(
+    character_cell: &CharacterCellPen,
+    direction: Direction,
+    start: i32,
+    across: (i32, i32),
+) -> Rect {
     let (from, to) = across;
     match direction {
         Direction::Up => Rect {
-            left: cell.middle_x(from),
-            top: cell.y(0.),
-            right: cell.middle_x(to),
-            bottom: cell.middle_y(-start),
+            left: character_cell.middle_x(from),
+            top: character_cell.y(0.),
+            right: character_cell.middle_x(to),
+            bottom: character_cell.middle_y(-start),
         },
         Direction::Down => Rect {
-            left: cell.middle_x(from),
-            top: cell.middle_y(start),
-            right: cell.middle_x(to),
-            bottom: cell.y(1.),
+            left: character_cell.middle_x(from),
+            top: character_cell.middle_y(start),
+            right: character_cell.middle_x(to),
+            bottom: character_cell.y(1.),
         },
         Direction::Right => Rect {
-            left: cell.middle_x(start),
-            top: cell.middle_y(from),
-            right: cell.x(1.),
-            bottom: cell.middle_y(to),
+            left: character_cell.middle_x(start),
+            top: character_cell.middle_y(from),
+            right: character_cell.x(1.),
+            bottom: character_cell.middle_y(to),
         },
         Direction::Left => Rect {
-            left: cell.x(0.),
-            top: cell.middle_y(from),
-            right: cell.middle_x(-start),
-            bottom: cell.middle_y(to),
+            left: character_cell.x(0.),
+            top: character_cell.middle_y(from),
+            right: character_cell.middle_x(-start),
+            bottom: character_cell.middle_y(to),
         },
     }
 }
@@ -239,7 +270,7 @@ fn dashed_line(index: u32) -> (Axis, Weight) {
 /// Draws `count` dashes spread evenly over the character cell, each half of its share, with half a
 /// gap at each edge so that dashed lines keep their rhythm across character cells.
 fn draw_dashes(
-    cell: &CharacterCellPen,
+    character_cell: &CharacterCellPen,
     (axis, weight): (Axis, Weight),
     count: u32,
     emit: &mut impl FnMut(Shape),
@@ -250,16 +281,16 @@ fn draw_dashes(
         let to = (index as f32 + 0.75) / count as f32;
         let rect = match axis {
             Axis::Across => Rect {
-                left: cell.x(from),
-                top: cell.middle_y(-outer),
-                right: cell.x(to),
-                bottom: cell.middle_y(outer),
+                left: character_cell.x(from),
+                top: character_cell.middle_y(-outer),
+                right: character_cell.x(to),
+                bottom: character_cell.middle_y(outer),
             },
             Axis::Down => Rect {
-                left: cell.middle_x(-outer),
-                top: cell.y(from),
-                right: cell.middle_x(outer),
-                bottom: cell.y(to),
+                left: character_cell.middle_x(-outer),
+                top: character_cell.y(from),
+                right: character_cell.middle_x(outer),
+                bottom: character_cell.y(to),
             },
         };
         emit(Shape::Fill(rect));
@@ -270,23 +301,23 @@ fn draw_dashes(
 /// joins the middles of the two light lines, as wide as the nearer edge allows, and straight
 /// lines carry on to the edges.
 fn draw_arc(
-    cell: &CharacterCellPen,
+    character_cell: &CharacterCellPen,
     across: Direction,
     down: Direction,
     emit: &mut impl FnMut(Shape),
 ) {
-    let middle_x = f32::midpoint(cell.middle_x(-1), cell.middle_x(1));
-    let middle_y = f32::midpoint(cell.middle_y(-1), cell.middle_y(1));
-    let half_line = (cell.middle_x(1) - cell.middle_x(-1)) / 2.;
+    let middle_x = f32::midpoint(character_cell.middle_x(-1), character_cell.middle_x(1));
+    let middle_y = f32::midpoint(character_cell.middle_y(-1), character_cell.middle_y(1));
+    let half_line = (character_cell.middle_x(1) - character_cell.middle_x(-1)) / 2.;
     let (sign_x, edge_x) = if across == Direction::Right {
-        (1., cell.x(1.))
+        (1., character_cell.x(1.))
     } else {
-        (-1., cell.x(0.))
+        (-1., character_cell.x(0.))
     };
     let (sign_y, edge_y) = if down == Direction::Down {
-        (1., cell.y(1.))
+        (1., character_cell.y(1.))
     } else {
-        (-1., cell.y(0.))
+        (-1., character_cell.y(0.))
     };
     let radius = (edge_x - middle_x).abs().min((edge_y - middle_y).abs());
     let center = Point {
@@ -297,16 +328,16 @@ fn draw_arc(
     if (edge_x - center.x).abs() > f32::EPSILON {
         emit(Shape::Fill(Rect {
             left: center.x.min(edge_x),
-            top: cell.middle_y(-1),
+            top: character_cell.middle_y(-1),
             right: center.x.max(edge_x),
-            bottom: cell.middle_y(1),
+            bottom: character_cell.middle_y(1),
         }));
     }
     if (edge_y - center.y).abs() > f32::EPSILON {
         emit(Shape::Fill(Rect {
-            left: cell.middle_x(-1),
+            left: character_cell.middle_x(-1),
             top: center.y.min(edge_y),
-            right: cell.middle_x(1),
+            right: character_cell.middle_x(1),
             bottom: center.y.max(edge_y),
         }));
     }
@@ -358,25 +389,30 @@ impl Arc {
 }
 
 /// The corners of the character cell on whole device pixels: left, top, right, bottom.
-fn corners(cell: &CharacterCellPen) -> (f32, f32, f32, f32) {
-    (cell.x(0.), cell.y(0.), cell.x(1.), cell.y(1.))
+fn corners(character_cell: &CharacterCellPen) -> (f32, f32, f32, f32) {
+    (
+        character_cell.x(0.),
+        character_cell.y(0.),
+        character_cell.x(1.),
+        character_cell.y(1.),
+    )
 }
 
 /// How far a light diagonal from corner to corner reaches along the top and bottom edges and
 /// along the left and right edges, from the corner it runs through.
-fn diagonal_reach(cell: &CharacterCellPen) -> (f32, f32) {
-    let (left, top, right, bottom) = corners(cell);
+fn diagonal_reach(character_cell: &CharacterCellPen) -> (f32, f32) {
+    let (left, top, right, bottom) = corners(character_cell);
     let (width, height) = (right - left, bottom - top);
     let length = width.hypot(height);
-    let half_line = (cell.middle_x(1) - cell.middle_x(-1)) / 2.;
+    let half_line = (character_cell.middle_x(1) - character_cell.middle_x(-1)) / 2.;
     (half_line * length / height, half_line * length / width)
 }
 
 /// The light diagonal from the lower left corner to the upper right one, cut at the character
 /// cell's edges.
-fn rising_diagonal(cell: &CharacterCellPen) -> [Point; 6] {
-    let (left, top, right, bottom) = corners(cell);
-    let (along_x, along_y) = diagonal_reach(cell);
+fn rising_diagonal(character_cell: &CharacterCellPen) -> [Point; 6] {
+    let (left, top, right, bottom) = corners(character_cell);
+    let (along_x, along_y) = diagonal_reach(character_cell);
     [
         (right - along_x, top),
         (right, top),
@@ -390,9 +426,9 @@ fn rising_diagonal(cell: &CharacterCellPen) -> [Point; 6] {
 
 /// The light diagonal from the upper left corner to the lower right one, cut at the character
 /// cell's edges.
-fn falling_diagonal(cell: &CharacterCellPen) -> [Point; 6] {
-    let (left, top, right, bottom) = corners(cell);
-    let (along_x, along_y) = diagonal_reach(cell);
+fn falling_diagonal(character_cell: &CharacterCellPen) -> [Point; 6] {
+    let (left, top, right, bottom) = corners(character_cell);
+    let (along_x, along_y) = diagonal_reach(character_cell);
     [
         (left, top),
         (left + along_x, top),

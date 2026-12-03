@@ -58,7 +58,7 @@ fn block_elements() -> impl Iterator<Item = char> {
 }
 
 #[test]
-fn the_upper_half_block_fills_the_top_half_of_the_cell() {
+fn the_upper_half_block_fills_the_top_half_of_the_character_cell() {
     assert_eq!(shapes('▀'), [fill(0., 0., 8., 8.)]);
 }
 
@@ -78,7 +78,7 @@ fn the_left_blocks_grow_from_the_left_in_eighths() {
 }
 
 #[test]
-fn the_right_and_upper_blocks_take_their_part_of_the_cell() {
+fn the_right_and_upper_blocks_take_their_part_of_the_character_cell() {
     assert_eq!(shapes('▐'), [fill(4., 0., 8., 16.)]);
     assert_eq!(shapes('▔'), [fill(0., 0., 8., 2.)]);
     assert_eq!(shapes('▕'), [fill(7., 0., 8., 16.)]);
@@ -103,16 +103,16 @@ fn a_quadrant_character_fills_each_of_its_quadrants() {
 }
 
 #[test]
-fn a_shade_covers_the_whole_cell_at_its_opacity() {
-    let cell = Rect {
+fn a_shade_covers_the_whole_character_cell_at_its_opacity() {
+    let character_cell = Rect {
         left: 0.,
         top: 0.,
         right: 8.,
         bottom: 16.,
     };
-    assert_eq!(shapes('░'), [Shape::Shade(cell, Shade::Light)]);
-    assert_eq!(shapes('▒'), [Shape::Shade(cell, Shade::Medium)]);
-    assert_eq!(shapes('▓'), [Shape::Shade(cell, Shade::Dark)]);
+    assert_eq!(shapes('░'), [Shape::Shade(character_cell, Shade::Light)]);
+    assert_eq!(shapes('▒'), [Shape::Shade(character_cell, Shade::Medium)]);
+    assert_eq!(shapes('▓'), [Shape::Shade(character_cell, Shade::Dark)]);
     assert!(Shade::Light.opacity() < Shade::Medium.opacity());
     assert!(Shade::Medium.opacity() < Shade::Dark.opacity());
 }
@@ -154,7 +154,7 @@ fn every_edge_lands_on_a_whole_device_pixel() {
 }
 
 #[test]
-fn full_blocks_in_neighbouring_cells_meet_with_no_gap_or_overlap() {
+fn full_blocks_in_neighbouring_character_cells_meet_with_no_gap_or_overlap() {
     let full = |column, row| rect(&shapes_at('█', column, row, &SF_MONO).unwrap()[0]);
     for column in 0..40 {
         for row in 0..20 {
@@ -436,7 +436,7 @@ fn a_single_line_stops_at_the_near_line_of_a_double_one_or_crosses_both() {
 }
 
 #[test]
-fn a_dashed_line_has_its_dashes_spread_evenly_over_the_cell() {
+fn a_dashed_line_has_its_dashes_spread_evenly_over_the_character_cell() {
     #[rustfmt::skip]
     assert_eq!(picture('┄'), [
         ".........",
@@ -464,7 +464,7 @@ fn a_dashed_line_has_its_dashes_spread_evenly_over_the_cell() {
 }
 
 #[test]
-fn an_arc_leaves_the_cell_on_the_light_lines_it_joins() {
+fn an_arc_leaves_the_character_cell_on_the_light_lines_it_joins() {
     for (character, right, bottom, left, top) in [
         ('╭', true, true, false, false),
         ('╮', false, true, true, false),
@@ -510,7 +510,7 @@ fn a_diagonal_runs_from_corner_to_corner() {
 }
 
 #[test]
-fn every_box_drawing_character_is_a_joining_character_inside_its_cell() {
+fn every_box_drawing_character_is_a_joining_character_inside_its_character_cell() {
     let (column, row) = (7, 2);
     let full = rect(&shapes_at('█', column, row, &SF_MONO).unwrap()[0]);
     for character in box_drawing() {
@@ -563,7 +563,7 @@ fn box_lines_land_on_whole_device_pixels_and_meet_their_neighbours() {
 }
 
 #[test]
-fn a_solid_powerline_arrow_fills_the_cell_from_one_edge_to_a_point_on_the_other() {
+fn a_solid_powerline_arrow_fills_the_character_cell_from_one_edge_to_a_point_on_the_other() {
     #[rustfmt::skip]
     assert_eq!(picture('\u{e0b0}'), [
         "#........",
@@ -619,7 +619,7 @@ fn a_thin_powerline_arrow_is_a_light_line_from_the_corners_to_the_point() {
 }
 
 #[test]
-fn every_powerline_arrow_stays_inside_its_cell() {
+fn every_powerline_arrow_stays_inside_its_character_cell() {
     let (column, row) = (7, 2);
     let full = rect(&shapes_at('█', column, row, &SF_MONO).unwrap()[0]);
     for character in '\u{e0b0}'..='\u{e0b3}' {

@@ -15,10 +15,10 @@ use gpui::{
 
 use super::TerminalView;
 use crate::character_cells::CharacterCellSize;
-use crate::colors::{CellColors, Highlight, Theme};
+use crate::colors::{CharacterCellColors, Highlight, Theme};
 use crate::joining_characters::{self, Pen, Rect, Shape};
 use crate::look::{
-    self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, FALLBACK_CELL_WIDTH, HIGHLIGHT_SHARE,
+    self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, FALLBACK_CHARACTER_CELL_WIDTH, HIGHLIGHT_SHARE,
     LINE_HEIGHT, TEXT_LINE_THICKNESS,
 };
 use crate::pty::Size;
@@ -102,13 +102,13 @@ impl Element for TerminalElement {
         let font_size = px(look::font_size(cx));
         let text_system = window.text_system().clone();
         let font_id = text_system.resolve_font(&base_font);
-        let cell_width = text_system
+        let character_cell_width = text_system
             .advance(font_id, font_size, 'm')
-            .map_or(px(FALLBACK_CELL_WIDTH), |advance| advance.width);
-        let cell_height = (font_size * LINE_HEIGHT).round();
+            .map_or(px(FALLBACK_CHARACTER_CELL_WIDTH), |advance| advance.width);
+        let character_cell_height = (font_size * LINE_HEIGHT).round();
         let character_cell = CharacterCellSize {
-            width: f32::from(cell_width),
-            height: f32::from(cell_height),
+            width: f32::from(character_cell_width),
+            height: f32::from(character_cell_height),
         };
         let (columns, rows) = character_cell
             .terminal_size(f32::from(bounds.size.width), f32::from(bounds.size.height));
@@ -133,10 +133,10 @@ impl Element for TerminalElement {
             scale: window.scale_factor(),
         };
 
-        let cell_origin = |column: usize, row: usize| {
+        let character_cell_origin = |column: usize, row: usize| {
             point(
-                bounds.origin.x + cell_width * column as f32,
-                bounds.origin.y + cell_height * row as f32,
+                bounds.origin.x + character_cell_width * column as f32,
+                bounds.origin.y + character_cell_height * row as f32,
             )
         };
 
@@ -158,31 +158,31 @@ impl Element for TerminalElement {
         let mut joining = Vec::new();
         let mut segments: Vec<Vec<Segment>> = (0..rows).map(|_| Vec::new()).collect();
 
-        for grid_cell in content.display_iter {
-            let cell = &grid_cell.cell;
-            let row = (grid_cell.point.line.0 + display_offset) as usize;
-            let column = grid_cell.point.column.0;
+        for indexed in content.display_iter {
+            let cell = &indexed.cell;
+            let row = (indexed.point.line.0 + display_offset) as usize;
+            let column = indexed.point.column.0;
             if row >= rows as usize || cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
                 continue;
             }
 
             let selected = content.selection.is_some_and(|range| {
-                range.contains_cell(&grid_cell, content.cursor.point, content.cursor.shape)
+                range.contains_cell(&indexed, content.cursor.point, content.cursor.shape)
             });
-            let found = marks.as_mut().and_then(|marks| marks.at(grid_cell.point));
+            let found = marks.as_mut().and_then(|marks| marks.at(indexed.point));
             let highlight = Highlight::new(found, selected);
-            let CellColors {
+            let CharacterCellColors {
                 text: fg,
                 background: bg,
-            } = theme.cell_colors(cell, content.colors, highlight, HIGHLIGHT_SHARE);
+            } = theme.character_cell_colors(cell, content.colors, highlight, HIGHLIGHT_SHARE);
 
             let wide = cell.flags.contains(Flags::WIDE_CHAR);
             if bg != theme.terminal_background {
                 let width = if wide { 2. } else { 1. };
                 backgrounds.push(fill(
                     Bounds::new(
-                        cell_origin(column, row),
-                        size(cell_width * width, cell_height),
+                        character_cell_origin(column, row),
+                        size(character_cell_width * width, character_cell_height),
                     ),
                     look::hsla(bg),
                 ));
@@ -196,12 +196,12 @@ impl Element for TerminalElement {
             }) {
                 continue;
             }
-            let underline =
-                if shown_link.is_some_and(|link| link.has_character_cell(grid_cell.point)) {
-                    Flags::UNDERLINE
-                } else {
-                    Flags::empty()
-                };
+            let underline = if shown_link.is_some_and(|link| link.has_character_cell(indexed.point))
+            {
+                Flags::UNDERLINE
+            } else {
+                Flags::empty()
+            };
             let style = style_flags(cell.flags) | underline;
             let row_segments = &mut segments[row];
             match row_segments.last_mut() {
@@ -234,7 +234,8 @@ impl Element for TerminalElement {
 
         let cursor_row = content.cursor.point.line.0 + display_offset;
         let cursor_visible = (0..i32::from(rows)).contains(&cursor_row);
-        let cursor_origin = cell_origin(content.cursor.point.column.0, cursor_row.max(0) as usize);
+        let cursor_origin =
+            character_cell_origin(content.cursor.point.column.0, cursor_row.max(0) as usize);
         let cursor_style = if shown_link.is_some() {
             CursorStyle::PointingHand
         } else {
@@ -247,8 +248,8 @@ impl Element for TerminalElement {
                     content.cursor.shape,
                     focused,
                     cursor_origin,
-                    cell_width,
-                    cell_height,
+                    character_cell_width,
+                    character_cell_height,
                 )
             })
             .flatten();
@@ -268,9 +269,9 @@ impl Element for TerminalElement {
                     SharedString::from(segment.text),
                     font_size,
                     &[run],
-                    Some(cell_width),
+                    Some(character_cell_width),
                 );
-                shaped.push((cell_origin(segment.column, row), line));
+                shaped.push((character_cell_origin(segment.column, row), line));
             }
         }
 
@@ -282,18 +283,22 @@ impl Element for TerminalElement {
                 SharedString::from(marked_text),
                 font_size,
                 &[run],
-                Some(cell_width),
+                Some(character_cell_width),
             );
             backgrounds.push(fill(
-                Bounds::new(cursor_origin, size(line.width, cell_height)),
+                Bounds::new(cursor_origin, size(line.width, character_cell_height)),
                 look::hsla(theme.terminal_background),
             ));
             shaped.push((cursor_origin, line));
             cursor = None;
         }
 
-        let cursor_bounds =
-            cursor_visible.then(|| Bounds::new(cursor_origin, size(cell_width, cell_height)));
+        let cursor_bounds = cursor_visible.then(|| {
+            Bounds::new(
+                cursor_origin,
+                size(character_cell_width, character_cell_height),
+            )
+        });
         self.view
             .update(cx, |view, _| view.cursor_bounds = cursor_bounds);
 
@@ -305,7 +310,7 @@ impl Element for TerminalElement {
             cursor,
             joining,
             shaped_lines: shaped,
-            line_height: cell_height,
+            line_height: character_cell_height,
             hitbox,
             cursor_style,
         }
@@ -486,29 +491,32 @@ fn cursor_quad(
     shape: CursorShape,
     focused: bool,
     origin: Point<Pixels>,
-    cell_width: Pixels,
-    cell_height: Pixels,
+    character_cell_width: Pixels,
+    character_cell_height: Pixels,
 ) -> Option<PaintQuad> {
     let color = look::hsla(theme.cursor);
-    let cell = Bounds::new(origin, size(cell_width, cell_height));
+    let character_cell = Bounds::new(origin, size(character_cell_width, character_cell_height));
     if !focused {
-        return Some(outline(cell, color, gpui::BorderStyle::Solid));
+        return Some(outline(character_cell, color, gpui::BorderStyle::Solid));
     }
     match shape {
         CursorShape::Hidden => None,
         CursorShape::Beam => Some(fill(
-            Bounds::new(origin, size(px(CURSOR_THICKNESS), cell_height)),
+            Bounds::new(origin, size(px(CURSOR_THICKNESS), character_cell_height)),
             color,
         )),
         CursorShape::Underline => Some(fill(
             Bounds::new(
-                point(origin.x, origin.y + cell_height - px(CURSOR_THICKNESS)),
-                size(cell_width, px(CURSOR_THICKNESS)),
+                point(
+                    origin.x,
+                    origin.y + character_cell_height - px(CURSOR_THICKNESS),
+                ),
+                size(character_cell_width, px(CURSOR_THICKNESS)),
             ),
             color,
         )),
         CursorShape::Block | CursorShape::HollowBlock => {
-            Some(fill(cell, color.opacity(BLOCK_CURSOR_OPACITY)))
+            Some(fill(character_cell, color.opacity(BLOCK_CURSOR_OPACITY)))
         }
     }
 }

@@ -578,7 +578,7 @@ mod screenshots {
     }
 
     #[test]
-    fn a_true_color_background_is_painted_in_its_cell() {
+    fn a_true_color_background_is_painted_in_its_character_cell() {
         let (mut cx, window) = screenshot_window(&testing::folder("shot-color"));
         let id = window
             .read_with(&cx, |this, _| this.arrangement().focused())

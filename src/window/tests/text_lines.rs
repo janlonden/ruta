@@ -21,9 +21,9 @@ fn a_strikethrough_on_spaces_draws_a_line_across_their_character_cells() {
         "no pixel has the color of the strikethrough"
     );
     let (xs, ys) = extent(&image, red);
-    let cell_width = 7.0 * SCALE;
+    let character_cell_width = 7.0 * SCALE;
     assert!(
-        xs.len() as f32 > 4.0 * cell_width,
+        xs.len() as f32 > 4.0 * character_cell_width,
         "the line spans {xs:?}, less than the five spaces"
     );
     assert!(

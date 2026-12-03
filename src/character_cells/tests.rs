@@ -2,7 +2,7 @@
 
 use super::*;
 
-const CELL: CharacterCellSize = CharacterCellSize {
+const CHARACTER_CELL: CharacterCellSize = CharacterCellSize {
     width: 8.,
     height: 16.,
 };
@@ -14,38 +14,38 @@ fn selection() -> Selection {
 }
 
 #[test]
-fn the_terminal_size_counts_whole_cells() {
-    assert_eq!(CELL.terminal_size(100., 50.), (12, 3));
-    assert_eq!(CELL.terminal_size(96., 48.), (12, 3));
+fn the_terminal_size_counts_whole_character_cells() {
+    assert_eq!(CHARACTER_CELL.terminal_size(100., 50.), (12, 3));
+    assert_eq!(CHARACTER_CELL.terminal_size(96., 48.), (12, 3));
 }
 
 #[test]
 fn a_tiny_terminal_still_has_two_columns_and_one_line() {
-    assert_eq!(CELL.terminal_size(0., 0.), (2, 1));
+    assert_eq!(CHARACTER_CELL.terminal_size(0., 0.), (2, 1));
 }
 
 #[test]
-fn a_position_maps_to_the_cell_under_it_and_the_half_of_that_cell() {
+fn a_position_maps_to_the_character_cell_under_it_and_the_half_of_that_character_cell() {
     let size = (10, 5);
     assert_eq!(
-        CELL.point_at(17., 20., size, 0),
+        CHARACTER_CELL.point_at(17., 20., size, 0),
         (Point::new(Line(1), Column(2)), Side::Left)
     );
     assert_eq!(
-        CELL.point_at(21., 20., size, 0),
+        CHARACTER_CELL.point_at(21., 20., size, 0),
         (Point::new(Line(1), Column(2)), Side::Right)
     );
 }
 
 #[test]
-fn a_position_outside_the_text_is_clamped_to_the_nearest_cell() {
+fn a_position_outside_the_text_is_clamped_to_the_nearest_character_cell() {
     let size = (10, 5);
     assert_eq!(
-        CELL.point_at(-5., -5., size, 0),
+        CHARACTER_CELL.point_at(-5., -5., size, 0),
         (Point::new(Line(0), Column(0)), Side::Left)
     );
     assert_eq!(
-        CELL.point_at(500., 500., size, 0),
+        CHARACTER_CELL.point_at(500., 500., size, 0),
         (Point::new(Line(4), Column(9)), Side::Right)
     );
 }
@@ -54,7 +54,7 @@ fn a_position_outside_the_text_is_clamped_to_the_nearest_cell() {
 fn a_position_in_scrollback_maps_to_a_line_above_the_screen() {
     // Scrolled back by 3 lines, the top row of the view shows line -3 of the terminal.
     assert_eq!(
-        CELL.point_at(0., 0., (10, 5), 3),
+        CHARACTER_CELL.point_at(0., 0., (10, 5), 3),
         (Point::new(Line(-3), Column(0)), Side::Left)
     );
 }

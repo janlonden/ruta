@@ -13,10 +13,18 @@ const QUADRANTS: [u8; 10] = [
 const QUADRANT_EIGHTHS: [[u32; 4]; 4] = [[0, 0, 4, 4], [4, 0, 8, 4], [0, 4, 4, 8], [4, 4, 8, 8]];
 
 /// Draws a block element, and returns false for any other character.
-pub(super) fn draw(character: char, cell: &CharacterCellPen, mut emit: impl FnMut(Shape)) -> bool {
+pub(super) fn draw(
+    character: char,
+    character_cell: &CharacterCellPen,
+    mut emit: impl FnMut(Shape),
+) -> bool {
     let code = character as u32;
-    let mut fill =
-        |left, top, right, bottom| emit(Shape::Fill(eighths(cell, [left, top, right, bottom])));
+    let mut fill = |left, top, right, bottom| {
+        emit(Shape::Fill(eighths(
+            character_cell,
+            [left, top, right, bottom],
+        )));
+    };
     match code {
         0x2580 => fill(0, 0, 8, 4),
         0x2581..=0x2588 => fill(0, 0x2588 - code, 8, 8),
@@ -28,7 +36,7 @@ pub(super) fn draw(character: char, cell: &CharacterCellPen, mut emit: impl FnMu
                 0x2592 => Shade::Medium,
                 _ => Shade::Dark,
             };
-            emit(Shape::Shade(eighths(cell, [0, 0, 8, 8]), shade));
+            emit(Shape::Shade(eighths(character_cell, [0, 0, 8, 8]), shade));
         }
         0x2594 => fill(0, 0, 8, 1),
         0x2595 => fill(7, 0, 8, 8),
@@ -46,7 +54,7 @@ pub(super) fn draw(character: char, cell: &CharacterCellPen, mut emit: impl FnMu
 }
 
 /// The rectangle whose left, top, right and bottom edges are `edges` eighths of the character cell.
-fn eighths(cell: &CharacterCellPen, edges: [u32; 4]) -> Rect {
+fn eighths(character_cell: &CharacterCellPen, edges: [u32; 4]) -> Rect {
     let [left, top, right, bottom] = edges.map(|edge| edge as f32 / 8.);
-    cell.fractions(left, top, right, bottom)
+    character_cell.fractions(left, top, right, bottom)
 }

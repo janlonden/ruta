@@ -106,10 +106,10 @@ pub(crate) fn draw(
     pen: &Pen,
     mut emit: impl FnMut(Shape),
 ) -> bool {
-    let cell = CharacterCellPen { pen, column, row };
-    block_elements::draw(character, &cell, &mut emit)
-        || box_drawing::draw(character, &cell, &mut emit)
-        || powerline::draw(character, &cell, emit)
+    let character_cell = CharacterCellPen { pen, column, row };
+    block_elements::draw(character, &character_cell, &mut emit)
+        || box_drawing::draw(character, &character_cell, &mut emit)
+        || powerline::draw(character, &character_cell, emit)
 }
 
 /// One character cell of a terminal, which turns positions in it into logical pixels.
