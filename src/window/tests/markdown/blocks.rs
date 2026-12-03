@@ -24,6 +24,26 @@ fn text_mix(theme: &Theme, share: f32) -> Rgba {
     crate::look::hsla(mix(theme.foreground, theme.terminal_background, share)).into()
 }
 
+/// A strip a corner inside the left edge of a box, left of its text. The edges of letters blend
+/// into every color, and the box's corners blend with the sheet, so the top and bottom of a
+/// box come from this strip.
+const MARGIN: Range<f32> = 320.0..324.0;
+
+/// The logical pixel of the device pixel at `device`.
+fn logical(device: u32) -> f32 {
+    device as f32 / SCALE
+}
+
+/// The device pixels of `range`, given in logical pixels.
+fn device(range: &Range<f32>) -> Range<u32> {
+    (range.start * SCALE) as u32..(range.end * SCALE) as u32
+}
+
+/// `range` of device pixels in logical pixels.
+fn logical_range(range: &Range<u32>) -> Range<f32> {
+    logical(range.start)..logical(range.end)
+}
+
 /// The runs of device pixels in `along` that `has_ink`: the lines of text in a box, or its
 /// columns of text. A gap of up to 4 logical pixels stays inside a run, as between two letters.
 fn runs(along: Range<u32>, has_ink: impl Fn(u32) -> bool) -> Vec<Range<u32>> {
@@ -32,6 +52,28 @@ fn runs(along: Range<u32>, has_ink: impl Fn(u32) -> bool) -> Vec<Range<u32>> {
         .chunk_by(|a, b| b - a <= 4 * SCALE as u32)
         .map(|run| run[0]..run[run.len() - 1] + 1)
         .collect()
+}
+
+/// The rows of device pixels of each box whose background passes `test`, top to bottom.
+fn boxes(image: &RgbaImage, test: impl Fn(Rgb) -> bool) -> Vec<Range<u32>> {
+    runs(device(&BODY), |y| {
+        area_has(image, MARGIN, row(logical(y)), &test)
+    })
+}
+
+/// The runs of rows of device pixels between `ys` that have a pixel in `xs` that fails
+/// `background`: the lines of text in a box, top to bottom.
+fn text_rows(
+    image: &RgbaImage,
+    xs: &Range<f32>,
+    ys: &Range<u32>,
+    background: impl Fn(Rgb) -> bool,
+) -> Vec<Range<u32>> {
+    runs(ys.clone(), |y| {
+        area_has(image, xs.clone(), row(logical(y)), |pixel| {
+            !background(pixel)
+        })
+    })
 }
 
 /// A table of three columns, its head row and two rows of short words.
@@ -48,27 +90,123 @@ fn a_tables_body_has_the_box_color_and_no_line_between_its_rows_and_cells() {
         let theme = theme(appearance);
         let is_box = near(text_mix(&theme, 0.045));
         let corner = crate::look::CORNER_RADIUS;
-        // The edges of letters blend into every color, so the table's top and bottom come from
-        // a strip left of its text, past its rounded corners.
-        let margin = TEXT.start + corner..TEXT.start + corner + 4.;
         let across = extent_where(&image, TEXT, BODY, &is_box).0;
-        let down = extent_where(&image, margin.clone(), BODY, &is_box).1;
-        let head = extent_where(&image, margin, BODY, near(text_mix(&theme, 0.09))).1;
-        let logical = |device: u32| device as f32 / SCALE;
+        let [down] = &boxes(&image, &is_box)[..] else {
+            panic!("{name}: one table");
+        };
+        let head = extent_where(&image, MARGIN, BODY, near(text_mix(&theme, 0.09))).1;
         // The body runs from under the head row to the table's bottom, and the corners of the
         // box blend with the sheet, so the scan stays a corner inside each side.
         let xs = logical(across.start) + corner..logical(across.end) - corner;
-        let ys = logical(head.end)..logical(down.end) - corner;
-        let device = |range: &Range<f32>| (range.start * SCALE) as u32..(range.end * SCALE) as u32;
-        let ink = |pixel: Rgb| !is_box(pixel);
-        let rows = runs(device(&ys), |y| {
-            area_has(&image, xs.clone(), row(logical(y)), ink)
-        });
+        let ys = head.end..down.end - (corner * SCALE) as u32;
+        let rows = text_rows(&image, &xs, &ys, &is_box);
         let columns = runs(device(&xs), |x| {
-            area_has(&image, logical(x)..logical(x) + 1. / SCALE, ys.clone(), ink)
+            area_has(
+                &image,
+                logical(x)..logical(x) + 1. / SCALE,
+                logical_range(&ys),
+                |pixel| !is_box(pixel),
+            )
         });
         // A line between rows or cells would be a run of its own.
         assert_eq!(rows.len(), 2, "{name}: {rows:?}");
         assert_eq!(columns.len(), 3, "{name}: {columns:?}");
     }
+}
+
+/// A code block with a language whose first line is wider than the block, and one without a
+/// language.
+const CODE: &str = "```sh\n{long}\n```\n\n```\nMMMM\n```\n";
+
+#[test]
+fn a_code_block_has_the_windows_background_and_its_language_in_its_top_right_corner() {
+    let text = CODE.replace("{long}", &"echo ".repeat(30));
+    for (name, appearance) in [
+        ("shot-markdown-code-light", WindowAppearance::Light),
+        ("shot-markdown-code-dark", WindowAppearance::Dark),
+    ] {
+        let (_cx, _window, image) = rendered_shot_in(name, &text, 900., appearance);
+        let theme = theme(appearance);
+        let is_block = near(crate::look::hsla(theme.window_background).into());
+        let blocks = boxes(&image, &is_block);
+        let [with_language, _] = &blocks[..] else {
+            panic!("{name}: two code blocks: {blocks:?}");
+        };
+        let across = extent_where(&image, TEXT, logical_range(with_language), &is_block).0;
+        let corner = crate::look::CORNER_RADIUS;
+        let xs = logical(across.start) + corner..logical(across.end) - corner;
+        let rows = text_rows(&image, &xs, with_language, &is_block);
+        // The language is the first line of ink, in dim text in the block's right end, and
+        // the code starts under it.
+        let label = &rows[0];
+        let (label_xs, _) = extent_where(&image, xs.clone(), logical_range(label), |pixel| {
+            !is_block(pixel)
+        });
+        assert!(
+            area_has(
+                &image,
+                xs.clone(),
+                logical_range(label),
+                near(crate::look::hsla(theme.dim).into())
+            ),
+            "{name}"
+        );
+        assert!(
+            logical(across.end - label_xs.end) < 20.,
+            "{name}: {label_xs:?} {across:?}"
+        );
+        assert!(
+            logical(label_xs.start - across.start) > 400.,
+            "{name}: {label_xs:?}"
+        );
+        assert!(
+            rows.len() >= 2 && rows[1].start > label.end,
+            "{name}: {rows:?}"
+        );
+    }
+}
+
+#[test]
+fn a_code_block_with_no_language_shows_no_label_and_no_space_for_one() {
+    let text = CODE.replace("{long}", "MMMM");
+    let (_cx, _window, image) = rendered_shot_in(
+        "shot-markdown-code-plain",
+        &text,
+        900.,
+        WindowAppearance::Light,
+    );
+    let is_block = near(crate::look::hsla(Theme::light().window_background).into());
+    let blocks = boxes(&image, &is_block);
+    let [with_language, without] = &blocks[..] else {
+        panic!("two code blocks: {blocks:?}");
+    };
+    let corner = crate::look::CORNER_RADIUS;
+    let across = extent_where(&image, TEXT, logical_range(without), &is_block).0;
+    let xs = logical(across.start) + corner..logical(across.end) - corner;
+    // The space above the code and under it, in logical pixels.
+    let space = |block: &Range<u32>| {
+        let rows = text_rows(&image, &xs, block, &is_block);
+        let code = rows.last().unwrap();
+        let first = rows.iter().find(|run| {
+            extent_where(&image, xs.clone(), logical_range(run), |pixel| {
+                !is_block(pixel)
+            })
+            .0
+            .start
+                < across.start + 100
+        });
+        (
+            logical(first.unwrap().start - block.start),
+            logical(block.end - code.end),
+            rows.len(),
+        )
+    };
+    let (above, below, lines) = space(without);
+    assert_eq!(lines, 1, "the code and no label");
+    // The code's letters have no descenders, so they sit a little above the middle of their
+    // line.
+    assert!((above - below).abs() < 4., "{above} {below}");
+    let (labelled_above, _, labelled_lines) = space(with_language);
+    assert_eq!(labelled_lines, 2, "the label and the code");
+    assert!(labelled_above > above + 10., "{labelled_above} {above}");
 }

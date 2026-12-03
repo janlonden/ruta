@@ -361,7 +361,7 @@ impl MarkdownPlugin for Frontmatter {
 fn style(window: &Window, cx: &App) -> TextViewStyle {
     let theme = look::theme(cx);
     let background = theme.terminal_background;
-    let code_background = look::selection(theme, background);
+    let window_background = look::hsla(theme.window_background);
     let foreground = look::hsla(theme.foreground);
     let dim = look::hsla(theme.dim);
     let sizes: [f32; 6] =
@@ -371,7 +371,7 @@ fn style(window: &Window, cx: &App) -> TextViewStyle {
         .with_muted_foreground(dim)
         .with_link(look::hsla(theme.accent))
         .with_selection(look::selected_text(theme, background))
-        .with_code_background(code_background)
+        .with_code_background(window_background)
         // Kit draws the frame of a table and the line under each of its rows in this color,
         // and takes no other color for the lines under the rows, so it is the table's own
         // background and no line shows. The code block and the quote set their own.
@@ -382,6 +382,14 @@ fn style(window: &Window, cx: &App) -> TextViewStyle {
         })
         .with_inline_code_style(
             StyleRefinement::default().text_size(px(look::inline_code_size(cx))),
+        )
+        // Kit's own label names the language in the top right corner, and Kit's top padding
+        // makes room for it only in a block that has a language, so `pt` stays unset.
+        .with_code_block(
+            StyleRefinement::default()
+                .rounded(px(CORNER_RADIUS))
+                .border_color(window_background)
+                .px(px(MARKDOWN_BOX_PADDING_X)),
         )
         .with_table(
             StyleRefinement::default()
