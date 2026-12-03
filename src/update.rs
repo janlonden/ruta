@@ -4,7 +4,7 @@
 //! core.
 
 use std::path::Path;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use serde::Deserialize;
 
@@ -224,6 +224,19 @@ impl Checks {
             (Checks::Off, _) => Reload::TurnOff,
         }
     }
+}
+
+/// How much wall-clock time passes between two checks.
+const CHECK_INTERVAL: Duration = Duration::from_hours(24);
+
+/// Whether the next check is due at `now`, after the last check at `checked`. Both are
+/// wall-clock times, because the clock of GPUI's timers stops while the computer sleeps. A
+/// clock set back to before `checked` makes the check due, so a clock that jumps never stops
+/// the checks.
+pub(crate) fn is_check_due(checked: SystemTime, now: SystemTime) -> bool {
+    now.duration_since(checked)
+        .ok()
+        .is_none_or(|passed| passed >= CHECK_INTERVAL)
 }
 
 /// The modification time and size of the running Ruta's program file, which an install

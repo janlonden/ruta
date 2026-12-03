@@ -259,3 +259,23 @@ fn an_install_runs_the_install_and_a_restart_runs_the_restart() {
     assert_eq!(Offer::Restart(Some(&update)).target(), Target::Restart);
     assert_eq!(Offer::Restart(None).target(), Target::Restart);
 }
+
+/// The wall-clock time of a check in the tests of the next check.
+fn checked() -> SystemTime {
+    std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000)
+}
+
+#[test]
+fn the_next_check_is_due_once_24_hours_of_wall_clock_time_have_passed() {
+    let hours = |count: u64| checked() + std::time::Duration::from_secs(count * 60 * 60);
+    assert!(!is_check_due(checked(), checked()));
+    assert!(!is_check_due(checked(), hours(23)));
+    assert!(is_check_due(checked(), hours(24)));
+    assert!(is_check_due(checked(), hours(72)));
+}
+
+#[test]
+fn a_clock_set_back_before_the_last_check_makes_the_next_check_due() {
+    let earlier = checked() - std::time::Duration::from_secs(60);
+    assert!(is_check_due(checked(), earlier));
+}

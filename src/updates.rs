@@ -1,11 +1,11 @@
-//! The Update that the app has found, the checks that look for one at launch and then every
-//! 24 hours, and the watch of the program file that offers a restart after an install
+//! The Update that the app has found, the checks that look for one at launch and then once a
+//! day, and the watch of the program file that offers a restart after an install
 //! (`docs/design.md`, Updates). This module is in the shell. The state is a GPUI global,
 //! because the checks and the watch belong to the app and not to a window.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use anyhow::Context;
 use gpui::{App, AppContext, Global, Task};
@@ -13,8 +13,11 @@ use gpui::{App, AppContext, Global, Task};
 use crate::settings::{self, Settings};
 use crate::update::{self, Build, Offer, Reload, Update};
 
-/// How long the app waits after a check before the next one.
-const CHECK_INTERVAL: Duration = Duration::from_hours(24);
+/// How long the app waits between two reads of the wall clock, which say whether the next
+/// check is due. GPUI's timer runs on a clock that stops while the computer sleeps: on macOS
+/// `dispatch_after` with `DISPATCH_TIME_NOW`, which counts `mach_absolute_time`, and on Linux
+/// `Instant`. A timer of 24 hours would wait 24 hours of waking time.
+const CLOCK_READ_INTERVAL: Duration = Duration::from_hours(1);
 
 /// How long the app waits between two reads of the program file.
 const WATCH_INTERVAL: Duration = Duration::from_secs(2);
@@ -104,10 +107,12 @@ fn follow_settings(cx: &mut App) {
     }
 }
 
-/// Checks for an Update now and then every `CHECK_INTERVAL`, with `curl` off the main thread.
+/// Checks for an Update now and then once a day of wall-clock time, with `curl` off the main
+/// thread.
 fn check_every_day(cx: &mut App) -> Task<()> {
     cx.spawn(async move |cx| {
         loop {
+            let checked = SystemTime::now();
             let answer = cx
                 .background_spawn(async { update::latest_release() })
                 .await;
@@ -117,7 +122,9 @@ fn check_every_day(cx: &mut App) -> Task<()> {
                 let found = update::update(&json, crate::VERSION);
                 cx.update(|cx| set_update(found, cx));
             }
-            cx.background_executor().timer(CHECK_INTERVAL).await;
+            while !update::is_check_due(checked, SystemTime::now()) {
+                cx.background_executor().timer(CLOCK_READ_INTERVAL).await;
+            }
         }
     })
 }
