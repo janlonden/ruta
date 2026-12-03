@@ -103,10 +103,12 @@ fn a_folder_the_shell_reports_reaches_the_pty_and_the_text_around_it_reaches_the
     wait_for("the reported folder arrives", || {
         pty.reported_folder() == Some(PathBuf::from("/tmp/re ported"))
     });
+    // A shell that starts after the command arrives prints its prompt after the echo, so the
+    // output can follow the prompt on its line.
     wait_for("the text around the sequence shows", || {
         screen_text(&pty)
             .lines()
-            .any(|line| line.trim_end() == "<before><after>")
+            .any(|line| line.trim_end().ends_with("<before><after>"))
     });
 }
 

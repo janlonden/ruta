@@ -255,20 +255,36 @@ fn output_while_the_row_is_open_counts_new_matches_and_keeps_the_current_one(
             this.terminal(id).unwrap().read(cx).pty().write(&b"\n"[..]);
         })
         .unwrap();
-    wait_for("the fourth match arrives", &mut cx, |cx| {
-        shown_note(&window, id, cx).as_deref() == Some("3 of 4")
-    });
-    let number = window
-        .read_with(&cx, |this, cx| {
-            let view = this.terminal(id).unwrap().read(cx);
-            let found = view.search().unwrap().current().unwrap().clone();
-            let term = view.pty().term().lock();
-            let mut after = *found.end();
-            after.column += 1;
-            term.bounds_to_string(*found.start(), after)
+    // On a slow machine the first search can run between the fourth match and the 50 lines,
+    // and its places point at the wrong lines once they scroll, until the pause ends and the
+    // search runs again. So the test waits for the search after the last output.
+    wait_for("the 50 lines arrive", &mut cx, |cx| {
+        read_term(&window, id, cx, |term| {
+            let grid = term.grid();
+            (grid.topmost_line().0..=grid.bottommost_line().0).any(|line| {
+                let row = &grid[alacritty_terminal::index::Line(line)];
+                let text: String = (0..grid.columns())
+                    .map(|column| row[alacritty_terminal::index::Column(column)].c)
+                    .collect();
+                text.trim_end() == "50"
+            })
         })
-        .unwrap();
-    assert_eq!(number, "found 2");
+    });
+    let current_text = |cx: &mut VisualTestContext| {
+        window
+            .read_with(cx, |this, cx| {
+                let view = this.terminal(id).unwrap().read(cx);
+                let found = view.search().unwrap().current().unwrap().clone();
+                let term = view.pty().term().lock();
+                let mut after = *found.end();
+                after.column += 1;
+                term.bounds_to_string(*found.start(), after)
+            })
+            .unwrap()
+    };
+    wait_for("the search after the last output", &mut cx, |cx| {
+        shown_note(&window, id, cx).as_deref() == Some("3 of 4") && current_text(cx) == "found 2"
+    });
 }
 
 #[gpui::test]
