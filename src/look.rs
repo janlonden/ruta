@@ -217,6 +217,15 @@ pub(crate) const MARKDOWN_BOX_PADDING_X: f32 = 14.;
 /// The space between the top or bottom edge of a table's cell or the frontmatter in Rendered
 /// Markdown and its text.
 pub(crate) const MARKDOWN_BOX_PADDING_Y: f32 = 8.;
+/// The thickness of a quote's bar and of a rule in Rendered Markdown.
+pub(crate) const MARKDOWN_BAR_THICKNESS: f32 = 3.;
+/// The width of a rule in Rendered Markdown, a short bar in the middle of the sheet, because no
+/// hairline is drawn anywhere.
+pub(crate) const RULE_WIDTH: f32 = 40.;
+/// How much of the text color a rule in Rendered Markdown has.
+pub(crate) const RULE_MIX: f32 = 0.16;
+/// The space above and under a rule in Rendered Markdown.
+pub(crate) const RULE_SPACE: f32 = 10.;
 /// The headings of levels 1 to this one of Rendered Markdown are larger than its prose and
 /// semibold. The lower ones have the size of the prose and are medium and dim.
 pub(crate) const MARKDOWN_LARGE_HEADINGS: u8 = 3;

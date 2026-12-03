@@ -210,3 +210,32 @@ fn a_code_block_with_no_language_shows_no_label_and_no_space_for_one() {
     assert_eq!(labelled_lines, 2, "the label and the code");
     assert!(labelled_above > above + 10., "{labelled_above} {above}");
 }
+
+#[test]
+fn a_rule_is_a_short_bar_in_the_middle_of_the_sheet_and_no_line_spans_the_sheet() {
+    for (name, appearance) in [
+        ("shot-markdown-rule-light", WindowAppearance::Light),
+        ("shot-markdown-rule-dark", WindowAppearance::Dark),
+    ] {
+        let (_cx, _window, image) =
+            rendered_shot_in(name, "Above\n\n---\n\nBelow\n", 900., appearance);
+        let theme = theme(appearance);
+        // The edges of the letters at the left blend into every color, so the bar is looked
+        // for right of them.
+        let (xs, ys) = extent_where(&image, 400.0..TEXT.end, BODY, near(text_mix(&theme, 0.16)));
+        let (width, height) = (logical(xs.end - xs.start), logical(ys.end - ys.start));
+        assert!(
+            (width - 40.).abs() <= 1. && (height - 3.).abs() <= 1.,
+            "{name}: {width} {height}"
+        );
+        let middle = logical(xs.start + xs.end) / 2.;
+        assert!(
+            (middle - f32::midpoint(TEXT.start, TEXT.end)).abs() <= 1.,
+            "{name}: {middle}"
+        );
+        let background = theme.terminal_background;
+        let spans =
+            device(&BODY).find(|&y| !area_has(&image, TEXT, row(logical(y)), is(background)));
+        assert_eq!(spans, None, "{name}");
+    }
+}

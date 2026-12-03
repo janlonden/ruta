@@ -19,9 +19,10 @@ use gpui_kit::component::tooltip::Tooltip;
 
 use crate::colors::Theme;
 use crate::look::{
-    self, CORNER_RADIUS, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX, MARKDOWN_BOX_MIX,
-    MARKDOWN_BOX_PADDING_X, MARKDOWN_BOX_PADDING_Y, MARKDOWN_FONT, MARKDOWN_LARGE_HEADINGS,
-    MARKDOWN_LINE_HEIGHT, MARKDOWN_PADDING, PADDING, TABLE_HEAD_MIX,
+    self, CORNER_RADIUS, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX, MARKDOWN_BAR_THICKNESS,
+    MARKDOWN_BOX_MIX, MARKDOWN_BOX_PADDING_X, MARKDOWN_BOX_PADDING_Y, MARKDOWN_FONT,
+    MARKDOWN_LARGE_HEADINGS, MARKDOWN_LINE_HEIGHT, MARKDOWN_PADDING, PADDING, RULE_MIX, RULE_SPACE,
+    RULE_WIDTH, TABLE_HEAD_MIX,
 };
 use crate::markdown::{self, Images, Scroll, link};
 use crate::settings;
@@ -32,6 +33,12 @@ const FRONTMATTER: &str = "frontmatter";
 
 /// The name of the node that holds the alt text of an image that doesn't show.
 const ALT_TEXT: &str = "alt-text";
+
+/// The name of the node of a rule.
+const RULE: &str = "rule";
+
+/// The source of a rule, which copying a selection over it gives.
+const RULE_SOURCE: &str = "---";
 
 /// What the Rendered Markdown asks of the preview.
 pub(crate) enum MarkdownEvent {
@@ -128,6 +135,7 @@ impl MarkdownView {
                 .frontmatter()
                 .raw_html(false)
                 .plugin(Frontmatter)
+                .plugin(Rule)
                 .plugin(AltText {
                     images: images.clone(),
                 }),
@@ -352,6 +360,39 @@ impl MarkdownPlugin for Frontmatter {
                     .child(div().flex_none().text_color(dim).child(key.clone()))
                     .child(div().min_w_0().child(value.clone()))
             }))
+    }
+}
+
+/// A rule as a short bar in the middle of the sheet, in place of Kit's hairline, because no
+/// hairline is drawn anywhere (`docs/design.md`, Look).
+struct Rule;
+
+impl MarkdownPlugin for Rule {
+    fn is_block(&self) -> bool {
+        true
+    }
+
+    fn name(&self) -> &str {
+        RULE
+    }
+
+    fn parse(
+        &self,
+        node: &markdown_ast::Node,
+        _: &MarkdownParseContext<'_>,
+    ) -> Option<MarkdownNode> {
+        matches!(node, markdown_ast::Node::ThematicBreak(_))
+            .then(|| MarkdownNode::new(RULE, ()).markdown(RULE_SOURCE.to_string()))
+    }
+
+    fn render(&self, _: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        div().flex().justify_center().py(px(RULE_SPACE)).child(
+            div()
+                .w(px(RULE_WIDTH))
+                .h(px(MARKDOWN_BAR_THICKNESS))
+                .rounded(px(MARKDOWN_BAR_THICKNESS / 2.))
+                .bg(look::text_mix(look::theme(cx), RULE_MIX)),
+        )
     }
 }
 
