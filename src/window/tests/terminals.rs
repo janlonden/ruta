@@ -1,8 +1,6 @@
 //! Terminals in a window driven by the default keys: typing, splitting, closing, focus,
 //! copy and paste, and how a terminal is painted.
 
-use std::os::unix::fs::PermissionsExt;
-
 use alacritty_terminal::grid::Dimensions;
 use gpui::TestAppContext;
 
@@ -394,8 +392,7 @@ fn a_shell_that_cant_start_says_why_in_the_problems_box_until_one_starts(cx: &mu
     );
     assert!(lines[0].contains("No such file or directory"), "{lines:?}");
 
-    std::fs::write(&program, "#!/bin/sh\nexec /bin/sh\n").unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    testing::write_with_mode(&folder, "gone", "#!/bin/sh\nexec /bin/sh\n", 0o755);
     press("cmd-t", &mut cx);
     assert_eq!(rects(&window, &mut cx).len(), 2);
     assert_eq!(problems(&window, &mut cx), Vec::<String>::new());

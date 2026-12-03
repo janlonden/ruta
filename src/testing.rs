@@ -112,6 +112,22 @@ pub(crate) fn write_bytes(root: &Path, path: &str, bytes: &[u8]) {
     std::fs::write(path, bytes).unwrap();
 }
 
+/// Writes `text` to `path` under `root`, as `write` does, with the permission bits `mode`,
+/// such as `0o755` for a program. Windows has no permission bits, and there the file keeps
+/// the ones it gets. Returns the file's path.
+// `mode` is read only on Unix.
+#[cfg_attr(not(unix), allow(unused_variables))]
+pub(crate) fn write_with_mode(root: &Path, path: &str, text: &str, mode: u32) -> PathBuf {
+    write(root, path, text);
+    let path = root.join(path);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+    path
+}
+
 /// Runs git in `root` without the user's config, and fails the test if git fails.
 pub(crate) fn git(root: &Path, args: &[&str]) {
     git_output(root, args);
