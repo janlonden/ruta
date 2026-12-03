@@ -37,6 +37,7 @@ mod fields;
 mod font_size;
 mod joining_characters;
 mod links;
+mod list_wheel;
 mod markdown;
 mod menu;
 mod minimized;
@@ -135,6 +136,14 @@ fn title(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestC
     window
         .read_with(cx, |this, _| this.status(id).unwrap().title().to_string())
         .unwrap()
+}
+
+/// The title and the text of the dialog that "About Ruta" shows.
+fn about_dialog() -> (String, String) {
+    (
+        crate::APP_NAME.into(),
+        format!("Version {}", env!("CARGO_PKG_VERSION")),
+    )
 }
 
 /// Types a line into the view that has the keyboard and presses Enter.

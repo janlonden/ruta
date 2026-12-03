@@ -85,15 +85,96 @@ fn escape_dismisses_the_list() {
 }
 
 #[test]
-fn the_rows_shown_start_at_the_top_until_the_selection_passes_the_last_visible_row() {
-    assert_eq!(first_visible(0, 30, 12), 0);
-    assert_eq!(first_visible(11, 30, 12), 0);
-    assert_eq!(first_visible(12, 30, 12), 1);
-    assert_eq!(first_visible(29, 30, 12), 18);
+fn a_scroll_moves_the_rows_shown_and_leaves_the_selection() {
+    let selection = Selection::default().scrolled(3., 30);
+    assert_eq!(selection.shown(30), 3..15);
+    assert_eq!(selection.index(), 0);
+    assert_eq!(selection.scrolled(-2., 30).shown(30), 1..13);
 }
 
 #[test]
-fn a_short_list_shows_every_row_from_the_first() {
-    assert_eq!(first_visible(4, 5, 12), 0);
-    assert_eq!(first_visible(0, 0, 12), 0);
+fn a_scroll_stops_at_the_first_and_the_last_row() {
+    let bottom = Selection::default().scrolled(100., 30);
+    assert_eq!(bottom.shown(30), 18..30);
+    assert_eq!(bottom.scrolled(1., 30).shown(30), 18..30);
+    // One row up from the bottom moves at once, with no rows left over past the end.
+    assert_eq!(bottom.scrolled(-1., 30).shown(30), 17..29);
+    assert_eq!(bottom.scrolled(-100., 30).shown(30), 0..12);
+}
+
+#[test]
+fn a_short_list_does_not_scroll() {
+    assert_eq!(Selection::default().scrolled(3., 5).shown(5), 0..5);
+    assert_eq!(Selection::default().scrolled(3., 0).shown(0), 0..0);
+}
+
+#[test]
+fn small_steps_of_a_trackpad_add_up_to_whole_rows() {
+    let selection = (0..5).fold(Selection::default(), |selection, _| {
+        selection.scrolled(0.25, 30)
+    });
+    assert_eq!(selection.shown(30), 1..13);
+    let back = (0..3).fold(selection, |selection, _| selection.scrolled(-0.5, 30));
+    assert_eq!(back.shown(30), 0..12);
+}
+
+#[test]
+fn the_rows_shown_start_at_the_top_until_the_selection_passes_the_last_visible_row() {
+    let down =
+        |count: usize| (0..count).fold(Selection::default(), |selection, _| selection.next(30));
+    assert_eq!(down(11).shown(30), 0..12);
+    assert_eq!(down(12).shown(30), 1..13);
+    assert_eq!(down(29).shown(30), 18..30);
+}
+
+#[test]
+fn an_arrow_key_after_a_scroll_moves_the_selection_from_where_it_was_and_shows_it() {
+    let scrolled = Selection::default().scrolled(10., 30);
+    let next = scrolled.next(30);
+    assert_eq!(next.index(), 1);
+    assert_eq!(next.shown(30), 1..13);
+    let previous = scrolled.previous(30);
+    assert_eq!(previous.index(), 29);
+    assert_eq!(previous.shown(30), 18..30);
+}
+
+#[test]
+fn a_selection_that_shows_stays_in_view_when_its_row_moves() {
+    let selection = Selection::default().next(30).relocated(20, 40);
+    assert_eq!(selection.index(), 20);
+    assert_eq!(selection.shown(40), 9..21);
+}
+
+#[test]
+fn a_selection_scrolled_out_of_view_keeps_the_rows_when_its_row_moves() {
+    let selection = Selection::default().scrolled(15., 30).relocated(3, 40);
+    assert_eq!(selection.index(), 3);
+    assert_eq!(selection.shown(40), 15..27);
+}
+
+#[test]
+fn an_arrow_key_in_an_empty_list_keeps_the_first_row() {
+    assert_eq!(Selection::default().next(0), Selection::default());
+    assert_eq!(Selection::default().previous(0), Selection::default());
+}
+
+#[test]
+fn the_rows_shown_keep_their_positions_in_the_list() {
+    let items = ["a", "b", "c", "d"];
+    let shown: Vec<_> = shown_rows(items, 1..3).collect();
+    assert_eq!(shown, [(1, "b"), (2, "c")]);
+}
+
+#[test]
+fn a_scroll_that_stops_at_an_end_keeps_no_part_of_a_row_past_it() {
+    let bottom = Selection::default().scrolled(100., 30).scrolled(0.5, 30);
+    assert_eq!(bottom.scrolled(-1., 30).shown(30), 17..29);
+    let top = Selection::default().scrolled(-0.5, 30);
+    assert_eq!(top.scrolled(1., 30).shown(30), 1..13);
+}
+
+#[test]
+fn an_arrow_key_drops_the_part_of_a_row_that_the_wheel_turned() {
+    let after_key = Selection::default().scrolled(0.5, 30).next(30);
+    assert_eq!(after_key.scrolled(0.5, 30).shown(30), 0..12);
 }

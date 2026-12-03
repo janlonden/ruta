@@ -1,28 +1,25 @@
 //! The keys and clicks that the palette, the file search, the context menu and the confirmation
-//! share, and the rows and the box that the first three draw. This module is in the shell.
+//! share, the wheel of the palette and the file search, and the rows and the box that the first
+//! three draw. This module is in the shell.
 //! Each of these views holds a `List` from the core, hands it a `list::Key`, writes the new list
 //! back once and carries out the reply. The palette and the file search also hand their list
 //! the text of their query field.
 
 use gpui::{
     App, Context, Div, ElementId, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
-    MouseButton, Stateful, Subscription, Window, div, prelude::*, px,
+    MouseButton, ScrollDelta, ScrollEvent, Stateful, Subscription, Window, div, prelude::*, px,
 };
 use gpui_kit::component::input::{InputEvent, InputState};
 
 use crate::actions::{Confirm, Dismiss, PALETTE_CONTEXT, SelectNext, SelectPrevious};
 use crate::colors::Theme;
 use crate::config::KeyLabel;
-use crate::list::{Key, List, Query, Reply};
+use crate::list::{Key, List, Query, Reply, Scroll};
 use crate::look::{
     self, ENTRY_CORNER_RADIUS, LIST_PADDING, PALETTE_WIDTH, QUERY_PADDING_BOTTOM,
     QUERY_PADDING_TOP, QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING,
 };
 use crate::text_field;
-
-/// The most rows the palette and the file search show at once. The arrow keys scroll
-/// through the rest.
-pub(crate) const VISIBLE_ROWS: usize = 12;
 
 /// A view that shows a list and emits what the user chose from it.
 pub(crate) trait ListView: EventEmitter<Self::Event> + Sized + 'static {
@@ -74,6 +71,29 @@ pub(crate) fn with_list_keys<V: ListView>(element: Div, cx: &Context<V>) -> Div 
         .on_action(cx.listener(|view, _: &SelectPrevious, _, cx| {
             take_key(view, Key::Previous, cx);
         }))
+}
+
+/// `element` that scrolls the rows of the palette or the file search by the wheel. The layer
+/// that the window draws under the box occludes the terminal and the preview, so the wheel
+/// over the box doesn't reach them.
+pub(crate) fn with_wheel<V>(element: Div, cx: &Context<V>) -> Div
+where
+    V: ListView<List: Scroll>,
+{
+    element.on_scroll(cx.listener(|view, event: &ScrollEvent, _, cx| {
+        // A line of a mouse wheel is one row. A trackpad gives pixels, and its small steps
+        // add up in the list. GPUI's delta is positive when the wheel turns toward the top.
+        let rows = match event.delta {
+            ScrollDelta::Lines(lines) => -lines.y,
+            ScrollDelta::Pixels(pixels) => -pixels.y / px(look::scaled(ROW_HEIGHT, cx)),
+        };
+        // `scrolled` takes the list by value, so the view holds the default in its place
+        // during this call, as in `take_key`.
+        let list = std::mem::take(view.list_mut()).scrolled(rows);
+        *view.list_mut() = list;
+        cx.stop_propagation();
+        cx.notify();
+    }))
 }
 
 /// The query field of the palette or the file search, which has the list's keyboard.

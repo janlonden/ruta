@@ -1,6 +1,13 @@
 //! The lists that take the keys of the palette: the command palette, the file search, the
 //! context menu and a confirmation's answers. This module is in the pure core. Moving the
-//! selection wraps around at both ends, and every list answers a key the same way.
+//! selection wraps around at both ends, and every list answers a key the same way. The wheel
+//! scrolls the palette and the file search and stops at both ends.
+
+use std::ops::Range;
+
+/// The most rows the palette and the file search show at once. The arrow keys and the wheel
+/// scroll through the rest.
+pub(crate) const VISIBLE_ROWS: usize = 12;
 
 /// A key that a list takes. The arrow keys, Enter and Esc are commands, so the config file
 /// may change them. The text field of the palette and the file search takes the other keys.
@@ -62,6 +69,18 @@ pub(crate) trait Query {
     fn with_query(self, query: &str) -> Self;
 }
 
+/// A list that shows at most `VISIBLE_ROWS` rows at once, which the wheel scrolls: the command
+/// palette and the file search.
+pub(crate) trait Scroll {
+    /// The rows that show.
+    fn shown(&self) -> Range<usize>;
+
+    /// The list after the wheel turned `rows` rows, down for a positive number. The selection
+    /// stays where it is.
+    #[must_use]
+    fn scrolled(self, rows: f32) -> Self;
+}
+
 /// The index after `index` in a list of `count` items, which is the first after the last.
 /// An empty list keeps `index`.
 #[must_use]
@@ -82,13 +101,107 @@ pub(crate) fn previous(index: usize, count: usize) -> usize {
     (index + count - 1) % count
 }
 
-/// The index of the first of `visible` rows to show from a list of `count` rows, so the
-/// selected row is among them.
-#[must_use]
-pub(crate) fn first_visible(selected: usize, count: usize, visible: usize) -> usize {
-    selected
-        .saturating_sub(visible.saturating_sub(1))
-        .min(count.saturating_sub(visible))
+/// The selected row of the palette or the file search, the first of the rows that show, and
+/// the part of a row that the wheel turned. The wheel moves the rows and leaves the selection,
+/// as in VS Code's palette, so the first row that shows is state of its own (`docs/design.md`,
+/// "Command palette").
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Selection {
+    index: usize,
+    first: usize,
+    /// The part of a row that the wheel turned and that no scroll has used yet, so the small
+    /// steps of a trackpad add up.
+    remainder: f32,
+}
+
+impl Selection {
+    /// The position of the selected row in the list.
+    pub(crate) fn index(self) -> usize {
+        self.index
+    }
+
+    /// The rows that show from a list of `count` rows.
+    pub(crate) fn shown(self, count: usize) -> Range<usize> {
+        let first = self.first.min(first_shown_at_end(count));
+        first..(first + VISIBLE_ROWS).min(count)
+    }
+
+    /// The selection on the next row, which wraps from the last to the first and shows.
+    #[must_use]
+    pub(crate) fn next(self, count: usize) -> Selection {
+        self.showing(next(self.index, count), count)
+    }
+
+    /// The selection on the previous row, which wraps from the first to the last and shows.
+    #[must_use]
+    pub(crate) fn previous(self, count: usize) -> Selection {
+        self.showing(previous(self.index, count), count)
+    }
+
+    /// The selection after its row moved to `index` in a list that is now `count` rows long,
+    /// as when the file search ranks new files above it. A selected row that showed stays in
+    /// view, and one that the wheel scrolled away from leaves the rows where they are.
+    #[must_use]
+    pub(crate) fn relocated(self, index: usize, count: usize) -> Selection {
+        if self.shown(count).contains(&self.index) {
+            self.showing(index, count)
+        } else {
+            Selection { index, ..self }
+        }
+    }
+
+    /// The selection on `index`, with the rows moved as little as it takes to show it. The part
+    /// of a row that the wheel turned before is dropped, so the next turn starts from whole
+    /// rows.
+    fn showing(self, index: usize, count: usize) -> Selection {
+        let first = if index < self.first {
+            index
+        } else {
+            self.first.max((index + 1).saturating_sub(VISIBLE_ROWS))
+        };
+        Selection {
+            index,
+            first: first.min(first_shown_at_end(count)),
+            remainder: 0.,
+        }
+    }
+
+    /// The selection after the wheel turned `rows` rows in a list of `count`, down for a
+    /// positive number. The rows stop at the first and the last row, and the part of a row
+    /// that turned past them is dropped.
+    #[must_use]
+    pub(crate) fn scrolled(self, rows: f32, count: usize) -> Selection {
+        let turned = self.remainder + rows;
+        let whole = turned.trunc();
+        let last = first_shown_at_end(count);
+        let first = (self.first.min(last) as f32 + whole).clamp(0., last as f32) as usize;
+        let remainder = turned - whole;
+        // A part of a row past the end where the rows stopped would delay the next turn
+        // back by that part.
+        let past_an_end = (first == 0 && remainder < 0.) || (first == last && remainder > 0.);
+        Selection {
+            first,
+            remainder: if past_an_end { 0. } else { remainder },
+            ..self
+        }
+    }
+}
+
+/// The first row that shows when a list of `count` rows is scrolled to its end.
+fn first_shown_at_end(count: usize) -> usize {
+    count.saturating_sub(VISIBLE_ROWS)
+}
+
+/// The items of a list that show in the rows `shown`, each with its position in the list.
+pub(crate) fn shown_rows<T>(
+    items: impl IntoIterator<Item = T>,
+    shown: Range<usize>,
+) -> impl Iterator<Item = (usize, T)> {
+    items
+        .into_iter()
+        .enumerate()
+        .skip(shown.start)
+        .take(shown.len())
 }
 
 #[cfg(test)]

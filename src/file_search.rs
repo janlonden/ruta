@@ -8,7 +8,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use crate::command::Platform;
-use crate::list::{self, List, Query};
+use crate::list::{List, Query, Scroll, Selection};
 
 mod find;
 
@@ -54,8 +54,8 @@ pub(crate) struct FileSearch {
     positions: Vec<usize>,
     /// Best match first.
     matches: Vec<Match>,
-    /// An index into `matches`.
-    selected: usize,
+    /// An index into `matches`, and the rows that show.
+    selection: Selection,
     /// Whether an arrow key moved the selection since the query last changed. Until then
     /// the selection stays on the best match.
     moved: bool,
@@ -106,7 +106,7 @@ impl FileSearch {
             order: Vec::new(),
             positions: Vec::new(),
             matches: Vec::new(),
-            selected: 0,
+            selection: Selection::default(),
             moved: false,
         }
     }
@@ -155,11 +155,12 @@ impl FileSearch {
             rank(positions, a).cmp(&rank(positions, b))
         });
         if let Some(file) = selected {
-            self.selected = self
+            let index = self
                 .matches
                 .iter()
                 .position(|found| found.file == file)
                 .unwrap_or(0);
+            self.selection = self.selection.relocated(index, self.matches.len());
         }
         self
     }
@@ -179,24 +180,24 @@ impl FileSearch {
 
     /// The position of the selected file in `matches()`, or `None` when nothing matches.
     pub(crate) fn selected_index(&self) -> Option<usize> {
-        self.selected_match().map(|_| self.selected)
+        self.selected_match().map(|_| self.selection.index())
     }
 
     /// The search with the selection moved by an arrow key, or unchanged when nothing matches.
-    fn moved_to(self, step: fn(usize, usize) -> usize) -> FileSearch {
+    fn moved_to(self, step: fn(Selection, usize) -> Selection) -> FileSearch {
         let count = self.matches.len();
         if count == 0 {
             return self;
         }
         FileSearch {
-            selected: step(self.selected, count),
+            selection: step(self.selection, count),
             moved: true,
             ..self
         }
     }
 
     fn selected_match(&self) -> Option<&Match> {
-        self.matches.get(self.selected)
+        self.matches.get(self.selection.index())
     }
 
     /// The dim line under the rows: whether the reading still runs or stopped at the limit,
@@ -234,16 +235,27 @@ impl List for FileSearch {
 
     /// The search with the next match selected, wrapping at the end.
     fn select_next(self) -> FileSearch {
-        self.moved_to(list::next)
+        self.moved_to(Selection::next)
     }
 
     /// The search with the previous match selected, wrapping at the start.
     fn select_previous(self) -> FileSearch {
-        self.moved_to(list::previous)
+        self.moved_to(Selection::previous)
     }
 
     fn chosen(&self) -> Option<PathBuf> {
         self.selected().map(Path::to_path_buf)
+    }
+}
+
+impl Scroll for FileSearch {
+    fn shown(&self) -> Range<usize> {
+        self.selection.shown(self.matches.len())
+    }
+
+    fn scrolled(self, rows: f32) -> FileSearch {
+        let selection = self.selection.scrolled(rows, self.matches.len());
+        FileSearch { selection, ..self }
     }
 }
 
@@ -280,7 +292,7 @@ impl FileSearch {
         self.matches
             .sort_unstable_by_key(|found| rank(positions, found));
         FileSearch {
-            selected: 0,
+            selection: Selection::default(),
             moved: false,
             ..self
         }
@@ -298,7 +310,7 @@ impl FileSearch {
         matches.sort_by_key(|found| Reverse(found.in_name));
         FileSearch {
             matches,
-            selected: 0,
+            selection: Selection::default(),
             moved: false,
             ..self
         }

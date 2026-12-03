@@ -38,7 +38,7 @@ actions!(
         /// Opens a window with one terminal in the folder of the active window's focused
         /// terminal, or in the home folder.
         NewWindow,
-        /// Shows the name and version in the macOS menu bar's app menu.
+        /// Shows the app's name and version in a dialog.
         About,
         /// The system's Minimize of the window menu, which minimizes the window.
         MinimizeWindow,
@@ -193,6 +193,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::ScrollPageDown => Box::new(ScrollPageDown),
         Command::ScrollToTop => Box::new(ScrollToTop),
         Command::ScrollToBottom => Box::new(ScrollToBottom),
+        Command::About => Box::new(About),
         Command::Quit => Box::new(Quit),
         Command::NewWindow => Box::new(NewWindow),
         Command::ToggleSidebar => Box::new(ToggleSidebar),

@@ -188,7 +188,11 @@ fn a_drag_that_starts_in_the_text_selects_even_across_an_edge(cx: &mut TestAppCo
 
 /// Prints the numbers 1 to 300 on lines of their own, so the scrollback holds numbered lines
 /// above the screen. The command line holds no "300", so it can't end the wait.
-fn print_numbers(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestContext) {
+pub(super) fn print_numbers(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) {
     type_line("clear; seq 1 $((150*2))", cx);
     wait_for("seq prints its last line", cx, |cx| {
         screen_text(window, id, cx).contains("300")
@@ -213,7 +217,7 @@ fn selected_numbers(
     numbers
 }
 
-fn display_offset(
+pub(super) fn display_offset(
     window: &WindowHandle<RutaWindow>,
     id: TerminalId,
     cx: &mut VisualTestContext,

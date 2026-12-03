@@ -69,6 +69,8 @@ pub(crate) enum Command {
     /// Opens the file in the preview, or the selected sidebar entry, with the system's
     /// default app for it.
     OpenWithDefaultApp,
+    /// Shows the app's name and version in a dialog.
+    About,
     Quit,
     PaletteSelectNext,
     PaletteSelectPrevious,
@@ -225,7 +227,7 @@ const NO_RESTORE: Description = Description::new("", "", "", "");
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 68] = [
+    pub(crate) const ALL: [Command; 69] = [
         Command::CommandPalette,
         Command::NewTerminal,
         Command::SplitSideBySide,
@@ -281,6 +283,7 @@ impl Command {
         Command::OpenInEditor,
         Command::ShowInFileManager,
         Command::OpenWithDefaultApp,
+        Command::About,
         Command::Quit,
         Command::PaletteSelectNext,
         Command::PaletteSelectPrevious,
@@ -400,7 +403,8 @@ impl Command {
             | Command::ShowChangesList
             | Command::ShowIgnoredFiles
             | Command::CloseAllFolders
-            | Command::FindFile => Scope::Window,
+            | Command::FindFile
+            | Command::About => Scope::Window,
         }
     }
 
@@ -629,6 +633,9 @@ impl Command {
                 "cmd-end",
                 "ctrl-shift-end",
             ),
+            // Linux and Windows have no menu bar, so the palette is where they show the
+            // version (`docs/design.md`, Command palette).
+            Command::About => Description::new("about", "About Ruta", "", ""),
             Command::Quit => Description::new("quit", "Quit", "cmd-q", "ctrl-shift-q"),
             Command::NewWindow => {
                 Description::new("new-window", "New window", "cmd-n", "ctrl-shift-n")

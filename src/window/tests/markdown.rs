@@ -6,6 +6,7 @@
 use gpui::{Pixels, Point, WindowAppearance, point};
 
 use super::*;
+use crate::markdown_view::ScrollPosition;
 
 mod blocks;
 mod images;
@@ -15,12 +16,30 @@ mod source;
 mod tasks;
 
 /// Waits for the file tree to list `files`, and opens the first one, which is Markdown.
-fn open_rendered(window: &WindowHandle<RutaWindow>, files: &[&str], cx: &mut VisualTestContext) {
+pub(super) fn open_rendered(
+    window: &WindowHandle<RutaWindow>,
+    files: &[&str],
+    cx: &mut VisualTestContext,
+) {
     wait_for("the sidebar shows the files", cx, |cx| {
         entries(window, cx) == files
     });
     cx.simulate_keystrokes(&crate::test_keys("cmd-shift-e enter"));
     wait_rendered(window, cx);
+}
+
+/// How far the Rendered Markdown has scrolled.
+pub(super) fn scrolled(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> ScrollPosition {
+    window
+        .read_with(cx, |this, cx| {
+            this.preview()
+                .and_then(|view| view.read(cx).markdown_scroll_position(cx))
+        })
+        .unwrap()
+        .unwrap()
 }
 
 /// Waits for the preview to show Rendered Markdown with text in it.

@@ -183,7 +183,7 @@ On Linux the defaults use Ctrl+Shift where macOS uses Cmd, with ten exceptions. 
 
 On Windows the defaults are the Linux ones, except where those use Super, or Ctrl+Alt with a key that types a character. Windows reserves most chords with the Win key, and it reports AltGr as Ctrl+Alt, so a binding of `Ctrl+Alt+2` would take the `@` that AltGr+2 types on a Swedish layout. Arrows type no character, so swapping uses Ctrl+Alt and an arrow. Restoring uses Alt and a digit, which PowerShell and readline read as a digit argument that few people use. The font size keys and opening the config file use Ctrl alone, as Windows Terminal does. Splitting one above the other uses `Ctrl+Shift+S`, showing the file tree `Ctrl+Shift+L`, finding a file `Ctrl+Shift+J`, copying a path `Ctrl+Shift+Y`, and switching Markdown between rendered and source `Ctrl+Shift+R`. The config check refuses a key with Ctrl+Alt and a key that types a character on Windows. It accepts Shift with a digit there, because GPUI on Windows loads a binding through the keyboard layout, so `Ctrl+Shift+1` matches. A key label on Windows writes the Win key as `Win+` where Linux writes `Super+`.
 
-Renaming a terminal, showing git-ignored files, closing all folders, showing a file in the file manager and opening it with the default app have no default key. The command palette runs them.
+Renaming a terminal, showing git-ignored files, closing all folders, showing a file in the file manager, opening it with the default app and "About Ruta" have no default key. The command palette runs them.
 
 `⌘B` keeps the view the sidebar last had. `⌘⇧E` and `⌘⇧G` show the sidebar when it is hidden, and do nothing when their view already has the keyboard.
 
@@ -223,6 +223,10 @@ Ruta sends no key release, no associated text and no key of the base layout.
 
 `⌘⇧P` opens the palette. It lists every command except itself with its key, and one entry per minimized terminal. The entry of a minimized terminal restores it and shows the key that restores its position in the minimized bar, so the restore commands appear as these entries and not on their own. After those entries it lists the entries of an Update or "Restart Ruta" (see "Updates"). The palette leaves out the commands that work only inside the palette, the sidebar, or the preview.
 
+"About Ruta" shows a dialog with the name Ruta, "Version" and the version number, the line that names an Update when there is one (Updates), and one "OK" button. Linux and Windows have no menu bar, so on those two the palette is the way to see the version. The macOS app menu's "About Ruta" runs the same command. macOS and Windows show the system's dialog. On Linux Ruta draws it as a box over the grid, as it draws the confirmation, and Enter and Esc close it.
+
+The palette shows at most 12 rows. The wheel and a trackpad scroll them, as in VS Code's palette, and stop at the first and the last row without wrapping. A trackpad's small steps add up to whole rows, so a slow swipe scrolls too. A scroll leaves the selection on its entry, even when that entry scrolls out of view. An arrow key then moves the selection from that entry and scrolls it back into view, and a change to the query shows the best match at the top, selected. The wheel over the palette doesn't reach the terminal or the preview under it.
+
 Esc closes the palette, and the keyboard returns to where it was when the palette opened: a terminal, the sidebar or the preview. An entry runs from there too, as its key would. The file search and the context menu return the keyboard the same way. A window key pressed while one of them or the rename field is open closes it first, and its command runs from where the keyboard returns. A box over the grid and the preview keep the keyboard when the shell of another terminal exits.
 
 ## Find a file
@@ -232,6 +236,7 @@ Esc closes the palette, and the keyboard returns to where it was when the palett
 - The search matches the typed letters in order anywhere in the path, with gaps allowed, ignoring case. A match with more of the letters in the file name ranks higher, so matches in the file name rank above matches in the folders. Among equal matches the shorter path comes first.
 - Files are read in the background and results appear as they are found. The search stops at 100,000 files and says so.
 - Enter opens the file in the preview. Esc on that preview gives the keyboard back to the focused terminal.
+- The file search shows at most 12 rows, and the wheel scrolls them as it scrolls the palette's rows.
 
 ## Rendered Markdown
 

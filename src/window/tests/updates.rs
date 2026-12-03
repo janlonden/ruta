@@ -215,6 +215,18 @@ fn the_about_dialog_says_that_the_update_is_available(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn about_ruta_in_the_palette_says_that_the_update_is_available(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open_with_update("update-palette-about", cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("about", &mut cx);
+    let (_, detail) = cx.pending_prompt().unwrap();
+    assert!(
+        detail.ends_with("\n\nRuta 0.4.0 is available."),
+        "the About dialog says {detail:?}"
+    );
+}
+
+#[gpui::test]
 fn a_changed_program_file_turns_the_update_pill_into_restart_ruta(cx: &mut TestAppContext) {
     let (_window, mut cx) = open_with_update("update-restart-pill", cx);
     assert!(pill_reads("Update 0.4.0", &mut cx));

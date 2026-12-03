@@ -89,7 +89,7 @@ The list over the **Grid** that finds a file of the **Focused terminal**'s file 
 _Avoid_: Quick open, fuzzy finder, go to file
 
 **Box over the grid**:
-One of six things the window draws over the **Grid**: the **Command palette**, the **File search**, the **Context menu**, the field that renames a **Terminal**, the confirmation before a running command ends, and the problems with the config file. The first four have the keyboard while they are open. Opening one of those four closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
+One of seven things the window draws over the **Grid**: the **Command palette**, the **File search**, the **Context menu**, the field that renames a **Terminal**, the confirmation before a running command ends, the "About Ruta" dialog on Linux, and the problems with the config file. The first four have the keyboard while they are open. Opening one of those four closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
 _Avoid_: Popup, modal, overlay
 
 **Sidebar**:

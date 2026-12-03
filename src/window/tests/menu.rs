@@ -237,6 +237,14 @@ fn the_menu_bar_lists_the_commands_and_the_minimized_terminals(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn about_ruta_in_the_app_menu_shows_the_version(cx: &mut TestAppContext) {
+    let (_, mut cx) = open(&testing::folder("menu-about"), cx);
+    // The app menu's item dispatches the command's action, as a key does.
+    cx.dispatch_action(crate::actions::About);
+    assert_eq!(cx.pending_prompt(), Some(about_dialog()));
+}
+
+#[gpui::test]
 fn the_window_menu_follows_a_title_that_a_minimized_program_sets(cx: &mut TestAppContext) {
     let (window, mut cx, _) = two_terminals("menu-bar-title", cx);
     if !cfg!(target_os = "macos") {
