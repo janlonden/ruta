@@ -35,8 +35,9 @@ use crate::terminal_view::{INITIAL_SIZE, TerminalEvent, TerminalView};
 /// "Open in editor".
 const OPENED_SPLIT: Split = Split::LongerSide;
 
-/// The heading of the problems box, which shows the config file's problems and a shell's.
-const PROBLEMS_HEADING: &str = "Ruta has a problem:";
+/// The heading in the problems box over the line that says why a new terminal's shell
+/// couldn't start.
+const SHELL_PROBLEM_HEADING: &str = "A new terminal didn't open:";
 
 /// One window: its terminals, the sidebar and the lists and menus over the grid.
 pub(crate) struct RutaWindow {
@@ -56,16 +57,22 @@ pub(crate) struct RutaWindow {
     /// when the focused terminal's title changed.
     window_title: String,
     /// Why the shell of the last new terminal couldn't start, until a shell starts or the
-    /// settings change.
+    /// config file changes.
     shell_problem: Option<String>,
-    /// The lines of what the window shows as wrong, built when the settings or
-    /// `shell_problem` change, because the window draws them on every frame.
-    problems: Vec<SharedString>,
+    /// What the window shows as wrong, built when the settings or `shell_problem` change,
+    /// because the window draws it on every frame.
+    problems: Vec<Problems>,
     focus_handle: FocusHandle,
     _appearance: Subscription,
     _activation: Subscription,
     _settings: Subscription,
     _status_timer: Task<()>,
+}
+
+/// A part of the problems box: a heading and the lines under it.
+struct Problems {
+    heading: SharedString,
+    lines: Vec<SharedString>,
 }
 
 struct Terminal {
@@ -258,7 +265,19 @@ impl RutaWindow {
     /// The lines of the problems that this window shows.
     #[cfg(all(test, unix))]
     fn problem_lines(&self) -> Vec<String> {
-        self.problems.iter().map(ToString::to_string).collect()
+        self.problems
+            .iter()
+            .flat_map(|problems| problems.lines.iter().map(ToString::to_string))
+            .collect()
+    }
+
+    /// The headings of the problems box, in the order it shows them.
+    #[cfg(all(test, unix))]
+    fn problem_headings(&self) -> Vec<String> {
+        self.problems
+            .iter()
+            .map(|problems| problems.heading.to_string())
+            .collect()
     }
 
     /// Whether any terminal of this window has a command in the foreground.
@@ -753,22 +772,44 @@ impl RutaWindow {
                 .bottom(px(GAP))
                 .px(px(PADDING))
                 .py(px(PADDING_BOTTOM))
-                .child(div().text_color(look::hsla(red)).child(PROBLEMS_HEADING))
-                .children(self.problems.iter().map(|line| div().child(line.clone()))),
+                .children(self.problems.iter().flat_map(|problems| {
+                    let heading = div()
+                        .text_color(look::hsla(red))
+                        .child(problems.heading.clone());
+                    std::iter::once(heading)
+                        .chain(problems.lines.iter().map(|line| div().child(line.clone())))
+                })),
         )
     }
 }
 
-/// What a window with `arrangement` shows as wrong: the config file's problems, why the grid
-/// kept its size, and why a shell couldn't start. No lines means nothing is wrong.
-fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) -> Vec<SharedString> {
-    settings::problems(cx)
+/// What a window with `arrangement` shows as wrong. The config file's problems and why the
+/// grid kept its size come under a heading that names the file, and why a shell couldn't start
+/// under its own. No parts means nothing is wrong.
+fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) -> Vec<Problems> {
+    let config_lines: Vec<SharedString> = settings::problems(cx)
         .iter()
         .cloned()
         .chain(arrangement.grid_problem(settings::config(cx).grid))
-        .chain(shell_problem.map(str::to_string))
         .map(SharedString::from)
-        .collect()
+        .collect();
+    let config = (!config_lines.is_empty()).then(|| {
+        // `settings::watch` names the path before its first read, so only a window that runs
+        // without it, as in a test, has no path to show.
+        let file = settings::config_path(cx).map_or_else(
+            || "The config file".to_string(),
+            |path| path.display().to_string(),
+        );
+        Problems {
+            heading: format!("{file} has a problem, so the last good settings stay:").into(),
+            lines: config_lines,
+        }
+    });
+    let shell = shell_problem.map(|problem| Problems {
+        heading: SHELL_PROBLEM_HEADING.into(),
+        lines: vec![problem.to_string().into()],
+    });
+    config.into_iter().chain(shell).collect()
 }
 
 impl Focusable for RutaWindow {

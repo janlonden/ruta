@@ -104,6 +104,16 @@ fn an_invalid_file_keeps_the_last_good_settings_and_shows_what_is_wrong(cx: &mut
 }
 
 #[gpui::test]
+fn the_problems_of_the_file_say_that_the_last_good_settings_stay(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("invalid-heading"), cx);
+    change_config("[grid]\ncolumns = 2\n", &mut cx);
+    assert_eq!(
+        problem_headings(&window, &mut cx),
+        vec!["The config file has a problem, so the last good settings stay:"]
+    );
+}
+
+#[gpui::test]
 fn a_changed_shell_runs_in_the_next_new_terminal(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("shell-key"), cx);
     let first = focused(&window, &mut cx);

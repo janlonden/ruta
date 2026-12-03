@@ -401,6 +401,38 @@ fn a_shell_that_cant_start_says_why_in_the_problems_box_until_one_starts(cx: &mu
 }
 
 #[gpui::test]
+fn a_shell_that_cant_start_has_its_own_heading_under_the_problems_of_the_file(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("no-shell-heading");
+    let (window, mut cx) = open_without_sidebar(&folder, cx);
+    change_config(r#"shell = ["/nowhere/sh"]"#, &mut cx);
+    press("cmd-t", &mut cx);
+    assert_eq!(
+        problem_headings(&window, &mut cx),
+        vec!["A new terminal didn't open:"]
+    );
+
+    // A refused file keeps the shell of the last good settings.
+    change_config("shell = [\"/nowhere/sh\"]\n[grid]\ncolumns = 2\n", &mut cx);
+    press("cmd-t", &mut cx);
+    assert_eq!(
+        problem_headings(&window, &mut cx),
+        vec![
+            "The config file has a problem, so the last good settings stay:",
+            "A new terminal didn't open:",
+        ]
+    );
+    let lines = problems(&window, &mut cx);
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(lines[0], "grid.columns must be from 4 to 200, not 2");
+    assert!(
+        lines[1].starts_with("/nowhere/sh can't start in "),
+        "{lines:?}"
+    );
+}
+
+#[gpui::test]
 fn a_changed_config_clears_the_problem_of_a_shell_that_cant_start(cx: &mut TestAppContext) {
     let folder = testing::folder("no-shell-config");
     let (window, mut cx) = open_without_sidebar(&folder, cx);

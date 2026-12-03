@@ -114,6 +114,13 @@ fn problems(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Ve
         .unwrap()
 }
 
+/// The headings of the problems box, in the order it shows them.
+fn problem_headings(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<String> {
+    window
+        .read_with(cx, |this, _| this.problem_headings())
+        .unwrap()
+}
+
 /// Presses `keys` and waits until the window has handled them.
 fn press(keys: &str, cx: &mut VisualTestContext) {
     cx.simulate_keystrokes(&crate::test_keys(keys));
