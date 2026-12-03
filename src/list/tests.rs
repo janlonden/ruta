@@ -157,3 +157,10 @@ fn an_arrow_key_in_an_empty_list_keeps_the_first_row() {
     assert_eq!(Selection::default().next(0), Selection::default());
     assert_eq!(Selection::default().previous(0), Selection::default());
 }
+
+#[test]
+fn the_rows_shown_keep_their_positions_in_the_list() {
+    let items = ["a", "b", "c", "d"];
+    let shown: Vec<_> = shown_rows(items, 1..3).collect();
+    assert_eq!(shown, [(1, "b"), (2, "c")]);
+}

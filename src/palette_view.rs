@@ -6,7 +6,7 @@ use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, Window, prelude::*,
 };
 
-use crate::list::Scroll;
+use crate::list::{Scroll, shown_rows};
 use crate::list_view::{
     ListView, QueryField, chosen_on_click, frame, row, with_label_and_key, with_list_keys,
     with_wheel,
@@ -80,12 +80,7 @@ impl Render for PaletteView {
         let theme = look::theme(cx).clone();
         let matches = self.palette.matches();
         let selected = self.palette.selected_index();
-        let shown = self.palette.shown();
-        let rows = matches
-            .iter()
-            .enumerate()
-            .skip(shown.start)
-            .take(shown.len())
+        let rows = shown_rows(&matches, self.palette.shown())
             .map(|(index, entry)| {
                 row(index, index == selected, &theme, cx)
                     .debug_selector(move || format!("palette-row-{index}"))

@@ -86,7 +86,8 @@ where
             ScrollDelta::Lines(lines) => -lines.y,
             ScrollDelta::Pixels(pixels) => -pixels.y / px(look::scaled(ROW_HEIGHT, cx)),
         };
-        // The list lends itself out for this one call, as in `take_key`.
+        // `scrolled` takes the list by value, so the view holds the default in its place
+        // during this call, as in `take_key`.
         let list = std::mem::take(view.list_mut()).scrolled(rows);
         *view.list_mut() = list;
         cx.stop_propagation();

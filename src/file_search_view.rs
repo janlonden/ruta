@@ -12,7 +12,7 @@ use gpui::{
 
 use crate::file_search::{self, FileSearch, LIMIT, Reading};
 use crate::git::Location;
-use crate::list::Scroll;
+use crate::list::{Scroll, shown_rows};
 use crate::list_view::{ListView, QueryField, chosen_on_click, with_list_keys, with_wheel};
 use crate::list_view::{frame, row};
 use crate::look;
@@ -129,13 +129,7 @@ impl Render for FileSearchView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
         let selected = self.search.selected_index();
-        let shown = self.search.shown();
-        let rows = self
-            .search
-            .matches()
-            .enumerate()
-            .skip(shown.start)
-            .take(shown.len())
+        let rows = shown_rows(self.search.matches(), self.search.shown())
             .map(|(index, path)| {
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
                 let folder = path.parent().unwrap_or(Path::new("")).display();

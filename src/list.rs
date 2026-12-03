@@ -101,9 +101,10 @@ pub(crate) fn previous(index: usize, count: usize) -> usize {
     (index + count - 1) % count
 }
 
-/// The selected row of the palette or the file search, and the first of the rows that show.
-/// The wheel moves the rows and leaves the selection, as in VS Code's palette, so the first
-/// row is state of its own (`docs/design.md`, "Command palette").
+/// The selected row of the palette or the file search, the first of the rows that show, and
+/// the part of a row that the wheel turned. The wheel moves the rows and leaves the selection,
+/// as in VS Code's palette, so the first row that shows is state of its own (`docs/design.md`,
+/// "Command palette").
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Selection {
     index: usize,
@@ -121,7 +122,7 @@ impl Selection {
 
     /// The rows that show from a list of `count` rows.
     pub(crate) fn shown(self, count: usize) -> Range<usize> {
-        let first = self.first.min(last_first(count));
+        let first = self.first.min(first_shown_at_end(count));
         first..(first + VISIBLE_ROWS).min(count)
     }
 
@@ -158,7 +159,7 @@ impl Selection {
         };
         Selection {
             index,
-            first: first.min(last_first(count)),
+            first: first.min(first_shown_at_end(count)),
             ..self
         }
     }
@@ -169,8 +170,8 @@ impl Selection {
     pub(crate) fn scrolled(self, rows: f32, count: usize) -> Selection {
         let turned = self.remainder + rows;
         let whole = turned.trunc();
-        let first = (self.first.min(last_first(count)) as f32 + whole)
-            .clamp(0., last_first(count) as f32) as usize;
+        let first = (self.first.min(first_shown_at_end(count)) as f32 + whole)
+            .clamp(0., first_shown_at_end(count) as f32) as usize;
         Selection {
             first,
             remainder: turned - whole,
@@ -180,8 +181,20 @@ impl Selection {
 }
 
 /// The first row that shows when a list of `count` rows is scrolled to its end.
-fn last_first(count: usize) -> usize {
+fn first_shown_at_end(count: usize) -> usize {
     count.saturating_sub(VISIBLE_ROWS)
+}
+
+/// The items of a list that show in the rows `shown`, each with its position in the list.
+pub(crate) fn shown_rows<T>(
+    items: impl IntoIterator<Item = T>,
+    shown: Range<usize>,
+) -> impl Iterator<Item = (usize, T)> {
+    items
+        .into_iter()
+        .enumerate()
+        .skip(shown.start)
+        .take(shown.len())
 }
 
 #[cfg(test)]
