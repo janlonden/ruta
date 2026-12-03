@@ -15,3 +15,12 @@ A tag such as `v0.2.0` makes `.github/workflows/release.yml` build and publish a
 The workflow first checks that the tag names the version in `Cargo.toml` and `macos/Info.plist`, and that the notes file of that version exists. It stops when one of these fails. The notes file becomes the text of the release. It then creates a draft release with `install.sh` and `install.ps1`, builds `Ruta.app` on macOS, the binary on Linux and `ruta.exe` on Windows, and uploads each archive with its checksum. The Windows archive is `ruta-windows-x86_64.zip`. A release build on Windows compiles GPUI's shaders with `fxc.exe` from the Windows SDK, which the `windows-latest` runner has. When all three builds are done, it publishes the release and marks it the latest, so `releases/latest/download/install.sh` and `install.ps1` serve the new version. The workflow sets `RUTA_INSTALLED` for every build, which the compiler reads, so each archive holds an Installed Ruta that checks for an Update. A build without it, such as `cargo build --release` on your machine, makes no request (`docs/design.md`, Updates). The first full test of updates is the release after the one that adds them, because the releases before that one don't check for an Update.
 
 When a build fails, delete the draft release and the tag on GitHub, fix the problem, and push the tag again.
+
+## The site
+
+`site/` holds the page at https://janlonden.github.io/ruta/. After a release that changes how Ruta looks, make the images again and build the site. `site/shots.sh --gif` runs your Claude Code for the GIF, so it runs only on your Mac. `site/publish.sh` replaces the branch `gh-pages` with one commit that holds the page and the images, and prints the push:
+
+    site/shots.sh --gif
+    site/publish.sh
+
+Push `gh-pages` only after you have looked at `site/shots/ruta.gif`, because the agents' answers differ on each run.
