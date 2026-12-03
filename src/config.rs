@@ -1,6 +1,6 @@
-//! The settings from `~/.config/ruta/config.toml`, checked. This module is in the pure core,
-//! and `config/file.rs` in the edge reads the file. A missing or empty file gives the defaults,
-//! and a setting that is left out keeps its default.
+//! The settings from the config file, checked. `config::path` says where the file lives. This
+//! module is in the pure core, and `config/file.rs` in the edge reads the file. A missing or
+//! empty file gives the defaults, and a setting that is left out keeps its default.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -501,7 +501,7 @@ struct Stroke {
     ctrl: bool,
     alt: bool,
     shift: bool,
-    /// Cmd on macOS, Super on Linux.
+    /// Cmd on macOS, Super on Linux and Win on Windows.
     platform: bool,
     function: bool,
     key: String,
