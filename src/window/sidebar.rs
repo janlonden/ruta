@@ -13,7 +13,7 @@ use super::{RutaWindow, SubscribedView};
 use crate::command::Platform;
 use crate::editor;
 use crate::keyboard::{self, Keyboard, Opener};
-use crate::look::{self, GAP, SIDEBAR_WIDTH};
+use crate::look::{self, SHEET_MARGIN, SHEET_WIDTH, SIDEBAR_WIDTH, VEIL_OPACITY};
 use crate::menu::Handoff;
 use crate::preview_view::{PreviewEvent, PreviewView};
 use crate::settings;
@@ -408,18 +408,24 @@ impl RutaWindow {
         self.sidebar(cx).branch()
     }
 
-    /// The preview, over the whole grid. The window's background under it hides the terminals
-    /// in the gap around the preview.
-    pub(super) fn render_preview(&self, cx: &App) -> Option<impl IntoElement> {
+    /// The preview's sheet in the middle of the grid, over a veil that lets the terminals show
+    /// through and takes their clicks (`docs/design.md`, Look). A click on the veil closes the
+    /// preview, as Esc does.
+    pub(super) fn render_preview(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
         let subscribed = &self.preview.as_ref()?.subscribed;
+        let sheet = look::sheet(cx)
+            .debug_selector(|| "preview-sheet".into())
+            .h_full()
+            .w_full()
+            .max_w(px(look::scaled(SHEET_WIDTH, cx)))
+            .child(subscribed.view.clone());
+        let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
         Some(
-            div()
-                .absolute()
-                .inset_0()
-                .p(px(GAP))
-                .bg(look::hsla(look::theme(cx).window_background))
-                .occlude()
-                .child(subscribed.view.clone()),
+            Self::backdrop(sheet, &[MouseButton::Left], Self::close_preview, cx)
+                .bg(veil)
+                .p(px(SHEET_MARGIN))
+                .flex()
+                .justify_center(),
         )
     }
 }

@@ -38,6 +38,7 @@ mod menu;
 mod minimized;
 mod mouse;
 mod search;
+mod sheet;
 mod sidebar;
 mod terminals;
 mod text_lines;

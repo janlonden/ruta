@@ -356,8 +356,8 @@ fn at_72_pixels_the_sidebar_row_and_the_preview_title_row_hold_their_text(cx: &m
         preview_path(&window, cx).is_some()
     });
     let close = cx.debug_bounds("preview-Close").unwrap();
-    let toolbar = cx.update(|_, cx| look::toolbar_height(cx));
+    let sheet = cx.debug_bounds("preview-sheet").unwrap();
     let title_row = cx.update(|_, cx| look::scaled(TITLE_ROW_HEIGHT, cx));
     assert!(f32::from(close.size.height) <= title_row);
-    assert!(f32::from(close.bottom()) <= toolbar + look::GAP + title_row + 2.);
+    assert!(f32::from(close.bottom() - sheet.top()) <= title_row + 2.);
 }

@@ -16,6 +16,8 @@ The look without hairlines was tried in a fourth prototype. Jan chose its varian
 
 The app icon was tried in a fifth prototype, over eight rounds. Jan chose T2 of round 7 on 2026-12-01, without color: a square on its corner, with a prompt sign and a dash inside it.
 
+The preview was tried in a sixth prototype, over four rounds. Jan chose its variant C, the sheet, on 2026-12-02. The prototype is the branch `prototype/preview`, which never merges.
+
 ## Grid and terminals
 
 - The grid has 24 columns and 12 rows by default. The config file sets both numbers.
@@ -124,7 +126,7 @@ The file name of the shell program, in any case and without `.exe`, picks how a 
 - The changes list shows staged, unstaged and untracked files with their added and removed line counts.
 - Typing a letter in either view selects the next visible entry whose name starts with the typed text. Each letter extends the text, and a pause of one second starts it over. Typing filters nothing out and opens no folder. In the changes list the name is the file name without its folder.
 - The sidebar is read-only. It has no staging, committing, discarding or editing.
-- A file and a diff open in the preview, which covers the grid, and Esc closes it. Text has syntax highlighting, images are shown, Markdown is rendered (see "Rendered Markdown"), and a diff is unified, also for a Markdown file.
+- A file and a diff open in the preview, a sheet over the grid (see "Look"), and Esc closes it. Text has syntax highlighting, images are shown, Markdown is rendered (see "Rendered Markdown"), and a diff is unified, also for a Markdown file.
 - `⌘F` on macOS and `Ctrl+F` on Linux and Windows open the search of a text preview, which GPUI Kit's editor draws. On rendered Markdown the key first switches the preview to source. Enter moves to the next match. Esc closes the search, also while the keyboard is in the text, and a second Esc closes the preview. The search has no replace field, because the preview is read-only. A diff and an image have no search.
 - The preview has two actions: "copy path" and "open in editor". A Markdown file has a third, which switches between rendered and source. The editor command is a setting, and it runs in a new terminal with the path quoted for that terminal's shell. On macOS and Linux its default is `${EDITOR:-vi}`, which the login shell expands, so an `EDITOR` set in the shell's startup files counts. PowerShell and cmd can't expand that, so on Windows Ruta reads `EDITOR` itself and runs `edit`, Microsoft Edit, when it is unset or empty. On Windows the line ends with `\r`, the byte of the Enter key, because ConPTY may read a line feed as another key. On macOS and Linux it ends with `\n`.
 - "Show in file manager" selects the file in Finder on macOS and in File Explorer on Windows, and asks the file manager over the desktop portal on Linux. "Open with default app" opens the file with the system's app for its type. Both act on the file in the preview or the selected sidebar entry, and the preview shows no label for them.
@@ -262,6 +264,7 @@ The mouse can do everything the keyboard can, except the sidebar's letter jump a
 - The toolbar has a "Commands" label to the right of the focused terminal's folder, with the palette's key. A click on it opens the command palette.
 - The search row has a "close" label at its right end, with `Esc` as its key.
 - The preview has a "close" label beside "copy path" and "open in editor", with `Esc` as its key. A Markdown file also has the label that switches between rendered and source. A click on a sidebar entry while the preview is open replaces the preview with that entry's.
+- A click on the veil beside the preview's sheet closes the preview, and the keyboard returns to where Esc would give it back. The terminals under the veil take no clicks while the preview is open.
 - The confirmation dialog has "Close" and "Cancel" buttons, and Enter and Esc still work. A click on a palette or file search entry runs or opens it, and a click outside closes the list.
 - The pointer cursor shows over clickable labels and menu entries. The entry under the pointer in the context menu, the palette, the file search and the sidebar has the faint gray background of a selected entry. Nothing else reacts to hover, except a link in a terminal's text while `⌘` or Ctrl is held.
 
@@ -298,7 +301,7 @@ The look is variant C of the look prototype, with the hairlines taken out as in 
 - The accent color marks a running terminal, the selected text, and the terminal that a dragged title would swap with.
 - A selected entry of the sidebar, the palette or the file search has a faint gray background. While the sidebar has the keyboard, its selected entry has the focused terminal's background.
 - The palette, the file search, the context menu, the rename field, the confirmation and the problems with the config file are boxes over the grid. The rename field takes the place of the title in the terminal's title row. Each of the other five is a box with a shadow under it. In dark mode the box is one step brighter than the focused terminal, and in light mode it is white like the focused terminal.
-- The preview has the focused terminal's background and covers the whole grid.
+- The preview is a sheet over the middle of the grid. The terminals stay drawn behind a veil, which is the window's background at 72 % opacity. The sheet has the focused terminal's background, the corner of a box and the shadows of a box over the grid. It has one size for every file: text, Rendered Markdown, a diff, an image and a message. It is at most 700 pixels wide at the default font size, which holds a text file's line numbers of up to four digits and 80 characters on one row, and its width grows with the font size. It sits in the middle of the grid with 28 pixels above and below, and keeps 28 pixels at each side when the grid is narrower. The preview is not a box over the grid.
 - Rendered Markdown uses the app's font. An h1 heading is 1.5 times the font size, an h2 heading 1.25 times, and the lower headings are the font size, all three in medium weight. The rest is the font size, and the font size commands scale it all. Lines wrap at the preview's width, or at 100 character cells when the preview is wider, left-aligned under the title row.
 - Space takes the place of a line under the field of the palette and the file search, and under the preview's row with the file's name.
 - Light or dark follows the system setting.

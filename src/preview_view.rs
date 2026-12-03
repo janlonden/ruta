@@ -1,6 +1,7 @@
-//! The preview over the grid: a file's text with highlighting, Rendered Markdown, an image, or a
-//! change's unified diff. This module is in the shell. GPUI Kit draws the read-only editor and
-//! the diff, `markdown_view` draws Rendered Markdown, and GPUI's `img` draws images.
+//! The preview on its sheet over the grid: a file's text with highlighting, Rendered Markdown,
+//! an image, or a change's unified diff. This module is in the shell. GPUI Kit draws the
+//! read-only editor and the diff, `markdown_view` draws Rendered Markdown, and GPUI's `img`
+//! draws images.
 
 use std::path::{Path, PathBuf};
 
@@ -15,8 +16,7 @@ use crate::actions::{self, ClosePreview, PREVIEW_CONTEXT, SIDEBAR_CONTEXT, Toggl
 use crate::command::Command;
 use crate::kit;
 use crate::look::{
-    self, BAR_ITEM_GAP, CORNER_RADIUS, PADDING, PADDING_BOTTOM, PREVIEW_NAME_GAP,
-    PREVIEW_TITLE_ROW_HEIGHT,
+    self, BAR_ITEM_GAP, PADDING, PADDING_BOTTOM, PREVIEW_NAME_GAP, PREVIEW_TITLE_ROW_HEIGHT,
 };
 use crate::markdown::link::{self, Link};
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
@@ -431,9 +431,8 @@ impl Render for PreviewView {
         div()
             .key_context(SIDEBAR_CONTEXT)
             .child(
+                // The window draws the sheet's background, corner and shadows around this view.
                 div()
-                    .bg(look::hsla(theme.terminal_background))
-                    .rounded(px(CORNER_RADIUS))
                     .key_context(PREVIEW_CONTEXT)
                     .track_focus(&self.focus_handle)
                     .on_action(cx.listener(Self::close))

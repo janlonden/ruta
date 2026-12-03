@@ -811,6 +811,7 @@ impl Render for RutaWindow {
                             .when(!sidebar_shown, |column| column.pl(px(GAP)))
                             .child(
                                 div()
+                                    .debug_selector(|| "grid".into())
                                     .relative()
                                     .size_full()
                                     .when(can_drag, |grid| grid.child(self.render_drag_layer(cx)))

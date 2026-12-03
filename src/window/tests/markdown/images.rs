@@ -1,6 +1,6 @@
 //! Images in Rendered Markdown.
 
-use gpui::{FontWeight, TestAppContext};
+use gpui::TestAppContext;
 
 use super::*;
 
@@ -50,7 +50,7 @@ fn png(width: u32, height: u32, color: [u8; 3]) -> Vec<u8> {
 }
 
 #[test]
-fn a_local_image_shows_at_its_size_a_wide_one_fits_the_line_and_others_show_alt_text() {
+fn a_local_image_shows_at_its_size_a_wide_one_fits_the_sheet_and_others_show_alt_text() {
     const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
     const BLUE: Rgb = Rgb { r: 0, g: 0, b: 255 };
     let text = "![small](small.png)\n\n\
@@ -73,11 +73,6 @@ fn a_local_image_shows_at_its_size_a_wide_one_fits_the_line_and_others_show_alt_
             && area_has(&image, 263.0..1800.0, 90.0..600.0, is(BLUE))
     });
     dump(&image, "shot-markdown-images");
-    let cell = cx
-        .update_window(window.into(), |_, window, cx| {
-            crate::look::text_width("0", FontWeight::NORMAL, window, cx)
-        })
-        .unwrap();
     let logical = |range: Range<u32>| (range.end - range.start) as f32 / SCALE;
     // An edge of an image can fall between device pixels, and blends there.
     let (xs, ys) = extent(&image, RED);
@@ -87,7 +82,8 @@ fn a_local_image_shows_at_its_size_a_wide_one_fits_the_line_and_others_show_alt_
         "{width} {height}"
     );
     let (xs, ys) = extent(&image, BLUE);
-    let line = 100. * cell;
+    // The sheet is 700 pixels wide, and its body lies 10 pixels inside each edge.
+    let line = 680.;
     let (width, height) = (logical(xs), logical(ys.clone()));
     // GPUI snaps the image's edges to device pixels and draws the image at its aspect ratio
     // inside them, so a device pixel of height moves the width by the aspect ratio in device

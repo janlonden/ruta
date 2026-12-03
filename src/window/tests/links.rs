@@ -9,7 +9,7 @@ use super::mouse::text_point;
 use super::*;
 
 /// `⌘` on macOS and Ctrl on Linux.
-fn link_modifier() -> Modifiers {
+pub(super) fn link_modifier() -> Modifiers {
     if cfg!(target_os = "macos") {
         Modifiers::command()
     } else {

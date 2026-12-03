@@ -19,8 +19,8 @@ pub(crate) const LINE_HEIGHT: f32 = 1.5;
 
 /// The space around each terminal. Two terminals side by side are twice this far apart.
 pub(crate) const GAP: f32 = 3.;
-/// The corner of a box: a terminal, the preview, the palette, the file search, the context
-/// menu, a confirmation and the problems with the config file.
+/// The corner of a box: a terminal, the preview's sheet, the palette, the file search, the
+/// context menu, a confirmation and the problems with the config file.
 pub(crate) const CORNER_RADIUS: f32 = 8.;
 /// The space between a terminal's left or right edge and its text.
 pub(crate) const PADDING: f32 = 12.;
@@ -163,6 +163,15 @@ pub(crate) const PART_GAP: f32 = 6.;
 /// `⇧⌘P`, at the default font size: 0.3 times the font size.
 const KEY_SYMBOL_GAP: f32 = 3.6;
 
+/// How opaque the veil over the terminals is while the preview is open: the window's
+/// background at this opacity, so the terminals show through it.
+pub(crate) const VEIL_OPACITY: f32 = 0.72;
+/// The widest the preview's sheet gets at the default font size: a text file's line numbers of
+/// up to four digits and 80 characters on one row.
+pub(crate) const SHEET_WIDTH: f32 = 700.;
+/// The space between the grid's edge and the preview's sheet: above and below it, and at
+/// each side when the grid is narrower than the sheet's widest.
+pub(crate) const SHEET_MARGIN: f32 = 28.;
 /// The height of the preview's title row, with the file's name and the actions, at the
 /// default font size.
 pub(crate) const PREVIEW_TITLE_ROW_HEIGHT: f32 = 40.;
@@ -431,6 +440,12 @@ pub(crate) fn box_over_grid(cx: &App) -> Div {
 /// box color, the corner of a box and one shadow under it.
 pub(crate) fn problems_box(cx: &App) -> Div {
     shadowed_box(&PROBLEMS_SHADOW_DARK, &PROBLEMS_SHADOW_LIGHT, cx)
+}
+
+/// The preview's sheet over the grid: the focused terminal's background with the corner and
+/// the shadows of a box over the grid.
+pub(crate) fn sheet(cx: &App) -> Div {
+    box_over_grid(cx).bg(hsla(theme(cx).terminal_background))
 }
 
 /// A box with the box color and shadows under it: `dark` in dark mode and `light` in light

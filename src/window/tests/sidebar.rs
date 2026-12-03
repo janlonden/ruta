@@ -804,7 +804,7 @@ mod screenshots {
     }
 
     #[test]
-    fn the_diff_of_a_change_covers_the_grid() {
+    fn the_diff_of_a_change_shows_on_the_sheet() {
         let repo = testing::repo("shot-diff", &[("a.rs", "fn a() {}\n")]);
         write(&repo, "a.rs", "fn a() {}\nfn b() {}\n");
         let (mut cx, window) = screenshot_window_with_sidebar(&repo);
@@ -820,7 +820,7 @@ mod screenshots {
             let (r, g, b) = (i32::from(pixel.r), i32::from(pixel.g), i32::from(pixel.b));
             r > 200 && g > r + 10 && g > b + 5
         };
-        // A band across the preview, not a few stray pixels.
+        // A band across the sheet, not a few stray pixels.
         let band = 300. * 15. * SCALE * SCALE;
         assert!(count(&before, GRID, HEIGHT, added_line) < band as usize);
         assert!(count(&after, GRID, HEIGHT, added_line) > band as usize);
@@ -837,14 +837,14 @@ mod screenshots {
         wait_until("the diff loads", &mut cx, window, has_preview);
         let image = screenshot(&mut cx, window);
         let background = Theme::light().terminal_background;
-        // The preview starts at x = 263, and its row with the file's name ends at y = 83. The
-        // strip along its left edge, between its corners, has only its background, so no line
-        // runs around the preview or under that row.
-        assert!(area_is(&image, 263.0..270.0, 55.0..340.0, background));
-        // The diff starts 10 pixels inside the preview. Under its two lines of code the
-        // background runs from the preview's edge into the diff, so GPUI Kit draws no line
+        // The sheet spans x = 288 to 689 and y = 68 to 329, and its row with the file's name
+        // ends at y = 108. The strip along its left edge, between its corners, has only its
+        // background, so no line runs around the sheet or under that row.
+        assert!(area_is(&image, 288.0..295.0, 80.0..317.0, background));
+        // The diff starts 10 pixels inside the sheet. Under its two lines of code the
+        // background runs from the sheet's edge into the diff, so GPUI Kit draws no line
         // around the diff.
-        assert!(area_is(&image, 263.0..280.0, 250.0..340.0, background));
+        assert!(area_is(&image, 288.0..305.0, 250.0..317.0, background));
     }
 
     #[test]
@@ -860,10 +860,10 @@ mod screenshots {
         let image = screenshot(&mut cx, window);
         dump(&image, "sidebar-text");
         let background = Theme::light().terminal_background;
-        // The editor starts 10 pixels inside the preview. Under its one line of code the
-        // background runs from the preview's edge into the editor, so GPUI Kit draws no line
-        // around the editor.
-        assert!(area_is(&image, 263.0..280.0, 250.0..340.0, background));
+        // The editor starts 10 pixels inside the sheet, which starts at x = 288 and ends at
+        // y = 329. Under its one line of code the background runs from the sheet's edge into
+        // the editor, so GPUI Kit draws no line around the editor.
+        assert!(area_is(&image, 288.0..305.0, 250.0..317.0, background));
     }
 
     #[test]
