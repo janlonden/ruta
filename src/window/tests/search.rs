@@ -37,8 +37,8 @@ fn current_match(
     window
         .read_with(cx, |this, cx| {
             let view = this.terminal(id).unwrap().read(cx);
-            let found = view.search()?.current()?.clone();
             let term = view.pty().term().lock();
+            let found = view.search()?.current(&term)?;
             Some(term.bounds_to_string(*found.start(), *found.end()))
         })
         .unwrap()
@@ -53,10 +53,10 @@ fn current_match_shows(
     window
         .read_with(cx, |this, cx| {
             let view = this.terminal(id).unwrap().read(cx);
-            let Some(found) = view.search().and_then(|search| search.current().cloned()) else {
+            let term = view.pty().term().lock();
+            let Some(found) = view.search().and_then(|search| search.current(&term)) else {
                 return false;
             };
-            let term = view.pty().term().lock();
             let top = -(term.grid().display_offset() as i32);
             let bottom = top + term.screen_lines() as i32;
             (top..bottom).contains(&found.start().line.0)
@@ -187,8 +187,8 @@ fn enter_goes_to_older_matches_and_shift_enter_to_newer_ones_up_to_the_ends(
         let line = window
             .read_with(&cx, |this, cx| {
                 let view = this.terminal(id).unwrap().read(cx);
-                let found = view.search().unwrap().current().unwrap().clone();
                 let term = view.pty().term().lock();
+                let found = view.search().unwrap().current(&term).unwrap();
                 let mut after = *found.end();
                 after.column += 1;
                 term.bounds_to_string(after, after)
@@ -255,20 +255,35 @@ fn output_while_the_row_is_open_counts_new_matches_and_keeps_the_current_one(
             this.terminal(id).unwrap().read(cx).pty().write(&b"\n"[..]);
         })
         .unwrap();
-    wait_for("the fourth match arrives", &mut cx, |cx| {
-        shown_note(&window, id, cx).as_deref() == Some("3 of 4")
-    });
-    let number = window
-        .read_with(&cx, |this, cx| {
-            let view = this.terminal(id).unwrap().read(cx);
-            let found = view.search().unwrap().current().unwrap().clone();
-            let term = view.pty().term().lock();
-            let mut after = *found.end();
-            after.column += 1;
-            term.bounds_to_string(*found.start(), after)
+    // The first search can run between the fourth match and the 50 lines, which then scroll
+    // the current match up before the next search.
+    wait_for("the 50 lines arrive", &mut cx, |cx| {
+        read_term(&window, id, cx, |term| {
+            let grid = term.grid();
+            (grid.topmost_line().0..=grid.bottommost_line().0).any(|line| {
+                let row = &grid[alacritty_terminal::index::Line(line)];
+                let text: String = (0..grid.columns())
+                    .map(|column| row[alacritty_terminal::index::Column(column)].c)
+                    .collect();
+                text.trim_end() == "50"
+            })
         })
-        .unwrap();
-    assert_eq!(number, "found 2");
+    });
+    let current_text = |cx: &mut VisualTestContext| {
+        window
+            .read_with(cx, |this, cx| {
+                let view = this.terminal(id).unwrap().read(cx);
+                let term = view.pty().term().lock();
+                let found = view.search().unwrap().current(&term).unwrap();
+                let mut after = *found.end();
+                after.column += 1;
+                term.bounds_to_string(*found.start(), after)
+            })
+            .unwrap()
+    };
+    wait_for("the search after the last output", &mut cx, |cx| {
+        shown_note(&window, id, cx).as_deref() == Some("3 of 4") && current_text(cx) == "found 2"
+    });
 }
 
 #[gpui::test]

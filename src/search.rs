@@ -18,6 +18,10 @@ pub(crate) struct Search {
     matches: Vec<Match>,
     /// An index into `matches`.
     current: usize,
+    /// How many lines the scrollback held when the search ran. Output that scrolls moves the
+    /// text up by the lines the scrollback gains, and the matches move with it until the next
+    /// search.
+    history: usize,
 }
 
 impl Search {
@@ -27,6 +31,7 @@ impl Search {
             query: query.to_string(),
             matches: matches_in(term, query, Vec::new()),
             current: 0,
+            history: term.history_size(),
         }
     }
 
@@ -44,12 +49,25 @@ impl Search {
             query: self.query,
             matches,
             current,
+            history: term.history_size(),
         }
     }
 
-    /// The current match, or `None` when nothing matches.
-    pub(crate) fn current(&self) -> Option<&Match> {
-        self.matches.get(self.current)
+    /// The current match where its text is in `term` now, or `None` when nothing matches.
+    pub(crate) fn current<T>(&self, term: &Term<T>) -> Option<Match> {
+        let moved = self.moved(term);
+        self.matches.get(self.current).map(|found| {
+            let start = *found.start();
+            let end = *found.end();
+            Point::new(start.line - moved, start.column)..=Point::new(end.line - moved, end.column)
+        })
+    }
+
+    /// How many lines the text has moved up in `term` since the search ran. Once the
+    /// scrollback is full it gains no lines, and the matches stay where they were until the
+    /// next search (`docs/design.md`, "Find in the scrollback").
+    fn moved<T>(&self, term: &Term<T>) -> i32 {
+        term.history_size() as i32 - self.history as i32
     }
 
     /// The search with the next older match current, the one above, which Enter goes to. At
@@ -85,12 +103,15 @@ impl Search {
         Some(format!("{} of {}", self.current + 1, self.matches.len()))
     }
 
-    /// The walk over the matches that the paint takes with the character cells it draws,
-    /// starting at `top`, the first character cell shown.
-    pub(crate) fn marks(&self, top: Point) -> Marks<'_> {
+    /// The walk over the matches in `term` that the paint takes with the character cells it
+    /// draws, starting at `top`, the first character cell shown.
+    pub(crate) fn marks<T>(&self, term: &Term<T>, top: Point) -> Marks<'_> {
+        let moved = self.moved(term);
+        let top = Point::new(top.line + moved, top.column);
         Marks {
             search: self,
             left: self.matches.partition_point(|found| *found.end() >= top),
+            moved,
         }
     }
 
@@ -118,6 +139,8 @@ pub(crate) struct Marks<'a> {
     /// How many matches the walk has not passed. The matches are newest first, so the next one
     /// is at `left - 1`.
     left: usize,
+    /// How many lines the text has moved up since the search ran.
+    moved: i32,
 }
 
 impl Marks<'_> {
@@ -125,6 +148,8 @@ impl Marks<'_> {
     /// before. The method takes `&mut self` on the paint's hot path, so the walk moves forward
     /// in place (`docs/rust-standards.md`, "Ownership and speed").
     pub(crate) fn at(&mut self, point: Point) -> Option<InMatch> {
+        // The matches hold the places of the text when the search ran.
+        let point = Point::new(point.line + self.moved, point.column);
         let matches = &self.search.matches;
         while self.left > 0 && *matches[self.left - 1].end() < point {
             self.left -= 1;

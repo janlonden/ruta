@@ -1,7 +1,7 @@
 //! The task list items of Rendered Markdown, whose checkbox Ruta draws (`docs/design.md`,
 //! Look).
 
-use super::super::click::click_at;
+use super::super::click_at;
 use super::super::toolbar::app_with_real_text;
 use super::*;
 use crate::colors::Theme;

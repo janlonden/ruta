@@ -1,6 +1,6 @@
 //! Presses, moves and releases of the mouse in a terminal's text, and the wheel. This module is
 //! in the shell. `mouse::TextMouse` decides what each event does, and this module carries out
-//! its step: a report to the program, the selection or the scrollback.
+//! its step: a report to the program, the selection, the clipboard or the scrollback.
 
 use alacritty_terminal::grid::Scroll;
 use gpui::{
@@ -127,6 +127,7 @@ impl TerminalView {
                 self.select_from(position, click_count, shift, cx);
             }
             Step::Drag => self.mouse_drag(position, cx),
+            Step::CopySelection => self.copy_selection(cx),
             Step::Scrollback(lines) => {
                 self.pty.term().lock().scroll_display(Scroll::Delta(lines));
                 cx.notify();

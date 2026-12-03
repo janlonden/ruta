@@ -32,6 +32,8 @@ pub(crate) enum Step {
     },
     /// A drag extends the selection to the pointer.
     Drag,
+    /// A press that selected has ended, and the view copies the selection, if there is one.
+    CopySelection,
     /// The view scrolls back by this many lines, up when positive.
     Scrollback(i32),
 }
@@ -141,7 +143,7 @@ impl TextMouse {
                     Some(button) => {
                         ended.report(ReportKind::Release(button), cell, modifiers, mode)
                     }
-                    None => (ended, Step::Nothing),
+                    None => (ended, Step::CopySelection),
                 };
                 let ended = TextMouse {
                     reported_cell: None,

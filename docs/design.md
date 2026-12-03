@@ -36,6 +36,8 @@ The preview was tried in a sixth prototype, over four rounds. Jan chose its vari
 
 Version 1 has scrollback, search in the scrollback, selection with copy and paste, select all, true color, and reflow on resize. It leaves out ligatures and inline images.
 
+When the button comes up after a selection with the mouse in a terminal, Ruta copies the selected text to the clipboard as plain text. That holds for a drag, a double click that selects a word, a triple click that selects a line, and a Shift-click that extends the selection. A plain click clears the selection and leaves the clipboard as it was, and so does a selection with no text in it. Select all doesn't copy, so `⌘A` and then `⌘C` on macOS, or `Ctrl+Shift+A` and then `Ctrl+Shift+C` on Linux and Windows, copy everything. The preview doesn't copy a selection when the button comes up.
+
 "Clear scrollback" drops the scrollback and the lines above the cursor, so the prompt moves to the top. The terminal clears them itself, because a shell that clears the screen pushes the screen into the scrollback. Only the cursor's line stays, so a prompt of two lines loses its upper line until the shell draws the next prompt. On the alternate screen it changes nothing, because a program such as vim owns that screen.
 
 The wheel and four keys scroll the scrollback: Shift+PageUp and Shift+PageDown by one page, and `⌘Home` and `⌘End` to the top and the bottom. PageUp and PageDown without Shift go to the program, as in other terminals. The alternate screen has no scrollback, so the four keys do nothing there. Typing scrolls back to the bottom.
@@ -62,7 +64,7 @@ The file name of the shell program, in any case and without `.exe`, picks how a 
 - While the row is open, the window gives the keyboard back to its field, such as after the palette closes or a focus key returns to the terminal. A click in the terminal's text gives the text the keyboard and leaves the row open.
 - The field edits as the rename field does (see "Keyboard"). Its Enter, Shift+Enter and Esc are GPUI Kit's keys, and the config file doesn't change them.
 - Output that arrives while the row is open finds the query again, which updates the count and the highlights. The current match stays on the same text, and the terminal doesn't scroll to it. A newer match below it raises its place by one. "Clear scrollback" finds the query again too.
-- The first output after a search finds the query again at once, and starts a pause of 200 milliseconds. Output during the pause is found when the pause ends, which starts the next pause, so a stream of output costs one search per pause. Until then the count and the highlights show the text before that output, and new output that scrolls the text moves it away from its highlights for up to one pause. A search of a full scrollback of 10,000 lines of 100 columns takes about 10 milliseconds in a release build and 60 in a debug build. It runs on the main thread, because it holds the terminal's lock, which the paint and the reader of the shell's output also take, so a search on another thread would hold up the paint as long.
+- The first output after a search finds the query again at once, and starts a pause of 200 milliseconds. Output during the pause is found when the pause ends, which starts the next pause, so a stream of output costs one search per pause. Until then the count and the highlights show the matches in the text before that output. The highlights move up with the text that output scrolls. Once the scrollback is full it gains no lines, and output that scrolls moves the text away from its highlights for up to one pause. A search of a full scrollback of 10,000 lines of 100 columns takes about 10 milliseconds in a release build and 60 in a debug build. It runs on the main thread, because it holds the terminal's lock, which the paint and the reader of the shell's output also take, so a search on another thread would hold up the paint as long.
 - The search keeps the current match by its place counted from the oldest match. When the scrollback is full, new output drops its oldest lines, and each match that leaves with them moves the current match to the next newer one. A program that rewrites the screen above the current match and removes or adds a match there also moves the current match to another one.
 
 ## Titles and marks
@@ -348,7 +350,7 @@ The look is variant C of the look prototype, with the hairlines taken out as in 
 - Notification sequences (OSC 9, 777 and 99), and the message text they carry
 - A notification when a command ends in a terminal that isn't focused
 - Automatic redistribution when a terminal opens or closes
-- Copy on select, and middle-click paste of the primary selection
+- Middle-click paste of the primary selection
 - Settings for the cursor shape and blink, environment variables, a startup command and the scrollback size
 - Reopening a closed terminal
 - Search inside file contents, and a side-by-side diff
