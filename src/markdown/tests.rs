@@ -1,4 +1,4 @@
-//! Tests of the keys that scroll Rendered Markdown.
+//! Tests of the keys that scroll Rendered Markdown and of the look of its headings.
 
 use super::*;
 use crate::keys::Modifiers;
@@ -56,4 +56,19 @@ fn other_keys_and_other_chords_do_not_scroll() {
     assert_eq!(press("down", shift), None);
     assert_eq!(press("up", alt), None);
     assert_eq!(press("space", CMD), None);
+}
+
+#[test]
+fn the_headings_of_levels_1_to_3_are_large_and_the_others_are_not() {
+    assert_eq!(
+        (1..=6).map(heading).collect::<Vec<_>>(),
+        [
+            Heading::Large(LargeHeading::First),
+            Heading::Large(LargeHeading::Second),
+            Heading::Large(LargeHeading::Third),
+            Heading::Lower,
+            Heading::Lower,
+            Heading::Lower,
+        ]
+    );
 }

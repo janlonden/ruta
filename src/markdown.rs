@@ -1,5 +1,5 @@
 //! The decisions of Rendered Markdown (`docs/design.md`, Rendered Markdown): which key scrolls
-//! how far, and in its children, which image shows its file (`image`), where a link leads
+//! how far, which headings are large, and in its children, which image shows its file (`image`), where a link leads
 //! (`link`) and how a task list reads (`task`). This module is in the pure core, and
 //! `markdown_view` in the shell draws the text.
 
@@ -50,6 +50,35 @@ pub(crate) fn scroll(press: &KeyPress) -> Option<Scroll> {
         "home" => Some(Scroll::Top),
         "end" => Some(Scroll::Bottom),
         _ => None,
+    }
+}
+
+/// How a heading of Rendered Markdown stands apart from its prose (`docs/design.md`, Look).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Heading {
+    /// A heading of level 1, 2 or 3: larger than the prose and semibold.
+    Large(LargeHeading),
+    /// A heading of level 4, 5 or 6: the size of the prose, in medium weight and dim.
+    Lower,
+}
+
+/// The level of a large heading, which sets its size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LargeHeading {
+    First,
+    Second,
+    Third,
+}
+
+/// The heading of `level`, which Markdown counts from 1 to 6. GPUI Kit never passes 0, and it
+/// would be the first level.
+#[must_use]
+pub(crate) fn heading(level: u8) -> Heading {
+    match level {
+        0 | 1 => Heading::Large(LargeHeading::First),
+        2 => Heading::Large(LargeHeading::Second),
+        3 => Heading::Large(LargeHeading::Third),
+        _ => Heading::Lower,
     }
 }
 

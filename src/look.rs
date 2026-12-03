@@ -12,6 +12,7 @@ use gpui::{
 
 use crate::colors::{Theme, mix};
 use crate::config::{self, KeyLabel};
+use crate::markdown::{Heading, LargeHeading};
 use crate::{font_size, settings};
 
 /// The height of a line of terminal text, as a multiple of the font size.
@@ -234,12 +235,9 @@ pub(crate) const RULE_WIDTH: f32 = 40.;
 pub(crate) const RULE_MIX: f32 = 0.16;
 /// The space above and under a rule in Rendered Markdown.
 pub(crate) const RULE_SPACE: f32 = 10.;
-/// The headings of levels 1 to this one of Rendered Markdown are larger than its prose and
-/// semibold. The lower ones have the size of the prose and are medium and dim.
-pub(crate) const MARKDOWN_LARGE_HEADINGS: u8 = 3;
 /// The sizes of the large headings of Rendered Markdown, level 1 first, as multiples of the
 /// size of its prose.
-const MARKDOWN_HEADING_SCALES: [f32; MARKDOWN_LARGE_HEADINGS as usize] = [1.8, 1.35, 1.1];
+const MARKDOWN_HEADING_SCALES: [f32; 3] = [1.8, 1.35, 1.1];
 /// The space between two items of a task list in Rendered Markdown, as a multiple of the size
 /// of its prose, as GPUI Kit puts between two items of any other list.
 const MARKDOWN_ITEM_GAP: f32 = 0.25;
@@ -419,14 +417,16 @@ pub(crate) fn task_box_size(cx: &App) -> f32 {
     (markdown_body_size(cx) * TASK_BOX_SCALE).round()
 }
 
-/// The size of a heading of Rendered Markdown at `level`, from 1 to 6 (`docs/design.md`,
-/// Look).
-pub(crate) fn markdown_heading_size(level: u8, cx: &App) -> f32 {
-    let scale = MARKDOWN_HEADING_SCALES
-        .get(usize::from(level).wrapping_sub(1))
-        .copied()
-        .unwrap_or(1.);
-    markdown_body_size(cx) * scale
+/// The size of `heading` in Rendered Markdown, as a multiple of the size of its prose
+/// (`docs/design.md`, Look).
+pub(crate) fn markdown_heading_scale(heading: Heading) -> f32 {
+    let [first, second, third] = MARKDOWN_HEADING_SCALES;
+    match heading {
+        Heading::Large(LargeHeading::First) => first,
+        Heading::Large(LargeHeading::Second) => second,
+        Heading::Large(LargeHeading::Third) => third,
+        Heading::Lower => 1.,
+    }
 }
 
 /// The length of a part of the layout that grows with the font size: `at_default` pixels

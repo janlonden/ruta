@@ -21,10 +21,10 @@ use crate::colors::Theme;
 use crate::look::{
     self, CORNER_RADIUS, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX, MARKDOWN_BAR_THICKNESS,
     MARKDOWN_BOX_MIX, MARKDOWN_BOX_PADDING_X, MARKDOWN_BOX_PADDING_Y, MARKDOWN_FONT,
-    MARKDOWN_LARGE_HEADINGS, MARKDOWN_LINE_HEIGHT, MARKDOWN_PADDING, PADDING, QUOTE_BAR_MIX,
-    QUOTE_TEXT_MIX, RULE_MIX, RULE_SPACE, RULE_WIDTH, TABLE_HEAD_MIX,
+    MARKDOWN_LINE_HEIGHT, MARKDOWN_PADDING, PADDING, QUOTE_BAR_MIX, QUOTE_TEXT_MIX, RULE_MIX,
+    RULE_SPACE, RULE_WIDTH, TABLE_HEAD_MIX,
 };
-use crate::markdown::{self, Images, Scroll, link};
+use crate::markdown::{self, Heading, Images, Scroll, link};
 use crate::settings;
 use crate::typing;
 
@@ -468,8 +468,7 @@ fn style(window: &Window, cx: &App) -> TextViewStyle {
     let window_background = look::hsla(theme.window_background);
     let foreground = look::hsla(theme.foreground);
     let dim = look::hsla(theme.dim);
-    let sizes: [f32; 6] =
-        std::array::from_fn(|index| look::markdown_heading_size(index as u8 + 1, cx));
+    let body = look::markdown_body_size(cx);
     TextViewStyle::default()
         .with_foreground(foreground)
         .with_muted_foreground(dim)
@@ -530,15 +529,14 @@ fn style(window: &Window, cx: &App) -> TextViewStyle {
             look::markdown_paragraph_gap(cx) / f32::from(window.rem_size()),
         ))
         .with_heading(move |level| {
-            let size = sizes[usize::from(level.clamp(1, 6)) - 1];
+            let heading = markdown::heading(level);
             // The lower headings stand apart from the prose by weight and color, not size.
-            let (weight, color) = if level <= MARKDOWN_LARGE_HEADINGS {
-                (FontWeight::SEMIBOLD, foreground)
-            } else {
-                (FontWeight::MEDIUM, dim)
+            let (weight, color) = match heading {
+                Heading::Large(_) => (FontWeight::SEMIBOLD, foreground),
+                Heading::Lower => (FontWeight::MEDIUM, dim),
             };
             StyleRefinement::default()
-                .text_size(px(size))
+                .text_size(px(body * look::markdown_heading_scale(heading)))
                 .font_weight(weight)
                 .text_color(color)
         })
