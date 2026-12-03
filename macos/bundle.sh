@@ -5,10 +5,19 @@
 set -eu
 
 cd "$(dirname "$0")/.."
+
+# The script writes the new binary over the one in the bundle, which ends a Ruta that runs from
+# it, with every terminal and the programs in them.
+app=target/release/Ruta.app
+running=$(pgrep -f "^$PWD/$app/Contents/MacOS/ruta" || true)
+if [ -n "$running" ]; then
+    echo "bundle.sh: Ruta runs from $app (pid $running). Quit it first, because a rebuild ends it and the terminals in it." >&2
+    exit 1
+fi
+
 cargo build --release
 
 # The script writes over the bundle in place, so a rebuild keeps the folder that macOS knows.
-app=target/release/Ruta.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp macos/Info.plist "$app/Contents/Info.plist"
 cp target/release/ruta "$app/Contents/MacOS/ruta"
