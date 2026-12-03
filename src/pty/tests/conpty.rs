@@ -23,6 +23,10 @@ fn a_child_of_the_shell_runs_and_names_the_terminal_until_ctrl_c_stops_it() {
         pty.foreground_command().as_deref() == Some("PING")
     });
     assert!(pty.has_running_command());
+    // A process shows in the snapshot before its startup code joins the console, and the
+    // console sends a Ctrl+C only to the processes that have joined. Ping's first line shows
+    // that it has.
+    wait_for("ping writes", || screen_text(&pty).contains("Pinging"));
     pty.write(vec![0x03]);
     wait_for_showing(
         "Ctrl+C stops ping",
