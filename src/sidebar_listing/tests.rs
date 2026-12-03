@@ -119,3 +119,32 @@ fn a_repo_made_in_the_followed_folder_shows_its_branch_and_changes(cx: &mut Test
     });
     assert_eq!(entries(&listing, cx), ["Untracked a.txt"]);
 }
+
+/// What the sidebar says about its folder, such as that it can't watch it.
+fn message(listing: &Entity<SidebarListing>, cx: &mut TestAppContext) -> Option<String> {
+    listing.read_with(cx, |listing, _| {
+        listing.sidebar().message().map(ToString::to_string)
+    })
+}
+
+#[gpui::test]
+fn a_folder_that_cant_be_watched_shows_a_message_until_a_watched_folder_follows(
+    cx: &mut TestAppContext,
+) {
+    // A folder that doesn't exist can't be watched on any platform.
+    let gone = testing::folder("listing-unwatched").join("gone");
+    let listing = follow(&gone, cx);
+    wait_for("the sidebar says it can't watch the folder", cx, |cx| {
+        message(&listing, cx).is_some_and(|message| message.starts_with("Ruta can't watch"))
+    });
+    let repo = testing::repo("listing-watched-again", &[("a.txt", "a\n")]);
+    listing.update(cx, |listing, cx| listing.follow(repo.clone(), cx));
+    wait_for("the tree is listed", cx, |cx| {
+        entries(&listing, cx) == ["a.txt"]
+    });
+    write(&repo, "b.txt", "new\n");
+    wait_for("the watch lists the new file", cx, |cx| {
+        entries(&listing, cx) == ["a.txt", "b.txt"]
+    });
+    assert_eq!(message(&listing, cx), None);
+}

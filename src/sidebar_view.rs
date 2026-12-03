@@ -175,10 +175,14 @@ impl Focusable for SidebarView {
 impl Render for SidebarView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
+        let dim = theme.dim;
         let focused = self.focus_handle.contains_focused(window, cx);
         let sidebar = self.listing.read(cx).sidebar();
         let lines = Rc::clone(sidebar.lines());
         let selected = sidebar.selected();
+        let message = sidebar
+            .message()
+            .map(|message| SharedString::from(Arc::clone(message)));
         // The selected entry has a faint fill, and the focused terminal's background while the
         // sidebar has the keyboard (`docs/design.md`, Look).
         let selection = if focused {
@@ -237,6 +241,14 @@ impl Render for SidebarView {
             .flex_col()
             .pb(px(SIDEBAR_INSET))
             .child(list)
+            .children(message.map(|message| {
+                div()
+                    .flex_none()
+                    .pt(px(SIDEBAR_INSET))
+                    .px(px(SIDEBAR_INSET + ENTRY_PADDING))
+                    .text_color(look::hsla(dim))
+                    .child(message)
+            }))
     }
 }
 

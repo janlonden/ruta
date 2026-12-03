@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+#[cfg(unix)]
 use alacritty_terminal::vte::ansi::Rgb;
 
 #[cfg(unix)]
@@ -142,7 +143,9 @@ fn git_output(root: &Path, args: &[&str]) -> Vec<u8> {
     output.stdout
 }
 
-/// A PNG file of `width` by `height` pixels in one color.
+/// A PNG file of `width` by `height` pixels in one color. Only the window tests use it, and
+/// they are `cfg(unix)`.
+#[cfg(unix)]
 pub(crate) fn png(width: u32, height: u32, color: Rgb) -> Vec<u8> {
     let mut bytes = std::io::Cursor::new(Vec::new());
     image::RgbImage::from_pixel(width, height, image::Rgb([color.r, color.g, color.b]))

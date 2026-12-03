@@ -5,8 +5,9 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Context, Div, Entity, FontWeight, IntoElement, MouseButton, MouseDownEvent,
-    SharedString, Subscription, Window, div, prelude::*, px,
+    AnyElement, App, AsyncWindowContext, Context, Div, Entity, FontWeight, IntoElement,
+    MouseButton, MouseDownEvent, SharedString, Subscription, Task, WeakEntity, Window, div,
+    prelude::*, px,
 };
 
 use super::{OpenBox, RutaWindow};
@@ -22,9 +23,9 @@ use crate::rename_field::{RenameEvent, RenameField};
 use crate::status::{Mark, MinimizedTerminal, Status};
 use crate::toolbar;
 
-/// How often the window asks each PTY for the command in the foreground. Nothing signals a
-/// change of the foreground process group, so the window polls it.
-pub(super) const STATUS_INTERVAL: Duration = Duration::from_millis(500);
+/// How often the window asks for the command in the foreground of each terminal. Nothing
+/// signals a change of the foreground process group, so the window polls it.
+const STATUS_INTERVAL: Duration = Duration::from_millis(500);
 
 /// The field that edits a terminal's title, while it is open.
 pub(super) struct Renaming {
@@ -123,15 +124,24 @@ impl RutaWindow {
         }
     }
 
-    /// Asks each terminal for its command in the foreground and updates the titles and marks
-    /// that changed.
-    pub(super) fn update_statuses(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let commands: Vec<(TerminalId, Option<String>)> = self
-            .terminals
-            .iter()
-            .map(|(&id, terminal)| (id, terminal.view.read(cx).pty().foreground_command()))
-            .collect();
-        self.change_arrangement(|arrangement| arrangement.poll(&commands), window, cx);
+    /// Asks each terminal for its command in the foreground once per `STATUS_INTERVAL` until
+    /// the window closes, and updates the titles and marks that changed.
+    pub(super) fn poll_statuses(window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(STATUS_INTERVAL).await;
+                let Ok(commands) = foreground_commands(&this, cx).await else {
+                    break;
+                };
+                let poll = |arrangement: &Arrangement| arrangement.poll(&commands);
+                let updated = this.update_in(cx, |this, window, cx| {
+                    this.change_arrangement(poll, window, cx);
+                });
+                if updated.is_err() {
+                    break;
+                }
+            }
+        })
     }
 
     /// Gives the window the focused terminal's title, so that the Window menu, Mission Control
@@ -255,6 +265,47 @@ impl RutaWindow {
             .children(entries)
             .children(more)
     }
+}
+
+/// The command in the foreground of each terminal, or `None` for an idle shell.
+type Commands = Vec<(TerminalId, Option<String>)>;
+
+/// The command in the foreground of each of the window's terminals, or an error once the
+/// window has closed. On Unix each PTY answers with a few system calls on the main thread.
+#[cfg(unix)]
+fn foreground_commands(
+    this: &WeakEntity<RutaWindow>,
+    cx: &mut AsyncWindowContext,
+) -> impl Future<Output = anyhow::Result<Commands>> {
+    let commands = this.update(cx, |this, cx| {
+        this.terminals
+            .iter()
+            .map(|(&id, terminal)| (id, terminal.view.read(cx).pty().foreground_command()))
+            .collect()
+    });
+    std::future::ready(commands)
+}
+
+/// The command in the foreground of each of the window's terminals, or an error once the
+/// window has closed. On Windows the answer lists every process on the system, so the
+/// background executor takes one list for all the terminals (`docs/rust-standards.md`,
+/// Ownership and speed).
+#[cfg(windows)]
+async fn foreground_commands(
+    this: &WeakEntity<RutaWindow>,
+    cx: &mut AsyncWindowContext,
+) -> anyhow::Result<Commands> {
+    let (ids, pids): (Vec<TerminalId>, Vec<u32>) = this.update(cx, |this, cx| {
+        this.terminals
+            .iter()
+            .map(|(&id, terminal)| (id, terminal.view.read(cx).pty().pid()))
+            .unzip()
+    })?;
+    let commands = cx
+        .background_executor()
+        .spawn(async move { crate::pty::newest_commands(&pids) })
+        .await;
+    Ok(ids.into_iter().zip(commands).collect())
 }
 
 /// A dot: hollow when idle, filled with the accent when running, yellow for attention and red

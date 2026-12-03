@@ -14,12 +14,6 @@ fn grid_size(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> (
         .unwrap()
 }
 
-fn problems(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<String> {
-    window
-        .read_with(cx, |this, _| this.problem_lines())
-        .unwrap()
-}
-
 #[gpui::test]
 fn the_font_tries_the_fallbacks_of_the_config_file_in_order(cx: &mut TestAppContext) {
     let (_, mut cx) = open(&testing::folder("fallbacks"), cx);
