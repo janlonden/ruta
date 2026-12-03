@@ -186,6 +186,8 @@ impl SidebarListing {
                     // would only crowd the narrow sidebar.
                     error.paths.clear();
                     let reason = error.to_string();
+                    // The update fails only once the window is closed, and then nothing shows
+                    // the sidebar or its message.
                     this.update(cx, |this, cx| {
                         this.change(|sidebar| sidebar.not_watched(&reason), cx);
                     })
