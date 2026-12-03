@@ -497,13 +497,19 @@ fn style(window: &Window, cx: &App) -> TextViewStyle {
             background_color: Some(look::text_mix(theme, INLINE_CODE_MIX)),
             ..Default::default()
         })
+        // Code names the one font here, because Kit's theme may hold another. On Linux and
+        // Windows Kit replaces a family with the name of its own default by a guess it makes
+        // once per process, from the fonts of the first app that asks.
         .with_inline_code_style(
-            StyleRefinement::default().text_size(px(look::inline_code_size(cx))),
+            StyleRefinement::default()
+                .font_family(look::font_family(cx))
+                .text_size(px(look::inline_code_size(cx))),
         )
         // Kit's own label names the language in the top right corner, and Kit's top padding
         // makes room for it only in a block that has a language, so `pt` stays unset.
         .with_code_block(
             StyleRefinement::default()
+                .font_family(look::font_family(cx))
                 .rounded(px(CORNER_RADIUS))
                 .border_color(window_background)
                 .px(px(MARKDOWN_BOX_PADDING_X)),
@@ -565,7 +571,7 @@ impl Render for MarkdownView {
             // The preview's body lies inside the sheet already.
             .px(px(MARKDOWN_PADDING - PADDING))
             // Kit draws the prose in the font and at the size of the element around its text
-            // view, and code in the font of its theme, which is the one font.
+            // view, and code in the one font that `style` names.
             .font_family(MARKDOWN_FONT)
             .text_size(px(look::markdown_body_size(cx)))
             .debug_selector(|| "markdown".into())
