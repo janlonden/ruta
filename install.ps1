@@ -4,7 +4,7 @@
 #
 #     irm https://github.com/janlonden/ruta/releases/latest/download/install.ps1 | iex
 #
-# Running it again installs the latest release over the installed one.
+# Running it again installs the latest release over the installed one, also while Ruta runs.
 # docs/adr/0006-a-windows-release-with-a-powershell-install-script.md has the reasons.
 #
 # The file holds only ASCII characters, because Invoke-RestMethod in PowerShell 5.1 reads a
@@ -74,17 +74,30 @@
     }
 
     # Writing to a temporary name and renaming it means an interrupted copy never leaves half
-    # a ruta.exe. A running Ruta keeps its ruta.exe locked, so the rename fails while it runs.
+    # a ruta.exe. Windows allows renaming a running program but not writing over it or deleting
+    # it, so the installed ruta.exe moves aside to ruta.exe.old first, and the next launch of
+    # Ruta deletes that (docs/design.md, Updates). A ruta.exe.old that an older Ruta still runs
+    # from can't be deleted. Then no Ruta runs from ruta.exe, unless two run at once, so the new
+    # file can take its place.
     function Install-Exe($downloaded, $programs) {
         New-Item -ItemType Directory -Path $programs -Force | Out-Null
         $exe = Join-Path $programs 'ruta.exe'
         $new = Join-Path $programs 'ruta.exe.new'
+        $old = Join-Path $programs 'ruta.exe.old'
         Copy-Item -LiteralPath $downloaded -Destination $new -Force
+        Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue
         try {
+            if ((Test-Path -LiteralPath $exe) -and -not (Test-Path -LiteralPath $old)) {
+                Move-Item -LiteralPath $exe -Destination $old
+            }
             Move-Item -LiteralPath $new -Destination $exe -Force
         } catch {
             Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue
-            throw "couldn't replace $exe, most likely because Ruta is running. Quit Ruta and run the command again."
+            # A ruta.exe that moved aside goes back, so a failed update leaves Ruta installed.
+            if (-not (Test-Path -LiteralPath $exe)) {
+                Move-Item -LiteralPath $old -Destination $exe -ErrorAction SilentlyContinue
+            }
+            throw "couldn't replace $exe. Quit every Ruta and run the command again."
         }
         $exe
     }

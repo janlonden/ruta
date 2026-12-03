@@ -7,8 +7,8 @@
 //!   `markdown`, `menu`, `mouse`, `palette`, `percent_decoding`, `pointer`, `preview`,
 //!   `process/children.rs`, `saved`, `search`, `shell_integration`, `shell_program`,
 //!   `shell_quoting`, `sidebar`, `status`, `toolbar` and `update`.
-//! - The edge does I/O without GPUI: `git`, `process`, `pty`, `watch`, and the files
-//!   `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`, `preview/read.rs`,
+//! - The edge does I/O without GPUI: `git`, `old_program`, `process`, `pty`, `watch`, and the
+//!   files `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`, `preview/read.rs`,
 //!   `saved/file.rs` and `update/release.rs`.
 //! - The shell holds the GPUI views, windows and actions: every other module.
 
@@ -41,6 +41,7 @@ mod menu;
 mod menu_bar;
 mod menu_view;
 mod mouse;
+pub mod old_program;
 mod palette;
 mod palette_view;
 mod percent_decoding;

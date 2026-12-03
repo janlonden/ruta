@@ -22,7 +22,7 @@ The script puts `ruta.exe` in `%LOCALAPPDATA%\Programs\Ruta` and the shortcut `R
 
 The Windows release is an x86_64 build. Windows on Arm runs it through emulation, and the script installs it there too. Jan tests Ruta only on x86_64 Windows.
 
-Running the command again updates Ruta to the latest release. Ruta doesn't update itself. On Windows, quit Ruta first, because Windows doesn't let the script replace the `ruta.exe` of a running Ruta.
+Running the command again updates Ruta to the latest release. Ruta doesn't update itself. On Windows the command also works while Ruta runs. The script renames the running `ruta.exe` to `ruta.exe.old`, the next start of Ruta uses the new version, and that start deletes `ruta.exe.old`.
 
 To uninstall, delete the app and, if you want, its config and saved windows. The commands below use the default folders:
 
