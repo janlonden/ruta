@@ -544,3 +544,25 @@ fn the_branch_comes_with_the_listing_of_the_root_and_goes_when_the_root_changes(
     let (sidebar, _) = sidebar.follow(location("/other"));
     assert_eq!(sidebar.branch(), None);
 }
+
+#[test]
+fn a_root_that_cant_be_watched_keeps_its_entries_and_says_why() {
+    let sidebar = sidebar().not_watched("The inotify limit is reached.");
+    assert_eq!(
+        sidebar.message().map(AsRef::as_ref),
+        Some(
+            "Ruta can't watch this folder, so files that change on disk don't show by \
+             themselves. The inotify limit is reached."
+        )
+    );
+    assert_eq!(entries(&sidebar).len(), 3);
+}
+
+#[test]
+fn following_another_root_clears_the_message_that_the_old_root_cant_be_watched() {
+    let sidebar = sidebar().not_watched("No watch.");
+    let (sidebar, _) = sidebar.follow(location("/repo"));
+    assert!(sidebar.message().is_some());
+    let (sidebar, _) = sidebar.follow(location("/other"));
+    assert_eq!(sidebar.message(), None);
+}
