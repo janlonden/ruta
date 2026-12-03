@@ -123,3 +123,15 @@ _Avoid_: Popup, dropdown, right-click menu
 **Menu bar**:
 The system's menu at the top of the screen on macOS, which lists the app's commands with their keys. Linux and Windows have none.
 _Avoid_: Toolbar, app menu
+
+**Release**:
+A version of Ruta published on GitHub, which the install command installs.
+_Avoid_: Build, version (on its own)
+
+**Update**:
+A **Release** newer than the version of the running Ruta.
+_Avoid_: Upgrade, new version
+
+**Installed Ruta**:
+The copy of Ruta that the install command put in place. A build from source is not one, and only an installed Ruta looks for an **Update**.
+_Avoid_: Release build, app (on its own)
