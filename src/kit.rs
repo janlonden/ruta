@@ -3,6 +3,8 @@
 //! `actions::bind_keys` clears every binding when the config file changes, so this module keeps
 //! Kit's bindings and hands them back.
 
+use std::sync::Arc;
+
 use gpui::{App, Global, KeyBinding};
 use gpui_kit::component::input::{Copy, DeleteToPreviousWordStart, Search};
 use gpui_kit::component::{Theme, ThemeMode};
@@ -79,7 +81,9 @@ pub(crate) fn key_bindings(cx: &App) -> Vec<KeyBinding> {
 
 /// Gives Kit's views Ruta's font, colors and light or dark mode. Kit's border color is the
 /// preview's background, because no hairline is drawn anywhere (`docs/design.md`, Look). Kit
-/// draws a line in that color around the diff and under its row with the file's name.
+/// draws a line in that color around the diff and under its row with the file's name. The line
+/// numbers of a text file have that background too, because a text file sits straight on the
+/// sheet (`docs/design.md`, Sidebar).
 pub(crate) fn follow_look(cx: &mut App) {
     init(cx);
     let mode = if look::is_dark(cx) {
@@ -113,9 +117,14 @@ pub(crate) fn follow_look(cx: &mut App) {
         kit.colors.caret,
         kit.colors.selection,
     ];
+    let gutter = Some(look::hsla(theme.terminal_background));
     // The preview and the fields call this on every render, so a matching theme must not be
     // written again.
-    if kit.font_family == family && kit.font_size == size && current == colors {
+    if kit.font_family == family
+        && kit.font_size == size
+        && current == colors
+        && kit.highlight_theme.style.editor_gutter_background == gutter
+    {
         return;
     }
     let [
@@ -138,5 +147,8 @@ pub(crate) fn follow_look(cx: &mut App) {
         kit.colors.muted_foreground = muted_foreground;
         kit.colors.caret = caret;
         kit.colors.selection = selection;
+        let mut highlight = (*kit.highlight_theme).clone();
+        highlight.style.editor_gutter_background = gutter;
+        kit.highlight_theme = Arc::new(highlight);
     });
 }

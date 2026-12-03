@@ -95,7 +95,7 @@ fn window_with_preview(
 }
 
 /// Opens `a.txt`, the one file of the window's folder, from the file search.
-fn open_from_file_search(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) {
+pub(super) fn open_from_file_search(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) {
     cx.simulate_keystrokes(&crate::test_keys("cmd-p"));
     wait_for("the file search finds the file", cx, |cx| {
         window
