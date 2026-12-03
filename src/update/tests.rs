@@ -189,3 +189,19 @@ fn the_update_pill_reads_restart_ruta_once_the_program_file_changed() {
     assert_eq!(Offer::Restart(Some(&update)).pill_label(), "Restart Ruta");
     assert_eq!(Offer::Restart(None).pill_label(), "Restart Ruta");
 }
+
+#[test]
+fn the_install_commands_are_the_readmes() {
+    let readme = include_str!("../../README.md");
+    let unix =
+        "curl -fsSL https://github.com/janlonden/ruta/releases/latest/download/install.sh | sh";
+    let windows =
+        "irm https://github.com/janlonden/ruta/releases/latest/download/install.ps1 | iex";
+    assert_eq!(install_command(Platform::MacOs), unix);
+    assert_eq!(install_command(Platform::Linux), unix);
+    assert_eq!(install_command(Platform::Windows), windows);
+    for platform in [Platform::MacOs, Platform::Linux, Platform::Windows] {
+        let command = install_command(platform);
+        assert!(readme.contains(&format!("    {command}\n")), "{command}");
+    }
+}

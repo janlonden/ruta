@@ -9,6 +9,7 @@ use std::time::SystemTime;
 use serde::Deserialize;
 
 use crate::APP_NAME;
+use crate::command::Platform;
 
 /// A Release newer than the running Ruta.
 #[derive(Clone, Debug, PartialEq)]
@@ -80,6 +81,22 @@ pub(crate) fn about(running: &str, update: Option<&Update>) -> String {
     match update {
         Some(update) => format!("{version}\n\n{APP_NAME} {} is available.", update.version),
         None => version,
+    }
+}
+
+/// The title of the terminal that runs the install command.
+pub(crate) const INSTALL_TERMINAL_TITLE: &str = "Update Ruta";
+
+/// The README's install command for `platform`, which installs the latest Release over the
+/// running Ruta.
+pub(crate) fn install_command(platform: Platform) -> &'static str {
+    match platform {
+        Platform::MacOs | Platform::Linux => {
+            "curl -fsSL https://github.com/janlonden/ruta/releases/latest/download/install.sh | sh"
+        }
+        Platform::Windows => {
+            "irm https://github.com/janlonden/ruta/releases/latest/download/install.ps1 | iex"
+        }
     }
 }
 

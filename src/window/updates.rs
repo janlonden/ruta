@@ -4,11 +4,13 @@
 use gpui::{App, Context, IntoElement, MouseButton, SharedString, Window, div, prelude::*, px};
 use gpui_kit::component::tooltip::Tooltip;
 
-use super::RutaWindow;
+use super::{OPENED_SPLIT, RutaWindow, home_folder};
 use crate::actions::Restart;
+use crate::command::Platform;
 use crate::look::{self, MINIMIZED_BAR_PADDING, UPDATE_PILL_ICON};
+use crate::shell_program::Shell;
 use crate::toolbar::UpdatePill;
-use crate::update::Offer;
+use crate::update::{INSTALL_TERMINAL_TITLE, Offer};
 use crate::updates;
 
 impl RutaWindow {
@@ -50,12 +52,42 @@ impl RutaWindow {
             )
     }
 
-    /// Installs the Update, from a click on the update pill or the palette's "Install Ruta".
-    #[expect(
-        clippy::unused_self,
-        reason = "the install terminal, which opens in this window, is not built yet"
-    )]
-    pub(super) fn install_update(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
+    /// Installs the Update, from a click on the update pill or the palette's "Install Ruta":
+    /// opens the terminal "Update Ruta", which splits the focused terminal, and types the
+    /// install command into its shell (`docs/design.md`, Updates). While that terminal exists,
+    /// it focuses that terminal instead.
+    pub(super) fn install_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(id) = self.arrangement.named(INSTALL_TERMINAL_TITLE) {
+            if let Some(shown) = self.arrangement.show(id) {
+                self.close_preview(window, cx);
+                self.set_arrangement(shown, window, cx);
+                self.focus_terminal(window, cx);
+            }
+            return;
+        }
+        // A refused split leaves the keyboard where it is, so the preview stays open with it.
+        if !self.has_room_to_open_terminal() {
+            return;
+        }
+        self.close_preview(window, cx);
+        let shell = install_shell();
+        let Some(id) = self.split_terminal(
+            OPENED_SPLIT,
+            &home_folder(),
+            shell.as_ref(),
+            Some(INSTALL_TERMINAL_TITLE),
+            window,
+            cx,
+        ) else {
+            return;
+        };
+        let Some(view) = self.terminal(id) else {
+            return;
+        };
+        let platform = Platform::current();
+        let line = format!("{}{}", install_command(cx), platform.enter());
+        view.read(cx).pty().write(line.into_bytes());
+    }
 
     /// Opens the page of the Update's Release in the browser.
     pub(super) fn open_release_notes(cx: &App) {
@@ -63,4 +95,33 @@ impl RutaWindow {
             cx.open_url(&update.url);
         }
     }
+}
+
+/// The shell of the terminal "Update Ruta". On Windows it is PowerShell, whatever the config
+/// file's `shell` names, because `cmd` and Git Bash can't run the install command.
+fn install_shell() -> Option<Shell> {
+    match Platform::current() {
+        Platform::Windows => Some(Shell::login()),
+        Platform::MacOs | Platform::Linux => None,
+    }
+}
+
+/// The install command that the terminal "Update Ruta" runs.
+#[cfg(not(test))]
+fn install_command(_cx: &App) -> &'static str {
+    crate::update::install_command(Platform::current())
+}
+
+/// The command that a test puts in place of the install command, so that it installs nothing.
+#[cfg(test)]
+pub(super) struct InstallCommand(pub(super) String);
+
+#[cfg(test)]
+impl gpui::Global for InstallCommand {}
+
+/// The test's `InstallCommand`. A test that sets none fails here, and so never runs the real
+/// install.
+#[cfg(test)]
+fn install_command(cx: &App) -> &str {
+    &cx.global::<InstallCommand>().0
 }

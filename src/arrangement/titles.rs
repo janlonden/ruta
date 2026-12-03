@@ -81,6 +81,14 @@ impl Arrangement {
         Some(self.with_status(id, status))
     }
 
+    /// The terminal whose rename is `name`, on the grid or in the minimized bar. A title that
+    /// a program set doesn't count.
+    pub(crate) fn named(&self, name: &str) -> Option<TerminalId> {
+        self.statuses
+            .iter()
+            .find_map(|(id, status)| (status.name() == Some(name)).then_some(*id))
+    }
+
     /// Takes a bell from the program of terminal `id`. Returns `None` when the terminal gets
     /// no attention mark: it is the focused terminal of the active window, or it has the mark
     /// already.
