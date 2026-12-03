@@ -456,6 +456,9 @@ impl RutaWindow {
             window,
             cx,
         );
+        // Only a read of the config file sets `Settings`, and the font size commands set a
+        // global of their own, so the shell's line goes when the config file changes and stays
+        // through a change of the font size (`docs/design.md`, Terminal features).
         self.shell_problem = None;
         self.problems = problems(&self.arrangement, None, cx);
         cx.notify();

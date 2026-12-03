@@ -444,6 +444,18 @@ fn a_changed_config_clears_the_problem_of_a_shell_that_cant_start(cx: &mut TestA
 }
 
 #[gpui::test]
+fn a_font_size_command_keeps_the_problem_of_a_shell_that_cant_start(cx: &mut TestAppContext) {
+    let folder = testing::folder("no-shell-font-size");
+    let (window, mut cx) = open_without_sidebar(&folder, cx);
+    change_config(r#"shell = ["/nowhere/sh"]"#, &mut cx);
+    press("cmd-t", &mut cx);
+    let lines = problems(&window, &mut cx);
+    assert_eq!(lines.len(), 1);
+    press("cmd-=", &mut cx);
+    assert_eq!(problems(&window, &mut cx), lines);
+}
+
+#[gpui::test]
 fn the_focus_keys_move_the_keyboard(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("focus"), cx);
     let left = focused(&window, &mut cx);
