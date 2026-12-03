@@ -1,16 +1,19 @@
 //! Rendered Markdown in the preview (`docs/design.md`, Rendered Markdown). This file holds the
 //! helpers, and each child the tests of one part: `rendered` its look, the scroll keys and the
-//! selection, `source` the switch to the source, `links` the links and `images` the images.
+//! selection, `source` the switch to the source, `links` the links, `images` the images and
+//! `blocks` the boxes of a table, a code block, frontmatter, a quote and a rule.
 
-use gpui::{Pixels, Point, point};
+use gpui::{Pixels, Point, Rgba, WindowAppearance, point};
 
 use super::sidebar::entries;
 use super::*;
 
+mod blocks;
 mod images;
 mod links;
 mod rendered;
 mod source;
+mod tasks;
 
 /// Waits for the file tree to list `files`, and opens the first one, which is Markdown.
 fn open_rendered(window: &WindowHandle<RutaWindow>, files: &[&str], cx: &mut VisualTestContext) {
@@ -67,11 +70,37 @@ fn rendered_shot_with(
     files: &[(&str, &[u8])],
     width: f32,
 ) -> (HeadlessAppContext, WindowHandle<RutaWindow>, RgbaImage) {
+    shot(name, text, files, width, WindowAppearance::Light)
+}
+
+/// `rendered`, in the light or the dark `appearance`.
+fn rendered_shot_in(
+    name: &str,
+    text: &str,
+    width: f32,
+    appearance: WindowAppearance,
+) -> (HeadlessAppContext, WindowHandle<RutaWindow>, RgbaImage) {
+    shot(name, text, &[], width, appearance)
+}
+
+/// `rendered_shot_with`, in `appearance`.
+fn shot(
+    name: &str,
+    text: &str,
+    files: &[(&str, &[u8])],
+    width: f32,
+    appearance: WindowAppearance,
+) -> (HeadlessAppContext, WindowHandle<RutaWindow>, RgbaImage) {
     let repo = testing::repo(name, &[("a.md", text)]);
     for (path, bytes) in files {
         testing::write_bytes(&repo, path, bytes);
     }
     let (mut cx, window) = open_headless(&repo, size(px(width), px(600.)), |this, _| this);
+    cx.update_window(window.into(), |_, _, cx| {
+        crate::look::follow_appearance(appearance, cx);
+        cx.refresh_windows();
+    })
+    .unwrap();
     wait_until("the sidebar lists the file", &mut cx, window, |this, cx| {
         this.sidebar(cx).location().is_some()
     });

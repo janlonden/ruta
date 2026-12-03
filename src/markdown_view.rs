@@ -7,7 +7,7 @@ use std::sync::Arc;
 use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, FontWeight, ImageCacheError, ImageSource,
     IntoElement, KeyDownEvent, ListOffset, Render, ScrollEvent, SharedString, SharedUri,
-    StyleRefinement, Task, Window, div, prelude::*, px, relative, rems,
+    StyleRefinement, Task, WeakEntity, Window, div, prelude::*, px, relative, rems,
 };
 use gpui_kit::base::TextSelectionLayer;
 use gpui_kit::base::text::{
@@ -19,18 +19,28 @@ use gpui_kit::component::tooltip::Tooltip;
 
 use crate::colors::Theme;
 use crate::look::{
-    self, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX, MARKDOWN_FONT, MARKDOWN_LARGE_HEADINGS,
-    MARKDOWN_LINE_HEIGHT, MARKDOWN_PADDING, PADDING,
+    self, CORNER_RADIUS, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX, MARKDOWN_BAR_THICKNESS,
+    MARKDOWN_BOX_MIX, MARKDOWN_BOX_PADDING_X, MARKDOWN_BOX_PADDING_Y, MARKDOWN_FONT,
+    MARKDOWN_LARGE_HEADINGS, MARKDOWN_LINE_HEIGHT, MARKDOWN_PADDING, PADDING, QUOTE_BAR_MIX,
+    QUOTE_TEXT_MIX, RULE_MIX, RULE_SPACE, RULE_WIDTH, TABLE_HEAD_MIX,
 };
 use crate::markdown::{self, Images, Scroll, link};
 use crate::settings;
 use crate::typing;
+
+mod tasks;
 
 /// The name of the node that holds the keys and values of YAML frontmatter.
 const FRONTMATTER: &str = "frontmatter";
 
 /// The name of the node that holds the alt text of an image that doesn't show.
 const ALT_TEXT: &str = "alt-text";
+
+/// The name of the node of a rule.
+const RULE: &str = "rule";
+
+/// The source of a rule, which copying a selection over it gives.
+const RULE_SOURCE: &str = "---";
 
 /// What the Rendered Markdown asks of the preview.
 pub(crate) enum MarkdownEvent {
@@ -57,6 +67,8 @@ pub(crate) struct MarkdownView {
 struct Look {
     source: LookSource,
     style: TextViewStyle,
+    /// The style of the text of a done task, which is dim.
+    done: TextViewStyle,
 }
 
 /// What `Look` comes from: the colors, the appearance, the font and the font size.
@@ -84,9 +96,13 @@ impl LookSource {
 
 impl Look {
     fn new(source: LookSource, window: &Window, cx: &App) -> Look {
+        let style = style(window, cx);
         Look {
             source,
-            style: style(window, cx),
+            done: style
+                .clone()
+                .with_foreground(look::hsla(look::theme(cx).dim)),
+            style,
         }
     }
 }
@@ -127,9 +143,11 @@ impl MarkdownView {
                 .frontmatter()
                 .raw_html(false)
                 .plugin(Frontmatter)
+                .plugin(Rule)
                 .plugin(AltText {
                     images: images.clone(),
-                }),
+                })
+                .plugin(tasks::Tasks::new(cx.weak_entity())),
             images,
             look: None,
             finding_heading: Task::ready(()),
@@ -177,6 +195,37 @@ impl MarkdownView {
             Some(_) | None => Look::new(source, window, cx),
         };
         self.look.insert(look)
+    }
+
+    /// `text_view` with `style` and with the plugins, the links and the images of the file, as
+    /// the file's text view and the text of each task list item take them.
+    fn text_view(
+        &self,
+        text_view: TextView,
+        style: TextViewStyle,
+        this: WeakEntity<Self>,
+    ) -> TextView {
+        text_view
+            .style(style)
+            // Kit takes the extensions by value every frame, so the clone copies their lists of
+            // handlers. Kit's `TextView` has no way to keep them.
+            .markdown_extensions(self.extensions.clone())
+            .on_link_click(move |url, event, _, cx| {
+                // Only the left button follows a link, as a click does elsewhere.
+                if event.standard_click() {
+                    // The update fails only once the view is gone.
+                    this.update(cx, |_, cx| {
+                        cx.emit(MarkdownEvent::FollowLink(url.clone()));
+                    })
+                    .ok();
+                }
+            })
+            .link_tooltip(|url, window, cx| Tooltip::new(url.clone()).build(window, cx))
+            .image_source({
+                let images = self.images.clone();
+                move |url| image_source(url, &images)
+            })
+            .line_height(relative(MARKDOWN_LINE_HEIGHT))
     }
 
     /// Scrolls by the key of `event`, when it is one of the scroll keys.
@@ -337,30 +386,89 @@ impl MarkdownPlugin for Frontmatter {
     }
 
     fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let dim = look::hsla(look::theme(cx).dim);
+        let theme = look::theme(cx);
         let entries = node
             .data::<Entries>()
             .map_or_default(|entries| entries.0.as_slice());
         div()
             .flex()
-            .flex_col()
-            .children(entries.iter().map(|(key, value)| {
-                div()
-                    .flex()
-                    .gap(px(FRONTMATTER_KEY_GAP))
-                    .child(div().flex_none().text_color(dim).child(key.clone()))
-                    .child(div().min_w_0().child(value.clone()))
-            }))
+            .gap(px(FRONTMATTER_KEY_GAP))
+            .px(px(MARKDOWN_BOX_PADDING_X))
+            .py(px(MARKDOWN_BOX_PADDING_Y))
+            .rounded(px(CORNER_RADIUS))
+            .bg(look::text_mix(theme, MARKDOWN_BOX_MIX))
+            .text_size(px(look::frontmatter_size(cx)))
+            .child(
+                frontmatter_column("key", entries.iter().map(|(key, _)| key))
+                    .flex_none()
+                    .text_color(look::hsla(theme.dim)),
+            )
+            .child(
+                frontmatter_column("value", entries.iter().map(|(_, value)| value))
+                    .flex_1()
+                    .min_w_0(),
+            )
+    }
+}
+
+/// One column of the frontmatter, its keys or its values, one line each. A line that doesn't
+/// fit ends in an ellipsis, because a wrapped value would move the rows of the two columns
+/// apart. `part` names the lines for the tests.
+fn frontmatter_column<'a>(
+    part: &'static str,
+    texts: impl Iterator<Item = &'a SharedString>,
+) -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .children(texts.enumerate().map(|(index, text)| {
+            div()
+                .truncate()
+                .debug_selector(|| format!("frontmatter-{part}-{index}"))
+                .child(text.clone())
+        }))
+}
+
+/// A rule as a short bar in the middle of the sheet, in place of Kit's hairline, because no
+/// hairline is drawn anywhere (`docs/design.md`, Look).
+struct Rule;
+
+impl MarkdownPlugin for Rule {
+    fn is_block(&self) -> bool {
+        true
+    }
+
+    fn name(&self) -> &str {
+        RULE
+    }
+
+    fn parse(
+        &self,
+        node: &markdown_ast::Node,
+        _: &MarkdownParseContext<'_>,
+    ) -> Option<MarkdownNode> {
+        matches!(node, markdown_ast::Node::ThematicBreak(_))
+            .then(|| MarkdownNode::new(RULE, ()).markdown(RULE_SOURCE.to_string()))
+    }
+
+    fn render(&self, _: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        div().flex().justify_center().py(px(RULE_SPACE)).child(
+            div()
+                .w(px(RULE_WIDTH))
+                .h(px(MARKDOWN_BAR_THICKNESS))
+                .rounded(px(MARKDOWN_BAR_THICKNESS / 2.))
+                .bg(look::text_mix(look::theme(cx), RULE_MIX)),
+        )
     }
 }
 
 /// The colors and sizes of Rendered Markdown, from the config file's colors and the font size
-/// (`docs/design.md`, Look). Borders take the preview's background, because no hairline is
-/// drawn anywhere.
+/// (`docs/design.md`, Look). No hairline is drawn anywhere, so each line that Kit draws takes
+/// the color of the box it lies on.
 fn style(window: &Window, cx: &App) -> TextViewStyle {
     let theme = look::theme(cx);
     let background = theme.terminal_background;
-    let code_background = look::selection(theme, background);
+    let window_background = look::hsla(theme.window_background);
     let foreground = look::hsla(theme.foreground);
     let dim = look::hsla(theme.dim);
     let sizes: [f32; 6] =
@@ -370,14 +478,55 @@ fn style(window: &Window, cx: &App) -> TextViewStyle {
         .with_muted_foreground(dim)
         .with_link(look::hsla(theme.accent))
         .with_selection(look::selected_text(theme, background))
-        .with_code_background(code_background)
-        .with_border(look::hsla(background))
+        .with_code_background(window_background)
+        // Kit draws the line under each row of a table in this color and takes no other
+        // color for it, so it is the table's own background and no line shows. The code block
+        // and the quote set their own, and a rule is Ruta's own.
+        .with_border(look::text_mix(theme, MARKDOWN_BOX_MIX))
         .with_inline_code(gpui::HighlightStyle {
             background_color: Some(look::text_mix(theme, INLINE_CODE_MIX)),
             ..Default::default()
         })
         .with_inline_code_style(
             StyleRefinement::default().text_size(px(look::inline_code_size(cx))),
+        )
+        // Kit's own label names the language in the top right corner, and Kit's top padding
+        // makes room for it only in a block that has a language, so `pt` stays unset.
+        .with_code_block(
+            StyleRefinement::default()
+                .rounded(px(CORNER_RADIUS))
+                .border_color(window_background)
+                .px(px(MARKDOWN_BOX_PADDING_X)),
+        )
+        // The paragraphs of a quote take its text color.
+        .with_blockquote_style(
+            StyleRefinement::default()
+                .border_l(px(MARKDOWN_BAR_THICKNESS))
+                .border_color(look::text_mix(theme, QUOTE_BAR_MIX))
+                .text_color(look::text_mix(theme, QUOTE_TEXT_MIX))
+                .pl(px(MARKDOWN_BOX_PADDING_X)),
+        )
+        .with_table(
+            StyleRefinement::default()
+                .bg(look::text_mix(theme, MARKDOWN_BOX_MIX))
+                // Without Kit's frame the head row's background reaches the table's edge.
+                .border_0()
+                .rounded(px(CORNER_RADIUS)),
+        )
+        // Kit draws a line under the head row and between the cells in these colors. A
+        // transparent line shows the row's own background.
+        .with_table_head(
+            StyleRefinement::default()
+                .bg(look::text_mix(theme, TABLE_HEAD_MIX))
+                .border_color(gpui::transparent_black())
+                .text_color(dim)
+                .font_weight(FontWeight::MEDIUM),
+        )
+        .with_table_cell(
+            StyleRefinement::default()
+                .border_color(gpui::transparent_black())
+                .px(px(MARKDOWN_BOX_PADDING_X))
+                .py(px(MARKDOWN_BOX_PADDING_Y)),
         )
         // Kit takes the gap in rems, and Ruta leaves the rem at GPUI's size.
         .with_paragraph_gap(rems(
@@ -421,34 +570,9 @@ impl Render for MarkdownView {
                     .size_full()
                     .debug_selector(|| "markdown-text".into())
                     .child(
-                        TextView::new(&self.state)
-                            .style(style)
-                            // Kit takes the extensions by value every frame, so the clone copies
-                            // their lists of handlers. Kit's `TextView` has no way to keep them.
-                            .markdown_extensions(self.extensions.clone())
+                        self.text_view(TextView::new(&self.state), style, cx.weak_entity())
                             .scrollable(true)
-                            .selectable(true)
-                            .on_link_click({
-                                let this = cx.weak_entity();
-                                move |url, event, _, cx| {
-                                    // Only the left button follows a link, as a click does elsewhere.
-                                    if event.standard_click() {
-                                        // The update fails only once the view is gone.
-                                        this.update(cx, |_, cx| {
-                                            cx.emit(MarkdownEvent::FollowLink(url.clone()));
-                                        })
-                                        .ok();
-                                    }
-                                }
-                            })
-                            .link_tooltip(|url, window, cx| {
-                                Tooltip::new(url.clone()).build(window, cx)
-                            })
-                            .image_source({
-                                let images = self.images.clone();
-                                move |url| image_source(url, &images)
-                            })
-                            .line_height(relative(MARKDOWN_LINE_HEIGHT)),
+                            .selectable(true),
                     ),
             )
     }

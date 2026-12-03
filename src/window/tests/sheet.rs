@@ -365,15 +365,6 @@ mod screenshots {
     /// The strip of the focused terminal left of the sheet, below the toolbar.
     const BESIDE_SHEET: (Range<f32>, Range<f32>) = (270.0..470.0, 44.0..396.0);
 
-    /// Whether `pixel` is within a step of rounding of `color`.
-    fn near(color: Rgb) -> impl Fn(Rgb) -> bool {
-        move |pixel: Rgb| {
-            [(pixel.r, color.r), (pixel.g, color.g), (pixel.b, color.b)]
-                .iter()
-                .all(|&(a, b)| a.abs_diff(b) <= 2)
-        }
-    }
-
     /// Prints a row of red blocks in the focused terminal, opens the preview of `a.txt`, and
     /// checks that the blocks show through the veil, faded towards the window's background.
     fn blocks_show_through_the_veil(name: &str, theme: &Theme, dark: bool) {
@@ -415,7 +406,12 @@ mod screenshots {
         // The veil is the window's background at 72 % opacity, so 28 % of the red shows.
         let veiled = mix(red, theme.window_background, 0.28);
         assert!(!area_has(&after, xs.clone(), ys.clone(), is(red)));
-        assert!(area_has(&after, xs, ys, near(veiled)));
+        assert!(area_has(
+            &after,
+            xs,
+            ys,
+            near(crate::look::hsla(veiled).into())
+        ));
     }
 
     #[test]

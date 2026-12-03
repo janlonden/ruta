@@ -188,8 +188,11 @@ const PILL_PADDING_X: f32 = 10.;
 const PILL_PADDING_Y: f32 = 4.;
 /// The space between the file's name and its folder in the preview.
 pub(crate) const PREVIEW_NAME_GAP: f32 = 10.;
-/// The space between a key and its value in the frontmatter of Rendered Markdown.
-pub(crate) const FRONTMATTER_KEY_GAP: f32 = 10.;
+/// The space between the column of keys and the column of values in the frontmatter of
+/// Rendered Markdown.
+pub(crate) const FRONTMATTER_KEY_GAP: f32 = 18.;
+/// The size of the frontmatter of Rendered Markdown, as a multiple of the size of its prose.
+const FRONTMATTER_SCALE: f32 = 0.92;
 /// The space between the sheet's left or right edge and the text of Rendered Markdown.
 pub(crate) const MARKDOWN_PADDING: f32 = 24.;
 /// The font of the prose of Rendered Markdown: GPUI's name for the system's sans-serif. Code
@@ -206,12 +209,50 @@ const MARKDOWN_PARAGRAPH_GAP: f32 = 0.9;
 const INLINE_CODE_SCALE: f32 = 0.9;
 /// How much of the text color the background of inline code in Rendered Markdown has.
 pub(crate) const INLINE_CODE_MIX: f32 = 0.09;
+/// How much of the text color the background of a box in Rendered Markdown has: a table and
+/// the frontmatter.
+pub(crate) const MARKDOWN_BOX_MIX: f32 = 0.045;
+/// How much of the text color the background of a table's head row in Rendered Markdown has.
+pub(crate) const TABLE_HEAD_MIX: f32 = 0.09;
+/// The space between the left or right edge of a box in Rendered Markdown and its text: a
+/// table's cell, a code block and the frontmatter. It is also the space between a quote's bar
+/// and its text.
+pub(crate) const MARKDOWN_BOX_PADDING_X: f32 = 14.;
+/// The space between the top or bottom edge of a table's cell or the frontmatter in Rendered
+/// Markdown and its text.
+pub(crate) const MARKDOWN_BOX_PADDING_Y: f32 = 8.;
+/// The thickness of a quote's bar and of a rule in Rendered Markdown.
+pub(crate) const MARKDOWN_BAR_THICKNESS: f32 = 3.;
+/// How much of the text color a quote's bar in Rendered Markdown has.
+pub(crate) const QUOTE_BAR_MIX: f32 = 0.2;
+/// How much of the text color a quote's text in Rendered Markdown has.
+pub(crate) const QUOTE_TEXT_MIX: f32 = 0.7;
+/// The width of a rule in Rendered Markdown, a short bar in the middle of the sheet, because no
+/// hairline is drawn anywhere.
+pub(crate) const RULE_WIDTH: f32 = 40.;
+/// How much of the text color a rule in Rendered Markdown has.
+pub(crate) const RULE_MIX: f32 = 0.16;
+/// The space above and under a rule in Rendered Markdown.
+pub(crate) const RULE_SPACE: f32 = 10.;
 /// The headings of levels 1 to this one of Rendered Markdown are larger than its prose and
 /// semibold. The lower ones have the size of the prose and are medium and dim.
 pub(crate) const MARKDOWN_LARGE_HEADINGS: u8 = 3;
 /// The sizes of the large headings of Rendered Markdown, level 1 first, as multiples of the
 /// size of its prose.
 const MARKDOWN_HEADING_SCALES: [f32; MARKDOWN_LARGE_HEADINGS as usize] = [1.8, 1.35, 1.1];
+/// The space between two items of a task list in Rendered Markdown, as a multiple of the size
+/// of its prose, as GPUI Kit puts between two items of any other list.
+const MARKDOWN_ITEM_GAP: f32 = 0.25;
+/// The side of the checkbox of a task list item in Rendered Markdown, as a multiple of the
+/// size of its prose.
+const TASK_BOX_SCALE: f32 = 0.8;
+/// The corner of the checkbox of a task list item in Rendered Markdown.
+pub(crate) const TASK_BOX_CORNER: f32 = 3.;
+/// The space between the checkbox of a task list item in Rendered Markdown and its text.
+pub(crate) const TASK_BOX_GAP: f32 = 8.;
+/// The check in the checkbox of a done task: a line through these points, each a share of the
+/// side of the box's inside from its top left corner.
+pub(crate) const TASK_CHECK: [(f32, f32); 3] = [(0.24, 0.52), (0.42, 0.7), (0.76, 0.3)];
 
 /// How much of the text color a selected entry's background has.
 const SELECTION_STRENGTH: f32 = 0.06;
@@ -360,6 +401,22 @@ pub(crate) fn markdown_paragraph_gap(cx: &App) -> f32 {
 /// The size of inline code in Rendered Markdown.
 pub(crate) fn inline_code_size(cx: &App) -> f32 {
     markdown_body_size(cx) * INLINE_CODE_SCALE
+}
+
+/// The size of the keys and values of the frontmatter of Rendered Markdown.
+pub(crate) fn frontmatter_size(cx: &App) -> f32 {
+    markdown_body_size(cx) * FRONTMATTER_SCALE
+}
+
+/// The space between two items of a task list in Rendered Markdown.
+pub(crate) fn markdown_item_gap(cx: &App) -> f32 {
+    markdown_body_size(cx) * MARKDOWN_ITEM_GAP
+}
+
+/// The side of the checkbox of a task list item in Rendered Markdown, in whole pixels, so its
+/// lines stay sharp.
+pub(crate) fn task_box_size(cx: &App) -> f32 {
+    (markdown_body_size(cx) * TASK_BOX_SCALE).round()
 }
 
 /// The size of a heading of Rendered Markdown at `level`, from 1 to 6 (`docs/design.md`,

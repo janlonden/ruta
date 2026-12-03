@@ -158,17 +158,6 @@ fn main() {
 <b>bold</b> and <span>a span</span>
 ";
 
-/// Whether `pixel` is within a step of rounding of `color`.
-fn near(color: Rgba) -> impl Fn(Rgb) -> bool {
-    let channel = |value: f32| (value * 255.).round() as i32;
-    let [r, g, b] = [channel(color.r), channel(color.g), channel(color.b)];
-    move |pixel: Rgb| {
-        (i32::from(pixel.r) - r).abs() <= 2
-            && (i32::from(pixel.g) - g).abs() <= 2
-            && (i32::from(pixel.b) - b).abs() <= 2
-    }
-}
-
 #[test]
 fn rendered_markdown_has_highlighted_code_frontmatter_tasks_and_html_as_source() {
     let (cx, window, image) = rendered_shot("shot-markdown", SAMPLE, 900.);
