@@ -270,11 +270,16 @@ fn lines(image: &RgbaImage, xs: Range<f32>, ys: Range<f32>) -> Vec<Range<u32>> {
 
 #[test]
 fn a_paragraph_is_in_a_proportional_font_and_a_code_block_in_the_apps_font() {
-    let (_cx, _window, image) = rendered_shot(
+    let (mut cx, window, image) = rendered_shot(
         "shot-markdown-fonts",
         "iiiiiiii\n\nMMMMMMMM\n\n```\niiiiiiii\nMMMMMMMM\n```\n",
         1800.,
     );
+    let eight_cells = cx
+        .update_window(window.into(), |_, window, cx| {
+            crate::look::text_width("MMMMMMMM", gpui::FontWeight::NORMAL, window, cx)
+        })
+        .unwrap();
     let widths: Vec<f32> = lines(&image, 263.0..1800.0, 100.0..520.0)
         .into_iter()
         .map(|xs| (xs.end - xs.start) as f32 / SCALE)
@@ -286,6 +291,12 @@ fn a_paragraph_is_in_a_proportional_font_and_a_code_block_in_the_apps_font() {
     // Eight characters of a monospace font take eight cells, and the ink of an "i" or an "M"
     // sits inside its cell.
     assert!((code_m - code_i).abs() < 0.25 * code_m, "{widths:?}");
+    // The ink of eight "M"s in the app's font at the font size spans more than seven cells and
+    // at most eight.
+    assert!(
+        code_m <= eight_cells && code_m > eight_cells * 7. / 8.,
+        "{code_m} in {eight_cells}"
+    );
 }
 
 #[test]
