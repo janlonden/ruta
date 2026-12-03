@@ -84,8 +84,12 @@ pub(crate) fn key_bindings(cx: &App) -> Vec<KeyBinding> {
 /// line that Kit draws in it, such as the frame of the editor's search, doesn't show. Kit's
 /// muted color is the preview's background too, because a diff has one background apart from
 /// its added and removed lines, and Kit fills the row at the start of each hunk with it. The
-/// line numbers of a text file have the preview's background as well, because a text file sits
-/// straight on the sheet (`docs/design.md`, Sidebar).
+/// color is global in Kit, and of the Kit views that Ruta draws, only the diff reads it. Besides
+/// the row at the start of a hunk, it fills a fold of unchanged lines, which shows only when
+/// git's context is longer than Kit's 3 lines, and then has the sheet's background as a hunk's
+/// row does. Rendered Markdown would take it for a code block, but Ruta gives it a style of its
+/// own. The line numbers of a text file have the preview's background as well, because a text
+/// file sits straight on the sheet (`docs/design.md`, Sidebar).
 pub(crate) fn follow_look(cx: &mut App) {
     init(cx);
     let mode = if look::is_dark(cx) {
