@@ -154,10 +154,7 @@ fn each_minimized_terminal_has_an_entry_with_its_restore_key_before_the_commands
 #[test]
 fn an_update_has_an_install_entry_and_a_release_notes_entry_after_the_minimized_terminals() {
     let minimized = [minimized(3, "npm run dev")];
-    let update = Update {
-        version: "0.4.0".into(),
-        url: "https://github.com/janlonden/ruta/releases/tag/v0.4.0".into(),
-    };
+    let update = Update::example();
     let entries = entries(
         &defaults(),
         Platform::MacOs,
@@ -177,10 +174,7 @@ fn an_update_has_an_install_entry_and_a_release_notes_entry_after_the_minimized_
 
 #[test]
 fn a_restart_lists_restart_ruta_in_place_of_the_install() {
-    let update = Update {
-        version: "0.4.0".into(),
-        url: "https://github.com/janlonden/ruta/releases/tag/v0.4.0".into(),
-    };
+    let update = Update::example();
     let entries = entries(
         &defaults(),
         Platform::MacOs,

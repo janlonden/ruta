@@ -36,6 +36,15 @@ impl Update {
     pub(crate) fn release_notes_label(&self) -> String {
         format!("Open release notes for {}", self.version)
     }
+
+    /// The Update to 0.4.0 that the tests find.
+    #[cfg(test)]
+    pub(crate) fn example() -> Update {
+        Update {
+            version: "0.4.0".into(),
+            url: "https://github.com/janlonden/ruta/releases/tag/v0.4.0".into(),
+        }
+    }
 }
 
 /// What the update pill and the palette offer.

@@ -83,13 +83,7 @@ fn items_at(width: f32, cx: &mut VisualTestContext) -> Vec<(&'static str, Bounds
 /// Sets an Update, as a check would, so the toolbar has the update pill.
 fn find_update(cx: &mut VisualTestContext) {
     cx.update(|_, cx| {
-        crate::updates::set_update(
-            Some(crate::update::Update {
-                version: "0.4.0".into(),
-                url: "https://github.com/janlonden/ruta/releases/tag/v0.4.0".into(),
-            }),
-            cx,
-        );
+        crate::updates::set_update(Some(crate::update::Update::example()), cx);
     });
 }
 

@@ -9,13 +9,7 @@ fn release(tag: &str) -> String {
 
 #[test]
 fn a_newer_tag_is_an_update_with_its_version_and_page() {
-    assert_eq!(
-        update(&release("v0.4.0"), "0.3.0"),
-        Some(Update {
-            version: "0.4.0".into(),
-            url: "https://github.com/janlonden/ruta/releases/tag/v0.4.0".into(),
-        })
-    );
+    assert_eq!(update(&release("v0.4.0"), "0.3.0"), Some(Update::example()));
 }
 
 #[test]

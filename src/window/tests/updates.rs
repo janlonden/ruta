@@ -9,16 +9,8 @@ use crate::update::Update;
 use crate::updates;
 use crate::window::updates::InstallCommand;
 
-/// The Update that the tests find.
-fn update() -> Update {
-    Update {
-        version: "0.4.0".into(),
-        url: "https://github.com/janlonden/ruta/releases/tag/v0.4.0".into(),
-    }
-}
-
-/// Opens a window in a folder named `name`, with the app's checks started and `update()` set
-/// as if a check had found it.
+/// Opens a window in a folder named `name`, with the app's checks started and
+/// `Update::example()` set as if a check had found it.
 fn open_with_update(
     name: &str,
     cx: &mut TestAppContext,
@@ -26,7 +18,7 @@ fn open_with_update(
     let (window, mut cx) = open(&testing::folder(name), cx);
     cx.update(|_, cx| {
         updates::start(cx);
-        updates::set_update(Some(update()), cx);
+        updates::set_update(Some(Update::example()), cx);
     });
     cx.run_until_parked();
     (window, cx)
@@ -69,7 +61,7 @@ fn palette_labels(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext)
 fn the_toolbar_shows_the_update_pill_only_while_there_is_an_update(cx: &mut TestAppContext) {
     let (_window, mut cx) = open(&testing::folder("update-pill"), cx);
     assert!(!pill_is_drawn(&mut cx));
-    cx.update(|_, cx| updates::set_update(Some(update()), cx));
+    cx.update(|_, cx| updates::set_update(Some(Update::example()), cx));
     assert!(pill_is_drawn(&mut cx));
     cx.update(|_, cx| updates::set_update(None, cx));
     assert!(!pill_is_drawn(&mut cx));
@@ -102,7 +94,7 @@ fn open_release_notes_opens_the_releases_page(cx: &mut TestAppContext) {
     type_line("release notes", &mut cx);
     cx.run_until_parked();
     assert!(!palette_is_open(&window, &mut cx));
-    assert_eq!(cx.opened_url(), Some(update().url));
+    assert_eq!(cx.opened_url(), Some(Update::example().url));
 }
 
 /// Replaces the install command with one that writes `installed` into `folder`, so a test
