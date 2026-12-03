@@ -1,6 +1,6 @@
 //! The macOS menu bar, from `docs/design.md`, section "Mouse". This module is in the shell.
 //! Each item runs the action of a command and shows its key, the config file doesn't change
-//! which items there are, and Linux has no menu bar.
+//! which items there are, and Linux and Windows have no menu bar.
 
 use gpui::{App, Global, Menu, MenuItem};
 
