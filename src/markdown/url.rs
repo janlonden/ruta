@@ -3,7 +3,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use crate::shell_integration;
+use crate::percent_decoding;
 
 /// The local path that `url`, written in a Markdown file in `folder`, names, or `None` for a
 /// URL that the network or another app serves: one with a scheme, such as `https:` or
@@ -34,7 +34,7 @@ pub(super) fn scheme(link: &str) -> Option<&str> {
 /// `text` with each `%` and two hex digits replaced by the byte they stand for, as a link
 /// writes a space as `%20`. Text that doesn't decode to UTF-8 stays as written.
 pub(super) fn percent_decoded(text: &str) -> String {
-    String::from_utf8(shell_integration::percent_decoded(text.as_bytes()))
+    String::from_utf8(percent_decoding::percent_decoded(text.as_bytes()))
         .unwrap_or_else(|_| text.to_string())
 }
 

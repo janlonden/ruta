@@ -3,6 +3,8 @@
 
 use std::path::PathBuf;
 
+use crate::percent_decoding::percent_decoded;
+
 const ESCAPE: u8 = 0x1b;
 const BELL: u8 = 0x07;
 /// The longest OSC sequence the scanner keeps. A percent-encoded path of `PATH_MAX` (4096
@@ -99,28 +101,6 @@ fn windows_path(path: &[u8]) -> Option<String> {
         .and_then(|path| path.strip_suffix(b"\""))
         .unwrap_or(path);
     String::from_utf8(unquoted.to_vec()).ok()
-}
-
-/// `text` with each `%` and two hex digits replaced by the byte they name. A `%` without two
-/// hex digits after it stays as it is. The URL of a link in Markdown is decoded with it too.
-pub(crate) fn percent_decoded(text: &[u8]) -> Vec<u8> {
-    let mut rest = text;
-    std::iter::from_fn(|| {
-        let (&first, after) = rest.split_first()?;
-        let escaped = match (first, after) {
-            (b'%', [high, low, ..]) => hex_value(*high).zip(hex_value(*low)),
-            _ => None,
-        };
-        let (byte, next) =
-            escaped.map_or((first, after), |(high, low)| (high * 16 + low, &after[2..]));
-        rest = next;
-        Some(byte)
-    })
-    .collect()
-}
-
-fn hex_value(digit: u8) -> Option<u8> {
-    char::from(digit).to_digit(16).map(|value| value as u8)
 }
 
 #[cfg(test)]
