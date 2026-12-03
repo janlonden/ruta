@@ -135,3 +135,7 @@ _Avoid_: Upgrade, new version
 **Installed Ruta**:
 The copy of Ruta that the install command put in place. A build from source is not one, and only an installed Ruta looks for an **Update**.
 _Avoid_: Release build, app (on its own)
+
+**Update pill**:
+The pill at the right end of the **Toolbar** that offers an **Update** and, once it is installed, "Restart Ruta". Only an **Installed Ruta** shows it.
+_Avoid_: Update mark, update button, badge
