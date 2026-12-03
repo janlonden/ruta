@@ -153,7 +153,7 @@ impl RutaWindow {
         });
         let settings =
             cx.observe_global_in::<settings::Settings>(window, RutaWindow::follow_settings);
-        let status_timer = Self::every(STATUS_INTERVAL, RutaWindow::update_statuses, window, cx);
+        let status_timer = Self::poll_statuses(window, cx);
         saving::ask_before_closing(window, cx);
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             this.refresh_menu_bar(window, cx);
@@ -857,7 +857,6 @@ mod sidebar;
 mod toolbar;
 mod window_buttons;
 pub(crate) use attention::start_notifications;
-use minimized::STATUS_INTERVAL;
 
 mod saving;
 

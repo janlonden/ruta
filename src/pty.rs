@@ -232,7 +232,7 @@ impl Pty {
     }
 
     /// The process id of the shell.
-    #[cfg(all(test, unix))]
+    #[cfg(any(windows, all(test, unix)))]
     pub(crate) fn pid(&self) -> u32 {
         self.pid
     }
@@ -276,7 +276,7 @@ impl Pty {
     /// shell has no child.
     #[cfg(windows)]
     pub(crate) fn foreground_command(&self) -> Option<String> {
-        process::newest_child_name(self.pid).map(|name| program_name(&name).to_owned())
+        newest_commands(&[self.pid]).pop().flatten()
     }
 
     /// The working directory of the command in the foreground, or of the shell when it is
@@ -322,6 +322,17 @@ impl Pty {
         self.term.lock().resize(size);
         let _ = self.sender.send(Msg::Resize(size.into()));
     }
+}
+
+/// The name of the newest child process without `.exe` of each of the shells `pids`, in their
+/// order, or `None` for a shell without a child. One snapshot of the system's processes
+/// answers for all the shells, so the status poll asks this once for every terminal.
+#[cfg(windows)]
+pub(crate) fn newest_commands(pids: &[u32]) -> Vec<Option<String>> {
+    process::newest_child_names(pids)
+        .into_iter()
+        .map(|name| name.map(|name| program_name(&name).to_owned()))
+        .collect()
 }
 
 impl Drop for Pty {
