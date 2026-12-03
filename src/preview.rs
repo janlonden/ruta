@@ -41,11 +41,40 @@ pub(crate) enum Preview {
         text: String,
         images: Images,
     },
-    Image(PathBuf),
+    Image(Image),
     /// A unified diff from git.
     Diff(String),
     /// Why there is nothing to show.
     Message(String),
+}
+
+/// An image file that the preview shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Image {
+    pub(crate) path: PathBuf,
+    /// The image's width in pixels, which GPUI draws as as many logical pixels, or `None` when
+    /// the file's header can't be read.
+    pub(crate) width: Option<u32>,
+}
+
+impl Preview {
+    /// The widest the sheet gets for this preview, given `usual`, the widest for a text file,
+    /// and `body_padding`, the space at each side of the sheet's body. An image wider than the
+    /// usual body widens the sheet to its own width, and every other preview gets the usual
+    /// sheet (`docs/design.md`, Look). The grid's width less its margins caps the sheet.
+    #[must_use]
+    pub(crate) fn sheet_width(&self, usual: f32, body_padding: f32) -> f32 {
+        match self {
+            Preview::Image(Image {
+                width: Some(width), ..
+            }) => usual.max(*width as f32 + 2. * body_padding),
+            Preview::Image(Image { width: None, .. })
+            | Preview::Text { .. }
+            | Preview::Markdown { .. }
+            | Preview::Diff(_)
+            | Preview::Message(_) => usual,
+        }
+    }
 }
 
 /// What the preview shows for the file at `path` that starts with `bytes`. The caller reads

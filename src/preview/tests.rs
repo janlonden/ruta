@@ -137,3 +137,46 @@ fn close_is_alone_in_the_title_row_and_the_others_are_under_the_body() {
         ]
     );
 }
+
+/// The preview of an image that is `width` pixels wide, or whose width can't be read.
+fn image(width: Option<u32>) -> Preview {
+    Preview::Image(Image {
+        path: "shot.png".into(),
+        width,
+    })
+}
+
+#[test]
+fn an_image_no_wider_than_the_usual_body_gets_the_usual_sheet() {
+    // A sheet of 700 pixels with 12 at each side has a body of 676.
+    assert_eq!(image(Some(48)).sheet_width(700., 12.), 700.);
+    assert_eq!(image(Some(676)).sheet_width(700., 12.), 700.);
+}
+
+#[test]
+fn a_wider_image_widens_the_sheet_to_its_width_and_the_bodys_padding() {
+    assert_eq!(image(Some(677)).sheet_width(700., 12.), 701.);
+    assert_eq!(image(Some(2400)).sheet_width(700., 12.), 2424.);
+}
+
+#[test]
+fn an_image_whose_width_cant_be_read_gets_the_usual_sheet() {
+    assert_eq!(image(None).sheet_width(700., 12.), 700.);
+}
+
+#[test]
+fn a_text_a_markdown_file_a_diff_and_a_message_get_the_usual_sheet() {
+    let long_line = "a".repeat(400);
+    let previews = [
+        Preview::Text {
+            text: long_line.clone(),
+            language: "txt".into(),
+        },
+        shown(Path::new("a.md"), long_line.as_bytes()),
+        Preview::Diff(format!("+{long_line}\n")),
+        Preview::Message(long_line),
+    ];
+    for preview in previews {
+        assert_eq!(preview.sheet_width(700., 12.), 700., "{preview:?}");
+    }
+}
