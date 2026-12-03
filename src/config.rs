@@ -1,6 +1,6 @@
-//! The settings from `~/.config/ruta/config.toml`, checked. This module is in the pure core,
-//! and `config/file.rs` in the edge reads the file. A missing or empty file gives the defaults,
-//! and a setting that is left out keeps its default.
+//! The settings from the config file, checked. `config::path` says where the file lives. This
+//! module is in the pure core, and `config/file.rs` in the edge reads the file. A missing or
+//! empty file gives the defaults, and a setting that is left out keeps its default.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -197,7 +197,12 @@ impl Config {
             problems.extend(found);
         }
 
-        config.editor = file.editor;
+        match file.editor {
+            Some(editor) if editor.trim().is_empty() => {
+                problems.push("editor must not be empty".into());
+            }
+            editor => config.editor = editor,
+        }
         if let Some(words) = file.shell {
             let mut words = words.into_iter();
             match words.next().filter(|program| !program.trim().is_empty()) {
@@ -501,7 +506,7 @@ struct Stroke {
     ctrl: bool,
     alt: bool,
     shift: bool,
-    /// Cmd on macOS, Super on Linux.
+    /// Cmd on macOS, Super on Linux and Win on Windows.
     platform: bool,
     function: bool,
     key: String,
@@ -809,7 +814,7 @@ impl ColorTable {
 fn parse_color(name: &str, value: &str) -> Result<Rgb, String> {
     value
         .strip_prefix('#')
-        .filter(|hex| hex.len() == 6)
+        .filter(|hex| hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
         .and_then(|hex| u32::from_str_radix(hex, 16).ok())
         .map(rgb)
         .ok_or_else(|| format!("{name}: {value} is not a color like #4271ae"))

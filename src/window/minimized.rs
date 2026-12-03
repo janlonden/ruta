@@ -51,9 +51,12 @@ impl RutaWindow {
         }
     }
 
-    /// Puts a minimized terminal back on the grid and gives it the keyboard.
+    /// Puts a minimized terminal back on the grid and gives it the keyboard. Every way of
+    /// restoring comes here, and an open preview closes, because the sheet covers the grid
+    /// and would stay drawn without the keyboard.
     pub(super) fn restore(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
         if self.change_arrangement(|arrangement| arrangement.restore(id).ok(), window, cx) {
+            self.close_preview(window, cx);
             self.focus_terminal(window, cx);
         }
     }

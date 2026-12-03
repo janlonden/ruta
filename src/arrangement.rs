@@ -138,8 +138,9 @@ impl Arrangement {
         self.grid.terminals().next().is_none() && self.minimized.is_empty()
     }
 
-    /// The arrangement with a new terminal that splits the focused one along its longer
-    /// side and has the focus, and the new terminal's id.
+    /// The arrangement with a new terminal that has the focus, and the new terminal's id. The
+    /// terminal takes the largest hole, or with no hole splits the focused one along its
+    /// longer side.
     ///
     /// # Errors
     ///

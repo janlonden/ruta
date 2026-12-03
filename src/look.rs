@@ -72,8 +72,8 @@ pub(crate) const CLOSE_BUTTON_HOVER: Rgb = crate::colors::rgb(0x00c4_2b1c);
 /// The glyph of the close button under the pointer, white on the red as in Windows 11.
 pub(crate) const CLOSE_BUTTON_HOVER_GLYPH: Rgb = crate::colors::rgb(0x00ff_ffff);
 /// The space between the items of a row at the top: the sidebar's two labels and the items
-/// in the middle of the toolbar, the entries of the minimized bar, and the file's name and
-/// each action in the preview.
+/// in the middle of the toolbar, the entries of the minimized bar, and the field and the
+/// labels of a terminal's search row.
 pub(crate) const BAR_ITEM_GAP: f32 = 20.;
 /// The space between the minimized bar's ends and its entries.
 pub(crate) const MINIMIZED_BAR_PADDING: f32 = 16.;

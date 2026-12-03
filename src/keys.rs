@@ -16,7 +16,7 @@ pub(crate) struct Modifiers {
     pub(crate) alt: bool,
     /// Shift.
     pub(crate) shift: bool,
-    /// Cmd on macOS.
+    /// Cmd on macOS, Super on Linux and Win on Windows.
     pub(crate) platform: bool,
 }
 
