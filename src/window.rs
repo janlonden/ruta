@@ -579,8 +579,8 @@ impl RutaWindow {
         self.terminal(self.arrangement.focused()?)
     }
 
-    /// The folder of the focused terminal's foreground process, where a new terminal or a new
-    /// window starts.
+    /// The folder of the focused terminal's foreground process, or on Windows the folder its
+    /// shell last reported (ADR 0005). A new terminal or a new window starts there.
     pub(crate) fn focused_folder(&self, cx: &App) -> Option<PathBuf> {
         self.focused_view()?.read(cx).pty().folder()
     }
