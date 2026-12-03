@@ -16,7 +16,7 @@ use crate::actions::{self, ClosePreview, PREVIEW_CONTEXT, SIDEBAR_CONTEXT, Toggl
 use crate::command::Command;
 use crate::kit;
 use crate::look::{
-    self, BAR_ITEM_GAP, PADDING, PADDING_BOTTOM, PREVIEW_NAME_GAP, PREVIEW_TITLE_ROW_HEIGHT,
+    self, BAR_ITEM_GAP, PADDING, PREVIEW_BODY_INSET, PREVIEW_NAME_GAP, PREVIEW_TITLE_ROW_HEIGHT,
 };
 use crate::markdown::link::{self, Link};
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
@@ -480,7 +480,7 @@ impl Render for PreviewView {
                             .flex_1()
                             .min_h_0()
                             .relative()
-                            .m(px(PADDING_BOTTOM))
+                            .m(px(PREVIEW_BODY_INSET))
                             .child(div().absolute().inset_0().child(self.render_body(cx))),
                     ),
             )

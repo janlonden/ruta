@@ -39,10 +39,10 @@ fn rendered_text(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) 
 }
 
 /// The left and the right end of the middle of the first line of the Rendered Markdown, a pixel
-/// inside its bounds.
+/// inside the bounds of its text.
 fn first_line(cx: &mut VisualTestContext) -> (Point<Pixels>, Point<Pixels>) {
-    let bounds = cx.debug_bounds("markdown").unwrap();
-    let line = cx.update(|_, cx| crate::look::font_size(cx) * crate::look::LINE_HEIGHT);
+    let bounds = cx.debug_bounds("markdown-text").unwrap();
+    let line = cx.update(|_, cx| crate::look::markdown_line_height(cx));
     let y = bounds.top() + px(line / 2.);
     (
         point(bounds.left() + px(1.), y),
