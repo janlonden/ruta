@@ -13,7 +13,7 @@ pub(crate) struct TextMouse {
     /// terminal only while it is set, so a drag that started elsewhere passes over the text.
     press: Option<Press>,
     /// The character cell of the last report, so that motion is reported once per character cell.
-    reported_cell: Option<(usize, usize)>,
+    reported_character_cell: Option<(usize, usize)>,
     /// The part of a line that the wheel turned and that no step has used yet.
     wheel_remainder: f32,
 }
@@ -44,15 +44,15 @@ impl TextMouse {
         self.press.is_some()
     }
 
-    /// A button going down in `cell`, the `click_count`th click in a row. Returns `None` when
-    /// the press doesn't belong to the text: a button other than the left one, outside a
-    /// mouse mode.
+    /// A button going down in `character_cell`, the `click_count`th click in a row. Returns
+    /// `None` when the press doesn't belong to the text: a button other than the left one,
+    /// outside a mouse mode.
     #[must_use]
     pub(crate) fn down(
         &self,
         button: Button,
         click_count: usize,
-        cell: (usize, usize),
+        character_cell: (usize, usize),
         modifiers: Modifiers,
         mode: TermMode,
     ) -> Option<(TextMouse, Step)> {
@@ -62,7 +62,7 @@ impl TextMouse {
             ..*self
         };
         Some(if press.reported {
-            pressed.report(ReportKind::Press(button), cell, modifiers, mode)
+            pressed.report(ReportKind::Press(button), character_cell, modifiers, mode)
         } else {
             let select = Step::Select {
                 click_count,
@@ -72,37 +72,42 @@ impl TextMouse {
         })
     }
 
-    /// A move of the mouse to `cell` with `held` buttons down.
+    /// A move of the mouse to `character_cell` with `held` buttons down.
     #[must_use]
     pub(crate) fn moved(
         &self,
         held: Held,
-        cell: (usize, usize),
+        character_cell: (usize, usize),
         modifiers: Modifiers,
         mode: TermMode,
     ) -> (TextMouse, Step) {
         let follow = after_move(self.press, held, mode, modifiers.shift);
-        self.follow(follow, cell, modifiers, mode)
+        self.follow(follow, character_cell, modifiers, mode)
     }
 
-    /// A button coming up in `cell`.
+    /// A button coming up in `character_cell`.
     #[must_use]
     pub(crate) fn up(
         &self,
         button: Button,
-        cell: (usize, usize),
+        character_cell: (usize, usize),
         modifiers: Modifiers,
         mode: TermMode,
     ) -> (TextMouse, Step) {
-        self.follow(after_release(self.press, button), cell, modifiers, mode)
+        self.follow(
+            after_release(self.press, button),
+            character_cell,
+            modifiers,
+            mode,
+        )
     }
 
-    /// A turn of the wheel by `delta` lines over `cell`.
+    /// A turn of the wheel by `delta` lines over `character_cell`.
     #[must_use]
     pub(crate) fn wheel(
         &self,
         delta: f32,
-        cell: (usize, usize),
+        character_cell: (usize, usize),
         modifiers: Modifiers,
         mode: TermMode,
     ) -> (TextMouse, Step) {
@@ -113,12 +118,14 @@ impl TextMouse {
         };
         match wheel {
             Wheel::Nothing => (turned, Step::Nothing),
-            Wheel::Report { kind, count } => match turned.report(kind, cell, modifiers, mode) {
-                (reported, Step::Write(bytes)) => {
-                    (reported, Step::Write(bytes.repeat(count as usize)))
+            Wheel::Report { kind, count } => {
+                match turned.report(kind, character_cell, modifiers, mode) {
+                    (reported, Step::Write(bytes)) => {
+                        (reported, Step::Write(bytes.repeat(count as usize)))
+                    }
+                    reported => reported,
                 }
-                reported => reported,
-            },
+            }
             Wheel::Arrows(lines) => (turned, Step::Write(keys::wheel_arrows(lines, mode))),
             Wheel::Scrollback(lines) => (turned, Step::Scrollback(lines)),
         }
@@ -128,7 +135,7 @@ impl TextMouse {
     fn follow(
         &self,
         follow: Follow,
-        cell: (usize, usize),
+        character_cell: (usize, usize),
         modifiers: Modifiers,
         mode: TermMode,
     ) -> (TextMouse, Step) {
@@ -141,41 +148,41 @@ impl TextMouse {
                 };
                 let (ended, step) = match release {
                     Some(button) => {
-                        ended.report(ReportKind::Release(button), cell, modifiers, mode)
+                        ended.report(ReportKind::Release(button), character_cell, modifiers, mode)
                     }
                     None => (ended, Step::CopySelection),
                 };
                 let ended = TextMouse {
-                    reported_cell: None,
+                    reported_character_cell: None,
                     ..ended
                 };
                 (ended, step)
             }
-            Follow::Report(kind) => self.report(kind, cell, modifiers, mode),
+            Follow::Report(kind) => self.report(kind, character_cell, modifiers, mode),
             Follow::Select => (*self, Step::Drag),
         }
     }
 
-    /// The report of `kind` in `cell`. Motion within the character cell of the last report is left
-    /// out.
+    /// The report of `kind` in `character_cell`. Motion within the character cell of the last
+    /// report is left out.
     fn report(
         &self,
         kind: ReportKind,
-        cell: (usize, usize),
+        character_cell: (usize, usize),
         modifiers: Modifiers,
         mode: TermMode,
     ) -> (TextMouse, Step) {
-        if repeats_cell(kind, cell, self.reported_cell) {
+        if repeats_character_cell(kind, character_cell, self.reported_character_cell) {
             return (*self, Step::Nothing);
         }
         let reported = TextMouse {
-            reported_cell: Some(cell),
+            reported_character_cell: Some(character_cell),
             ..*self
         };
         let report = Report {
             kind,
-            column: cell.0,
-            line: cell.1,
+            column: character_cell.0,
+            line: character_cell.1,
             modifiers,
         };
         (
@@ -303,10 +310,14 @@ fn after_release(press: Option<Press>, button: Button) -> Follow {
     }
 }
 
-/// Whether a report of `kind` in `cell` repeats the last report's character cell, so a motion is
-/// reported once per character cell.
-fn repeats_cell(kind: ReportKind, cell: (usize, usize), last: Option<(usize, usize)>) -> bool {
-    matches!(kind, ReportKind::Motion(_)) && last == Some(cell)
+/// Whether a report of `kind` in `character_cell` repeats the last report's character cell, so
+/// a motion is reported once per character cell.
+fn repeats_character_cell(
+    kind: ReportKind,
+    character_cell: (usize, usize),
+    last: Option<(usize, usize)>,
+) -> bool {
+    matches!(kind, ReportKind::Motion(_)) && last == Some(character_cell)
 }
 
 /// What the wheel does with the lines it turned.

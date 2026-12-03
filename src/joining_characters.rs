@@ -106,10 +106,10 @@ pub(crate) fn draw(
     pen: &Pen,
     mut emit: impl FnMut(Shape),
 ) -> bool {
-    let cell = CharacterCellPen { pen, column, row };
-    block_elements::draw(character, &cell, &mut emit)
-        || box_drawing::draw(character, &cell, &mut emit)
-        || powerline::draw(character, &cell, emit)
+    let character_cell = CharacterCellPen { pen, column, row };
+    block_elements::draw(character, &character_cell, &mut emit)
+        || box_drawing::draw(character, &character_cell, &mut emit)
+        || powerline::draw(character, &character_cell, emit)
 }
 
 /// One character cell of a terminal, which turns positions in it into logical pixels.
@@ -140,6 +140,11 @@ impl CharacterCellPen<'_> {
     fn unsnapped_y(&self, fraction: f32) -> f32 {
         let pen = self.pen;
         pen.top + pen.character_cell.height * (self.row as f32 + fraction)
+    }
+
+    /// The character cell's left, top, right and bottom edges on whole device pixels.
+    fn edges(&self) -> (f32, f32, f32, f32) {
+        (self.x(0.), self.y(0.), self.x(1.), self.y(1.))
     }
 
     /// The rectangle between two fractions of the character cell's width and two of its height.

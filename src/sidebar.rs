@@ -45,6 +45,9 @@ pub(crate) struct Sidebar {
     /// The letters typed to jump to an entry, in lower case, and when the last one came.
     typed: String,
     typed_at: Option<Instant>,
+    /// What the sidebar says about its root, such as that it can't watch it. A move to
+    /// another root removes it.
+    message: Option<Arc<str>>,
 }
 
 /// How long a pause in typing starts the typed text over.
@@ -231,6 +234,26 @@ impl Sidebar {
             ..Sidebar::default()
         };
         (followed, true)
+    }
+
+    /// Says that the root can't be watched, for `reason`, so files that change on disk don't
+    /// show until the sidebar lists the root again.
+    #[must_use]
+    pub(crate) fn not_watched(self, reason: &str) -> Sidebar {
+        let message = format!(
+            "Ruta can't watch this folder, so files that change on disk don't show by \
+             themselves. {reason}"
+        );
+        Sidebar {
+            message: Some(message.into()),
+            ..self
+        }
+    }
+
+    /// What the sidebar says about its root, which it shows in dim text under its entries.
+    /// The sidebar draws it on every frame, and the `Arc` lets it take the text without a copy.
+    pub(crate) fn message(&self) -> Option<&Arc<str>> {
+        self.message.as_ref()
     }
 
     /// The branch of the root, or the short hash of a detached HEAD, which the toolbar shows

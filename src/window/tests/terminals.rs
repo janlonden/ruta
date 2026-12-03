@@ -8,6 +8,7 @@ use super::*;
 use crate::grid::Direction;
 use crate::look::TOOLBAR_HEIGHT;
 use crate::process;
+use std::os::unix::fs::PermissionsExt;
 
 #[gpui::test]
 fn a_window_starts_with_one_terminal_that_has_the_keyboard(cx: &mut TestAppContext) {
@@ -372,6 +373,45 @@ fn a_new_terminal_starts_in_the_focused_terminals_folder(cx: &mut TestAppContext
 }
 
 #[gpui::test]
+fn a_shell_that_cant_start_says_why_in_the_problems_box_until_one_starts(cx: &mut TestAppContext) {
+    let folder = testing::folder("no-shell");
+    let (window, mut cx) = open_without_sidebar(&folder, cx);
+    // The config check found the program when it read the file, and it is gone since.
+    let program = folder.join("gone");
+    change_config(&format!("shell = [\"{}\"]", program.display()), &mut cx);
+    press("cmd-t", &mut cx);
+    assert_eq!(rects(&window, &mut cx).len(), 1);
+    let lines = problems(&window, &mut cx);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].starts_with(&format!(
+            "{} can't start in {}: ",
+            program.display(),
+            folder.display()
+        )),
+        "{lines:?}"
+    );
+    assert!(lines[0].contains("No such file or directory"), "{lines:?}");
+
+    std::fs::write(&program, "#!/bin/sh\nexec /bin/sh\n").unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    press("cmd-t", &mut cx);
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+    assert_eq!(problems(&window, &mut cx), Vec::<String>::new());
+}
+
+#[gpui::test]
+fn a_changed_config_clears_the_problem_of_a_shell_that_cant_start(cx: &mut TestAppContext) {
+    let folder = testing::folder("no-shell-config");
+    let (window, mut cx) = open_without_sidebar(&folder, cx);
+    change_config(r#"shell = ["/nowhere/sh"]"#, &mut cx);
+    press("cmd-t", &mut cx);
+    assert_eq!(problems(&window, &mut cx).len(), 1);
+    change_config("", &mut cx);
+    assert_eq!(problems(&window, &mut cx), Vec::<String>::new());
+}
+
+#[gpui::test]
 fn the_focus_keys_move_the_keyboard(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("focus"), cx);
     let left = focused(&window, &mut cx);
@@ -578,7 +618,7 @@ mod screenshots {
     }
 
     #[test]
-    fn a_true_color_background_is_painted_in_its_cell() {
+    fn a_true_color_background_is_painted_in_its_character_cell() {
         let (mut cx, window) = screenshot_window(&testing::folder("shot-color"));
         let id = window
             .read_with(&cx, |this, _| this.arrangement().focused())

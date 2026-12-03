@@ -251,7 +251,8 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns the problem that the shell program is neither a file nor a program on PATH.
+    /// Returns the problem that the shell program is neither a file that can run nor a
+    /// program on PATH.
     pub(crate) fn with_shell_found(
         self,
         is_program: impl FnOnce(&str) -> bool,
@@ -259,7 +260,7 @@ impl Config {
         match &self.shell {
             Some(shell) if !is_program(&shell.program) => Err(ConfigError {
                 problems: vec![format!(
-                    "shell: {} is neither a file nor a program on PATH",
+                    "shell: {} is neither a file that can run nor a program on PATH",
                     shell.program
                 )],
             }),
@@ -454,6 +455,7 @@ impl KeyLabel {
     }
 }
 
+#[cfg(test)]
 impl PartialEq<&str> for KeyLabel {
     fn eq(&self, other: &&str) -> bool {
         self.text == *other

@@ -166,13 +166,13 @@ impl Theme {
     /// yellow behind text in the terminal's background, whatever the program's colors. The
     /// terminal's paint calls it for every character cell on every frame, so it returns a
     /// `Copy` value and allocates nothing.
-    pub(crate) fn cell_colors(
+    pub(crate) fn character_cell_colors(
         &self,
         cell: &Cell,
         colors: &Colors,
         highlight: Highlight,
         share: f32,
-    ) -> CellColors {
+    ) -> CharacterCellColors {
         let (text, background) = (self.resolve(cell.fg, colors), self.resolve(cell.bg, colors));
         let (text, background) = if cell.flags.contains(Flags::INVERSE) {
             (background, text)
@@ -190,16 +190,16 @@ impl Theme {
             text
         };
         match highlight {
-            Highlight::None => CellColors { text, background },
-            Highlight::Selected => CellColors {
+            Highlight::None => CharacterCellColors { text, background },
+            Highlight::Selected => CharacterCellColors {
                 text,
                 background: self.selected_background(background, share),
             },
-            Highlight::Match => CellColors {
+            Highlight::Match => CharacterCellColors {
                 text,
                 background: mix(self.yellow(), background, share),
             },
-            Highlight::CurrentMatch => CellColors {
+            Highlight::CurrentMatch => CharacterCellColors {
                 text: self.terminal_background,
                 background: self.yellow(),
             },
@@ -257,11 +257,12 @@ impl Theme {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Highlight {
     None,
-    /// The cell is part of the selected text. It wins over a match that isn't current.
+    /// The character cell is part of the selected text. It wins over a match that isn't current.
     Selected,
-    /// The cell is part of a match of the search that isn't the current one.
+    /// The character cell is part of a match of the search that isn't the current one.
     Match,
-    /// The cell is part of the match that the search row went to. It wins over the selection.
+    /// The character cell is part of the match that the search row went to. It wins over the
+    /// selection.
     CurrentMatch,
 }
 
@@ -280,7 +281,7 @@ impl Highlight {
 
 /// The text and background colors of one character cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct CellColors {
+pub(crate) struct CharacterCellColors {
     /// The color of the character.
     pub(crate) text: Rgb,
     /// The color behind it.

@@ -209,6 +209,11 @@ const RESTORE: [Description; RESTORE_POSITIONS] = [
     Description::new("restore-minimized-9", "Restore minimized terminal 9", "cmd-9", "ctrl-alt-9").on_windows("alt-9"),
 ];
 
+/// The description of restoring a position from `RESTORE_POSITIONS` on. The window menu and
+/// the palette list every minimized terminal, but only the first positions have a command, so
+/// the others have no name, label or key.
+const NO_RESTORE: Description = Description::new("", "", "", "");
+
 impl Command {
     /// Every command, once each.
     pub(crate) const ALL: [Command; 68] = [
@@ -570,7 +575,9 @@ impl Command {
                 "cmd-shift-enter",
                 "ctrl-shift-enter",
             ),
-            Command::RestoreMinimized(position) => RESTORE[position],
+            Command::RestoreMinimized(position) => {
+                RESTORE.get(position).copied().unwrap_or(NO_RESTORE)
+            }
             // The design's key table has no key for renaming.
             Command::RenameTerminal => {
                 Description::new("rename-terminal", "Rename terminal", "", "")

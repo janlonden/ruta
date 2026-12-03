@@ -451,7 +451,7 @@ fn a_shell_program_that_does_not_exist_is_refused() {
     );
     assert_eq!(
         config.with_shell_found(|_| false).unwrap_err().problems,
-        ["shell: nushell is neither a file nor a program on PATH"]
+        ["shell: nushell is neither a file that can run nor a program on PATH"]
     );
     let defaults = Config::defaults(Platform::MacOs);
     assert_eq!(

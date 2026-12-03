@@ -24,7 +24,7 @@ fn the_program_gets_the_mouse_while_it_has_a_mouse_mode_and_shift_is_up() {
 }
 
 #[test]
-fn an_sgr_press_reports_the_button_and_the_cell_counted_from_1() {
+fn an_sgr_press_reports_the_button_and_the_character_cell_counted_from_1() {
     let bytes = encode(&report(ReportKind::Press(Button::Left), 4, 2), SGR);
     assert_eq!(bytes.as_deref(), Some(&b"\x1b[<0;5;3M"[..]));
 }
@@ -107,7 +107,7 @@ fn the_wheel_is_button_64_up_and_65_down() {
 }
 
 #[test]
-fn without_sgr_a_cell_past_column_or_line_222_is_not_reported() {
+fn without_sgr_a_character_cell_past_column_or_line_222_is_not_reported() {
     let far = report(ReportKind::Press(Button::Left), 223, 0);
     assert_eq!(encode(&far, TermMode::MOUSE_REPORT_CLICK), None);
     let last = report(ReportKind::Press(Button::Left), 222, 0);
@@ -195,11 +195,11 @@ fn a_release_of_the_pressed_button_ends_the_press() {
 }
 
 #[test]
-fn motion_within_the_cell_of_the_last_report_is_left_out() {
+fn motion_within_the_character_cell_of_the_last_report_is_left_out() {
     let motion = ReportKind::Motion(None);
-    assert!(repeats_cell(motion, (3, 4), Some((3, 4))));
-    assert!(!repeats_cell(motion, (3, 5), Some((3, 4))));
-    assert!(!repeats_cell(
+    assert!(repeats_character_cell(motion, (3, 4), Some((3, 4))));
+    assert!(!repeats_character_cell(motion, (3, 5), Some((3, 4))));
+    assert!(!repeats_character_cell(
         ReportKind::Press(Button::Left),
         (3, 4),
         Some((3, 4))
@@ -236,7 +236,7 @@ fn written(step: &Step) -> &[u8] {
 }
 
 #[test]
-fn a_drag_in_a_program_with_mouse_mode_reports_the_press_each_new_cell_and_the_release() {
+fn a_drag_in_a_program_with_mouse_mode_reports_the_press_each_new_character_cell_and_the_release() {
     let (mouse, step) = TextMouse::default()
         .down(Button::Left, 1, (4, 2), NO_KEYS, DRAG)
         .unwrap();
@@ -254,7 +254,7 @@ fn a_drag_in_a_program_with_mouse_mode_reports_the_press_each_new_cell_and_the_r
 }
 
 #[test]
-fn a_new_press_in_the_cell_of_the_last_release_is_reported_again() {
+fn a_new_press_in_the_character_cell_of_the_last_release_is_reported_again() {
     let (mouse, _) = TextMouse::default()
         .down(Button::Left, 1, (1, 1), NO_KEYS, DRAG)
         .unwrap();

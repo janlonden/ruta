@@ -95,7 +95,7 @@ pub(crate) const MARK_SIZE: f32 = 7.;
 pub(crate) const DROP_TARGET_OPACITY: f32 = 0.15;
 
 /// The width of a character cell when the font has no advance for "m".
-pub(crate) const FALLBACK_CELL_WIDTH: f32 = 8.;
+pub(crate) const FALLBACK_CHARACTER_CELL_WIDTH: f32 = 8.;
 /// The thickness of an underline, a strikethrough and a light line of a joining character in
 /// a terminal's text.
 pub(crate) const TEXT_LINE_THICKNESS: f32 = 1.;
