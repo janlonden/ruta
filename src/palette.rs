@@ -8,7 +8,7 @@ use crate::config::{Config, KeyLabel};
 use crate::grid::TerminalId;
 use crate::list::{List, Query, Scroll, Selection};
 use crate::status::MinimizedTerminal;
-use crate::update::{self, Offer};
+use crate::update::Offer;
 
 /// What an entry does when it runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,19 +54,14 @@ pub(crate) fn entries(
             key: key(Command::RestoreMinimized(position)),
             target: Target::Minimized(terminal.id),
         });
-    let (first, update) = match offer {
-        None => (None, None),
-        Some(Offer::Install(update)) => (
-            Some((update.install_label(), Target::InstallUpdate)),
-            Some(update),
-        ),
-        Some(Offer::Restart(found)) => (Some((update::restart_label(), Target::Restart)), found),
-    };
-    let release_notes =
-        update.map(|update| (update.release_notes_label(), Target::OpenReleaseNotes));
-    let offered = first
+    let offered = offer
         .into_iter()
-        .chain(release_notes)
+        .flat_map(|offer| {
+            let release_notes = offer
+                .update()
+                .map(|found| (found.release_notes_label(), Target::OpenReleaseNotes));
+            std::iter::once((offer.entry_label(), offer.target())).chain(release_notes)
+        })
         .map(|(label, target)| Entry {
             label,
             key: None,

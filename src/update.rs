@@ -10,6 +10,7 @@ use serde::Deserialize;
 
 use crate::APP_NAME;
 use crate::command::Platform;
+use crate::palette::Target;
 
 /// A Release newer than the running Ruta.
 #[derive(Clone, Debug, PartialEq)]
@@ -57,12 +58,36 @@ pub(crate) enum Offer<'a> {
     Restart(Option<&'a Update>),
 }
 
-impl Offer<'_> {
+impl<'a> Offer<'a> {
     /// The update pill's label, such as "Update 0.4.0" or "Restart Ruta".
     pub(crate) fn pill_label(&self) -> String {
         match self {
             Offer::Install(update) => update.pill_label(),
             Offer::Restart(_) => restart_label(),
+        }
+    }
+
+    /// The palette's entry of this offer, such as "Install Ruta 0.4.0" or "Restart Ruta".
+    pub(crate) fn entry_label(&self) -> String {
+        match self {
+            Offer::Install(update) => update.install_label(),
+            Offer::Restart(_) => restart_label(),
+        }
+    }
+
+    /// What a click on the update pill or the palette's entry of this offer runs.
+    pub(crate) fn target(&self) -> Target {
+        match self {
+            Offer::Install(_) => Target::InstallUpdate,
+            Offer::Restart(_) => Target::Restart,
+        }
+    }
+
+    /// The Update that a check found, whose release notes the palette lists.
+    pub(crate) fn update(&self) -> Option<&'a Update> {
+        match *self {
+            Offer::Install(update) => Some(update),
+            Offer::Restart(found) => found,
         }
     }
 }
@@ -96,6 +121,16 @@ pub(crate) fn about(running: &str, update: Option<&Update>) -> String {
 /// The rename of the terminal that runs the install command, "Update Ruta".
 pub(crate) fn install_terminal_rename() -> String {
     format!("Update {APP_NAME}")
+}
+
+/// Whether the terminal "Update Ruta" on `platform` runs PowerShell, whatever the config
+/// file's `shell` names, because `cmd` and Git Bash can't run the install command. Elsewhere it
+/// runs the shell of a new terminal.
+pub(crate) fn install_runs_powershell(platform: Platform) -> bool {
+    match platform {
+        Platform::Windows => true,
+        Platform::MacOs | Platform::Linux => false,
+    }
 }
 
 /// The README's install command for `platform`, which installs the latest Release over the

@@ -625,7 +625,8 @@ impl RutaWindow {
 
     /// Runs an entry of the palette from where the keyboard returned when the palette closed,
     /// so that a command reaches the same handler as its key would there: the terminal's, the
-    /// sidebar's, the preview's, the window's or the app's.
+    /// sidebar's, the preview's, the window's or the app's. A click on the update pill runs its
+    /// offer here too.
     fn run(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         match target {
             Target::Command(command) => window.dispatch_action(action(command), cx),

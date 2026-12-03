@@ -5,12 +5,11 @@ use gpui::{App, Context, IntoElement, MouseButton, SharedString, Window, div, pr
 use gpui_kit::component::tooltip::Tooltip;
 
 use super::{OPENED_SPLIT, RutaWindow, home_folder};
-use crate::actions::Restart;
 use crate::command::Platform;
 use crate::look::{self, MINIMIZED_BAR_PADDING, UPDATE_PILL_ICON};
 use crate::shell_program::Shell;
 use crate::toolbar::UpdatePill;
-use crate::update::{self, Offer};
+use crate::update;
 use crate::updates;
 
 impl RutaWindow {
@@ -43,10 +42,8 @@ impl RutaWindow {
                 cx.listener(|this, _, window, cx| {
                     // The toolbar under the pill would start to move the window.
                     cx.stop_propagation();
-                    if matches!(updates::offer(cx), Some(Offer::Restart(_))) {
-                        window.dispatch_action(Box::new(Restart), cx);
-                    } else {
-                        this.install_update(window, cx);
+                    if let Some(target) = updates::offer(cx).map(|offer| offer.target()) {
+                        this.run(target, window, cx);
                     }
                 }),
             )
@@ -74,7 +71,7 @@ impl RutaWindow {
             return;
         }
         self.close_preview(window, cx);
-        let shell = install_shell();
+        let shell = update::install_runs_powershell(Platform::current()).then(Shell::login);
         let Some(id) =
             self.split_terminal(OPENED_SPLIT, &home_folder(), shell.as_ref(), window, cx)
         else {
@@ -96,15 +93,6 @@ impl RutaWindow {
         if let Some(update) = updates::update(cx) {
             cx.open_url(&update.url);
         }
-    }
-}
-
-/// The shell of the terminal "Update Ruta". On Windows it is PowerShell, whatever the config
-/// file's `shell` names, because `cmd` and Git Bash can't run the install command.
-fn install_shell() -> Option<Shell> {
-    match Platform::current() {
-        Platform::Windows => Some(Shell::login()),
-        Platform::MacOs | Platform::Linux => None,
     }
 }
 

@@ -199,3 +199,18 @@ fn the_install_commands_are_the_readmes() {
         assert!(readme.contains(&format!("    {command}\n")), "{command}");
     }
 }
+
+#[test]
+fn only_windows_runs_the_install_command_in_powershell() {
+    assert!(install_runs_powershell(Platform::Windows));
+    assert!(!install_runs_powershell(Platform::MacOs));
+    assert!(!install_runs_powershell(Platform::Linux));
+}
+
+#[test]
+fn an_install_runs_the_install_and_a_restart_runs_the_restart() {
+    let update = Update::example();
+    assert_eq!(Offer::Install(&update).target(), Target::InstallUpdate);
+    assert_eq!(Offer::Restart(Some(&update)).target(), Target::Restart);
+    assert_eq!(Offer::Restart(None).target(), Target::Restart);
+}
