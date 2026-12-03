@@ -44,6 +44,8 @@ mod minimized;
 mod mouse;
 mod search;
 mod sheet;
+#[cfg(target_os = "macos")]
+mod shots;
 mod sidebar;
 mod terminals;
 mod text_lines;

@@ -4,3 +4,4 @@ target/
 .claude/skills/
 skills-lock.json
 .scratch/
+/site/shots/
