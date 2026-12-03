@@ -27,17 +27,6 @@ fn a_readme_from_the_file_tree_shows_as_rendered_markdown(cx: &mut TestAppContex
     assert!(preview_has_keyboard(&window, &mut cx));
 }
 
-/// How far the Rendered Markdown has scrolled.
-fn scrolled(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> ScrollPosition {
-    window
-        .read_with(cx, |this, cx| {
-            this.preview()
-                .and_then(|view| view.read(cx).markdown_scroll_position(cx))
-        })
-        .unwrap()
-        .unwrap()
-}
-
 #[gpui::test]
 fn the_keys_scroll_a_line_a_page_and_to_either_end(cx: &mut TestAppContext) {
     let text = "A paragraph.\n\n".repeat(300);

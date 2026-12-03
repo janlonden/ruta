@@ -3,6 +3,7 @@
 
 use gpui::{Modifiers, Point, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, point};
 
+use super::markdown::{open_rendered, scrolled};
 use super::mouse::{display_offset, print_numbers};
 use super::*;
 use crate::list::{Scroll, VISIBLE_ROWS};
@@ -174,6 +175,26 @@ fn the_wheel_over_the_palette_does_not_scroll_the_terminal_under_it(cx: &mut Tes
     assert!(!palette_is_open(&window, &mut cx));
     wheel_at(over, up, &mut cx);
     assert_eq!(display_offset(&window, id, &mut cx), 3);
+}
+
+#[gpui::test]
+fn the_wheel_over_the_palette_does_not_scroll_the_preview_under_it(cx: &mut TestAppContext) {
+    let text = "A paragraph.\n\n".repeat(300);
+    let repo = testing::repo("palette-wheel-preview", &[("long.md", &text)]);
+    let (window, mut cx) = open(&repo, cx);
+    open_rendered(&window, &["long.md"], &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    let over = bounds(palette_row(0), &mut cx).center();
+    let down = ScrollDelta::Lines(point(0., -3.));
+    wheel_at(over, down, &mut cx);
+    assert_eq!(palette_rows(&window, &mut cx), (rows_from(3), 0));
+    assert_eq!(scrolled(&window, &mut cx).offset, 0.);
+
+    // Without the palette, the same turn of the wheel scrolls the preview.
+    cx.simulate_keystrokes("escape");
+    assert!(!palette_is_open(&window, &mut cx));
+    wheel_at(over, down, &mut cx);
+    assert!(scrolled(&window, &mut cx).offset > 0.);
 }
 
 #[gpui::test]

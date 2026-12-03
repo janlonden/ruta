@@ -73,8 +73,9 @@ pub(crate) fn with_list_keys<V: ListView>(element: Div, cx: &Context<V>) -> Div 
         }))
 }
 
-/// `element` that scrolls the rows of the palette or the file search by the wheel. The wheel
-/// stops there, so it doesn't reach the terminal or the preview under the box.
+/// `element` that scrolls the rows of the palette or the file search by the wheel. The layer
+/// that the window draws under the box occludes the terminal and the preview, so the wheel
+/// over the box doesn't reach them.
 pub(crate) fn with_wheel<V>(element: Div, cx: &Context<V>) -> Div
 where
     V: ListView<List: Scroll>,
