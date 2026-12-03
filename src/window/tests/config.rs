@@ -283,6 +283,45 @@ fn escape_closes_the_palette_and_gives_the_keyboard_back(cx: &mut TestAppContext
 }
 
 #[gpui::test]
+fn about_ruta_in_the_palette_shows_the_version(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("palette-about"), cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("about", &mut cx);
+    assert!(!palette_is_open(&window, &mut cx));
+    assert_eq!(cx.pending_prompt(), Some(about_dialog()));
+    cx.simulate_prompt_answer("OK");
+    cx.run_until_parked();
+    assert!(!cx.has_pending_prompt());
+}
+
+/// Linux has no system dialog, so there Ruta draws "About Ruta" in the window, and the
+/// keyboard closes it.
+#[gpui::test]
+fn enter_and_escape_close_about_ruta_where_ruta_draws_it(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("about-drawn"), cx);
+    cx.update(|_, cx| crate::confirmation_view::install(cx));
+    let id = focused(&window, &mut cx);
+    let shown = |cx: &mut VisualTestContext| cx.update(|window, _| window.has_active_prompt());
+    for key in ["enter", "escape"] {
+        cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+        type_line("about", &mut cx);
+        assert!(shown(&mut cx), "{key}");
+        cx.simulate_keystrokes(key);
+        cx.run_until_parked();
+        assert!(!shown(&mut cx), "{key}");
+        assert!(has_keyboard(&window, id, &mut cx), "{key}");
+    }
+}
+
+#[gpui::test]
+fn a_key_bound_in_the_config_file_shows_about_ruta(cx: &mut TestAppContext) {
+    let (_, mut cx) = open(&testing::folder("about-key"), cx);
+    change_config("[keys]\nabout = \"cmd-j\"\n", &mut cx);
+    cx.simulate_keystrokes("cmd-j");
+    assert_eq!(cx.pending_prompt(), Some(about_dialog()));
+}
+
+#[gpui::test]
 fn the_palette_opens_on_its_configured_key(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("palette-key"), cx);
     change_config("[keys]\ncommand-palette = \"cmd-j\"\n", &mut cx);

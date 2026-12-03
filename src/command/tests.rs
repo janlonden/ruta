@@ -362,6 +362,14 @@ fn closing_all_folders_works_in_the_window_from_the_palette_and_has_no_key() {
 }
 
 #[test]
+fn about_ruta_works_in_a_window_from_the_palette_and_has_no_key() {
+    assert_command("about", "About Ruta", "", "", Scope::Window);
+    let about = Command::from_name("about").unwrap();
+    assert_eq!(about.default_keys(Platform::Windows), "");
+    assert!(about.runs_in_window());
+}
+
+#[test]
 fn showing_in_the_file_manager_and_opening_with_the_default_app_work_in_the_sidebar() {
     assert_command(
         "show-in-file-manager",

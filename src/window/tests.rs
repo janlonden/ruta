@@ -136,6 +136,14 @@ fn title(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestC
         .unwrap()
 }
 
+/// The title and the text of the dialog that "About Ruta" shows.
+fn about_dialog() -> (String, String) {
+    (
+        "Ruta".into(),
+        format!("Version {}", env!("CARGO_PKG_VERSION")),
+    )
+}
+
 /// Types a line into the view that has the keyboard and presses Enter.
 fn type_line(line: &str, cx: &mut VisualTestContext) {
     cx.simulate_input(line);

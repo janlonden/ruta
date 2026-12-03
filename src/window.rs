@@ -13,7 +13,7 @@ use gpui::{
     WindowOptions, deferred, div, point, prelude::*, px, relative, size,
 };
 
-use crate::actions::{About, MinimizeWindow, WINDOW_CONTEXT, ZoomWindow, action};
+use crate::actions::{MinimizeWindow, WINDOW_CONTEXT, ZoomWindow, action};
 use crate::arrangement::Arrangement;
 use crate::command::{Command, Platform};
 use crate::file_search_view::FileSearchView;
@@ -476,8 +476,8 @@ impl RutaWindow {
         cx.notify();
     }
 
-    /// The macOS app menu's "About Ruta".
-    fn about(_: &About, window: &mut Window, cx: &mut App) {
+    /// Shows the app's name and version in a dialog with one answer.
+    fn about(window: &mut Window, cx: &mut App) {
         let answer = window.prompt(
             gpui::PromptLevel::Info,
             crate::APP_NAME,
@@ -840,7 +840,6 @@ impl Render for RutaWindow {
             .track_focus(&self.focus_handle)
             .map(|root| self.on_commands(root, cx))
             // The menu bar's own items, which no key runs.
-            .on_action(Self::about)
             .on_action(cx.listener(|_, _: &MinimizeWindow, window, _| window.minimize_window()))
             .on_action(cx.listener(|_, _: &ZoomWindow, window, _| window.zoom_window()))
             .bg(look::hsla(theme.window_background))
