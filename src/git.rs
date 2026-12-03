@@ -216,19 +216,8 @@ pub(crate) fn list_files<E>(
 /// A git command in `folder`. `GIT_OPTIONAL_LOCKS=0` keeps `git status` from writing the
 /// index, which the watcher would report as a change.
 fn command(folder: &Path) -> Command {
-    let mut command = Command::new("git");
-    command
-        .arg("-C")
-        .arg(folder)
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .stdin(Stdio::null())
-        .stderr(Stdio::null());
-    // ruta.exe has no console, so Windows would open one for each git it starts.
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
-    }
+    let mut command = crate::process::background_command("git");
+    command.arg("-C").arg(folder).env("GIT_OPTIONAL_LOCKS", "0");
     command
 }
 

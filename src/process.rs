@@ -1,8 +1,23 @@
-//! Questions about other processes, asked of the operating system. This module is in the
-//! edge layer.
+//! Questions about other processes, asked of the operating system, and the start of the
+//! programs Ruta runs in the background. This module is in the edge layer.
 
 #[cfg(unix)]
 use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+/// `program` as a child process with no input and its errors dropped, such as `git` and
+/// `curl`. Its output is the caller's to take.
+pub(crate) fn background_command(program: &str) -> Command {
+    let mut command = Command::new(program);
+    command.stdin(Stdio::null()).stderr(Stdio::null());
+    // ruta.exe has no console, so Windows would open one for each program it starts.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    }
+    command
+}
 
 /// The working directory of a process, or `None` when the process is gone or belongs to
 /// another user.

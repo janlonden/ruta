@@ -189,6 +189,8 @@ pub(crate) const PILL_GAP: f32 = 8.;
 const PILL_PADDING_X: f32 = 10.;
 /// The space between a pill's top or bottom edge and its label.
 const PILL_PADDING_Y: f32 = 4.;
+/// What the update pill shows in place of its label in a narrow toolbar.
+pub(crate) const UPDATE_PILL_ICON: &str = "↓";
 /// The space between the file's name and its folder in the preview.
 pub(crate) const PREVIEW_NAME_GAP: f32 = 10.;
 /// The space between the column of keys and the column of values in the frontmatter of
@@ -525,7 +527,7 @@ pub(crate) fn key_label_width(label: &KeyLabel, window: &Window, cx: &App) -> f3
     width(label.plain(), FontWeight::NORMAL) + symbols + width(label.key(), FontWeight::MEDIUM)
 }
 
-/// The widths of a preview's pill with `label` and `key`, as `pill` draws it.
+/// The widths of a pill with `label` and `key`, as `pill` draws it.
 pub(crate) fn pill_widths(
     label: &str,
     key: Option<&KeyLabel>,
@@ -562,8 +564,8 @@ pub(crate) fn action_label(
         .children(key.map(|key| key_label(key, theme, cx)))
 }
 
-/// A preview's action as a pill: `action_label` on the background of a selected entry on the
-/// sheet, with the corner of an entry.
+/// A preview's action or the update pill: `action_label` on the background of a selected entry
+/// on the sheet, with the corner of an entry.
 pub(crate) fn pill(
     label: impl IntoElement,
     key: Option<&KeyLabel>,

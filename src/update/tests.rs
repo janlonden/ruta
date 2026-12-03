@@ -82,3 +82,33 @@ fn an_answer_without_a_tag_is_no_update() {
 fn a_running_version_that_does_not_parse_has_no_update() {
     assert_eq!(update(&release("v0.4.0"), "0.4.0-dev"), None);
 }
+
+#[test]
+fn only_an_installed_ruta_with_the_key_on_checks() {
+    assert!(Build::Installed.checks(true));
+    assert!(!Build::Installed.checks(false));
+    assert!(!Build::FromSource.checks(true));
+    assert!(!Build::FromSource.checks(false));
+}
+
+#[test]
+fn a_build_without_the_release_flag_is_from_source() {
+    // The tests build without the flag that `.github/workflows/release.yml` sets.
+    assert_eq!(Build::CURRENT, Build::FromSource);
+}
+
+#[test]
+fn the_about_dialog_names_the_running_version_and_an_update() {
+    assert_eq!(about("0.3.0", None), "Version 0.3.0");
+    let update = update(&release("v0.4.0"), "0.3.0");
+    assert_eq!(
+        about("0.3.0", update.as_ref()),
+        "Version 0.3.0\n\nRuta 0.4.0 is available."
+    );
+}
+
+#[test]
+fn the_update_pill_names_the_updates_version() {
+    let update = update(&release("v0.4.0"), "0.3.0").unwrap();
+    assert_eq!(update.pill_label(), "Update 0.4.0");
+}

@@ -28,6 +28,7 @@ fn wanted() -> Wanted {
         commands_key: 36.,
         entries: vec![300.; 4],
         more: 30.,
+        update: None,
     }
 }
 
@@ -41,6 +42,7 @@ fn a_wide_toolbar_shows_everything_but_the_entries_past_the_bars_cap() {
             branch: Some(400.),
             commands: Commands::WithKey,
             shown_entries: 2,
+            update: None,
         }
     );
 }
@@ -56,6 +58,7 @@ fn the_branch_truncates_once_the_bar_is_at_its_cap() {
             branch: Some(258.),
             commands: Commands::WithKey,
             shown_entries: 1,
+            update: None,
         }
     );
 }
@@ -71,6 +74,7 @@ fn the_folder_truncates_once_the_branch_is_at_its_floor() {
             branch: Some(120.),
             commands: Commands::WithKey,
             shown_entries: 1,
+            update: None,
         }
     );
 }
@@ -90,6 +94,7 @@ fn the_window_buttons_take_their_width_before_the_other_items() {
             branch: Some(258.),
             commands: Commands::WithKey,
             shown_entries: 1,
+            update: None,
         }
     );
 }
@@ -116,6 +121,7 @@ fn the_bar_drops_entries_below_its_cap_until_only_the_more_entry_is_left() {
             branch: Some(120.),
             commands: Commands::WithKey,
             shown_entries: 1,
+            update: None,
         }
     );
     // "+N" alone takes 62 and leaves the middle 438.
@@ -126,6 +132,7 @@ fn the_bar_drops_entries_below_its_cap_until_only_the_more_entry_is_left() {
             branch: Some(120.),
             commands: Commands::WithKey,
             shown_entries: 0,
+            update: None,
         }
     );
 }
@@ -141,6 +148,7 @@ fn the_branch_hides_once_only_the_more_entry_is_left() {
             branch: None,
             commands: Commands::WithKey,
             shown_entries: 0,
+            update: None,
         }
     );
 }
@@ -156,6 +164,7 @@ fn the_folder_hides_after_the_branch() {
             branch: None,
             commands: Commands::WithKey,
             shown_entries: 0,
+            update: None,
         }
     );
 }
@@ -169,6 +178,66 @@ fn the_commands_label_drops_its_key_and_then_hides() {
     assert_eq!(commands(146.), Commands::WithoutKey);
     assert_eq!(commands(140.), Commands::Hidden);
     assert_eq!(commands(20.), Commands::Hidden);
+}
+
+/// The items of `short_entries` with an Update, whose pill takes 100 with its label and 30
+/// as an icon.
+fn with_update() -> Wanted {
+    Wanted {
+        update: Some(UpdatePillWidths {
+            label: 100.,
+            icon: 30.,
+        }),
+        ..short_entries()
+    }
+}
+
+#[test]
+fn the_update_pill_takes_its_width_before_the_other_items() {
+    // The pill's 100 leaves the other items 1100 of the 1200, which gives the toolbar of
+    // `the_branch_truncates_once_the_bar_is_at_its_cap`.
+    let wanted = Wanted {
+        entries: vec![300.; 4],
+        ..with_update()
+    };
+    assert_eq!(
+        fit(&wanted, &sizes(1200.)),
+        Fit {
+            folder: Some(300.),
+            branch: Some(258.),
+            commands: Commands::WithKey,
+            shown_entries: 1,
+            update: Some(UpdatePill::Label),
+        }
+    );
+}
+
+#[test]
+fn the_update_pill_drops_its_label_once_everything_else_but_the_more_entry_hides() {
+    let fit = |room| fit(&with_update(), &sizes(room));
+    // The "Commands" label without its key takes 84, "+N" 62 and the pill 100.
+    assert_eq!(fit(246.).commands, Commands::WithoutKey);
+    assert_eq!(fit(246.).update, Some(UpdatePill::Label));
+    // The empty middle takes 24.
+    assert_eq!(fit(240.).commands, Commands::Hidden);
+    assert_eq!(fit(186.).update, Some(UpdatePill::Label));
+    // The icon's 30 would leave room for the "Commands" label, which stays hidden.
+    assert_eq!(
+        fit(185.),
+        Fit {
+            folder: None,
+            branch: None,
+            commands: Commands::Hidden,
+            shown_entries: 0,
+            update: Some(UpdatePill::Icon),
+        }
+    );
+    assert_eq!(fit(20.).update, Some(UpdatePill::Icon));
+}
+
+#[test]
+fn without_an_update_the_toolbar_has_no_pill() {
+    assert_eq!(fit(&short_entries(), &sizes(2000.)).update, None);
 }
 
 /// A minimized terminal with id `id` and `mark`.
@@ -238,7 +307,7 @@ fn the_more_entry_shows_attention_then_ended_then_running_then_idle() {
 
 #[test]
 fn the_items_never_take_more_than_the_room_until_everything_but_the_more_entry_hides() {
-    for wanted in [wanted(), short_entries()] {
+    for wanted in [wanted(), short_entries(), with_update()] {
         for window_buttons in [0., 138.] {
             for room in (0..2400).step_by(7).map(|room| room as f32) {
                 let sizes = Sizes {
@@ -253,13 +322,22 @@ fn the_items_never_take_more_than_the_room_until_everything_but_the_more_entry_h
                     Commands::Hidden => None,
                 };
                 let middle = middle_width([fit.folder, fit.branch, commands], &sizes);
-                let everything_hidden = fit.commands == Commands::Hidden && fit.shown_entries == 0;
+                let pill = wanted
+                    .update
+                    .zip(fit.update)
+                    .map_or(0., |(widths, pill)| match pill {
+                        UpdatePill::Label => widths.label,
+                        UpdatePill::Icon => widths.icon,
+                    });
+                let everything_hidden = fit.commands == Commands::Hidden
+                    && fit.shown_entries == 0
+                    && fit.update != Some(UpdatePill::Label);
                 assert!(
-                    middle + bar + window_buttons <= room || everything_hidden,
-                    "{middle} + {bar} + {window_buttons} passes {room}: {fit:?}"
+                    middle + bar + pill + window_buttons <= room || everything_hidden,
+                    "{middle} + {bar} + {pill} + {window_buttons} passes {room}: {fit:?}"
                 );
                 assert!(
-                    bar <= (room - window_buttons) * 0.5 || fit.shown_entries == 0,
+                    bar <= (room - window_buttons - pill) * 0.5 || fit.shown_entries == 0,
                     "{fit:?} at {room} with {window_buttons}"
                 );
             }

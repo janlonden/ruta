@@ -476,12 +476,13 @@ impl RutaWindow {
         cx.notify();
     }
 
-    /// The macOS app menu's "About Ruta".
+    /// The macOS app menu's "About Ruta", which names an Update when there is one.
     fn about(_: &About, window: &mut Window, cx: &mut App) {
+        let detail = crate::update::about(crate::VERSION, crate::updates::update(cx));
         let answer = window.prompt(
             gpui::PromptLevel::Info,
             crate::APP_NAME,
-            Some(concat!("Version ", env!("CARGO_PKG_VERSION"))),
+            Some(&detail),
             &["OK"],
             cx,
         );
@@ -536,7 +537,12 @@ impl RutaWindow {
 
     pub(super) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let minimized = self.arrangement.minimized_terminals();
-        let entries = palette::entries(settings::config(cx), Platform::current(), &minimized);
+        let entries = palette::entries(
+            settings::config(cx),
+            Platform::current(),
+            &minimized,
+            crate::updates::update(cx),
+        );
         let returns_to = self.keyboard(window, cx);
         let view = cx.new(|cx| PaletteView::new(entries, window, cx));
         let palette = Self::open_subscribed_view(
@@ -611,6 +617,8 @@ impl RutaWindow {
         match target {
             Target::Command(command) => window.dispatch_action(action(command), cx),
             Target::Minimized(id) => self.restore(id, window, cx),
+            Target::InstallUpdate => self.install_update(window, cx),
+            Target::OpenReleaseNotes => Self::open_release_notes(cx),
         }
     }
 
@@ -902,6 +910,7 @@ mod minimized;
 mod mouse;
 mod sidebar;
 mod toolbar;
+mod updates;
 mod window_buttons;
 pub(crate) use attention::start_notifications;
 

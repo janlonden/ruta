@@ -16,6 +16,11 @@ permissions:
 env:
   GH_TOKEN: ${{ github.token }}
   TAG: ${{ github.ref_name }}
+  # Makes every build of this workflow an Installed Ruta, which checks GitHub for an Update
+  # (`update::Build` in src/update.rs). It is set for the whole workflow, because
+  # macos/bundle.sh runs `cargo build --release` again, and without it that build would lack
+  # the flag.
+  RUTA_INSTALLED: "1"
 
 jobs:
   draft:

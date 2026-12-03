@@ -4,6 +4,8 @@
 
 use serde::Deserialize;
 
+use crate::APP_NAME;
+
 /// A Release newer than the running Ruta.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Update {
@@ -11,6 +13,62 @@ pub(crate) struct Update {
     pub(crate) version: String,
     /// The Release's page on GitHub.
     pub(crate) url: String,
+}
+
+impl Update {
+    /// The update pill's label, such as "Update 0.4.0".
+    pub(crate) fn pill_label(&self) -> String {
+        format!("Update {}", self.version)
+    }
+
+    /// The palette's entry that installs the Update, such as "Install Ruta 0.4.0".
+    pub(crate) fn install_label(&self) -> String {
+        format!("Install {APP_NAME} {}", self.version)
+    }
+
+    /// The palette's entry that opens the Release's page, such as "Open release notes for
+    /// 0.4.0".
+    pub(crate) fn release_notes_label(&self) -> String {
+        format!("Open release notes for {}", self.version)
+    }
+}
+
+/// The text of the About dialog for the running version `running`, with a line that names
+/// `update` when there is one.
+pub(crate) fn about(running: &str, update: Option<&Update>) -> String {
+    let version = format!("Version {running}");
+    match update {
+        Some(update) => format!("{version}\n\n{APP_NAME} {} is available.", update.version),
+        None => version,
+    }
+}
+
+/// Where the running Ruta came from, which decides whether it looks for an Update.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Build {
+    /// An Installed Ruta: a build of the release workflow, which sets `RUTA_INSTALLED`.
+    Installed,
+    /// A build from source, such as `cargo run`, which makes no request.
+    FromSource,
+}
+
+impl Build {
+    /// The running Ruta's build. `.github/workflows/release.yml` sets `RUTA_INSTALLED` for
+    /// the release builds, and the compiler reads it.
+    pub(crate) const CURRENT: Build = if option_env!("RUTA_INSTALLED").is_some() {
+        Build::Installed
+    } else {
+        Build::FromSource
+    };
+
+    /// Whether this build asks GitHub for the latest Release while the config file's
+    /// `check-for-updates` is `check_for_updates`.
+    pub(crate) fn checks(self, check_for_updates: bool) -> bool {
+        match self {
+            Build::Installed => check_for_updates,
+            Build::FromSource => false,
+        }
+    }
 }
 
 /// The Update in `json`, the answer to `GET /repos/janlonden/ruta/releases/latest`, when its
@@ -45,6 +103,9 @@ struct LatestRelease {
     tag_name: String,
     html_url: String,
 }
+
+mod release;
+pub(crate) use release::latest_release;
 
 #[cfg(test)]
 mod tests;

@@ -8,8 +8,8 @@
 //!   `process/children.rs`, `saved`, `search`, `shell_integration`, `shell_program`,
 //!   `shell_quoting`, `sidebar`, `status`, `toolbar` and `update`.
 //! - The edge does I/O without GPUI: `git`, `process`, `pty`, `watch`, and the files
-//!   `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`, `preview/read.rs` and
-//!   `saved/file.rs`.
+//!   `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`, `preview/read.rs`,
+//!   `saved/file.rs` and `update/release.rs`.
 //! - The shell holds the GPUI views, windows and actions: every other module.
 
 mod actions;
@@ -64,14 +64,8 @@ mod terminal_view;
 mod text_field;
 mod toolbar;
 mod typing;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the edge that asks GitHub for the latest Release doesn't call it yet"
-    )
-)]
 mod update;
+mod updates;
 mod watch;
 mod window;
 pub mod windows;
@@ -79,6 +73,9 @@ pub mod windows;
 /// The app's name, as the menu bar, the About dialog and a window without a focused terminal
 /// show it.
 pub(crate) const APP_NAME: &str = "Ruta";
+
+/// The running Ruta's version, such as `0.3.0`.
+pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[cfg(test)]
 mod testing;

@@ -13,10 +13,11 @@ use crate::settings;
 use crate::shell_program::Shell;
 use crate::window::{RutaWindow, home_folder, start_notifications};
 
-/// Opens the saved windows, or one window on a first launch. A terminal runs the user's login
-/// shell when the config file names no shell.
+/// Opens the saved windows, or one window on a first launch, and starts the checks for an
+/// Update. A terminal runs the user's login shell when the config file names no shell.
 pub fn start(cx: &mut App) {
     start_notifications(cx);
+    crate::updates::start(cx);
     start_with(saved::default_path(), Shell::login(), cx);
 }
 

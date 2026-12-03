@@ -4,6 +4,7 @@ use super::*;
 use crate::command::Platform;
 use crate::config::Config;
 use crate::status::Mark;
+use crate::update::Update;
 
 fn defaults() -> Config {
     Config::defaults(Platform::MacOs)
@@ -40,7 +41,7 @@ const LEFT_OUT: usize = 22;
 
 #[test]
 fn the_palette_lists_every_command_but_itself_and_restore_with_its_key() {
-    let entries = entries(&defaults(), Platform::MacOs, &[]);
+    let entries = entries(&defaults(), Platform::MacOs, &[], None);
     assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT);
     assert!(entries.iter().all(
         |entry| entry.target != Target::Command(Command::CommandPalette)
@@ -68,7 +69,7 @@ fn the_keys_follow_the_config_and_the_platform() {
         Platform::MacOs,
     )
     .unwrap();
-    let entries = entries(&config, Platform::MacOs, &[]);
+    let entries = entries(&config, Platform::MacOs, &[], None);
     let command_key = |command| {
         key(entries
             .iter()
@@ -84,7 +85,7 @@ fn the_keys_follow_the_config_and_the_platform() {
 
 #[test]
 fn the_palette_lists_the_splits_with_their_keys() {
-    let macos = entries(&defaults(), Platform::MacOs, &[]);
+    let macos = entries(&defaults(), Platform::MacOs, &[], None);
     assert_eq!(key(labeled(&macos, "Split side by side")), Some("⌘D"));
     assert_eq!(
         key(labeled(&macos, "Split one above the other")),
@@ -108,6 +109,7 @@ fn the_palette_on_windows_shows_the_windows_keys() {
         &Config::defaults(Platform::Windows),
         Platform::Windows,
         &minimized,
+        None,
     );
     let shown = |label| key(labeled(&windows, label));
     assert_eq!(shown("Restore npm run dev"), Some("Alt+1"));
@@ -123,7 +125,12 @@ fn the_palette_on_windows_shows_the_windows_keys() {
 }
 
 fn entries_for_linux() -> Vec<Entry> {
-    entries(&Config::defaults(Platform::Linux), Platform::Linux, &[])
+    entries(
+        &Config::defaults(Platform::Linux),
+        Platform::Linux,
+        &[],
+        None,
+    )
 }
 
 #[test]
@@ -134,7 +141,7 @@ fn each_minimized_terminal_has_an_entry_with_its_restore_key_before_the_commands
         Platform::MacOs,
     )
     .unwrap();
-    let entries = entries(&config, Platform::MacOs, &minimized);
+    let entries = entries(&config, Platform::MacOs, &minimized, None);
     assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT + 2);
     assert_eq!(entries[0].label, "Restore npm run dev");
     assert_eq!(key(&entries[0]), Some("⌘1"));
@@ -145,10 +152,29 @@ fn each_minimized_terminal_has_an_entry_with_its_restore_key_before_the_commands
 }
 
 #[test]
+fn an_update_has_an_install_entry_and_a_release_notes_entry_after_the_minimized_terminals() {
+    let minimized = [minimized(3, "npm run dev")];
+    let update = Update {
+        version: "0.4.0".into(),
+        url: "https://github.com/janlonden/ruta/releases/tag/v0.4.0".into(),
+    };
+    let entries = entries(&defaults(), Platform::MacOs, &minimized, Some(&update));
+    assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT + 3);
+    assert_eq!(entries[0].target, Target::Minimized(TerminalId(3)));
+    assert_eq!(entries[1].label, "Install Ruta 0.4.0");
+    assert_eq!(entries[1].key, None);
+    assert_eq!(entries[1].target, Target::InstallUpdate);
+    assert_eq!(entries[2].label, "Open release notes for 0.4.0");
+    assert_eq!(entries[2].key, None);
+    assert_eq!(entries[2].target, Target::OpenReleaseNotes);
+    assert_eq!(entries[3].target, Target::Command(Command::NewTerminal));
+}
+
+#[test]
 fn a_minimized_terminal_after_the_ninth_has_no_key() {
     let minimized: Vec<MinimizedTerminal> =
         (1..=10).map(|n| minimized(n, &format!("sh {n}"))).collect();
-    let entries = entries(&defaults(), Platform::MacOs, &minimized);
+    let entries = entries(&defaults(), Platform::MacOs, &minimized, None);
     assert_eq!(key(&entries[8]), Some("⌘9"));
     assert_eq!(entries[9].label, "Restore sh 10");
     assert_eq!(entries[9].key, None);
@@ -156,7 +182,7 @@ fn a_minimized_terminal_after_the_ninth_has_no_key() {
 
 #[test]
 fn typing_keeps_the_entries_that_contain_every_word_in_any_case() {
-    let palette = Palette::new(entries(&defaults(), Platform::MacOs, &[]));
+    let palette = Palette::new(entries(&defaults(), Platform::MacOs, &[], None));
     let palette = palette.with_query("FOCUS");
     assert_eq!(
         labels(&palette),
@@ -171,7 +197,7 @@ fn typing_keeps_the_entries_that_contain_every_word_in_any_case() {
 
 #[test]
 fn a_shorter_query_brings_entries_back() {
-    let palette = Palette::new(entries(&defaults(), Platform::MacOs, &[]));
+    let palette = Palette::new(entries(&defaults(), Platform::MacOs, &[], None));
     let palette = palette.with_query("quité");
     assert_eq!(labels(&palette), Vec::<&str>::new());
     let palette = palette.with_query("quit");
@@ -181,7 +207,7 @@ fn a_shorter_query_brings_entries_back() {
 
 #[test]
 fn the_selection_starts_at_the_first_match_and_wraps_around() {
-    let palette = Palette::new(entries(&defaults(), Platform::MacOs, &[]));
+    let palette = Palette::new(entries(&defaults(), Platform::MacOs, &[], None));
     assert_eq!(palette.selected().unwrap().label, "New terminal");
     let palette = palette.select_previous();
     assert_eq!(palette.selected().unwrap().label, "Quit");

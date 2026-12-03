@@ -6,6 +6,7 @@ use crate::config::{Config, KeyLabel};
 use crate::grid::TerminalId;
 use crate::list::{self, List, Query};
 use crate::status::MinimizedTerminal;
+use crate::update::Update;
 
 /// What an entry does when it runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,6 +14,10 @@ pub(crate) enum Target {
     Command(Command),
     /// Restores this minimized terminal.
     Minimized(TerminalId),
+    /// Installs the Update.
+    InstallUpdate,
+    /// Opens the Update's Release page in the browser.
+    OpenReleaseNotes,
 }
 
 /// One entry of the command palette.
@@ -26,12 +31,13 @@ pub(crate) struct Entry {
     pub(crate) target: Target,
 }
 
-/// One entry per minimized terminal, in the order given, and then one per command that
-/// `Command::in_palette` allows.
+/// One entry per minimized terminal, in the order given, then the two entries of `update`
+/// when there is one, and then one per command that `Command::in_palette` allows.
 pub(crate) fn entries(
     config: &Config,
     platform: Platform,
     minimized: &[MinimizedTerminal],
+    update: Option<&Update>,
 ) -> Vec<Entry> {
     let key = |command: Command| config.key_label(command, platform);
     let restore = minimized
@@ -42,6 +48,17 @@ pub(crate) fn entries(
             key: key(Command::RestoreMinimized(position)),
             target: Target::Minimized(terminal.id),
         });
+    let update = update.into_iter().flat_map(|update| {
+        [
+            (update.install_label(), Target::InstallUpdate),
+            (update.release_notes_label(), Target::OpenReleaseNotes),
+        ]
+        .map(|(label, target)| Entry {
+            label,
+            key: None,
+            target,
+        })
+    });
     let commands = Command::ALL
         .into_iter()
         .filter(|command| command.in_palette())
@@ -50,7 +67,7 @@ pub(crate) fn entries(
             key: key(command),
             target: Target::Command(command),
         });
-    restore.chain(commands).collect()
+    restore.chain(update).chain(commands).collect()
 }
 
 /// The name of restoring the minimized terminal with `title`, in the palette and in the

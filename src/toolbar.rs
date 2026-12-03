@@ -1,6 +1,6 @@
-//! The layout of the toolbar from `docs/design.md`, sections "Toolbar" and "Minimized
-//! terminals": which items show and how wide each one is, from the widths the items want and
-//! the room the window gives. This module is in the pure core.
+//! The layout of the toolbar from `docs/design.md`, sections "Toolbar", "Minimized
+//! terminals" and "Updates": which items show and how wide each one is, from the widths the
+//! items want and the room the window gives. This module is in the pure core.
 
 use crate::status::{Mark, MinimizedTerminal};
 
@@ -21,6 +21,17 @@ pub(crate) struct Wanted {
     pub(crate) entries: Vec<f32>,
     /// The "+N" entry with the most digits it can have.
     pub(crate) more: f32,
+    /// The update pill, or `None` while there is no Update.
+    pub(crate) update: Option<UpdatePillWidths>,
+}
+
+/// The widths the update pill takes, with the space after it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct UpdatePillWidths {
+    /// The pill with its label, such as "Update 0.4.0".
+    pub(crate) label: f32,
+    /// The pill with its icon alone.
+    pub(crate) icon: f32,
 }
 
 /// The sizes of the toolbar that don't come from its text, in logical pixels at the current
@@ -57,6 +68,15 @@ pub(crate) enum Commands {
     Hidden,
 }
 
+/// How the update pill shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UpdatePill {
+    /// The pill with its label.
+    Label,
+    /// The pill with its icon alone, and the label in a tooltip.
+    Icon,
+}
+
 /// What the toolbar shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Fit {
@@ -68,6 +88,8 @@ pub(crate) struct Fit {
     pub(crate) commands: Commands,
     /// How many minimized entries show from the start. A "+N" entry counts the rest.
     pub(crate) shown_entries: usize,
+    /// How the update pill shows, or `None` while there is no Update.
+    pub(crate) update: Option<UpdatePill>,
 }
 
 impl Sizes {
@@ -77,24 +99,53 @@ impl Sizes {
     }
 }
 
-/// The toolbar's items that fit in `sizes.room` beside the window buttons.
+/// The toolbar's items that fit in `sizes.room` beside the window buttons. The update pill
+/// takes its width first, and drops its label only when nothing but the "+N" entry would be
+/// left beside it.
 #[must_use]
 pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
+    let Some(widths) = wanted.update else {
+        return fit_items(wanted, sizes, None);
+    };
+    let beside = |pill: f32| Sizes {
+        room: sizes.room - pill,
+        ..*sizes
+    };
+    let label_room = beside(widths.label);
+    let label_fits = Middle::NOTHING.floor_width(wanted, &label_room)
+        <= label_room.items_room() - bar_width(wanted, &label_room, 0);
+    if label_fits {
+        return fit_items(wanted, &label_room, Some(UpdatePill::Label));
+    }
+    // The room the icon gives back would bring back items that hid before the label.
+    Fit {
+        update: Some(UpdatePill::Icon),
+        ..place(wanted, &beside(widths.icon), Middle::NOTHING, 0)
+    }
+}
+
+/// The items of the middle and the minimized bar that fit in `sizes.room`, beside the window
+/// buttons, with `update` as the pill that shows.
+fn fit_items(wanted: &Wanted, sizes: &Sizes, update: Option<UpdatePill>) -> Fit {
     let capped = entries_within(wanted, sizes, sizes.items_room() * sizes.bar_max_width);
     let fits = |middle: Middle, entries: usize| {
         middle.floor_width(wanted, sizes) <= sizes.items_room() - bar_width(wanted, sizes, entries)
+    };
+    let shown = |middle: Middle, entries: usize| Fit {
+        update,
+        ..place(wanted, sizes, middle, entries)
     };
     if let Some(entries) = (0..=capped)
         .rev()
         .find(|&entries| fits(Middle::ALL, entries))
     {
-        return place(wanted, sizes, Middle::ALL, entries);
+        return shown(Middle::ALL, entries);
     }
     let middle = Middle::HIDING
         .into_iter()
         .find(|&middle| fits(middle, 0))
         .unwrap_or(Middle::NOTHING);
-    place(wanted, sizes, middle, 0)
+    shown(middle, 0)
 }
 
 /// The items of the middle that the toolbar may show.
@@ -193,6 +244,7 @@ fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, entries: usize) -> Fit 
         branch: branch.map(|branch| branch - branch_cut),
         commands: middle.commands,
         shown_entries: entries,
+        update: None,
     }
 }
 
