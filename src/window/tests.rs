@@ -646,7 +646,9 @@ fn extent_where(
 }
 
 /// Writes the frame as a PPM file into the folder in `RUTA_DUMP`, if it is set, so a person
-/// can look at what the assertions check. `sips -s format png` converts it.
+/// can look at what the assertions check. `sips -s format png -Z 1280 <file>.ppm --out <file>.png`
+/// converts it. The `-Z 1280` matters when an agent reads the PNG: a frame at scale 2 is about
+/// 2400 px wide, and each read of one adds 400 to 700 KB to the agent's context.
 fn dump(image: &RgbaImage, name: &str) {
     let Some(folder) = std::env::var_os("RUTA_DUMP") else {
         return;

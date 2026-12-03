@@ -6,3 +6,4 @@ Ruta is a desktop app that arranges terminals on a grid and shows the files and 
 - `docs/rust-standards.md` holds the rules for the Rust code: a functional core, named styling values, no repeated code and the three commands that gate a change. Read it before writing or changing code.
 - `GLOSSARY.md` defines the terms. Use them in code, comments and commits.
 - `docs/adr/` records the decisions that are hard to reverse.
+- `docs/facts.md` records behavior of GPUI, GPUI Kit, alacritty_terminal, the platforms and Claude Code that their docs don't state. Read its section before you work around a library.
