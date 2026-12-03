@@ -48,6 +48,19 @@ pub(crate) enum Marker {
     Number(u32),
 }
 
+impl Marker {
+    /// The text before an item without a checkbox: a bullet, or the item's number and a period.
+    /// `None` for a task, which has a checkbox in its place.
+    #[must_use]
+    pub(crate) fn label(self) -> Option<String> {
+        match self {
+            Marker::Open | Marker::Done => None,
+            Marker::Bullet => Some("•".to_string()),
+            Marker::Number(number) => Some(format!("{number}.")),
+        }
+    }
+}
+
 impl TaskList {
     /// The text of the items without their Markdown, one item after the other.
     pub(crate) fn text(&self) -> String {

@@ -42,9 +42,10 @@ struct List {
 
 /// An item of a task list as drawing it needs it.
 struct Item {
-    marker: Marker,
-    /// The bullet or the number of an item without a checkbox.
-    label: SharedString,
+    /// The bullet or the number of an item without a checkbox, or `None` for a task.
+    label: Option<SharedString>,
+    /// Whether the item is a done task, whose checkbox has a check and whose text is dim.
+    done: bool,
     /// The Markdown of each block of the item's content, which a text view of its own draws,
     /// so Ruta sets the space between them.
     blocks: Vec<SharedString>,
@@ -75,12 +76,8 @@ impl MarkdownPlugin for Tasks {
             .items
             .into_iter()
             .map(|item| Item {
-                label: match item.marker {
-                    Marker::Open | Marker::Done => SharedString::default(),
-                    Marker::Bullet => "•".into(),
-                    Marker::Number(number) => format!("{number}.").into(),
-                },
-                marker: item.marker,
+                label: item.marker.label().map(SharedString::from),
+                done: item.marker == Marker::Done,
                 blocks: item.blocks.into_iter().map(SharedString::from).collect(),
                 text: item.text.into(),
             })
@@ -104,9 +101,6 @@ impl MarkdownPlugin for Tasks {
             return div().into_any_element();
         };
         let view = view.read(cx);
-        let Some(styles) = view.look.as_ref() else {
-            return div().into_any_element();
-        };
         let dim = look::hsla(look::theme(cx).dim);
         let (line, side) = (look::markdown_line_height(cx), look::task_box_size(cx));
         let gap = look::task_list_gap(list.gap, cx);
@@ -116,16 +110,9 @@ impl MarkdownPlugin for Tasks {
             .flex_col()
             .gap(px(gap))
             .children(list.items.iter().enumerate().map(|(index, item)| {
-                let style = match item.marker {
-                    Marker::Done => styles.done.clone(),
-                    Marker::Open | Marker::Bullet | Marker::Number(_) => styles.style.clone(),
-                };
-                let marker = match item.marker {
-                    Marker::Open | Marker::Done => checkbox(item, side, dim),
-                    Marker::Bullet | Marker::Number(_) => div()
-                        .min_w(px(side))
-                        .text_color(dim)
-                        .child(item.label.clone()),
+                let marker = match &item.label {
+                    Some(label) => div().min_w(px(side)).text_color(dim).child(label.clone()),
+                    None => checkbox(item, side, dim),
                 };
                 div()
                     .id(index)
@@ -147,13 +134,15 @@ impl MarkdownPlugin for Tasks {
                             .flex_1()
                             .min_w_0()
                             .gap(px(gap))
-                            .children(item.blocks.iter().enumerate().map(|(block, markdown)| {
-                                view.text_view(
-                                    TextView::markdown(block, markdown.clone()),
-                                    style.clone(),
-                                    self.view.clone(),
-                                )
-                            })),
+                            .children(item.blocks.iter().enumerate().filter_map(
+                                |(block, markdown)| {
+                                    view.item_text_view(
+                                        TextView::markdown(block, markdown.clone()),
+                                        item.done,
+                                        self.view.clone(),
+                                    )
+                                },
+                            )),
                     )
             }))
             .into_any_element()
@@ -171,9 +160,7 @@ fn checkbox(item: &Item, side: f32, color: Hsla) -> Div {
         .border(px(TEXT_LINE_THICKNESS))
         .border_color(color)
         .debug_selector(move || format!("task {}", text.lines().next().unwrap_or_default()))
-        .when(item.marker == Marker::Done, |checkbox| {
-            checkbox.child(check(color))
-        })
+        .when(item.done, |checkbox| checkbox.child(check(color)))
 }
 
 /// The check of a done task, as wide as the inside of its checkbox. The app's font may lack a

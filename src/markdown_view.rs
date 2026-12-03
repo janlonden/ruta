@@ -228,6 +228,20 @@ impl MarkdownView {
             .line_height(relative(MARKDOWN_LINE_HEIGHT))
     }
 
+    /// `text_view` for a block of a task list item, in the style of the prose, or in the dim
+    /// style of a done task's text when `done`. `None` before the view's first frame, which
+    /// makes the style.
+    fn item_text_view(
+        &self,
+        text_view: TextView,
+        done: bool,
+        this: WeakEntity<Self>,
+    ) -> Option<TextView> {
+        let look = self.look.as_ref()?;
+        let style = if done { &look.done } else { &look.style };
+        Some(self.text_view(text_view, style.clone(), this))
+    }
+
     /// Scrolls by the key of `event`, when it is one of the scroll keys.
     fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let Some(scroll) = markdown::scroll(&typing::pressed(event)) else {

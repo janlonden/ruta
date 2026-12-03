@@ -81,3 +81,18 @@ fn items_are_an_item_gap_apart_unless_a_blank_line_stands_between_them() {
         Gap::Paragraph
     );
 }
+
+#[test]
+fn an_item_without_a_checkbox_shows_a_bullet_or_its_number_and_a_task_shows_no_label() {
+    let labels = [
+        Marker::Open,
+        Marker::Done,
+        Marker::Bullet,
+        Marker::Number(12),
+    ]
+    .map(Marker::label);
+    assert_eq!(
+        labels,
+        [None, None, Some("•".to_string()), Some("12.".to_string())]
+    );
+}
