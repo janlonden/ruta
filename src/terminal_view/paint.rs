@@ -152,8 +152,8 @@ impl Element for TerminalElement {
         let term = term.lock();
         let content = term.renderable_content();
         let display_offset = content.display_offset as i32;
-        let mut marks =
-            search.map(|search| search.marks(GridPoint::new(Line(-display_offset), Column(0))));
+        let mut marks = search
+            .map(|search| search.marks(&term, GridPoint::new(Line(-display_offset), Column(0))));
         let mut backgrounds = Vec::new();
         let mut joining = Vec::new();
         let mut segments: Vec<Vec<Segment>> = (0..rows).map(|_| Vec::new()).collect();

@@ -171,10 +171,13 @@ impl TerminalView {
     /// Scrolls the terminal so the current match shows, its start at least when it is taller
     /// than the screen.
     fn show_current_match(&self) {
-        let Some(found) = self.search().and_then(Search::current) else {
+        let Some(search) = self.search() else {
             return;
         };
         let mut term = self.pty.term().lock();
+        let Some(found) = search.current(&term) else {
+            return;
+        };
         term.scroll_to_point(*found.end());
         term.scroll_to_point(*found.start());
     }

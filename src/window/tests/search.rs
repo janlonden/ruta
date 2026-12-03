@@ -37,8 +37,8 @@ fn current_match(
     window
         .read_with(cx, |this, cx| {
             let view = this.terminal(id).unwrap().read(cx);
-            let found = view.search()?.current()?.clone();
             let term = view.pty().term().lock();
+            let found = view.search()?.current(&term)?;
             Some(term.bounds_to_string(*found.start(), *found.end()))
         })
         .unwrap()
@@ -53,10 +53,10 @@ fn current_match_shows(
     window
         .read_with(cx, |this, cx| {
             let view = this.terminal(id).unwrap().read(cx);
-            let Some(found) = view.search().and_then(|search| search.current().cloned()) else {
+            let term = view.pty().term().lock();
+            let Some(found) = view.search().and_then(|search| search.current(&term)) else {
                 return false;
             };
-            let term = view.pty().term().lock();
             let top = -(term.grid().display_offset() as i32);
             let bottom = top + term.screen_lines() as i32;
             (top..bottom).contains(&found.start().line.0)
@@ -187,8 +187,8 @@ fn enter_goes_to_older_matches_and_shift_enter_to_newer_ones_up_to_the_ends(
         let line = window
             .read_with(&cx, |this, cx| {
                 let view = this.terminal(id).unwrap().read(cx);
-                let found = view.search().unwrap().current().unwrap().clone();
                 let term = view.pty().term().lock();
+                let found = view.search().unwrap().current(&term).unwrap();
                 let mut after = *found.end();
                 after.column += 1;
                 term.bounds_to_string(after, after)
@@ -255,9 +255,8 @@ fn output_while_the_row_is_open_counts_new_matches_and_keeps_the_current_one(
             this.terminal(id).unwrap().read(cx).pty().write(&b"\n"[..]);
         })
         .unwrap();
-    // On a slow machine the first search can run between the fourth match and the 50 lines,
-    // and its places point at the wrong lines once they scroll, until the pause ends and the
-    // search runs again. So the test waits for the search after the last output.
+    // The first search can run between the fourth match and the 50 lines, which then scroll
+    // the current match up before the next search.
     wait_for("the 50 lines arrive", &mut cx, |cx| {
         read_term(&window, id, cx, |term| {
             let grid = term.grid();
@@ -274,8 +273,8 @@ fn output_while_the_row_is_open_counts_new_matches_and_keeps_the_current_one(
         window
             .read_with(cx, |this, cx| {
                 let view = this.terminal(id).unwrap().read(cx);
-                let found = view.search().unwrap().current().unwrap().clone();
                 let term = view.pty().term().lock();
+                let found = view.search().unwrap().current(&term).unwrap();
                 let mut after = *found.end();
                 after.column += 1;
                 term.bounds_to_string(*found.start(), after)
