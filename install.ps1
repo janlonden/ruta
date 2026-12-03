@@ -50,7 +50,7 @@
     function Test-Machine {
         $machine = Get-Machine
         if ($machine -notin 'X64', 'AMD64', 'Arm64') {
-            throw "releases exist only for x86_64 Windows, which Windows on Arm runs through emulation, and this machine is $machine. README.md says how to build Ruta from source."
+            throw "releases exist only for x86_64 Windows, which Windows on Arm runs through emulation, and this machine is $machine. https://github.com/janlonden/ruta/blob/main/docs/install.md says how to build Ruta from source."
         }
     }
 

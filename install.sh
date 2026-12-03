@@ -26,12 +26,12 @@ archive_name() {
     case "$(uname -s)" in
     Darwin)
         [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] ||
-            fail "releases exist only for Apple Silicon Macs. README.md says how to build Ruta from source."
+            fail "releases exist only for Apple Silicon Macs. https://github.com/janlonden/ruta/blob/main/docs/install.md says how to build Ruta from source."
         echo ruta-macos-aarch64.tar.gz
         ;;
     Linux)
         [ "$(uname -m)" = x86_64 ] ||
-            fail "releases exist only for x86_64 on Linux. README.md says how to build Ruta from source."
+            fail "releases exist only for x86_64 on Linux. https://github.com/janlonden/ruta/blob/main/docs/install.md says how to build Ruta from source."
         echo ruta-linux-x86_64.tar.gz
         ;;
     *)
