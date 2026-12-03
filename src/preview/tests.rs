@@ -257,3 +257,28 @@ fn only_an_image_has_an_image_path() {
         assert_eq!(preview.image_path(), None, "{preview:?}");
     }
 }
+
+/// A pill that takes `label` pixels without its key and `key` more with it.
+fn pill(label: f32, key: f32) -> PillWidths {
+    PillWidths { label, key }
+}
+
+#[test]
+fn the_row_of_actions_shows_the_keys_when_every_pill_fits_with_its_key() {
+    // 100 + 20, 8 between, 150 + 30: 308 pixels.
+    let pills = [pill(100., 20.), pill(150., 30.)];
+    assert!(row_shows_keys(&pills, 8., 308.));
+    assert!(row_shows_keys(&pills, 8., 400.));
+}
+
+#[test]
+fn the_row_of_actions_drops_every_key_when_the_pills_with_their_keys_are_wider_than_the_row() {
+    let pills = [pill(100., 20.), pill(150., 30.)];
+    assert!(!row_shows_keys(&pills, 8., 307.));
+    // A pill without a key adds no key, and the other pill's key alone doesn't fit.
+    assert!(!row_shows_keys(
+        &[pill(100., 0.), pill(150., 30.)],
+        8.,
+        270.
+    ));
+}

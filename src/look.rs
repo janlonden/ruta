@@ -14,6 +14,7 @@ use crate::colors::{Theme, mix};
 use crate::config::{self, KeyLabel};
 use crate::markdown::task::Gap;
 use crate::markdown::{Heading, LargeHeading};
+use crate::preview::PillWidths;
 use crate::{font_size, settings};
 
 /// The height of a line of terminal text, as a multiple of the font size.
@@ -522,6 +523,19 @@ pub(crate) fn key_label_width(label: &KeyLabel, window: &Window, cx: &App) -> f3
         .map(|symbol| width(symbol, FontWeight::NORMAL) + scaled(KEY_SYMBOL_GAP, cx))
         .sum();
     width(label.plain(), FontWeight::NORMAL) + symbols + width(label.key(), FontWeight::MEDIUM)
+}
+
+/// The widths of a preview's pill with `label` and `key`, as `pill` draws it.
+pub(crate) fn pill_widths(
+    label: &str,
+    key: Option<&KeyLabel>,
+    window: &Window,
+    cx: &App,
+) -> PillWidths {
+    PillWidths {
+        label: text_width(label, FontWeight::NORMAL, window, cx) + 2. * PILL_PADDING_X,
+        key: key.map_or(0., |key| PART_GAP + key_label_width(key, window, cx)),
+    }
 }
 
 /// A label in dim text with its key after it, which a click runs: the toolbar's "Commands"

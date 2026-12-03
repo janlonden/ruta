@@ -9,13 +9,15 @@ use std::sync::Arc;
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
     ImgResourceLoader, IntoElement, MouseButton, ObjectFit, Render, Resource,
-    SMOOTH_SVG_SCALE_FACTOR, Window, div, img, prelude::*, px,
+    SMOOTH_SVG_SCALE_FACTOR, Window, container_query, div, img, prelude::*, px,
 };
 use gpui_kit::component::diff::{Diff, DiffFile, DiffState};
 use gpui_kit::component::input::{self, Editor, EditorState};
 
 use crate::actions::{self, ClosePreview, PREVIEW_CONTEXT, SIDEBAR_CONTEXT, ToggleMarkdownSource};
+use crate::colors::Theme;
 use crate::command::Command;
+use crate::config::KeyLabel;
 use crate::kit;
 use crate::look::{
     self, PADDING, PILL_GAP, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_NAME_GAP, PREVIEW_TITLE_ROW_HEIGHT,
@@ -449,6 +451,33 @@ pub(crate) fn decoded_size(
     ))
 }
 
+/// The pill of a preview's `action`, with `key` after its label when the row shows it.
+fn pill(
+    preview::Action { command, label }: preview::Action,
+    key: Option<&KeyLabel>,
+    this: &Entity<PreviewView>,
+    theme: &Theme,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    // The preview closes and switches through its own entity, so these pills work whichever
+    // element has the keyboard. A click in the sidebar gives it the keyboard with the preview
+    // open, and an action dispatched from there misses the preview.
+    let this = this.clone();
+    look::pill(label, key, theme, cx)
+        .id(label)
+        .debug_selector(move || format!("preview-{label}"))
+        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            if command == Command::ClosePreview {
+                this.update(cx, |_, cx| cx.emit(PreviewEvent::Close));
+            } else if command == Command::ToggleMarkdownSource {
+                this.update(cx, |this, cx| this.switch_markdown(window, cx));
+            } else {
+                window.dispatch_action(actions::action(command).boxed_clone(), cx);
+            }
+            cx.stop_propagation();
+        })
+}
+
 impl Focusable for PreviewView {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
@@ -461,27 +490,19 @@ impl Render for PreviewView {
         // time, as a change to the font size or the config file may come while it is open.
         kit::follow_look(cx);
         let theme = look::theme(cx).clone();
-        let pill = |preview::Action { command, label }| {
-            let action = actions::action(command);
-            let key = actions::shown_key(action.as_ref(), Some(&self.focus_handle), window);
-            // The preview closes and switches through its own entity, so these pills work
-            // whichever element has the keyboard. A click in the sidebar gives it the keyboard
-            // with the preview open, and an action dispatched from there misses the preview.
-            let this = cx.entity();
-            look::pill(label, key.as_ref(), &theme, cx)
-                .id(label)
-                .debug_selector(move || format!("preview-{label}"))
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    if command == Command::ClosePreview {
-                        this.update(cx, |_, cx| cx.emit(PreviewEvent::Close));
-                    } else if command == Command::ToggleMarkdownSource {
-                        this.update(cx, |this, cx| this.switch_markdown(window, cx));
-                    } else {
-                        window.dispatch_action(action.boxed_clone(), cx);
-                    }
-                    cx.stop_propagation();
-                })
+        let this = cx.entity();
+        let keyed = |action: preview::Action| {
+            let key = actions::shown_key(
+                actions::action(action.command).as_ref(),
+                Some(&self.focus_handle),
+                window,
+            );
+            (action, key)
         };
+        let close = keyed(preview::TITLE_ROW_ACTION);
+        let row: Vec<_> = preview::row_of_actions(self.markdown_form())
+            .map(keyed)
+            .collect();
         div()
             .key_context(SIDEBAR_CONTEXT)
             .child(
@@ -536,13 +557,13 @@ impl Render for PreviewView {
                                             .child(self.title_row.folder.clone()),
                                     ),
                             )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .flex()
-                                    .justify_end()
-                                    .child(pill(preview::TITLE_ROW_ACTION)),
-                            ),
+                            .child(div().flex_1().flex().justify_end().child(pill(
+                                close.0,
+                                close.1.as_ref(),
+                                &this,
+                                &theme,
+                                cx,
+                            ))),
                     )
                     // Absolute, so an image's own size can't stretch the preview. The rows
                     // above and below hold the body's space at its top and bottom.
@@ -560,11 +581,26 @@ impl Render for PreviewView {
                             .debug_selector(|| "preview-actions".into())
                             .flex_none()
                             .h(px(look::scaled(PREVIEW_ACTIONS_ROW_HEIGHT, cx)))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .gap(px(PILL_GAP))
-                            .children(preview::row_of_actions(self.markdown_form()).map(pill)),
+                            .child(container_query(move |room, window, cx| {
+                                let widths: Vec<_> = row
+                                    .iter()
+                                    .map(|(action, key)| {
+                                        look::pill_widths(action.label, key.as_ref(), window, cx)
+                                    })
+                                    .collect();
+                                let room = f32::from(room.width) - 2. * PADDING;
+                                let keys = preview::row_shows_keys(&widths, PILL_GAP, room);
+                                div()
+                                    .size_full()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .gap(px(PILL_GAP))
+                                    .children(row.into_iter().map(|(action, key)| {
+                                        let key = key.as_ref().filter(|_| keys);
+                                        pill(action, key, &this, &theme, cx)
+                                    }))
+                            })),
                     ),
             )
             .size_full()

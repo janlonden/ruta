@@ -280,5 +280,24 @@ pub(crate) fn row_of_actions(markdown: Option<MarkdownForm>) -> impl Iterator<It
         .chain(switch)
 }
 
+/// The widths of a pill in the row of actions, in logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PillWidths {
+    /// The pill without its key.
+    pub(crate) label: f32,
+    /// What the key adds to the pill, with the space before it. It is zero when the action
+    /// has no key.
+    pub(crate) key: f32,
+}
+
+/// Whether the row of actions shows the actions' keys: only when every pill fits in `room`
+/// with its key and `gap` between each two. Otherwise every pill drops its key, as the
+/// toolbar's "Commands" label does (`docs/design.md`, Look).
+pub(crate) fn row_shows_keys(pills: &[PillWidths], gap: f32, room: f32) -> bool {
+    let pills_width: f32 = pills.iter().map(|pill| pill.label + pill.key).sum();
+    let gaps = gap * pills.len().saturating_sub(1) as f32;
+    pills_width + gaps <= room
+}
+
 #[cfg(test)]
 mod tests;
