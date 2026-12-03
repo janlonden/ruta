@@ -46,12 +46,26 @@ pub(crate) fn load(path: &Path, platform: Platform) -> Result<Config, ConfigErro
     )
 }
 
-/// Whether one of the files that `program` may be on `platform` exists, with `path` the
-/// value of PATH (`program_files`).
+/// Whether one of the files that `program` may be on `platform` exists and can run, with
+/// `path` the value of PATH (`program_files`).
 pub(crate) fn is_program(program: &str, path: &OsStr, platform: Platform) -> bool {
     program_files(program, path, platform)
         .iter()
-        .any(|file| file.is_file())
+        .any(|file| can_run(file))
+}
+
+/// Whether `file` is a file with an execute bit, which Unix needs to start it.
+#[cfg(unix)]
+fn can_run(file: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    file.metadata()
+        .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+}
+
+/// Whether `file` is a file. Windows starts a file by its ending and has no execute bit.
+#[cfg(not(unix))]
+fn can_run(file: &Path) -> bool {
+    file.is_file()
 }
 
 /// Makes the folder of the config file at `path` when it is missing, so that the watcher can

@@ -35,6 +35,9 @@ use crate::terminal_view::{INITIAL_SIZE, TerminalEvent, TerminalView};
 /// "Open in editor".
 const OPENED_SPLIT: Split = Split::LongerSide;
 
+/// The heading of the problems box, which shows the config file's problems and a shell's.
+const PROBLEMS_HEADING: &str = "Ruta has a problem:";
+
 /// One window: its terminals, the sidebar and the lists and menus over the grid.
 pub(crate) struct RutaWindow {
     arrangement: Arrangement,
@@ -52,21 +55,17 @@ pub(crate) struct RutaWindow {
     /// The title the window last gave the system, so that a render asks the system again only
     /// when the focused terminal's title changed.
     window_title: String,
-    /// What the window shows as wrong, built when the settings change, because the window
-    /// draws it on every frame.
-    problems: Option<Problems>,
+    /// Why the shell of the last new terminal couldn't start, until a shell starts or the
+    /// settings change.
+    shell_problem: Option<String>,
+    /// The lines of what the window shows as wrong, built when the settings or
+    /// `shell_problem` change, because the window draws them on every frame.
+    problems: Vec<SharedString>,
     focus_handle: FocusHandle,
     _appearance: Subscription,
     _activation: Subscription,
     _settings: Subscription,
     _status_timer: Task<()>,
-}
-
-/// The problems that the window shows over the bottom of the grid, with the heading above
-/// them.
-struct Problems {
-    heading: SharedString,
-    lines: Vec<SharedString>,
 }
 
 struct Terminal {
@@ -153,7 +152,7 @@ impl RutaWindow {
         });
         let settings =
             cx.observe_global_in::<settings::Settings>(window, RutaWindow::follow_settings);
-        let status_timer = Self::every(STATUS_INTERVAL, RutaWindow::update_statuses, window, cx);
+        let status_timer = Self::poll_statuses(window, cx);
         saving::ask_before_closing(window, cx);
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             this.refresh_menu_bar(window, cx);
@@ -164,7 +163,8 @@ impl RutaWindow {
         cx.on_release(move |this: &mut Self, cx| this.dismiss_all(window_id, cx))
             .detach();
         RutaWindow {
-            problems: problems(&arrangement, cx),
+            problems: problems(&arrangement, None, cx),
+            shell_problem: None,
             arrangement,
             terminals: HashMap::new(),
             shell,
@@ -258,9 +258,7 @@ impl RutaWindow {
     /// The lines of the problems that this window shows.
     #[cfg(all(test, unix))]
     fn problem_lines(&self) -> Vec<String> {
-        self.problems.as_ref().map_or_else(Vec::new, |problems| {
-            problems.lines.iter().map(ToString::to_string).collect()
-        })
+        self.problems.iter().map(ToString::to_string).collect()
     }
 
     /// Whether any terminal of this window has a command in the foreground.
@@ -303,8 +301,8 @@ impl RutaWindow {
     }
 
     /// Starts the shell of a terminal that the arrangement already has, with `name` as its
-    /// rename. When the shell can't start, the terminal leaves the arrangement. Says whether
-    /// the shell started.
+    /// rename. When the shell can't start, the terminal leaves the arrangement and the
+    /// problems box says why. Says whether the shell started.
     fn start_shell(
         &mut self,
         id: TerminalId,
@@ -319,11 +317,17 @@ impl RutaWindow {
         let (pty, events) = match Pty::spawn(shell, folder, INITIAL_SIZE) {
             Ok(spawned) => spawned,
             Err(error) => {
-                eprintln!("ruta: could not start {}: {error:#}", shell.program);
+                let problem = format!(
+                    "{} can't start in {}: {error:#}",
+                    shell.program,
+                    folder.display()
+                );
+                self.set_shell_problem(Some(problem), cx);
                 self.change_arrangement(|arrangement| arrangement.close(id), window, cx);
                 return false;
             }
         };
+        self.set_shell_problem(None, cx);
         let view = cx.new(|cx| TerminalView::new(pty, shell_kind, events, window, cx));
         let focus_handle = view.read(cx).focus_handle(cx);
         let subscriptions = [
@@ -433,7 +437,18 @@ impl RutaWindow {
             window,
             cx,
         );
-        self.problems = problems(&self.arrangement, cx);
+        self.shell_problem = None;
+        self.problems = problems(&self.arrangement, None, cx);
+        cx.notify();
+    }
+
+    /// Shows `problem` as the reason a shell couldn't start, or clears it with `None`.
+    fn set_shell_problem(&mut self, problem: Option<String>, cx: &mut Context<Self>) {
+        if self.shell_problem == problem {
+            return;
+        }
+        self.problems = problems(&self.arrangement, problem.as_deref(), cx);
+        self.shell_problem = problem;
         cx.notify();
     }
 
@@ -723,9 +738,12 @@ impl RutaWindow {
             })
     }
 
-    /// The problems with the config file, over the bottom of the grid until they are fixed.
+    /// The problems with the config file and the shell, over the bottom of the grid until
+    /// they are fixed.
     fn render_problems(&self, cx: &App) -> Option<impl IntoElement> {
-        let problems = self.problems.as_ref()?;
+        if self.problems.is_empty() {
+            return None;
+        }
         let red = look::theme(cx).red();
         Some(
             look::problems_box(cx)
@@ -735,39 +753,22 @@ impl RutaWindow {
                 .bottom(px(GAP))
                 .px(px(PADDING))
                 .py(px(PADDING_BOTTOM))
-                .child(
-                    div()
-                        .text_color(look::hsla(red))
-                        .child(problems.heading.clone()),
-                )
-                .children(problems.lines.iter().map(|line| div().child(line.clone()))),
+                .child(div().text_color(look::hsla(red)).child(PROBLEMS_HEADING))
+                .children(self.problems.iter().map(|line| div().child(line.clone()))),
         )
     }
 }
 
-/// What a window with `arrangement` shows as wrong: the config file's problems, and why the
-/// grid kept its size. `None` means nothing is wrong.
-fn problems(arrangement: &Arrangement, cx: &App) -> Option<Problems> {
-    let lines: Vec<SharedString> = settings::problems(cx)
+/// What a window with `arrangement` shows as wrong: the config file's problems, why the grid
+/// kept its size, and why a shell couldn't start. No lines means nothing is wrong.
+fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) -> Vec<SharedString> {
+    settings::problems(cx)
         .iter()
         .cloned()
         .chain(arrangement.grid_problem(settings::config(cx).grid))
+        .chain(shell_problem.map(str::to_string))
         .map(SharedString::from)
-        .collect();
-    if lines.is_empty() {
-        return None;
-    }
-    // `settings::watch` names the path before its first read, so only a window that runs
-    // without it, as in a test, has no path to show.
-    let file = settings::config_path(cx).map_or_else(
-        || "The config file".to_string(),
-        |path| path.display().to_string(),
-    );
-    let heading = format!("{file} has a problem, so the last good settings stay:");
-    Some(Problems {
-        heading: heading.into(),
-        lines,
-    })
+        .collect()
 }
 
 impl Focusable for RutaWindow {
@@ -857,7 +858,6 @@ mod sidebar;
 mod toolbar;
 mod window_buttons;
 pub(crate) use attention::start_notifications;
-use minimized::STATUS_INTERVAL;
 
 mod saving;
 
