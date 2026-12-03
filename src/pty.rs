@@ -97,8 +97,8 @@ impl Shell {
         }
     }
 
-    /// PowerShell, which reads its profile without a login flag (`docs/design.md`, Platforms
-    /// and distribution).
+    /// PowerShell, which reads its profile without a login flag (`docs/design.md`, Terminal
+    /// features).
     #[cfg(windows)]
     pub(crate) fn login() -> Shell {
         let path = std::env::var_os("PATH").unwrap_or_default();
@@ -161,11 +161,11 @@ impl Pty {
         if let Some(path) = path_for_shells() {
             env.insert("PATH".into(), path);
         }
-        // On macOS, alacritty_terminal starts a shell of `None` through `/usr/bin/login`,
-        // and the child pid would then be login's, not the shell's.
         #[cfg(windows)]
         let shell = &with_integration(shell, &mut env);
         let options = tty::Options {
+            // On macOS, alacritty_terminal starts a shell of `None` through `/usr/bin/login`,
+            // and the child pid would then be login's, not the shell's.
             shell: Some(tty::Shell::new(shell.program.clone(), shell.args.clone())),
             working_directory: Some(folder.to_path_buf()),
             drain_on_exit: true,

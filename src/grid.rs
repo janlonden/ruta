@@ -520,8 +520,8 @@ impl Grid {
     }
 
     /// The grid with a new terminal. In an empty grid it covers the whole grid. Otherwise it
-    /// splits the focused terminal in half along its longer side, and takes the right or
-    /// bottom half.
+    /// takes the largest hole, and with no hole it splits the focused terminal in half along
+    /// its longer side and takes the right or bottom half.
     ///
     /// # Errors
     ///

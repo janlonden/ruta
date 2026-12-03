@@ -17,7 +17,7 @@ pub(crate) enum Command {
     /// Swaps the focused terminal with its neighbour.
     Swap(Direction),
     /// Moves the focused terminal's right edge one cell to the left, or its left edge when
-    /// the right edge is the window edge, and the same for the other directions.
+    /// the right edge is the border of the grid, and the same for the other directions.
     Resize(Direction),
     DistributeEvenly,
     /// Makes the font size of every window 1 pixel larger.
