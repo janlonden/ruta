@@ -534,8 +534,14 @@ pub(crate) fn pill_widths(
 ) -> PillWidths {
     PillWidths {
         label: text_width(label, FontWeight::NORMAL, window, cx) + 2. * PILL_PADDING_X,
-        key: key.map_or(0., |key| PART_GAP + key_label_width(key, window, cx)),
+        key: key_width(key, window, cx),
     }
+}
+
+/// What `key` adds after the label of `action_label`, with the space before it, or zero
+/// without a key.
+pub(crate) fn key_width(key: Option<&KeyLabel>, window: &Window, cx: &App) -> f32 {
+    key.map_or(0., |key| PART_GAP + key_label_width(key, window, cx))
 }
 
 /// A label in dim text with its key after it, which a click runs: the toolbar's "Commands"

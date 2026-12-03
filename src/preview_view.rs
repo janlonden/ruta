@@ -451,7 +451,7 @@ pub(crate) fn decoded_size(
     ))
 }
 
-/// The pill of a preview's `action`, with `key` after its label when the row shows it.
+/// The pill of a preview's `action`, with `key` after its label.
 fn pill(
     preview::Action { command, label }: preview::Action,
     key: Option<&KeyLabel>,
@@ -499,7 +499,7 @@ impl Render for PreviewView {
             );
             (action, key)
         };
-        let close = keyed(preview::TITLE_ROW_ACTION);
+        let (close, close_key) = keyed(preview::TITLE_ROW_ACTION);
         let row: Vec<_> = preview::row_of_actions(self.markdown_form())
             .map(keyed)
             .collect();
@@ -558,8 +558,8 @@ impl Render for PreviewView {
                                     ),
                             )
                             .child(div().flex_1().flex().justify_end().child(pill(
-                                close.0,
-                                close.1.as_ref(),
+                                close,
+                                close_key.as_ref(),
                                 &this,
                                 &theme,
                                 cx,
@@ -582,14 +582,11 @@ impl Render for PreviewView {
                             .flex_none()
                             .h(px(look::scaled(PREVIEW_ACTIONS_ROW_HEIGHT, cx)))
                             .child(container_query(move |room, window, cx| {
-                                let widths: Vec<_> = row
-                                    .iter()
-                                    .map(|(action, key)| {
-                                        look::pill_widths(action.label, key.as_ref(), window, cx)
-                                    })
-                                    .collect();
+                                let widths = row.iter().map(|(action, key)| {
+                                    look::pill_widths(action.label, key.as_ref(), window, cx)
+                                });
                                 let room = f32::from(room.width) - 2. * PADDING;
-                                let keys = preview::row_shows_keys(&widths, PILL_GAP, room);
+                                let keys = preview::row_shows_keys(widths, PILL_GAP, room);
                                 div()
                                     .size_full()
                                     .flex()

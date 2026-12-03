@@ -180,9 +180,8 @@ fn measured_fit(
     cx: &Context<RutaWindow>,
 ) -> Fit {
     let width = |text: &str| look::text_width(text, FontWeight::NORMAL, window, cx);
-    let key_width = |key: Option<crate::config::KeyLabel>| {
-        key.map_or(0., |key| PART_GAP + look::key_label_width(&key, window, cx))
-    };
+    let key_width =
+        |key: Option<crate::config::KeyLabel>| look::key_width(key.as_ref(), window, cx);
     let title_max = look::scaled(MINIMIZED_TITLE_MAX_WIDTH, cx);
     let entries = minimized
         .iter()

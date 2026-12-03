@@ -293,10 +293,17 @@ pub(crate) struct PillWidths {
 /// Whether the row of actions shows the actions' keys: only when every pill fits in `room`
 /// with its key and `gap` between each two. Otherwise every pill drops its key, as the
 /// toolbar's "Commands" label does (`docs/design.md`, Look).
-pub(crate) fn row_shows_keys(pills: &[PillWidths], gap: f32, room: f32) -> bool {
-    let pills_width: f32 = pills.iter().map(|pill| pill.label + pill.key).sum();
-    let gaps = gap * pills.len().saturating_sub(1) as f32;
-    pills_width + gaps <= room
+pub(crate) fn row_shows_keys(
+    pills: impl IntoIterator<Item = PillWidths>,
+    gap: f32,
+    room: f32,
+) -> bool {
+    let (count, width) = pills
+        .into_iter()
+        .fold((0_usize, 0.), |(count, width), pill| {
+            (count + 1, width + pill.label + pill.key)
+        });
+    width + gap * count.saturating_sub(1) as f32 <= room
 }
 
 #[cfg(test)]

@@ -96,6 +96,51 @@ fn lie_under_the_body_in_the_middle(pills: &[(&str, Bounds<Pixels>)], cx: &mut V
     assert!(f32::from(middle - sheet.center().x).abs() < 1., "{pills:?}");
 }
 
+/// For each pill in `cx`, its width less the width of its label and its padding of 10 pixels
+/// at each side: what its key adds, or about zero without one.
+fn key_widths(cx: &mut VisualTestContext) -> Vec<(&'static str, f32)> {
+    pills(cx)
+        .into_iter()
+        .map(|(selector, pill)| {
+            let label = selector.trim_start_matches("preview-");
+            let label =
+                cx.update(|window, cx| look::text_width(label, FontWeight::NORMAL, window, cx));
+            (selector, f32::from(pill.size.width) - label - 20.)
+        })
+        .collect()
+}
+
+#[test]
+fn the_pills_show_their_keys_on_a_sheet_wide_enough_for_them() {
+    let mut app = app_with_real_text();
+    let (_, mut cx) = preview_of("rows-keys", "a.txt", &mut app);
+    for (selector, key) in key_widths(&mut cx) {
+        assert!(key > 10., "{selector}: {key}");
+    }
+}
+
+#[test]
+fn on_a_sheet_too_narrow_for_the_keys_every_pill_drops_its_key_and_stays_inside_the_body() {
+    let mut app = app_with_real_text();
+    let (_, mut cx, _) = window_with_file(
+        "rows-no-keys",
+        "a.txt",
+        b"a\n",
+        size(px(320.), px(800.)),
+        &mut app,
+    );
+    for (selector, key) in key_widths(&mut cx) {
+        assert!(key.abs() < 2., "{selector}: {key}");
+    }
+    let body = bounds("preview-body", &mut cx);
+    for (selector, pill) in pills(&mut cx) {
+        assert!(
+            pill.left() >= body.left() && pill.right() <= body.right(),
+            "{selector}: {pill:?} in {body:?}"
+        );
+    }
+}
+
 #[gpui::test]
 fn a_markdown_file_has_three_pills_under_the_body_and_a_text_file_two(cx: &mut TestAppContext) {
     let repo = testing::repo("rows-pills", &[("a.md", "# A\n"), ("b.txt", "b\n")]);
