@@ -534,5 +534,11 @@ fn a_sidebar_entry_dropped_on_a_terminal_that_is_not_focused_types_there_and_foc
         &mut cx,
         |cx| screen_text(&window, left, cx).contains(&typed),
     );
+    // The right shell prints the marker after any bytes that reached it before, so a path
+    // dropped there would show by then. The first Enter ends a line that such a path started.
+    write_to_shell(&window, right, b"\recho marker-$((6*7))\r", &mut cx);
+    wait_for("the right shell prints the marker", &mut cx, |cx| {
+        screen_text(&window, right, cx).contains("marker-42")
+    });
     assert!(!screen_text(&window, right, &mut cx).contains(&typed));
 }
