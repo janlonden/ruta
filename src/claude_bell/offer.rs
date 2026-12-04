@@ -83,16 +83,17 @@ pub(crate) struct Offer {
 impl Offer {
     /// The offer after a read of the settings file that found `reading`, or after a read that
     /// failed when `reading` is `None`. Without the file's text Ruta can't tell whether to
-    /// offer the bell, so a failed read keeps what Ruta knew. A file that offers the bell or
-    /// holds a choice takes away the problem that the last "Turn on" left.
+    /// offer the bell, so a failed read keeps what Ruta knew. A file that isn't a JSON object
+    /// shows in the problems box, also at launch, before any "Turn on". A file that offers the
+    /// bell or holds a choice takes the problem away.
     #[must_use]
     pub(crate) fn read(self, reading: Option<Reading>) -> Offer {
         let Some(reading) = reading else {
             return self;
         };
-        let problem = match reading {
+        let problem = match &reading {
             Reading::Offer | Reading::Chosen => None,
-            Reading::Problem(_) => self.problem,
+            Reading::Problem(problem) => Some(problem.line()),
         };
         Offer {
             reading: Some(reading),

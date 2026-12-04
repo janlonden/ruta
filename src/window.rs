@@ -70,7 +70,8 @@ pub(crate) struct RutaWindow {
     _appearance: Subscription,
     _activation: Subscription,
     _settings: Subscription,
-    /// Rebuilds `problems` when "Turn on Claude Code's bell" fails or a read clears its problem.
+    /// Rebuilds `problems` when a read of Claude Code's settings file or a "Turn on" changes
+    /// what the box says about the file.
     _claude_bell: Subscription,
     _status_timer: Task<()>,
 }

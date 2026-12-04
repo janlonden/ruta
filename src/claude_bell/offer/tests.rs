@@ -81,3 +81,13 @@ fn a_read_that_finds_an_offer_or_a_choice_takes_the_problem_away() {
     assert_eq!(failed.clone().read(Some(Reading::Offer)).problem(), None);
     assert_eq!(failed.read(Some(Reading::Chosen)).problem(), None);
 }
+
+#[test]
+fn a_read_that_finds_a_file_that_isn_t_a_json_object_says_so_and_offers_nothing() {
+    let offer = Offer::default().read(Some(Reading::Problem(Problem::NotObject)));
+    assert_eq!(offer.problem(), Some("It isn't a JSON object."));
+    assert!(!offer.is_offered());
+    let offer = offer.read(Some(Reading::Offer));
+    assert_eq!(offer.problem(), None);
+    assert!(offer.is_offered());
+}

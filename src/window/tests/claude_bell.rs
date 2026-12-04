@@ -119,6 +119,29 @@ fn a_file_that_isn_t_json_stays_as_it_is_and_the_problems_box_names_it(cx: &mut 
     );
 }
 
+#[gpui::test]
+fn a_file_that_isn_t_json_at_launch_shows_in_the_problems_box_and_gets_no_command(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, path) = open_with_settings(
+        "claude-bell-invalid-at-launch",
+        "{\"theme\": \"dark\",}",
+        cx,
+    );
+    assert_eq!(
+        problem_headings(&window, &mut cx),
+        [format!(
+            "Ruta didn't turn on Claude Code's bell in {}:",
+            path.display()
+        )]
+    );
+    assert_eq!(
+        problems(&window, &mut cx),
+        ["It isn't valid JSON: trailing comma at line 1 column 18"]
+    );
+    assert!(!palette_offers(&window, &mut cx));
+}
+
 /// Runs a copy of `sleep` at `program` in the focused terminal and waits until the window's
 /// poll has seen it, which starts a read of the settings file. The terminal's foreground
 /// command then has the program's file name, as Claude Code's has.
