@@ -27,8 +27,9 @@ pub(crate) fn default_path() -> Option<PathBuf> {
     }
 }
 
-/// The saved windows that have terminals and the font size change, or nothing when the file
-/// is missing or can't be read. No windows means a first launch.
+/// The saved windows that have terminals, the font size change and the answer to the bell's
+/// offer, or nothing when the file is missing or can't be read. No windows means a first
+/// launch.
 pub(crate) fn load(path: &Path) -> Saved {
     // A launch without the file opens one new window, which is all the app could do with
     // the error, so the error is dropped.

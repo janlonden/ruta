@@ -56,6 +56,33 @@ pub(crate) fn working_directory(pid: u32) -> Option<PathBuf> {
     std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
 }
 
+/// The program file of process `pid` with its links resolved, or `None` when the process is
+/// gone or belongs to another user.
+#[cfg(target_os = "macos")]
+pub(crate) fn program_path(pid: u32) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let mut path = [0_u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    // SAFETY: the buffer is `path`, whose length in bytes is passed, and proc_pidpath writes
+    // at most that many bytes into it.
+    let length = unsafe {
+        libc::proc_pidpath(
+            pid as i32,
+            path.as_mut_ptr().cast(),
+            std::mem::size_of_val(&path) as u32,
+        )
+    };
+    let length = usize::try_from(length).ok().filter(|&length| length > 0)?;
+    Some(std::ffi::OsStr::from_bytes(&path[..length.min(path.len())]).into())
+}
+
+/// The program file of process `pid` with its links resolved, or `None` when the process is
+/// gone or the system won't say.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) fn program_path(pid: u32) -> Option<PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+}
+
 /// The command name of a live process in a process group: the group leader's, or another
 /// member's once the leader has exited. The name is the executable's file name, cut to 15
 /// bytes by the kernel. `None` when the group has no live process.

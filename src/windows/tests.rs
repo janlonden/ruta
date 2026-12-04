@@ -7,6 +7,7 @@ use gpui::{AnyWindowHandle, TestAppContext, VisualTestContext, WindowHandle};
 
 use super::*;
 use crate::actions::bind_default_keys;
+use crate::claude_bell;
 use crate::grid::tests::rect;
 use crate::grid::{GridSize, TerminalId};
 use crate::saved::tests::terminal;
@@ -113,6 +114,7 @@ fn saved_windows(windows: Vec<SavedWindow>, font_size_change: i32) -> saved::Sav
     saved::Saved {
         windows,
         font_size_change,
+        claude_bell_declined: false,
     }
 }
 
@@ -487,4 +489,55 @@ fn closing_an_idle_window_does_not_ask(cx: &mut TestAppContext) {
     let windows = start(&path, cx);
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
     assert!(window_cx.simulate_close());
+}
+
+/// Reads Claude Code's settings from a file without the key in `scratch`, and runs a program
+/// named `claude` in the focused terminal of `window`.
+fn run_claude(window: WindowHandle<RutaWindow>, scratch: &Path, cx: &mut TestAppContext) {
+    let settings = scratch.join("settings.json");
+    std::fs::write(&settings, "{}").unwrap();
+    cx.update(|cx| crate::claude_bell::start_at(settings.clone(), cx));
+    let mut window_cx = VisualTestContext::from_window(window.into(), cx);
+    claude_bell::testing::run_claude(window, &settings, &mut window_cx);
+}
+
+fn claude_bell_pill_is_drawn(window: WindowHandle<RutaWindow>, cx: &mut TestAppContext) -> bool {
+    claude_bell::testing::pill_is_drawn(&mut VisualTestContext::from_window(window.into(), cx))
+}
+
+#[gpui::test]
+fn quitting_saves_the_answer_not_now_to_the_pill_of_claude_codes_bell(cx: &mut TestAppContext) {
+    let scratch = testing::folder("claude-bell-not-now-saved");
+    let path = scratch.join("windows.json");
+    let windows = start(&path, cx);
+    run_claude(windows[0], &scratch, cx);
+    assert!(claude_bell_pill_is_drawn(windows[0], cx));
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    let pill = window_cx.debug_bounds("claude-bell-pill").unwrap().center();
+    window_cx.simulate_click(pill, gpui::Modifiers::default());
+    window_cx.simulate_prompt_answer("Not now");
+    window_cx.run_until_parked();
+    assert!(!claude_bell_pill_is_drawn(windows[0], cx));
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+    window_cx.run_until_parked();
+    // `claude` still runs, so Ruta asks before it quits.
+    window_cx.simulate_prompt_answer("Quit");
+    window_cx.run_until_parked();
+    assert!(saved::load(&path).claude_bell_declined);
+}
+
+#[gpui::test]
+fn a_launch_from_a_state_file_with_the_answer_not_now_shows_no_pill(cx: &mut TestAppContext) {
+    let scratch = testing::folder("claude-bell-not-now-launch");
+    let path = scratch.join("windows.json");
+    let saved = saved::Saved {
+        claude_bell_declined: true,
+        ..saved_windows(two_windows(&scratch), 0)
+    };
+    saved::save(&path, &saved).unwrap();
+    let windows = start(&path, cx);
+    // The focused terminal of the first window has no rename, so its title names `claude`.
+    run_claude(windows[0], &scratch, cx);
+    assert!(!claude_bell_pill_is_drawn(windows[0], cx));
 }

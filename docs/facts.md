@@ -75,6 +75,7 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, the three platforms and Claude C
 - `AVCaptureDevice` permission for a program in a terminal is asked on behalf of the app, so `macos/Info.plist` declares the usage descriptions (`macos/README.md`).
 - An `NSBitmapImageRep` whose `size` is in points already scales its context. `NSCursor.arrow` has an empty image in a Swift script until it calls `NSApplication.shared`.
 - A `./target/debug/ruta` started with a relative path doesn't match `pkill -f <checkout>/target/debug/ruta`. Find it with `ps -axo pid,command | grep target/debug/ruta` and check its folder with `lsof -a -p <pid> -d cwd`.
+- macOS kills a copy of a system program, such as `/bin/sleep` copied to a scratch folder, at its start with SIGKILL, because the copy keeps Apple's signature. `codesign --force --sign -` on the copy gives it an ad hoc signature, and it then runs. `testing::copy_sleep` does that for the window tests that need a command with a given name. Checked on 2026-12-04 on macOS 27.2.
 
 ## Claude Code in Ruta and in tests
 
@@ -85,6 +86,8 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, the three platforms and Claude C
 - `--disallowedTools Bash` swallows the prompt after it. Write `--disallowedTools=Bash`.
 - A hook runs without a controlling terminal, so `printf '\a' > /dev/tty` fails with "Device not configured".
 - In Claude Code 2.1.336, `preferredNotifChannel` takes `auto`, `terminal_bell`, `iterm2`, `iterm2_with_bell`, `kitty`, `ghostty` and `notifications_disabled`. `auto` picks a channel from the terminal's name and its XTVERSION reply, and only Apple Terminal, iTerm2, Kitty and Ghostty get one. Ruta gets none. No environment variable sets the channel, and the `claude config` subcommand is gone, so only the key in `settings.json` or `/config` in a session sets it.
+- On macOS Ruta's process lookup (`group_command_name` in `src/process.rs`) names Claude Code by its version, such as `2.1.336`, and not `claude`. The kernel's short name is the file name of the program, and `~/.local/bin/claude` links to `~/.local/share/claude/versions/2.1.336`. `ps -o comm` shows `claude`. A session started before an update keeps its old version, such as `2.1.335`. Checked on 2026-12-04 with Claude Code 2.1.335 and 2.1.336. Linux and Windows are not checked.
+- Claude Code's docs say it watches its settings files and applies most edits to a running session, and they list the keys it reads only at start, such as `model` and `effortLevel` (https://code.claude.com/docs/en/settings.md, "When edits take effect"). `preferredNotifChannel` is not in that list, but no one has checked that a running session rings the bell after Ruta writes the key. Its entry in https://code.claude.com/docs/en/settings-reference.md also says Claude Code reads a value that older versions left in `~/.claude.json`.
 - A Notification hook can print JSON with a `terminalSequence` field, and Claude Code writes that sequence to the terminal (https://code.claude.com/docs/en/hooks.md). A plugin can ship such a hook.
 
 ## Tools and distribution

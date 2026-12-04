@@ -5,26 +5,28 @@
 use std::sync::Arc;
 
 use gpui::{
-    Context, Div, FontWeight, IntoElement, MouseButton, MouseDownEvent, SharedString, Window,
-    WindowControlArea, div, prelude::*, px,
+    App, Context, Div, FontWeight, IntoElement, MouseButton, MouseDownEvent, SharedString,
+    Stateful, Window, WindowControlArea, div, prelude::*, px,
 };
+use gpui_kit::component::tooltip::Tooltip;
 
 use super::{RutaWindow, window_buttons};
 use crate::actions::{CommandPalette, RestoreMinimized, shown_key};
+use crate::claude_bell::{self, offer};
 use crate::look::{
-    self, BAR_ITEM_GAP, BRANCH_FLOOR, FOLDER_FLOOR, GAP, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH,
-    MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, PADDING, PART_GAP, SIDEBAR_WIDTH,
-    TOOLBAR_INSET_MACOS, UPDATE_PILL_ICON,
+    self, BAR_ITEM_GAP, BRANCH_FLOOR, CLAUDE_BELL_PILL_ICON, FOLDER_FLOOR, GAP, MARK_SIZE,
+    MINIMIZED_BAR_MAX_WIDTH, MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, PADDING, PART_GAP,
+    SIDEBAR_WIDTH, TOOLBAR_INSET_MACOS, UPDATE_PILL_ICON,
 };
 use crate::status::MinimizedTerminal;
-use crate::toolbar::{self, Commands, Fit, Sizes, UpdatePillWidths, Wanted};
+use crate::toolbar::{self, Commands, Fit, Pill, PillWidths, Sizes, Wanted};
 use crate::updates;
 
 impl RutaWindow {
     /// The toolbar at the top of the window: the sidebar's two labels above the sidebar, the
-    /// focused terminal's folder in the middle, and the minimized bar at the right end, with
-    /// the update pill and on Windows the window buttons after it. A drag on it moves the
-    /// window, and a double click does what the system does for a title bar.
+    /// focused terminal's folder in the middle, and the minimized bar at the right end, with the
+    /// update pill, the bell pill and on Windows the window buttons after it. A drag on it moves
+    /// the window, and a double click does what the system does for a title bar.
     pub(super) fn render_toolbar(
         &self,
         window: &Window,
@@ -49,10 +51,13 @@ impl RutaWindow {
         let update_label = updates::offer(cx).map(|offer| SharedString::from(offer.pill_label()));
         let room = f32::from(window.viewport_size().width) - left_width;
         let fit = measured_fit(
-            folder.as_deref(),
-            branch.as_deref(),
-            &minimized,
-            update_label.as_deref(),
+            Shown {
+                folder: folder.as_deref(),
+                branch: branch.as_deref(),
+                minimized: &minimized,
+                update_label: update_label.as_deref(),
+                offers_claude_bell: claude_bell::shows_pill(cx),
+            },
             room,
             window,
             cx,
@@ -132,6 +137,10 @@ impl RutaWindow {
                 update_label
                     .zip(fit.update)
                     .map(|(label, pill)| Self::render_update_pill(label, pill, cx)),
+            )
+            .children(
+                fit.claude_bell
+                    .map(|pill| Self::render_claude_bell_pill(pill, cx)),
             );
         // The buttons are beside the drag area and not in it, because Windows takes the first
         // control area under the pointer in the order GPUI paints them.
@@ -163,6 +172,49 @@ impl RutaWindow {
         Some(Self::opens_palette(label, cx))
     }
 
+    /// A pill at the right end of the toolbar, with `label` or, as `pill` says, `icon` and
+    /// `label` in a tooltip. The caller adds what a click does, which stops the toolbar under
+    /// the pill from moving the window.
+    pub(super) fn render_pill(
+        id: &'static str,
+        label: SharedString,
+        icon: &'static str,
+        pill: Pill,
+        cx: &App,
+    ) -> Stateful<Div> {
+        let shown = match pill {
+            Pill::Label => label.clone(),
+            Pill::Icon => icon.into(),
+        };
+        div()
+            .id(id)
+            .flex_none()
+            .mr(px(MINIMIZED_BAR_PADDING))
+            .child(look::pill(shown, None, look::theme(cx), cx).debug_selector(move || id.into()))
+            .when(pill == Pill::Icon, |element| {
+                element.tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+            })
+    }
+
+    /// The bell pill, which offers to turn on Claude Code's bell. A click on it asks the palette
+    /// command's question (`docs/design.md`, Claude Code's bell).
+    fn render_claude_bell_pill(pill: Pill, cx: &mut Context<Self>) -> impl IntoElement {
+        Self::render_pill(
+            "claude-bell-pill",
+            offer::LABEL.into(),
+            CLAUDE_BELL_PILL_ICON,
+            pill,
+            cx,
+        )
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|_, _, window, cx| {
+                cx.stop_propagation();
+                claude_bell::ask(window, cx);
+            }),
+        )
+    }
+
     /// `element`, which a click opens the command palette from: the "Commands" label and the
     /// "+N" entry of the minimized bar.
     pub(super) fn opens_palette(element: Div, cx: &mut Context<Self>) -> Div {
@@ -177,18 +229,32 @@ impl RutaWindow {
     }
 }
 
-/// What the toolbar shows in `room`, the width right of the sidebar's labels, from the
-/// measured widths of its items.
-fn measured_fit(
-    folder: Option<&str>,
-    branch: Option<&str>,
-    minimized: &[MinimizedTerminal],
-    update_label: Option<&str>,
-    room: f32,
-    window: &Window,
-    cx: &Context<RutaWindow>,
-) -> Fit {
+/// The toolbar's items that may show.
+#[derive(Clone, Copy)]
+struct Shown<'a> {
+    folder: Option<&'a str>,
+    branch: Option<&'a str>,
+    minimized: &'a [MinimizedTerminal],
+    update_label: Option<&'a str>,
+    offers_claude_bell: bool,
+}
+
+/// What the toolbar shows of `shown` in `room`, the width right of the sidebar's labels, from
+/// the measured widths of its items.
+fn measured_fit(shown: Shown, room: f32, window: &Window, cx: &Context<RutaWindow>) -> Fit {
+    let Shown {
+        folder,
+        branch,
+        minimized,
+        update_label,
+        offers_claude_bell,
+    } = shown;
     let width = |text: &str| look::text_width(text, FontWeight::NORMAL, window, cx);
+    // `render_pill` keeps the bar's padding after the pill.
+    let pill_widths = |label: &str, icon: &str| PillWidths {
+        label: look::pill_widths(label, None, window, cx).label + MINIMIZED_BAR_PADDING,
+        icon: look::pill_widths(icon, None, window, cx).label + MINIMIZED_BAR_PADDING,
+    };
     let key_width =
         |key: Option<crate::config::KeyLabel>| look::key_width(key.as_ref(), window, cx);
     let title_max = look::scaled(MINIMIZED_TITLE_MAX_WIDTH, cx);
@@ -207,12 +273,8 @@ fn measured_fit(
         commands_key: key_width(shown_key(&CommandPalette, None, window)),
         entries,
         more: MARK_SIZE + PART_GAP + width(&toolbar::more_label(minimized.len())),
-        // `render_update_pill` keeps the bar's padding after the pill.
-        update: update_label.map(|label| UpdatePillWidths {
-            label: look::pill_widths(label, None, window, cx).label + MINIMIZED_BAR_PADDING,
-            icon: look::pill_widths(UPDATE_PILL_ICON, None, window, cx).label
-                + MINIMIZED_BAR_PADDING,
-        }),
+        update: update_label.map(|label| pill_widths(label, UPDATE_PILL_ICON)),
+        claude_bell: offers_claude_bell.then(|| pill_widths(offer::LABEL, CLAUDE_BELL_PILL_ICON)),
     };
     let sizes = Sizes {
         room,

@@ -139,3 +139,7 @@ _Avoid_: Release build, app (on its own)
 **Update pill**:
 The pill at the right end of the **Toolbar** that offers an **Update**, and "Restart Ruta" once an install changed the program file of the running Ruta, with or without an **Update**. Only an **Installed Ruta** shows it, and `check-for-updates = false` hides it.
 _Avoid_: Update mark, update button, badge
+
+**Bell pill**:
+The pill after the **Update pill** that offers to turn on Claude Code's bell. It shows once a **Terminal** has run Claude Code while the key `preferredNotifChannel` in Claude Code's settings is missing or `auto`. "Not now" hides it for good.
+_Avoid_: Claude pill, Claude Code pill
