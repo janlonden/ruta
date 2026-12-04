@@ -93,7 +93,18 @@ The file name of the shell program, in any case and without `.exe`, picks how a 
 - The app removes the notification when the mark clears or the terminal closes.
 - macOS posts notifications only from an app bundle. `macos/bundle.sh` builds `Ruta.app` with the bundle identifier `io.github.janlonden.ruta` and signs it ad hoc, and `open` starts it. Started with `cargo run`, the app posts no notification and only bounces the Dock icon. `docs/adr/0003-a-local-app-bundle-for-notifications-on-macos.md` has the reasons.
 - On Windows a notification shows Ruta's name and icon through the Start menu shortcut that `install.ps1` adds, which carries the app's ID `io.github.janlonden.ruta`.
-- Claude Code rings the bell when it waits for the user only with `"preferredNotifChannel": "terminal_bell"` in its settings. By default it sends nothing to a terminal it doesn't recognise.
+- Claude Code rings the bell when it waits for the user only with `"preferredNotifChannel": "terminal_bell"` in its settings. By default it sends nothing to a terminal it doesn't recognise. The palette's "Turn on Claude Code's bell" sets the key (see "Claude Code's bell").
+
+## Claude Code's bell
+
+Claude Code sends nothing to Ruta when it waits for the user, because its default channel `auto` doesn't recognise Ruta (`docs/facts.md`, "Claude Code in Ruta and in tests"). A new user would see no attention mark, so Ruta offers to set the key in Claude Code's settings itself.
+
+- At launch Ruta reads Claude Code's settings file off the main thread. The file is `$CLAUDE_CONFIG_DIR/settings.json` when `CLAUDE_CONFIG_DIR` is set in Ruta's own environment, and `~/.claude/settings.json` otherwise. On Windows `~` is `USERPROFILE`.
+- While the key `preferredNotifChannel` is missing or `auto`, the palette lists "Turn on Claude Code's bell" as its last entry, without a key. A missing file counts as a missing key, and a key inside a nested object doesn't count. Another value, such as `iterm2` or `notifications_disabled`, gets no entry, because the user chose it. A file that isn't a JSON object gets none either.
+- The command asks "Claude Code doesn't tell Ruta when it waits for you. Turn on its terminal bell?", with the detail "Claude Code then rings the bell in every terminal, not only in Ruta." and the answers "Turn on" and "Not now". macOS and Windows show the system's dialog. On Linux Ruta draws it as a box over the grid, as it draws "About Ruta".
+- "Turn on" reads the file again off the main thread and changes it as text, so the user's key order and spacing stay. A missing key becomes `"preferredNotifChannel": "terminal_bell",` right after the file's opening `{`, without the comma in an object with no keys. An `auto` becomes `"terminal_bell"` in its place, because Claude Code takes the last of two equal keys. A missing file is created with the text `{ "preferredNotifChannel": "terminal_bell" }` and a line break, and its folder too. Ruta writes the file in place, so a link to it stays a link. The palette then leaves the command out.
+- When the file isn't valid JSON or isn't a JSON object, or can't be read or written, Ruta writes nothing. The problems box of every window says why, under the heading "Ruta didn't turn on Claude Code's bell in", the file's path and a colon. The command stays, so it can run again once the file is fixed, and the line stays until a "Turn on" succeeds.
+- "Not now" writes nothing, and the command stays.
 
 ## Minimized terminals
 
@@ -227,7 +238,7 @@ Ruta sends no key release, no associated text and no key of the base layout.
 
 ## Command palette
 
-`⌘⇧P` opens the palette. It lists every command except itself with its key, and one entry per minimized terminal. The entry of a minimized terminal restores it and shows the key that restores its position in the minimized bar, so the restore commands appear as these entries and not on their own. After those entries it lists the entries of an Update or "Restart Ruta" (see "Updates"). The palette leaves out the commands that work only inside the palette, the sidebar, or the preview.
+`⌘⇧P` opens the palette. It lists every command except itself with its key, and one entry per minimized terminal. The entry of a minimized terminal restores it and shows the key that restores its position in the minimized bar, so the restore commands appear as these entries and not on their own. After those entries it lists the entries of an Update or "Restart Ruta" (see "Updates"). The last entry is "Turn on Claude Code's bell" while Ruta offers it (see "Claude Code's bell"). The palette leaves out the commands that work only inside the palette, the sidebar, or the preview.
 
 "About Ruta" shows a dialog with the name Ruta, "Version" and the version number, the line that names an Update when there is one (Updates), and one "OK" button. Linux and Windows have no menu bar, so on those two the palette is the way to see the version. The macOS app menu's "About Ruta" runs the same command. macOS and Windows show the system's dialog. On Linux Ruta draws it as a box over the grid, as it draws the confirmation, and Enter and Esc close it.
 

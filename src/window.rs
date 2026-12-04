@@ -70,6 +70,8 @@ pub(crate) struct RutaWindow {
     _appearance: Subscription,
     _activation: Subscription,
     _settings: Subscription,
+    /// Rebuilds `problems` when "Turn on Claude Code's bell" fails or a read clears its problem.
+    _claude_bell: Subscription,
     _status_timer: Task<()>,
 }
 
@@ -163,6 +165,10 @@ impl RutaWindow {
         });
         let settings =
             cx.observe_global_in::<settings::Settings>(window, RutaWindow::follow_settings);
+        let claude_bell = cx.observe_global::<crate::claude_bell::ClaudeBell>(|this, cx| {
+            this.problems = problems(&this.arrangement, this.shell_problem.as_deref(), cx);
+            cx.notify();
+        });
         let status_timer = Self::poll_statuses(window, cx);
         saving::ask_before_closing(window, cx);
         let activation = cx.observe_window_activation(window, |this, window, cx| {
@@ -190,6 +196,7 @@ impl RutaWindow {
             _appearance: appearance,
             _activation: activation,
             _settings: settings,
+            _claude_bell: claude_bell,
             _status_timer: status_timer,
         }
     }
@@ -555,6 +562,7 @@ impl RutaWindow {
             Platform::current(),
             &minimized,
             crate::updates::offer(cx),
+            crate::claude_bell::is_offered(cx),
         );
         let returns_to = self.keyboard(window, cx);
         let view = cx.new(|cx| PaletteView::new(entries, window, cx));
@@ -634,6 +642,7 @@ impl RutaWindow {
             Target::InstallUpdate => self.install_update(window, cx),
             Target::OpenReleaseNotes => Self::open_release_notes(cx),
             Target::Restart => window.dispatch_action(Box::new(Restart), cx),
+            Target::TurnOnClaudeBell => crate::claude_bell::ask(window, cx),
         }
     }
 
@@ -812,8 +821,9 @@ impl RutaWindow {
 }
 
 /// What a window with `arrangement` shows as wrong. The config file's problems and why the
-/// grid kept its size come under a heading that names the file, and why a shell couldn't start
-/// under its own. No parts means nothing is wrong.
+/// grid kept its size come under a heading that names the file, why a shell couldn't start
+/// under its own, and why Claude Code's bell didn't turn on under a heading that names Claude
+/// Code's settings file. No parts means nothing is wrong.
 fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) -> Vec<Problems> {
     let config_lines: Vec<SharedString> = settings::problems(cx)
         .iter()
@@ -837,7 +847,11 @@ fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) ->
         heading: SHELL_PROBLEM_HEADING.into(),
         lines: vec![problem.to_string().into()],
     });
-    config.into_iter().chain(shell).collect()
+    let claude_bell = crate::claude_bell::problem(cx).map(|(heading, line)| Problems {
+        heading: heading.clone().into(),
+        lines: vec![line.clone().into()],
+    });
+    config.into_iter().chain(shell).chain(claude_bell).collect()
 }
 
 impl Focusable for RutaWindow {

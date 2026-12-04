@@ -31,6 +31,7 @@ use crate::testing::{self, png, sh};
 
 mod attention;
 mod boxes;
+mod claude_bell;
 mod click;
 mod config;
 mod fields;
