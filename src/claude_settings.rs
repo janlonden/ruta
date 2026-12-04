@@ -78,6 +78,17 @@ pub(crate) fn settings_path(config_dir: Option<&OsStr>, home: &Path) -> PathBuf 
         .join("settings.json")
 }
 
+/// Whether a terminal's command in the foreground, with the name `command` and the program
+/// file `program`, is Claude Code. Its installer links `claude` to a file named after the
+/// version in `claude/versions`, and macOS names the process after that file
+/// (`docs/facts.md`, Claude Code in Ruta and in tests).
+pub(crate) fn is_claude_code(command: &str, program: Option<&Path>) -> bool {
+    command == "claude"
+        || program
+            .and_then(Path::parent)
+            .is_some_and(|folder| folder.ends_with("claude/versions"))
+}
+
 /// What the settings file `text` says about the bell. `None` is a missing file.
 pub(crate) fn read(text: Option<&str>) -> Reading {
     let object = match settings(text) {

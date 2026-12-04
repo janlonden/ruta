@@ -65,6 +65,24 @@ pub(crate) fn folder(name: &str) -> PathBuf {
     without_verbatim_prefix(folder.canonicalize().unwrap())
 }
 
+/// Copies `sleep` to `program`, so a test can run a command with the program's file name.
+#[cfg(unix)]
+pub(crate) fn copy_sleep(program: &Path) {
+    std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+    std::fs::copy("/bin/sleep", program).unwrap();
+    // macOS kills a copy of a system program that keeps Apple's signature.
+    #[cfg(target_os = "macos")]
+    assert!(
+        std::process::Command::new("codesign")
+            .args(["--force", "--sign", "-"])
+            .arg(program)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+
 /// `path` without the `\\?\` that `canonicalize` puts in front on Windows. Git, cmd and a
 /// user's shell write a folder without it, and `git worktree add` and cmd refuse it.
 fn without_verbatim_prefix(path: PathBuf) -> PathBuf {

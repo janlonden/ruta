@@ -13,6 +13,7 @@ fn saved_windows_load_back_the_same() {
     let saved = Saved {
         windows: two_windows(),
         font_size_change: -3,
+        claude_bell_declined: false,
     };
     save(&path, &saved).unwrap();
     assert_eq!(load(&path), saved);
@@ -24,6 +25,7 @@ fn the_font_size_change_is_saved_with_no_windows() {
     let saved = Saved {
         windows: vec![],
         font_size_change: 5,
+        claude_bell_declined: false,
     };
     save(&path, &saved).unwrap();
     assert_eq!(load(&path).font_size_change, 5);
@@ -40,6 +42,19 @@ fn a_file_without_a_font_size_change_loads_with_the_change_0() {
     let saved = load(&path);
     assert_eq!(saved.windows.len(), 1);
     assert_eq!(saved.font_size_change, 0);
+    assert!(!saved.claude_bell_declined);
+}
+
+#[test]
+fn the_answer_not_now_to_claude_codes_bell_is_saved_with_no_windows() {
+    let path = testing::folder("claude-bell-declined").join("windows.json");
+    let saved = Saved {
+        windows: vec![],
+        font_size_change: 0,
+        claude_bell_declined: true,
+    };
+    save(&path, &saved).unwrap();
+    assert!(load(&path).claude_bell_declined);
 }
 
 #[test]
@@ -53,6 +68,7 @@ fn a_window_without_terminals_is_not_loaded() {
         &Saved {
             windows,
             font_size_change: 0,
+            claude_bell_declined: false,
         },
     )
     .unwrap();

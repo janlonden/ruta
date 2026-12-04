@@ -417,6 +417,7 @@ fn a_saved_grid_smaller_than_one_terminal_is_dropped_and_its_window_kept() {
     let saved = Saved {
         windows: two_windows(),
         font_size_change: 0,
+        claude_bell_declined: false,
     };
     let text = serde_json::to_string(&saved)
         .unwrap()

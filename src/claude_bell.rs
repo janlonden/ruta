@@ -1,7 +1,7 @@
 //! Ruta's offer to turn on Claude Code's bell: what Claude Code's settings file said when Ruta
-//! last read it, the question, and the write after "Turn on" (`docs/design.md`, Claude Code's
-//! bell). This module is in the shell. The state is a GPUI global, because the file belongs to
-//! the app and not to a window.
+//! last read it, whether the toolbar shows the bell pill, the question, and the write after
+//! "Turn on" (`docs/design.md`, Claude Code's bell). This module is in the shell. The state is
+//! a GPUI global, because the file belongs to the app and not to a window.
 
 use std::path::PathBuf;
 
@@ -19,6 +19,11 @@ pub(crate) struct ClaudeBell {
     reading: Option<Reading>,
     /// The heading and the line that the problems box shows.
     problem: Option<(String, String)>,
+    /// Whether a terminal has run Claude Code since the launch, which brings the bell pill.
+    claude_code_seen: bool,
+    /// Whether the user answered "Not now", which hides the bell pill for good. The state file
+    /// keeps it.
+    declined: bool,
 }
 
 impl Global for ClaudeBell {}
@@ -70,6 +75,31 @@ pub(crate) fn read(cx: &mut App) {
     .detach();
 }
 
+/// Reads the settings file again once a terminal starts Claude Code, so a change made outside
+/// Ruta counts, and lets the toolbar show the bell pill while the file offers the bell.
+pub(crate) fn claude_code_started(cx: &mut App) {
+    cx.default_global::<ClaudeBell>().claude_code_seen = true;
+    read(cx);
+}
+
+/// Whether the toolbar shows the bell pill.
+pub(crate) fn shows_pill(cx: &App) -> bool {
+    cx.try_global::<ClaudeBell>()
+        .is_some_and(|bell| bell.claude_code_seen && !bell.declined)
+        && is_offered(cx)
+}
+
+/// Whether the user answered "Not now", as the state file keeps it.
+pub(crate) fn is_declined(cx: &App) -> bool {
+    cx.try_global::<ClaudeBell>()
+        .is_some_and(|bell| bell.declined)
+}
+
+/// Takes the answer "Not now" from the state file.
+pub(crate) fn set_declined(declined: bool, cx: &mut App) {
+    cx.default_global::<ClaudeBell>().declined = declined;
+}
+
 /// Whether the palette offers to turn on the bell.
 pub(crate) fn is_offered(cx: &App) -> bool {
     cx.try_global::<ClaudeBell>()
@@ -82,6 +112,7 @@ pub(crate) fn problem(cx: &App) -> Option<&(String, String)> {
 }
 
 /// Asks the question, and after "Turn on" turns the bell on in the file off the main thread.
+/// "Not now" hides the bell pill for good.
 pub(crate) fn ask(window: &mut Window, cx: &mut App) {
     let Some(path) = cx
         .try_global::<ClaudeBell>()
@@ -91,8 +122,14 @@ pub(crate) fn ask(window: &mut Window, cx: &mut App) {
     };
     let answer = window.prompt(PromptLevel::Info, QUESTION, Some(DETAIL), &ANSWERS, cx);
     cx.spawn(async move |cx| {
-        if answer.await != Ok(0) {
-            return;
+        match answer.await {
+            Ok(0) => {}
+            Ok(_) => {
+                cx.update(|cx| set_declined(true, cx));
+                return;
+            }
+            // The prompt went away without an answer, as when its window closed.
+            Err(_) => return,
         }
         let written = cx
             .background_spawn({
