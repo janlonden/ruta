@@ -106,7 +106,7 @@ struct Pills {
 
 impl Pills {
     /// The pills in the order they give up their room: the bell pill drops its label, the
-    /// update pill drops its label, and then the bell pill hides.
+    /// bell pill hides, and then the update pill drops its label.
     const DROPPING: [Pills; 4] = [
         Pills {
             update: Pill::Label,
@@ -117,14 +117,17 @@ impl Pills {
             claude_bell: Some(Pill::Icon),
         },
         Pills {
-            update: Pill::Icon,
-            claude_bell: Some(Pill::Icon),
-        },
-        Pills {
-            update: Pill::Icon,
+            update: Pill::Label,
             claude_bell: None,
         },
+        Pills::FEWEST,
     ];
+
+    /// The last step of `DROPPING`, which the toolbar keeps however narrow it gets.
+    const FEWEST: Pills = Pills {
+        update: Pill::Icon,
+        claude_bell: None,
+    };
 
     /// The width that the pills of `wanted` take.
     fn width(self, wanted: &Wanted) -> f32 {
@@ -155,9 +158,8 @@ impl Sizes {
 }
 
 /// The toolbar's items that fit in `sizes.room` beside the window buttons. The pills take
-/// their widths first. They drop their labels, the bell pill first, only when nothing but
-/// the "+N" entry would be left beside them, and the bell pill hides once the two icons
-/// don't fit.
+/// their widths first. They give up their room in the order of `Pills::DROPPING` only when
+/// nothing but the "+N" entry would be left beside them.
 #[must_use]
 pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
     let beside = |pills: Pills| Sizes {
@@ -173,7 +175,7 @@ pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
     let pills = dropping
         .into_iter()
         .find(|&pills| fits_beside_more_entry(wanted, &beside(pills)))
-        .unwrap_or(Pills::DROPPING[3]);
+        .unwrap_or(Pills::FEWEST);
     pills.shown(wanted, place(wanted, &beside(pills), Middle::NOTHING, 0))
 }
 

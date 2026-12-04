@@ -259,7 +259,7 @@ fn with_both_pills() -> Wanted {
 }
 
 #[test]
-fn the_bell_pill_drops_its_label_before_the_update_pill() {
+fn the_bell_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_label() {
     let fit = |room| fit(&with_both_pills(), &sizes(room));
     // The empty middle takes 24, "+N" 62, the update pill 100 and the bell pill 120.
     assert_eq!(fit(306.).commands, Commands::Hidden);
@@ -276,13 +276,14 @@ fn the_bell_pill_drops_its_label_before_the_update_pill() {
             claude_bell: Some(Pill::Icon),
         }
     );
-    assert_eq!(fit(216.).update, Some(Pill::Label));
-    assert_eq!(fit(215.).update, Some(Pill::Icon));
-    assert_eq!(fit(215.).claude_bell, Some(Pill::Icon));
-    // The two icons take 60.
-    assert_eq!(fit(146.).claude_bell, Some(Pill::Icon));
-    assert_eq!(fit(145.).claude_bell, None);
-    assert_eq!(fit(145.).update, Some(Pill::Icon));
+    // The bell pill's icon takes 30.
+    assert_eq!(fit(216.).claude_bell, Some(Pill::Icon));
+    assert_eq!(fit(215.).claude_bell, None);
+    assert_eq!(fit(215.).update, Some(Pill::Label));
+    assert_eq!(fit(186.).update, Some(Pill::Label));
+    assert_eq!(fit(185.).update, Some(Pill::Icon));
+    assert_eq!(fit(185.).claude_bell, None);
+    assert_eq!(fit(20.).update, Some(Pill::Icon));
 }
 
 #[test]

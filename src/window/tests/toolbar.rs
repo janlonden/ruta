@@ -157,7 +157,7 @@ fn the_toolbar_items_and_both_pills_fit_at_every_width() {
 }
 
 #[test]
-fn the_bell_pill_drops_its_label_before_the_update_pill() {
+fn the_bell_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_label() {
     let mut app = app_with_real_text();
     let (_window, mut cx) = crowded_window(false, &mut app);
     find_update(&mut cx);
@@ -187,14 +187,20 @@ fn the_bell_pill_drops_its_label_before_the_update_pill() {
     assert!(
         widths
             .iter()
-            .all(|&(update, bell)| update >= update_label || bell < bell_label),
-        "the update pill drops its label only after the bell pill: {widths:?}"
+            .all(|&(update, bell)| update >= update_label || bell == 0.),
+        "the update pill drops its label only after the bell pill hides: {widths:?}"
     );
     assert!(
         widths
             .iter()
-            .any(|&(update, bell)| update >= update_label && bell < bell_label),
+            .any(|&(update, bell)| update >= update_label && bell > 0. && bell < bell_label),
         "some width shows the update pill's label and the bell's icon: {widths:?}"
+    );
+    assert!(
+        widths
+            .iter()
+            .any(|&(update, bell)| update >= update_label && bell == 0.),
+        "some width shows the update pill's label without the bell pill: {widths:?}"
     );
 }
 
