@@ -18,7 +18,7 @@ The Windows release is an x86_64 build. Windows on Arm runs it through emulation
 
 ## Update
 
-Running the command again updates Ruta to the latest release. A Ruta that the command installed checks GitHub for a newer release at launch and once a day, and offers to run the command for you in a new terminal. `check-for-updates = false` in the config file turns the check off. On Windows the command also works while Ruta runs. The script renames the running `ruta.exe` to `ruta.exe.old`, the next start of Ruta uses the new version, and that start deletes `ruta.exe.old`.
+Running the command again updates Ruta to the latest release. A Ruta that the command installed checks GitHub for a newer release at launch and once a day, and offers to run the command for you in a new terminal. `check-for-updates = false` in the config file turns the check off. On Windows the command also works while Ruta runs. The script renames the running `ruta.exe` to `ruta.exe.old`, or to `ruta.exe.old-1`, `ruta.exe.old-2` and so on while an older one still runs, and the next start of Ruta uses the new version. The terminals keep running in the old shell host, which runs from the renamed file until its last terminal ends, and a start of Ruta after that deletes the file.
 
 ## Uninstall
 
@@ -30,8 +30,9 @@ To uninstall, delete the app and, if you want, its config and saved windows. The
     # Linux
     rm -rf ~/.local/bin/ruta ~/.local/share/applications/ruta.desktop ~/.config/ruta ~/.local/state/ruta
 
-On Windows, the last command removes the registry key with Ruta's AppUserModelID, which Ruta writes so that Windows can show its notifications:
+On Windows, the first command ends the installed Ruta and the shell host that keeps its terminals running, with the terminals in it, because Windows can't delete a running program. It ends only the processes that run from the install folder, so a Ruta that you built from source keeps running. The last command removes the registry key with Ruta's AppUserModelID, which Ruta writes so that Windows can show its notifications:
 
+    Get-Process ruta -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$env:LOCALAPPDATA\Programs\Ruta\*" } | Stop-Process
     Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\Ruta", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Ruta.lnk"
     Remove-Item -Recurse "$env:APPDATA\ruta", "$env:LOCALAPPDATA\ruta"
     Remove-Item -Recurse HKCU:\Software\Classes\AppUserModelId\io.github.janlonden.ruta

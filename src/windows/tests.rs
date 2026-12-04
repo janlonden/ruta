@@ -1,18 +1,21 @@
 //! These tests start the app's windows from a saved file in a scratch folder. Each terminal
-//! runs a real `/bin/sh`.
+//! runs a real `/bin/sh`, or `cmd.exe` on Windows.
 
 use std::path::{Path, PathBuf};
 
 use gpui::{AnyWindowHandle, TestAppContext, VisualTestContext, WindowHandle};
 
+use super::saving::SAVE_PAUSE;
 use super::*;
 use crate::actions::bind_default_keys;
+#[cfg(unix)]
 use crate::claude_bell;
 use crate::grid::tests::rect;
 use crate::grid::{GridSize, TerminalId};
 use crate::saved::tests::terminal;
 use crate::saved::{self, SavedWindow};
 use crate::settings;
+use crate::shell_host::ShellId;
 use crate::sidebar::{SidebarState, View};
 use crate::status::Mark;
 use crate::testing::{self, sh};
@@ -20,11 +23,121 @@ use crate::updates;
 use crate::window::RutaWindow;
 
 fn start(saved_path: &Path, cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWindow>> {
+    cx.update(crate::window::connect_to_test_shell_host);
+    launch(saved_path, cx)
+}
+
+/// Starts the app as a launch does, with the shell host of the socket `socket`, which another
+/// app of the test may have used before.
+fn start_on(
+    socket: &Path,
+    saved_path: &Path,
+    cx: &mut TestAppContext,
+) -> Vec<WindowHandle<RutaWindow>> {
+    cx.update(|cx| crate::window::connect_to_test_shell_host_at(socket, cx));
+    launch(saved_path, cx)
+}
+
+fn launch(saved_path: &Path, cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWindow>> {
     cx.executor().allow_parking();
     cx.update(bind_default_keys);
     cx.update(|cx| start_with(Some(saved_path.to_path_buf()), sh(), cx));
     cx.run_until_parked();
     ruta_windows(cx)
+}
+
+/// A shell host that runs in a thread of the test, and its socket.
+fn shell_host() -> (PathBuf, std::thread::JoinHandle<()>) {
+    let socket = crate::shell_host::tests::new_socket();
+    let host = crate::shell_host::tests::serve_in_thread(&socket);
+    (socket, host)
+}
+
+/// A command line that runs for 30 seconds, in the shell of the tests.
+const SLEEP: &str = if cfg!(windows) {
+    "ping -n 30 127.0.0.1 >NUL"
+} else {
+    "sleep 30"
+};
+
+/// A command line that runs for about half a second.
+const SHORT_SLEEP: &str = if cfg!(windows) {
+    "ping -n 2 127.0.0.1 >NUL"
+} else {
+    "sleep 0.5"
+};
+
+/// A command line that runs `first` and then `second`.
+fn both(first: &str, second: &str) -> String {
+    let and = if cfg!(windows) { "&" } else { ";" };
+    format!("{first} {and} {second}")
+}
+
+/// A command line that prints `word` with a text that the shell fills in, and what it prints.
+/// The typed line on the screen doesn't hold what the output holds.
+fn echo(word: &str) -> (String, String) {
+    if cfg!(windows) {
+        (format!("echo {word}-%OS%"), format!("{word}-Windows_NT"))
+    } else {
+        (format!("echo {word}-$((6*7))"), format!("{word}-42"))
+    }
+}
+
+/// A command line that changes to `folder`.
+fn cd(folder: &Path) -> String {
+    if cfg!(windows) {
+        format!("cd /d \"{}\"", folder.display())
+    } else {
+        format!("cd {}", folder.display())
+    }
+}
+
+/// Types `line` and Enter into the focused terminal of `window`.
+fn type_line(window: WindowHandle<RutaWindow>, line: &str, cx: &mut TestAppContext) {
+    let mut window_cx = VisualTestContext::from_window(window.into(), cx);
+    window_cx.simulate_input(line);
+    window_cx.simulate_keystrokes(&crate::test_keys("enter"));
+}
+
+/// The text on the screen of terminal `id`, line after line with no line breaks.
+fn screen(window: WindowHandle<RutaWindow>, id: TerminalId, cx: &mut TestAppContext) -> String {
+    window
+        .read_with(cx, |this, cx| {
+            this.terminal(id).map_or_else(String::new, |view| {
+                view.read(cx)
+                    .pty()
+                    .term()
+                    .lock()
+                    .renderable_content()
+                    .display_iter
+                    .map(|cell| cell.c)
+                    .collect()
+            })
+        })
+        .unwrap()
+}
+
+#[cfg(unix)]
+fn mark(window: WindowHandle<RutaWindow>, id: TerminalId, cx: &mut TestAppContext) -> Mark {
+    window
+        .read_with(cx, |this, _| this.status(id).unwrap().mark())
+        .unwrap()
+}
+
+/// The shells that run in the shell host of `socket`, as another connection lists them.
+fn running_shells(socket: &Path) -> usize {
+    crate::shell_host::Connection::connect(socket)
+        .unwrap()
+        .list()
+        .unwrap()
+        .shells
+        .len()
+}
+
+/// `windows` as they are saved without the shells of the shell host, which a test can't
+/// know beforehand.
+fn without_shells(windows: Vec<SavedWindow>) -> Vec<SavedWindow> {
+    saved_windows(windows, 0).without_shells().windows
 }
 
 fn ruta_windows(cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWindow>> {
@@ -115,6 +228,7 @@ fn saved_windows(windows: Vec<SavedWindow>, font_size_change: i32) -> saved::Sav
         windows,
         font_size_change,
         claude_bell_declined: false,
+        shell_host: None,
     }
 }
 
@@ -219,7 +333,7 @@ fn quitting_saves_the_windows_as_the_launch_restored_them(cx: &mut TestAppContex
 
     cx.quit();
     assert_eq!(
-        without_bounds(saved::load(&path).windows),
+        without_shells(without_bounds(saved::load(&path).windows)),
         two_windows(&scratch)
     );
 }
@@ -261,6 +375,7 @@ fn the_first_window_opens_with_the_grid_size_and_font_of_the_config_file(cx: &mu
     let saved_path = scratch.join("windows.json");
     cx.executor().allow_parking();
     cx.update(|cx| {
+        crate::window::connect_to_test_shell_host(cx);
         settings::watch(
             config_path,
             move |cx| start_with(Some(saved_path), sh(), cx),
@@ -377,61 +492,334 @@ fn quitting_while_idle_saves_without_asking(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn quitting_with_a_running_command_asks_first(cx: &mut TestAppContext) {
+fn quitting_with_a_running_command_saves_without_asking(cx: &mut TestAppContext) {
     let path = testing::folder("quit-running").join("windows.json");
     let windows = start(&path, cx);
-    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
-    window_cx.simulate_input("sleep 30");
-    window_cx.simulate_keystrokes(&crate::test_keys("enter"));
+    type_line(windows[0], SLEEP, cx);
     wait_for("sleep runs", cx, |cx| has_running_command(windows[0], cx));
 
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
-    assert!(window_cx.has_pending_prompt());
-    window_cx.simulate_prompt_answer("Cancel");
-    window_cx.run_until_parked();
-    assert!(!path.exists());
-
-    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
-    window_cx.simulate_prompt_answer("Quit");
-    window_cx.run_until_parked();
+    assert!(!window_cx.has_pending_prompt());
     assert_eq!(saved::load(&path).windows.len(), 1);
 }
 
-/// The program file in the restart tests, in the app bundle that a restart starts.
-const PROGRAM: &str = "/Applications/Ruta.app/Contents/MacOS/ruta";
+#[gpui::test]
+fn a_quit_and_a_new_start_show_the_same_terminals_with_their_earlier_output(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("relaunch").join("windows.json");
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    let (before, printed_before) = echo("before");
+    type_line(windows[0], &before, cx_a);
+    wait_for("the shell prints", cx_a, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains(&printed_before)
+    });
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
 
-/// Records that an install replaced the program file, as the watch would, and runs "Restart
-/// Ruta" from the palette.
-fn restart_ruta(window_cx: &mut VisualTestContext) {
-    window_cx.update(|_, cx| updates::set_program_changed(PathBuf::from(PROGRAM), cx));
+    let windows = start_on(&socket, &path, cx_b);
+    assert_eq!(windows.len(), 1);
+    wait_for("the replay shows the earlier output", cx_b, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains(&printed_before)
+    });
+    assert_eq!(running_shells(&socket), 1);
+    let (after, printed_after) = echo("after");
+    type_line(windows[0], &after, cx_b);
+    wait_for("the shell takes input", cx_b, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains(&printed_after)
+    });
+}
+
+#[gpui::test]
+fn a_shell_that_exits_while_ruta_is_closed_is_gone_and_its_neighbour_grows(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("relaunch-exited").join("windows.json");
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    type_line(windows[0], &both(SHORT_SLEEP, "exit"), cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+    testing::wait_for("the shell exits", || running_shells(&socket) == 1);
+
+    let windows = start_on(&socket, &path, cx_b);
+    let terminals = windows[0]
+        .read_with(cx_b, |this, _| {
+            this.arrangement().grid().terminals().collect::<Vec<_>>()
+        })
+        .unwrap();
+    assert_eq!(terminals, vec![(TerminalId(1), rect(0, 0, 24, 12))]);
+}
+
+#[gpui::test]
+fn a_launch_on_a_new_shell_host_restores_the_terminals_with_new_shells_in_their_folders(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let scratch = testing::folder("new-shell-host");
+    let path = scratch.join("windows.json");
+    let inner = scratch.join("inner");
+    std::fs::create_dir_all(&inner).unwrap();
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    type_line(windows[0], &cd(&inner), cx_a);
+    wait_for("the shell changes its folder", cx_a, |cx| {
+        folder(windows[0], TerminalId(2), cx).as_ref() == Some(&inner)
+    });
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+
+    // A logout or a reboot ends the shell host, and the launch after it starts a new one.
+    let (new_socket, _new_host) = shell_host();
+    let windows = start_on(&new_socket, &path, cx_b);
+    assert_eq!(windows.len(), 1);
+    let terminals = windows[0]
+        .read_with(cx_b, |this, _| {
+            this.arrangement().grid().terminals().count()
+        })
+        .unwrap();
+    assert_eq!(terminals, 2);
+    assert_eq!(folder(windows[0], TerminalId(2), cx_b), Some(inner));
+    assert_eq!(running_shells(&new_socket), 2);
+}
+
+/// Makes the FIFO `bell` in `folder` and types a command into the focused terminal that
+/// reads a line from it, then rings the bell and makes the file `rung`.
+#[cfg(unix)]
+fn ring_on_signal(folder: &Path, window: WindowHandle<RutaWindow>, cx: &mut TestAppContext) {
+    let made = std::process::Command::new("mkfifo")
+        .arg(folder.join("bell"))
+        .status()
+        .unwrap();
+    assert!(made.success());
+    type_line(
+        window,
+        &format!(
+            "cd {}; read line < bell; printf 'rang-%s\\a' $((6*7)); touch rung",
+            folder.display()
+        ),
+        cx,
+    );
+}
+
+/// Writes the line that `ring_on_signal` waits for, and waits until the shell has rung.
+#[cfg(unix)]
+fn ring(folder: &Path) {
+    // Opening the FIFO waits until the shell opens it too.
+    std::fs::write(folder.join("bell"), "go\n").unwrap();
+    testing::wait_for("the shell rings the bell", || folder.join("rung").exists());
+}
+
+// Windows has no FIFO for the test to hold the bell back with.
+#[cfg(unix)]
+#[gpui::test]
+fn a_bell_rung_while_no_window_is_connected_sets_the_attention_mark_at_the_launch(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let scratch = testing::folder("bell-while-closed");
+    let path = scratch.join("windows.json");
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    ring_on_signal(&scratch, windows[0], cx_a);
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+    ring(&scratch);
+    // The shell host reads the bell before the shell runs `touch`, and a moment more lets
+    // its thread keep it.
+    std::thread::sleep(std::time::Duration::from_millis(100));
+
+    let windows = start_on(&socket, &path, cx_b);
+    wait_for("the replay shows the output", cx_b, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains("rang-42")
+    });
+    assert_eq!(mark(windows[0], TerminalId(1), cx_b), Mark::Attention);
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn a_bell_rung_before_the_quit_sets_no_mark_at_the_launch(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let scratch = testing::folder("bell-before-quit");
+    let path = scratch.join("windows.json");
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    ring_on_signal(&scratch, windows[0], cx_a);
+    ring(&scratch);
+    wait_for("the first window gets the bell", cx_a, |cx| {
+        mark(windows[0], TerminalId(1), cx) == Mark::Attention
+    });
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+
+    let windows = start_on(&socket, &path, cx_b);
+    wait_for("the replay shows the output", cx_b, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains("rang-42")
+    });
+    assert_eq!(mark(windows[0], TerminalId(1), cx_b), Mark::Idle);
+}
+
+#[gpui::test]
+fn closing_one_of_two_windows_ends_its_shells(cx: &mut TestAppContext) {
+    let scratch = testing::folder("close-one");
+    let path = scratch.join("windows.json");
+    saved::save(&path, &saved_windows(two_windows(&scratch), 0)).unwrap();
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx);
+    assert_eq!(running_shells(&socket), 4);
+
+    let mut window_cx = VisualTestContext::from_window(windows[1].into(), cx);
+    assert!(window_cx.simulate_close());
+    window_cx.update(|window, _| window.remove_window());
+    window_cx.run_until_parked();
+    testing::wait_for("the window's shell ends", || running_shells(&socket) == 3);
+}
+
+#[gpui::test]
+fn closing_the_last_window_keeps_its_terminals_without_asking(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("close-last").join("windows.json");
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    let (kept, printed) = echo("kept");
+    type_line(windows[0], &both(&kept, SLEEP), cx_a);
+    wait_for("sleep runs", cx_a, |cx| has_running_command(windows[0], cx));
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    assert!(window_cx.simulate_close());
+    window_cx.update(|window, _| window.remove_window());
+    cx_a.run_until_parked();
+    assert_eq!(running_shells(&socket), 1);
+
+    // On macOS Ruta stays open and the next window brings the terminals back. On Linux Ruta
+    // quits, and the next launch brings them back.
+    let (windows, cx) = if cfg!(target_os = "macos") {
+        cx_a.update(|cx| cx.dispatch_action(&crate::actions::NewWindow));
+        cx_a.run_until_parked();
+        (ruta_windows(cx_a), cx_a)
+    } else {
+        (start_on(&socket, &path, cx_b), cx_b)
+    };
+    assert_eq!(windows.len(), 1);
+    wait_for("the replay shows the output", cx, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains(&printed)
+    });
+    assert!(has_running_command(windows[0], cx));
+}
+
+#[gpui::test]
+fn end_all_terminals_and_quit_asks_ends_every_shell_and_the_shell_host_exits(
+    cx: &mut TestAppContext,
+) {
+    let path = testing::folder("end-all").join("windows.json");
+    let (socket, host) = shell_host();
+    let windows = start_on(&socket, &path, cx);
+    type_line(windows[0], SLEEP, cx);
+    wait_for("sleep runs", cx, |cx| has_running_command(windows[0], cx));
+
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    window_cx.simulate_input("end all terminals");
+    window_cx.simulate_keystrokes(&crate::test_keys("enter"));
+    window_cx.run_until_parked();
+    let (message, detail) = window_cx.pending_prompt().unwrap();
+    assert_eq!(message, "A command is running.");
+    assert_eq!(detail, "Quitting ends it.");
+    window_cx.simulate_prompt_answer("Quit");
+    window_cx.run_until_parked();
+    testing::wait_for("the shell host exits", || host.is_finished());
+    let saved = saved::load(&path);
+    assert_eq!(saved.windows.len(), 1);
+    assert_eq!(saved.shells(), Vec::<ShellId>::new());
+}
+
+#[gpui::test]
+fn end_all_terminals_and_quit_with_every_window_closed_asks_about_the_closed_windows_commands(
+    cx: &mut TestAppContext,
+) {
+    let path = testing::folder("end-all-closed").join("windows.json");
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx);
+    type_line(windows[0], SLEEP, cx);
+    wait_for("sleep runs", cx, |cx| has_running_command(windows[0], cx));
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    assert!(window_cx.simulate_close());
+    window_cx.update(|window, _| window.remove_window());
+    cx.run_until_parked();
+    assert_eq!(ruta_windows(cx).len(), 0);
+
+    cx.update(|cx| cx.dispatch_action(&crate::actions::EndAllAndQuit));
+    cx.run_until_parked();
+    let windows = ruta_windows(cx);
+    assert_eq!(windows.len(), 1);
+    let window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    let (message, detail) = window_cx.pending_prompt().unwrap();
+    assert_eq!(message, "A command is running.");
+    assert_eq!(detail, "Quitting ends it.");
+    assert_eq!(running_shells(&socket), 1);
+}
+
+#[gpui::test]
+fn a_second_launch_opens_a_window_in_the_running_app(cx: &mut TestAppContext) {
+    let path = testing::folder("hand-over").join("windows.json");
+    let (socket, _host) = shell_host();
+    start_on(&socket, &path, cx);
+    let second = crate::shell_host::Connection::connect(&socket).unwrap();
+    assert!(second.hand_over().unwrap());
+    wait_for("a second window opens", cx, |cx| {
+        ruta_windows(cx).len() == 2
+    });
+}
+
+/// Records that an install replaced the program file with `program`, as the watch would, and
+/// runs "Restart Ruta" from the palette.
+fn restart_ruta(program: &Path, window_cx: &mut VisualTestContext) {
+    let program = program.to_path_buf();
+    window_cx.update(|_, cx| updates::set_program_changed(program, cx));
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
     window_cx.simulate_input("restart ruta");
     window_cx.simulate_keystrokes(&crate::test_keys("enter"));
     window_cx.run_until_parked();
 }
 
+/// The app bundle around the program file `program`, which a restart starts.
+fn bundle(program: &Path) -> PathBuf {
+    program.ancestors().nth(3).unwrap().to_path_buf()
+}
+
 #[gpui::test]
 fn restart_ruta_while_idle_saves_and_starts_the_app_bundle_without_asking(cx: &mut TestAppContext) {
     let path = testing::folder("restart-idle").join("windows.json");
+    let program = crate::shell_host::tests::program_of_this_version();
     let windows = start(&path, cx);
     let mut restarted = cx.expect_restart();
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
-    restart_ruta(&mut window_cx);
+    restart_ruta(&program, &mut window_cx);
     assert!(!window_cx.has_pending_prompt());
     assert_eq!(saved::load(&path).windows.len(), 1);
     assert_eq!(
         restarted.try_recv().unwrap(),
-        Some((Some(PathBuf::from("/Applications/Ruta.app")), Vec::new()))
+        Some((Some(bundle(&program)), Vec::new()))
     );
 }
 
 #[gpui::test]
 fn a_click_on_the_update_pill_restarts_ruta_once_the_program_file_changed(cx: &mut TestAppContext) {
     let path = testing::folder("restart-pill").join("windows.json");
+    let program = crate::shell_host::tests::program_of_this_version();
     let windows = start(&path, cx);
     let mut restarted = cx.expect_restart();
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
-    window_cx.update(|_, cx| updates::set_program_changed(PathBuf::from(PROGRAM), cx));
+    window_cx.update(|_, cx| updates::set_program_changed(program, cx));
     window_cx.run_until_parked();
     let pill = window_cx.debug_bounds("update-pill").unwrap().center();
     window_cx.simulate_click(pill, gpui::Modifiers::default());
@@ -440,47 +828,139 @@ fn a_click_on_the_update_pill_restarts_ruta_once_the_program_file_changed(cx: &m
 }
 
 #[gpui::test]
-fn restart_ruta_with_a_running_command_asks_first(cx: &mut TestAppContext) {
-    let path = testing::folder("restart-running").join("windows.json");
-    let windows = start(&path, cx);
-    let mut restarted = cx.expect_restart();
-    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
-    window_cx.simulate_input("sleep 30");
-    window_cx.simulate_keystrokes(&crate::test_keys("enter"));
-    wait_for("sleep runs", cx, |cx| has_running_command(windows[0], cx));
-
-    restart_ruta(&mut window_cx);
-    assert!(window_cx.has_pending_prompt());
-    window_cx.simulate_prompt_answer("Cancel");
-    window_cx.run_until_parked();
-    assert!(!path.exists());
-    assert_eq!(restarted.try_recv().unwrap(), None);
-
-    restart_ruta(&mut window_cx);
-    window_cx.simulate_prompt_answer("Restart");
-    window_cx.run_until_parked();
-    assert_eq!(saved::load(&path).windows.len(), 1);
+fn a_restart_into_the_same_protocol_version_keeps_the_terminals_without_asking(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("restart-same").join("windows.json");
+    let program = crate::shell_host::tests::program_of_this_version();
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    let (kept, printed) = echo("kept");
+    type_line(windows[0], &both(&kept, SLEEP), cx_a);
+    wait_for("sleep runs", cx_a, |cx| has_running_command(windows[0], cx));
+    let mut restarted = cx_a.expect_restart();
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    restart_ruta(&program, &mut window_cx);
+    assert!(!window_cx.has_pending_prompt());
     assert!(restarted.try_recv().unwrap().is_some());
+    assert_eq!(running_shells(&socket), 1);
+
+    let windows = start_on(&socket, &path, cx_b);
+    wait_for("the replay shows the output", cx_b, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains(&printed)
+    });
+    assert!(has_running_command(windows[0], cx_b));
 }
 
 #[gpui::test]
-fn closing_a_window_with_a_running_command_asks_first(cx: &mut TestAppContext) {
+fn a_restart_into_another_protocol_version_asks_first_and_ends_the_terminals(
+    cx: &mut TestAppContext,
+) {
+    let path = testing::folder("restart-other").join("windows.json");
+    let program = crate::shell_host::tests::program_of_another_version();
+    let (socket, host) = shell_host();
+    let windows = start_on(&socket, &path, cx);
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    let mut restarted = cx.expect_restart();
+
+    restart_ruta(&program, &mut window_cx);
+    let (message, detail) = window_cx.pending_prompt().unwrap();
+    assert_eq!(message, "Restarting ends 2 terminals.");
+    assert_eq!(detail, "");
+    window_cx.simulate_prompt_answer("Cancel");
+    window_cx.run_until_parked();
+    assert_eq!(restarted.try_recv().unwrap(), None);
+    assert_eq!(running_shells(&socket), 2);
+
+    restart_ruta(&program, &mut window_cx);
+    window_cx.simulate_prompt_answer("Restart");
+    window_cx.run_until_parked();
+    assert!(restarted.try_recv().unwrap().is_some());
+    testing::wait_for("the shell host exits", || host.is_finished());
+    let saved = saved::load(&path);
+    assert_eq!(saved.windows.len(), 1);
+    assert_eq!(saved.shells(), Vec::<ShellId>::new());
+}
+
+#[gpui::test]
+fn a_launch_that_finds_a_shell_host_of_another_version_restarts_once_it_has_ended_it(
+    cx: &mut TestAppContext,
+) {
+    let scratch = testing::folder("other-version");
+    let path = scratch.join("windows.json");
+    let saved = saved_windows(two_windows(&scratch), 0);
+    saved::save(&path, &saved).unwrap();
+    let socket = crate::shell_host::tests::new_socket();
+    let host = crate::shell_host::tests::serve_another_version_in_thread(&socket, 3);
+    let mut restarted = cx.expect_restart();
+    let windows = start_on(&socket, &path, cx);
+    let window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    let (message, _) = window_cx.pending_prompt().unwrap();
+    assert_eq!(message, "Restarting ends 3 terminals.");
+    window_cx.simulate_prompt_answer("Restart");
+    window_cx.run_until_parked();
+    assert!(host.is_finished());
+    // The launch after the restart opens the saved windows, whose terminals couldn't start
+    // here, with new shells.
+    assert_eq!(saved::load(&path), saved.without_shells());
+    let program = std::env::current_exe().unwrap();
+    assert_eq!(
+        restarted.try_recv().unwrap(),
+        Some((
+            Some(update::restart_path(&program).to_path_buf()),
+            Vec::new()
+        ))
+    );
+}
+
+#[gpui::test]
+fn a_launch_that_finds_a_shell_host_of_another_version_leaves_it_running_on_cancel(
+    cx: &mut TestAppContext,
+) {
+    let scratch = testing::folder("other-version-cancel");
+    let path = scratch.join("windows.json");
+    let mut windows = two_windows(&scratch);
+    windows[0].terminals[0].shell = Some(ShellId(4));
+    let saved = saved::Saved {
+        shell_host: Some(crate::shell_host::HostId(7)),
+        ..saved_windows(windows, 0)
+    };
+    saved::save(&path, &saved).unwrap();
+    let socket = crate::shell_host::tests::new_socket();
+    let host = crate::shell_host::tests::serve_another_version_in_thread(&socket, 3);
+    let mut restarted = cx.expect_restart();
+    let windows = start_on(&socket, &path, cx);
+    // The saves while the question waits leave the file to the Ruta of the other version.
+    pass_the_pause(cx);
+    let window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.simulate_prompt_answer("Cancel");
+    window_cx.run_until_parked();
+    pass_the_pause(cx);
+    assert!(!host.is_finished());
+    assert_eq!(restarted.try_recv().unwrap(), None);
+    assert_eq!(saved::load(&path), saved);
+}
+
+#[gpui::test]
+fn closing_one_of_two_windows_with_a_running_command_asks_first(cx: &mut TestAppContext) {
     let path = testing::folder("close-running").join("windows.json");
     let windows = start(&path, cx);
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
-    window_cx.simulate_input("sleep 30");
-    window_cx.simulate_keystrokes(&crate::test_keys("enter"));
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-n"));
+    type_line(windows[0], SLEEP, cx);
     wait_for("sleep runs", cx, |cx| has_running_command(windows[0], cx));
 
     assert!(!window_cx.simulate_close());
     window_cx.simulate_prompt_answer("Cancel");
     window_cx.run_until_parked();
-    assert_eq!(ruta_windows(cx).len(), 1);
+    assert_eq!(ruta_windows(cx).len(), 2);
 
     assert!(!window_cx.simulate_close());
     window_cx.simulate_prompt_answer("Close");
     window_cx.run_until_parked();
-    assert_eq!(ruta_windows(cx).len(), 0);
+    assert_eq!(ruta_windows(cx).len(), 1);
 }
 
 #[gpui::test]
@@ -491,8 +971,134 @@ fn closing_an_idle_window_does_not_ask(cx: &mut TestAppContext) {
     assert!(window_cx.simulate_close());
 }
 
+/// Runs the app past the pause after a change, so the save that the change started runs.
+fn pass_the_pause(cx: &mut TestAppContext) {
+    cx.executor().advance_clock(SAVE_PAUSE);
+    cx.run_until_parked();
+}
+
+/// A first launch whose saves after the launch have run, with a context for its window.
+fn launched(name: &str, cx: &mut TestAppContext) -> (PathBuf, VisualTestContext) {
+    let path = testing::folder(name).join("windows.json");
+    let windows = start(&path, cx);
+    pass_the_pause(cx);
+    let window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    (path, window_cx)
+}
+
+fn saved_terminal_count(path: &Path) -> usize {
+    saved::load(path)
+        .windows
+        .iter()
+        .map(|window| window.terminals.len())
+        .sum()
+}
+
+#[gpui::test]
+fn a_change_to_the_arrangement_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
+    let (path, mut window_cx) = launched("save-arrangement", cx);
+    assert_eq!(saved_terminal_count(&path), 1);
+
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    window_cx.run_until_parked();
+    assert_eq!(saved_terminal_count(&path), 1);
+    pass_the_pause(cx);
+    assert_eq!(saved_terminal_count(&path), 2);
+}
+
+#[gpui::test]
+fn a_folder_change_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
+    let (path, _) = launched("save-cd", cx);
+    let inner = testing::folder("save-cd-inner");
+    let windows = ruta_windows(cx);
+    type_line(windows[0], &cd(&inner), cx);
+    let saved_folder = |path: &Path| saved::load(path).windows[0].terminals[0].folder.clone();
+    testing::wait_for("the new folder is saved", || {
+        pass_the_pause(cx);
+        saved_folder(&path) == inner
+    });
+}
+
+#[gpui::test]
+fn a_change_to_the_sidebar_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
+    let (path, mut window_cx) = launched("save-sidebar", cx);
+    let shown = |path: &Path| saved::load(path).windows[0].sidebar.shown;
+    let before = shown(&path);
+
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-b"));
+    pass_the_pause(cx);
+    assert_eq!(shown(&path), !before);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-b"));
+    pass_the_pause(cx);
+    assert_eq!(shown(&path), before);
+}
+
+#[gpui::test]
+fn a_change_to_the_font_size_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
+    cx.update(|cx| settings::set_font_size_change(0, cx));
+    let (path, mut window_cx) = launched("save-font-size", cx);
+
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-="));
+    pass_the_pause(cx);
+    assert_eq!(saved::load(&path).font_size_change, 1);
+}
+
+#[gpui::test]
+fn a_new_window_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
+    let (path, mut window_cx) = launched("save-new-window", cx);
+
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-n"));
+    pass_the_pause(cx);
+    assert_eq!(saved::load(&path).windows.len(), 2);
+}
+
+#[gpui::test]
+fn a_resized_window_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
+    let (path, window_cx) = launched("save-bounds", cx);
+
+    window_cx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(700.)));
+    pass_the_pause(cx);
+    let bounds = saved::load(&path).windows[0].bounds.unwrap();
+    assert_eq!((bounds.width, bounds.height), (900., 700.));
+}
+
+#[gpui::test]
+fn an_edge_drag_saves_once_after_it_ends(cx: &mut TestAppContext) {
+    let (path, mut window_cx) = launched("save-drag", cx);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-b"));
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    pass_the_pause(cx);
+    let widths = |path: &Path| -> Vec<u16> {
+        saved::load(path).windows[0]
+            .terminals
+            .iter()
+            .map(|terminal| terminal.rect.width)
+            .collect()
+    };
+    assert_eq!(widths(&path), [12, 12]);
+
+    // With the sidebar hidden the grid spans the window but for a gap on each side.
+    let viewport = window_cx.update(|window, _| window.viewport_size());
+    let grid_width = f32::from(viewport.width) - 2. * crate::look::GAP;
+    let at_column = |column: f32| {
+        let x = crate::look::GAP + column * grid_width / f32::from(crate::config::COLUMNS);
+        gpui::point(gpui::px(x), viewport.height / 2.)
+    };
+    let none = gpui::Modifiers::default();
+    window_cx.simulate_mouse_move(at_column(12.), None, none);
+    window_cx.simulate_mouse_down(at_column(12.), gpui::MouseButton::Left, none);
+    window_cx.simulate_mouse_move(at_column(16.), gpui::MouseButton::Left, none);
+    pass_the_pause(cx);
+    assert_eq!(widths(&path), [12, 12]);
+
+    window_cx.simulate_mouse_up(at_column(16.), gpui::MouseButton::Left, none);
+    pass_the_pause(cx);
+    assert_eq!(widths(&path), [16, 8]);
+}
+
 /// Reads Claude Code's settings from a file without the key in `scratch`, and runs a program
 /// named `claude` in the focused terminal of `window`.
+#[cfg(unix)]
 fn run_claude(window: WindowHandle<RutaWindow>, scratch: &Path, cx: &mut TestAppContext) {
     let settings = scratch.join("settings.json");
     std::fs::write(&settings, "{}").unwrap();
@@ -501,32 +1107,54 @@ fn run_claude(window: WindowHandle<RutaWindow>, scratch: &Path, cx: &mut TestApp
     claude_bell::testing::run_claude(window, &settings, &mut window_cx);
 }
 
+#[cfg(unix)]
 fn claude_bell_pill_is_drawn(window: WindowHandle<RutaWindow>, cx: &mut TestAppContext) -> bool {
     claude_bell::testing::pill_is_drawn(&mut VisualTestContext::from_window(window.into(), cx))
 }
 
+/// Answers "Not now" on the bell pill of `window`, which shows it because `claude` runs.
+#[cfg(unix)]
+fn answer_not_now_on_the_pill(window: WindowHandle<RutaWindow>, cx: &mut TestAppContext) {
+    assert!(claude_bell_pill_is_drawn(window, cx));
+    let mut window_cx = VisualTestContext::from_window(window.into(), cx);
+    let pill = window_cx.debug_bounds("claude-bell-pill").unwrap().center();
+    window_cx.simulate_click(pill, gpui::Modifiers::default());
+    window_cx.simulate_prompt_answer("Not now");
+    window_cx.run_until_parked();
+    assert!(!claude_bell_pill_is_drawn(window, cx));
+}
+
+#[cfg(unix)]
 #[gpui::test]
 fn quitting_saves_the_answer_not_now_to_the_pill_of_claude_codes_bell(cx: &mut TestAppContext) {
     let scratch = testing::folder("claude-bell-not-now-saved");
     let path = scratch.join("windows.json");
     let windows = start(&path, cx);
     run_claude(windows[0], &scratch, cx);
-    assert!(claude_bell_pill_is_drawn(windows[0], cx));
-    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
-    let pill = window_cx.debug_bounds("claude-bell-pill").unwrap().center();
-    window_cx.simulate_click(pill, gpui::Modifiers::default());
-    window_cx.simulate_prompt_answer("Not now");
-    window_cx.run_until_parked();
-    assert!(!claude_bell_pill_is_drawn(windows[0], cx));
+    answer_not_now_on_the_pill(windows[0], cx);
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
-    window_cx.run_until_parked();
-    // `claude` still runs, so Ruta asks before it quits.
-    window_cx.simulate_prompt_answer("Quit");
     window_cx.run_until_parked();
     assert!(saved::load(&path).claude_bell_declined);
 }
 
+#[cfg(unix)]
+#[gpui::test]
+fn the_answer_not_now_to_claude_codes_bell_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
+    let scratch = testing::folder("claude-bell-not-now-pause");
+    let path = scratch.join("windows.json");
+    let windows = start(&path, cx);
+    run_claude(windows[0], &scratch, cx);
+    pass_the_pause(cx);
+    assert!(!saved::load(&path).claude_bell_declined);
+
+    answer_not_now_on_the_pill(windows[0], cx);
+    assert!(!saved::load(&path).claude_bell_declined);
+    pass_the_pause(cx);
+    assert!(saved::load(&path).claude_bell_declined);
+}
+
+#[cfg(unix)]
 #[gpui::test]
 fn a_launch_from_a_state_file_with_the_answer_not_now_shows_no_pill(cx: &mut TestAppContext) {
     let scratch = testing::folder("claude-bell-not-now-launch");

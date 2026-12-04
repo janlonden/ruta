@@ -103,8 +103,7 @@ impl SidebarListing {
         change: impl FnOnce(Sidebar) -> Sidebar,
         cx: &mut Context<Self>,
     ) {
-        self.sidebar = change(std::mem::take(&mut self.sidebar));
-        cx.notify();
+        self.replace(|sidebar| (change(sidebar), ()), cx);
     }
 
     /// Replaces the sidebar with what `change` makes of it, and lists again when the change
@@ -114,13 +113,29 @@ impl SidebarListing {
         change: impl FnOnce(Sidebar) -> (Sidebar, Effect),
         cx: &mut Context<Self>,
     ) -> Effect {
-        let (sidebar, effect) = change(std::mem::take(&mut self.sidebar));
-        self.sidebar = sidebar;
+        let effect = self.replace(change, cx);
         if effect == Effect::Relist {
             self.relist(cx);
         }
-        cx.notify();
         effect
+    }
+
+    /// Replaces the sidebar with what `change` makes of it, and saves the windows when a
+    /// launch would restore the sidebar differently (`docs/design.md`, "Windows and
+    /// quitting"). Returns what `change` returns beside the sidebar.
+    fn replace<T>(
+        &mut self,
+        change: impl FnOnce(Sidebar) -> (Sidebar, T),
+        cx: &mut Context<Self>,
+    ) -> T {
+        let before = self.sidebar.state();
+        let (sidebar, result) = change(std::mem::take(&mut self.sidebar));
+        self.sidebar = sidebar;
+        if self.sidebar.state() != before {
+            crate::windows::save_soon(cx);
+        }
+        cx.notify();
+        result
     }
 
     /// Lists the changes and the tree of the root again, off the main thread.

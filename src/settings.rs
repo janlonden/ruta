@@ -32,7 +32,7 @@ impl Global for Settings {}
 /// The change that the font size commands made to `font.size`, in pixels. It belongs to the
 /// app and not to a window, and lives apart from `Settings` because a reload of the config
 /// file replaces `Settings` and keeps the change.
-struct FontSizeChange(i32);
+pub(crate) struct FontSizeChange(i32);
 
 impl Global for FontSizeChange {}
 

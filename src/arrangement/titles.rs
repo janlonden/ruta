@@ -3,6 +3,8 @@
 //! is in the pure core. `Status` decides the title and mark of one terminal, and this module
 //! keeps one per terminal in step with the minimized bar and the focus.
 
+use std::rc::Rc;
+
 use super::Arrangement;
 use crate::grid::TerminalId;
 use crate::status::{MinimizedTerminal, Place, Status};
@@ -25,6 +27,9 @@ pub(crate) struct Effects {
     /// The terminals whose attention mark went away, because the user saw them or they
     /// closed. Their notifications go too.
     pub(crate) dismissed: Vec<TerminalId>,
+    /// What a launch restores changed: the grid, the minimized bar, the focus or a rename.
+    /// A title that a program set and the zoom aren't saved.
+    pub(crate) saves: bool,
 }
 
 impl Arrangement {
@@ -149,6 +154,24 @@ impl Arrangement {
             .map(|(id, _)| *id)
     }
 
+    /// Whether a launch would restore this arrangement differently from `before`
+    /// (`saved::SavedWindow::new`). A step of an edge drag calls it, so it compares the
+    /// renames only when the statuses aren't shared.
+    fn restores_differently_from(&self, before: &Arrangement) -> bool {
+        self.grid != before.grid
+            || self.minimized != before.minimized
+            || self.focused != before.focused
+            || (!Rc::ptr_eq(&self.statuses, &before.statuses)
+                && self.renames().ne(before.renames()))
+    }
+
+    /// Each terminal whose shell started, with its rename.
+    fn renames(&self) -> impl Iterator<Item = (TerminalId, Option<&str>)> {
+        self.statuses
+            .iter()
+            .map(|(id, status)| (*id, status.name()))
+    }
+
     /// What the window does after the arrangement changed from `before` to this one.
     pub(crate) fn effects_since(&self, before: &Arrangement) -> Effects {
         let titles = |arrangement: &Arrangement| -> Vec<String> {
@@ -165,6 +188,7 @@ impl Arrangement {
         Effects {
             minimized_titles_changed: titles(before) != titles(self),
             dismissed,
+            saves: self.restores_differently_from(before),
         }
     }
 }

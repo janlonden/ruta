@@ -1,0 +1,468 @@
+//! The shell host's process: it listens on the socket, owns the shells, keeps their output and
+//! answers the windows that connect. It knows no grid, no arrangement and no terminal state
+//! (ADR 0008). This module is in the edge layer.
+
+use std::collections::HashMap;
+use std::io::Write;
+#[cfg(unix)]
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use anyhow::Context;
+
+use super::output::{Delivery, Output};
+use super::protocol::{
+    self, HostId, ListedShell, RequestId, RunningShells, ShellId, ToHost, ToWindow, VERSION,
+};
+use super::{Frames, Stream, StreamListener};
+use crate::pty::Size;
+use crate::pty::hosted::{self, PtyControl};
+#[cfg(any(windows, test))]
+use crate::shell_integration::FolderScanner;
+use crate::shell_program::Shell;
+
+/// The number the shell host gives a window's connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+struct WindowId(u64);
+
+/// Binds the socket at `socket` in a folder that only the current user can open, or returns
+/// `None` when another shell host already listens there.
+///
+/// # Errors
+///
+/// Returns the error of the file system when the folder can't be made private or the socket
+/// can't be bound.
+#[cfg(unix)]
+pub(crate) fn bind(socket: &Path) -> anyhow::Result<Option<StreamListener>> {
+    let folder = socket
+        .parent()
+        .context("finding the folder of the shell host's socket")?;
+    make_private_folder(folder)?;
+    if Stream::connect(socket).is_ok() {
+        return Ok(None);
+    }
+    // A shell host that ended without removing its socket left the file behind.
+    match std::fs::remove_file(socket) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error).context("removing the old socket of the shell host"),
+    }
+    StreamListener::bind(socket)
+        .map(Some)
+        .with_context(|| format!("listening on {}", socket.display()))
+}
+
+/// Makes the named pipe `pipe`, which only the current user can open, or returns `None` when
+/// another shell host already has it.
+///
+/// # Errors
+///
+/// Returns the system's error when the pipe can't be made.
+#[cfg(windows)]
+pub(crate) fn bind(pipe: &Path) -> anyhow::Result<Option<StreamListener>> {
+    StreamListener::bind(pipe).with_context(|| format!("making the pipe {}", pipe.display()))
+}
+
+/// Makes `folder` and its parents, and lets only the current user open `folder`, because a
+/// connection to the socket in it can type into every shell (ADR 0008).
+#[cfg(unix)]
+fn make_private_folder(folder: &Path) -> anyhow::Result<()> {
+    if let Some(parent) = folder.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("making the folder {}", parent.display()))?;
+    }
+    match std::fs::DirBuilder::new().mode(0o700).create(folder) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => {
+            return Err(error).with_context(|| format!("making the folder {}", folder.display()));
+        }
+    }
+    // A folder from before, or one that someone else made, may be open to others.
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))
+        .with_context(|| format!("closing the folder {} to other users", folder.display()))
+}
+
+/// Answers the windows that connect to `listener` until the last shell has ended and no window
+/// is connected, and then removes the socket at `socket`. A named pipe goes away with its
+/// listener.
+pub(crate) fn serve(listener: &StreamListener, socket: &Path) {
+    let host = Arc::new(Host {
+        id: new_host_id(),
+        state: Mutex::new(State::default()),
+        socket: socket.to_path_buf(),
+    });
+    for stream in listener.incoming() {
+        if host.lock().done {
+            break;
+        }
+        // A failed accept leaves the listener as it was.
+        if let Ok(stream) = stream {
+            Arc::clone(&host).connect(stream);
+        }
+    }
+    // The file goes before the listener closes, so a shell host that a launch starts in
+    // between binds its own socket and loses nothing.
+    #[cfg(unix)]
+    let _ = std::fs::remove_file(socket);
+}
+
+/// A number that no other shell host of this program path is likely to have had: a hash of
+/// the time and the process id with the random keys of `RandomState`.
+fn new_host_id() -> HostId {
+    use std::hash::BuildHasher;
+    let now = std::time::SystemTime::now();
+    HostId(std::hash::RandomState::new().hash_one((now, std::process::id())))
+}
+
+/// The shell host's shells and windows, shared by the threads of the windows and the shells.
+struct Host {
+    id: HostId,
+    state: Mutex<State>,
+    socket: PathBuf,
+}
+
+#[derive(Default)]
+struct State {
+    shells: HashMap<ShellId, HostedShell>,
+    /// The frames for each connected window, which its writer thread sends.
+    windows: HashMap<WindowId, Sender<Vec<u8>>>,
+    next_shell: u64,
+    next_window: WindowId,
+    /// Set once the last shell has ended with no window connected. The accept loop then ends.
+    done: bool,
+}
+
+/// A shell that the shell host owns.
+struct HostedShell {
+    /// Dropping it hangs up the shell.
+    control: PtyControl,
+    pid: u32,
+    size: Size,
+    output: Output,
+    /// The window that receives the shell's output.
+    window: Option<WindowId>,
+    /// Finds the folders that the shell reports through shell integration (ADR 0005). Only
+    /// Windows needs them, because macOS and Linux read a shell's folder from its process, and
+    /// the shell host does no more than it must (ADR 0008). The tests of the reports run on
+    /// every platform.
+    #[cfg(any(windows, test))]
+    scanner: FolderScanner,
+    /// The last folder the shell reported, which a replay may no longer hold.
+    folder: Option<PathBuf>,
+}
+
+impl HostedShell {
+    /// The folder that the shell reports in `bytes`, when it differs from the one it reported
+    /// before, which it then keeps.
+    #[cfg(any(windows, test))]
+    fn new_folder(&mut self, bytes: &[u8]) -> Option<PathBuf> {
+        let folder = self
+            .scanner
+            .scan(bytes)
+            .filter(|folder| self.folder.as_ref() != Some(folder))?;
+        self.folder = Some(folder.clone());
+        Some(folder)
+    }
+}
+
+impl State {
+    fn send(&self, window: WindowId, message: &ToWindow) {
+        self.send_frame(window, message.encode());
+    }
+
+    fn send_frame(&self, window: WindowId, frame: Vec<u8>) {
+        if let Some(frames) = self.windows.get(&window) {
+            // The send fails only once the window's writer has stopped, and then the window
+            // has gone and its reader removes it.
+            let _ = frames.send(frame);
+        }
+    }
+
+    /// Whether the shell host has nothing left to do (`docs/design.md`, Windows and quitting).
+    fn is_idle(&self) -> bool {
+        self.shells.is_empty() && self.windows.is_empty()
+    }
+}
+
+impl Host {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        crate::locking::lock(&self.state)
+    }
+
+    /// Ends the accept loop once the shell host is idle.
+    fn end_when_idle(&self) {
+        let ended = {
+            let mut state = self.lock();
+            state.done = state.done || state.is_idle();
+            state.done
+        };
+        if ended {
+            // The accept loop reads `done` after its next accept, which this connection
+            // makes. Should it fail, the socket is already gone.
+            let _ = Stream::connect(&self.socket);
+        }
+    }
+
+    /// Starts the threads that read the window's messages from `stream` and write the shell
+    /// host's to it.
+    fn connect(self: Arc<Host>, stream: Stream) {
+        let Ok(mut writer) = stream.try_clone() else {
+            return;
+        };
+        let (frames, outgoing) = mpsc::channel::<Vec<u8>>();
+        let window = {
+            let mut state = self.lock();
+            let window = state.next_window;
+            state.next_window = WindowId(window.0 + 1);
+            state.windows.insert(window, frames);
+            window
+        };
+        let writing = std::thread::Builder::new()
+            .name("shell host writer".into())
+            .spawn(move || {
+                for frame in outgoing {
+                    if writer.write_all(&frame).is_err() {
+                        return;
+                    }
+                }
+            });
+        let host = Arc::clone(&self);
+        let reading = std::thread::Builder::new()
+            .name("shell host reader".into())
+            .spawn(move || host.read(window, stream));
+        if writing.is_err() || reading.is_err() {
+            self.disconnect(window);
+        }
+    }
+
+    /// Handles the window's messages until it disconnects or sends what isn't a message.
+    fn read(self: Arc<Host>, window: WindowId, mut stream: Stream) {
+        let mut frames = Frames::default();
+        loop {
+            let mut valid = true;
+            let read = frames.read(&mut stream, |body| match ToHost::decode(body) {
+                Some(message) => self.handle(window, message),
+                None => valid = false,
+            });
+            if !valid || !matches!(read, Ok(true)) {
+                break;
+            }
+        }
+        self.disconnect(window);
+    }
+
+    /// Forgets the window. Its shells keep running, and their output stays in their buffers.
+    fn disconnect(&self, window: WindowId) {
+        {
+            let mut state = self.lock();
+            state.windows.remove(&window);
+            for shell in state.shells.values_mut() {
+                if shell.window == Some(window) {
+                    shell.window = None;
+                }
+            }
+        }
+        self.end_when_idle();
+    }
+
+    fn handle(self: &Arc<Host>, window: WindowId, message: ToHost) {
+        match message {
+            ToHost::Hello { .. } => {
+                let state = self.lock();
+                let shells = state.shells.len() as u32;
+                state.send(
+                    window,
+                    &ToWindow::Hello {
+                        version: VERSION,
+                        shells,
+                    },
+                );
+            }
+            ToHost::Open {
+                request,
+                program,
+                args,
+                folder,
+                size,
+            } => self.open(window, request, &Shell { program, args }, &folder, size),
+            ToHost::Input { shell, bytes } => {
+                if let Some(shell) = self.lock().shells.get(&shell) {
+                    shell.control.write(bytes);
+                }
+            }
+            ToHost::Resize { shell, size } => {
+                if let Some(shell) = self.lock().shells.get_mut(&shell) {
+                    shell.size = size;
+                    shell.control.resize(size);
+                }
+            }
+            ToHost::End { shell } => {
+                self.lock().shells.remove(&shell);
+            }
+            ToHost::EndAll => self.lock().shells.clear(),
+            ToHost::List { request } => {
+                let state = self.lock();
+                let mut shells: Vec<ListedShell> = state
+                    .shells
+                    .iter()
+                    .map(|(&id, shell)| ListedShell {
+                        shell: id,
+                        pid: shell.pid,
+                        size: shell.size,
+                    })
+                    .collect();
+                shells.sort_by_key(|listed| listed.shell);
+                let running = RunningShells {
+                    host: self.id,
+                    shells,
+                };
+                state.send(window, &ToWindow::Shells { request, running });
+            }
+            ToHost::Attach { request, shell } => self.attach(window, request, shell),
+            ToHost::Detach { shell } => {
+                if let Some(shell) = self.lock().shells.get_mut(&shell)
+                    && shell.window == Some(window)
+                {
+                    shell.window = None;
+                }
+            }
+            ToHost::HandOver { request } => {
+                let state = self.lock();
+                let other = state.windows.keys().copied().find(|&other| other != window);
+                if let Some(other) = other {
+                    state.send(other, &ToWindow::OpenWindow);
+                }
+                let handed = other.is_some();
+                state.send(window, &ToWindow::HandedOver { request, handed });
+            }
+        }
+    }
+
+    /// Starts a shell whose output goes to `window`, and tells the window.
+    fn open(
+        self: &Arc<Host>,
+        window: WindowId,
+        request: RequestId,
+        shell: &Shell,
+        folder: &Path,
+        size: Size,
+    ) {
+        let (hosted, control) = match hosted::spawn(shell, folder, size) {
+            Ok(spawned) => spawned,
+            Err(error) => {
+                let problem = format!("{error:#}");
+                self.lock()
+                    .send(window, &ToWindow::NotOpened { request, problem });
+                return;
+            }
+        };
+        let pid = hosted.pid();
+        let id = {
+            let mut state = self.lock();
+            let id = ShellId(state.next_shell);
+            state.next_shell += 1;
+            state.shells.insert(
+                id,
+                HostedShell {
+                    control,
+                    pid,
+                    size,
+                    output: Output::default(),
+                    window: Some(window),
+                    #[cfg(any(windows, test))]
+                    scanner: FolderScanner::default(),
+                    folder: None,
+                },
+            );
+            // The answer goes before the thread starts, so the window knows the shell before
+            // its first output.
+            state.send(
+                window,
+                &ToWindow::Opened {
+                    request,
+                    shell: id,
+                    pid,
+                },
+            );
+            id
+        };
+        let output = Arc::clone(self);
+        let exited = Arc::clone(self);
+        let run = hosted.run(
+            move |bytes| output.output(id, bytes),
+            move || exited.exited(id),
+        );
+        if run.is_err() {
+            self.exited(id);
+        }
+    }
+
+    /// Keeps the shell's output, and on Windows the folder it reports, and sends both to its
+    /// window when one is connected.
+    fn output(&self, id: ShellId, bytes: &[u8]) {
+        let mut state = self.lock();
+        let window = state
+            .shells
+            .get(&id)
+            .and_then(|shell| shell.window)
+            .filter(|window| state.windows.contains_key(window));
+        if let Some(window) = window {
+            // The frame goes to the window's writer thread, which owns it until it is written,
+            // so each read gets a frame of its own, with the one copy of its bytes.
+            let frame = protocol::output_frame(id, bytes, Vec::new());
+            state.send_frame(window, frame);
+        }
+        let delivery = match window {
+            Some(_) => Delivery::Sent,
+            None => Delivery::Kept,
+        };
+        let Some(shell) = state.shells.get_mut(&id) else {
+            return;
+        };
+        shell.output = std::mem::take(&mut shell.output).push(bytes, delivery);
+        #[cfg(any(windows, test))]
+        if let Some(folder) = shell.new_folder(bytes)
+            && let Some(window) = window
+        {
+            state.send(window, &ToWindow::Folder { shell: id, folder });
+        }
+    }
+
+    /// Forgets a shell that exited, and tells its window.
+    fn exited(&self, id: ShellId) {
+        {
+            let mut state = self.lock();
+            let window = state.shells.remove(&id).and_then(|shell| shell.window);
+            if let Some(window) = window {
+                state.send(window, &ToWindow::Ended { shell: id });
+            }
+        }
+        self.end_when_idle();
+    }
+
+    /// Sends the shell's kept output to `window`, which receives its output from now on.
+    fn attach(&self, window: WindowId, request: RequestId, id: ShellId) {
+        let mut state = self.lock();
+        let Some(shell) = state.shells.get_mut(&id) else {
+            state.send(window, &ToWindow::NotAttached { request });
+            return;
+        };
+        shell.window = Some(window);
+        let (output, replay) = std::mem::take(&mut shell.output).replay();
+        shell.output = output;
+        let folder = shell.folder.clone();
+        state.send(
+            window,
+            &ToWindow::Replay {
+                request,
+                shell: id,
+                bytes: replay.bytes,
+                unreceived: replay.unreceived,
+                folder,
+            },
+        );
+    }
+}

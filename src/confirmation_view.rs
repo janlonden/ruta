@@ -15,12 +15,12 @@ use crate::look::{
     ENTRY_CORNER_RADIUS, ROW_HEIGHT, ROW_PADDING,
 };
 
-/// Asks before an action that ends a running command, with `answer` and Cancel as the
-/// answers. The future gives `true` when the user picks `answer`. GPUI marks the answer named
+/// Asks before an action that ends a running command or a terminal, with `answer` and Cancel
+/// as the answers. The future gives `true` when the user picks `answer`. GPUI marks the answer named
 /// Cancel, and Escape picks it.
 pub(crate) fn ask_before_ending(
     message: &str,
-    detail: &str,
+    detail: Option<&str>,
     answer: &str,
     window: &mut Window,
     cx: &mut App,
@@ -28,7 +28,7 @@ pub(crate) fn ask_before_ending(
     let picked = window.prompt(
         PromptLevel::Warning,
         message,
-        Some(detail),
+        detail,
         &[answer, "Cancel"],
         cx,
     );

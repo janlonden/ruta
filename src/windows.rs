@@ -1,23 +1,37 @@
 //! The app's windows: the windows a launch restores, the command that opens a new window,
-//! saving the arrangement on quit, and the confirmation before quitting or restarting. This
-//! module is in the shell. `docs/design.md`, sections "Windows and quitting" and "Updates",
-//! holds the rules.
+//! and the ending of the app that the core module `ending` plans. `windows/saving.rs` saves
+//! the windows after each change and at the end. This module is in the shell. `docs/design.md`, sections "Windows and
+//! quitting" and "Updates", holds the rules.
 
 use std::path::{Path, PathBuf};
 
-use gpui::{App, AppContext, Bounds, WindowHandle, point, px, size};
+use futures::StreamExt;
+use gpui::{App, AppContext, Bounds, Global, WindowHandle, point, px, size};
 
-use crate::actions::{NewWindow, Quit, Restart};
+use crate::actions::{EndAllAndQuit, NewWindow, Quit, Restart};
 use crate::confirmation_view::ask_before_ending;
-use crate::saved::{self, Saved, SavedWindow};
+use crate::ending::{Confirmation, Ending, Plan, Save, Shells, ShellsAtEnd, Then};
+use crate::saved::{self, RestoredWindow, Saved, SavedWindow};
 use crate::settings;
+use crate::shell_host::program_speaks_this_version;
 use crate::shell_program::Shell;
 use crate::update;
-use crate::window::{RutaWindow, home_folder, start_notifications};
+use crate::window::{
+    RutaWindow, disconnect_from_shell_host, end_all_shells, end_shell_host_of_other_version,
+    home_folder, other_version_shells, running_commands, running_shells, shell_count,
+    shell_host_id, start_notifications,
+};
 
 /// Opens the saved windows, or one window on a first launch, and starts the checks for an
-/// Update. A terminal runs the user's login shell when the config file names no shell.
+/// Update. A terminal runs the user's login shell when the config file names no shell. A
+/// launch while another Ruta of the same program is connected to the shell host asks that Ruta
+/// for a new window and quits, so only one Ruta talks to a shell host.
 pub fn start(cx: &mut App) {
+    crate::window::connect_to_shell_host(cx);
+    if crate::window::hand_over(cx) {
+        cx.quit();
+        return;
+    }
     start_notifications(cx);
     crate::updates::start(cx);
     crate::claude_bell::start(cx);
@@ -26,79 +40,172 @@ pub fn start(cx: &mut App) {
 
 /// `start` with the saved arrangement at `saved_path`, and terminals that run `shell` when the
 /// config file names none.
-// The handlers below keep `saved_path` and `shell` after this call returns, so the function
-// takes them owned and hands each handler a clone.
+// The handlers of `NewWindow` and of a later launch keep `shell` after this call returns, so
+// the function takes it owned and hands the handlers a clone.
 #[allow(clippy::needless_pass_by_value)]
 fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
-    cx.on_action({
-        let saved_path = saved_path.clone();
-        move |_: &Quit, cx| end_after_dispatch(saved_path.clone(), Ending::Quit, cx)
-    });
-    cx.on_action({
-        let saved_path = saved_path.clone();
-        move |_: &Restart, cx| {
-            // The palette and the update pill offer the restart only once the program file
-            // changed.
-            let Some(program) = crate::updates::changed_program(cx) else {
-                return;
-            };
-            let ending = Ending::Restart(update::restart_path(program).to_path_buf());
-            end_after_dispatch(saved_path.clone(), ending, cx);
-        }
-    });
+    let saved = saved_path.as_deref().map_or_default(saved::load);
+    if let Some(path) = &saved_path {
+        // While the shell host speaks another protocol version no terminal can start, and the
+        // file belongs to the Ruta that can talk to it.
+        let loaded = other_version_shells(cx).is_some().then(|| saved.clone());
+        saving::start_saving(path.clone(), loaded, cx);
+    }
+    cx.set_global(Closed(None));
+    cx.on_action(|_: &Quit, cx| end_after_dispatch(Ending::Quit, cx));
+    cx.on_action(|_: &EndAllAndQuit, cx| end_after_dispatch(Ending::EndAll, cx));
+    cx.on_action(|_: &Restart, cx| restart(cx));
     cx.on_action({
         let shell = shell.clone();
         move |_: &NewWindow, cx| {
             // The window that got the key can't be read until its dispatch ends.
             let shell = shell.clone();
-            cx.defer(move |cx| {
-                let folder = focused_folder_of_active_window(cx).unwrap_or_else(home_folder);
-                open_window(Start::Folder(&folder), shell, cx);
-            });
+            cx.defer(move |cx| open_new_window(shell, cx));
         }
     });
+    if let Some(mut requests) = crate::window::window_requests(cx) {
+        let shell = shell.clone();
+        cx.spawn(async move |cx| {
+            while requests.next().await.is_some() {
+                cx.update(|cx| {
+                    open_new_window(shell.clone(), cx);
+                    cx.activate(true);
+                });
+            }
+        })
+        .detach();
+    }
     cx.on_window_closed(|cx, _| {
-        if cx.windows().is_empty() {
+        // On macOS an app stays open without windows, and the next window brings back the
+        // terminals of the last one.
+        if ruta_windows(cx).is_empty() && !cfg!(target_os = "macos") {
             cx.quit();
+        } else {
+            save_soon(cx);
         }
     })
     .detach();
     // A quit from the Dock menu or from logging out doesn't go through `Quit`.
-    cx.on_app_quit({
-        let saved_path = saved_path.clone();
-        move |cx| {
-            save(saved_path.as_deref(), cx);
-            async {}
-        }
+    cx.on_app_quit(|cx| {
+        saving::save_now(Save::WithShells, cx);
+        disconnect_from_shell_host(cx);
+        async {}
     })
     .detach();
+    cx.observe_global::<settings::FontSizeChange>(save_soon)
+        .detach();
 
-    let Saved {
-        windows,
-        font_size_change,
-        claude_bell_declined,
-    } = saved_path.as_deref().map_or_default(saved::load);
-    settings::set_font_size_change(font_size_change, cx);
-    crate::claude_bell::set_declined(claude_bell_declined, cx);
+    settings::set_font_size_change(saved.font_size_change, cx);
+    crate::claude_bell::set_declined(saved.claude_bell_declined, cx);
+    open_restored(&saved, shell, cx);
+    ask_to_end_other_version(cx);
+}
+
+/// Asks whether to end the shell host that speaks another protocol version, which no window
+/// can talk to, and restarts once it has ended it. Until then each terminal shows why its
+/// shell can't start (`docs/design.md`, Updates).
+fn ask_to_end_other_version(cx: &mut App) {
+    let Some(count) = other_version_shells(cx) else {
+        return;
+    };
+    // Without the program's path there is nothing to restart, and the terminals keep showing
+    // why their shells can't start.
+    let Ok(program) = std::env::current_exe() else {
+        return;
+    };
+    let path = update::restart_path(&program).to_path_buf();
+    end(Ending::Restart(path, Shells::OtherVersionEnded(count)), cx);
+}
+
+/// Opens the windows of `saved` with the shells that run in the shell host, or one window in
+/// the home folder when none is left to open.
+// Each window takes its own clone of `shell`, so the last could take it owned.
+#[allow(clippy::needless_pass_by_value)]
+fn open_restored(saved: &Saved, shell: Shell, cx: &mut App) {
+    let running = running_shells(cx);
+    let size = settings::config(cx).grid;
+    let windows = saved.restore(size, &home_folder(), Path::is_dir, running.as_ref());
     if windows.is_empty() {
         open_window(Start::Folder(&home_folder()), shell.clone(), cx);
     }
-    for window in &windows {
-        open_window(Start::Saved(window), shell.clone(), cx);
+    for window in windows {
+        open_window(Start::Restored(window), shell.clone(), cx);
+    }
+}
+
+/// Opens a new window: the last window that closed, with its terminals, when Ruta stayed open
+/// without windows, or else one terminal in the folder of the active window's focused terminal
+/// (`docs/design.md`, Windows and quitting).
+fn open_new_window(shell: Shell, cx: &mut App) {
+    if let Some(closed) = cx.global_mut::<Closed>().0.take() {
+        let saved = Saved {
+            windows: vec![closed],
+            font_size_change: settings::font_size_change(cx),
+            claude_bell_declined: crate::claude_bell::is_declined(cx),
+            shell_host: shell_host_id(cx),
+        };
+        open_restored(&saved, shell, cx);
+        return;
+    }
+    let folder = focused_folder_of_active_window(cx).unwrap_or_else(home_folder);
+    open_window(Start::Folder(&folder), shell, cx);
+}
+
+/// The last window, as it was when it closed, until the next window opens with its terminals.
+/// A save while no window is open saves it.
+struct Closed(Option<SavedWindow>);
+
+impl Global for Closed {}
+
+/// Keeps `window`, the last window, which is closing with its terminals left running, for the
+/// next window and for the saves until then.
+pub(crate) fn remember_closed(window: SavedWindow, cx: &mut App) {
+    cx.set_global(Closed(Some(window)));
+}
+
+/// Opens a new window when none is open, for a click on the Dock icon of a macOS Ruta without
+/// windows.
+pub fn reopen(cx: &mut App) {
+    if ruta_windows(cx).is_empty() {
+        cx.dispatch_action(&NewWindow);
     }
 }
 
 /// Ends the app as `ending` says once the dispatch of the action ends, because the window
 /// that got the key can't be read until then.
-fn end_after_dispatch(saved_path: Option<PathBuf>, ending: Ending, cx: &mut App) {
-    cx.defer(move |cx| end(saved_path, ending, cx));
+fn end_after_dispatch(ending: Ending, cx: &mut App) {
+    cx.defer(move |cx| end(ending, cx));
+}
+
+/// Restarts into the program file that an install put in place. When the new program speaks
+/// the shell host's protocol version, the restart keeps the shells, and else it asks before it
+/// ends them (`docs/design.md`, Updates).
+fn restart(cx: &mut App) {
+    // The palette and the update pill offer the restart only once the program file changed.
+    let Some(program) = crate::updates::changed_program(cx).map(Path::to_path_buf) else {
+        return;
+    };
+    cx.spawn(async move |cx| {
+        let path = update::restart_path(&program).to_path_buf();
+        let same_version = cx
+            .background_spawn(async move { program_speaks_this_version(&program) })
+            .await;
+        cx.update(|cx| {
+            let shells = if same_version {
+                Shells::Kept
+            } else {
+                Shells::Ended(shell_count(cx))
+            };
+            end(Ending::Restart(path, shells), cx);
+        });
+    })
+    .detach();
 }
 
 /// What a window opens with.
-#[derive(Clone, Copy)]
 enum Start<'a> {
-    /// The window as it was saved.
-    Saved(&'a SavedWindow),
+    /// A saved window, rebuilt for the shells that run.
+    Restored(RestoredWindow),
     /// One terminal in a folder.
     Folder(&'a Path),
 }
@@ -116,8 +223,8 @@ fn focused_folder_of_active_window(cx: &mut App) -> Option<PathBuf> {
 
 /// Opens a window as `start` says.
 fn open_window(start: Start, shell: Shell, cx: &mut App) {
-    let saved_bounds = match start {
-        Start::Saved(saved) => saved.bounds,
+    let saved_bounds = match &start {
+        Start::Restored(restored) => restored.bounds,
         Start::Folder(_) => None,
     };
     let bounds = saved_bounds
@@ -136,12 +243,15 @@ fn open_window(start: Start, shell: Shell, cx: &mut App) {
     let options = RutaWindow::options(bounds, cx);
     let opened = cx.open_window(options, |window, cx| {
         cx.new(|cx| match start {
-            Start::Saved(saved) => RutaWindow::from_saved(shell, saved, window, cx),
+            Start::Restored(restored) => {
+                RutaWindow::from_saved(shell, restored.restored, restored.sidebar, window, cx)
+            }
             Start::Folder(folder) => RutaWindow::new(shell, folder, window, cx),
         })
     });
-    if let Err(error) = opened {
-        eprintln!("ruta: could not open a window: {error}");
+    match opened {
+        Ok(_) => save_soon(cx),
+        Err(error) => eprintln!("ruta: could not open a window: {error}"),
     }
 }
 
@@ -152,71 +262,50 @@ fn ruta_windows(cx: &App) -> Vec<WindowHandle<RutaWindow>> {
         .collect()
 }
 
-fn save(saved_path: Option<&Path>, cx: &mut App) {
-    let Some(path) = saved_path else {
+/// Ends the app as `ending` says, after its question when it asks one. GPUI can't cancel a
+/// quit once it has started, so the question comes first.
+fn end(ending: Ending, cx: &mut App) {
+    let Some(question) = ending.confirmation(|| running_commands(cx)) else {
+        carry_out(ending.plan(), cx);
         return;
     };
-    let windows: Vec<SavedWindow> = ruta_windows(cx)
-        .into_iter()
-        .filter_map(|handle| {
-            handle
-                .update(cx, |this, window, cx| this.saved(window, cx))
-                .ok()
-        })
-        .collect();
-    let saved = Saved {
-        windows,
-        font_size_change: settings::font_size_change(cx),
-        claude_bell_declined: crate::claude_bell::is_declined(cx),
-    };
-    if let Err(error) = saved::save(path, &saved) {
-        eprintln!(
-            "ruta: could not save the windows to {}: {error:#}",
-            path.display()
-        );
+    if cx.windows().is_empty() {
+        // On macOS with every window closed there is no window to ask in, so the last window
+        // opens again, with its terminals, and asks.
+        cx.dispatch_action(&NewWindow);
+        cx.defer(move |cx| ask(ending, &question, cx));
+        return;
     }
+    ask(ending, &question, cx);
 }
 
-/// How the app ends once it saved the windows.
-enum Ending {
-    Quit,
-    /// A restart that starts this path, the program file or the app bundle around it, after
-    /// the app quit. The launch restores the saved windows.
-    Restart(PathBuf),
-}
-
-impl Ending {
-    /// The detail and the answer of the confirmation while a command runs.
-    fn confirmation(&self) -> (&'static str, &'static str) {
-        match self {
-            Ending::Quit => ("Quitting ends it.", "Quit"),
-            Ending::Restart(_) => ("Restarting ends it.", "Restart"),
-        }
-    }
-}
-
-/// Saves the windows and ends the app as `ending` says. GPUI can't cancel a quit once it has
-/// started, so the confirmation comes first.
-fn end(saved_path: Option<PathBuf>, ending: Ending, cx: &mut App) {
-    let running = ruta_windows(cx).into_iter().any(|handle| {
-        handle
-            .read_with(cx, RutaWindow::has_running_command)
-            .unwrap_or(false)
-    });
-    let asking = cx.active_window().or_else(|| cx.windows().first().copied());
-    let Some(asking) = asking.filter(|_| running) else {
-        save_and_end(saved_path.as_deref(), ending, cx);
+/// Asks `question` in the active window, or else the first one, and ends the app as `ending`
+/// says on the answer that goes ahead, or as its Cancel says.
+fn ask(ending: Ending, question: &Confirmation, cx: &mut App) {
+    // Without a window, such as when the window that `end` opened failed to open, nothing
+    // ends, because nothing could ask first.
+    let Some(asking) = cx.active_window().or_else(|| cx.windows().first().copied()) else {
         return;
     };
-    let (detail, answer) = ending.confirmation();
     // The update fails only once the window that asks is closed, and then the app has no
     // window left to ask in and nothing left to quit.
     asking
         .update(cx, |_, window, cx| {
-            let ends = ask_before_ending("A command is running.", detail, answer, window, cx);
+            let goes_ahead = ask_before_ending(
+                &question.message,
+                question.detail.as_deref(),
+                question.answer,
+                window,
+                cx,
+            );
             cx.spawn(async move |cx| {
-                if ends.await {
-                    cx.update(|cx| save_and_end(saved_path.as_deref(), ending, cx));
+                let ending = if goes_ahead.await {
+                    Some(ending)
+                } else {
+                    ending.cancelled()
+                };
+                if let Some(ending) = ending {
+                    cx.update(|cx| carry_out(ending.plan(), cx));
                 }
             })
             .detach();
@@ -224,17 +313,29 @@ fn end(saved_path: Option<PathBuf>, ending: Ending, cx: &mut App) {
         .ok();
 }
 
-fn save_and_end(saved_path: Option<&Path>, ending: Ending, cx: &mut App) {
-    save(saved_path, cx);
-    match ending {
-        Ending::Quit => cx.quit(),
-        Ending::Restart(path) => {
+/// Saves the windows, deals with the shells and quits or restarts, as `plan` says.
+fn carry_out(plan: Plan, cx: &mut App) {
+    saving::save_for_the_last_time(plan.save, cx);
+    match plan.shells {
+        ShellsAtEnd::Leave => {}
+        ShellsAtEnd::EndAll => end_all_shells(cx),
+        ShellsAtEnd::EndOtherVersion => end_shell_host_of_other_version(cx),
+    }
+    // The quit disconnects too, but a test's quit doesn't run it.
+    disconnect_from_shell_host(cx);
+    match plan.then {
+        Then::Quit => cx.quit(),
+        Then::Restart(path) => {
             cx.set_restart_path(path);
             cx.restart();
         }
     }
 }
 
-// These tests run `/bin/sh` in each terminal.
-#[cfg(all(test, unix))]
+mod saving;
+
+pub(crate) use saving::save_soon;
+
+// These tests run `/bin/sh` in each terminal, or `cmd.exe` on Windows.
+#[cfg(test)]
 mod tests;

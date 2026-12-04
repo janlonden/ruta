@@ -29,3 +29,27 @@ fn removing_the_old_program_from_a_folder_without_one_leaves_the_folder_as_it_wa
         .collect();
     assert_eq!(names, ["ruta.exe"]);
 }
+
+#[test]
+fn removing_the_old_programs_deletes_each_numbered_one_and_keeps_other_files() {
+    let folder = testing::folder("numbered-old-programs");
+    for name in [
+        "ruta.exe",
+        "ruta.exe.old",
+        "ruta.exe.old-1",
+        "ruta.exe.old-12",
+        "ruta.exe.old-notes",
+        "ruta.exe.new",
+    ] {
+        std::fs::write(folder.join(name), name).unwrap();
+    }
+
+    remove(&folder);
+
+    let mut names: Vec<_> = std::fs::read_dir(&folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["ruta.exe", "ruta.exe.new", "ruta.exe.old-notes"]);
+}

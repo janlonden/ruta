@@ -2,6 +2,7 @@
 //! through shell integration (ADR 0005).
 
 use super::*;
+use crate::shell_host::tests::shared_connection;
 use crate::testing::{self, wait_for};
 
 /// Starts `shell` in one folder, types `cd` into another, and waits for `Pty::folder` to
@@ -9,7 +10,7 @@ use crate::testing::{self, wait_for};
 fn assert_folder_follows_cd(shell: &Shell, cd: impl Fn(&Path) -> String) {
     let start = testing::folder("integration-start");
     let target = testing::folder("integration-target");
-    let (pty, _events) = Pty::spawn(shell, &start, SIZE).unwrap();
+    let (pty, _events) = Pty::spawn(&shared_connection(), shell, &start, SIZE).unwrap();
     assert_eq!(pty.folder(), Some(start));
     pty.write(format!("{}\r", cd(&target)).into_bytes());
     wait_for("the folder follows cd", || {

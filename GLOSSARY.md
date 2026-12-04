@@ -40,6 +40,10 @@ _Avoid_: Busy terminal, active terminal
 A terminal whose shell waits at its prompt.
 _Avoid_: Inactive terminal
 
+**Shell host**:
+The `ruta` process that owns the shells and keeps the last 4 MiB of each one's output. A window opens, resizes and ends its shells through it.
+_Avoid_: Daemon, server, mux, backend
+
 **Shell integration**:
 What Ruta adds to a shell's prompt so that each prompt tells Ruta the shell's folder.
 _Avoid_: Prompt hook, OSC 7, folder report
@@ -77,7 +81,7 @@ The **Focused terminal** while the window draws it over the whole **Grid**. The 
 _Avoid_: Maximized terminal, full screen terminal, solo
 
 **Arrangement**:
-The **Terminals** of one window: their rectangles on the **Grid**, the **Minimized terminals**, which one is the **Focused terminal**, whether it is the **Zoomed terminal**, and each one's **Title**, **Ended mark** and **Attention mark**. A launch restores the saved arrangement of each window with the renames, and without the zoom and the marks.
+The **Terminals** of one window: their rectangles on the **Grid**, the **Minimized terminals**, which one is the **Focused terminal**, whether it is the **Zoomed terminal**, and each one's **Title**, **Ended mark** and **Attention mark**. A launch restores the saved arrangement of each window with the renames and the shells that still run in the **Shell host**, and without the zoom and the marks.
 _Avoid_: Layout, workspace
 
 **Command palette**:

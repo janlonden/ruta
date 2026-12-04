@@ -130,7 +130,8 @@ impl RutaWindow {
     }
 
     /// Asks each terminal for its command in the foreground once per `STATUS_INTERVAL` until
-    /// the window closes, and updates the titles and marks that changed.
+    /// the window closes, and updates the titles and marks that changed. A changed folder
+    /// starts a save.
     pub(super) fn poll_statuses(window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
         let step = async |this: &WeakEntity<Self>, cx: &mut AsyncWindowContext| {
             let commands = foreground_commands(this, cx).await?;
@@ -141,6 +142,7 @@ impl RutaWindow {
                     .new_commands(&commands)
                     .any(|(id, command)| this.runs_claude_code(id, command, cx));
                 this.change_arrangement(poll, window, cx);
+                this.save_after_folder_change(cx);
                 if claude_code {
                     crate::claude_bell::claude_code_started(cx);
                 }

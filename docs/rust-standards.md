@@ -14,7 +14,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-The workflow `.github/workflows/check.yml` runs the gate on macOS, Linux and Windows for each push to `main` and each pull request. On Windows the window tests and the screenshot tests are `cfg(unix)`, so the gate there runs the core tests and the tests that need no POSIX shell. When clippy or a test fails there, `.github/annotate.sh` turns the failure into annotations, which the public API serves at `api.github.com/repos/janlonden/ruta/check-runs/<job id>/annotations` without a login. The job's log needs one.
+The workflow `.github/workflows/check.yml` runs the gate on macOS, Linux and Windows for each push to `main` and each pull request. On Windows the screenshot tests and most window tests are `cfg(unix)`, so the gate there runs the core tests, the tests that need no POSIX shell, and the window tests of `src/windows/tests.rs`, which type `cmd.exe` commands there. When clippy or a test fails there, `.github/annotate.sh` turns the failure into annotations, which the public API serves at `api.github.com/repos/janlonden/ruta/check-runs/<job id>/annotations` without a login. The job's log needs one.
 
 `./check.sh` runs the same on the Mac: the gate, the gate in the Linux container of `linux/README.md`, and clippy for the Windows target. Run it before a push to `main`. The Windows tests run only in CI.
 
@@ -37,8 +37,8 @@ A new `allow` needs a reason in the table above. An `allow` on a single item nee
 
 The code has three layers. Each file belongs to one.
 
-1. **Pure core.** No GPUI types and no I/O. A function takes values and returns a value. `arrangement`, `character_cells`, `claude_settings`, `colors`, `command`, `confirmation`, `editor`, `font_size`, `grid`, `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`, `menu`, `mouse`, `palette`, `percent_decoding`, `pointer`, `search`, `shell_integration`, `shell_program`, `shell_quoting`, `sidebar`, `status`, `toolbar` and `update` are here. So are the parsing parts of `config`, `git` and `saved`, the ranking part of `file_search`, the building of `file_tree`, the deciding parts of `claude_bell` and `preview`, and the choice of a Windows shell's command in `process`. The module doc of `src/lib.rs` lists the files of each layer.
-2. **Edge.** I/O without GPUI: the PTY and the child process, the `git` binary, the file system, the config file and the state file. A function in this layer does the I/O and hands plain data to the core. It does not decide anything the core could decide.
+1. **Pure core.** No GPUI types and no I/O. A function takes values and returns a value. `arrangement`, `character_cells`, `claude_settings`, `colors`, `command`, `confirmation`, `editor`, `ending`, `font_size`, `grid`, `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`, `menu`, `mouse`, `palette`, `percent_decoding`, `pointer`, `search`, `shell_integration`, `shell_program`, `shell_quoting`, `sidebar`, `status`, `toolbar` and `update` are here. So are the parsing parts of `config`, `git` and `saved`, the protocol, the output buffer and the socket's path of `shell_host`, the ranking part of `file_search`, the building of `file_tree`, the deciding parts of `claude_bell` and `preview`, and the choice of a Windows shell's command in `process`. The module doc of `src/lib.rs` lists the files of each layer.
+2. **Edge.** I/O without GPUI: the PTY and the child process, the shell host and the window's connection to it, the `git` binary, the file system, the config file and the state file. A function in this layer does the I/O and hands plain data to the core. It does not decide anything the core could decide.
 3. **Shell.** GPUI entities, views, windows and actions. The shell reads GPUI state, calls the core, and writes the result back. It is the only layer that holds state that changes over time.
 
 The rules for the pure core:
@@ -81,7 +81,7 @@ The code is fast by construction, and no benchmarks check it. These rules are ch
 - A collection made from a known size uses `Vec::with_capacity`, and a chain calls `collect` once, at the end.
 - Work that can block (disk, git, the walk of a file tree) runs on the background executor and never on the main thread.
 - Work that repeats on the same input (shaped text, a ranked list of files) is done once and kept until the input changes.
-- A function on a hot path may take `&mut` or a borrowed slice and mutate locally, against the rules of the pure core. It carries a comment that says why the path is hot. Hot paths today are the terminal's paint, the ranking of the file search, the rows of the sidebar, a step of a resize and the scan of a terminal's output for the folders that shell integration reports, because every byte the shell prints passes through it.
+- A function on a hot path may take `&mut` or a borrowed slice and mutate locally, against the rules of the pure core. It carries a comment that says why the path is hot. Hot paths today are the terminal's paint, the ranking of the file search, the rows of the sidebar, a step of a resize, the scan of a terminal's output for the folders that shell integration reports and the shell host's buffer of a shell's output, because every byte the shell prints passes through the last two.
 
 ## Naming
 
@@ -134,4 +134,4 @@ The code is fast by construction, and no benchmarks check it. These rules are ch
 ## Dependencies and `unsafe`
 
 - Adding a crate needs a reason in a comment above it in `Cargo.toml`, as the existing ones have. Prefer the standard library when it does the job in a few lines.
-- `unsafe` appears only at the operating system's edge (`pty.rs`, `process.rs`), wrapped in a small safe function. Every `unsafe` block has a `// SAFETY:` comment that states why it is sound.
+- `unsafe` appears only at the operating system's edge (`pty.rs` and its children, `process.rs`, and the named pipe of the shell host in `shell_host/pipe.rs`), wrapped in a small safe function. Every `unsafe` block has a `// SAFETY:` comment that states why it is sound.

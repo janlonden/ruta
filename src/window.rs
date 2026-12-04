@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
     Action, AnyElement, AnyView, App, AsyncWindowContext, Bounds, Context, Div, Entity,
     EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent, Pixels, Render,
@@ -26,10 +27,11 @@ use crate::look::{
 };
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
-use crate::pty::Pty;
+use crate::pty::{Event, Pty};
 use crate::settings;
+use crate::shell_host::ShellId;
 use crate::shell_program::{Shell, ShellKind};
-use crate::terminal_view::{INITIAL_SIZE, TerminalEvent, TerminalView};
+use crate::terminal_view::{TerminalEvent, TerminalView};
 
 /// How a terminal that the app opens splits the focused terminal, such as the terminal of
 /// "Open in editor".
@@ -60,6 +62,8 @@ pub(crate) struct RutaWindow {
     /// update pill focuses it while it is open. A terminal with the same rename is not it,
     /// such as one the user renamed or one a launch restored (`docs/design.md`, Updates).
     install_terminal: Option<TerminalId>,
+    /// The folder of each terminal at the last poll, so that a `cd` starts a save.
+    folders: HashMap<TerminalId, PathBuf>,
     /// Why the shell of the last new terminal couldn't start, until a shell starts or the
     /// config file changes.
     shell_problem: Option<String>,
@@ -68,6 +72,7 @@ pub(crate) struct RutaWindow {
     problems: Vec<Problems>,
     focus_handle: FocusHandle,
     _appearance: Subscription,
+    _bounds: Subscription,
     _activation: Subscription,
     _settings: Subscription,
     /// Rebuilds `problems` when a read of Claude Code's settings file or a "Turn on" changes
@@ -171,7 +176,8 @@ impl RutaWindow {
             cx.notify();
         });
         let status_timer = Self::poll_statuses(window, cx);
-        saving::ask_before_closing(window, cx);
+        saving::on_close(window, cx);
+        let bounds = cx.observe_window_bounds(window, |_, _, cx| crate::windows::save_soon(cx));
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             this.refresh_menu_bar(window, cx);
             this.see_focused(window, cx);
@@ -183,6 +189,7 @@ impl RutaWindow {
         RutaWindow {
             problems: problems(&arrangement, None, cx),
             install_terminal: None,
+            folders: HashMap::new(),
             shell_problem: None,
             arrangement,
             terminals: HashMap::new(),
@@ -195,6 +202,7 @@ impl RutaWindow {
             window_title: crate::APP_NAME.into(),
             focus_handle: cx.focus_handle(),
             _appearance: appearance,
+            _bounds: bounds,
             _activation: activation,
             _settings: settings,
             _claude_bell: claude_bell,
@@ -222,7 +230,7 @@ impl RutaWindow {
     }
 
     /// The terminals on the grid, the minimized ones and the focus.
-    #[cfg(all(test, unix))]
+    #[cfg(test)]
     pub(crate) fn arrangement(&self) -> &Arrangement {
         &self.arrangement
     }
@@ -259,6 +267,10 @@ impl RutaWindow {
         let window_id = window.window_handle().window_id();
         for id in effects.dismissed {
             attention::dismiss(window_id, id, cx);
+        }
+        // A drag saves once, when it ends.
+        if effects.saves && self.drag.is_none() {
+            crate::windows::save_soon(cx);
         }
         cx.notify();
     }
@@ -297,9 +309,23 @@ impl RutaWindow {
 
     /// Whether any terminal of this window has a command in the foreground.
     pub(crate) fn has_running_command(&self, cx: &App) -> bool {
+        self.running_commands(cx) > 0
+    }
+
+    /// How many terminals of this window have a command in the foreground.
+    pub(crate) fn running_commands(&self, cx: &App) -> usize {
         self.terminals
             .values()
-            .any(|terminal| terminal.view.read(cx).pty().has_running_command())
+            .filter(|terminal| terminal.view.read(cx).pty().has_running_command())
+            .count()
+    }
+
+    /// Leaves the shells of every terminal running in the shell host, so the window can close
+    /// without ending them (`docs/design.md`, Windows and quitting).
+    pub(crate) fn detach_terminals(&self, cx: &App) {
+        for terminal in self.terminals.values() {
+            terminal.view.read(cx).pty().detach();
+        }
     }
 
     fn open_terminal(
@@ -350,12 +376,8 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let shell = shell
-            .or(settings::config(cx).shell.as_ref())
-            .unwrap_or(&self.shell);
-        let shell_kind = ShellKind::of_program(&shell.program);
-        let shell_name = shell.name().to_string();
-        let (pty, events) = match Pty::spawn(shell, folder, INITIAL_SIZE) {
+        let shell = self.shell_to_run(shell, cx);
+        let (pty, events) = match shell_host::spawn(&shell, folder, cx) {
             Ok(spawned) => spawned,
             Err(error) => {
                 let problem = format!(
@@ -369,6 +391,57 @@ impl RutaWindow {
             }
         };
         self.set_shell_problem(None, cx);
+        self.add_terminal(id, pty, events, &shell, name, window, cx);
+        true
+    }
+
+    /// Shows `hosted`, a shell that runs in the shell host, in terminal `id` with `name` as its
+    /// rename. A shell that ended since the launch listed it takes the terminal out, as an exit
+    /// does. The title and the reading of dropped paths come from the shell a new terminal
+    /// runs, because the shell host doesn't say which program it started.
+    pub(super) fn show_hosted_shell(
+        &mut self,
+        id: TerminalId,
+        hosted: ShellId,
+        saved_folder: &Path,
+        name: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((pty, events)) = shell_host::attach(hosted, saved_folder, cx) else {
+            self.change_arrangement(|arrangement| arrangement.exit(id), window, cx);
+            return;
+        };
+        let shell = self.shell_to_run(None, cx);
+        self.add_terminal(id, pty, events, &shell, name, window, cx);
+    }
+
+    /// `shell`, else the config file's shell, else the window's.
+    fn shell_to_run(&self, shell: Option<&Shell>, cx: &App) -> Shell {
+        shell
+            .or(settings::config(cx).shell.as_ref())
+            .unwrap_or(&self.shell)
+            .clone()
+    }
+
+    /// Puts the view of a shell that runs on `pty` in terminal `id`, which the arrangement
+    /// already has, with `name` as its rename.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "GPUI's window and context come on top of the terminal's parts"
+    )]
+    fn add_terminal(
+        &mut self,
+        id: TerminalId,
+        pty: Pty,
+        events: UnboundedReceiver<Event>,
+        shell: &Shell,
+        name: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let shell_kind = ShellKind::of_program(&shell.program);
+        let shell_name = shell.name().to_string();
         let view = cx.new(|cx| TerminalView::new(pty, shell_kind, events, window, cx));
         let focus_handle = view.read(cx).focus_handle(cx);
         let subscriptions = [
@@ -413,7 +486,6 @@ impl RutaWindow {
             window,
             cx,
         );
-        true
     }
 
     /// Takes terminal `id` out of the window. `take_out` is `Arrangement::close` for a close
@@ -946,6 +1018,14 @@ pub(crate) use attention::start_notifications;
 pub(crate) use minimized::STATUS_INTERVAL;
 
 mod saving;
+mod shell_host;
+pub(crate) use shell_host::{
+    connect_to_shell_host, disconnect_from_shell_host, end_all_shells,
+    end_shell_host_of_other_version, hand_over, other_version_shells, running_commands,
+    running_shells, shell_count, shell_host_id, window_requests,
+};
+#[cfg(test)]
+pub(crate) use shell_host::{connect_to_test_shell_host, connect_to_test_shell_host_at};
 
 // The window tests type POSIX commands into `/bin/sh`, and the screenshot tests need a text
 // system that GPUI makes public on macOS and Linux only.

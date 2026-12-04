@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::grid::tests::rect;
+use crate::shell_host::{HostId, ListedShell, RunningShells};
 use crate::sidebar::View;
 use crate::status::Mark;
 use crate::testing;
@@ -17,6 +18,15 @@ pub(crate) fn terminal(
         rect,
         folder: folder.into(),
         name: name.map(str::to_string),
+        shell: None,
+    }
+}
+
+/// A saved terminal at `rect` that shows shell `shell` of the shell host.
+pub(crate) fn hosted(rect: Rect, shell: u64) -> SavedTerminal {
+    SavedTerminal {
+        shell: Some(ShellId(shell)),
+        ..terminal(rect, "/", None)
     }
 }
 
@@ -93,7 +103,7 @@ fn a_saved_window_has_the_grid_size_rectangles_folders_names_minimized_terminals
         shown: false,
         view: View::ChangesList,
     };
-    let saved = SavedWindow::new(&arrangement(), Some(bounds), sidebar, folder);
+    let saved = SavedWindow::new(&arrangement(), Some(bounds), sidebar, folder, |_| None);
     assert_eq!(
         saved,
         SavedWindow {
@@ -111,13 +121,246 @@ fn a_saved_window_has_the_grid_size_rectangles_folders_names_minimized_terminals
 }
 
 #[test]
+fn a_saved_window_records_the_shell_that_each_terminal_shows() {
+    let saved = SavedWindow::new(
+        &arrangement(),
+        None,
+        SidebarState::default(),
+        folder,
+        |id| Some(ShellId(id.0 + 10)),
+    );
+    let shells: Vec<Option<u64>> = saved
+        .terminals
+        .iter()
+        .chain(&saved.minimized)
+        .map(|terminal| Some(terminal.shell?.0))
+        .collect();
+    assert_eq!(shells, vec![Some(11), Some(12), Some(13)]);
+}
+
+#[test]
+fn a_terminal_whose_shell_ended_is_gone_and_its_neighbours_grow_into_the_hole() {
+    let saved = saved_with(
+        vec![
+            hosted(rect(0, 0, 8, 12), 1),
+            hosted(rect(8, 0, 8, 12), 2),
+            terminal(rect(16, 0, 8, 12), "/", None),
+        ],
+        vec![hosted(rect(0, 0, 12, 12), 3)],
+    );
+    let restored =
+        rebuilt_on_the_saved_size(&saved).without_ended_shells(|shell| shell == ShellId(1));
+    let arrangement = &restored.arrangement;
+    assert_eq!(
+        arrangement.grid().terminals().collect::<Vec<_>>(),
+        vec![
+            (TerminalId(1), rect(0, 0, 12, 12)),
+            (TerminalId(3), rect(12, 0, 12, 12))
+        ]
+    );
+    assert_eq!(arrangement.minimized(), vec![]);
+    let kept: Vec<(TerminalId, Option<ShellId>)> = restored
+        .terminals
+        .iter()
+        .map(|terminal| (terminal.id, terminal.shell))
+        .collect();
+    assert_eq!(
+        kept,
+        vec![(TerminalId(1), Some(ShellId(1))), (TerminalId(3), None)]
+    );
+}
+
+#[test]
+fn a_window_whose_shells_all_ended_is_empty() {
+    let saved = saved_with(vec![hosted(rect(0, 0, 24, 12), 1)], vec![]);
+    let restored = rebuilt_on_the_saved_size(&saved).without_ended_shells(|_| false);
+    assert!(restored.arrangement.is_empty());
+    assert_eq!(restored.terminals, vec![]);
+}
+
+#[test]
+fn a_shell_that_the_saved_file_doesnt_list_is_placed_as_a_new_terminal_is() {
+    let saved = saved_with(vec![hosted(rect(0, 0, 24, 12), 1)], vec![]);
+    let restored = rebuilt_on_the_saved_size(&saved).with_shells([ShellId(7)]);
+    assert_eq!(
+        restored.arrangement.grid().terminals().collect::<Vec<_>>(),
+        vec![
+            (TerminalId(1), rect(0, 0, 12, 12)),
+            (TerminalId(2), rect(12, 0, 12, 12))
+        ]
+    );
+    assert_eq!(
+        restored.terminals.last(),
+        Some(&RestoredTerminal {
+            id: TerminalId(2),
+            folder: PathBuf::from("/home"),
+            name: None,
+            shell: Some(ShellId(7)),
+        })
+    );
+}
+
+#[test]
+fn a_shell_with_no_room_on_the_grid_goes_to_the_minimized_bar() {
+    let size = GridSize::new(4, 2).unwrap();
+    let restored = Restored::empty(size, Path::new("/home")).with_shells([ShellId(7), ShellId(8)]);
+    assert_eq!(
+        restored.arrangement.grid().terminals().collect::<Vec<_>>(),
+        vec![(TerminalId(1), rect(0, 0, 4, 2))]
+    );
+    assert_eq!(restored.arrangement.minimized(), vec![TerminalId(2)]);
+    let shells: Vec<Option<u64>> = restored
+        .terminals
+        .iter()
+        .map(|terminal| Some(terminal.shell?.0))
+        .collect();
+    assert_eq!(shells, vec![Some(7), Some(8)]);
+}
+
+/// The shell host that numbered the shells of the saved files of these tests.
+pub(crate) const HOST: HostId = HostId(1);
+
+/// The terminals of each window that `saved` restores while `running` run in the shell host
+/// `host`, by their shells.
+fn restored_shells_of(saved: &Saved, host: HostId, running: &[u64]) -> Vec<Vec<Option<u64>>> {
+    let shells = running
+        .iter()
+        .map(|&shell| ListedShell {
+            shell: ShellId(shell),
+            pid: 1,
+            size: crate::pty::Size {
+                columns: 80,
+                lines: 24,
+                cell_width: 8,
+                cell_height: 16,
+            },
+        })
+        .collect();
+    saved
+        .restore(
+            GridSize::new(24, 12).unwrap(),
+            Path::new("/home"),
+            |_| true,
+            Some(&RunningShells { host, shells }),
+        )
+        .iter()
+        .map(|window| {
+            window
+                .restored
+                .terminals
+                .iter()
+                .map(|terminal| Some(terminal.shell?.0))
+                .collect()
+        })
+        .collect()
+}
+
+/// The terminals of each window that `saved` restores while `running` run in the shell host
+/// that numbered them, by their shells.
+fn restored_shells(saved: &Saved, running: &[u64]) -> Vec<Vec<Option<u64>>> {
+    restored_shells_of(saved, HOST, running)
+}
+
+#[test]
+fn a_launch_opens_no_window_whose_shells_all_ended_and_gives_the_first_the_unshown_shells() {
+    let saved = Saved {
+        windows: vec![
+            saved_with(vec![hosted(rect(0, 0, 24, 12), 1)], vec![]),
+            saved_with(vec![hosted(rect(0, 0, 24, 12), 2)], vec![]),
+        ],
+        font_size_change: 0,
+        claude_bell_declined: false,
+        shell_host: Some(HOST),
+    };
+    assert_eq!(
+        restored_shells(&saved, &[2, 5]),
+        vec![vec![Some(2), Some(5)]]
+    );
+}
+
+#[test]
+fn a_launch_on_a_new_shell_host_starts_a_new_shell_in_each_saved_folder() {
+    // After a logout or a reboot the shell host is new, and the shells it lists are its own.
+    let saved = Saved {
+        windows: vec![saved_with(
+            vec![
+                hosted(rect(0, 0, 12, 12), 1),
+                hosted(rect(12, 0, 12, 12), 2),
+            ],
+            vec![],
+        )],
+        font_size_change: 0,
+        claude_bell_declined: false,
+        shell_host: Some(HOST),
+    };
+    assert_eq!(
+        restored_shells_of(&saved, HostId(2), &[]),
+        vec![vec![None, None]]
+    );
+    assert_eq!(
+        restored_shells_of(&saved, HostId(2), &[1]),
+        vec![vec![None, None, Some(1)]]
+    );
+}
+
+#[test]
+fn a_launch_without_a_shell_host_starts_a_new_shell_in_each_saved_folder() {
+    let saved = Saved {
+        windows: vec![saved_with(vec![hosted(rect(0, 0, 24, 12), 1)], vec![])],
+        font_size_change: 0,
+        claude_bell_declined: false,
+        shell_host: Some(HOST),
+    };
+    let restored = saved.restore(
+        GridSize::new(24, 12).unwrap(),
+        Path::new("/home"),
+        |_| true,
+        None,
+    );
+    assert_eq!(restored.len(), 1);
+    assert_eq!(restored[0].restored.terminals[0].shell, None);
+}
+
+#[test]
+fn shells_that_no_saved_window_shows_open_a_window_of_their_own() {
+    assert_eq!(
+        restored_shells(&Saved::default(), &[4, 5]),
+        vec![vec![Some(4), Some(5)]]
+    );
+    assert_eq!(
+        restored_shells(&Saved::default(), &[]),
+        Vec::<Vec<_>>::new()
+    );
+}
+
+#[test]
+fn the_saved_file_lists_the_shells_of_every_window() {
+    let mut windows = two_windows();
+    windows[0].minimized[0].shell = Some(ShellId(3));
+    windows[1].terminals[0].shell = Some(ShellId(5));
+    let saved = Saved {
+        windows,
+        font_size_change: 0,
+        claude_bell_declined: false,
+        shell_host: None,
+    };
+    assert_eq!(saved.shells(), vec![ShellId(3), ShellId(5)]);
+}
+
+#[test]
 fn a_rebuilt_window_has_the_saved_rectangles_focus_folders_names_and_minimized_bar() {
     let scratch = testing::folder("rebuild");
     let folder = |id: TerminalId| scratch.join(format!("folder-{}", id.0));
     for id in 1..=3 {
         std::fs::create_dir_all(folder(TerminalId(id))).unwrap();
     }
-    let saved = SavedWindow::new(&arrangement(), None, SidebarState::default(), folder);
+    let saved = SavedWindow::new(
+        &arrangement(),
+        None,
+        SidebarState::default(),
+        folder,
+        |_| None,
+    );
 
     let restored = saved.rebuild(
         GridSize::new(24, 12).unwrap(),
@@ -145,16 +388,19 @@ fn a_rebuilt_window_has_the_saved_rectangles_focus_folders_names_and_minimized_b
                 id: TerminalId(1),
                 folder: folder(TerminalId(1)),
                 name: None,
+                shell: None,
             },
             RestoredTerminal {
                 id: TerminalId(2),
                 folder: folder(TerminalId(2)),
                 name: None,
+                shell: None,
             },
             RestoredTerminal {
                 id: TerminalId(3),
                 folder: folder(TerminalId(3)),
                 name: Some("server".into()),
+                shell: None,
             },
         ]
     );
@@ -162,9 +408,13 @@ fn a_rebuilt_window_has_the_saved_rectangles_focus_folders_names_and_minimized_b
 
 #[test]
 fn a_restored_terminal_starts_with_its_rename_and_minimized_as_it_was() {
-    let saved = SavedWindow::new(&arrangement(), None, SidebarState::default(), |_| {
-        PathBuf::from("/")
-    });
+    let saved = SavedWindow::new(
+        &arrangement(),
+        None,
+        SidebarState::default(),
+        |_| PathBuf::from("/"),
+        |_| None,
+    );
     let restored = saved.rebuild(GridSize::new(24, 12).unwrap(), Path::new("/"), |_| true);
     let started =
         restored
@@ -204,11 +454,13 @@ fn a_folder_that_no_longer_exists_becomes_the_home_folder() {
                 rect: rect(0, 0, 12, 12),
                 folder: gone,
                 name: None,
+                shell: None,
             },
             SavedTerminal {
                 rect: rect(12, 0, 12, 12),
                 folder: scratch.clone(),
                 name: None,
+                shell: None,
             },
         ],
         minimized: vec![],
@@ -354,6 +606,7 @@ fn assert_first_launch(restored: &Restored) {
             id: TerminalId(1),
             folder: PathBuf::from("/home"),
             name: None,
+            shell: None,
         }]
     );
 }
@@ -418,6 +671,7 @@ fn a_saved_grid_smaller_than_one_terminal_is_dropped_and_its_window_kept() {
         windows: two_windows(),
         font_size_change: 0,
         claude_bell_declined: false,
+        shell_host: None,
     };
     let text = serde_json::to_string(&saved)
         .unwrap()

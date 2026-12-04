@@ -14,6 +14,7 @@ fn saved_windows_load_back_the_same() {
         windows: two_windows(),
         font_size_change: -3,
         claude_bell_declined: false,
+        shell_host: None,
     };
     save(&path, &saved).unwrap();
     assert_eq!(load(&path), saved);
@@ -26,6 +27,7 @@ fn the_font_size_change_is_saved_with_no_windows() {
         windows: vec![],
         font_size_change: 5,
         claude_bell_declined: false,
+        shell_host: None,
     };
     save(&path, &saved).unwrap();
     assert_eq!(load(&path).font_size_change, 5);
@@ -52,6 +54,7 @@ fn the_answer_not_now_to_claude_codes_bell_is_saved_with_no_windows() {
         windows: vec![],
         font_size_change: 0,
         claude_bell_declined: true,
+        shell_host: None,
     };
     save(&path, &saved).unwrap();
     assert!(load(&path).claude_bell_declined);
@@ -69,6 +72,7 @@ fn a_window_without_terminals_is_not_loaded() {
             windows,
             font_size_change: 0,
             claude_bell_declined: false,
+            shell_host: None,
         },
     )
     .unwrap();
@@ -118,4 +122,50 @@ fn a_file_without_the_sidebar_state_loads_with_the_sidebar_shown_on_the_file_tre
             view: View::FileTree,
         }
     );
+}
+
+/// A crash while the app writes leaves part of the new file in the temporary file.
+#[test]
+fn a_write_cut_off_midway_leaves_the_old_file_whole() {
+    let path = testing::folder("cut-off").join("windows.json");
+    let old = Saved {
+        windows: two_windows(),
+        font_size_change: 2,
+        claude_bell_declined: false,
+        shell_host: None,
+    };
+    save(&path, &old).unwrap();
+    let new = Saved {
+        windows: vec![two_windows().remove(1)],
+        font_size_change: 0,
+        claude_bell_declined: false,
+        shell_host: None,
+    };
+    let text = serde_json::to_string_pretty(&new).unwrap();
+    std::fs::write(partial_path(&path), &text[..text.len() / 2]).unwrap();
+    assert_eq!(load(&path), old);
+
+    save(&path, &new).unwrap();
+    assert_eq!(load(&path), new);
+}
+
+#[test]
+fn a_write_of_windows_taken_earlier_does_not_replace_a_later_one() {
+    let path = testing::folder("write-order").join("windows.json");
+    let writer = Writer::new(path.clone());
+    let later = Saved {
+        windows: two_windows(),
+        font_size_change: 1,
+        claude_bell_declined: false,
+        shell_host: None,
+    };
+    let earlier = Saved {
+        windows: vec![],
+        font_size_change: 0,
+        claude_bell_declined: false,
+        shell_host: None,
+    };
+    writer.write(&later, 2).unwrap();
+    writer.write(&earlier, 1).unwrap();
+    assert_eq!(load(&path), later);
 }

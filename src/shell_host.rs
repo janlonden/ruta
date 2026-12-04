@@ -1,0 +1,212 @@
+//! The shell host: the `ruta` process that owns the shells, and a window's connection to it
+//! (`docs/adr/0008-a-shell-host-keeps-the-shells-running-after-ruta-quits.md`). A window talks
+//! to it over a Unix socket on macOS and Linux, and over a named pipe on Windows. `output`,
+//! `protocol` and `socket` are in the pure core, and this file, `connection`, `feed`,
+//! `other_version`, `pipe` and `serve` are in the edge layer.
+
+use std::ffi::OsString;
+use std::io::{self, ErrorKind, Read};
+#[cfg(unix)]
+use std::os::unix::net::{UnixListener as StreamListener, UnixStream as Stream};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use anyhow::Context;
+
+mod connection;
+mod feed;
+mod other_version;
+mod output;
+#[cfg(windows)]
+mod pipe;
+mod protocol;
+mod serve;
+mod socket;
+
+#[cfg(windows)]
+use pipe::{Listener as StreamListener, Stream};
+
+pub(crate) use connection::Connection;
+pub(crate) use feed::Feed;
+pub(crate) use other_version::{OtherVersion, end_shell_host};
+pub(crate) use protocol::{HostId, ListedShell, RunningShells, ShellId};
+
+/// The flag that makes `ruta` the shell host, followed by the socket's path, or the named
+/// pipe's name on Windows.
+const FLAG: &str = "--shell-host";
+
+/// The flag that makes `ruta` print the version of the protocol between a window and the
+/// shell host, and exit.
+const VERSION_FLAG: &str = "--protocol-version";
+
+/// How long a restart waits for the new program to print its version. A program from before
+/// the flag starts the app instead, and the wait ends it.
+const VERSION_PATIENCE: Duration = Duration::from_secs(5);
+
+/// How often the restart looks whether the new program has exited.
+const VERSION_INTERVAL: Duration = Duration::from_millis(10);
+
+/// How long a window waits for the shell host to start, and for an answer.
+const PATIENCE: Duration = Duration::from_secs(5);
+
+/// How often a window tries to connect while the shell host starts.
+const CONNECT_INTERVAL: Duration = Duration::from_millis(10);
+
+/// The bytes of one read from the socket.
+const READ_SIZE: usize = 64 * 1024;
+
+/// The socket that `args`, the program's arguments without the program, ask a shell host to
+/// listen on, or `None` when they don't start one.
+pub fn socket_in_args(args: impl IntoIterator<Item = OsString>) -> Option<PathBuf> {
+    let mut args = args.into_iter();
+    (args.next()? == FLAG).then(|| args.next().map(PathBuf::from))?
+}
+
+/// Whether `args`, the program's arguments without the program, ask for the protocol's
+/// version.
+pub fn asks_for_version(args: impl IntoIterator<Item = OsString>) -> bool {
+    let mut args = args.into_iter();
+    args.next().is_some_and(|flag| flag == VERSION_FLAG) && args.next().is_none()
+}
+
+/// Prints the protocol's version, the answer to `VERSION_FLAG`.
+pub fn print_version() {
+    println!("{}", protocol::VERSION);
+}
+
+/// Whether the program file `program` speaks the protocol version of this Ruta, so that a
+/// restart into it keeps the shells (`docs/design.md`, Updates). It runs the program with
+/// `VERSION_FLAG` and blocks until it exits, for up to `VERSION_PATIENCE`.
+pub(crate) fn program_speaks_this_version(program: &Path) -> bool {
+    protocol::speaks_this_version(printed_version(program).as_deref())
+}
+
+/// What `program` prints for `VERSION_FLAG`, or `None` when it can't start, fails or takes
+/// longer than `VERSION_PATIENCE`.
+fn printed_version(program: &Path) -> Option<Vec<u8>> {
+    let mut child = Command::new(program)
+        .arg(VERSION_FLAG)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(None) if start.elapsed() < VERSION_PATIENCE => {
+                std::thread::sleep(VERSION_INTERVAL);
+            }
+            Ok(Some(status)) if status.success() => break,
+            _ => {
+                // A program that is still running is ended, and one that has exited can't
+                // be killed, which changes nothing.
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let mut printed = Vec::new();
+    child.stdout?.read_to_end(&mut printed).ok()?;
+    Some(printed)
+}
+
+/// Runs the shell host on `socket` until its last shell has ended and no window is connected.
+/// It returns at once when another shell host listens there.
+///
+/// # Errors
+///
+/// Returns the error of the file system when the socket can't be bound, or the system's error
+/// when the named pipe can't be made.
+pub fn run(socket: &Path) -> anyhow::Result<()> {
+    #[cfg(unix)]
+    crate::process::start_session();
+    if let Some(listener) = serve::bind(socket)? {
+        serve::serve(&listener, socket);
+    }
+    Ok(())
+}
+
+/// Where the shell host of the running program listens: a socket in the folder of the saved
+/// windows.
+///
+/// # Errors
+///
+/// Returns why the program's path or the folder is unknown.
+#[cfg(unix)]
+pub(crate) fn address() -> anyhow::Result<PathBuf> {
+    let program = std::env::current_exe().context("finding the program file")?;
+    let saved = crate::saved::default_path().context("finding the folder of the saved windows")?;
+    let folder = saved
+        .parent()
+        .context("finding the folder of the saved windows")?;
+    Ok(socket::path(folder, &program))
+}
+
+/// Where the shell host of the running program listens on Windows: a named pipe of the
+/// current user.
+///
+/// # Errors
+///
+/// Returns why the program's path or the user is unknown.
+#[cfg(windows)]
+pub(crate) fn address() -> anyhow::Result<PathBuf> {
+    let program = std::env::current_exe().context("finding the program file")?;
+    let sid = pipe::current_user_sid().context("finding the current user")?;
+    Ok(socket::pipe(&program, &sid))
+}
+
+/// Connects to the shell host of the running program at `socket`, and starts it when none
+/// listens.
+///
+/// # Errors
+///
+/// Returns why the program's path is unknown, or why the connection failed.
+pub(crate) fn connect(socket: &Path) -> anyhow::Result<Arc<Connection>> {
+    let program = std::env::current_exe().context("finding the program file")?;
+    Connection::connect_or_start(socket, &program)
+}
+
+/// The bytes read from a socket that don't yet make a whole frame.
+#[derive(Default)]
+struct Frames {
+    pending: Vec<u8>,
+}
+
+impl Frames {
+    /// Reads from `stream` once and hands the body of each whole frame to `handle`. Says
+    /// whether the stream is still open.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the read, or `InvalidData` for a frame longer than any message.
+    fn read(&mut self, stream: &mut Stream, mut handle: impl FnMut(&[u8])) -> io::Result<bool> {
+        let start = self.pending.len();
+        self.pending.resize(start + READ_SIZE, 0);
+        let read = loop {
+            match stream.read(&mut self.pending[start..]) {
+                Err(error) if error.kind() == ErrorKind::Interrupted => {}
+                read => break read,
+            }
+        };
+        self.pending.truncate(start + *read.as_ref().unwrap_or(&0));
+        let read = read?;
+        let mut used = 0;
+        while let Some((body, length)) =
+            protocol::next_frame(&self.pending[used..]).map_err(|_| {
+                io::Error::new(ErrorKind::InvalidData, "a frame longer than any message")
+            })?
+        {
+            handle(body);
+            used += length;
+        }
+        self.pending.drain(..used);
+        Ok(read > 0)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests;

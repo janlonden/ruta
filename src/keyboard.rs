@@ -135,6 +135,7 @@ pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::NewWindow
         | Command::About
         | Command::Quit
+        | Command::EndAllAndQuit
         | Command::ShowIgnoredFiles
         | Command::CloseAllFolders
         | Command::FindFile

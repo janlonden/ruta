@@ -116,7 +116,7 @@ pub(crate) fn problems(cx: &App) -> Option<Problems> {
 }
 
 /// Asks the question, and after "Turn on" turns the bell on in the file off the main thread.
-/// "Not now" hides the bell pill for good.
+/// "Not now" hides the bell pill for good, and the state file keeps it from the next save.
 pub(crate) fn ask(window: &mut Window, cx: &mut App) {
     let Some(path) = path(cx) else {
         return;
@@ -127,7 +127,10 @@ pub(crate) fn ask(window: &mut Window, cx: &mut App) {
         match answer.await.ok().and_then(Answer::at) {
             Some(Answer::TurnOn) => {}
             Some(Answer::NotNow) => {
-                cx.update(|cx| set_declined(true, cx));
+                cx.update(|cx| {
+                    set_declined(true, cx);
+                    crate::windows::save_soon(cx);
+                });
                 return;
             }
             None => return,

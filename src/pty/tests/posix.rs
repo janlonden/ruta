@@ -1,14 +1,24 @@
-//! These tests start real POSIX shells on real PTYs, and put `~/.local/bin` on a POSIX PATH.
+//! These tests start real POSIX shells on real PTYs in a shell host that runs in a thread,
+//! and put `~/.local/bin` on a POSIX PATH.
 
 use super::*;
 use alacritty_terminal::term::TermMode;
+use std::ffi::OsStr;
 
+use crate::pty::hosted::with_local_bin;
+
+use crate::shell_host::tests::shared_connection;
 use crate::testing::{self, sh, wait_for};
+
+/// Starts `/bin/sh` in `folder` on a PTY of `size` in the shell host that the tests share.
+fn spawn(folder: &Path, size: Size) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
+    Pty::spawn(&shared_connection(), &sh(), folder, size)
+}
 
 #[test]
 fn the_shell_starts_in_the_given_folder() {
     let folder = testing::folder("folder");
-    let (pty, _events) = Pty::spawn(&sh(), &folder, SIZE).unwrap();
+    let (pty, _events) = spawn(&folder, SIZE).unwrap();
     pty.write(b"pwd\r".to_vec());
     let expected = folder.to_string_lossy().into_owned();
     wait_for("pwd prints the folder", || {
@@ -20,7 +30,7 @@ fn the_shell_starts_in_the_given_folder() {
 
 #[test]
 fn the_shell_gets_true_color_and_256_color_variables() {
-    let (pty, _events) = Pty::spawn(&sh(), &testing::folder("env"), SIZE).unwrap();
+    let (pty, _events) = spawn(&testing::folder("env"), SIZE).unwrap();
     pty.write(b"echo \"<$TERM $COLORTERM>\"\r".to_vec());
     wait_for("echo prints the variables", || {
         screen_text(&pty).contains("<xterm-256color truecolor>")
@@ -29,7 +39,7 @@ fn the_shell_gets_true_color_and_256_color_variables() {
 
 #[test]
 fn the_child_pid_is_the_shell_and_leads_the_foreground_group_while_idle() {
-    let (pty, _events) = Pty::spawn(&sh(), &testing::folder("pid"), SIZE).unwrap();
+    let (pty, _events) = spawn(&testing::folder("pid"), SIZE).unwrap();
     pty.write(b"echo \"<$$>\"\r".to_vec());
     let expected = format!("<{}>", pty.pid());
     wait_for("the shell prints its pid", || {
@@ -41,7 +51,7 @@ fn the_child_pid_is_the_shell_and_leads_the_foreground_group_while_idle() {
 
 #[test]
 fn a_command_in_the_foreground_counts_as_running() {
-    let (pty, _events) = Pty::spawn(&sh(), &testing::folder("running"), SIZE).unwrap();
+    let (pty, _events) = spawn(&testing::folder("running"), SIZE).unwrap();
     wait_for("the shell is idle", || {
         pty.foreground_process_group() == Some(pty.pid() as i32)
     });
@@ -58,7 +68,7 @@ fn a_command_in_the_foreground_counts_as_running() {
 
 #[test]
 fn the_exit_event_arrives_when_the_shell_exits() {
-    let (pty, mut events) = Pty::spawn(&sh(), &testing::folder("exit"), SIZE).unwrap();
+    let (pty, mut events) = spawn(&testing::folder("exit"), SIZE).unwrap();
     pty.write(b"exit\r".to_vec());
     wait_for("the exit event", || {
         std::iter::from_fn(|| events.try_recv().ok()).any(|event| matches!(event, Event::Exit))
@@ -67,7 +77,7 @@ fn the_exit_event_arrives_when_the_shell_exits() {
 
 #[test]
 fn a_resize_reaches_the_program() {
-    let (mut pty, _events) = Pty::spawn(&sh(), &testing::folder("resize"), SIZE).unwrap();
+    let (mut pty, _events) = spawn(&testing::folder("resize"), SIZE).unwrap();
     pty.resize(Size {
         columns: 100,
         lines: 30,
@@ -86,29 +96,11 @@ fn the_folder_follows_cd() {
     let folder = testing::folder("cd");
     let inner = folder.join("inner");
     std::fs::create_dir_all(&inner).unwrap();
-    let (pty, _events) = Pty::spawn(&sh(), &folder, SIZE).unwrap();
+    let (pty, _events) = spawn(&folder, SIZE).unwrap();
     assert_eq!(pty.folder(), Some(folder));
     pty.write(b"cd inner\r".to_vec());
     wait_for("the folder changes", || {
         pty.folder().as_ref() == Some(&inner)
-    });
-}
-
-#[test]
-fn a_folder_the_shell_reports_reaches_the_pty_and_the_text_around_it_reaches_the_screen() {
-    let (pty, _events) = Pty::spawn(&sh(), &testing::folder("reported"), SIZE).unwrap();
-    pty.write(
-        b"printf '<before>\\033]7;file://host/tmp/re%%20ported\\033\\\\<after>\\n'\r".to_vec(),
-    );
-    wait_for("the reported folder arrives", || {
-        pty.reported_folder() == Some(PathBuf::from("/tmp/re ported"))
-    });
-    // A shell that starts after the command arrives prints its prompt after the echo, so the
-    // output can follow the prompt on its line.
-    wait_for("the text around the sequence shows", || {
-        screen_text(&pty)
-            .lines()
-            .any(|line| line.trim_end().ends_with("<before><after>"))
     });
 }
 
@@ -121,7 +113,7 @@ fn the_login_shell_is_started_as_a_login_shell() {
 
 #[test]
 fn the_foreground_command_is_named_while_it_runs() {
-    let (pty, _events) = Pty::spawn(&sh(), &testing::folder("command"), SIZE).unwrap();
+    let (pty, _events) = spawn(&testing::folder("command"), SIZE).unwrap();
     wait_for("the shell is idle", || {
         pty.foreground_process_group() == Some(pty.pid() as i32)
     });
@@ -137,7 +129,7 @@ fn the_foreground_command_is_named_while_it_runs() {
 #[test]
 fn the_foreground_command_is_named_after_its_group_leader_exits() {
     // In a pipeline the first process leads the group, and here it exits first.
-    let (pty, _events) = Pty::spawn(&sh(), &testing::folder("pipeline"), SIZE).unwrap();
+    let (pty, _events) = spawn(&testing::folder("pipeline"), SIZE).unwrap();
     pty.write(b"true | sleep 5\r".to_vec());
     wait_for("the pipeline runs", || pty.has_running_command());
     let group = pty.foreground_process_group().unwrap();
@@ -195,11 +187,86 @@ fn an_empty_path_becomes_local_bin() {
 
 #[test]
 fn a_program_can_turn_on_the_kitty_keyboard_protocol() {
-    let (pty, _events) = Pty::spawn(&sh(), &testing::folder("kitty"), SIZE).unwrap();
+    let (pty, _events) = spawn(&testing::folder("kitty"), SIZE).unwrap();
     // Claude Code pushes these flags: disambiguate the escape codes and report alternate keys.
     pty.write(b"printf '\\033[>5u'\r".to_vec());
     let flags = TermMode::DISAMBIGUATE_ESC_CODES | TermMode::REPORT_ALTERNATE_KEYS;
     wait_for("the terminal takes the flags", || {
         pty.term().lock().mode().contains(flags)
     });
+}
+
+#[test]
+fn a_command_in_the_foreground_gets_a_window_change_after_a_replay() {
+    let folder = testing::folder("winch");
+    let connection = shared_connection();
+    let (pty, _events) = spawn(&folder, SIZE).unwrap();
+    pty.write(b"sh -c 'trap \"touch winched\" WINCH; while :; do sleep 0.1; done'\r".to_vec());
+    wait_for("the command runs", || pty.has_running_command());
+    let listed = connection
+        .list()
+        .unwrap()
+        .shells
+        .into_iter()
+        .find(|listed| listed.pid == pty.pid())
+        .unwrap();
+
+    let (attached, _events) = Pty::attach(&connection, &listed, &folder).unwrap().unwrap();
+    wait_for("the command repaints", || folder.join("winched").exists());
+    attached.write(vec![0x03]);
+}
+
+/// Types a command into `pty` that reports `folder` the way cmd's prompt does on Windows
+/// (ADR 0005).
+fn report_folder(pty: &Pty, folder: &str) {
+    pty.write(format!("printf '\\033]9;9;\"%s\"\\033\\\\' '{folder}'\r").into_bytes());
+}
+
+#[test]
+fn a_folder_that_the_shell_reports_reaches_its_terminal_and_the_text_around_it_the_screen() {
+    let (pty, _events) = spawn(&testing::folder("report"), SIZE).unwrap();
+    assert_eq!(pty.reported_folder(), None);
+    pty.write(
+        b"printf '<before>\\033]7;file://host/tmp/re%%20ported\\033\\\\<after>\\n'\r".to_vec(),
+    );
+    wait_for("the first report arrives", || {
+        pty.reported_folder() == Some(PathBuf::from("/tmp/re ported"))
+    });
+    // A shell that starts after the command arrives prints its prompt after the echo, so the
+    // output can follow the prompt on its line.
+    wait_for("the text around the report shows", || {
+        screen_text(&pty)
+            .lines()
+            .any(|line| line.trim_end().ends_with("<before><after>"))
+    });
+    report_folder(&pty, "/reported/second");
+    wait_for("the second report arrives", || {
+        pty.reported_folder() == Some(PathBuf::from("/reported/second"))
+    });
+}
+
+#[test]
+fn a_shown_shell_has_the_folder_it_reported_last_after_its_kept_output_lost_the_report() {
+    let folder = testing::folder("report-replay");
+    let connection = shared_connection();
+    let (pty, _events) = spawn(&folder, SIZE).unwrap();
+    report_folder(&pty, "/reported/before");
+    wait_for("the report arrives", || pty.reported_folder().is_some());
+    // More than the 4 MiB that the shell host keeps, written while no window shows the shell.
+    pty.write(b"head -c 5000000 /dev/zero | tr '\\0' x; touch done\r".to_vec());
+    pty.detach();
+    wait_for("the shell writes", || folder.join("done").exists());
+    let listed = connection
+        .list()
+        .unwrap()
+        .shells
+        .into_iter()
+        .find(|listed| listed.pid == pty.pid())
+        .unwrap();
+
+    let (shown, _events) = Pty::attach(&connection, &listed, &folder).unwrap().unwrap();
+    assert_eq!(
+        shown.reported_folder(),
+        Some(PathBuf::from("/reported/before"))
+    );
 }

@@ -19,6 +19,45 @@ pub(crate) fn background_command(program: &str) -> Command {
     command
 }
 
+/// Starts `command` outside the console, the process group and, where the system allows it,
+/// the job of Ruta, so that the shell host outlives Ruta and a Ctrl+C in the terminal that ran
+/// `cargo run` doesn't reach it (`docs/facts.md`, Windows). A job that kills its processes when
+/// it closes would end the shell host and every shell with Ruta.
+///
+/// # Errors
+///
+/// Returns the system's error when the program can't start.
+#[cfg(windows)]
+pub(crate) fn start_detached(command: &mut Command) -> std::io::Result<std::process::Child> {
+    use std::os::windows::process::CommandExt;
+    use windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED;
+    use windows_sys::Win32::System::Threading::{
+        CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, DETACHED_PROCESS,
+    };
+    let flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
+    match command
+        .creation_flags(flags | CREATE_BREAKAWAY_FROM_JOB)
+        .spawn()
+    {
+        // A job that doesn't allow breaking away refuses the flag.
+        Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) => {
+            command.creation_flags(flags).spawn()
+        }
+        started => started,
+    }
+}
+
+/// Starts `command`. The shell host takes itself out of Ruta's session when it starts
+/// (`start_session`).
+///
+/// # Errors
+///
+/// Returns the system's error when the program can't start.
+#[cfg(unix)]
+pub(crate) fn start_detached(command: &mut Command) -> std::io::Result<std::process::Child> {
+    command.spawn()
+}
+
 /// The working directory of a process, or `None` when the process is gone or belongs to
 /// another user.
 #[cfg(target_os = "macos")]
@@ -54,6 +93,62 @@ pub(crate) fn working_directory(pid: u32) -> Option<PathBuf> {
 #[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn working_directory(pid: u32) -> Option<PathBuf> {
     std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
+}
+
+/// The process group in the foreground of the terminal of process `pid`, or `None` once the
+/// process is gone or has no terminal. A process of the same user can ask, without the PTY's
+/// file (`docs/facts.md`, macOS).
+#[cfg(target_os = "macos")]
+pub(crate) fn foreground_group(pid: u32) -> Option<i32> {
+    // SAFETY: `proc_bsdinfo` is plain C data, for which all zero bytes are a valid value.
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of_val(&info) as i32;
+    // SAFETY: the buffer is `info`, which is `size` bytes long, and proc_pidinfo writes at
+    // most `size` bytes into it.
+    let written = unsafe {
+        libc::proc_pidinfo(
+            pid as i32,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            (&raw mut info).cast(),
+            size,
+        )
+    };
+    let group = info.e_tpgid as i32;
+    (written == size && group > 0).then_some(group)
+}
+
+/// The process group in the foreground of the terminal of process `pid`, field 8 (`tpgid`) of
+/// `/proc/<pid>/stat`, or `None` once the process is gone or has no terminal
+/// (`docs/facts.md`, Linux).
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) fn foreground_group(pid: u32) -> Option<i32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // The fields after the name in parentheses: state, ppid, pgrp, session, tty_nr, tpgid.
+    let close = stat.rfind(')')?;
+    let group: i32 = stat[close + 1..].split_whitespace().nth(5)?.parse().ok()?;
+    (group > 0).then_some(group)
+}
+
+/// Sends SIGWINCH to the process group `group`, which makes a program draw its whole screen
+/// again. A group that is gone or of another user ignores it.
+#[cfg(unix)]
+pub(crate) fn signal_window_change(group: i32) {
+    // SAFETY: kill takes plain numbers and touches no memory of this process. A negative pid
+    // names the group. It fails only for a group that is gone or not this user's, and then
+    // nothing waits for the repaint.
+    let _ = unsafe { libc::kill(-group, libc::SIGWINCH) };
+}
+
+/// Takes this process out of the session and the process group it started in, so that
+/// neither a Ctrl+C in the terminal that ran `cargo run` nor the close of that terminal reaches
+/// the shell host.
+#[cfg(unix)]
+pub(crate) fn start_session() {
+    // SAFETY: setsid takes no arguments and changes only this process's session. It fails
+    // only when the process already leads a process group, and then it keeps the session it
+    // has, which is all a failure can do.
+    let _ = unsafe { libc::setsid() };
 }
 
 /// The program file of process `pid` with its links resolved, or `None` when the process is

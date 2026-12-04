@@ -1,34 +1,46 @@
-//! A window's part of saving and restoring the arrangement, and the confirmation before the
-//! window closes, from `docs/design.md`, section "Windows and quitting". This module is in the
+//! A window's part of saving and restoring the arrangement, and what its close button does:
+//! the last window keeps its terminals, and another one asks before it ends a running command.
+//! `docs/design.md`, section "Windows and quitting", has the rules. This module is in the
 //! shell.
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::PathBuf;
 
 use gpui::{App, Bounds, Context, Window};
 
 use super::{RutaWindow, home_folder};
 use crate::confirmation_view::ask_before_ending;
-use crate::saved::{SavedWindow, WindowBounds};
-use crate::settings;
+use crate::ending::Close;
+use crate::grid::TerminalId;
+use crate::pty::Pty;
+use crate::saved::{Restored, SavedWindow, WindowBounds};
 use crate::shell_program::Shell;
+use crate::sidebar::SidebarState;
 
 impl RutaWindow {
-    /// A window rebuilt from a saved one, with an idle shell in each terminal's folder and
-    /// the sidebar as it was.
+    /// A window rebuilt from a saved one, with the sidebar as it was. A terminal that showed
+    /// a shell that still runs in the shell host shows it again, and every other terminal gets
+    /// an idle shell in its folder.
     pub(crate) fn from_saved(
         shell: Shell,
-        saved: &SavedWindow,
+        restored: Restored,
+        sidebar: SidebarState,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let config = settings::config(cx);
-        let restored = saved.rebuild(config.grid, &home_folder(), Path::is_dir);
         let mut this = RutaWindow::with_arrangement(shell, restored.arrangement, window, cx);
         for terminal in restored.terminals {
             let name = terminal.name.as_deref();
-            this.start_shell(terminal.id, &terminal.folder, None, name, window, cx);
+            match terminal.shell {
+                Some(hosted) => {
+                    this.show_hosted_shell(terminal.id, hosted, &terminal.folder, name, window, cx);
+                }
+                None => {
+                    this.start_shell(terminal.id, &terminal.folder, None, name, window, cx);
+                }
+            }
         }
-        this.change_sidebar(|sidebar| sidebar.set_state(saved.sidebar), cx);
+        this.change_sidebar(|current| current.set_state(sidebar), cx);
         this.focus_terminal(window, cx);
         this
     }
@@ -51,42 +63,87 @@ impl RutaWindow {
             height: bounds.size.height.into(),
         };
         let sidebar = self.sidebar_state(cx);
-        SavedWindow::new(&self.arrangement, Some(bounds), sidebar, |id| {
+        let pty = |id: TerminalId| {
             self.terminals
                 .get(&id)
-                .and_then(|terminal| terminal.view.read(cx).pty().folder())
-                .unwrap_or_else(home_folder)
-        })
+                .map(|terminal| terminal.view.read(cx).pty())
+        };
+        SavedWindow::new(
+            &self.arrangement,
+            Some(bounds),
+            sidebar,
+            |id| pty(id).and_then(Pty::folder).unwrap_or_else(home_folder),
+            |id| pty(id).map(Pty::shell_id),
+        )
+    }
+
+    /// Starts a save when the folder of a terminal changed since the last poll, so a crash
+    /// after a `cd` restores the new folder (`docs/design.md`, Windows and quitting). A new
+    /// terminal started its own save when it joined the arrangement.
+    pub(super) fn save_after_folder_change(&mut self, cx: &mut Context<Self>) {
+        let folders: HashMap<TerminalId, PathBuf> = self
+            .terminals
+            .iter()
+            .filter_map(|(&id, terminal)| Some((id, terminal.view.read(cx).pty().folder()?)))
+            .collect();
+        let changed = folders
+            .iter()
+            .any(|(id, folder)| self.folders.get(id).is_some_and(|before| before != folder));
+        self.folders = folders;
+        if changed {
+            crate::windows::save_soon(cx);
+        }
     }
 }
 
-/// Makes the window's close button ask first when a command is running.
-pub(super) fn ask_before_closing(window: &mut Window, cx: &mut Context<RutaWindow>) {
+/// Makes the window's close button keep the terminals of the last window, and end the
+/// terminals of one of several windows after asking when a command is running in it
+/// (`docs/design.md`, Windows and quitting).
+pub(super) fn on_close(window: &mut Window, cx: &mut Context<RutaWindow>) {
     let this = cx.weak_entity();
     window.on_window_should_close(cx, move |window, cx| {
-        let running = this
-            .read_with(cx, RutaWindow::has_running_command)
-            .unwrap_or(false);
-        if !running {
-            return true;
-        }
-        let close = ask_before_ending(
-            "A command is running in this window.",
-            "Closing the window ends it.",
-            "Close",
-            window,
-            cx,
-        );
         let handle = window.window_handle();
-        cx.spawn(async move |cx| {
-            if close.await {
+        let other_windows = cx
+            .windows()
+            .iter()
+            .filter(|other| {
+                other.window_id() != handle.window_id() && other.downcast::<RutaWindow>().is_some()
+            })
+            .count();
+        let running = || {
+            this.read_with(cx, RutaWindow::has_running_command)
+                .unwrap_or(false)
+        };
+        match Close::of(other_windows, running) {
+            Close::KeepTerminals => {
                 // The update fails only once the window is gone already.
-                handle
-                    .update(cx, |_, window, _| window.remove_window())
-                    .ok();
+                this.update(cx, |this, cx| {
+                    this.detach_terminals(cx);
+                    crate::windows::remember_closed(this.saved(window, cx), cx);
+                })
+                .ok();
+                true
             }
-        })
-        .detach();
-        false
+            Close::EndTerminals => true,
+            Close::AskFirst(question) => {
+                let close = ask_before_ending(
+                    &question.message,
+                    question.detail.as_deref(),
+                    question.answer,
+                    window,
+                    cx,
+                );
+                cx.spawn(async move |cx| {
+                    if close.await {
+                        // The update fails only once the window is gone already.
+                        handle
+                            .update(cx, |_, window, _| window.remove_window())
+                            .ok();
+                    }
+                })
+                .detach();
+                false
+            }
+        }
     });
 }

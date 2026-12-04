@@ -78,6 +78,7 @@ fn open_with(
     cx.update(|cx| {
         settings::apply(Ok(Config::defaults(Platform::current())), cx);
         start_notifications(cx);
+        connect_to_test_shell_host(cx);
     });
     let window = cx
         .update(|cx| {
@@ -459,7 +460,10 @@ fn open_headless(
         gpui_platform::current_headless_renderer,
     );
     cx.allow_parking();
-    cx.update(|cx| settings::apply(Ok(Config::defaults(Platform::current())), cx));
+    cx.update(|cx| {
+        settings::apply(Ok(Config::defaults(Platform::current())), cx);
+        connect_to_test_shell_host(cx);
+    });
     let window = cx
         .open_window(window_size, |window, cx| {
             cx.new(|cx| {

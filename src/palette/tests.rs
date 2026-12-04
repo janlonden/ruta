@@ -239,7 +239,7 @@ fn a_shorter_query_brings_entries_back() {
     assert_eq!(labels(&palette), Vec::<&str>::new());
     let palette = palette.with_query("quit");
     assert_eq!(palette.query(), "quit");
-    assert_eq!(labels(&palette), vec!["Quit"]);
+    assert_eq!(labels(&palette), vec!["Quit", "End all terminals and quit"]);
 }
 
 #[test]
@@ -247,7 +247,10 @@ fn the_selection_starts_at_the_first_match_and_wraps_around() {
     let palette = Palette::new(entries(&defaults(), Platform::MacOs, &[], None, false));
     assert_eq!(palette.selected().unwrap().label, "New terminal");
     let palette = palette.select_previous();
-    assert_eq!(palette.selected().unwrap().label, "Quit");
+    assert_eq!(
+        palette.selected().unwrap().label,
+        "End all terminals and quit"
+    );
     let palette = palette.select_next().select_next();
     assert_eq!(palette.selected().unwrap().label, "Split side by side");
 
