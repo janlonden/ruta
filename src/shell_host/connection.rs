@@ -11,17 +11,14 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use alacritty_terminal::event::EventListener;
-use alacritty_terminal::sync::FairMutex;
-use alacritty_terminal::term::Term;
-use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 use anyhow::{Context, bail};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
+use super::feed::Feed;
 use super::protocol::{self, RequestId, RunningShells, ShellId, ToHost, ToWindow, VERSION};
 use super::{FLAG, Frames, Stream};
 use crate::locking::lock;
-use crate::pty::{Event, Listener, Replaying, ReportedFolder, Size};
+use crate::pty::Size;
 use crate::shell_program::Shell;
 
 /// How long a window waits for the shell host to start, and for an answer.
@@ -57,15 +54,6 @@ struct Feeds {
     by_shell: Mutex<HashMap<ShellId, Feed>>,
     /// The feed of the shell that a request opens or attaches, until its answer comes.
     waiting: Mutex<Option<(RequestId, Feed)>>,
-}
-
-/// The terminal state of one shell, the parser that writes its output into it, and the last
-/// folder the shell reported.
-struct Feed {
-    term: Arc<FairMutex<Term<Listener>>>,
-    listener: Listener,
-    parser: Processor<StdSyncHandler>,
-    folder: ReportedFolder,
 }
 
 /// Where the reader thread hands on what isn't output: the answers to requests, and the asks
@@ -224,8 +212,8 @@ impl Connection {
         }))
     }
 
-    /// Opens `shell` in `folder` on a PTY of `size`, feeds its output into `term`, and keeps
-    /// the folders it reports in `reported`. Returns the shell's number and process id.
+    /// Opens `shell` in `folder` on a PTY of `size`, and feeds its output and the folders it
+    /// reports into `feed`. Returns the shell's number and process id.
     ///
     /// # Errors
     ///
@@ -236,9 +224,7 @@ impl Connection {
         shell: &Shell,
         folder: &Path,
         size: Size,
-        term: Arc<FairMutex<Term<Listener>>>,
-        listener: Listener,
-        reported: ReportedFolder,
+        feed: Feed,
     ) -> anyhow::Result<(ShellId, u32)> {
         let message = |request| ToHost::Open {
             request,
@@ -247,7 +233,7 @@ impl Connection {
             folder: folder.to_path_buf(),
             size,
         };
-        match self.request(message, Some(Feed::new(term, listener, reported)))? {
+        match self.request(message, Some(feed))? {
             ToWindow::Opened { shell, pid, .. } => Ok((shell, pid)),
             ToWindow::NotOpened { problem, .. } => bail!(problem),
             other => bail!("the shell host answered the open with {other:?}"),
@@ -307,23 +293,17 @@ impl Connection {
         }
     }
 
-    /// Replays the kept output of `shell` into `term` and feeds its later output there too.
+    /// Replays the kept output of `shell` into `feed` and feeds its later output there too.
     /// The replay drops the replies to terminal queries, and the bells in the bytes that a
     /// window received before. The last folder the shell reported, and the later ones, go into
-    /// `reported`. Says whether the shell still runs.
+    /// `feed` too. Says whether the shell still runs.
     ///
     /// # Errors
     ///
     /// Returns the error of the connection when the shell host doesn't answer.
-    pub(crate) fn attach(
-        &self,
-        shell: ShellId,
-        term: Arc<FairMutex<Term<Listener>>>,
-        listener: Listener,
-        reported: ReportedFolder,
-    ) -> anyhow::Result<bool> {
+    pub(crate) fn attach(&self, shell: ShellId, feed: Feed) -> anyhow::Result<bool> {
         let message = |request| ToHost::Attach { request, shell };
-        match self.request(message, Some(Feed::new(term, listener, reported)))? {
+        match self.request(message, Some(feed))? {
             ToWindow::Replay { .. } => Ok(true),
             ToWindow::NotAttached { .. } => Ok(false),
             other => bail!("the shell host answered the attach with {other:?}"),
@@ -404,61 +384,6 @@ impl Drop for Connection {
     }
 }
 
-impl Feed {
-    fn new(
-        term: Arc<FairMutex<Term<Listener>>>,
-        listener: Listener,
-        folder: ReportedFolder,
-    ) -> Feed {
-        Feed {
-            term,
-            listener,
-            parser: Processor::new(),
-            folder,
-        }
-    }
-
-    /// Parses `bytes` into the terminal state and asks the view to draw it, unless every byte
-    /// waits in a synchronized update.
-    fn advance(&mut self, bytes: &[u8]) {
-        self.parser.advance(&mut *self.term.lock(), bytes);
-        if self.parser.sync_bytes_count() < bytes.len() {
-            self.listener.send_event(Event::Wakeup);
-        }
-    }
-
-    /// When the synchronized update in progress times out.
-    fn sync_deadline(&self) -> Option<Instant> {
-        self.parser.sync_timeout().sync_timeout()
-    }
-
-    /// Parses the kept output of a shell, of which the bytes from `unreceived` on reached no
-    /// window, with the replies to queries and the bells that a window saw dropped.
-    fn replay(&mut self, bytes: &[u8], unreceived: usize) {
-        let (received, unreceived) = bytes.split_at(unreceived.min(bytes.len()));
-        {
-            let mut term = self.term.lock();
-            self.listener.set_replaying(Replaying::Received);
-            self.parser.advance(&mut *term, received);
-            self.listener.set_replaying(Replaying::Unreceived);
-            self.parser.advance(&mut *term, unreceived);
-            // A replay that ends inside a synchronized update shows what it held, with its
-            // replies dropped too.
-            if self.sync_deadline().is_some() {
-                self.parser.stop_sync(&mut *term);
-            }
-            self.listener.set_replaying(Replaying::No);
-        }
-        self.listener.send_event(Event::Wakeup);
-    }
-
-    /// Ends a synchronized update that timed out, as alacritty's `EventLoop` does.
-    fn end_sync(&mut self) {
-        self.parser.stop_sync(&mut *self.term.lock());
-        self.listener.send_event(Event::Wakeup);
-    }
-}
-
 /// Reads the shell host's messages until the connection closes, and then ends every terminal.
 fn read(mut stream: Stream, mut frames: Frames, feeds: &Feeds, recipients: &Recipients) {
     loop {
@@ -494,7 +419,7 @@ fn read(mut stream: Stream, mut frames: Frames, feeds: &Feeds, recipients: &Reci
         }
     }
     for (_, feed) in lock(&feeds.by_shell).drain() {
-        feed.listener.send_event(Event::Exit);
+        feed.exit();
     }
 }
 
@@ -512,7 +437,7 @@ fn handle(message: ToWindow, feeds: &Feeds, recipients: &Recipients) {
         ToWindow::Ended { shell } => {
             // alacritty's `EventLoop` sends `Exit` after the last output, and so does this.
             if let Some(feed) = lock(&feeds.by_shell).remove(&shell) {
-                feed.listener.send_event(Event::Exit);
+                feed.exit();
             }
         }
         ToWindow::Opened { request, shell, .. } => {
@@ -526,7 +451,7 @@ fn handle(message: ToWindow, feeds: &Feeds, recipients: &Recipients) {
         }
         ToWindow::Folder { shell, folder } => {
             if let Some(feed) = lock(&feeds.by_shell).get(&shell) {
-                feed.folder.set(folder);
+                feed.set_folder(folder);
             }
         }
         // The replay goes into the terminal before the feed takes the shell's later output,
@@ -542,7 +467,7 @@ fn handle(message: ToWindow, feeds: &Feeds, recipients: &Recipients) {
                 Some(mut feed) => {
                     feed.replay(bytes, unreceived);
                     if let Some(folder) = folder {
-                        feed.folder.set(folder.clone());
+                        feed.set_folder(folder.clone());
                     }
                     lock(&feeds.by_shell).insert(shell, feed);
                 }

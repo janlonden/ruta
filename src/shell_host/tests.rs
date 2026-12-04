@@ -19,7 +19,7 @@ use super::protocol::{ToHost, ToWindow};
 use super::*;
 #[cfg(unix)]
 use crate::pty::Event;
-use crate::pty::{Listener, ReportedFolder, Size, new_term};
+use crate::pty::{Listener, Size};
 use crate::testing::{self, sh, wait_for};
 
 const SIZE: Size = Size {
@@ -146,29 +146,20 @@ pub(crate) fn program_of_another_version() -> PathBuf {
     program_that_prints(protocol::VERSION + 1, 0)
 }
 
-/// A terminal state that nothing reads but the test.
-fn term() -> (Arc<FairMutex<Term<Listener>>>, Listener) {
-    let (listener, events) = Listener::new();
+/// A terminal state whose events nothing reads but the test, and its feed.
+fn feed() -> (Feed, Arc<FairMutex<Term<Listener>>>) {
+    let (feed, events) = Feed::new(SIZE);
     // The events matter to no test here, and the receiver would close the channel.
     std::mem::forget(events);
-    (
-        Arc::new(FairMutex::new(new_term(SIZE, listener.clone()))),
-        listener,
-    )
+    let term = feed.term();
+    (feed, term)
 }
 
 /// Opens the test shell in a new folder through `connection`.
 fn open(connection: &Connection) -> (ShellId, u32) {
-    let (term, listener) = term();
+    let (feed, _) = feed();
     connection
-        .open(
-            &sh(),
-            &testing::folder("shell"),
-            SIZE,
-            term,
-            listener,
-            ReportedFolder::default(),
-        )
+        .open(&sh(), &testing::folder("shell"), SIZE, feed)
         .unwrap()
 }
 
@@ -234,20 +225,13 @@ fn the_list_has_each_shell_with_its_pid_and_size() {
 
 #[test]
 fn a_shell_that_cant_start_says_why() {
-    let (term, listener) = term();
+    let (feed, _) = feed();
     let shell = crate::shell_program::Shell {
         program: "/no/such/shell".into(),
         args: vec![],
     };
     let error = connection()
-        .open(
-            &shell,
-            &testing::folder("missing"),
-            SIZE,
-            term,
-            listener,
-            ReportedFolder::default(),
-        )
+        .open(&shell, &testing::folder("missing"), SIZE, feed)
         .unwrap_err();
     assert!(format!("{error:#}").contains("/no/such/shell"), "{error:#}");
 }
@@ -263,18 +247,6 @@ fn ending_every_shell_empties_the_list() {
     });
 }
 
-/// A terminal state whose events the test reads.
-#[cfg(unix)]
-fn term_with_events() -> (
-    Arc<FairMutex<Term<Listener>>>,
-    Listener,
-    UnboundedReceiver<Event>,
-) {
-    let (listener, events) = Listener::new();
-    let term = Arc::new(FairMutex::new(new_term(SIZE, listener.clone())));
-    (term, listener, events)
-}
-
 /// The events that arrived so far.
 #[cfg(unix)]
 fn arrived(events: &mut UnboundedReceiver<Event>) -> Vec<Event> {
@@ -286,17 +258,8 @@ fn arrived(events: &mut UnboundedReceiver<Event>) -> Vec<Event> {
 #[cfg(unix)]
 fn type_and_disconnect(socket: &Path, folder: &Path, command: &[u8], shown: &str) -> ShellId {
     let first = Connection::connect(socket).unwrap();
-    let (term, listener) = term();
-    let (shell, _) = first
-        .open(
-            &sh(),
-            folder,
-            SIZE,
-            Arc::clone(&term),
-            listener,
-            ReportedFolder::default(),
-        )
-        .unwrap();
+    let (feed, term) = feed();
+    let (shell, _) = first.open(&sh(), folder, SIZE, feed).unwrap();
     first.input(shell, command);
     wait_for("the first window shows the output", || {
         screen(&term.lock()).contains(shown)
@@ -324,17 +287,9 @@ fn a_replay_shows_the_kept_output_and_rings_only_the_bells_that_no_window_receiv
     std::thread::sleep(std::time::Duration::from_millis(100));
 
     let second = Connection::connect(&socket).unwrap();
-    let (term, listener, mut events) = term_with_events();
-    assert!(
-        second
-            .attach(
-                shell,
-                Arc::clone(&term),
-                listener,
-                ReportedFolder::default()
-            )
-            .unwrap()
-    );
+    let (feed, mut events) = Feed::new(SIZE);
+    let term = feed.term();
+    assert!(second.attach(shell, feed).unwrap());
     let text = screen(&term.lock());
     assert!(
         text.contains("before-42") && text.contains("after-42"),
@@ -361,17 +316,9 @@ fn a_replay_drops_the_replies_to_the_queries_in_its_bytes() {
     );
 
     let second = Connection::connect(&socket).unwrap();
-    let (term, listener, mut events) = term_with_events();
-    assert!(
-        second
-            .attach(
-                shell,
-                Arc::clone(&term),
-                listener,
-                ReportedFolder::default()
-            )
-            .unwrap()
-    );
+    let (feed, mut events) = Feed::new(SIZE);
+    let term = feed.term();
+    assert!(second.attach(shell, feed).unwrap());
     assert!(screen(&term.lock()).contains("asked-42"));
     let replies: Vec<Event> = arrived(&mut events)
         .into_iter()
@@ -415,12 +362,8 @@ fn a_launch_with_no_other_window_connected_doesnt_hand_over() {
 
 #[test]
 fn a_window_that_attaches_to_a_shell_that_is_gone_gets_nothing() {
-    let (term, listener) = term();
-    assert!(
-        !connection()
-            .attach(ShellId(99), term, listener, ReportedFolder::default())
-            .unwrap()
-    );
+    let (feed, _) = feed();
+    assert!(!connection().attach(ShellId(99), feed).unwrap());
 }
 
 /// A stand-in shell host on `socket` that answers the first `ToHost::List` only once the

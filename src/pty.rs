@@ -20,7 +20,7 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::locking::lock;
 use crate::process;
-use crate::shell_host::{Connection, ListedShell, ShellId};
+use crate::shell_host::{Connection, Feed, ListedShell, ShellId};
 use crate::shell_program::Shell;
 #[cfg(windows)]
 use crate::shell_program::program_name;
@@ -188,9 +188,9 @@ pub(crate) struct Pty {
     shell: ShellId,
     connection: Arc<Connection>,
     /// Set once `detach` left the shell running in the shell host.
-    kept: Cell<bool>,
+    detached: Cell<bool>,
     /// The folder the shell started in, or the saved folder of a shell that a launch shows
-    /// again.
+    /// again, until the shell reports one.
     #[cfg(windows)]
     folder: PathBuf,
     /// macOS and Linux ask the system for the folder, so only Windows reads it outside the
@@ -213,30 +213,11 @@ impl Pty {
         folder: &Path,
         size: Size,
     ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
-        let (listener, events_rx) = Listener::new();
-        let term = Arc::new(FairMutex::new(new_term(size, listener.clone())));
-        let reported_folder = ReportedFolder::default();
-        let (shell, pid) = connection.open(
-            shell,
-            folder,
-            size,
-            Arc::clone(&term),
-            listener,
-            reported_folder.clone(),
-        )?;
-        let pty = Pty {
-            term,
-            size,
-            pid,
-            shell,
-            connection: Arc::clone(connection),
-            kept: Cell::new(false),
-            #[cfg(windows)]
-            folder: folder.to_path_buf(),
-            #[cfg(any(windows, test))]
-            reported_folder,
-        };
-        Ok((pty, events_rx))
+        let (feed, events) = Feed::new(size);
+        let shown = Shown::of(&feed);
+        let (shell, pid) = connection.open(shell, folder, size, feed)?;
+        let listed = ListedShell { shell, pid, size };
+        Ok((shown.into_pty(connection, &listed, folder), events))
     }
 
     /// Shows a shell that runs in the shell host of `connection`: its kept output replays into
@@ -249,39 +230,17 @@ impl Pty {
     /// # Errors
     ///
     /// Returns the error of the connection when the shell host doesn't answer.
-    #[cfg_attr(
-        unix,
-        expect(unused_variables, reason = "only Windows reads the folder")
-    )]
     pub(crate) fn attach(
         connection: &Arc<Connection>,
         listed: &ListedShell,
         saved_folder: &Path,
     ) -> anyhow::Result<Option<(Pty, UnboundedReceiver<Event>)>> {
-        let (listener, events_rx) = Listener::new();
-        let term = Arc::new(FairMutex::new(new_term(listed.size, listener.clone())));
-        let reported_folder = ReportedFolder::default();
-        let attached = connection.attach(
-            listed.shell,
-            Arc::clone(&term),
-            listener,
-            reported_folder.clone(),
-        )?;
-        if !attached {
+        let (feed, events) = Feed::new(listed.size);
+        let shown = Shown::of(&feed);
+        if !connection.attach(listed.shell, feed)? {
             return Ok(None);
         }
-        let pty = Pty {
-            term,
-            size: listed.size,
-            pid: listed.pid,
-            shell: listed.shell,
-            connection: Arc::clone(connection),
-            kept: Cell::new(false),
-            #[cfg(windows)]
-            folder: saved_folder.to_path_buf(),
-            #[cfg(any(windows, test))]
-            reported_folder,
-        };
+        let pty = shown.into_pty(connection, listed, saved_folder);
         // Windows has no SIGWINCH, and whether ConPTY repaints after a resize needs a real
         // machine (`.scratch/checks-by-hand`).
         #[cfg(unix)]
@@ -290,7 +249,7 @@ impl Pty {
         {
             process::signal_window_change(group);
         }
-        Ok(Some((pty, events_rx)))
+        Ok(Some((pty, events)))
     }
 
     /// The shell's number in the shell host, which the saved windows record.
@@ -302,7 +261,7 @@ impl Pty {
     /// window, as the close of the last window does (`docs/design.md`, Windows and quitting).
     /// Dropping the PTY then leaves the shell running.
     pub(crate) fn detach(&self) {
-        self.kept.set(true);
+        self.detached.set(true);
         self.connection.detach(self.shell);
     }
 
@@ -443,10 +402,48 @@ pub(crate) fn newest_commands(pids: &[u32]) -> Vec<Option<String>> {
 
 impl Drop for Pty {
     fn drop(&mut self) {
-        if self.kept.get() {
+        if self.detached.get() {
             return;
         }
         self.hang_up();
+    }
+}
+
+/// What a `Pty` reads of the feed that its shell's output goes into.
+struct Shown {
+    term: Arc<FairMutex<Term<Listener>>>,
+    #[cfg(any(windows, test))]
+    reported_folder: ReportedFolder,
+}
+
+impl Shown {
+    fn of(feed: &Feed) -> Shown {
+        Shown {
+            term: feed.term(),
+            #[cfg(any(windows, test))]
+            reported_folder: feed.reported_folder(),
+        }
+    }
+
+    /// The PTY of the shell `listed` in the shell host of `connection`, which started in
+    /// `folder` or, for a shell that a launch shows again, whose terminal was saved there.
+    #[cfg_attr(
+        unix,
+        expect(unused_variables, reason = "only Windows reads the folder")
+    )]
+    fn into_pty(self, connection: &Arc<Connection>, listed: &ListedShell, folder: &Path) -> Pty {
+        Pty {
+            term: self.term,
+            size: listed.size,
+            pid: listed.pid,
+            shell: listed.shell,
+            connection: Arc::clone(connection),
+            detached: Cell::new(false),
+            #[cfg(windows)]
+            folder: folder.to_path_buf(),
+            #[cfg(any(windows, test))]
+            reported_folder: self.reported_folder,
+        }
     }
 }
 
