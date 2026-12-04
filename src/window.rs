@@ -1007,6 +1007,9 @@ pub(crate) use shell_host::{connect_to_test_shell_host, connect_to_test_shell_ho
 pub(crate) use shell_host::{
     disconnect_from_shell_host, end_all_shells, running_shells, window_requests,
 };
+pub(crate) use shell_host::{
+    end_shell_host_of_other_version, other_version_shells, shell_count, speaks_this_version,
+};
 
 // The window tests type POSIX commands into `/bin/sh`, and the screenshot tests need a text
 // system that GPUI makes public on macOS and Linux only.

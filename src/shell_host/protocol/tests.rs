@@ -43,7 +43,10 @@ fn every_message_to_the_host() -> Vec<ToHost> {
 
 fn every_message_to_the_window() -> Vec<ToWindow> {
     vec![
-        ToWindow::Hello { version: VERSION },
+        ToWindow::Hello {
+            version: VERSION,
+            shells: 2,
+        },
         ToWindow::Opened {
             shell: ShellId(1),
             pid: 4242,
@@ -156,7 +159,11 @@ fn an_unknown_kind_of_message_decodes_to_nothing() {
 fn frames_split_from_a_stream_one_at_a_time() {
     let stream: Vec<u8> = [
         ToWindow::Ended { shell: ShellId(1) }.encode(),
-        ToWindow::Hello { version: VERSION }.encode(),
+        ToWindow::Hello {
+            version: VERSION,
+            shells: 2,
+        }
+        .encode(),
     ]
     .concat();
     let (first, used) = next_frame(&stream).unwrap().unwrap();
@@ -167,7 +174,10 @@ fn frames_split_from_a_stream_one_at_a_time() {
     let (second, rest) = next_frame(&stream[used..]).unwrap().unwrap();
     assert_eq!(
         ToWindow::decode(second),
-        Some(ToWindow::Hello { version: VERSION })
+        Some(ToWindow::Hello {
+            version: VERSION,
+            shells: 2,
+        })
     );
     assert_eq!(used + rest, stream.len());
 }
@@ -187,15 +197,40 @@ fn a_frame_longer_than_any_message_is_refused() {
 }
 
 #[test]
-fn the_hello_keeps_its_bytes_in_every_version() {
-    // A window and a shell host of different versions read each other's hello, so its bytes
-    // never change: a length of 5, kind 0 and the version.
+fn the_hellos_and_end_all_keep_their_bytes_in_every_version() {
+    // A window and a shell host of different versions read each other's hello, and the window
+    // ends the shell host's shells, so these bytes never change: the length, kind 0 and the
+    // version, the shell host's number of shells, and kind 5 alone.
     assert_eq!(
         ToHost::Hello { version: 1 }.encode(),
         [5, 0, 0, 0, 0, 1, 0, 0, 0]
     );
     assert_eq!(
-        ToWindow::Hello { version: 1 }.encode(),
-        [5, 0, 0, 0, 0, 1, 0, 0, 0]
+        ToWindow::Hello {
+            version: 1,
+            shells: 3
+        }
+        .encode(),
+        [9, 0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0]
     );
+    assert_eq!(ToHost::EndAll.encode(), [1, 0, 0, 0, 5]);
+}
+
+#[test]
+fn a_program_that_prints_this_version_speaks_it() {
+    let printed = format!("{VERSION}\n");
+    assert!(speaks_this_version(Some(printed.as_bytes())));
+}
+
+#[test]
+fn a_program_that_prints_another_version_does_not_speak_this_one() {
+    let printed = format!("{}\n", VERSION + 1);
+    assert!(!speaks_this_version(Some(printed.as_bytes())));
+}
+
+#[test]
+fn a_program_that_prints_nothing_or_fails_does_not_speak_this_version() {
+    assert!(!speaks_this_version(Some(b"")));
+    assert!(!speaks_this_version(Some(b"--protocol-version\n")));
+    assert!(!speaks_this_version(None));
 }

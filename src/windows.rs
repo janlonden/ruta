@@ -16,7 +16,8 @@ use crate::settings;
 use crate::shell_program::Shell;
 use crate::update;
 use crate::window::{
-    RutaWindow, disconnect_from_shell_host, end_all_shells, home_folder, running_shells,
+    RutaWindow, disconnect_from_shell_host, end_all_shells, end_shell_host_of_other_version,
+    home_folder, other_version_shells, running_shells, shell_count, speaks_this_version,
     start_notifications,
 };
 
@@ -59,15 +60,7 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     cx.set_global(Closed(None));
     cx.on_action(|_: &Quit, cx| end_after_dispatch(Ending::Quit, cx));
     cx.on_action(|_: &EndAllAndQuit, cx| end_after_dispatch(Ending::EndAll, cx));
-    cx.on_action(|_: &Restart, cx| {
-        // The palette and the update pill offer the restart only once the program file
-        // changed.
-        let Some(program) = crate::updates::changed_program(cx) else {
-            return;
-        };
-        let ending = Ending::Restart(update::restart_path(program).to_path_buf());
-        end_after_dispatch(ending, cx);
-    });
+    cx.on_action(|_: &Restart, cx| restart(cx));
     cx.on_action({
         let shell = shell.clone();
         move |_: &NewWindow, cx| {
@@ -111,6 +104,23 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     let saved = saved_path.as_deref().map_or_default(saved::load);
     settings::set_font_size_change(saved.font_size_change, cx);
     open_restored(&saved, shell, cx);
+    ask_to_end_other_version(cx);
+}
+
+/// Asks whether to end the shell host that speaks another protocol version, which no window
+/// can talk to, and restarts once it has ended it. Until then each terminal shows why its
+/// shell can't start (`docs/design.md`, Updates).
+fn ask_to_end_other_version(cx: &mut App) {
+    let Some(count) = other_version_shells(cx) else {
+        return;
+    };
+    // Without the program's path there is nothing to restart, and the terminals keep showing
+    // why their shells can't start.
+    let Ok(program) = std::env::current_exe() else {
+        return;
+    };
+    let path = update::restart_path(&program).to_path_buf();
+    end(Ending::Restart(path, Shells::OtherVersionEnded(count)), cx);
 }
 
 /// Opens the windows of `saved` with the shells that run in the shell host, or one window in
@@ -169,6 +179,31 @@ pub fn reopen(cx: &mut App) {
 /// that got the key can't be read until then.
 fn end_after_dispatch(ending: Ending, cx: &mut App) {
     cx.defer(move |cx| end(ending, cx));
+}
+
+/// Restarts into the program file that an install put in place. When the new program speaks
+/// the shell host's protocol version, the restart keeps the shells, and else it asks before it
+/// ends them (`docs/design.md`, Updates).
+fn restart(cx: &mut App) {
+    // The palette and the update pill offer the restart only once the program file changed.
+    let Some(program) = crate::updates::changed_program(cx).map(Path::to_path_buf) else {
+        return;
+    };
+    cx.spawn(async move |cx| {
+        let path = update::restart_path(&program).to_path_buf();
+        let same_version = cx
+            .background_spawn(async move { speaks_this_version(&program) })
+            .await;
+        cx.update(|cx| {
+            let shells = if same_version {
+                Shells::Kept
+            } else {
+                Shells::Ended(shell_count(cx))
+            };
+            end(Ending::Restart(path, shells), cx);
+        });
+    })
+    .detach();
 }
 
 /// What a window opens with.
@@ -343,9 +378,21 @@ enum Ending {
     /// "End all terminals and quit", which ends every shell first.
     EndAll,
     /// A restart that starts this path, the program file or the app bundle around it, after
-    /// the app quit. It ends every shell, and the launch restores the saved windows with new
-    /// shells.
-    Restart(PathBuf),
+    /// the app quit.
+    Restart(PathBuf, Shells),
+}
+
+/// What a restart does with the shells of the shell host.
+enum Shells {
+    /// The new program speaks the shell host's protocol version, and its launch shows the
+    /// shells that run.
+    Kept,
+    /// The new program speaks another version. The restart ends this many shells, and the
+    /// launch restores the saved windows with new shells.
+    Ended(usize),
+    /// The shell host speaks another version than this program. The restart ends it with
+    /// this many shells, and the launch starts a new one.
+    OtherVersionEnded(usize),
 }
 
 impl Ending {
@@ -353,26 +400,33 @@ impl Ending {
     /// asks nothing (`docs/design.md`, Windows and quitting).
     fn confirmation(&self, running: usize) -> Option<Confirmation> {
         let (verb, answer) = match self {
-            // On Windows each window owns its shells, so a quit ends them until ticket 05 of
-            // `.scratch/shell-host` moves them into the shell host.
+            // On Windows each window owns its shells, so a quit and a restart end them until
+            // ticket 05 of `.scratch/shell-host` moves them into the shell host.
             Ending::Quit if cfg!(windows) => ("Quitting", "Quit"),
-            Ending::Quit => return None,
+            Ending::Quit | Ending::Restart(_, Shells::Kept) => return None,
             Ending::EndAll => ("Quitting", "Quit"),
-            Ending::Restart(_) => ("Restarting", "Restart"),
+            Ending::Restart(_, Shells::Ended(_)) if cfg!(windows) => ("Restarting", "Restart"),
+            Ending::Restart(_, Shells::Ended(count) | Shells::OtherVersionEnded(count)) => {
+                return Some(Confirmation {
+                    message: crate::confirmation::restart_ending_terminals(*count)?,
+                    detail: None,
+                    answer: "Restart",
+                });
+            }
         };
         let (message, detail) = crate::confirmation::ending_commands(running, verb)?;
         Some(Confirmation {
             message,
-            detail,
+            detail: Some(detail),
             answer,
         })
     }
 }
 
-/// The question before an ending that ends running commands.
+/// The question before an ending that ends running commands or terminals.
 struct Confirmation {
     message: String,
-    detail: String,
+    detail: Option<String>,
     answer: &'static str,
 }
 
@@ -399,7 +453,7 @@ fn end(ending: Ending, cx: &mut App) {
         .update(cx, |_, window, cx| {
             let ends = ask_before_ending(
                 &question.message,
-                &question.detail,
+                question.detail.as_deref(),
                 question.answer,
                 window,
                 cx,
@@ -416,21 +470,25 @@ fn end(ending: Ending, cx: &mut App) {
 
 fn save_and_end(ending: Ending, cx: &mut App) {
     let ends_shells = match ending {
-        Ending::Quit => false,
-        Ending::EndAll | Ending::Restart(_) => true,
+        Ending::Quit | Ending::Restart(_, Shells::Kept) => false,
+        Ending::EndAll | Ending::Restart(_, Shells::Ended(_) | Shells::OtherVersionEnded(_)) => {
+            true
+        }
     };
     if ends_shells && cx.has_global::<Saving>() {
         cx.global_mut::<Saving>().shells_end = true;
     }
     save_now(cx);
-    if ends_shells {
-        end_all_shells(cx);
+    match ending {
+        Ending::EndAll | Ending::Restart(_, Shells::Ended(_)) => end_all_shells(cx),
+        Ending::Restart(_, Shells::OtherVersionEnded(_)) => end_shell_host_of_other_version(cx),
+        Ending::Quit | Ending::Restart(_, Shells::Kept) => {}
     }
     // The quit disconnects too, but a test's quit doesn't run it.
     disconnect_from_shell_host(cx);
     match ending {
         Ending::Quit | Ending::EndAll => cx.quit(),
-        Ending::Restart(path) => {
+        Ending::Restart(path, _) => {
             cx.set_restart_path(path);
             cx.restart();
         }

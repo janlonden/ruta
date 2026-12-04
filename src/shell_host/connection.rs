@@ -62,6 +62,52 @@ struct Answers {
     window_requests: UnboundedSender<()>,
 }
 
+/// A shell host that speaks another protocol version than this Ruta, and how many shells run
+/// in it. A window can't talk to it, and can only end it (`docs/design.md`, Updates).
+#[derive(Debug)]
+pub(crate) struct OtherVersion {
+    pub(crate) version: u32,
+    pub(crate) shells: u32,
+}
+
+impl std::fmt::Display for OtherVersion {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "the shell host speaks version {}, and this Ruta version {VERSION}",
+            self.version
+        )
+    }
+}
+
+impl std::error::Error for OtherVersion {}
+
+/// Ends every shell of the shell host at `socket`, which speaks another protocol version, and
+/// waits up to `PATIENCE` until it is gone, so that a launch starts a shell host of its own.
+/// It sends only the hello and `EndAll`, whose bytes are the same in every version. The shell
+/// host exits once no window is connected.
+///
+/// # Errors
+///
+/// Returns the error of the socket, or says that the shell host is still there, such as when
+/// another window still uses it.
+pub(crate) fn end_shell_host(socket: &Path) -> anyhow::Result<()> {
+    {
+        let mut stream = UnixStream::connect(socket)
+            .with_context(|| format!("connecting to the shell host at {}", socket.display()))?;
+        stream.write_all(&ToHost::Hello { version: VERSION }.encode())?;
+        stream.write_all(&ToHost::EndAll.encode())?;
+    }
+    let start = Instant::now();
+    while UnixStream::connect(socket).is_ok() {
+        if start.elapsed() >= PATIENCE {
+            bail!("the shell host at {} didn't end", socket.display());
+        }
+        std::thread::sleep(CONNECT_INTERVAL);
+    }
+    Ok(())
+}
+
 /// Locks `mutex`. A thread that panicked while it held the lock left whole maps behind.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -73,14 +119,18 @@ impl Connection {
     ///
     /// # Errors
     ///
-    /// Returns why the last try to connect failed when no shell host answers within
-    /// `PATIENCE`, or the error of starting `program`.
+    /// Returns `OtherVersion` when the shell host that listens speaks another version, why
+    /// the last try to connect failed when no shell host answers within `PATIENCE`, or the
+    /// error of starting `program`.
     pub(crate) fn connect_or_start(
         socket: &Path,
         program: &Path,
     ) -> anyhow::Result<Arc<Connection>> {
-        if let Ok(connection) = Connection::connect(socket) {
-            return Ok(connection);
+        match Connection::connect(socket) {
+            Ok(connection) => return Ok(connection),
+            // A shell host that program starts would leave the socket to that one.
+            Err(error) if error.is::<OtherVersion>() => return Err(error),
+            Err(_) => {}
         }
         let mut child = Command::new(program)
             .arg(FLAG)
@@ -111,7 +161,8 @@ impl Connection {
     ///
     /// # Errors
     ///
-    /// Returns the error of the socket, or says that the shell host speaks another version.
+    /// Returns the error of the socket, or `OtherVersion` when the shell host speaks another
+    /// version.
     pub(crate) fn connect(socket: &Path) -> anyhow::Result<Arc<Connection>> {
         let mut stream = UnixStream::connect(socket)
             .with_context(|| format!("connecting to the shell host at {}", socket.display()))?;
@@ -128,9 +179,9 @@ impl Connection {
             }
         }
         match hello {
-            Some(ToWindow::Hello { version }) if version == VERSION => {}
-            Some(ToWindow::Hello { version }) => {
-                bail!("the shell host speaks version {version}, and this Ruta version {VERSION}")
+            Some(ToWindow::Hello { version, .. }) if version == VERSION => {}
+            Some(ToWindow::Hello { version, shells }) => {
+                return Err(OtherVersion { version, shells }.into());
             }
             _ => bail!("the shell host answered the hello with something else"),
         }

@@ -82,5 +82,16 @@ pub(crate) fn ending_commands(running: usize, verb: &str) -> Option<(String, Str
     }
 }
 
+/// The question before a restart that ends `count` terminals, because the new program speaks
+/// another protocol version than the shell host (`docs/design.md`, Updates). `None` when it
+/// ends none, and the restart asks nothing.
+pub(crate) fn restart_ending_terminals(count: usize) -> Option<String> {
+    match count {
+        0 => None,
+        1 => Some("Restarting ends 1 terminal.".into()),
+        count => Some(format!("Restarting ends {count} terminals.")),
+    }
+}
+
 #[cfg(test)]
 mod tests;

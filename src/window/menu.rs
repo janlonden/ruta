@@ -135,7 +135,7 @@ impl RutaWindow {
         }
         let close = ask_before_ending(
             "A command is running in this terminal.",
-            "Closing the terminal ends it.",
+            Some("Closing the terminal ends it."),
             "Close",
             window,
             cx,

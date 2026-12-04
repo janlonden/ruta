@@ -666,41 +666,46 @@ fn a_second_launch_opens_a_window_in_the_running_app(cx: &mut TestAppContext) {
     });
 }
 
-/// The program file in the restart tests, in the app bundle that a restart starts.
-const PROGRAM: &str = "/Applications/Ruta.app/Contents/MacOS/ruta";
-
-/// Records that an install replaced the program file, as the watch would, and runs "Restart
-/// Ruta" from the palette.
-fn restart_ruta(window_cx: &mut VisualTestContext) {
-    window_cx.update(|_, cx| updates::set_program_changed(PathBuf::from(PROGRAM), cx));
+/// Records that an install replaced the program file with `program`, as the watch would, and
+/// runs "Restart Ruta" from the palette.
+fn restart_ruta(program: &Path, window_cx: &mut VisualTestContext) {
+    let program = program.to_path_buf();
+    window_cx.update(|_, cx| updates::set_program_changed(program, cx));
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
     window_cx.simulate_input("restart ruta");
     window_cx.simulate_keystrokes(&crate::test_keys("enter"));
     window_cx.run_until_parked();
 }
 
+/// The app bundle around the program file `program`, which a restart starts.
+fn bundle(program: &Path) -> PathBuf {
+    program.ancestors().nth(3).unwrap().to_path_buf()
+}
+
 #[gpui::test]
 fn restart_ruta_while_idle_saves_and_starts_the_app_bundle_without_asking(cx: &mut TestAppContext) {
     let path = testing::folder("restart-idle").join("windows.json");
+    let program = crate::shell_host::tests::program_of_this_version();
     let windows = start(&path, cx);
     let mut restarted = cx.expect_restart();
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
-    restart_ruta(&mut window_cx);
+    restart_ruta(&program, &mut window_cx);
     assert!(!window_cx.has_pending_prompt());
     assert_eq!(saved::load(&path).windows.len(), 1);
     assert_eq!(
         restarted.try_recv().unwrap(),
-        Some((Some(PathBuf::from("/Applications/Ruta.app")), Vec::new()))
+        Some((Some(bundle(&program)), Vec::new()))
     );
 }
 
 #[gpui::test]
 fn a_click_on_the_update_pill_restarts_ruta_once_the_program_file_changed(cx: &mut TestAppContext) {
     let path = testing::folder("restart-pill").join("windows.json");
+    let program = crate::shell_host::tests::program_of_this_version();
     let windows = start(&path, cx);
     let mut restarted = cx.expect_restart();
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
-    window_cx.update(|_, cx| updates::set_program_changed(PathBuf::from(PROGRAM), cx));
+    window_cx.update(|_, cx| updates::set_program_changed(program, cx));
     window_cx.run_until_parked();
     let pill = window_cx.debug_bounds("update-pill").unwrap().center();
     window_cx.simulate_click(pill, gpui::Modifiers::default());
@@ -709,27 +714,100 @@ fn a_click_on_the_update_pill_restarts_ruta_once_the_program_file_changed(cx: &m
 }
 
 #[gpui::test]
-fn restart_ruta_with_a_running_command_asks_first(cx: &mut TestAppContext) {
-    let path = testing::folder("restart-running").join("windows.json");
-    let windows = start(&path, cx);
-    let mut restarted = cx.expect_restart();
-    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
-    window_cx.simulate_input("sleep 30");
-    window_cx.simulate_keystrokes(&crate::test_keys("enter"));
-    wait_for("sleep runs", cx, |cx| has_running_command(windows[0], cx));
+fn a_restart_into_the_same_protocol_version_keeps_the_terminals_without_asking(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("restart-same").join("windows.json");
+    let program = crate::shell_host::tests::program_of_this_version();
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    type_line(windows[0], "echo kept-$((6*7)); sleep 30", cx_a);
+    wait_for("sleep runs", cx_a, |cx| has_running_command(windows[0], cx));
+    let mut restarted = cx_a.expect_restart();
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    restart_ruta(&program, &mut window_cx);
+    assert!(!window_cx.has_pending_prompt());
+    assert!(restarted.try_recv().unwrap().is_some());
+    assert_eq!(running_shells(&socket), 1);
 
-    restart_ruta(&mut window_cx);
-    assert!(window_cx.has_pending_prompt());
+    let windows = start_on(&socket, &path, cx_b);
+    wait_for("the replay shows the output", cx_b, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains("kept-42")
+    });
+    assert!(has_running_command(windows[0], cx_b));
+}
+
+#[gpui::test]
+fn a_restart_into_another_protocol_version_asks_first_and_ends_the_terminals(
+    cx: &mut TestAppContext,
+) {
+    let path = testing::folder("restart-other").join("windows.json");
+    let program = crate::shell_host::tests::program_of_another_version();
+    let (socket, host) = shell_host();
+    let windows = start_on(&socket, &path, cx);
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    let mut restarted = cx.expect_restart();
+
+    restart_ruta(&program, &mut window_cx);
+    let (message, detail) = window_cx.pending_prompt().unwrap();
+    assert_eq!(message, "Restarting ends 2 terminals.");
+    assert_eq!(detail, "");
     window_cx.simulate_prompt_answer("Cancel");
     window_cx.run_until_parked();
-    assert!(!path.exists());
     assert_eq!(restarted.try_recv().unwrap(), None);
+    assert_eq!(running_shells(&socket), 2);
 
-    restart_ruta(&mut window_cx);
+    restart_ruta(&program, &mut window_cx);
     window_cx.simulate_prompt_answer("Restart");
     window_cx.run_until_parked();
-    assert_eq!(saved::load(&path).windows.len(), 1);
     assert!(restarted.try_recv().unwrap().is_some());
+    testing::wait_for("the shell host exits", || host.is_finished());
+    let saved = saved::load(&path);
+    assert_eq!(saved.windows.len(), 1);
+    assert_eq!(saved.shells(), Vec::<u64>::new());
+}
+
+#[gpui::test]
+fn a_launch_that_finds_a_shell_host_of_another_version_restarts_once_it_has_ended_it(
+    cx: &mut TestAppContext,
+) {
+    let path = testing::folder("other-version").join("windows.json");
+    let socket = crate::shell_host::tests::new_socket();
+    let host = crate::shell_host::tests::serve_another_version_in_thread(&socket, 3);
+    let mut restarted = cx.expect_restart();
+    let windows = start_on(&socket, &path, cx);
+    let window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    let (message, _) = window_cx.pending_prompt().unwrap();
+    assert_eq!(message, "Restarting ends 3 terminals.");
+    window_cx.simulate_prompt_answer("Restart");
+    window_cx.run_until_parked();
+    assert!(host.is_finished());
+    let program = std::env::current_exe().unwrap();
+    assert_eq!(
+        restarted.try_recv().unwrap(),
+        Some((
+            Some(update::restart_path(&program).to_path_buf()),
+            Vec::new()
+        ))
+    );
+}
+
+#[gpui::test]
+fn a_launch_that_finds_a_shell_host_of_another_version_leaves_it_running_on_cancel(
+    cx: &mut TestAppContext,
+) {
+    let path = testing::folder("other-version-cancel").join("windows.json");
+    let socket = crate::shell_host::tests::new_socket();
+    let host = crate::shell_host::tests::serve_another_version_in_thread(&socket, 3);
+    let mut restarted = cx.expect_restart();
+    let windows = start_on(&socket, &path, cx);
+    let window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.simulate_prompt_answer("Cancel");
+    window_cx.run_until_parked();
+    assert!(!host.is_finished());
+    assert_eq!(restarted.try_recv().unwrap(), None);
 }
 
 #[gpui::test]
