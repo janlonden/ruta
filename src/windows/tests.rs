@@ -19,12 +19,80 @@ use crate::updates;
 use crate::window::RutaWindow;
 
 fn start(saved_path: &Path, cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWindow>> {
+    cx.update(crate::window::connect_to_test_shell_host);
+    launch(saved_path, cx)
+}
+
+/// Starts the app as a launch does, with the shell host of the socket `socket`, which another
+/// app of the test may have used before.
+fn start_on(
+    socket: &Path,
+    saved_path: &Path,
+    cx: &mut TestAppContext,
+) -> Vec<WindowHandle<RutaWindow>> {
+    cx.update(|cx| crate::window::connect_to_test_shell_host_at(socket, cx));
+    launch(saved_path, cx)
+}
+
+fn launch(saved_path: &Path, cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWindow>> {
     cx.executor().allow_parking();
     cx.update(bind_default_keys);
-    cx.update(crate::window::connect_to_test_shell_host);
     cx.update(|cx| start_with(Some(saved_path.to_path_buf()), sh(), cx));
     cx.run_until_parked();
     ruta_windows(cx)
+}
+
+/// A shell host that runs in a thread of the test, and its socket.
+fn shell_host() -> (PathBuf, std::thread::JoinHandle<()>) {
+    let socket = crate::shell_host::tests::new_socket();
+    let host = crate::shell_host::tests::serve_in_thread(&socket);
+    (socket, host)
+}
+
+/// Types `line` and Enter into the focused terminal of `window`.
+fn type_line(window: WindowHandle<RutaWindow>, line: &str, cx: &mut TestAppContext) {
+    let mut window_cx = VisualTestContext::from_window(window.into(), cx);
+    window_cx.simulate_input(line);
+    window_cx.simulate_keystrokes(&crate::test_keys("enter"));
+}
+
+/// The text on the screen of terminal `id`, line after line with no line breaks.
+fn screen(window: WindowHandle<RutaWindow>, id: TerminalId, cx: &mut TestAppContext) -> String {
+    window
+        .read_with(cx, |this, cx| {
+            this.terminal(id).map_or_else(String::new, |view| {
+                view.read(cx)
+                    .pty()
+                    .term()
+                    .lock()
+                    .renderable_content()
+                    .display_iter
+                    .map(|cell| cell.c)
+                    .collect()
+            })
+        })
+        .unwrap()
+}
+
+fn mark(window: WindowHandle<RutaWindow>, id: TerminalId, cx: &mut TestAppContext) -> Mark {
+    window
+        .read_with(cx, |this, _| this.status(id).unwrap().mark())
+        .unwrap()
+}
+
+/// The shells that run in the shell host of `socket`, as another connection lists them.
+fn running_shells(socket: &Path) -> usize {
+    crate::shell_host::Connection::connect(socket)
+        .unwrap()
+        .list()
+        .unwrap()
+        .len()
+}
+
+/// `windows` as they are saved without the shells of the shell host, which a test can't
+/// know beforehand.
+fn without_shells(windows: Vec<SavedWindow>) -> Vec<SavedWindow> {
+    saved_windows(windows, 0).without_shells().windows
 }
 
 fn ruta_windows(cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWindow>> {
@@ -218,7 +286,7 @@ fn quitting_saves_the_windows_as_the_launch_restored_them(cx: &mut TestAppContex
 
     cx.quit();
     assert_eq!(
-        without_bounds(saved::load(&path).windows),
+        without_shells(without_bounds(saved::load(&path).windows)),
         two_windows(&scratch)
     );
 }
@@ -377,24 +445,225 @@ fn quitting_while_idle_saves_without_asking(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn quitting_with_a_running_command_asks_first(cx: &mut TestAppContext) {
+fn quitting_with_a_running_command_saves_without_asking(cx: &mut TestAppContext) {
     let path = testing::folder("quit-running").join("windows.json");
     let windows = start(&path, cx);
-    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
-    window_cx.simulate_input("sleep 30");
-    window_cx.simulate_keystrokes(&crate::test_keys("enter"));
+    type_line(windows[0], "sleep 30", cx);
     wait_for("sleep runs", cx, |cx| has_running_command(windows[0], cx));
 
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
-    assert!(window_cx.has_pending_prompt());
-    window_cx.simulate_prompt_answer("Cancel");
-    window_cx.run_until_parked();
-    assert!(!path.exists());
+    assert!(!window_cx.has_pending_prompt());
+    assert_eq!(saved::load(&path).windows.len(), 1);
+}
 
+#[gpui::test]
+fn a_quit_and_a_new_start_show_the_same_terminals_with_their_earlier_output(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("relaunch").join("windows.json");
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    type_line(windows[0], "echo before-$((6*7))", cx_a);
+    wait_for("the shell prints", cx_a, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains("before-42")
+    });
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+
+    let windows = start_on(&socket, &path, cx_b);
+    assert_eq!(windows.len(), 1);
+    wait_for("the replay shows the earlier output", cx_b, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains("before-42")
+    });
+    assert_eq!(running_shells(&socket), 1);
+    type_line(windows[0], "echo after-$((6*7))", cx_b);
+    wait_for("the shell takes input", cx_b, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains("after-42")
+    });
+}
+
+#[gpui::test]
+fn a_shell_that_exits_while_ruta_is_closed_is_gone_and_its_neighbour_grows(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("relaunch-exited").join("windows.json");
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    type_line(windows[0], "sleep 0.5; exit", cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+    testing::wait_for("the shell exits", || running_shells(&socket) == 1);
+
+    let windows = start_on(&socket, &path, cx_b);
+    let terminals = windows[0]
+        .read_with(cx_b, |this, _| {
+            this.arrangement().grid().terminals().collect::<Vec<_>>()
+        })
+        .unwrap();
+    assert_eq!(terminals, vec![(TerminalId(1), rect(0, 0, 24, 12))]);
+}
+
+/// Makes the FIFO `bell` in `folder` and types a command into the focused terminal that
+/// reads a line from it, then rings the bell and makes the file `rung`.
+fn ring_on_signal(folder: &Path, window: WindowHandle<RutaWindow>, cx: &mut TestAppContext) {
+    let made = std::process::Command::new("mkfifo")
+        .arg(folder.join("bell"))
+        .status()
+        .unwrap();
+    assert!(made.success());
+    type_line(
+        window,
+        &format!(
+            "cd {}; read line < bell; printf 'rang-%s\\a' $((6*7)); touch rung",
+            folder.display()
+        ),
+        cx,
+    );
+}
+
+/// Writes the line that `ring_on_signal` waits for, and waits until the shell has rung.
+fn ring(folder: &Path) {
+    // Opening the FIFO waits until the shell opens it too.
+    std::fs::write(folder.join("bell"), "go\n").unwrap();
+    testing::wait_for("the shell rings the bell", || folder.join("rung").exists());
+}
+
+#[gpui::test]
+fn a_bell_rung_while_no_window_is_connected_sets_the_attention_mark_at_the_launch(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let scratch = testing::folder("bell-while-closed");
+    let path = scratch.join("windows.json");
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    ring_on_signal(&scratch, windows[0], cx_a);
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+    ring(&scratch);
+    // The shell host reads the bell before the shell runs `touch`, and a moment more lets
+    // its thread keep it.
+    std::thread::sleep(std::time::Duration::from_millis(100));
+
+    let windows = start_on(&socket, &path, cx_b);
+    wait_for("the replay shows the output", cx_b, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains("rang-42")
+    });
+    assert_eq!(mark(windows[0], TerminalId(1), cx_b), Mark::Attention);
+}
+
+#[gpui::test]
+fn a_bell_rung_before_the_quit_sets_no_mark_at_the_launch(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let scratch = testing::folder("bell-before-quit");
+    let path = scratch.join("windows.json");
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    ring_on_signal(&scratch, windows[0], cx_a);
+    ring(&scratch);
+    wait_for("the first window gets the bell", cx_a, |cx| {
+        mark(windows[0], TerminalId(1), cx) == Mark::Attention
+    });
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+
+    let windows = start_on(&socket, &path, cx_b);
+    wait_for("the replay shows the output", cx_b, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains("rang-42")
+    });
+    assert_eq!(mark(windows[0], TerminalId(1), cx_b), Mark::Idle);
+}
+
+#[gpui::test]
+fn closing_one_of_two_windows_ends_its_shells(cx: &mut TestAppContext) {
+    let scratch = testing::folder("close-one");
+    let path = scratch.join("windows.json");
+    saved::save(&path, &saved_windows(two_windows(&scratch), 0)).unwrap();
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx);
+    assert_eq!(running_shells(&socket), 4);
+
+    let mut window_cx = VisualTestContext::from_window(windows[1].into(), cx);
+    assert!(window_cx.simulate_close());
+    window_cx.update(|window, _| window.remove_window());
+    window_cx.run_until_parked();
+    testing::wait_for("the window's shell ends", || running_shells(&socket) == 3);
+}
+
+#[gpui::test]
+fn closing_the_last_window_keeps_its_terminals_without_asking(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("close-last").join("windows.json");
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    type_line(windows[0], "echo kept-$((6*7)); sleep 30", cx_a);
+    wait_for("sleep runs", cx_a, |cx| has_running_command(windows[0], cx));
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    assert!(window_cx.simulate_close());
+    window_cx.update(|window, _| window.remove_window());
+    cx_a.run_until_parked();
+    assert_eq!(running_shells(&socket), 1);
+
+    // On macOS Ruta stays open and the next window brings the terminals back. On Linux Ruta
+    // quits, and the next launch brings them back.
+    let (windows, cx) = if cfg!(target_os = "macos") {
+        cx_a.update(|cx| cx.dispatch_action(&crate::actions::NewWindow));
+        cx_a.run_until_parked();
+        (ruta_windows(cx_a), cx_a)
+    } else {
+        (start_on(&socket, &path, cx_b), cx_b)
+    };
+    assert_eq!(windows.len(), 1);
+    wait_for("the replay shows the output", cx, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains("kept-42")
+    });
+    assert!(has_running_command(windows[0], cx));
+}
+
+#[gpui::test]
+fn end_all_terminals_and_quit_asks_ends_every_shell_and_the_shell_host_exits(
+    cx: &mut TestAppContext,
+) {
+    let path = testing::folder("end-all").join("windows.json");
+    let (socket, host) = shell_host();
+    let windows = start_on(&socket, &path, cx);
+    type_line(windows[0], "sleep 30", cx);
+    wait_for("sleep runs", cx, |cx| has_running_command(windows[0], cx));
+
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    window_cx.simulate_input("end all terminals");
+    window_cx.simulate_keystrokes(&crate::test_keys("enter"));
+    window_cx.run_until_parked();
+    let (message, detail) = window_cx.pending_prompt().unwrap();
+    assert_eq!(message, "A command is running.");
+    assert_eq!(detail, "Quitting ends it.");
     window_cx.simulate_prompt_answer("Quit");
     window_cx.run_until_parked();
-    assert_eq!(saved::load(&path).windows.len(), 1);
+    testing::wait_for("the shell host exits", || host.is_finished());
+    let saved = saved::load(&path);
+    assert_eq!(saved.windows.len(), 1);
+    assert_eq!(saved.shells(), Vec::<u64>::new());
+}
+
+#[gpui::test]
+fn a_second_launch_opens_a_window_in_the_running_app(cx: &mut TestAppContext) {
+    let path = testing::folder("hand-over").join("windows.json");
+    let (socket, _host) = shell_host();
+    start_on(&socket, &path, cx);
+    let second = crate::shell_host::Connection::connect(&socket).unwrap();
+    assert!(second.hand_over().unwrap());
+    wait_for("a second window opens", cx, |cx| {
+        ruta_windows(cx).len() == 2
+    });
 }
 
 /// The program file in the restart tests, in the app bundle that a restart starts.
@@ -464,23 +733,23 @@ fn restart_ruta_with_a_running_command_asks_first(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn closing_a_window_with_a_running_command_asks_first(cx: &mut TestAppContext) {
+fn closing_one_of_two_windows_with_a_running_command_asks_first(cx: &mut TestAppContext) {
     let path = testing::folder("close-running").join("windows.json");
     let windows = start(&path, cx);
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
-    window_cx.simulate_input("sleep 30");
-    window_cx.simulate_keystrokes(&crate::test_keys("enter"));
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-n"));
+    type_line(windows[0], "sleep 30", cx);
     wait_for("sleep runs", cx, |cx| has_running_command(windows[0], cx));
 
     assert!(!window_cx.simulate_close());
     window_cx.simulate_prompt_answer("Cancel");
     window_cx.run_until_parked();
-    assert_eq!(ruta_windows(cx).len(), 1);
+    assert_eq!(ruta_windows(cx).len(), 2);
 
     assert!(!window_cx.simulate_close());
     window_cx.simulate_prompt_answer("Close");
     window_cx.run_until_parked();
-    assert_eq!(ruta_windows(cx).len(), 0);
+    assert_eq!(ruta_windows(cx).len(), 1);
 }
 
 #[gpui::test]
@@ -524,6 +793,19 @@ fn a_change_to_the_arrangement_is_saved_once_the_pause_ends(cx: &mut TestAppCont
     assert_eq!(saved_terminal_count(&path), 1);
     pass_the_pause(cx);
     assert_eq!(saved_terminal_count(&path), 2);
+}
+
+#[gpui::test]
+fn a_folder_change_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
+    let (path, _) = launched("save-cd", cx);
+    let inner = testing::folder("save-cd-inner");
+    let windows = ruta_windows(cx);
+    type_line(windows[0], &format!("cd {}", inner.display()), cx);
+    let saved_folder = |path: &Path| saved::load(path).windows[0].terminals[0].folder.clone();
+    testing::wait_for("the new folder is saved", || {
+        pass_the_pause(cx);
+        saved_folder(&path) == inner
+    });
 }
 
 #[gpui::test]

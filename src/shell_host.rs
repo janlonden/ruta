@@ -18,7 +18,7 @@ mod serve;
 mod socket;
 
 pub(crate) use connection::Connection;
-pub(crate) use protocol::ShellId;
+pub(crate) use protocol::{ListedShell, ShellId};
 
 /// The flag that makes `ruta` the shell host, followed by the socket's path.
 const FLAG: &str = "--shell-host";

@@ -15,6 +15,8 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, the three platforms and Claude C
 - On X11 and Wayland the platform `prompt` returns `None`, so GPUI draws its own fallback dialog. Ruta installs `confirmation_view::install` as the prompt builder there.
 - On Windows GPUI implements `open_url`, `reveal_path`, `open_with_system` and toasts, and registers the AppUserModelID under `HKCU\Software\Classes\AppUserModelId`. `appears_transparent` hides the system title bar. A release build needs `fxc.exe` from the Windows SDK. GPUI's source says Ctrl+Shift+0 can't be triggered.
 - The app uses `NullHttpClient`, so GPUI itself makes no request.
+- `App::shutdown` calls each `on_app_quit` handler before it clears the windows, so the synchronous part of a handler runs while every window and view is alive, and a view that a quit drops is dropped after it.
+- `on_reopen`, the Dock icon click of a running macOS app, is a method of `Application` and not of `App`, so `main.rs` registers it before `run`.
 
 ## GPUI's test platform
 
@@ -29,6 +31,8 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, the three platforms and Claude C
 - `get_menus` returns `Some` of an empty list until `set_menus` runs.
 - A prompt of the default builder is queued. `pending_prompt()` returns its message and detail, and `simulate_prompt_answer(label)` answers it. After `confirmation_view::install` the prompt is drawn in the window, and `window.has_active_prompt()` says whether it is open.
 - `cx.executor().advance_clock(..)` followed by `run_until_parked` drives a timer.
+- `App::quit` does nothing on the test platform, so `on_app_quit` handlers run only from `TestAppContext::quit` and the test's teardown. `VisualTestContext::simulate_close` calls the window's should-close handler and returns its answer, and doesn't remove the window.
+- A `#[gpui::test]` function with two `TestAppContext` arguments gets two apps on one executor, which can stand for a quit and a new launch.
 - On Windows `current_headless_renderer` returns `None` and `DirectWriteTextSystem` is `pub(crate)`, so screenshot tests can't run there.
 
 ## GPUI Kit (gpui-component and gpui-base 0.12.0)

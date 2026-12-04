@@ -53,6 +53,7 @@ fn menus(minimized: &[String]) -> Vec<Menu> {
             command(Command::OpenConfig),
             MenuItem::separator(),
             command(Command::Quit),
+            command(Command::EndAllAndQuit),
         ]),
         Menu::new("File").items([
             command(Command::NewWindow),

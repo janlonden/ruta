@@ -11,31 +11,58 @@ use gpui::App;
 
 use crate::pty::{Event, Pty};
 #[cfg(unix)]
-use crate::shell_host::Connection;
+use crate::shell_host::{Connection, ListedShell};
 use crate::shell_program::Shell;
 use crate::terminal_view::INITIAL_SIZE;
 
-/// The connection to the shell host, or why the app has none.
+/// The connection to the shell host, or why the app has none, and the shells it listed last.
 #[cfg(unix)]
-struct ShellHost(Result<Arc<Connection>, String>);
+struct ShellHost {
+    connection: Result<Arc<Connection>, String>,
+    listed: Vec<ListedShell>,
+}
 
 #[cfg(unix)]
 impl gpui::Global for ShellHost {}
+
+#[cfg(unix)]
+impl ShellHost {
+    fn new(connection: Result<Arc<Connection>, String>) -> ShellHost {
+        ShellHost {
+            connection,
+            listed: Vec::new(),
+        }
+    }
+}
+
+/// The connection of the app, once it has one.
+#[cfg(unix)]
+fn connection(cx: &App) -> Option<&Arc<Connection>> {
+    cx.try_global::<ShellHost>()?.connection.as_ref().ok()
+}
 
 /// Connects to the shell host of the running program, and starts it when none listens. A
 /// failure shows when a terminal opens, as the reason its shell can't start.
 #[cfg(unix)]
 pub(crate) fn connect_to_shell_host(cx: &mut App) {
     let connection = crate::shell_host::connect().map_err(|error| format!("{error:#}"));
-    cx.set_global(ShellHost(connection));
+    cx.set_global(ShellHost::new(connection));
 }
 
 /// Connects to a new shell host that runs in a thread of the test, unless the app has one.
 #[cfg(all(test, unix))]
 pub(crate) fn connect_to_test_shell_host(cx: &mut App) {
     if !cx.has_global::<ShellHost>() {
-        cx.set_global(ShellHost(Ok(crate::shell_host::tests::connection())));
+        let connection = crate::shell_host::tests::connection();
+        cx.set_global(ShellHost::new(Ok(connection)));
     }
+}
+
+/// Connects to the shell host of the test that listens on `socket`.
+#[cfg(all(test, unix))]
+pub(crate) fn connect_to_test_shell_host_at(socket: &Path, cx: &mut App) {
+    let connection = Connection::connect(socket).map_err(|error| format!("{error:#}"));
+    cx.set_global(ShellHost::new(connection));
 }
 
 /// Starts `shell` in `folder` in a new PTY, and returns it with the receiver of its events.
@@ -50,8 +77,14 @@ pub(crate) fn spawn(
     cx: &App,
 ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
     match cx.try_global::<ShellHost>() {
-        Some(ShellHost(Ok(connection))) => Pty::spawn(connection, shell, folder, INITIAL_SIZE),
-        Some(ShellHost(Err(problem))) => anyhow::bail!("{problem}"),
+        Some(ShellHost {
+            connection: Ok(connection),
+            ..
+        }) => Pty::spawn(connection, shell, folder, INITIAL_SIZE),
+        Some(ShellHost {
+            connection: Err(problem),
+            ..
+        }) => anyhow::bail!("{problem}"),
         None => anyhow::bail!("the app has no shell host"),
     }
 }
@@ -71,11 +104,54 @@ pub(crate) fn spawn(
     Pty::spawn(shell, folder, INITIAL_SIZE)
 }
 
-/// Ends every shell of the shell host, for a quit or a restart (`docs/design.md`, Windows and
-/// quitting).
+/// The numbers of the shells that run in the shell host, which `attach` can show. The app
+/// asks once per restore of windows, because a shell may end while no window shows it.
+#[cfg(unix)]
+pub(crate) fn running_shells(cx: &mut App) -> Vec<u64> {
+    let listed = connection(cx).map_or_else(|| Ok(Vec::new()), |connection| connection.list());
+    let listed = listed.unwrap_or_else(|error| {
+        // The windows then open without the shells, as on a launch without a shell host.
+        eprintln!("ruta: could not list the shells of the shell host: {error:#}");
+        Vec::new()
+    });
+    let running = listed.iter().map(|listed| listed.shell.0).collect();
+    if cx.has_global::<ShellHost>() {
+        cx.global_mut::<ShellHost>().listed = listed;
+    }
+    running
+}
+
+/// Has none, because on Windows the shells end with the app.
+#[cfg(windows)]
+pub(crate) fn running_shells(_: &mut App) -> Vec<u64> {
+    Vec::new()
+}
+
+/// Shows `shell`, one of `running_shells`, in a new terminal state, or `None` when it ended
+/// since or the shell host doesn't answer.
+#[cfg(unix)]
+pub(crate) fn attach(shell: u64, cx: &App) -> Option<(Pty, UnboundedReceiver<Event>)> {
+    let host = cx.try_global::<ShellHost>()?;
+    let connection = host.connection.as_ref().ok()?;
+    let listed = host.listed.iter().find(|listed| listed.shell.0 == shell)?;
+    Pty::attach(connection, listed).unwrap_or_else(|error| {
+        // The terminal then leaves the window, as when its shell ends.
+        eprintln!("ruta: could not show a shell of the shell host: {error:#}");
+        None
+    })
+}
+
+/// Has nothing to show, because on Windows no shell outlives the app.
+#[cfg(windows)]
+pub(crate) fn attach(_: u64, _: &App) -> Option<(Pty, UnboundedReceiver<Event>)> {
+    None
+}
+
+/// Ends every shell of the shell host, for "End all terminals and quit" or a restart
+/// (`docs/design.md`, Windows and quitting).
 #[cfg(unix)]
 pub(crate) fn end_all_shells(cx: &App) {
-    if let Some(ShellHost(Ok(connection))) = cx.try_global::<ShellHost>() {
+    if let Some(connection) = connection(cx) {
         connection.end_all();
     }
 }
@@ -83,3 +159,40 @@ pub(crate) fn end_all_shells(cx: &App) {
 /// Does nothing, because on Windows the shells end with the app.
 #[cfg(windows)]
 pub(crate) fn end_all_shells(_: &App) {}
+
+/// Closes the connection at a quit, so that the shells run on and no terminal ends with them.
+#[cfg(unix)]
+pub(crate) fn disconnect_from_shell_host(cx: &App) {
+    if let Some(connection) = connection(cx) {
+        connection.close();
+    }
+}
+
+/// Does nothing, because on Windows the shells end with the app.
+#[cfg(windows)]
+pub(crate) fn disconnect_from_shell_host(_: &App) {}
+
+/// Asks the Ruta whose window is connected to the shell host to open a new window, and says
+/// whether there was one to ask. Only one Ruta process talks to a shell host
+/// (`docs/design.md`, Windows and quitting).
+#[cfg(unix)]
+pub(crate) fn hand_over(cx: &App) -> bool {
+    connection(cx).is_some_and(|connection| {
+        connection.hand_over().unwrap_or_else(|error| {
+            eprintln!("ruta: could not ask the running Ruta for a window: {error:#}");
+            false
+        })
+    })
+}
+
+/// The asks of a later launch to open a new window, which only the first call gets.
+#[cfg(unix)]
+pub(crate) fn window_requests(cx: &App) -> Option<UnboundedReceiver<()>> {
+    connection(cx)?.take_window_requests()
+}
+
+/// Has none, because on Windows each launch is a Ruta of its own until ticket 05.
+#[cfg(windows)]
+pub(crate) fn window_requests(_: &App) -> Option<UnboundedReceiver<()>> {
+    None
+}

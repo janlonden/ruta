@@ -33,6 +33,8 @@ actions!(
         /// Opens the config file with the editor command in a new terminal.
         OpenConfig,
         Quit,
+        /// Ends every shell of the shell host and quits.
+        EndAllAndQuit,
         /// Starts the program file that an install put in place, and quits.
         Restart,
         /// Opens a window with one terminal in the folder of the active window's focused
@@ -195,6 +197,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::ScrollToBottom => Box::new(ScrollToBottom),
         Command::About => Box::new(About),
         Command::Quit => Box::new(Quit),
+        Command::EndAllAndQuit => Box::new(EndAllAndQuit),
         Command::NewWindow => Box::new(NewWindow),
         Command::ToggleSidebar => Box::new(ToggleSidebar),
         Command::ShowFileTree => Box::new(ShowFileTree),

@@ -17,10 +17,11 @@ use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::Term;
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 use anyhow::{Context, bail};
+use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use super::protocol::{ShellId, ToHost, ToWindow, VERSION};
 use super::{FLAG, Frames};
-use crate::pty::{Event, Listener, Size};
+use crate::pty::{Event, Listener, Replaying, Size};
 use crate::shell_program::Shell;
 
 /// How long a window waits for the shell host to start, and for an answer.
@@ -35,6 +36,8 @@ pub(crate) struct Connection {
     /// The answers to requests, held for the whole of a request so that answers can't cross.
     answers: Mutex<Receiver<ToWindow>>,
     feeds: Arc<Feeds>,
+    /// The asks of a second launch to open a new window, until the app takes them.
+    window_requests: Mutex<Option<UnboundedReceiver<()>>>,
 }
 
 /// The terminal states that the reader thread feeds.
@@ -50,6 +53,13 @@ struct Feed {
     term: Arc<FairMutex<Term<Listener>>>,
     listener: Listener,
     parser: Processor<StdSyncHandler>,
+}
+
+/// What the reader thread hands on besides the output: the answers to requests, and the asks
+/// to open a window.
+struct Answers {
+    answers: Sender<ToWindow>,
+    window_requests: UnboundedSender<()>,
 }
 
 /// Locks `mutex`. A thread that panicked while it held the lock left whole maps behind.
@@ -128,15 +138,21 @@ impl Connection {
         let reader = stream.try_clone()?;
         let feeds = Arc::new(Feeds::default());
         let (answers, answer) = mpsc::channel();
+        let (window_requests, window_requested) = unbounded();
         let reading = Arc::clone(&feeds);
+        let handing = Answers {
+            answers,
+            window_requests,
+        };
         std::thread::Builder::new()
             .name("shell host connection".into())
-            .spawn(move || read(reader, frames, &reading, &answers))
+            .spawn(move || read(reader, frames, &reading, &handing))
             .context("starting the reader of the shell host's connection")?;
         Ok(Arc::new(Connection {
             writer: Mutex::new(stream),
             answers: Mutex::new(answer),
             feeds,
+            window_requests: Mutex::new(Some(window_requested)),
         }))
     }
 
@@ -187,10 +203,25 @@ impl Connection {
         self.send(&ToHost::End { shell });
     }
 
+    /// Leaves the shell running in the shell host, which keeps its later output for the next
+    /// window that attaches it.
+    pub(crate) fn detach(&self, shell: ShellId) {
+        lock(&self.feeds.by_shell).remove(&shell);
+        self.send(&ToHost::Detach { shell });
+    }
+
     /// Hangs up every shell of the shell host.
     pub(crate) fn end_all(&self) {
         lock(&self.feeds.by_shell).clear();
         self.send(&ToHost::EndAll);
+    }
+
+    /// Closes the connection and leaves every shell running in the shell host, for a quit.
+    /// The terminals get no exit, and later messages go nowhere.
+    pub(crate) fn close(&self) {
+        lock(&self.feeds.by_shell).clear();
+        // A socket that is already closed has nothing to shut down.
+        let _ = lock(&self.writer).shutdown(Shutdown::Both);
     }
 
     /// Every shell of the shell host.
@@ -198,10 +229,6 @@ impl Connection {
     /// # Errors
     ///
     /// Returns the error of the connection when the shell host doesn't answer.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "ticket 04 lists the shells at a launch")
-    )]
     pub(crate) fn list(&self) -> anyhow::Result<Vec<super::protocol::ListedShell>> {
         match self.request(&ToHost::List, None)? {
             ToWindow::Shells(shells) => Ok(shells),
@@ -209,30 +236,43 @@ impl Connection {
         }
     }
 
-    /// The kept output of `shell` and where its unreceived bytes start, or `None` when the
-    /// shell is gone. Its later output goes into `term`.
+    /// Replays the kept output of `shell` into `term` and feeds its later output there too.
+    /// The replay drops the replies to terminal queries, and the bells in the bytes that a
+    /// window received before. Says whether the shell still runs.
     ///
     /// # Errors
     ///
     /// Returns the error of the connection when the shell host doesn't answer.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "ticket 04 replays the shells at a launch")
-    )]
     pub(crate) fn attach(
         &self,
         shell: ShellId,
         term: Arc<FairMutex<Term<Listener>>>,
         listener: Listener,
-    ) -> anyhow::Result<Option<(Vec<u8>, usize)>> {
+    ) -> anyhow::Result<bool> {
         let message = ToHost::Attach { shell };
         match self.request(&message, Some(Feed::new(term, listener)))? {
-            ToWindow::Replay {
-                bytes, unreceived, ..
-            } => Ok(Some((bytes, unreceived))),
-            ToWindow::Ended { .. } => Ok(None),
+            ToWindow::Replay { .. } => Ok(true),
+            ToWindow::Ended { .. } => Ok(false),
             other => bail!("the shell host answered the attach with {other:?}"),
         }
+    }
+
+    /// Asks another window connected to the shell host to open a new window, and says
+    /// whether one was connected to ask.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the connection when the shell host doesn't answer.
+    pub(crate) fn hand_over(&self) -> anyhow::Result<bool> {
+        match self.request(&ToHost::HandOver, None)? {
+            ToWindow::HandedOver { handed } => Ok(handed),
+            other => bail!("the shell host answered the hand-over with {other:?}"),
+        }
+    }
+
+    /// The asks of a later launch to open a new window. Only the first call gets them.
+    pub(crate) fn take_window_requests(&self) -> Option<UnboundedReceiver<()>> {
+        lock(&self.window_requests).take()
     }
 
     /// Sends `message` and waits for its answer. `feed` is the terminal state of the shell
@@ -287,6 +327,26 @@ impl Feed {
         self.parser.sync_timeout().sync_timeout()
     }
 
+    /// Parses the kept output of a shell, of which the bytes from `unreceived` on reached no
+    /// window, with the replies to queries and the bells that a window saw dropped.
+    fn replay(&mut self, bytes: &[u8], unreceived: usize) {
+        let (received, unreceived) = bytes.split_at(unreceived.min(bytes.len()));
+        {
+            let mut term = self.term.lock();
+            self.listener.set_replaying(Replaying::Received);
+            self.parser.advance(&mut *term, received);
+            self.listener.set_replaying(Replaying::Unreceived);
+            self.parser.advance(&mut *term, unreceived);
+            // A replay that ends inside a synchronized update shows what it held, with its
+            // replies dropped too.
+            if self.sync_deadline().is_some() {
+                self.parser.stop_sync(&mut *term);
+            }
+            self.listener.set_replaying(Replaying::No);
+        }
+        self.listener.send_event(Event::Wakeup);
+    }
+
     /// Ends a synchronized update that timed out, as alacritty's `EventLoop` does.
     fn end_sync(&mut self) {
         self.parser.stop_sync(&mut *self.term.lock());
@@ -295,7 +355,7 @@ impl Feed {
 }
 
 /// Reads the shell host's messages until the connection closes, and then ends every terminal.
-fn read(mut stream: UnixStream, mut frames: Frames, feeds: &Feeds, answers: &Sender<ToWindow>) {
+fn read(mut stream: UnixStream, mut frames: Frames, feeds: &Feeds, answers: &Answers) {
     loop {
         // A synchronized update that times out shows what it held, so the read waits no
         // longer than the first one's deadline.
@@ -333,9 +393,9 @@ fn read(mut stream: UnixStream, mut frames: Frames, feeds: &Feeds, answers: &Sen
     }
 }
 
-/// Feeds output to its terminal, closes the terminal of a shell that ended, and hands answers
-/// to the request that waits.
-fn handle(message: ToWindow, feeds: &Feeds, answers: &Sender<ToWindow>) {
+/// Feeds output to its terminal, closes the terminal of a shell that ended, replays a shell
+/// that a request attaches, and hands answers to the request that waits.
+fn handle(message: ToWindow, feeds: &Feeds, answers: &Answers) {
     match message {
         ToWindow::Output { shell, bytes } => {
             if let Some(feed) = lock(&feeds.by_shell).get_mut(&shell) {
@@ -348,19 +408,39 @@ fn handle(message: ToWindow, feeds: &Feeds, answers: &Sender<ToWindow>) {
             // Only an attach to a shell that is gone gets an end for a shell without a feed.
             None => answer(message, answers),
         },
-        ToWindow::Opened { shell, .. } | ToWindow::Replay { shell, .. } => {
+        ToWindow::Opened { shell, .. } => {
             if let Some(feed) = lock(&feeds.waiting).take() {
                 lock(&feeds.by_shell).insert(shell, feed);
             }
             answer(message, answers);
         }
-        ToWindow::Hello { .. } | ToWindow::NotOpened { .. } | ToWindow::Shells(_) => {
+        // The replay goes into the terminal before the feed takes the shell's later output,
+        // which the shell host sends after it.
+        ToWindow::Replay {
+            shell,
+            ref bytes,
+            unreceived,
+        } => {
+            if let Some(mut feed) = lock(&feeds.waiting).take() {
+                feed.replay(bytes, unreceived);
+                lock(&feeds.by_shell).insert(shell, feed);
+            }
+            answer(message, answers);
+        }
+        // The send fails only once the connection is dropped, and then no app takes the ask.
+        ToWindow::OpenWindow => {
+            let _ = answers.window_requests.unbounded_send(());
+        }
+        ToWindow::Hello { .. }
+        | ToWindow::NotOpened { .. }
+        | ToWindow::Shells(_)
+        | ToWindow::HandedOver { .. } => {
             answer(message, answers);
         }
     }
 }
 
-fn answer(message: ToWindow, answers: &Sender<ToWindow>) {
+fn answer(message: ToWindow, answers: &Answers) {
     // The send fails only once the connection is dropped, and then no request waits.
-    let _ = answers.send(message);
+    let _ = answers.answers.send(message);
 }

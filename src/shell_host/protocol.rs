@@ -61,6 +61,12 @@ pub(crate) enum ToHost {
     /// Asks for the shell's kept output as `ToWindow::Replay`, and for its later output. A
     /// shell that is gone gets `ToWindow::Ended` instead.
     Attach { shell: ShellId },
+    /// Asks another connected window to open a new window, for a second launch of the same
+    /// program (`docs/design.md`, Windows and quitting). The answer is `ToWindow::HandedOver`.
+    HandOver,
+    /// Keeps the shell's later output in its buffer and sends it to no window, until a window
+    /// attaches it again. The window closed, and the shell runs on.
+    Detach { shell: ShellId },
 }
 
 /// A message from the shell host to a window.
@@ -85,6 +91,11 @@ pub(crate) enum ToWindow {
         bytes: Vec<u8>,
         unreceived: usize,
     },
+    /// The answer to `ToHost::HandOver`: whether another window was connected and got
+    /// `ToWindow::OpenWindow`.
+    HandedOver { handed: bool },
+    /// Another launch of the same program asks this window to open a new window.
+    OpenWindow,
 }
 
 /// A frame whose length is over `MAX_FRAME`.
@@ -118,12 +129,16 @@ const END: u8 = 4;
 const END_ALL: u8 = 5;
 const LIST: u8 = 6;
 const ATTACH: u8 = 7;
+const HAND_OVER: u8 = 8;
+const DETACH: u8 = 9;
 const OPENED: u8 = 1;
 const NOT_OPENED: u8 = 2;
 const SHELLS: u8 = 3;
 const OUTPUT: u8 = 4;
 const ENDED: u8 = 5;
 const REPLAY: u8 = 6;
+const HANDED_OVER: u8 = 7;
+const OPEN_WINDOW: u8 = 8;
 
 impl ToHost {
     /// The message as a frame.
@@ -153,6 +168,8 @@ impl ToHost {
             ToHost::EndAll => frame.kind(END_ALL),
             ToHost::List => frame.kind(LIST),
             ToHost::Attach { shell } => frame.kind(ATTACH).shell(*shell),
+            ToHost::HandOver => frame.kind(HAND_OVER),
+            ToHost::Detach { shell } => frame.kind(DETACH).shell(*shell),
         }
         .finish()
     }
@@ -194,6 +211,10 @@ impl ToHost {
             ATTACH => ToHost::Attach {
                 shell: fields.shell()?,
             },
+            HAND_OVER => ToHost::HandOver,
+            DETACH => ToHost::Detach {
+                shell: fields.shell()?,
+            },
             _ => return None,
         };
         fields.0.is_empty().then_some(message)
@@ -228,6 +249,8 @@ impl ToWindow {
                 .shell(*shell)
                 .bytes(bytes)
                 .number(*unreceived as u32),
+            ToWindow::HandedOver { handed } => frame.kind(HANDED_OVER).number(u32::from(*handed)),
+            ToWindow::OpenWindow => frame.kind(OPEN_WINDOW),
         }
         .finish()
     }
@@ -272,6 +295,14 @@ impl ToWindow {
                 bytes: fields.bytes()?.to_vec(),
                 unreceived: fields.number()? as usize,
             },
+            HANDED_OVER => ToWindow::HandedOver {
+                handed: match fields.number()? {
+                    0 => false,
+                    1 => true,
+                    _ => return None,
+                },
+            },
+            OPEN_WINDOW => ToWindow::OpenWindow,
             _ => return None,
         };
         fields.0.is_empty().then_some(message)
