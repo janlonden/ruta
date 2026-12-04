@@ -456,3 +456,60 @@ fn enter_tab_and_backspace_send_their_codes_when_the_program_asks_for_every_key(
     );
     assert_eq!(press_in(every, "", "a", Some("a")), None);
 }
+
+#[test]
+fn option_delete_deletes_the_next_word_on_macos() {
+    assert_eq!(press("alt", "delete", None), Some(b"\x1bd".to_vec()));
+    assert_eq!(
+        press_in(KITTY, "alt", "delete", None),
+        Some(b"\x1bd".to_vec())
+    );
+    let meta = press_with(Platform::MacOs, OptionKey::Meta, "alt", "delete");
+    assert_eq!(meta, Some(b"\x1bd".to_vec()));
+}
+
+#[test]
+fn ctrl_delete_deletes_the_next_word_on_linux_and_windows() {
+    for platform in [Platform::Linux, Platform::Windows] {
+        for mode in [TermMode::empty(), KITTY] {
+            let bytes = press_on(platform, mode, "ctrl", "delete");
+            assert_eq!(bytes, Some(b"\x1bd".to_vec()));
+        }
+    }
+}
+
+#[test]
+fn cmd_delete_deletes_to_the_end_of_the_line_on_macos() {
+    assert_eq!(press("cmd", "delete", None), Some(vec![0x0b]));
+    assert_eq!(press_in(KITTY, "cmd", "delete", None), Some(vec![0x0b]));
+    for platform in [Platform::Linux, Platform::Windows] {
+        assert_eq!(press_on(platform, TermMode::empty(), "cmd", "delete"), None);
+    }
+}
+
+#[test]
+fn modified_insert_delete_and_page_keys_carry_the_xterm_modifier() {
+    for platform in [Platform::MacOs, Platform::Linux, Platform::Windows] {
+        let send = |modifiers, key| press_on(platform, TermMode::empty(), modifiers, key);
+        assert_eq!(send("shift", "delete"), Some(b"\x1b[3;2~".to_vec()));
+        assert_eq!(send("ctrl shift", "delete"), Some(b"\x1b[3;6~".to_vec()));
+        assert_eq!(send("ctrl", "insert"), Some(b"\x1b[2;5~".to_vec()));
+        assert_eq!(send("alt", "insert"), Some(b"\x1b[2;3~".to_vec()));
+        assert_eq!(send("ctrl", "pageup"), Some(b"\x1b[5;5~".to_vec()));
+        assert_eq!(send("alt", "pagedown"), Some(b"\x1b[6;3~".to_vec()));
+        assert_eq!(send("shift", "pagedown"), Some(b"\x1b[6;2~".to_vec()));
+    }
+    assert_eq!(press("ctrl", "delete", None), Some(b"\x1b[3;5~".to_vec()));
+    let linux = press_on(Platform::Linux, TermMode::empty(), "alt", "delete");
+    assert_eq!(linux, Some(b"\x1b[3;3~".to_vec()));
+    let windows = press_on(Platform::Windows, TermMode::empty(), "alt", "delete");
+    assert_eq!(windows, Some(b"\x1b[3;3~".to_vec()));
+}
+
+#[test]
+fn alt_delete_keeps_the_xterm_modifier_under_the_kitty_protocol_on_linux_and_windows() {
+    for platform in [Platform::Linux, Platform::Windows] {
+        let bytes = press_on(platform, KITTY, "alt", "delete");
+        assert_eq!(bytes, Some(b"\x1b[3;3~".to_vec()));
+    }
+}

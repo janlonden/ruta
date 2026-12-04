@@ -20,6 +20,25 @@ pub(crate) struct Modifiers {
     pub(crate) platform: bool,
 }
 
+impl Modifiers {
+    const ALT: Self = Self {
+        control: false,
+        alt: true,
+        shift: false,
+        platform: false,
+    };
+    const CONTROL: Self = Self {
+        alt: false,
+        control: true,
+        ..Self::ALT
+    };
+    const PLATFORM: Self = Self {
+        alt: false,
+        platform: true,
+        ..Self::ALT
+    };
+}
+
 /// What Option and a key that types a character send on macOS, from the setting
 /// `option-as-meta` (`docs/design.md`, Keyboard).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,17 +89,20 @@ pub(crate) fn encode(
         Platform::MacOs => option == OptionKey::Meta,
         Platform::Linux | Platform::Windows => true,
     };
+    if let Some(bytes) = word_key(press, platform) {
+        return Some(bytes.to_vec());
+    }
     if let Some(bytes) = kitty(press, mode, alt_is_meta) {
         return Some(bytes);
     }
     if alt_is_meta && let Some(bytes) = meta(press) {
         return Some(bytes);
     }
-    if let Some(bytes) = option_word_motion(press, platform) {
-        return Some(bytes.to_vec());
-    }
     if let Some(letter) = cursor_key_letter(press.key) {
         return Some(cursor_key(letter, modifiers, mode));
+    }
+    if let Some(number) = tilde_key_number(press.key) {
+        return Some(tilde_key(number, modifiers));
     }
     let named: Option<&[u8]> = match press.key {
         "enter" => Some(b"\r"),
@@ -92,10 +114,6 @@ pub(crate) fn encode(
         "escape" => Some(b"\x1b"),
         "tab" if modifiers.shift => Some(b"\x1b[Z"),
         "tab" => Some(b"\t"),
-        "insert" => Some(b"\x1b[2~"),
-        "delete" => Some(b"\x1b[3~"),
-        "pageup" => Some(b"\x1b[5~"),
-        "pagedown" => Some(b"\x1b[6~"),
         "f1" => Some(b"\x1bOP"),
         "f2" => Some(b"\x1bOQ"),
         "f3" => Some(b"\x1bOR"),
@@ -121,11 +139,11 @@ pub(crate) fn encode(
 
 /// The Kitty keyboard protocol's sequence for a key that legacy bytes can't tell apart, for a
 /// program that turned the protocol on. Returns `None` for the keys whose legacy bytes the
-/// protocol keeps: unmodified keys, arrows, Home and End, which already carry xterm's
-/// modifier, and Alt or Ctrl alone with Backspace, which edit the line (`docs/design.md`,
-/// Keyboard). Keys that type text with no modifier or with Shift alone stay with the input
-/// handler, even when the program asks for every key as a sequence, so that dead keys and
-/// input methods can compose.
+/// protocol keeps: unmodified keys, arrows, Home, End, Insert, Delete, Page Up and Page Down,
+/// which already carry xterm's modifier, and Alt or Ctrl alone with Backspace, which edit the
+/// line (`docs/design.md`, Keyboard). Keys that type text with no modifier or with Shift alone
+/// stay with the input handler, even when the program asks for every key as a sequence, so
+/// that dead keys and input methods can compose.
 fn kitty(press: &KeyPress, mode: TermMode, alt_is_meta: bool) -> Option<Vec<u8>> {
     let every_key = mode.contains(TermMode::REPORT_ALL_KEYS_AS_ESC);
     if !every_key && !mode.contains(TermMode::DISAMBIGUATE_ESC_CODES) {
@@ -139,17 +157,8 @@ fn kitty(press: &KeyPress, mode: TermMode, alt_is_meta: bool) -> Option<Vec<u8>>
         1 => format!("\x1b[{code}u").into_bytes(),
         _ => format!("\x1b[{code};{parameter}u").into_bytes(),
     };
-    let tilde = |number: u8| format!("\x1b[{number};{parameter}~").into_bytes();
-    let line_editing = modifiers
-        == Modifiers {
-            alt: true,
-            ..Modifiers::default()
-        }
-        || modifiers
-            == Modifiers {
-                control: true,
-                ..Modifiers::default()
-            };
+    let tilde = |number: u8| tilde_key(number, modifiers);
+    let line_editing = modifiers == Modifiers::ALT || modifiers == Modifiers::CONTROL;
     match press.key {
         "escape" => Some(csi_u("27".into())),
         "enter" if modified || every_key => Some(csi_u("13".into())),
@@ -158,10 +167,6 @@ fn kitty(press: &KeyPress, mode: TermMode, alt_is_meta: bool) -> Option<Vec<u8>>
             Some(csi_u("127".into()))
         }
         _ if !modified => None,
-        "insert" => Some(tilde(2)),
-        "delete" => Some(tilde(3)),
-        "pageup" => Some(tilde(5)),
-        "pagedown" => Some(tilde(6)),
         "f1" => Some(format!("\x1b[1;{parameter}P").into_bytes()),
         "f2" => Some(format!("\x1b[1;{parameter}Q").into_bytes()),
         // The protocol moves F3 off `CSI R`, which is also the cursor position report.
@@ -202,20 +207,18 @@ fn kitty(press: &KeyPress, mode: TermMode, alt_is_meta: bool) -> Option<Vec<u8>>
     }
 }
 
-/// The line-editing bytes that Ghostty sends on macOS for `⌘←`, `⌘→` and `⌘⌫`. Linux
+/// The line-editing bytes of the Cmd chords on macOS. `⌘←`, `⌘→` and `⌘⌫` send `^A`, `^E` and
+/// `^U`, as Ghostty does. `⌘fn⌫` sends `^K`, which deletes to the end of the line. Linux
 /// terminals send nothing for Super with these keys, so Ruta doesn't either.
 fn cmd_chord(press: &KeyPress, platform: Platform) -> Option<Vec<u8>> {
-    let only_cmd = Modifiers {
-        platform: true,
-        ..Modifiers::default()
-    };
-    if platform != Platform::MacOs || press.modifiers != only_cmd {
+    if platform != Platform::MacOs || press.modifiers != Modifiers::PLATFORM {
         return None;
     }
     match press.key {
         "left" => Some(vec![0x01]),
         "right" => Some(vec![0x05]),
         "backspace" => Some(vec![0x15]),
+        "delete" => Some(vec![0x0b]),
         _ => None,
     }
 }
@@ -283,21 +286,21 @@ pub(crate) fn wheel_arrows(lines: i32, mode: TermMode) -> Vec<u8> {
     cursor_key(letter, Modifiers::default(), mode).repeat(lines.unsigned_abs() as usize)
 }
 
-/// The readline word motions for Option+Left and Option+Right on macOS.
-fn option_word_motion(press: &KeyPress, platform: Platform) -> Option<&'static [u8]> {
+/// The readline bytes that move one word or delete the next word: `⌥←`, `⌥→` and `fn⌥⌫` on
+/// macOS, and `Ctrl+Delete` on Linux and Windows. They edit the line, so they keep these bytes
+/// under the Kitty protocol (`docs/design.md`, Keyboard).
+fn word_key(press: &KeyPress, platform: Platform) -> Option<&'static [u8]> {
     // macOS terminals send these, and zsh binds them by default but not the xterm form.
     // GNOME Terminal and Konsole send the xterm form for Alt and an arrow, so Linux falls
     // through to it.
-    let only_alt = Modifiers {
-        alt: true,
-        ..Modifiers::default()
-    };
-    if platform != Platform::MacOs || press.modifiers != only_alt {
-        return None;
-    }
+    let macos_alt = platform == Platform::MacOs && press.modifiers == Modifiers::ALT;
+    // zsh and bash bind nothing to xterm's `ESC [3;5~`. ConPTY turns `ESC d` into Alt+D,
+    // which PSReadLine binds to KillWord.
+    let non_macos_control = platform != Platform::MacOs && press.modifiers == Modifiers::CONTROL;
     match press.key {
-        "left" => Some(b"\x1bb"),
-        "right" => Some(b"\x1bf"),
+        "left" if macos_alt => Some(b"\x1bb"),
+        "right" if macos_alt => Some(b"\x1bf"),
+        "delete" if macos_alt || non_macos_control => Some(b"\x1bd"),
         _ => None,
     }
 }
@@ -316,6 +319,34 @@ fn xterm_modifier(modifiers: Modifiers) -> Option<u8> {
     let bits =
         u8::from(modifiers.shift) | u8::from(modifiers.alt) << 1 | u8::from(modifiers.control) << 2;
     (bits != 0).then_some(bits + 1)
+}
+
+/// xterm's sequence for a key that ends in `~`, such as `ESC [3~` for Delete, with the
+/// modifier parameter when a modifier is held, as in `ESC [3;5~` for Ctrl+Delete.
+fn tilde_key(number: u8, modifiers: Modifiers) -> Vec<u8> {
+    // The number is from 2 to 24, so it has one or two digits. The parameter is from 2 to 8.
+    let mut bytes = vec![0x1b, b'['];
+    if number >= 10 {
+        bytes.push(b'0' + number / 10);
+    }
+    bytes.push(b'0' + number % 10);
+    if let Some(parameter) = xterm_modifier(modifiers) {
+        bytes.extend([b';', b'0' + parameter]);
+    }
+    bytes.push(b'~');
+    bytes
+}
+
+/// The number in xterm's sequence for Insert, Delete, Page Up and Page Down, such as 3 in
+/// `ESC [3~`.
+fn tilde_key_number(key: &str) -> Option<u8> {
+    match key {
+        "insert" => Some(2),
+        "delete" => Some(3),
+        "pageup" => Some(5),
+        "pagedown" => Some(6),
+        _ => None,
+    }
 }
 
 fn cursor_key_letter(key: &str) -> Option<u8> {

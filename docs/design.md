@@ -201,8 +201,13 @@ In a terminal, a few keys send the line-editing bytes that other terminals send.
 | `⌥←`, `⌥→` (macOS) | `ESC b`, `ESC f` | Moves one word back or forward |
 | `⌥⌫` (macOS) | `ESC DEL` | Deletes the word before the cursor |
 | `Ctrl+Backspace` | `^W` | Deletes the word before the cursor |
+| `fn⌥⌫` (macOS) | `ESC d` | Deletes the word after the cursor |
+| `⌘fn⌫` (macOS) | `^K` | Deletes the text after the cursor |
+| `Ctrl+Delete` (Linux, Windows) | `ESC d` | Deletes the word after the cursor |
 
 Other Cmd chords send nothing to the shell.
+
+`Ctrl+Delete` on Linux and Windows sends `ESC d` and not xterm's `ESC [3;5~`, because zsh and bash bind nothing to the xterm form. On Windows ConPTY turns `ESC d` into `Alt+D`, which PSReadLine binds to deleting the next word. Delete, Insert, Page Up and Page Down with Shift, Alt or Ctrl send xterm's sequence with the modifier, as the arrows, Home and End do. So `Ctrl+Delete` on macOS sends `ESC [3;5~`, and `Alt+Delete` on Linux sends `ESC [3;3~`. `⇧PageUp` and `⇧PageDown` still scroll the scrollback, because a command bound to a key wins over the bytes the key sends.
 
 The rename field, the queries of the palette and the file search, and the field of the search row edit as a macOS, Linux or Windows text field does. They have a caret, selection with Shift, `⌘A`, `⌘C`, `⌘V`, `⌘X`, undo and input methods. `⌘←` and `⌘→` move to the start and the end, `⌥←` and `⌥→` move one word, `⌥⌫` and `Ctrl+Backspace` delete the word before the caret, and `⌘⌫` deletes the text before it. On Linux and Windows `Ctrl+←` and `Ctrl+→` move one word. A field's keys win over a command bound to the same key in the config file while the field has the keyboard, and other chords reach the window. A right-click in a field does nothing. The rename field opens with its text selected, so typing replaces it. macOS takes `Ctrl+←` and `Ctrl+→` for switching Spaces unless that system shortcut is off.
 
