@@ -1,5 +1,5 @@
-//! Starts Ruta: it watches the config file, restores the windows and runs the app. This file is
-//! in the shell.
+//! Starts Ruta: it watches the config file, restores the windows and runs the app, or runs the
+//! shell host when the arguments ask for it. This file is in the shell.
 
 // A release of ruta.exe opens no console window next to its own. A debug build keeps the
 // console, so `cargo run` on Windows shows a panic.
@@ -9,6 +9,14 @@ use gpui::{App, AppContext};
 use ruta::{config, settings};
 
 fn main() {
+    #[cfg(unix)]
+    if let Some(socket) = ruta::shell_host::socket_in_args(std::env::args_os().skip(1)) {
+        if let Err(error) = ruta::shell_host::run(&socket) {
+            eprintln!("ruta: the shell host stopped: {error:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
     gpui_platform::application().run(|cx: &mut App| {
         ruta::kit::init(cx);
         // install.ps1 renames a running ruta.exe to ruta.exe.old, and only a launch after the

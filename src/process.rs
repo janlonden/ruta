@@ -56,6 +56,52 @@ pub(crate) fn working_directory(pid: u32) -> Option<PathBuf> {
     std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
 }
 
+/// The process group in the foreground of the terminal of process `pid`, or `None` once the
+/// process is gone or has no terminal. A process of the same user can ask, without the PTY's
+/// file (`docs/facts.md`, macOS).
+#[cfg(target_os = "macos")]
+pub(crate) fn foreground_group(pid: u32) -> Option<i32> {
+    // SAFETY: `proc_bsdinfo` is plain C data, for which all zero bytes are a valid value.
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of_val(&info) as i32;
+    // SAFETY: the buffer is `info`, which is `size` bytes long, and proc_pidinfo writes at
+    // most `size` bytes into it.
+    let written = unsafe {
+        libc::proc_pidinfo(
+            pid as i32,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            (&raw mut info).cast(),
+            size,
+        )
+    };
+    let group = info.e_tpgid as i32;
+    (written == size && group > 0).then_some(group)
+}
+
+/// The process group in the foreground of the terminal of process `pid`, field 8 (`tpgid`) of
+/// `/proc/<pid>/stat`, or `None` once the process is gone or has no terminal
+/// (`docs/facts.md`, Linux).
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) fn foreground_group(pid: u32) -> Option<i32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // The fields after the name in parentheses: state, ppid, pgrp, session, tty_nr, tpgid.
+    let close = stat.rfind(')')?;
+    let group: i32 = stat[close + 1..].split_whitespace().nth(5)?.parse().ok()?;
+    (group > 0).then_some(group)
+}
+
+/// Takes this process out of the session and the process group it started in, so that
+/// neither a Ctrl+C in the terminal that ran `cargo run` nor the close of that terminal reaches
+/// the shell host.
+#[cfg(unix)]
+pub(crate) fn start_session() {
+    // SAFETY: setsid takes no arguments and changes only this process's session. It fails
+    // only when the process already leads a process group, and then it keeps the session it
+    // has, which is all a failure can do.
+    let _ = unsafe { libc::setsid() };
+}
+
 /// The command name of a live process in a process group: the group leader's, or another
 /// member's once the leader has exited. The name is the executable's file name, cut to 15
 /// bytes by the kernel. `None` when the group has no live process.

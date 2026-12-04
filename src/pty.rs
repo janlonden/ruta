@@ -1,40 +1,55 @@
-//! A shell on a PTY, with the terminal state that `alacritty_terminal` keeps for it. This
-//! module is in the edge layer.
+//! The terminal state that `alacritty_terminal` keeps for a shell, and the shell behind it. On
+//! macOS and Linux the shell runs in the shell host, and its output arrives over the
+//! connection. On Windows it runs on a PTY of Ruta's own. This module is in the edge layer.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
 #[cfg(unix)]
 use std::ffi::{CStr, OsStr, OsString};
-#[cfg(unix)]
-use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub(crate) use alacritty_terminal::event::Event;
 use alacritty_terminal::event::{EventListener, WindowSize};
+#[cfg(windows)]
 use alacritty_terminal::event_loop::{EventLoop, EventLoopSender, Msg};
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::{Config, Term};
 use alacritty_terminal::tty;
+#[cfg(windows)]
 use anyhow::Context;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::process;
+#[cfg(unix)]
+use crate::shell_host::{Connection, ShellId};
 use crate::shell_program::Shell;
 #[cfg(windows)]
 use crate::shell_program::program_name;
 
+#[cfg(unix)]
+pub(crate) mod hosted;
+#[cfg(windows)]
 mod scanning;
 
 #[cfg(windows)]
 use crate::shell_integration::Integration;
 
+#[cfg(windows)]
 use scanning::{ReportedFolder, ScanningPty};
 
 /// Forwards events from the PTY reader thread to whoever holds the receiver.
 #[derive(Clone)]
 pub(crate) struct Listener(UnboundedSender<Event>);
+
+impl Listener {
+    /// A listener and the receiver of the events it forwards.
+    pub(crate) fn new() -> (Listener, UnboundedReceiver<Event>) {
+        let (sender, receiver) = unbounded();
+        (Listener(sender), receiver)
+    }
+}
 
 impl EventListener for Listener {
     fn send_event(&self, event: Event) {
@@ -108,28 +123,52 @@ impl Shell {
     }
 }
 
-/// A running shell. Dropping it ends the reader thread, which hangs up the shell.
+/// A running shell and its terminal state. Dropping it hangs up the shell.
 pub(crate) struct Pty {
     term: Arc<FairMutex<Term<Listener>>>,
-    sender: EventLoopSender,
     size: Size,
     pid: u32,
     #[cfg(unix)]
-    master: OwnedFd,
+    shell: ShellId,
+    #[cfg(unix)]
+    connection: Arc<Connection>,
+    #[cfg(windows)]
+    sender: EventLoopSender,
     /// The folder the shell started in.
     #[cfg(windows)]
     folder: PathBuf,
-    #[cfg_attr(
-        all(unix, not(test)),
-        expect(
-            dead_code,
-            reason = "macOS and Linux ask the OS for the folder (ADR 0005)"
-        )
-    )]
+    #[cfg(windows)]
     reported_folder: ReportedFolder,
 }
 
 impl Pty {
+    /// Opens `shell` in `folder` on a new PTY of `size` in the shell host of `connection`,
+    /// and returns the PTY with the receiver of its events.
+    ///
+    /// # Errors
+    ///
+    /// Returns the shell host's reason when the shell can't start, and the error of the
+    /// connection when the shell host doesn't answer.
+    #[cfg(unix)]
+    pub(crate) fn spawn(
+        connection: &Arc<Connection>,
+        shell: &Shell,
+        folder: &Path,
+        size: Size,
+    ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
+        let (listener, events_rx) = Listener::new();
+        let term = Arc::new(FairMutex::new(new_term(size, listener.clone())));
+        let (shell, pid) = connection.open(shell, folder, size, Arc::clone(&term), listener)?;
+        let pty = Pty {
+            term,
+            size,
+            pid,
+            shell,
+            connection: Arc::clone(connection),
+        };
+        Ok((pty, events_rx))
+    }
+
     /// Starts `shell` in `folder` on a new PTY of `size`, and returns the PTY with the
     /// receiver of its events.
     ///
@@ -137,63 +176,22 @@ impl Pty {
     ///
     /// Returns the error of the system call that failed when the PTY, the shell or the
     /// reader thread can't be started.
+    #[cfg(windows)]
     pub(crate) fn spawn(
         shell: &Shell,
         folder: &Path,
         size: Size,
     ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
-        let (events_tx, events_rx) = unbounded();
-        let listener = Listener(events_tx);
-        // Programs such as Claude Code ask for the Kitty keyboard protocol to tell Shift+Enter
-        // from Enter, and alacritty_terminal ignores the request unless this is on.
-        let config = Config {
-            kitty_keyboard: true,
-            ..Config::default()
-        };
-        let term = Term::new(config, &size, listener.clone());
-        let term = Arc::new(FairMutex::new(term));
-
-        let mut env = HashMap::from([
-            ("TERM".into(), "xterm-256color".into()),
-            ("COLORTERM".into(), "truecolor".into()),
-        ]);
-        #[cfg(unix)]
-        if let Some(path) = path_for_shells() {
-            env.insert("PATH".into(), path);
-        }
-        #[cfg(windows)]
-        let shell = &with_integration(shell, &mut env);
-        let options = tty::Options {
-            // On macOS, alacritty_terminal starts a shell of `None` through `/usr/bin/login`,
-            // and the child pid would then be login's, not the shell's.
-            shell: Some(tty::Shell::new(shell.program.clone(), shell.args.clone())),
-            working_directory: Some(folder.to_path_buf()),
-            drain_on_exit: true,
-            env,
-            // Windows hands a program one command line, and the C runtime's quoting splits it
-            // back into the arguments.
-            #[cfg(windows)]
-            escape_args: true,
-        };
-        #[cfg(windows)]
+        let (listener, events_rx) = Listener::new();
+        let term = Arc::new(FairMutex::new(new_term(size, listener.clone())));
         process::pass_ctrl_c_to_children();
-        let pty = tty::new(&options, size.into(), 0).context("opening a PTY for the shell")?;
-        #[cfg(unix)]
-        let pid = pty.child().id();
-        #[cfg(windows)]
+        let pty = tty::new(&tty_options(shell, folder), size.into(), 0)
+            .context("opening a PTY for the shell")?;
         let pid = pty
             .child_watcher()
             .pid()
             .context("reading the process id of the shell")?
             .get();
-        // The event loop takes the PTY and closes its file when it ends, so a duplicate
-        // keeps the master open for questions such as the foreground process group.
-        #[cfg(unix)]
-        let master: OwnedFd = pty
-            .file()
-            .try_clone()
-            .context("keeping the PTY's master open")?
-            .into();
         let reported_folder = ReportedFolder::default();
         let pty = ScanningPty::new(pty, reported_folder.clone());
         let event_loop = EventLoop::new(term.clone(), listener, pty, true, false)
@@ -206,9 +204,6 @@ impl Pty {
             sender,
             size,
             pid,
-            #[cfg(unix)]
-            master,
-            #[cfg(windows)]
             folder: folder.to_path_buf(),
             reported_folder,
         };
@@ -226,7 +221,7 @@ impl Pty {
     }
 
     /// The last folder that the shell reported through shell integration.
-    #[cfg(any(windows, test))]
+    #[cfg(windows)]
     fn reported_folder(&self) -> Option<PathBuf> {
         self.reported_folder.get()
     }
@@ -238,12 +233,10 @@ impl Pty {
     }
 
     /// The process group in the foreground of the terminal, or `None` once the shell is gone.
+    /// The shell host has the PTY, so the group comes from the shell's process.
     #[cfg(unix)]
     pub(crate) fn foreground_process_group(&self) -> Option<i32> {
-        // SAFETY: tcgetpgrp only reads the file descriptor, and `self.master` keeps it open
-        // for the whole call.
-        let group = unsafe { libc::tcgetpgrp(self.master.as_raw_fd()) };
-        (group > 0).then_some(group)
+        process::foreground_group(self.pid)
     }
 
     /// Whether the shell has a command in the foreground. A shell that replaced itself with
@@ -303,13 +296,19 @@ impl Pty {
 
     /// Sends `bytes` to the shell as if they were typed.
     pub(crate) fn write(&self, bytes: impl Into<Cow<'static, [u8]>>) {
+        #[cfg(unix)]
+        self.connection.input(self.shell, &bytes.into());
         // A send fails only once the reader thread has ended, and then the shell is gone and
         // nothing would read the bytes. The same holds in `hang_up` and `resize`.
+        #[cfg(windows)]
         let _ = self.sender.send(Msg::Input(bytes.into()));
     }
 
-    /// Ends the reader thread, which hangs up the shell. Output after this is lost.
+    /// Hangs up the shell. Output after this is lost.
     pub(crate) fn hang_up(&self) {
+        #[cfg(unix)]
+        self.connection.end(self.shell);
+        #[cfg(windows)]
         let _ = self.sender.send(Msg::Shutdown);
     }
 
@@ -320,6 +319,9 @@ impl Pty {
         }
         self.size = size;
         self.term.lock().resize(size);
+        #[cfg(unix)]
+        self.connection.resize(self.shell, size);
+        #[cfg(windows)]
         let _ = self.sender.send(Msg::Resize(size.into()));
     }
 }
@@ -338,6 +340,43 @@ pub(crate) fn newest_commands(pids: &[u32]) -> Vec<Option<String>> {
 impl Drop for Pty {
     fn drop(&mut self) {
         self.hang_up();
+    }
+}
+
+/// The terminal state of a new shell of `size`.
+pub(crate) fn new_term(size: Size, listener: Listener) -> Term<Listener> {
+    // Programs such as Claude Code ask for the Kitty keyboard protocol to tell Shift+Enter
+    // from Enter, and alacritty_terminal ignores the request unless this is on.
+    let config = Config {
+        kitty_keyboard: true,
+        ..Config::default()
+    };
+    Term::new(config, &size, listener)
+}
+
+/// How alacritty starts `shell` in `folder`, with the variables that Ruta gives every shell.
+fn tty_options(shell: &Shell, folder: &Path) -> tty::Options {
+    let mut env = HashMap::from([
+        ("TERM".into(), "xterm-256color".into()),
+        ("COLORTERM".into(), "truecolor".into()),
+    ]);
+    #[cfg(unix)]
+    if let Some(path) = path_for_shells() {
+        env.insert("PATH".into(), path);
+    }
+    #[cfg(windows)]
+    let shell = &with_integration(shell, &mut env);
+    tty::Options {
+        // On macOS, alacritty_terminal starts a shell of `None` through `/usr/bin/login`,
+        // and the child pid would then be login's, not the shell's.
+        shell: Some(tty::Shell::new(shell.program.clone(), shell.args.clone())),
+        working_directory: Some(folder.to_path_buf()),
+        drain_on_exit: true,
+        env,
+        // Windows hands a program one command line, and the C runtime's quoting splits it
+        // back into the arguments.
+        #[cfg(windows)]
+        escape_args: true,
     }
 }
 

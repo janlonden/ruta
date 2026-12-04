@@ -299,7 +299,8 @@ All settings live in one TOML file, `~/.config/ruta/config.toml`, or `$XDG_CONFI
 
 - The app can have several windows. Each has its own toolbar, grid and sidebar. There are no workspaces and no tabs.
 - A new window opens one terminal in the folder of the active window's focused terminal, as a new terminal does. With no Ruta window active, such as with every window closed, it opens in the home folder.
-- Quitting ends the processes, and asks for confirmation only when a command is running. No background process keeps terminals alive.
+- On macOS and Linux the shell host owns the shells: `ruta` started with `--shell-host` and the path of its socket. A launch starts it when its socket has no listener, and connects. The socket is in a folder of its own, `shell-hosts`, in the folder of the saved windows, and only the current user can open that folder. Its name is a hash of the program's path, so each program path has its own shell host. The shell host keeps the last 4 MiB of each shell's output, trimmed at a line break, or before an ESC that isn't followed by `\` when the kept part holds no line break. It exits when its last shell has ended and no window is connected. On Windows each window owns the PTYs of its shells.
+- Quitting ends the shells, because the app tells the shell host to end every shell, and asks for confirmation only when a command is running.
 - The saved windows are in `~/Library/Application Support/ruta` on macOS, in `$XDG_STATE_HOME/ruta` or `~/.local/state/ruta` on Linux, and in `%LOCALAPPDATA%\ruta` on Windows. The home folder is `HOME`, or `USERPROFILE` on Windows, and the toolbar writes it as `~` with the platform's separator after it, such as `~\code` on Windows.
 - A launch restores the windows, the rectangles, the folders, the renames, which terminals were minimized, and whether each window's sidebar was shown and which view it had. It also restores the change to the font size, which belongs to the app and not to a window. It doesn't restore processes or scrollback.
 - The windows are saved after each change to the arrangement, the windows, a sidebar's view or the font size. The save waits until 0.5 seconds pass without another change, so moving a window writes once. An edge drag or a title drag saves once, after it ends. A title that a program sets and the zoom don't start a save, because a launch doesn't restore them. A shell that changes its folder doesn't start one either, and the next save or the quit writes the new folder. The save runs off the main thread. It writes a temporary file next to the saved file and renames it over the old one, so a crash during a write leaves the old file whole. A quit and a restart save at once.
@@ -371,6 +372,7 @@ ADR 0007 has the reasons for this section.
 - GPUI Kit for the read-only editor with highlighting and the diff view
 - Plain GPUI for the tree and the palette. Kit's tree keeps its own selection and keys, and the sidebar needs one selection for the tree and the changes, held in a module without GPUI. Kit's palette dispatches a command from its own search field, so commands that the terminal view handles, such as copy and paste, would never run.
 - `alacritty_terminal` for terminal state, scrollback, selection and the PTY
+- The shell host, a second `ruta` process that owns the PTYs on macOS and Linux and sends their raw output to the window over a Unix socket (`docs/adr/0008-a-shell-host-keeps-the-shells-running-after-ruta-quits.md`)
 - A terminal view written for Ruta
 - The `git` binary for status and diffs
 - `notify` for file watching

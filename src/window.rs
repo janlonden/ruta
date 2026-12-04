@@ -26,10 +26,9 @@ use crate::look::{
 };
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
-use crate::pty::Pty;
 use crate::settings;
 use crate::shell_program::{Shell, ShellKind};
-use crate::terminal_view::{INITIAL_SIZE, TerminalEvent, TerminalView};
+use crate::terminal_view::{TerminalEvent, TerminalView};
 
 /// How a terminal that the app opens splits the focused terminal, such as the terminal of
 /// "Open in editor".
@@ -354,7 +353,7 @@ impl RutaWindow {
             .unwrap_or(&self.shell);
         let shell_kind = ShellKind::of_program(&shell.program);
         let shell_name = shell.name().to_string();
-        let (pty, events) = match Pty::spawn(shell, folder, INITIAL_SIZE) {
+        let (pty, events) = match shell_host::spawn(shell, folder, cx) {
             Ok(spawned) => spawned,
             Err(error) => {
                 let problem = format!(
@@ -936,6 +935,12 @@ mod window_buttons;
 pub(crate) use attention::start_notifications;
 
 mod saving;
+mod shell_host;
+#[cfg(unix)]
+pub(crate) use shell_host::connect_to_shell_host;
+#[cfg(all(test, unix))]
+pub(crate) use shell_host::connect_to_test_shell_host;
+pub(crate) use shell_host::end_all_shells;
 
 // The window tests type POSIX commands into `/bin/sh`, and the screenshot tests need a text
 // system that GPUI makes public on macOS and Linux only.

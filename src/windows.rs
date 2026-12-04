@@ -14,7 +14,7 @@ use crate::saved::{self, Saved, SavedWindow, Writer};
 use crate::settings;
 use crate::shell_program::Shell;
 use crate::update;
-use crate::window::{RutaWindow, home_folder, start_notifications};
+use crate::window::{RutaWindow, end_all_shells, home_folder, start_notifications};
 
 /// How long the app waits after a change before it saves the windows, so a drag that moves a
 /// window doesn't write on every frame (`docs/design.md`, "Windows and quitting").
@@ -25,6 +25,8 @@ const SAVE_PAUSE: Duration = Duration::from_millis(500);
 pub fn start(cx: &mut App) {
     start_notifications(cx);
     crate::updates::start(cx);
+    #[cfg(unix)]
+    crate::window::connect_to_shell_host(cx);
     start_with(saved::default_path(), Shell::login(), cx);
 }
 
@@ -73,6 +75,7 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     // A quit from the Dock menu or from logging out doesn't go through `Quit`.
     cx.on_app_quit(|cx| {
         save_now(cx);
+        end_all_shells(cx);
         async {}
     })
     .detach();
