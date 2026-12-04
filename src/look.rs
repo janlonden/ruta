@@ -191,9 +191,9 @@ const PILL_PADDING_X: f32 = 10.;
 const PILL_PADDING_Y: f32 = 4.;
 /// What the update pill shows in place of its label in a narrow toolbar.
 pub(crate) const UPDATE_PILL_ICON: &str = "↓";
-/// What the bell pill shows in place of its label in a narrow toolbar: the
-/// dot of the attention mark, which the bell brings. SF Mono has the glyph, and a font
-/// without it gets it from the platform's fallback (`docs/design.md`, Look).
+/// What the bell pill shows in place of its label in a narrow toolbar: the dot of the attention
+/// mark, which the bell brings. SF Mono has the glyph, and a font without it gets it from the
+/// platform's fallback (`docs/design.md`, Look).
 pub(crate) const CLAUDE_BELL_PILL_ICON: &str = "●";
 /// The space between the file's name and its folder in the preview.
 pub(crate) const PREVIEW_NAME_GAP: f32 = 10.;

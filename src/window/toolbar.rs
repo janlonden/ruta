@@ -24,10 +24,9 @@ use crate::updates;
 
 impl RutaWindow {
     /// The toolbar at the top of the window: the sidebar's two labels above the sidebar, the
-    /// focused terminal's folder in the middle, and the minimized bar at the right end, with
-    /// the update pill, the bell pill and on Windows the window buttons after
-    /// it. A drag on it moves the
-    /// window, and a double click does what the system does for a title bar.
+    /// focused terminal's folder in the middle, and the minimized bar at the right end, with the
+    /// update pill, the bell pill and on Windows the window buttons after it. A drag on it moves
+    /// the window, and a double click does what the system does for a title bar.
     pub(super) fn render_toolbar(
         &self,
         window: &Window,
@@ -57,7 +56,7 @@ impl RutaWindow {
                 branch: branch.as_deref(),
                 minimized: &minimized,
                 update_label: update_label.as_deref(),
-                claude_bell: claude_bell::shows_pill(cx),
+                offers_claude_bell: claude_bell::shows_pill(cx),
             },
             room,
             window,
@@ -197,8 +196,8 @@ impl RutaWindow {
             })
     }
 
-    /// The bell pill, which offers to turn on Claude Code's bell. A click on it asks the palette command's
-    /// question (`docs/design.md`, Claude Code's bell).
+    /// The bell pill, which offers to turn on Claude Code's bell. A click on it asks the palette
+    /// command's question (`docs/design.md`, Claude Code's bell).
     fn render_claude_bell_pill(pill: Pill, cx: &mut Context<Self>) -> impl IntoElement {
         Self::render_pill(
             "claude-bell-pill",
@@ -237,7 +236,7 @@ struct Shown<'a> {
     branch: Option<&'a str>,
     minimized: &'a [MinimizedTerminal],
     update_label: Option<&'a str>,
-    claude_bell: bool,
+    offers_claude_bell: bool,
 }
 
 /// What the toolbar shows of `shown` in `room`, the width right of the sidebar's labels, from
@@ -248,7 +247,7 @@ fn measured_fit(shown: Shown, room: f32, window: &Window, cx: &Context<RutaWindo
         branch,
         minimized,
         update_label,
-        claude_bell,
+        offers_claude_bell,
     } = shown;
     let width = |text: &str| look::text_width(text, FontWeight::NORMAL, window, cx);
     // `render_pill` keeps the bar's padding after the pill.
@@ -275,7 +274,7 @@ fn measured_fit(shown: Shown, room: f32, window: &Window, cx: &Context<RutaWindo
         entries,
         more: MARK_SIZE + PART_GAP + width(&toolbar::more_label(minimized.len())),
         update: update_label.map(|label| pill_widths(label, UPDATE_PILL_ICON)),
-        claude_bell: claude_bell.then(|| pill_widths(offer::LABEL, CLAUDE_BELL_PILL_ICON)),
+        claude_bell: offers_claude_bell.then(|| pill_widths(offer::LABEL, CLAUDE_BELL_PILL_ICON)),
     };
     let sizes = Sizes {
         room,
