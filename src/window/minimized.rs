@@ -13,7 +13,7 @@ use gpui::{
 use super::{OpenBox, RutaWindow};
 use crate::actions::{RestoreMinimized, shown_key};
 use crate::arrangement::Arrangement;
-use crate::claude_settings;
+use crate::claude_bell::offer;
 use crate::colors::Theme;
 use crate::grid::TerminalId;
 use crate::look::{
@@ -26,7 +26,7 @@ use crate::toolbar;
 
 /// How often the window asks for the command in the foreground of each terminal. Nothing
 /// signals a change of the foreground process group, so the window polls it.
-const STATUS_INTERVAL: Duration = Duration::from_millis(500);
+pub(crate) const STATUS_INTERVAL: Duration = Duration::from_millis(500);
 
 /// The field that edits a terminal's title, while it is open.
 pub(super) struct Renaming {
@@ -154,7 +154,7 @@ impl RutaWindow {
         let program = self
             .terminal(id)
             .and_then(|view| view.read(cx).pty().foreground_program());
-        claude_settings::is_claude_code(command, program.as_deref())
+        offer::is_claude_code(command, program.as_deref())
     }
 
     /// Gives the window the focused terminal's title, so that the Window menu, Mission Control

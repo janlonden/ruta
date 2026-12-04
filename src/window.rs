@@ -70,15 +70,16 @@ pub(crate) struct RutaWindow {
     _appearance: Subscription,
     _activation: Subscription,
     _settings: Subscription,
-    /// Rebuilds `problems` when "Turn on Claude Code's bell" fails or a read clears its problem.
+    /// Rebuilds `problems` when a read of Claude Code's settings file or a "Turn on" changes
+    /// what the box says about the file.
     _claude_bell: Subscription,
     _status_timer: Task<()>,
 }
 
 /// A part of the problems box: a heading and the lines under it.
-struct Problems {
-    heading: SharedString,
-    lines: Vec<SharedString>,
+pub(crate) struct Problems {
+    pub(crate) heading: SharedString,
+    pub(crate) lines: Vec<SharedString>,
 }
 
 struct Terminal {
@@ -847,11 +848,11 @@ fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) ->
         heading: SHELL_PROBLEM_HEADING.into(),
         lines: vec![problem.to_string().into()],
     });
-    let claude_bell = crate::claude_bell::problem(cx).map(|(heading, line)| Problems {
-        heading: heading.clone().into(),
-        lines: vec![line.clone().into()],
-    });
-    config.into_iter().chain(shell).chain(claude_bell).collect()
+    config
+        .into_iter()
+        .chain(shell)
+        .chain(crate::claude_bell::problems(cx))
+        .collect()
 }
 
 impl Focusable for RutaWindow {
@@ -941,6 +942,8 @@ mod toolbar;
 mod updates;
 mod window_buttons;
 pub(crate) use attention::start_notifications;
+#[cfg(all(test, unix))]
+pub(crate) use minimized::STATUS_INTERVAL;
 
 mod saving;
 

@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use crate::claude_settings;
+use crate::claude_bell::offer;
 use crate::command::{Command, Platform};
 use crate::config::{Config, KeyLabel};
 use crate::grid::TerminalId;
@@ -38,16 +38,16 @@ pub(crate) struct Entry {
     pub(crate) target: Target,
 }
 
-/// One entry per minimized terminal, in the order given, then the entries of `offer` when
-/// there is one, then one per command that `Command::in_palette` allows, and last the entry
-/// that turns on Claude Code's bell when `claude_bell` offers it. An install offers "Install
-/// Ruta 0.4.0", a restart "Restart Ruta", and either one then the Update's release notes.
+/// One entry per minimized terminal, in the order given, then the entries of `offer` when there is
+/// one, then one per command that `Command::in_palette` allows, and last the entry that turns on
+/// Claude Code's bell when `offers_claude_bell` holds. An install offers "Install Ruta 0.4.0", a
+/// restart "Restart Ruta", and either one then the Update's release notes.
 pub(crate) fn entries(
     config: &Config,
     platform: Platform,
     minimized: &[MinimizedTerminal],
     offer: Option<Offer>,
-    claude_bell: bool,
+    offers_claude_bell: bool,
 ) -> Vec<Entry> {
     let key = |command: Command| config.key_label(command, platform);
     let restore = minimized
@@ -79,8 +79,8 @@ pub(crate) fn entries(
             key: key(command),
             target: Target::Command(command),
         });
-    let claude_bell = claude_bell.then(|| Entry {
-        label: claude_settings::LABEL.to_string(),
+    let claude_bell = offers_claude_bell.then(|| Entry {
+        label: offer::LABEL.to_string(),
         key: None,
         target: Target::TurnOnClaudeBell,
     });

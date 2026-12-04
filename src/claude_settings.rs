@@ -7,20 +7,6 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-/// The name of the palette's command that turns on the bell.
-pub(crate) const LABEL: &str = "Turn on Claude Code's bell";
-
-/// The question that the command asks before it writes the file.
-pub(crate) const QUESTION: &str =
-    "Claude Code doesn't tell Ruta when it waits for you. Turn on its terminal bell?";
-
-/// The detail under `QUESTION`.
-pub(crate) const DETAIL: &str =
-    "Claude Code then rings the bell in every terminal, not only in Ruta.";
-
-/// The answers to `QUESTION`. The first one writes the file.
-pub(crate) const ANSWERS: [&str; 2] = ["Turn on", "Not now"];
-
 /// The key that picks how Claude Code tells the user it waits for them.
 const KEY: &str = "preferredNotifChannel";
 
@@ -51,21 +37,13 @@ pub(crate) enum Problem {
 }
 
 impl Problem {
-    /// What the problems box says under `problem_heading`.
+    /// What the problems box says about the file.
     pub(crate) fn line(&self) -> String {
         match self {
             Problem::NotJson(message) => format!("It isn't valid JSON: {message}"),
             Problem::NotObject => "It isn't a JSON object.".to_string(),
         }
     }
-}
-
-/// The heading in the problems box when Ruta couldn't turn the bell on in the file at `path`.
-pub(crate) fn problem_heading(path: &Path) -> String {
-    format!(
-        "Ruta didn't turn on Claude Code's bell in {}:",
-        path.display()
-    )
 }
 
 /// Claude Code's user settings file: `settings.json` in `config_dir`, the value of
@@ -76,17 +54,6 @@ pub(crate) fn settings_path(config_dir: Option<&OsStr>, home: &Path) -> PathBuf 
         .filter(|folder| !folder.is_empty())
         .map_or_else(|| home.join(".claude"), PathBuf::from)
         .join("settings.json")
-}
-
-/// Whether a terminal's command in the foreground, with the name `command` and the program
-/// file `program`, is Claude Code. Its installer links `claude` to a file named after the
-/// version in `claude/versions`, and macOS names the process after that file
-/// (`docs/facts.md`, Claude Code in Ruta and in tests).
-pub(crate) fn is_claude_code(command: &str, program: Option<&Path>) -> bool {
-    command == "claude"
-        || program
-            .and_then(Path::parent)
-            .is_some_and(|folder| folder.ends_with("claude/versions"))
 }
 
 /// What the settings file `text` says about the bell. `None` is a missing file.
