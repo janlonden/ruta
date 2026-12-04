@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use anyhow::Context;
 
 use super::output::{Delivery, Output};
-use super::protocol::{ListedShell, RequestId, ShellId, ToHost, ToWindow, VERSION};
+use super::protocol::{self, ListedShell, RequestId, ShellId, ToHost, ToWindow, VERSION};
 use super::{Frames, Stream, StreamListener};
 use crate::pty::Size;
 use crate::pty::hosted::{self, PtyControl};
@@ -139,10 +139,14 @@ struct HostedShell {
 
 impl State {
     fn send(&self, window: WindowId, message: &ToWindow) {
+        self.send_frame(window, message.encode());
+    }
+
+    fn send_frame(&self, window: WindowId, frame: Vec<u8>) {
         if let Some(frames) = self.windows.get(&window) {
             // The send fails only once the window's writer has stopped, and then the window
             // has gone and its reader removes it.
-            let _ = frames.send(message.encode());
+            let _ = frames.send(frame);
         }
     }
 
@@ -370,8 +374,10 @@ impl Host {
             .and_then(|shell| shell.window)
             .filter(|window| state.windows.contains_key(window));
         if let Some(window) = window {
-            let bytes = bytes.to_vec();
-            state.send(window, &ToWindow::Output { shell: id, bytes });
+            // The frame goes to the window's writer thread, which owns it until it is written,
+            // so each read gets a frame of its own, with the one copy of its bytes.
+            let frame = protocol::output_frame(id, bytes, Vec::new());
+            state.send_frame(window, frame);
         }
         let delivery = match window {
             Some(_) => Delivery::Sent,

@@ -18,7 +18,7 @@ use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 use anyhow::{Context, bail};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
-use super::protocol::{RequestId, ShellId, ToHost, ToWindow, VERSION};
+use super::protocol::{self, RequestId, ShellId, ToHost, ToWindow, VERSION};
 use super::{FLAG, Frames, Stream};
 use crate::locking::lock;
 use crate::pty::{Event, Listener, Replaying, ReportedFolder, Size};
@@ -36,6 +36,8 @@ pub(crate) struct Connection {
     /// stream, and the shell host sees the window go once both are gone. The reader writes
     /// through it too, to let go of a shell that an answer brought too late.
     writer: Arc<Mutex<Option<Stream>>>,
+    /// The frame of the last input, whose room the next input reuses.
+    input: Mutex<Vec<u8>>,
     /// The answers to requests, held for the whole of a request so that requests can't cross.
     requests: Mutex<Requests>,
     feeds: Arc<Feeds>,
@@ -212,6 +214,7 @@ impl Connection {
             .context("starting the reader of the shell host's connection")?;
         Ok(Arc::new(Connection {
             writer,
+            input: Mutex::default(),
             requests: Mutex::new(Requests {
                 answers: answer,
                 next: RequestId(0),
@@ -253,10 +256,9 @@ impl Connection {
 
     /// Sends `bytes` to the shell as if they were typed.
     pub(crate) fn input(&self, shell: ShellId, bytes: &[u8]) {
-        self.send(&ToHost::Input {
-            shell,
-            bytes: bytes.to_vec(),
-        });
+        let mut frame = lock(&self.input);
+        *frame = protocol::input_frame(shell, bytes, std::mem::take(&mut *frame));
+        write(&self.writer, &frame);
     }
 
     /// Gives the shell's PTY a new size.
@@ -564,10 +566,15 @@ fn handle(message: ToWindow, feeds: &Feeds, recipients: &Recipients) {
 
 /// Sends `message`, which has no answer, through `writer`.
 fn send(writer: &Mutex<Option<Stream>>, message: &ToHost) {
+    write(writer, &message.encode());
+}
+
+/// Writes `frame`, a message that has no answer, through `writer`.
+fn write(writer: &Mutex<Option<Stream>>, frame: &[u8]) {
     // A write fails only once the shell host is gone. The reader then ends every terminal, so
     // the message has nothing left to reach. A closed connection has no shell to reach.
     if let Some(writer) = lock(writer).as_mut() {
-        let _ = writer.write_all(&message.encode());
+        let _ = writer.write_all(frame);
     }
 }
 

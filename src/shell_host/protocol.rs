@@ -207,7 +207,7 @@ impl ToHost {
                 )
                 .path(folder)
                 .size(*size),
-            ToHost::Input { shell, bytes } => frame.kind(INPUT).shell(*shell).bytes(bytes),
+            ToHost::Input { shell, bytes } => frame.input(*shell, bytes),
             ToHost::Resize { shell, size } => frame.kind(RESIZE).shell(*shell).size(*size),
             ToHost::End { shell } => frame.kind(END).shell(*shell),
             ToHost::EndAll => frame.kind(END_ALL),
@@ -283,6 +283,28 @@ impl ToHost {
     }
 }
 
+/// The frame of `ToHost::Input` with `bytes`, written into `buffer`, whose bytes it replaces.
+/// It reads `bytes` where they are, which `encode` of a message can't, because the message owns
+/// a copy of them.
+// Every byte that a window types or pastes passes through here, so the caller hands in the
+// buffer of the last frame.
+#[must_use]
+pub(crate) fn input_frame(shell: ShellId, bytes: &[u8], buffer: Vec<u8>) -> Vec<u8> {
+    Frame::reusing(buffer, bytes.len())
+        .input(shell, bytes)
+        .finish()
+}
+
+/// The frame of `ToWindow::Output` with `bytes`, written into `buffer`, whose bytes it
+/// replaces. It reads `bytes` where they are, as `input_frame` does.
+// Every byte that a shell writes passes through here.
+#[must_use]
+pub(crate) fn output_frame(shell: ShellId, bytes: &[u8], buffer: Vec<u8>) -> Vec<u8> {
+    Frame::reusing(buffer, bytes.len())
+        .output(shell, bytes)
+        .finish()
+}
+
 impl ToWindow {
     /// The request that the message answers, or `None` when it answers none.
     pub(crate) fn request(&self) -> Option<RequestId> {
@@ -333,7 +355,7 @@ impl ToWindow {
                         .size(listed.size)
                 },
             ),
-            ToWindow::Output { shell, bytes } => frame.kind(OUTPUT).shell(*shell).bytes(bytes),
+            ToWindow::Output { shell, bytes } => frame.output(*shell, bytes),
             ToWindow::Ended { shell } => frame.kind(ENDED).shell(*shell),
             ToWindow::NotAttached { request } => frame.kind(NOT_ATTACHED).request(*request),
             ToWindow::Replay {
@@ -501,6 +523,23 @@ impl Default for Frame {
 
 // The methods take and return the frame so that a message's fields read as one chain.
 impl Frame {
+    /// A frame written into `buffer`, which loses its bytes and keeps its room, with room for
+    /// a shell's `bytes` more bytes after its kind, its shell and their length.
+    fn reusing(mut buffer: Vec<u8>, bytes: usize) -> Frame {
+        buffer.clear();
+        buffer.reserve(LENGTH_BYTES + 1 + size_of::<u64>() + LENGTH_BYTES + bytes);
+        buffer.resize(LENGTH_BYTES, 0);
+        Frame(buffer)
+    }
+
+    fn input(self, shell: ShellId, bytes: &[u8]) -> Frame {
+        self.kind(INPUT).shell(shell).bytes(bytes)
+    }
+
+    fn output(self, shell: ShellId, bytes: &[u8]) -> Frame {
+        self.kind(OUTPUT).shell(shell).bytes(bytes)
+    }
+
     fn kind(mut self, kind: u8) -> Frame {
         self.0.push(kind);
         self

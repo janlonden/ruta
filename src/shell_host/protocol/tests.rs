@@ -308,3 +308,21 @@ fn a_program_that_prints_nothing_or_fails_does_not_speak_this_version() {
     assert!(!speaks_this_version(Some(b"--protocol-version\n")));
     assert!(!speaks_this_version(None));
 }
+
+#[test]
+fn the_frames_of_borrowed_input_and_output_are_those_of_their_messages() {
+    let bytes = b"ls\r\x1b[A";
+    let used = vec![9; 100];
+    let input = input_frame(ShellId(3), bytes, used.clone());
+    let message = ToHost::Input {
+        shell: ShellId(3),
+        bytes: bytes.to_vec(),
+    };
+    assert_eq!(input, message.encode());
+    let output = output_frame(ShellId(4), bytes, used);
+    let message = ToWindow::Output {
+        shell: ShellId(4),
+        bytes: bytes.to_vec(),
+    };
+    assert_eq!(output, message.encode());
+}
