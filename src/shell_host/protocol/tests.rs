@@ -13,12 +13,14 @@ fn every_message_to_the_host() -> Vec<ToHost> {
     vec![
         ToHost::Hello { version: VERSION },
         ToHost::Open {
+            request: RequestId(1),
             program: "/bin/zsh".into(),
             args: vec!["-l".into(), "ä b".into()],
             folder: PathBuf::from("/Users/jan/code/ruta"),
             size: SIZE,
         },
         ToHost::Open {
+            request: RequestId(u32::MAX),
             program: "sh".into(),
             args: vec![],
             folder: PathBuf::from("/"),
@@ -34,9 +36,16 @@ fn every_message_to_the_host() -> Vec<ToHost> {
         },
         ToHost::End { shell: ShellId(0) },
         ToHost::EndAll,
-        ToHost::List,
-        ToHost::Attach { shell: ShellId(3) },
-        ToHost::HandOver,
+        ToHost::List {
+            request: RequestId(2),
+        },
+        ToHost::Attach {
+            request: RequestId(3),
+            shell: ShellId(3),
+        },
+        ToHost::HandOver {
+            request: RequestId(4),
+        },
         ToHost::Detach { shell: ShellId(5) },
     ]
 }
@@ -48,28 +57,42 @@ fn every_message_to_the_window() -> Vec<ToWindow> {
             shells: 2,
         },
         ToWindow::Opened {
+            request: RequestId(1),
             shell: ShellId(1),
             pid: 4242,
         },
         ToWindow::NotOpened {
+            request: RequestId(2),
             problem: "No such file or directory (os error 2)".into(),
         },
-        ToWindow::Shells(vec![]),
-        ToWindow::Shells(vec![
-            ListedShell {
-                shell: ShellId(1),
-                pid: 10,
-                size: SIZE,
+        ToWindow::Shells {
+            request: RequestId(3),
+            running: RunningShells {
+                host: HostId(0),
+                shells: vec![],
             },
-            ListedShell {
-                shell: ShellId(2),
-                pid: 11,
-                size: Size {
-                    columns: 80,
-                    ..SIZE
-                },
+        },
+        ToWindow::Shells {
+            request: RequestId(4),
+            running: RunningShells {
+                host: HostId(u64::MAX),
+                shells: vec![
+                    ListedShell {
+                        shell: ShellId(1),
+                        pid: 10,
+                        size: SIZE,
+                    },
+                    ListedShell {
+                        shell: ShellId(2),
+                        pid: 11,
+                        size: Size {
+                            columns: 80,
+                            ..SIZE
+                        },
+                    },
+                ],
             },
-        ]),
+        },
         ToWindow::Output {
             shell: ShellId(2),
             bytes: vec![0, 0x1b, b'[', b'H', 0xff],
@@ -79,16 +102,27 @@ fn every_message_to_the_window() -> Vec<ToWindow> {
             bytes: vec![],
         },
         ToWindow::Ended { shell: ShellId(9) },
-        ToWindow::HandedOver { handed: true },
-        ToWindow::HandedOver { handed: false },
+        ToWindow::NotAttached {
+            request: RequestId(5),
+        },
+        ToWindow::HandedOver {
+            request: RequestId(6),
+            handed: true,
+        },
+        ToWindow::HandedOver {
+            request: RequestId(7),
+            handed: false,
+        },
         ToWindow::OpenWindow,
         ToWindow::Replay {
+            request: RequestId(8),
             shell: ShellId(2),
             bytes: b"kept\n".to_vec(),
             unreceived: 3,
             folder: None,
         },
         ToWindow::Replay {
+            request: RequestId(9),
             shell: ShellId(2),
             bytes: vec![],
             unreceived: 0,
@@ -130,6 +164,7 @@ fn a_folder_that_is_not_utf8_round_trips() {
     use std::os::unix::ffi::OsStrExt;
     let folder = PathBuf::from(std::ffi::OsStr::from_bytes(b"/tmp/caf\xe9"));
     let message = ToHost::Open {
+        request: RequestId(1),
         program: "sh".into(),
         args: vec![],
         folder,
@@ -185,7 +220,10 @@ fn a_cut_message_decodes_to_nothing() {
 
 #[test]
 fn a_message_with_bytes_after_it_decodes_to_nothing() {
-    let mut frame = ToHost::List.encode();
+    let mut frame = ToHost::List {
+        request: RequestId(1),
+    }
+    .encode();
     frame.push(0);
     frame[0] += 1;
     assert_eq!(ToHost::decode(body(&frame)), None);
@@ -275,4 +313,22 @@ fn a_program_that_prints_nothing_or_fails_does_not_speak_this_version() {
     assert!(!speaks_this_version(Some(b"")));
     assert!(!speaks_this_version(Some(b"--protocol-version\n")));
     assert!(!speaks_this_version(None));
+}
+
+#[test]
+fn the_frames_of_borrowed_input_and_output_are_those_of_their_messages() {
+    let bytes = b"ls\r\x1b[A";
+    let used = vec![9; 100];
+    let input = input_frame(ShellId(3), bytes, used.clone());
+    let message = ToHost::Input {
+        shell: ShellId(3),
+        bytes: bytes.to_vec(),
+    };
+    assert_eq!(input, message.encode());
+    let output = output_frame(ShellId(4), bytes, used);
+    let message = ToWindow::Output {
+        shell: ShellId(4),
+        bytes: bytes.to_vec(),
+    };
+    assert_eq!(output, message.encode());
 }

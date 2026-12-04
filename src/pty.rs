@@ -4,30 +4,26 @@
 
 use std::borrow::Cow;
 use std::cell::Cell;
-use std::collections::HashMap;
 #[cfg(unix)]
-use std::ffi::{CStr, OsStr, OsString};
+use std::ffi::CStr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 pub(crate) use alacritty_terminal::event::Event;
 use alacritty_terminal::event::{EventListener, WindowSize};
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::{Config, Term};
-use alacritty_terminal::tty;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
+use crate::locking::lock;
 use crate::process;
-use crate::shell_host::{Connection, ListedShell, ShellId};
+use crate::shell_host::{Connection, Feed, ListedShell, ShellId};
 use crate::shell_program::Shell;
 #[cfg(windows)]
 use crate::shell_program::program_name;
 
 pub(crate) mod hosted;
-
-#[cfg(windows)]
-use crate::shell_integration::Integration;
 
 /// Forwards events from the PTY reader thread to whoever holds the receiver, and holds back
 /// the events of a replay that the view must not act on.
@@ -50,19 +46,13 @@ impl Listener {
 
     /// Says which part of a replay the `Term` parses from now on, or `Replaying::No`.
     pub(crate) fn set_replaying(&self, replaying: Replaying) {
-        *self
-            .replaying
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = replaying;
+        *lock(&self.replaying) = replaying;
     }
 }
 
 impl EventListener for Listener {
     fn send_event(&self, event: Event) {
-        let replaying = *self
-            .replaying
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let replaying = *lock(&self.replaying);
         if !replaying.passes(&event) {
             return;
         }
@@ -112,16 +102,11 @@ impl ReportedFolder {
     /// The last folder reported, or `None` before the first report.
     #[cfg(any(windows, test))]
     pub(crate) fn get(&self) -> Option<PathBuf> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        lock(&self.0).clone()
     }
 
     pub(crate) fn set(&self, folder: PathBuf) {
-        // A thread that panicked while it held the lock left a whole `Option` behind, so the
-        // value is still good.
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(folder);
+        *lock(&self.0) = Some(folder);
     }
 }
 
@@ -198,9 +183,9 @@ pub(crate) struct Pty {
     shell: ShellId,
     connection: Arc<Connection>,
     /// Set once `detach` left the shell running in the shell host.
-    kept: Cell<bool>,
+    detached: Cell<bool>,
     /// The folder the shell started in, or the saved folder of a shell that a launch shows
-    /// again.
+    /// again, until the shell reports one.
     #[cfg(windows)]
     folder: PathBuf,
     /// macOS and Linux ask the system for the folder, so only Windows reads it outside the
@@ -223,30 +208,11 @@ impl Pty {
         folder: &Path,
         size: Size,
     ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
-        let (listener, events_rx) = Listener::new();
-        let term = Arc::new(FairMutex::new(new_term(size, listener.clone())));
-        let reported_folder = ReportedFolder::default();
-        let (shell, pid) = connection.open(
-            shell,
-            folder,
-            size,
-            Arc::clone(&term),
-            listener,
-            reported_folder.clone(),
-        )?;
-        let pty = Pty {
-            term,
-            size,
-            pid,
-            shell,
-            connection: Arc::clone(connection),
-            kept: Cell::new(false),
-            #[cfg(windows)]
-            folder: folder.to_path_buf(),
-            #[cfg(any(windows, test))]
-            reported_folder,
-        };
-        Ok((pty, events_rx))
+        let (feed, events) = Feed::new(size);
+        let shown = Shown::of(&feed);
+        let (shell, pid) = connection.open(shell, folder, size, feed)?;
+        let listed = ListedShell { shell, pid, size };
+        Ok((shown.into_pty(connection, &listed, folder), events))
     }
 
     /// Shows a shell that runs in the shell host of `connection`: its kept output replays into
@@ -259,39 +225,17 @@ impl Pty {
     /// # Errors
     ///
     /// Returns the error of the connection when the shell host doesn't answer.
-    #[cfg_attr(
-        unix,
-        expect(unused_variables, reason = "only Windows reads the folder")
-    )]
     pub(crate) fn attach(
         connection: &Arc<Connection>,
         listed: &ListedShell,
         saved_folder: &Path,
     ) -> anyhow::Result<Option<(Pty, UnboundedReceiver<Event>)>> {
-        let (listener, events_rx) = Listener::new();
-        let term = Arc::new(FairMutex::new(new_term(listed.size, listener.clone())));
-        let reported_folder = ReportedFolder::default();
-        let attached = connection.attach(
-            listed.shell,
-            Arc::clone(&term),
-            listener,
-            reported_folder.clone(),
-        )?;
-        if !attached {
+        let (feed, events) = Feed::new(listed.size);
+        let shown = Shown::of(&feed);
+        if !connection.attach(listed.shell, feed)? {
             return Ok(None);
         }
-        let pty = Pty {
-            term,
-            size: listed.size,
-            pid: listed.pid,
-            shell: listed.shell,
-            connection: Arc::clone(connection),
-            kept: Cell::new(false),
-            #[cfg(windows)]
-            folder: saved_folder.to_path_buf(),
-            #[cfg(any(windows, test))]
-            reported_folder,
-        };
+        let pty = shown.into_pty(connection, listed, saved_folder);
         // Windows has no SIGWINCH, and whether ConPTY repaints after a resize needs a real
         // machine (`.scratch/checks-by-hand`).
         #[cfg(unix)]
@@ -300,19 +244,19 @@ impl Pty {
         {
             process::signal_window_change(group);
         }
-        Ok(Some((pty, events_rx)))
+        Ok(Some((pty, events)))
     }
 
     /// The shell's number in the shell host, which the saved windows record.
-    pub(crate) fn shell_id(&self) -> u64 {
-        self.shell.0
+    pub(crate) fn shell_id(&self) -> ShellId {
+        self.shell
     }
 
     /// Lets the shell run on in the shell host, which keeps its later output for the next
     /// window, as the close of the last window does (`docs/design.md`, Windows and quitting).
     /// Dropping the PTY then leaves the shell running.
     pub(crate) fn detach(&self) {
-        self.kept.set(true);
+        self.detached.set(true);
         self.connection.detach(self.shell);
     }
 
@@ -349,8 +293,7 @@ impl Pty {
     /// `exec` counts as idle.
     #[cfg(unix)]
     pub(crate) fn has_running_command(&self) -> bool {
-        self.foreground_process_group()
-            .is_some_and(|group| group != self.pid as i32)
+        has_running_command(self.pid)
     }
 
     /// Whether the shell has a child process. Windows has no foreground process group, so a
@@ -421,6 +364,26 @@ impl Pty {
     }
 }
 
+/// Whether the shell `pid` has a command in the foreground. A shell that replaced itself with
+/// `exec` counts as idle.
+#[cfg(unix)]
+fn has_running_command(pid: u32) -> bool {
+    process::foreground_group(pid).is_some_and(|group| group != pid as i32)
+}
+
+/// How many of the shells `pids` have a command in the foreground (`GLOSSARY.md`, Running
+/// terminal).
+#[cfg(unix)]
+pub(crate) fn running_commands(pids: &[u32]) -> usize {
+    pids.iter().filter(|&&pid| has_running_command(pid)).count()
+}
+
+/// How many of the shells `pids` have a child process (`GLOSSARY.md`, Running terminal).
+#[cfg(windows)]
+pub(crate) fn running_commands(pids: &[u32]) -> usize {
+    newest_commands(pids).iter().flatten().count()
+}
+
 /// The name of the newest child process without `.exe` of each of the shells `pids`, in their
 /// order, or `None` for a shell without a child. One snapshot of the system's processes
 /// answers for all the shells, so the status poll asks this once for every terminal.
@@ -434,10 +397,48 @@ pub(crate) fn newest_commands(pids: &[u32]) -> Vec<Option<String>> {
 
 impl Drop for Pty {
     fn drop(&mut self) {
-        if self.kept.get() {
+        if self.detached.get() {
             return;
         }
         self.hang_up();
+    }
+}
+
+/// What a `Pty` reads of the feed that its shell's output goes into.
+struct Shown {
+    term: Arc<FairMutex<Term<Listener>>>,
+    #[cfg(any(windows, test))]
+    reported_folder: ReportedFolder,
+}
+
+impl Shown {
+    fn of(feed: &Feed) -> Shown {
+        Shown {
+            term: feed.term(),
+            #[cfg(any(windows, test))]
+            reported_folder: feed.reported_folder(),
+        }
+    }
+
+    /// The PTY of the shell `listed` in the shell host of `connection`, which started in
+    /// `folder` or, for a shell that a launch shows again, whose terminal was saved there.
+    #[cfg_attr(
+        unix,
+        expect(unused_variables, reason = "only Windows reads the folder")
+    )]
+    fn into_pty(self, connection: &Arc<Connection>, listed: &ListedShell, folder: &Path) -> Pty {
+        Pty {
+            term: self.term,
+            size: listed.size,
+            pid: listed.pid,
+            shell: listed.shell,
+            connection: Arc::clone(connection),
+            detached: Cell::new(false),
+            #[cfg(windows)]
+            folder: folder.to_path_buf(),
+            #[cfg(any(windows, test))]
+            reported_folder: self.reported_folder,
+        }
     }
 }
 
@@ -450,50 +451,6 @@ pub(crate) fn new_term(size: Size, listener: Listener) -> Term<Listener> {
         ..Config::default()
     };
     Term::new(config, &size, listener)
-}
-
-/// How alacritty starts `shell` in `folder`, with the variables that Ruta gives every shell.
-fn tty_options(shell: &Shell, folder: &Path) -> tty::Options {
-    let mut env = HashMap::from([
-        ("TERM".into(), "xterm-256color".into()),
-        ("COLORTERM".into(), "truecolor".into()),
-    ]);
-    #[cfg(unix)]
-    if let Some(path) = path_for_shells() {
-        env.insert("PATH".into(), path);
-    }
-    #[cfg(windows)]
-    let shell = &with_integration(shell, &mut env);
-    tty::Options {
-        // On macOS, alacritty_terminal starts a shell of `None` through `/usr/bin/login`,
-        // and the child pid would then be login's, not the shell's.
-        shell: Some(tty::Shell::new(shell.program.clone(), shell.args.clone())),
-        working_directory: Some(folder.to_path_buf()),
-        drain_on_exit: true,
-        env,
-        // Windows hands a program one command line, and the C runtime's quoting splits it
-        // back into the arguments.
-        #[cfg(windows)]
-        escape_args: true,
-    }
-}
-
-/// `shell` with the shell integration of its program: arguments for PowerShell, or cmd's
-/// `PROMPT` in `env`.
-#[cfg(windows)]
-fn with_integration(shell: &Shell, env: &mut HashMap<String, String>) -> Shell {
-    let user_prompt = std::env::var("PROMPT").ok();
-    match Integration::for_shell(&shell.program, &shell.args, user_prompt.as_deref()) {
-        Integration::Arguments(arguments) => Shell {
-            program: shell.program.clone(),
-            args: shell.args.iter().cloned().chain(arguments).collect(),
-        },
-        Integration::Prompt(prompt) => {
-            env.insert("PROMPT".into(), prompt);
-            shell.clone()
-        }
-        Integration::None => shell.clone(),
-    }
 }
 
 #[cfg(unix)]
@@ -516,36 +473,6 @@ fn shell_from_passwd() -> Option<String> {
         .to_string_lossy()
         .into_owned();
     (!shell.is_empty()).then_some(shell)
-}
-
-/// The PATH for the shells, or `None` to leave the app's PATH as it is. An app started from
-/// the Dock gets only the system's folders on PATH. Claude Code, pipx and uv install their
-/// commands in `~/.local/bin`, and the user's startup files may not add it. Herdr puts it on
-/// PATH for its shells, so a user of Herdr doesn't notice. `docs/design.md`, section
-/// "Terminal features", has the rule.
-#[cfg(unix)]
-fn path_for_shells() -> Option<String> {
-    let path = std::env::var_os("PATH")?;
-    let home = std::env::var_os("HOME")?;
-    with_local_bin(&path, Path::new(&home))?.into_string().ok()
-}
-
-/// `path` with `home`'s `.local/bin` as its first entry, or `None` when that folder is
-/// missing or already on `path`. An empty `home` counts as unknown, because it would give
-/// the relative folder `.local/bin`.
-#[cfg(unix)]
-fn with_local_bin(path: &OsStr, home: &Path) -> Option<OsString> {
-    let local_bin = home.join(".local/bin");
-    if home.as_os_str().is_empty()
-        || !local_bin.is_dir()
-        || std::env::split_paths(path).any(|entry| entry == local_bin)
-    {
-        return None;
-    }
-    // `split_paths` reads an empty PATH as one empty entry, which a shell reads as the
-    // current folder.
-    let rest = (!path.is_empty()).then(|| std::env::split_paths(path));
-    std::env::join_paths(std::iter::once(local_bin).chain(rest.into_iter().flatten())).ok()
 }
 
 #[cfg(test)]

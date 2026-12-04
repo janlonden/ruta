@@ -3,6 +3,9 @@
 
 use super::*;
 use alacritty_terminal::term::TermMode;
+use std::ffi::OsStr;
+
+use crate::pty::hosted::with_local_bin;
 
 use crate::shell_host::tests::shared_connection;
 use crate::testing::{self, sh, wait_for};
@@ -203,6 +206,7 @@ fn a_command_in_the_foreground_gets_a_window_change_after_a_replay() {
     let listed = connection
         .list()
         .unwrap()
+        .shells
         .into_iter()
         .find(|listed| listed.pid == pty.pid())
         .unwrap();
@@ -219,12 +223,21 @@ fn report_folder(pty: &Pty, folder: &str) {
 }
 
 #[test]
-fn a_folder_that_the_shell_reports_reaches_its_terminal() {
+fn a_folder_that_the_shell_reports_reaches_its_terminal_and_the_text_around_it_the_screen() {
     let (pty, _events) = spawn(&testing::folder("report"), SIZE).unwrap();
     assert_eq!(pty.reported_folder(), None);
-    report_folder(&pty, "/reported/first");
+    pty.write(
+        b"printf '<before>\\033]7;file://host/tmp/re%%20ported\\033\\\\<after>\\n'\r".to_vec(),
+    );
     wait_for("the first report arrives", || {
-        pty.reported_folder() == Some(PathBuf::from("/reported/first"))
+        pty.reported_folder() == Some(PathBuf::from("/tmp/re ported"))
+    });
+    // A shell that starts after the command arrives prints its prompt after the echo, so the
+    // output can follow the prompt on its line.
+    wait_for("the text around the report shows", || {
+        screen_text(&pty)
+            .lines()
+            .any(|line| line.trim_end().ends_with("<before><after>"))
     });
     report_folder(&pty, "/reported/second");
     wait_for("the second report arrives", || {
@@ -246,6 +259,7 @@ fn a_shown_shell_has_the_folder_it_reported_last_after_its_kept_output_lost_the_
     let listed = connection
         .list()
         .unwrap()
+        .shells
         .into_iter()
         .find(|listed| listed.pid == pty.pid())
         .unwrap();

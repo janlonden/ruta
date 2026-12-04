@@ -1,8 +1,8 @@
 //! The shell host: the `ruta` process that owns the shells, and a window's connection to it
 //! (`docs/adr/0008-a-shell-host-keeps-the-shells-running-after-ruta-quits.md`). A window talks
 //! to it over a Unix socket on macOS and Linux, and over a named pipe on Windows. `output`,
-//! `protocol` and `socket` are in the pure core, and this file, `connection`, `pipe` and
-//! `serve` are in the edge layer.
+//! `protocol` and `socket` are in the pure core, and this file, `connection`, `feed`,
+//! `other_version`, `pipe` and `serve` are in the edge layer.
 
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Read};
@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 use anyhow::Context;
 
 mod connection;
+mod feed;
+mod other_version;
 mod output;
 #[cfg(windows)]
 mod pipe;
@@ -26,8 +28,10 @@ mod socket;
 #[cfg(windows)]
 use pipe::{Listener as StreamListener, Stream};
 
-pub(crate) use connection::{Connection, OtherVersion, end_shell_host};
-pub(crate) use protocol::{ListedShell, ShellId};
+pub(crate) use connection::Connection;
+pub(crate) use feed::Feed;
+pub(crate) use other_version::{OtherVersion, end_shell_host};
+pub(crate) use protocol::{HostId, ListedShell, RunningShells, ShellId};
 
 /// The flag that makes `ruta` the shell host, followed by the socket's path, or the named
 /// pipe's name on Windows.
@@ -43,6 +47,12 @@ const VERSION_PATIENCE: Duration = Duration::from_secs(5);
 
 /// How often the restart looks whether the new program has exited.
 const VERSION_INTERVAL: Duration = Duration::from_millis(10);
+
+/// How long a window waits for the shell host to start, and for an answer.
+const PATIENCE: Duration = Duration::from_secs(5);
+
+/// How often a window tries to connect while the shell host starts.
+const CONNECT_INTERVAL: Duration = Duration::from_millis(10);
 
 /// The bytes of one read from the socket.
 const READ_SIZE: usize = 64 * 1024;
@@ -120,13 +130,14 @@ pub fn run(socket: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The socket of the running program's shell host, in the folder of the saved windows.
+/// Where the shell host of the running program listens: a socket in the folder of the saved
+/// windows.
 ///
 /// # Errors
 ///
 /// Returns why the program's path or the folder is unknown.
 #[cfg(unix)]
-pub(crate) fn socket() -> anyhow::Result<PathBuf> {
+pub(crate) fn address() -> anyhow::Result<PathBuf> {
     let program = std::env::current_exe().context("finding the program file")?;
     let saved = crate::saved::default_path().context("finding the folder of the saved windows")?;
     let folder = saved
@@ -135,15 +146,17 @@ pub(crate) fn socket() -> anyhow::Result<PathBuf> {
     Ok(socket::path(folder, &program))
 }
 
-/// The named pipe of the shell host of the running program on Windows.
+/// Where the shell host of the running program listens on Windows: a named pipe of the
+/// current user.
 ///
 /// # Errors
 ///
-/// Returns why the program's path is unknown.
+/// Returns why the program's path or the user is unknown.
 #[cfg(windows)]
-pub(crate) fn socket() -> anyhow::Result<PathBuf> {
+pub(crate) fn address() -> anyhow::Result<PathBuf> {
     let program = std::env::current_exe().context("finding the program file")?;
-    Ok(socket::pipe(&program))
+    let sid = pipe::current_user_sid().context("finding the current user")?;
+    Ok(socket::pipe(&program, &sid))
 }
 
 /// Connects to the shell host of the running program at `socket`, and starts it when none

@@ -29,6 +29,7 @@ use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
 use crate::pty::{Event, Pty};
 use crate::settings;
+use crate::shell_host::ShellId;
 use crate::shell_program::{Shell, ShellKind};
 use crate::terminal_view::{TerminalEvent, TerminalView};
 
@@ -393,7 +394,7 @@ impl RutaWindow {
     pub(super) fn show_hosted_shell(
         &mut self,
         id: TerminalId,
-        hosted: u64,
+        hosted: ShellId,
         saved_folder: &Path,
         name: Option<&str>,
         window: &mut Window,
@@ -1003,8 +1004,8 @@ mod saving;
 mod shell_host;
 pub(crate) use shell_host::{
     connect_to_shell_host, disconnect_from_shell_host, end_all_shells,
-    end_shell_host_of_other_version, hand_over, other_version_shells, running_shells, shell_count,
-    speaks_this_version, window_requests,
+    end_shell_host_of_other_version, hand_over, other_version_shells, running_commands,
+    running_shells, shell_count, shell_host_id, window_requests,
 };
 #[cfg(test)]
 pub(crate) use shell_host::{connect_to_test_shell_host, connect_to_test_shell_host_at};

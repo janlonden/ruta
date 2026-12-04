@@ -41,24 +41,41 @@ fn the_name_is_the_fnv_1a_hash_of_the_program_path_so_every_build_finds_it() {
     );
 }
 
+const SID: &str = "S-1-5-21-1004336348-1177238915-682003330-1001";
+
 #[test]
 fn the_pipe_of_a_program_path_has_the_hash_of_its_socket() {
     assert_eq!(
-        pipe(Path::new("a")),
-        Path::new(r"\\.\pipe\ruta-shell-host-af63dc4c8601ec8c")
+        pipe(Path::new("a"), SID),
+        Path::new(
+            r"\\.\pipe\ruta-shell-host-S-1-5-21-1004336348-1177238915-682003330-1001-af63dc4c8601ec8c"
+        )
     );
     assert_ne!(
-        pipe(Path::new(
-            r"C:\Users\jan\AppData\Local\Programs\Ruta\ruta.exe"
-        )),
-        pipe(Path::new(r"C:\Users\jan\code\ruta\target\release\ruta.exe"))
+        pipe(
+            Path::new(r"C:\Users\jan\AppData\Local\Programs\Ruta\ruta.exe"),
+            SID
+        ),
+        pipe(
+            Path::new(r"C:\Users\jan\code\ruta\target\release\ruta.exe"),
+            SID
+        )
+    );
+}
+
+#[test]
+fn each_user_has_their_own_pipe_for_the_same_program() {
+    let program = Path::new(r"C:\Program Files\Ruta\ruta.exe");
+    assert_ne!(
+        pipe(program, SID),
+        pipe(program, "S-1-5-21-1004336348-1177238915-682003330-1002")
     );
 }
 
 #[test]
 fn only_the_given_user_may_open_the_pipe() {
     assert_eq!(
-        pipe_security("S-1-5-21-1004336348-1177238915-682003330-1001"),
+        pipe_security(SID),
         "D:P(A;;GA;;;S-1-5-21-1004336348-1177238915-682003330-1001)"
     );
 }

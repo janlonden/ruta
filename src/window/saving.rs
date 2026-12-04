@@ -10,6 +10,7 @@ use gpui::{App, Bounds, Context, Window};
 
 use super::{RutaWindow, home_folder};
 use crate::confirmation_view::ask_before_ending;
+use crate::ending::Close;
 use crate::grid::TerminalId;
 use crate::pty::Pty;
 use crate::saved::{Restored, SavedWindow, WindowBounds};
@@ -39,7 +40,7 @@ impl RutaWindow {
                 }
             }
         }
-        this.change_sidebar(|sidebar_now| sidebar_now.set_state(sidebar), cx);
+        this.change_sidebar(|current| current.set_state(sidebar), cx);
         this.focus_terminal(window, cx);
         this
     }
@@ -102,40 +103,47 @@ pub(super) fn on_close(window: &mut Window, cx: &mut Context<RutaWindow>) {
     let this = cx.weak_entity();
     window.on_window_should_close(cx, move |window, cx| {
         let handle = window.window_handle();
-        let is_last = !cx.windows().iter().any(|other| {
-            other.window_id() != handle.window_id() && other.downcast::<RutaWindow>().is_some()
-        });
-        if is_last {
-            // The update fails only once the window is gone already.
-            this.update(cx, |this, cx| {
-                this.detach_terminals(cx);
-                crate::windows::remember_closed(this.saved(window, cx), cx);
+        let other_windows = cx
+            .windows()
+            .iter()
+            .filter(|other| {
+                other.window_id() != handle.window_id() && other.downcast::<RutaWindow>().is_some()
             })
-            .ok();
-            return true;
-        }
-        let running = this
-            .read_with(cx, RutaWindow::has_running_command)
-            .unwrap_or(false);
-        if !running {
-            return true;
-        }
-        let close = ask_before_ending(
-            "A command is running in this window.",
-            Some("Closing the window ends it."),
-            "Close",
-            window,
-            cx,
-        );
-        cx.spawn(async move |cx| {
-            if close.await {
+            .count();
+        let running = || {
+            this.read_with(cx, RutaWindow::has_running_command)
+                .unwrap_or(false)
+        };
+        match Close::of(other_windows, running) {
+            Close::KeepTerminals => {
                 // The update fails only once the window is gone already.
-                handle
-                    .update(cx, |_, window, _| window.remove_window())
-                    .ok();
+                this.update(cx, |this, cx| {
+                    this.detach_terminals(cx);
+                    crate::windows::remember_closed(this.saved(window, cx), cx);
+                })
+                .ok();
+                true
             }
-        })
-        .detach();
-        false
+            Close::EndTerminals => true,
+            Close::AskFirst(question) => {
+                let close = ask_before_ending(
+                    &question.message,
+                    question.detail.as_deref(),
+                    question.answer,
+                    window,
+                    cx,
+                );
+                cx.spawn(async move |cx| {
+                    if close.await {
+                        // The update fails only once the window is gone already.
+                        handle
+                            .update(cx, |_, window, _| window.remove_window())
+                            .ok();
+                    }
+                })
+                .detach();
+                false
+            }
+        }
     });
 }

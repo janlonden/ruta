@@ -2,13 +2,13 @@
 //! terminal's folder. Each module is in one layer of `docs/rust-standards.md`:
 //!
 //! - The pure core has no GPUI types and no I/O: `arrangement`, `character_cells`, `colors`,
-//!   `command`, `config`, `confirmation`, `editor`, `file_search`, `file_tree`, `font_size`,
+//!   `command`, `config`, `confirmation`, `editor`, `ending`, `file_search`, `file_tree`, `font_size`,
 //!   `git/parse.rs`, `grid`, `joining_characters`, `keyboard`, `keys`, `links`, `list`,
 //!   `markdown`, `menu`, `mouse`, `palette`, `percent_decoding`, `pointer`, `preview`,
 //!   `process/children.rs`, `saved`, `search`, `shell_host/output.rs`, `shell_host/protocol.rs`,
 //!   `shell_host/socket.rs`, `shell_integration`, `shell_program`, `shell_quoting`, `sidebar`,
 //!   `status`, `toolbar` and `update`.
-//! - The edge does I/O without GPUI: `git`, `old_program`, `process`, `pty`, `shell_host`,
+//! - The edge does I/O without GPUI: `git`, `locking`, `old_program`, `process`, `pty`, `shell_host`,
 //!   `watch`, and the files `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`,
 //!   `preview/read.rs`, `saved/file.rs`, `update/program_file.rs` and `update/release.rs`.
 //! - The shell holds the GPUI views, windows and actions: every other module.
@@ -22,6 +22,7 @@ pub mod config;
 mod confirmation;
 pub mod confirmation_view;
 mod editor;
+mod ending;
 mod file_search;
 mod file_search_view;
 mod file_tree;
@@ -35,6 +36,7 @@ pub mod kit;
 mod links;
 mod list;
 mod list_view;
+mod locking;
 mod look;
 mod markdown;
 mod markdown_view;
@@ -56,6 +58,9 @@ mod saved;
 mod search;
 pub mod settings;
 pub mod shell_host;
+// Only Windows reads a shell's folder from its output, and the tests of the reports run on
+// every platform.
+#[cfg(any(windows, test))]
 mod shell_integration;
 mod shell_program;
 mod shell_quoting;

@@ -8,20 +8,24 @@ use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use anyhow::Context;
 
 use super::output::{Delivery, Output};
-use super::protocol::{ListedShell, ShellId, ToHost, ToWindow, VERSION};
+use super::protocol::{
+    self, HostId, ListedShell, RequestId, RunningShells, ShellId, ToHost, ToWindow, VERSION,
+};
 use super::{Frames, Stream, StreamListener};
 use crate::pty::Size;
 use crate::pty::hosted::{self, PtyControl};
+#[cfg(any(windows, test))]
 use crate::shell_integration::FolderScanner;
 use crate::shell_program::Shell;
 
 /// The number the shell host gives a window's connection.
-type WindowId = u64;
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+struct WindowId(u64);
 
 /// Binds the socket at `socket` in a folder that only the current user can open, or returns
 /// `None` when another shell host already listens there.
@@ -86,6 +90,7 @@ fn make_private_folder(folder: &Path) -> anyhow::Result<()> {
 /// listener.
 pub(crate) fn serve(listener: &StreamListener, socket: &Path) {
     let host = Arc::new(Host {
+        id: new_host_id(),
         state: Mutex::new(State::default()),
         socket: socket.to_path_buf(),
     });
@@ -104,8 +109,17 @@ pub(crate) fn serve(listener: &StreamListener, socket: &Path) {
     let _ = std::fs::remove_file(socket);
 }
 
+/// A number that no other shell host of this program path is likely to have had: a hash of
+/// the time and the process id with the random keys of `RandomState`.
+fn new_host_id() -> HostId {
+    use std::hash::BuildHasher;
+    let now = std::time::SystemTime::now();
+    HostId(std::hash::RandomState::new().hash_one((now, std::process::id())))
+}
+
 /// The shell host's shells and windows, shared by the threads of the windows and the shells.
 struct Host {
+    id: HostId,
     state: Mutex<State>,
     socket: PathBuf,
 }
@@ -130,18 +144,40 @@ struct HostedShell {
     output: Output,
     /// The window that receives the shell's output.
     window: Option<WindowId>,
-    /// Finds the folders that the shell reports through shell integration (ADR 0005).
+    /// Finds the folders that the shell reports through shell integration (ADR 0005). Only
+    /// Windows needs them, because macOS and Linux read a shell's folder from its process, and
+    /// the shell host does no more than it must (ADR 0008). The tests of the reports run on
+    /// every platform.
+    #[cfg(any(windows, test))]
     scanner: FolderScanner,
     /// The last folder the shell reported, which a replay may no longer hold.
     folder: Option<PathBuf>,
 }
 
+impl HostedShell {
+    /// The folder that the shell reports in `bytes`, when it differs from the one it reported
+    /// before, which it then keeps.
+    #[cfg(any(windows, test))]
+    fn new_folder(&mut self, bytes: &[u8]) -> Option<PathBuf> {
+        let folder = self
+            .scanner
+            .scan(bytes)
+            .filter(|folder| self.folder.as_ref() != Some(folder))?;
+        self.folder = Some(folder.clone());
+        Some(folder)
+    }
+}
+
 impl State {
     fn send(&self, window: WindowId, message: &ToWindow) {
+        self.send_frame(window, message.encode());
+    }
+
+    fn send_frame(&self, window: WindowId, frame: Vec<u8>) {
         if let Some(frames) = self.windows.get(&window) {
             // The send fails only once the window's writer has stopped, and then the window
             // has gone and its reader removes it.
-            let _ = frames.send(message.encode());
+            let _ = frames.send(frame);
         }
     }
 
@@ -153,8 +189,7 @@ impl State {
 
 impl Host {
     fn lock(&self) -> MutexGuard<'_, State> {
-        // A thread that panicked while it held the lock left whole maps behind.
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        crate::locking::lock(&self.state)
     }
 
     /// Ends the accept loop once the shell host is idle.
@@ -181,7 +216,7 @@ impl Host {
         let window = {
             let mut state = self.lock();
             let window = state.next_window;
-            state.next_window += 1;
+            state.next_window = WindowId(window.0 + 1);
             state.windows.insert(window, frames);
             window
         };
@@ -247,11 +282,12 @@ impl Host {
                 );
             }
             ToHost::Open {
+                request,
                 program,
                 args,
                 folder,
                 size,
-            } => self.open(window, &Shell { program, args }, &folder, size),
+            } => self.open(window, request, &Shell { program, args }, &folder, size),
             ToHost::Input { shell, bytes } => {
                 if let Some(shell) = self.lock().shells.get(&shell) {
                     shell.control.write(bytes);
@@ -267,7 +303,7 @@ impl Host {
                 self.lock().shells.remove(&shell);
             }
             ToHost::EndAll => self.lock().shells.clear(),
-            ToHost::List => {
+            ToHost::List { request } => {
                 let state = self.lock();
                 let mut shells: Vec<ListedShell> = state
                     .shells
@@ -278,10 +314,14 @@ impl Host {
                         size: shell.size,
                     })
                     .collect();
-                shells.sort_by_key(|listed| listed.shell.0);
-                state.send(window, &ToWindow::Shells(shells));
+                shells.sort_by_key(|listed| listed.shell);
+                let running = RunningShells {
+                    host: self.id,
+                    shells,
+                };
+                state.send(window, &ToWindow::Shells { request, running });
             }
-            ToHost::Attach { shell } => self.attach(window, shell),
+            ToHost::Attach { request, shell } => self.attach(window, request, shell),
             ToHost::Detach { shell } => {
                 if let Some(shell) = self.lock().shells.get_mut(&shell)
                     && shell.window == Some(window)
@@ -289,25 +329,33 @@ impl Host {
                     shell.window = None;
                 }
             }
-            ToHost::HandOver => {
+            ToHost::HandOver { request } => {
                 let state = self.lock();
                 let other = state.windows.keys().copied().find(|&other| other != window);
                 if let Some(other) = other {
                     state.send(other, &ToWindow::OpenWindow);
                 }
                 let handed = other.is_some();
-                state.send(window, &ToWindow::HandedOver { handed });
+                state.send(window, &ToWindow::HandedOver { request, handed });
             }
         }
     }
 
     /// Starts a shell whose output goes to `window`, and tells the window.
-    fn open(self: &Arc<Host>, window: WindowId, shell: &Shell, folder: &Path, size: Size) {
+    fn open(
+        self: &Arc<Host>,
+        window: WindowId,
+        request: RequestId,
+        shell: &Shell,
+        folder: &Path,
+        size: Size,
+    ) {
         let (hosted, control) = match hosted::spawn(shell, folder, size) {
             Ok(spawned) => spawned,
             Err(error) => {
                 let problem = format!("{error:#}");
-                self.lock().send(window, &ToWindow::NotOpened { problem });
+                self.lock()
+                    .send(window, &ToWindow::NotOpened { request, problem });
                 return;
             }
         };
@@ -324,13 +372,21 @@ impl Host {
                     size,
                     output: Output::default(),
                     window: Some(window),
+                    #[cfg(any(windows, test))]
                     scanner: FolderScanner::default(),
                     folder: None,
                 },
             );
             // The answer goes before the thread starts, so the window knows the shell before
             // its first output.
-            state.send(window, &ToWindow::Opened { shell: id, pid });
+            state.send(
+                window,
+                &ToWindow::Opened {
+                    request,
+                    shell: id,
+                    pid,
+                },
+            );
             id
         };
         let output = Arc::clone(self);
@@ -344,8 +400,8 @@ impl Host {
         }
     }
 
-    /// Keeps the shell's output and the folder it reports, and sends both to its window when
-    /// one is connected.
+    /// Keeps the shell's output, and on Windows the folder it reports, and sends both to its
+    /// window when one is connected.
     fn output(&self, id: ShellId, bytes: &[u8]) {
         let mut state = self.lock();
         let window = state
@@ -354,8 +410,10 @@ impl Host {
             .and_then(|shell| shell.window)
             .filter(|window| state.windows.contains_key(window));
         if let Some(window) = window {
-            let bytes = bytes.to_vec();
-            state.send(window, &ToWindow::Output { shell: id, bytes });
+            // The frame goes to the window's writer thread, which owns it until it is written,
+            // so each read gets a frame of its own, with the one copy of its bytes.
+            let frame = protocol::output_frame(id, bytes, Vec::new());
+            state.send_frame(window, frame);
         }
         let delivery = match window {
             Some(_) => Delivery::Sent,
@@ -365,15 +423,11 @@ impl Host {
             return;
         };
         shell.output = std::mem::take(&mut shell.output).push(bytes, delivery);
-        let reported = shell
-            .scanner
-            .scan(bytes)
-            .filter(|folder| shell.folder.as_ref() != Some(folder));
-        if let Some(folder) = reported {
-            shell.folder = Some(folder.clone());
-            if let Some(window) = window {
-                state.send(window, &ToWindow::Folder { shell: id, folder });
-            }
+        #[cfg(any(windows, test))]
+        if let Some(folder) = shell.new_folder(bytes)
+            && let Some(window) = window
+        {
+            state.send(window, &ToWindow::Folder { shell: id, folder });
         }
     }
 
@@ -390,10 +444,10 @@ impl Host {
     }
 
     /// Sends the shell's kept output to `window`, which receives its output from now on.
-    fn attach(&self, window: WindowId, id: ShellId) {
+    fn attach(&self, window: WindowId, request: RequestId, id: ShellId) {
         let mut state = self.lock();
         let Some(shell) = state.shells.get_mut(&id) else {
-            state.send(window, &ToWindow::Ended { shell: id });
+            state.send(window, &ToWindow::NotAttached { request });
             return;
         };
         shell.window = Some(window);
@@ -403,6 +457,7 @@ impl Host {
         state.send(
             window,
             &ToWindow::Replay {
+                request,
                 shell: id,
                 bytes: replay.bytes,
                 unreceived: replay.unreceived,
