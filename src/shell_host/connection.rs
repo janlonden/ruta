@@ -3,29 +3,26 @@
 //! of its terminal. This module is in the edge layer.
 
 use std::collections::HashMap;
-use std::io::{ErrorKind, Write};
+use std::io::Write;
 use std::net::Shutdown;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use anyhow::{Context, bail};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use super::feed::Feed;
+use super::other_version::OtherVersion;
 use super::protocol::{self, RequestId, RunningShells, ShellId, ToHost, ToWindow, VERSION};
-use super::{FLAG, Frames, Stream};
+use super::{CONNECT_INTERVAL, FLAG, Frames, PATIENCE, Stream};
 use crate::locking::lock;
 use crate::pty::Size;
 use crate::shell_program::Shell;
 
-/// How long a window waits for the shell host to start, and for an answer.
-const PATIENCE: Duration = Duration::from_secs(5);
-
-/// How often a window tries to connect while the shell host starts.
-const CONNECT_INTERVAL: Duration = Duration::from_millis(10);
+mod reader;
 
 /// A connection to the shell host. Dropping the last handle closes it.
 pub(crate) struct Connection {
@@ -63,52 +60,6 @@ struct Recipients {
     answers: Sender<ToWindow>,
     window_requests: UnboundedSender<()>,
     writer: Arc<Mutex<Option<Stream>>>,
-}
-
-/// A shell host that speaks another protocol version than this Ruta, and how many shells run
-/// in it. A window can't talk to it, and can only end it (`docs/design.md`, Updates).
-#[derive(Debug)]
-pub(crate) struct OtherVersion {
-    pub(crate) version: u32,
-    pub(crate) shells: u32,
-}
-
-impl std::fmt::Display for OtherVersion {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "the shell host speaks version {}, and this Ruta version {VERSION}",
-            self.version
-        )
-    }
-}
-
-impl std::error::Error for OtherVersion {}
-
-/// Ends every shell of the shell host at `socket`, which speaks another protocol version, and
-/// waits up to `PATIENCE` until it is gone, so that a launch starts a shell host of its own.
-/// It sends only the hello and `EndAll`, whose bytes are the same in every version. The shell
-/// host exits once no window is connected.
-///
-/// # Errors
-///
-/// Returns the error of the socket, or says that the shell host is still there, such as when
-/// another window still uses it.
-pub(crate) fn end_shell_host(socket: &Path) -> anyhow::Result<()> {
-    {
-        let mut stream = Stream::connect(socket)
-            .with_context(|| format!("connecting to the shell host at {}", socket.display()))?;
-        stream.write_all(&ToHost::Hello { version: VERSION }.encode())?;
-        stream.write_all(&ToHost::EndAll.encode())?;
-    }
-    let start = Instant::now();
-    while Stream::connect(socket).is_ok() {
-        if start.elapsed() >= PATIENCE {
-            bail!("the shell host at {} didn't end", socket.display());
-        }
-        std::thread::sleep(CONNECT_INTERVAL);
-    }
-    Ok(())
 }
 
 impl Connection {
@@ -198,7 +149,7 @@ impl Connection {
         };
         std::thread::Builder::new()
             .name("shell host connection".into())
-            .spawn(move || read(reader, frames, &reading, &handing))
+            .spawn(move || reader::read(reader, frames, &reading, &handing))
             .context("starting the reader of the shell host's connection")?;
         Ok(Arc::new(Connection {
             writer,
@@ -330,7 +281,9 @@ impl Connection {
 
     /// Sends the message that `message` makes with the request's number, and waits up to
     /// `PATIENCE` for its answer. `feed` is the terminal state of the shell that the answer
-    /// names. An answer to an earlier request that stopped waiting is dropped.
+    /// names. An answer to an earlier request that stopped waiting is dropped. The callers
+    /// match the kinds of answer that their request gets and name the rest `other`, because
+    /// listing every kind of message there would bury the two that can come.
     fn request(
         &self,
         message: impl FnOnce(RequestId) -> ToHost,
@@ -384,111 +337,6 @@ impl Drop for Connection {
     }
 }
 
-/// Reads the shell host's messages until the connection closes, and then ends every terminal.
-fn read(mut stream: Stream, mut frames: Frames, feeds: &Feeds, recipients: &Recipients) {
-    loop {
-        // A synchronized update that times out shows what it held, so the read waits no
-        // longer than the first one's deadline.
-        let deadline = lock(&feeds.by_shell)
-            .values()
-            .filter_map(Feed::sync_deadline)
-            .min();
-        let wait = deadline.map(|deadline| {
-            deadline
-                .saturating_duration_since(Instant::now())
-                .max(Duration::from_millis(1))
-        });
-        if stream.set_read_timeout(wait).is_err() {
-            break;
-        }
-        let mut valid = true;
-        let read = frames.read(&mut stream, |body| match ToWindow::decode(body) {
-            Some(message) => handle(message, feeds, recipients),
-            None => valid = false,
-        });
-        match read {
-            Ok(true) if valid => {}
-            Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
-                let now = Instant::now();
-                lock(&feeds.by_shell)
-                    .values_mut()
-                    .filter(|feed| feed.sync_deadline().is_some_and(|deadline| deadline <= now))
-                    .for_each(Feed::end_sync);
-            }
-            _ => break,
-        }
-    }
-    for (_, feed) in lock(&feeds.by_shell).drain() {
-        feed.exit();
-    }
-}
-
-/// Feeds output to its terminal, closes the terminal of a shell that ended, replays a shell
-/// that a request attaches, and hands answers to the request that waits. A shell that an
-/// answer opens or attaches after its request stopped waiting has no terminal, so the reader
-/// ends a shell that opened and leaves an attached one running for a later window.
-fn handle(message: ToWindow, feeds: &Feeds, recipients: &Recipients) {
-    match message {
-        ToWindow::Output { shell, bytes } => {
-            if let Some(feed) = lock(&feeds.by_shell).get_mut(&shell) {
-                feed.advance(&bytes);
-            }
-        }
-        ToWindow::Ended { shell } => {
-            // alacritty's `EventLoop` sends `Exit` after the last output, and so does this.
-            if let Some(feed) = lock(&feeds.by_shell).remove(&shell) {
-                feed.exit();
-            }
-        }
-        ToWindow::Opened { request, shell, .. } => {
-            match waiting_for(request, feeds) {
-                Some(feed) => {
-                    lock(&feeds.by_shell).insert(shell, feed);
-                }
-                None => send(&recipients.writer, &ToHost::End { shell }),
-            }
-            answer(message, recipients);
-        }
-        ToWindow::Folder { shell, folder } => {
-            if let Some(feed) = lock(&feeds.by_shell).get(&shell) {
-                feed.set_folder(folder);
-            }
-        }
-        // The replay goes into the terminal before the feed takes the shell's later output,
-        // which the shell host sends after it.
-        ToWindow::Replay {
-            request,
-            shell,
-            ref bytes,
-            unreceived,
-            ref folder,
-        } => {
-            match waiting_for(request, feeds) {
-                Some(mut feed) => {
-                    feed.replay(bytes, unreceived);
-                    if let Some(folder) = folder {
-                        feed.set_folder(folder.clone());
-                    }
-                    lock(&feeds.by_shell).insert(shell, feed);
-                }
-                None => send(&recipients.writer, &ToHost::Detach { shell }),
-            }
-            answer(message, recipients);
-        }
-        // The send fails only once the connection is dropped, and then no app takes the ask.
-        ToWindow::OpenWindow => {
-            let _ = recipients.window_requests.unbounded_send(());
-        }
-        ToWindow::Hello { .. }
-        | ToWindow::NotOpened { .. }
-        | ToWindow::NotAttached { .. }
-        | ToWindow::Shells { .. }
-        | ToWindow::HandedOver { .. } => {
-            answer(message, recipients);
-        }
-    }
-}
-
 /// Sends `message`, which has no answer, through `writer`.
 fn send(writer: &Mutex<Option<Stream>>, message: &ToHost) {
     write(writer, &message.encode());
@@ -501,22 +349,4 @@ fn write(writer: &Mutex<Option<Stream>>, frame: &[u8]) {
     if let Some(writer) = lock(writer).as_mut() {
         let _ = writer.write_all(frame);
     }
-}
-
-/// The feed that waits for the answer to `request`, or `None` when the request stopped
-/// waiting before the answer came.
-fn waiting_for(request: RequestId, feeds: &Feeds) -> Option<Feed> {
-    let mut waiting = lock(&feeds.waiting);
-    match waiting.take() {
-        Some((waits, feed)) if waits == request => Some(feed),
-        other => {
-            *waiting = other;
-            None
-        }
-    }
-}
-
-fn answer(message: ToWindow, recipients: &Recipients) {
-    // The send fails only once the connection is dropped, and then no request waits.
-    let _ = recipients.answers.send(message);
 }

@@ -1,8 +1,8 @@
 //! The shell host: the `ruta` process that owns the shells, and a window's connection to it
 //! (`docs/adr/0008-a-shell-host-keeps-the-shells-running-after-ruta-quits.md`). A window talks
 //! to it over a Unix socket on macOS and Linux, and over a named pipe on Windows. `output`,
-//! `protocol` and `socket` are in the pure core, and this file, `connection`, `feed`, `pipe`
-//! and `serve` are in the edge layer.
+//! `protocol` and `socket` are in the pure core, and this file, `connection`, `feed`,
+//! `other_version`, `pipe` and `serve` are in the edge layer.
 
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Read};
@@ -17,6 +17,7 @@ use anyhow::Context;
 
 mod connection;
 mod feed;
+mod other_version;
 mod output;
 #[cfg(windows)]
 mod pipe;
@@ -27,8 +28,9 @@ mod socket;
 #[cfg(windows)]
 use pipe::{Listener as StreamListener, Stream};
 
-pub(crate) use connection::{Connection, OtherVersion, end_shell_host};
+pub(crate) use connection::Connection;
 pub(crate) use feed::Feed;
+pub(crate) use other_version::{OtherVersion, end_shell_host};
 pub(crate) use protocol::{HostId, ListedShell, RunningShells, ShellId};
 
 /// The flag that makes `ruta` the shell host, followed by the socket's path, or the named
@@ -45,6 +47,12 @@ const VERSION_PATIENCE: Duration = Duration::from_secs(5);
 
 /// How often the restart looks whether the new program has exited.
 const VERSION_INTERVAL: Duration = Duration::from_millis(10);
+
+/// How long a window waits for the shell host to start, and for an answer.
+const PATIENCE: Duration = Duration::from_secs(5);
+
+/// How often a window tries to connect while the shell host starts.
+const CONNECT_INTERVAL: Duration = Duration::from_millis(10);
 
 /// The bytes of one read from the socket.
 const READ_SIZE: usize = 64 * 1024;
