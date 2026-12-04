@@ -95,3 +95,16 @@ fn a_replay_of_output_the_window_received_has_nothing_unreceived() {
     let (_, replay) = pushed(16, &[b"all seen"]).replay();
     assert_eq!(replay.unreceived, replay.bytes.len());
 }
+
+#[test]
+fn a_line_break_far_past_the_cut_doesnt_drop_the_output_before_it() {
+    // Claude Code's frames start with an escape and hold no line feed. One line feed after
+    // `SEARCH` bytes of them must not take every frame before it with the trim.
+    let frame = [b"\x1b[H".as_slice(), &[b'x'; 61]].concat();
+    let limit = 4 * SEARCH;
+    let frames = vec![frame.as_slice(); limit / frame.len()];
+    let output = pushed(limit, &frames).push(&[b"\n", frame.as_slice()].concat(), Delivery::Sent);
+    // 65 bytes over the limit, and the first escape at or after them starts the third frame.
+    assert_eq!(output.kept().len(), limit + 65 - 2 * frame.len());
+    assert!(output.kept().starts_with(b"\x1b[H"));
+}

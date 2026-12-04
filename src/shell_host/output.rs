@@ -9,6 +9,13 @@ const LIMIT: usize = 4 * 1024 * 1024;
 
 const ESC: u8 = 0x1b;
 
+/// How far past the bytes it must drop a trim looks for a line feed, and then for an ESC. A
+/// line of text with its colors is shorter, so a trim of output that has line feeds still cuts
+/// at one. Without the bound, one line feed near the end of 4 MiB without any, such as Claude
+/// Code's, would make a trim drop nearly all of them, and each push would read up to it. With
+/// it, a trim drops at most this many bytes more than it must.
+const SEARCH: usize = 8 * 1024;
+
 /// Whether a window received the bytes of a push.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Delivery {
@@ -64,9 +71,10 @@ impl Output {
     }
 
     /// The output after the shell wrote `bytes`, trimmed to the limit. The trim drops up to
-    /// the first line feed it can, else up to the first ESC that isn't followed by `\`, else
-    /// up to the first whole character, so the kept bytes start on a line, a sequence or a
-    /// character (`docs/design.md`, Windows and quitting).
+    /// the first line feed in the `SEARCH` bytes past what it must drop, else up to the first
+    /// ESC there that isn't followed by `\`, else up to the first whole character, so the kept
+    /// bytes start on a line, a sequence or a character (`docs/design.md`, Windows and
+    /// quitting).
     // Every byte that a shell writes passes through here, so the buffer changes in place.
     #[must_use]
     pub(crate) fn push(mut self, bytes: &[u8], delivery: Delivery) -> Output {
@@ -92,23 +100,27 @@ impl Output {
         self
     }
 
-    /// How many of the oldest bytes a trim drops when it must drop at least `excess`.
+    /// How many of the oldest bytes a trim drops when it must drop at least `excess`. It looks
+    /// no further than `SEARCH` bytes past them for a line feed or an ESC.
     fn cut(&self, excess: usize) -> usize {
         let start = self.written - self.kept.len() as u64;
-        let holds =
-            |last: Option<u64>, from: usize| last.is_some_and(|at| at >= start + from as u64);
-        let after_line_feed = holds(self.last_line_feed, excess - 1)
+        // Whether the newest byte of a kind, at `newest`, lies at or after `index` of the kept
+        // bytes, so that a search from there can find one.
+        let reaches =
+            |newest: Option<u64>, index: usize| newest.is_some_and(|at| at >= start + index as u64);
+        let end = (excess + SEARCH).min(self.kept.len());
+        let after_line_feed = reaches(self.last_line_feed, excess - 1)
             .then(|| {
                 self.kept
-                    .range(excess - 1..)
+                    .range(excess - 1..end)
                     .position(|&byte| byte == b'\n')
                     .map(|index| excess + index)
             })
             .flatten();
         let before_escape = || {
-            holds(self.last_escape, excess)
+            reaches(self.last_escape, excess)
                 .then(|| {
-                    (excess..self.kept.len().saturating_sub(1))
+                    (excess..end.min(self.kept.len() - 1))
                         .find(|&index| self.kept[index] == ESC && self.kept[index + 1] != b'\\')
                 })
                 .flatten()
