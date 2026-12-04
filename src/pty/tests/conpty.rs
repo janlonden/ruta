@@ -2,6 +2,7 @@
 //! running while its shell has a child process.
 
 use super::*;
+use crate::shell_host::tests::shared_connection;
 use crate::testing::{self, wait_for, wait_for_showing};
 
 /// `cmd.exe` without echo and without the commands that the registry runs at its start, so
@@ -15,7 +16,13 @@ fn cmd() -> Shell {
 
 #[test]
 fn a_child_of_the_shell_runs_and_names_the_terminal_until_ctrl_c_stops_it() {
-    let (pty, _events) = Pty::spawn(&cmd(), &testing::folder("running"), SIZE).unwrap();
+    let (pty, _events) = Pty::spawn(
+        &shared_connection(),
+        &cmd(),
+        &testing::folder("running"),
+        SIZE,
+    )
+    .unwrap();
     assert!(!pty.has_running_command());
     assert_eq!(pty.foreground_command(), None);
     pty.write(b"ping -n 30 127.0.0.1\r".to_vec());

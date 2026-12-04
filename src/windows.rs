@@ -26,17 +26,14 @@ use crate::window::{
 const SAVE_PAUSE: Duration = Duration::from_millis(500);
 
 /// Opens the saved windows, or one window on a first launch, and starts the checks for an
-/// Update. A terminal runs the user's login shell when the config file names no shell. On
-/// macOS and Linux a launch while another Ruta of the same program is connected to the shell
-/// host asks that Ruta for a new window and quits, so only one Ruta talks to a shell host.
+/// Update. A terminal runs the user's login shell when the config file names no shell. A
+/// launch while another Ruta of the same program is connected to the shell host asks that Ruta
+/// for a new window and quits, so only one Ruta talks to a shell host.
 pub fn start(cx: &mut App) {
-    #[cfg(unix)]
-    {
-        crate::window::connect_to_shell_host(cx);
-        if crate::window::hand_over(cx) {
-            cx.quit();
-            return;
-        }
+    crate::window::connect_to_shell_host(cx);
+    if crate::window::hand_over(cx) {
+        cx.quit();
+        return;
     }
     start_notifications(cx);
     crate::updates::start(cx);
@@ -400,12 +397,8 @@ impl Ending {
     /// asks nothing (`docs/design.md`, Windows and quitting).
     fn confirmation(&self, running: usize) -> Option<Confirmation> {
         let (verb, answer) = match self {
-            // On Windows each window owns its shells, so a quit and a restart end them until
-            // ticket 05 of `.scratch/shell-host` moves them into the shell host.
-            Ending::Quit if cfg!(windows) => ("Quitting", "Quit"),
             Ending::Quit | Ending::Restart(_, Shells::Kept) => return None,
             Ending::EndAll => ("Quitting", "Quit"),
-            Ending::Restart(_, Shells::Ended(_)) if cfg!(windows) => ("Restarting", "Restart"),
             Ending::Restart(_, Shells::Ended(count) | Shells::OtherVersionEnded(count)) => {
                 return Some(Confirmation {
                     message: crate::confirmation::restart_ending_terminals(*count)?,
@@ -495,6 +488,6 @@ fn save_and_end(ending: Ending, cx: &mut App) {
     }
 }
 
-// These tests run `/bin/sh` in each terminal.
-#[cfg(all(test, unix))]
+// These tests run `/bin/sh` in each terminal, or `cmd.exe` on Windows.
+#[cfg(test)]
 mod tests;

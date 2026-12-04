@@ -31,7 +31,9 @@ impl RutaWindow {
         for terminal in restored.terminals {
             let name = terminal.name.as_deref();
             match terminal.shell {
-                Some(hosted) => this.show_hosted_shell(terminal.id, hosted, name, window, cx),
+                Some(hosted) => {
+                    this.show_hosted_shell(terminal.id, hosted, &terminal.folder, name, window, cx);
+                }
                 None => {
                     this.start_shell(terminal.id, &terminal.folder, None, name, window, cx);
                 }
@@ -70,7 +72,7 @@ impl RutaWindow {
             Some(bounds),
             sidebar,
             |id| pty(id).and_then(Pty::folder).unwrap_or_else(home_folder),
-            |id| pty(id).and_then(Pty::shell_id),
+            |id| pty(id).map(Pty::shell_id),
         )
     }
 
@@ -103,8 +105,7 @@ pub(super) fn on_close(window: &mut Window, cx: &mut Context<RutaWindow>) {
         let is_last = !cx.windows().iter().any(|other| {
             other.window_id() != handle.window_id() && other.downcast::<RutaWindow>().is_some()
         });
-        // On Windows the shells end with the app, so the last window asks as any other.
-        if is_last && cfg!(unix) {
+        if is_last {
             // The update fails only once the window is gone already.
             this.update(cx, |this, cx| {
                 this.detach_terminals(cx);

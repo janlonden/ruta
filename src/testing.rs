@@ -9,7 +9,6 @@ use std::time::{Duration, Instant};
 #[cfg(unix)]
 use alacritty_terminal::vte::ansi::Rgb;
 
-#[cfg(unix)]
 use crate::shell_program::Shell;
 
 /// How long a test waits for a shell, git or a file watcher. A full run of the suite starts
@@ -42,6 +41,16 @@ pub(crate) fn sh() -> Shell {
     Shell {
         program: "/bin/sh".into(),
         args: vec![],
+    }
+}
+
+/// The shell of the tests on Windows: `cmd.exe` without the commands that the registry runs at
+/// its start, so nothing but the test starts a child.
+#[cfg(windows)]
+pub(crate) fn sh() -> Shell {
+    Shell {
+        program: "cmd.exe".into(),
+        args: vec!["/d".into()],
     }
 }
 

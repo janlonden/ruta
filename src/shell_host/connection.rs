@@ -5,7 +5,6 @@
 use std::collections::HashMap;
 use std::io::{ErrorKind, Write};
 use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -20,8 +19,8 @@ use anyhow::{Context, bail};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use super::protocol::{ShellId, ToHost, ToWindow, VERSION};
-use super::{FLAG, Frames};
-use crate::pty::{Event, Listener, Replaying, Size};
+use super::{FLAG, Frames, Stream};
+use crate::pty::{Event, Listener, Replaying, ReportedFolder, Size};
 use crate::shell_program::Shell;
 
 /// How long a window waits for the shell host to start, and for an answer.
@@ -32,7 +31,9 @@ const CONNECT_INTERVAL: Duration = Duration::from_millis(10);
 
 /// A connection to the shell host. Dropping the last handle closes it.
 pub(crate) struct Connection {
-    writer: Mutex<UnixStream>,
+    /// `None` once `close` closed the connection. The reader holds the other handle of the
+    /// stream, and the shell host sees the window go once both are gone.
+    writer: Mutex<Option<Stream>>,
     /// The answers to requests, held for the whole of a request so that answers can't cross.
     answers: Mutex<Receiver<ToWindow>>,
     feeds: Arc<Feeds>,
@@ -48,11 +49,13 @@ struct Feeds {
     waiting: Mutex<Option<Feed>>,
 }
 
-/// The terminal state of one shell, and the parser that writes its output into it.
+/// The terminal state of one shell, the parser that writes its output into it, and the last
+/// folder the shell reported.
 struct Feed {
     term: Arc<FairMutex<Term<Listener>>>,
     listener: Listener,
     parser: Processor<StdSyncHandler>,
+    folder: ReportedFolder,
 }
 
 /// What the reader thread hands on besides the output: the answers to requests, and the asks
@@ -93,13 +96,13 @@ impl std::error::Error for OtherVersion {}
 /// another window still uses it.
 pub(crate) fn end_shell_host(socket: &Path) -> anyhow::Result<()> {
     {
-        let mut stream = UnixStream::connect(socket)
+        let mut stream = Stream::connect(socket)
             .with_context(|| format!("connecting to the shell host at {}", socket.display()))?;
         stream.write_all(&ToHost::Hello { version: VERSION }.encode())?;
         stream.write_all(&ToHost::EndAll.encode())?;
     }
     let start = Instant::now();
-    while UnixStream::connect(socket).is_ok() {
+    while Stream::connect(socket).is_ok() {
         if start.elapsed() >= PATIENCE {
             bail!("the shell host at {} didn't end", socket.display());
         }
@@ -132,13 +135,14 @@ impl Connection {
             Err(error) if error.is::<OtherVersion>() => return Err(error),
             Err(_) => {}
         }
-        let mut child = Command::new(program)
+        let mut command = Command::new(program);
+        command
             .arg(FLAG)
             .arg(socket)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
+            .stderr(Stdio::null());
+        let mut child = crate::process::start_detached(&mut command)
             .with_context(|| format!("starting the shell host {}", program.display()))?;
         // The shell host outlives a quit, and when it exits while Ruta runs, the thread takes
         // its exit status so it leaves no zombie. A failed wait leaves only the zombie.
@@ -164,7 +168,7 @@ impl Connection {
     /// Returns the error of the socket, or `OtherVersion` when the shell host speaks another
     /// version.
     pub(crate) fn connect(socket: &Path) -> anyhow::Result<Arc<Connection>> {
-        let mut stream = UnixStream::connect(socket)
+        let mut stream = Stream::connect(socket)
             .with_context(|| format!("connecting to the shell host at {}", socket.display()))?;
         stream.write_all(&ToHost::Hello { version: VERSION }.encode())?;
         stream.set_read_timeout(Some(PATIENCE))?;
@@ -200,15 +204,15 @@ impl Connection {
             .spawn(move || read(reader, frames, &reading, &handing))
             .context("starting the reader of the shell host's connection")?;
         Ok(Arc::new(Connection {
-            writer: Mutex::new(stream),
+            writer: Mutex::new(Some(stream)),
             answers: Mutex::new(answer),
             feeds,
             window_requests: Mutex::new(Some(window_requested)),
         }))
     }
 
-    /// Opens `shell` in `folder` on a PTY of `size`, and feeds its output into `term`. Returns
-    /// the shell's number and process id.
+    /// Opens `shell` in `folder` on a PTY of `size`, feeds its output into `term`, and keeps
+    /// the folders it reports in `reported`. Returns the shell's number and process id.
     ///
     /// # Errors
     ///
@@ -221,6 +225,7 @@ impl Connection {
         size: Size,
         term: Arc<FairMutex<Term<Listener>>>,
         listener: Listener,
+        reported: ReportedFolder,
     ) -> anyhow::Result<(ShellId, u32)> {
         let message = ToHost::Open {
             program: shell.program.clone(),
@@ -228,7 +233,7 @@ impl Connection {
             folder: folder.to_path_buf(),
             size,
         };
-        match self.request(&message, Some(Feed::new(term, listener)))? {
+        match self.request(&message, Some(Feed::new(term, listener, reported)))? {
             ToWindow::Opened { shell, pid } => Ok((shell, pid)),
             ToWindow::NotOpened { problem } => bail!(problem),
             other => bail!("the shell host answered the open with {other:?}"),
@@ -271,8 +276,10 @@ impl Connection {
     /// The terminals get no exit, and later messages go nowhere.
     pub(crate) fn close(&self) {
         lock(&self.feeds.by_shell).clear();
-        // A socket that is already closed has nothing to shut down.
-        let _ = lock(&self.writer).shutdown(Shutdown::Both);
+        if let Some(writer) = lock(&self.writer).take() {
+            // A socket that is already closed has nothing to shut down.
+            let _ = writer.shutdown(Shutdown::Both);
+        }
     }
 
     /// Every shell of the shell host.
@@ -289,7 +296,8 @@ impl Connection {
 
     /// Replays the kept output of `shell` into `term` and feeds its later output there too.
     /// The replay drops the replies to terminal queries, and the bells in the bytes that a
-    /// window received before. Says whether the shell still runs.
+    /// window received before. The last folder the shell reported, and the later ones, go into
+    /// `reported`. Says whether the shell still runs.
     ///
     /// # Errors
     ///
@@ -299,9 +307,10 @@ impl Connection {
         shell: ShellId,
         term: Arc<FairMutex<Term<Listener>>>,
         listener: Listener,
+        reported: ReportedFolder,
     ) -> anyhow::Result<bool> {
         let message = ToHost::Attach { shell };
-        match self.request(&message, Some(Feed::new(term, listener)))? {
+        match self.request(&message, Some(Feed::new(term, listener, reported)))? {
             ToWindow::Replay { .. } => Ok(true),
             ToWindow::Ended { .. } => Ok(false),
             other => bail!("the shell host answered the attach with {other:?}"),
@@ -332,6 +341,8 @@ impl Connection {
         let answers = lock(&self.answers);
         *lock(&self.feeds.waiting) = feed;
         lock(&self.writer)
+            .as_mut()
+            .context("the connection to the shell host is closed")?
             .write_all(&message.encode())
             .context("writing to the shell host")?;
         answers
@@ -342,8 +353,10 @@ impl Connection {
     /// Sends a message that has no answer.
     fn send(&self, message: &ToHost) {
         // A write fails only once the shell host is gone. The reader then ends every terminal,
-        // so the message has nothing left to reach.
-        let _ = lock(&self.writer).write_all(&message.encode());
+        // so the message has nothing left to reach. A closed connection has no shell to reach.
+        if let Some(writer) = lock(&self.writer).as_mut() {
+            let _ = writer.write_all(&message.encode());
+        }
     }
 }
 
@@ -351,16 +364,23 @@ impl Drop for Connection {
     fn drop(&mut self) {
         // The reader thread ends when the socket closes. A socket that is already closed has
         // nothing to shut down.
-        let _ = lock(&self.writer).shutdown(Shutdown::Both);
+        if let Some(writer) = lock(&self.writer).as_ref() {
+            let _ = writer.shutdown(Shutdown::Both);
+        }
     }
 }
 
 impl Feed {
-    fn new(term: Arc<FairMutex<Term<Listener>>>, listener: Listener) -> Feed {
+    fn new(
+        term: Arc<FairMutex<Term<Listener>>>,
+        listener: Listener,
+        folder: ReportedFolder,
+    ) -> Feed {
         Feed {
             term,
             listener,
             parser: Processor::new(),
+            folder,
         }
     }
 
@@ -406,7 +426,7 @@ impl Feed {
 }
 
 /// Reads the shell host's messages until the connection closes, and then ends every terminal.
-fn read(mut stream: UnixStream, mut frames: Frames, feeds: &Feeds, answers: &Answers) {
+fn read(mut stream: Stream, mut frames: Frames, feeds: &Feeds, answers: &Answers) {
     loop {
         // A synchronized update that times out shows what it held, so the read waits no
         // longer than the first one's deadline.
@@ -465,15 +485,24 @@ fn handle(message: ToWindow, feeds: &Feeds, answers: &Answers) {
             }
             answer(message, answers);
         }
+        ToWindow::Folder { shell, folder } => {
+            if let Some(feed) = lock(&feeds.by_shell).get(&shell) {
+                feed.folder.set(folder);
+            }
+        }
         // The replay goes into the terminal before the feed takes the shell's later output,
         // which the shell host sends after it.
         ToWindow::Replay {
             shell,
             ref bytes,
             unreceived,
+            ref folder,
         } => {
             if let Some(mut feed) = lock(&feeds.waiting).take() {
                 feed.replay(bytes, unreceived);
+                if let Some(folder) = folder {
+                    feed.folder.set(folder.clone());
+                }
                 lock(&feeds.by_shell).insert(shell, feed);
             }
             answer(message, answers);

@@ -1,11 +1,13 @@
 //! The shell host: the `ruta` process that owns the shells, and a window's connection to it
-//! (`docs/adr/0008-a-shell-host-keeps-the-shells-running-after-ruta-quits.md`). `output`,
-//! `protocol` and `socket` are in the pure core, and this file, `connection` and `serve` are
-//! in the edge layer.
+//! (`docs/adr/0008-a-shell-host-keeps-the-shells-running-after-ruta-quits.md`). A window talks
+//! to it over a Unix socket on macOS and Linux, and over a named pipe on Windows. `output`,
+//! `protocol` and `socket` are in the pure core, and this file, `connection`, `pipe` and
+//! `serve` are in the edge layer.
 
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Read};
-use std::os::unix::net::UnixStream;
+#[cfg(unix)]
+use std::os::unix::net::{UnixListener as StreamListener, UnixStream as Stream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -15,14 +17,20 @@ use anyhow::Context;
 
 mod connection;
 mod output;
+#[cfg(windows)]
+mod pipe;
 mod protocol;
 mod serve;
 mod socket;
 
+#[cfg(windows)]
+use pipe::{Listener as StreamListener, Stream};
+
 pub(crate) use connection::{Connection, OtherVersion, end_shell_host};
 pub(crate) use protocol::{ListedShell, ShellId};
 
-/// The flag that makes `ruta` the shell host, followed by the socket's path.
+/// The flag that makes `ruta` the shell host, followed by the socket's path, or the named
+/// pipe's name on Windows.
 const FLAG: &str = "--shell-host";
 
 /// The flag that makes `ruta` print the version of the protocol between a window and the
@@ -101,8 +109,10 @@ fn printed_version(program: &Path) -> Option<Vec<u8>> {
 ///
 /// # Errors
 ///
-/// Returns the error of the file system when the socket can't be bound.
+/// Returns the error of the file system when the socket can't be bound, or the system's error
+/// when the named pipe can't be made.
 pub fn run(socket: &Path) -> anyhow::Result<()> {
+    #[cfg(unix)]
     crate::process::start_session();
     if let Some(listener) = serve::bind(socket)? {
         serve::serve(&listener, socket);
@@ -115,6 +125,7 @@ pub fn run(socket: &Path) -> anyhow::Result<()> {
 /// # Errors
 ///
 /// Returns why the program's path or the folder is unknown.
+#[cfg(unix)]
 pub(crate) fn socket() -> anyhow::Result<PathBuf> {
     let program = std::env::current_exe().context("finding the program file")?;
     let saved = crate::saved::default_path().context("finding the folder of the saved windows")?;
@@ -122,6 +133,17 @@ pub(crate) fn socket() -> anyhow::Result<PathBuf> {
         .parent()
         .context("finding the folder of the saved windows")?;
     Ok(socket::path(folder, &program))
+}
+
+/// The named pipe of the shell host of the running program on Windows.
+///
+/// # Errors
+///
+/// Returns why the program's path is unknown.
+#[cfg(windows)]
+pub(crate) fn socket() -> anyhow::Result<PathBuf> {
+    let program = std::env::current_exe().context("finding the program file")?;
+    Ok(socket::pipe(&program))
 }
 
 /// Connects to the shell host of the running program at `socket`, and starts it when none
@@ -148,7 +170,7 @@ impl Frames {
     /// # Errors
     ///
     /// Returns the error of the read, or `InvalidData` for a frame longer than any message.
-    fn read(&mut self, stream: &mut UnixStream, mut handle: impl FnMut(&[u8])) -> io::Result<bool> {
+    fn read(&mut self, stream: &mut Stream, mut handle: impl FnMut(&[u8])) -> io::Result<bool> {
         let start = self.pending.len();
         self.pending.resize(start + READ_SIZE, 0);
         let read = loop {

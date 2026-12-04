@@ -4,19 +4,20 @@
 
 use std::collections::HashMap;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use anyhow::Context;
 
-use super::Frames;
 use super::output::{Delivery, Output};
 use super::protocol::{ListedShell, ShellId, ToHost, ToWindow, VERSION};
+use super::{Frames, Stream, StreamListener};
 use crate::pty::Size;
 use crate::pty::hosted::{self, PtyControl};
+use crate::shell_integration::FolderScanner;
 use crate::shell_program::Shell;
 
 /// The number the shell host gives a window's connection.
@@ -29,12 +30,13 @@ type WindowId = u64;
 ///
 /// Returns the error of the file system when the folder can't be made private or the socket
 /// can't be bound.
-pub(crate) fn bind(socket: &Path) -> anyhow::Result<Option<UnixListener>> {
+#[cfg(unix)]
+pub(crate) fn bind(socket: &Path) -> anyhow::Result<Option<StreamListener>> {
     let folder = socket
         .parent()
         .context("finding the folder of the shell host's socket")?;
     make_private_folder(folder)?;
-    if UnixStream::connect(socket).is_ok() {
+    if Stream::connect(socket).is_ok() {
         return Ok(None);
     }
     // A shell host that ended without removing its socket left the file behind.
@@ -43,13 +45,25 @@ pub(crate) fn bind(socket: &Path) -> anyhow::Result<Option<UnixListener>> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(error).context("removing the old socket of the shell host"),
     }
-    UnixListener::bind(socket)
+    StreamListener::bind(socket)
         .map(Some)
         .with_context(|| format!("listening on {}", socket.display()))
 }
 
+/// Makes the named pipe `pipe`, which only the current user can open, or returns `None` when
+/// another shell host already has it.
+///
+/// # Errors
+///
+/// Returns the system's error when the pipe can't be made.
+#[cfg(windows)]
+pub(crate) fn bind(pipe: &Path) -> anyhow::Result<Option<StreamListener>> {
+    StreamListener::bind(pipe).with_context(|| format!("making the pipe {}", pipe.display()))
+}
+
 /// Makes `folder` and its parents, and lets only the current user open `folder`, because a
 /// connection to the socket in it can type into every shell (ADR 0008).
+#[cfg(unix)]
 fn make_private_folder(folder: &Path) -> anyhow::Result<()> {
     if let Some(parent) = folder.parent() {
         std::fs::create_dir_all(parent)
@@ -68,8 +82,9 @@ fn make_private_folder(folder: &Path) -> anyhow::Result<()> {
 }
 
 /// Answers the windows that connect to `listener` until the last shell has ended and no window
-/// is connected, and then removes the socket at `socket`.
-pub(crate) fn serve(listener: &UnixListener, socket: &Path) {
+/// is connected, and then removes the socket at `socket`. A named pipe goes away with its
+/// listener.
+pub(crate) fn serve(listener: &StreamListener, socket: &Path) {
     let host = Arc::new(Host {
         state: Mutex::new(State::default()),
         socket: socket.to_path_buf(),
@@ -85,6 +100,7 @@ pub(crate) fn serve(listener: &UnixListener, socket: &Path) {
     }
     // The file goes before the listener closes, so a shell host that a launch starts in
     // between binds its own socket and loses nothing.
+    #[cfg(unix)]
     let _ = std::fs::remove_file(socket);
 }
 
@@ -114,6 +130,10 @@ struct HostedShell {
     output: Output,
     /// The window that receives the shell's output.
     window: Option<WindowId>,
+    /// Finds the folders that the shell reports through shell integration (ADR 0005).
+    scanner: FolderScanner,
+    /// The last folder the shell reported, which a replay may no longer hold.
+    folder: Option<PathBuf>,
 }
 
 impl State {
@@ -147,13 +167,13 @@ impl Host {
         if ended {
             // The accept loop reads `done` after its next accept, which this connection
             // makes. Should it fail, the socket is already gone.
-            let _ = UnixStream::connect(&self.socket);
+            let _ = Stream::connect(&self.socket);
         }
     }
 
     /// Starts the threads that read the window's messages from `stream` and write the shell
     /// host's to it.
-    fn connect(self: Arc<Host>, stream: UnixStream) {
+    fn connect(self: Arc<Host>, stream: Stream) {
         let Ok(mut writer) = stream.try_clone() else {
             return;
         };
@@ -184,7 +204,7 @@ impl Host {
     }
 
     /// Handles the window's messages until it disconnects or sends what isn't a message.
-    fn read(self: Arc<Host>, window: WindowId, mut stream: UnixStream) {
+    fn read(self: Arc<Host>, window: WindowId, mut stream: Stream) {
         let mut frames = Frames::default();
         loop {
             let mut valid = true;
@@ -304,6 +324,8 @@ impl Host {
                     size,
                     output: Output::default(),
                     window: Some(window),
+                    scanner: FolderScanner::default(),
+                    folder: None,
                 },
             );
             // The answer goes before the thread starts, so the window knows the shell before
@@ -322,7 +344,8 @@ impl Host {
         }
     }
 
-    /// Keeps the shell's output, and sends it to its window when one is connected.
+    /// Keeps the shell's output and the folder it reports, and sends both to its window when
+    /// one is connected.
     fn output(&self, id: ShellId, bytes: &[u8]) {
         let mut state = self.lock();
         let window = state
@@ -338,8 +361,19 @@ impl Host {
             Some(_) => Delivery::Sent,
             None => Delivery::Kept,
         };
-        if let Some(shell) = state.shells.get_mut(&id) {
-            shell.output = std::mem::take(&mut shell.output).push(bytes, delivery);
+        let Some(shell) = state.shells.get_mut(&id) else {
+            return;
+        };
+        shell.output = std::mem::take(&mut shell.output).push(bytes, delivery);
+        let reported = shell
+            .scanner
+            .scan(bytes)
+            .filter(|folder| shell.folder.as_ref() != Some(folder));
+        if let Some(folder) = reported {
+            shell.folder = Some(folder.clone());
+            if let Some(window) = window {
+                state.send(window, &ToWindow::Folder { shell: id, folder });
+            }
         }
     }
 
@@ -365,12 +399,14 @@ impl Host {
         shell.window = Some(window);
         let (output, replay) = std::mem::take(&mut shell.output).replay();
         shell.output = output;
+        let folder = shell.folder.clone();
         state.send(
             window,
             &ToWindow::Replay {
                 shell: id,
                 bytes: replay.bytes,
                 unreceived: replay.unreceived,
+                folder,
             },
         );
     }

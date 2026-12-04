@@ -86,6 +86,17 @@ fn every_message_to_the_window() -> Vec<ToWindow> {
             shell: ShellId(2),
             bytes: b"kept\n".to_vec(),
             unreceived: 3,
+            folder: None,
+        },
+        ToWindow::Replay {
+            shell: ShellId(2),
+            bytes: vec![],
+            unreceived: 0,
+            folder: Some(PathBuf::from("/Users/jan/code")),
+        },
+        ToWindow::Folder {
+            shell: ShellId(4),
+            folder: PathBuf::from("/Users/jan/ä b"),
         },
     ]
 }
@@ -114,6 +125,7 @@ fn every_message_to_the_window_round_trips() {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_folder_that_is_not_utf8_round_trips() {
     use std::os::unix::ffi::OsStrExt;
     let folder = PathBuf::from(std::ffi::OsStr::from_bytes(b"/tmp/caf\xe9"));
@@ -124,6 +136,36 @@ fn a_folder_that_is_not_utf8_round_trips() {
         size: SIZE,
     };
     assert_eq!(ToHost::decode(body(&message.encode())), Some(message));
+}
+
+#[test]
+#[cfg(windows)]
+fn a_folder_with_an_unpaired_surrogate_round_trips() {
+    use std::os::windows::ffi::OsStringExt;
+    let folder = PathBuf::from(std::ffi::OsString::from_wide(&[
+        u16::from(b'C'),
+        u16::from(b':'),
+        u16::from(b'\\'),
+        0xd800,
+    ]));
+    let message = ToWindow::Folder {
+        shell: ShellId(1),
+        folder,
+    };
+    assert_eq!(ToWindow::decode(body(&message.encode())), Some(message));
+}
+
+#[test]
+fn utf16_units_round_trip_through_bytes_an_unpaired_surrogate_too() {
+    let units = [u16::from(b'C'), 0xd800, 0x00e4, 0xffff];
+    let bytes = utf16_bytes(units.iter().copied());
+    assert_eq!(bytes, [b'C', 0, 0x00, 0xd8, 0xe4, 0, 0xff, 0xff]);
+    assert_eq!(utf16_units(&bytes), Some(units.to_vec()));
+}
+
+#[test]
+fn an_odd_number_of_bytes_is_no_utf16() {
+    assert_eq!(utf16_units(&[b'C', 0, b'D']), None);
 }
 
 #[test]

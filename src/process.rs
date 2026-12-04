@@ -19,6 +19,45 @@ pub(crate) fn background_command(program: &str) -> Command {
     command
 }
 
+/// Starts `command` outside the console, the process group and, where the system allows it,
+/// the job of Ruta, so that the shell host outlives Ruta and a Ctrl+C in the terminal that ran
+/// `cargo run` doesn't reach it (`docs/facts.md`, Windows). A job that kills its processes when
+/// it closes would end the shell host and every shell with Ruta.
+///
+/// # Errors
+///
+/// Returns the system's error when the program can't start.
+#[cfg(windows)]
+pub(crate) fn start_detached(command: &mut Command) -> std::io::Result<std::process::Child> {
+    use std::os::windows::process::CommandExt;
+    use windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED;
+    use windows_sys::Win32::System::Threading::{
+        CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, DETACHED_PROCESS,
+    };
+    let flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
+    match command
+        .creation_flags(flags | CREATE_BREAKAWAY_FROM_JOB)
+        .spawn()
+    {
+        // A job that doesn't allow breaking away refuses the flag.
+        Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) => {
+            command.creation_flags(flags).spawn()
+        }
+        started => started,
+    }
+}
+
+/// Starts `command`. The shell host takes itself out of Ruta's session when it starts
+/// (`start_session`).
+///
+/// # Errors
+///
+/// Returns the system's error when the program can't start.
+#[cfg(unix)]
+pub(crate) fn start_detached(command: &mut Command) -> std::io::Result<std::process::Child> {
+    command.spawn()
+}
+
 /// The working directory of a process, or `None` when the process is gone or belongs to
 /// another user.
 #[cfg(target_os = "macos")]

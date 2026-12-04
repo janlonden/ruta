@@ -18,9 +18,14 @@ use super::{Size, tty_options};
 use crate::shell_program::Shell;
 
 /// The keys that alacritty's `register` gives the PTY's file and the pipe of its child's
-/// signals. `alacritty_terminal` 0.26 keeps its names for them private.
+/// signals. `alacritty_terminal` 0.26 keeps its names for them private on macOS and Linux, and
+/// makes them public on Windows, where they differ.
+#[cfg(unix)]
 const PTY_READ_WRITE_TOKEN: usize = 0;
+#[cfg(unix)]
 const PTY_CHILD_EVENT_TOKEN: usize = 1;
+#[cfg(windows)]
+use tty::windows::{PTY_CHILD_EVENT_TOKEN, PTY_READ_WRITE_TOKEN};
 
 /// The bytes of one read from the PTY.
 const READ_SIZE: usize = 64 * 1024;
@@ -32,6 +37,7 @@ const READS_PER_WAKEUP: usize = 16;
 /// A shell that runs on a PTY, before the thread that serves it starts.
 pub(crate) struct HostedPty {
     pty: tty::Pty,
+    pid: u32,
     poller: Arc<Poller>,
     commands: Receiver<Command>,
 }
@@ -67,12 +73,24 @@ pub(crate) fn spawn(
     folder: &Path,
     size: Size,
 ) -> anyhow::Result<(HostedPty, PtyControl)> {
+    // The shell host may have started in a new process group, whose processes ignore Ctrl+C.
+    #[cfg(windows)]
+    crate::process::pass_ctrl_c_to_children();
     let pty = tty::new(&tty_options(shell, folder), size.into(), 0)
         .context("opening a PTY for the shell")?;
+    #[cfg(unix)]
+    let pid = pty.child().id();
+    #[cfg(windows)]
+    let pid = pty
+        .child_watcher()
+        .pid()
+        .context("reading the process id of the shell")?
+        .get();
     let poller = Arc::new(Poller::new().context("making the poller of the PTY")?);
     let (sender, commands) = mpsc::channel();
     let hosted = HostedPty {
         pty,
+        pid,
         poller: Arc::clone(&poller),
         commands,
     };
@@ -86,7 +104,7 @@ pub(crate) fn spawn(
 impl HostedPty {
     /// The process id of the shell.
     pub(crate) fn pid(&self) -> u32 {
-        self.pty.child().id()
+        self.pid
     }
 
     /// Starts the thread that hands each read of the shell's output to `output`, and calls
@@ -186,7 +204,8 @@ impl HostedPty {
     fn read(&mut self, buffer: &mut [u8], output: &mut impl FnMut(&[u8])) -> io::Result<()> {
         for _ in 0..READS_PER_WAKEUP {
             match self.pty.reader().read(buffer) {
-                // macOS reads nothing once the shell's side is closed.
+                // macOS reads nothing once the shell's side is closed, and Windows reads
+                // nothing while the pseudo console has no output.
                 Ok(0) => return Ok(()),
                 Ok(read) => output(&buffer[..read]),
                 Err(error) => match error.kind() {
@@ -194,6 +213,7 @@ impl HostedPty {
                     ErrorKind::Interrupted => {}
                     // On Linux a read fails with EIO once the shell's side is closed, and the
                     // child event follows.
+                    #[cfg(unix)]
                     _ if error.raw_os_error() == Some(libc::EIO) => return Ok(()),
                     _ => return Err(error),
                 },

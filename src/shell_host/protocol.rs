@@ -3,9 +3,11 @@
 //!
 //! Each message is a frame: its length as a little-endian `u32`, then a byte for its kind,
 //! then its fields. A number is little-endian, and a string, a path or bytes is its length as
-//! a `u32` followed by its bytes.
+//! a `u32` followed by its bytes. A path's bytes are the platform's: as they are on macOS and
+//! Linux, and each UTF-16 unit as two little-endian bytes on Windows. An empty path stands for
+//! no folder.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::pty::Size;
 
@@ -99,12 +101,17 @@ pub(crate) enum ToWindow {
     /// The shell exited, after its last output.
     Ended { shell: ShellId },
     /// The kept output of a shell, the answer to `ToHost::Attach`. The bytes from
-    /// `unreceived` on reached no window before.
+    /// `unreceived` on reached no window before. `folder` is the last folder that the shell
+    /// reported through shell integration, which the kept bytes may no longer hold.
     Replay {
         shell: ShellId,
         bytes: Vec<u8>,
         unreceived: usize,
+        folder: Option<PathBuf>,
     },
+    /// The shell reported a folder through shell integration (ADR 0005) that differs from the
+    /// one it reported before. It follows the output that held the report.
+    Folder { shell: ShellId, folder: PathBuf },
     /// The answer to `ToHost::HandOver`: whether another window was connected and got
     /// `ToWindow::OpenWindow`.
     HandedOver { handed: bool },
@@ -154,6 +161,7 @@ const ENDED: u8 = 5;
 const REPLAY: u8 = 6;
 const HANDED_OVER: u8 = 7;
 const OPEN_WINDOW: u8 = 8;
+const FOLDER: u8 = 9;
 
 impl ToHost {
     /// The message as a frame.
@@ -175,7 +183,7 @@ impl ToHost {
                         .number(args.len() as u32),
                     |frame, arg| frame.bytes(arg.as_bytes()),
                 )
-                .bytes(folder.as_os_str().as_encoded_bytes())
+                .path(folder)
                 .size(*size),
             ToHost::Input { shell, bytes } => frame.kind(INPUT).shell(*shell).bytes(bytes),
             ToHost::Resize { shell, size } => frame.kind(RESIZE).shell(*shell).size(*size),
@@ -206,7 +214,7 @@ impl ToHost {
                 ToHost::Open {
                     program,
                     args,
-                    folder: path_from(fields.bytes()?),
+                    folder: fields.path()?,
                     size: fields.size()?,
                 }
             }
@@ -261,11 +269,14 @@ impl ToWindow {
                 shell,
                 bytes,
                 unreceived,
+                folder,
             } => frame
                 .kind(REPLAY)
                 .shell(*shell)
                 .bytes(bytes)
-                .number(*unreceived as u32),
+                .number(*unreceived as u32)
+                .path(folder.as_deref().unwrap_or(Path::new(""))),
+            ToWindow::Folder { shell, folder } => frame.kind(FOLDER).shell(*shell).path(folder),
             ToWindow::HandedOver { handed } => frame.kind(HANDED_OVER).number(u32::from(*handed)),
             ToWindow::OpenWindow => frame.kind(OPEN_WINDOW),
         }
@@ -312,6 +323,11 @@ impl ToWindow {
                 shell: fields.shell()?,
                 bytes: fields.bytes()?.to_vec(),
                 unreceived: fields.number()? as usize,
+                folder: Some(fields.path()?).filter(|folder| !folder.as_os_str().is_empty()),
+            },
+            FOLDER => ToWindow::Folder {
+                shell: fields.shell()?,
+                folder: fields.path()?,
             },
             HANDED_OVER => ToWindow::HandedOver {
                 handed: match fields.number()? {
@@ -327,10 +343,50 @@ impl ToWindow {
     }
 }
 
-/// A path from the bytes that `as_encoded_bytes` gave on the same platform.
-fn path_from(bytes: &[u8]) -> PathBuf {
+/// The bytes of `path` on the socket.
+#[cfg(unix)]
+fn path_bytes(path: &Path) -> Vec<u8> {
     use std::os::unix::ffi::OsStrExt;
-    std::ffi::OsStr::from_bytes(bytes).into()
+    path.as_os_str().as_bytes().to_vec()
+}
+
+/// The bytes of `path` on the named pipe. A Windows path is UTF-16 that may hold an unpaired
+/// surrogate, which no `String` can.
+#[cfg(windows)]
+fn path_bytes(path: &Path) -> Vec<u8> {
+    use std::os::windows::ffi::OsStrExt;
+    utf16_bytes(path.as_os_str().encode_wide())
+}
+
+/// The path that `path_bytes` gave on the same platform.
+#[cfg(unix)]
+#[expect(clippy::unnecessary_wraps, reason = "the Windows version can fail")]
+fn path_from(bytes: &[u8]) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    Some(std::ffi::OsStr::from_bytes(bytes).into())
+}
+
+/// The path that `path_bytes` gave on the same platform, or `None` for an odd number of
+/// bytes.
+#[cfg(windows)]
+fn path_from(bytes: &[u8]) -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    Some(std::ffi::OsString::from_wide(&utf16_units(bytes)?).into())
+}
+
+/// Each UTF-16 unit of `units` as two little-endian bytes.
+#[cfg(any(windows, test))]
+fn utf16_bytes(units: impl Iterator<Item = u16>) -> Vec<u8> {
+    units.flat_map(u16::to_le_bytes).collect()
+}
+
+/// The UTF-16 units that `utf16_bytes` wrote, or `None` for an odd number of bytes.
+#[cfg(any(windows, test))]
+fn utf16_units(bytes: &[u8]) -> Option<Vec<u16>> {
+    let (pairs, []) = bytes.as_chunks::<2>() else {
+        return None;
+    };
+    Some(pairs.iter().copied().map(u16::from_le_bytes).collect())
 }
 
 /// A frame being written, with room for its length in front.
@@ -363,6 +419,10 @@ impl Frame {
         let mut frame = self.number(bytes.len() as u32);
         frame.0.extend_from_slice(bytes);
         frame
+    }
+
+    fn path(self, path: &Path) -> Frame {
+        self.bytes(&path_bytes(path))
     }
 
     fn size(self, size: Size) -> Frame {
@@ -417,6 +477,10 @@ impl<'a> Fields<'a> {
 
     fn string(&mut self) -> Option<String> {
         String::from_utf8(self.bytes()?.to_vec()).ok()
+    }
+
+    fn path(&mut self) -> Option<PathBuf> {
+        path_from(self.bytes()?)
     }
 
     fn size(&mut self) -> Option<Size> {
