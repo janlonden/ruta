@@ -26,7 +26,7 @@ use crate::toolbar;
 
 /// How often the window asks for the command in the foreground of each terminal. Nothing
 /// signals a change of the foreground process group, so the window polls it.
-const STATUS_INTERVAL: Duration = Duration::from_millis(500);
+pub(crate) const STATUS_INTERVAL: Duration = Duration::from_millis(500);
 
 /// The field that edits a terminal's title, while it is open.
 pub(super) struct Renaming {

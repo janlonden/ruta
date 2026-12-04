@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::claude_bell;
+use crate::claude_bell::testing::{pill_is_drawn, run_claude, run_program};
 
 const LABEL: &str = "Turn on Claude Code's bell";
 
@@ -142,38 +143,12 @@ fn a_file_that_isn_t_json_at_launch_shows_in_the_problems_box_and_gets_no_comman
     assert!(!palette_offers(&window, &mut cx));
 }
 
-/// Runs a copy of `sleep` at `program` in the focused terminal and waits until the window's
-/// poll has seen it, which starts a read of the settings file. The terminal's foreground
-/// command then has the program's file name, as Claude Code's has.
-fn run_program(window: &WindowHandle<RutaWindow>, program: &Path, cx: &mut VisualTestContext) {
-    testing::copy_sleep(program);
-    type_line(&format!("'{}' 60", program.display()), cx);
-    let name = program.file_name().unwrap().to_str().unwrap();
-    let id = focused(window, cx);
-    wait_for("the poll sees the program", cx, |cx| {
-        title(window, id, cx) == name
-    });
-    cx.run_until_parked();
-}
-
-/// Runs a program named `claude` in the focused terminal, as `run_program` does.
-fn run_claude(window: &WindowHandle<RutaWindow>, path: &Path, cx: &mut VisualTestContext) {
-    let program = path.parent().unwrap().join("bin").join("claude");
-    run_program(window, &program, cx);
-}
-
-/// Whether the toolbar shows the pill that turns on the bell.
-fn pill_is_drawn(cx: &mut VisualTestContext) -> bool {
-    cx.run_until_parked();
-    cx.debug_bounds("claude-bell-pill").is_some()
-}
-
 #[gpui::test]
 fn the_pill_shows_once_a_terminal_runs_claude_and_the_file_lacks_the_key(cx: &mut TestAppContext) {
     let (window, mut cx, path) =
         open_with_settings("claude-bell-pill", "{\"theme\": \"dark\"}", cx);
     assert!(!pill_is_drawn(&mut cx));
-    run_claude(&window, &path, &mut cx);
+    run_claude(window, &path, &mut cx);
     assert!(pill_is_drawn(&mut cx));
 }
 
@@ -184,7 +159,7 @@ fn a_value_the_user_chose_gets_no_pill(cx: &mut TestAppContext) {
         r#"{"preferredNotifChannel": "iterm2"}"#,
         cx,
     );
-    run_claude(&window, &path, &mut cx);
+    run_claude(window, &path, &mut cx);
     assert!(!pill_is_drawn(&mut cx));
 }
 
@@ -194,11 +169,11 @@ fn the_pill_shows_for_claude_code_named_after_its_version(cx: &mut TestAppContex
     // names the process after the file (`docs/facts.md`, Claude Code in Ruta and in tests).
     let (window, mut cx, path) = open_with_settings("claude-bell-pill-version", "{}", cx);
     let folder = path.parent().unwrap();
-    run_program(&window, &folder.join("2.1.335"), &mut cx);
+    run_program(window, &folder.join("2.1.335"), &mut cx);
     assert!(!pill_is_drawn(&mut cx));
     press("ctrl-c", &mut cx);
     let program = folder.join("share/claude/versions/2.1.336");
-    run_program(&window, &program, &mut cx);
+    run_program(window, &program, &mut cx);
     assert!(pill_is_drawn(&mut cx));
 }
 
@@ -223,7 +198,7 @@ fn window_with_pill(
     cx: &mut TestAppContext,
 ) -> (WindowHandle<RutaWindow>, VisualTestContext, PathBuf) {
     let (window, mut cx, path) = open_with_settings(name, "{}", cx);
-    run_claude(&window, &path, &mut cx);
+    run_claude(window, &path, &mut cx);
     assert!(pill_is_drawn(&mut cx));
     (window, cx, path)
 }
@@ -239,7 +214,7 @@ fn not_now_on_the_pill_hides_it_for_good_and_the_command_stays(cx: &mut TestAppC
     wait_for("claude ends", &mut cx, |cx| {
         title(&window, id, cx) != "claude"
     });
-    run_claude(&window, &path, &mut cx);
+    run_claude(window, &path, &mut cx);
     assert!(!pill_is_drawn(&mut cx));
     assert!(palette_offers(&window, &mut cx));
 }
@@ -265,7 +240,7 @@ fn a_key_set_by_hand_hides_the_pill_when_a_terminal_next_starts_claude(cx: &mut 
         title(&window, id, cx) != "claude"
     });
     assert!(pill_is_drawn(&mut cx));
-    run_claude(&window, &path, &mut cx);
+    run_claude(window, &path, &mut cx);
     assert!(!pill_is_drawn(&mut cx));
 }
 

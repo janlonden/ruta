@@ -11,6 +11,9 @@ use crate::claude_settings::{self, file};
 use crate::window::{Problems, home_folder};
 
 pub(crate) mod offer;
+// The tests run a copy of `/bin/sleep` in `/bin/sh`.
+#[cfg(all(test, unix))]
+pub(crate) mod testing;
 
 use offer::{ANSWERS, Answer, DETAIL, Offer, QUESTION};
 

@@ -7,6 +7,7 @@ use gpui::{AnyWindowHandle, TestAppContext, VisualTestContext, WindowHandle};
 
 use super::*;
 use crate::actions::bind_default_keys;
+use crate::claude_bell;
 use crate::grid::tests::rect;
 use crate::grid::{GridSize, TerminalId};
 use crate::saved::tests::terminal;
@@ -490,39 +491,18 @@ fn closing_an_idle_window_does_not_ask(cx: &mut TestAppContext) {
     assert!(window_cx.simulate_close());
 }
 
-/// Reads Claude Code's settings from a file without the key, runs a program named `claude` in
-/// the focused terminal of `window`, and waits until the window's poll has seen it.
+/// Reads Claude Code's settings from a file without the key in `scratch`, and runs a program
+/// named `claude` in the focused terminal of `window`.
 fn run_claude(window: WindowHandle<RutaWindow>, scratch: &Path, cx: &mut TestAppContext) {
     let settings = scratch.join("settings.json");
     std::fs::write(&settings, "{}").unwrap();
-    cx.update(|cx| crate::claude_bell::start_at(settings, cx));
-    let program = scratch.join("bin").join("claude");
-    testing::copy_sleep(&program);
-    let id = focused_terminal(window, cx);
-    let line = format!("'{}' 60\n", program.display());
-    window
-        .read_with(cx, |this, cx| {
-            this.terminal(id)
-                .unwrap()
-                .read(cx)
-                .pty()
-                .write(line.into_bytes());
-        })
-        .unwrap();
-    wait_for("the poll sees claude", cx, |cx| {
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(500));
-        window
-            .read_with(cx, |this, _| this.status(id).unwrap().title() == "claude")
-            .unwrap()
-    });
-    cx.run_until_parked();
+    cx.update(|cx| crate::claude_bell::start_at(settings.clone(), cx));
+    let mut window_cx = VisualTestContext::from_window(window.into(), cx);
+    claude_bell::testing::run_claude(window, &settings, &mut window_cx);
 }
 
 fn claude_bell_pill_is_drawn(window: WindowHandle<RutaWindow>, cx: &mut TestAppContext) -> bool {
-    let mut window_cx = VisualTestContext::from_window(window.into(), cx);
-    window_cx.run_until_parked();
-    window_cx.debug_bounds("claude-bell-pill").is_some()
+    claude_bell::testing::pill_is_drawn(&mut VisualTestContext::from_window(window.into(), cx))
 }
 
 #[gpui::test]

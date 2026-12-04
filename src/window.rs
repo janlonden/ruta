@@ -942,6 +942,8 @@ mod toolbar;
 mod updates;
 mod window_buttons;
 pub(crate) use attention::start_notifications;
+#[cfg(all(test, unix))]
+pub(crate) use minimized::STATUS_INTERVAL;
 
 mod saving;
 
