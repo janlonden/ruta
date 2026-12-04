@@ -13,12 +13,13 @@ use crate::confirmation_view::ask_before_ending;
 use crate::ending::{Confirmation, Ending, Plan, Save, Shells, ShellsAtEnd, Then};
 use crate::saved::{self, RestoredWindow, Saved, SavedWindow};
 use crate::settings;
+use crate::shell_host::program_speaks_this_version;
 use crate::shell_program::Shell;
 use crate::update;
 use crate::window::{
     RutaWindow, disconnect_from_shell_host, end_all_shells, end_shell_host_of_other_version,
     home_folder, other_version_shells, running_commands, running_shells, shell_count,
-    shell_host_id, speaks_this_version, start_notifications,
+    shell_host_id, start_notifications,
 };
 
 /// Opens the saved windows, or one window on a first launch, and starts the checks for an
@@ -184,7 +185,7 @@ fn restart(cx: &mut App) {
     cx.spawn(async move |cx| {
         let path = update::restart_path(&program).to_path_buf();
         let same_version = cx
-            .background_spawn(async move { speaks_this_version(&program) })
+            .background_spawn(async move { program_speaks_this_version(&program) })
             .await;
         cx.update(|cx| {
             let shells = if same_version {

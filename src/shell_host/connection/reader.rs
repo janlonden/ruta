@@ -5,22 +5,16 @@
 use std::io::ErrorKind;
 use std::time::{Duration, Instant};
 
-use super::super::feed::Feed;
-use super::super::protocol::{RequestId, ToHost, ToWindow};
+use super::super::protocol::{ToHost, ToWindow};
 use super::super::{Frames, Stream};
 use super::{Feeds, Recipients, send};
-use crate::locking::lock;
 
 /// Reads the shell host's messages until the connection closes, and then ends every terminal.
 pub(super) fn read(mut stream: Stream, mut frames: Frames, feeds: &Feeds, recipients: &Recipients) {
     loop {
         // A synchronized update that times out shows what it held, so the read waits no
         // longer than the first one's deadline.
-        let deadline = lock(&feeds.by_shell)
-            .values()
-            .filter_map(Feed::sync_deadline)
-            .min();
-        let wait = deadline.map(|deadline| {
+        let wait = feeds.sync_deadline().map(|deadline| {
             deadline
                 .saturating_duration_since(Instant::now())
                 .max(Duration::from_millis(1))
@@ -36,16 +30,12 @@ pub(super) fn read(mut stream: Stream, mut frames: Frames, feeds: &Feeds, recipi
         match read {
             Ok(true) if valid => {}
             Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
-                let now = Instant::now();
-                lock(&feeds.by_shell)
-                    .values_mut()
-                    .filter(|feed| feed.sync_deadline().is_some_and(|deadline| deadline <= now))
-                    .for_each(Feed::end_sync);
+                feeds.end_syncs_due(Instant::now());
             }
             _ => break,
         }
     }
-    for (_, feed) in lock(&feeds.by_shell).drain() {
+    for feed in feeds.remove_all() {
         feed.exit();
     }
 }
@@ -57,29 +47,23 @@ pub(super) fn read(mut stream: Stream, mut frames: Frames, feeds: &Feeds, recipi
 fn handle(message: ToWindow, feeds: &Feeds, recipients: &Recipients) {
     match message {
         ToWindow::Output { shell, bytes } => {
-            if let Some(feed) = lock(&feeds.by_shell).get_mut(&shell) {
-                feed.advance(&bytes);
-            }
+            feeds.advance(shell, &bytes);
         }
         ToWindow::Ended { shell } => {
             // alacritty's `EventLoop` sends `Exit` after the last output, and so does this.
-            if let Some(feed) = lock(&feeds.by_shell).remove(&shell) {
+            if let Some(feed) = feeds.remove(shell) {
                 feed.exit();
             }
         }
         ToWindow::Opened { request, shell, .. } => {
-            match waiting_for(request, feeds) {
-                Some(feed) => {
-                    lock(&feeds.by_shell).insert(shell, feed);
-                }
+            match feeds.waiting_for(request) {
+                Some(feed) => feeds.insert(shell, feed),
                 None => send(&recipients.writer, &ToHost::End { shell }),
             }
             answer(message, recipients);
         }
         ToWindow::Folder { shell, folder } => {
-            if let Some(feed) = lock(&feeds.by_shell).get(&shell) {
-                feed.set_folder(folder);
-            }
+            feeds.set_folder(shell, folder);
         }
         // The replay goes into the terminal before the feed takes the shell's later output,
         // which the shell host sends after it.
@@ -90,13 +74,13 @@ fn handle(message: ToWindow, feeds: &Feeds, recipients: &Recipients) {
             unreceived,
             ref folder,
         } => {
-            match waiting_for(request, feeds) {
+            match feeds.waiting_for(request) {
                 Some(mut feed) => {
                     feed.replay(bytes, unreceived);
                     if let Some(folder) = folder {
                         feed.set_folder(folder.clone());
                     }
-                    lock(&feeds.by_shell).insert(shell, feed);
+                    feeds.insert(shell, feed);
                 }
                 None => send(&recipients.writer, &ToHost::Detach { shell }),
             }
@@ -112,19 +96,6 @@ fn handle(message: ToWindow, feeds: &Feeds, recipients: &Recipients) {
         | ToWindow::Shells { .. }
         | ToWindow::HandedOver { .. } => {
             answer(message, recipients);
-        }
-    }
-}
-
-/// The feed that waits for the answer to `request`, or `None` when the request stopped
-/// waiting before the answer came.
-fn waiting_for(request: RequestId, feeds: &Feeds) -> Option<Feed> {
-    let mut waiting = lock(&feeds.waiting);
-    match waiting.take() {
-        Some((waits, feed)) if waits == request => Some(feed),
-        other => {
-            *waiting = other;
-            None
         }
     }
 }

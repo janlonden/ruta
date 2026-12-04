@@ -55,7 +55,7 @@ fn connection(cx: &App) -> Option<&Arc<Connection>> {
 /// Connects to the shell host of the running program, and starts it when none listens. A
 /// failure shows when a terminal opens, as the reason its shell can't start.
 pub(crate) fn connect_to_shell_host(cx: &mut App) {
-    let host = match crate::shell_host::socket() {
+    let host = match crate::shell_host::address() {
         Ok(socket) => ShellHost::connected(&socket, crate::shell_host::connect(&socket)),
         Err(error) => ShellHost::new(Err(format!("{error:#}"))),
     };
@@ -175,13 +175,6 @@ pub(crate) fn hand_over(cx: &App) -> bool {
 /// The asks of a later launch to open a new window, which only the first call gets.
 pub(crate) fn window_requests(cx: &App) -> Option<UnboundedReceiver<()>> {
     connection(cx)?.take_window_requests()
-}
-
-/// Whether the program file `program` speaks the protocol version of the shell host, so that
-/// a restart into it keeps the shells (`docs/design.md`, Updates). It runs the program, so it
-/// belongs off the main thread.
-pub(crate) fn speaks_this_version(program: &Path) -> bool {
-    crate::shell_host::program_speaks_this_version(program)
 }
 
 /// How many shells of the shell host have a command running, in the open windows, in the

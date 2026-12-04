@@ -40,7 +40,7 @@ impl RutaWindow {
                 }
             }
         }
-        this.change_sidebar(|sidebar_now| sidebar_now.set_state(sidebar), cx);
+        this.change_sidebar(|current| current.set_state(sidebar), cx);
         this.focus_terminal(window, cx);
         this
     }

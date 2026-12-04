@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::io::Write;
 use std::net::Shutdown;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -51,6 +51,76 @@ struct Feeds {
     by_shell: Mutex<HashMap<ShellId, Feed>>,
     /// The feed of the shell that a request opens or attaches, until its answer comes.
     waiting: Mutex<Option<(RequestId, Feed)>>,
+}
+
+impl Feeds {
+    /// Feeds `bytes` that `shell` wrote into its terminal.
+    fn advance(&self, shell: ShellId, bytes: &[u8]) {
+        if let Some(feed) = lock(&self.by_shell).get_mut(&shell) {
+            feed.advance(bytes);
+        }
+    }
+
+    /// Feeds the later output of `shell` into `feed`.
+    fn insert(&self, shell: ShellId, feed: Feed) {
+        lock(&self.by_shell).insert(shell, feed);
+    }
+
+    /// Stops feeding `shell`, and gives back its feed.
+    fn remove(&self, shell: ShellId) -> Option<Feed> {
+        lock(&self.by_shell).remove(&shell)
+    }
+
+    /// Stops feeding every shell, and gives back their feeds.
+    fn remove_all(&self) -> Vec<Feed> {
+        lock(&self.by_shell).drain().map(|(_, feed)| feed).collect()
+    }
+
+    /// Keeps `folder`, which `shell` reported.
+    fn set_folder(&self, shell: ShellId, folder: PathBuf) {
+        if let Some(feed) = lock(&self.by_shell).get(&shell) {
+            feed.set_folder(folder);
+        }
+    }
+
+    /// When the first synchronized update in progress times out.
+    fn sync_deadline(&self) -> Option<Instant> {
+        lock(&self.by_shell)
+            .values()
+            .filter_map(Feed::sync_deadline)
+            .min()
+    }
+
+    /// Ends the synchronized updates that timed out by `now`.
+    fn end_syncs_due(&self, now: Instant) {
+        lock(&self.by_shell)
+            .values_mut()
+            .filter(|feed| feed.sync_deadline().is_some_and(|deadline| deadline <= now))
+            .for_each(Feed::end_sync);
+    }
+
+    /// Keeps `feed` for the answer to `request`, or nothing.
+    fn wait(&self, request: RequestId, feed: Option<Feed>) {
+        *lock(&self.waiting) = feed.map(|feed| (request, feed));
+    }
+
+    /// Drops the feed that no answer took.
+    fn stop_waiting(&self) {
+        lock(&self.waiting).take();
+    }
+
+    /// The feed that waits for the answer to `request`, or `None` when the request stopped
+    /// waiting before the answer came.
+    fn waiting_for(&self, request: RequestId) -> Option<Feed> {
+        let mut waiting = lock(&self.waiting);
+        match waiting.take() {
+            Some((waits, feed)) if waits == request => Some(feed),
+            other => {
+                *waiting = other;
+                None
+            }
+        }
+    }
 }
 
 /// Where the reader thread hands on what isn't output: the answers to requests, and the asks
@@ -205,27 +275,27 @@ impl Connection {
 
     /// Hangs up the shell. Its later output is lost.
     pub(crate) fn end(&self, shell: ShellId) {
-        lock(&self.feeds.by_shell).remove(&shell);
+        self.feeds.remove(shell);
         self.send(&ToHost::End { shell });
     }
 
     /// Leaves the shell running in the shell host, which keeps its later output for the next
     /// window that attaches it.
     pub(crate) fn detach(&self, shell: ShellId) {
-        lock(&self.feeds.by_shell).remove(&shell);
+        self.feeds.remove(shell);
         self.send(&ToHost::Detach { shell });
     }
 
     /// Hangs up every shell of the shell host.
     pub(crate) fn end_all(&self) {
-        lock(&self.feeds.by_shell).clear();
+        self.feeds.remove_all();
         self.send(&ToHost::EndAll);
     }
 
     /// Closes the connection and leaves every shell running in the shell host, for a quit.
     /// The terminals get no exit, and later messages go nowhere.
     pub(crate) fn close(&self) {
-        lock(&self.feeds.by_shell).clear();
+        self.feeds.remove_all();
         if let Some(writer) = lock(&self.writer).take() {
             // A socket that is already closed has nothing to shut down.
             let _ = writer.shutdown(Shutdown::Both);
@@ -292,10 +362,10 @@ impl Connection {
         let mut requests = lock(&self.requests);
         let request = requests.next;
         requests.next = RequestId(request.0.wrapping_add(1));
-        *lock(&self.feeds.waiting) = feed.map(|feed| (request, feed));
+        self.feeds.wait(request, feed);
         let answer = self.write_and_wait(&requests.answers, &message(request), request);
         // The answer took the feed when it came, and a late one finds none to take.
-        lock(&self.feeds.waiting).take();
+        self.feeds.stop_waiting();
         answer
     }
 

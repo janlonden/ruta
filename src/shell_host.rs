@@ -130,13 +130,14 @@ pub fn run(socket: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The socket of the running program's shell host, in the folder of the saved windows.
+/// Where the shell host of the running program listens: a socket in the folder of the saved
+/// windows.
 ///
 /// # Errors
 ///
 /// Returns why the program's path or the folder is unknown.
 #[cfg(unix)]
-pub(crate) fn socket() -> anyhow::Result<PathBuf> {
+pub(crate) fn address() -> anyhow::Result<PathBuf> {
     let program = std::env::current_exe().context("finding the program file")?;
     let saved = crate::saved::default_path().context("finding the folder of the saved windows")?;
     let folder = saved
@@ -145,13 +146,13 @@ pub(crate) fn socket() -> anyhow::Result<PathBuf> {
     Ok(socket::path(folder, &program))
 }
 
-/// The named pipe of the shell host of the running program on Windows.
+/// Where the shell host of the running program listens on Windows: a named pipe.
 ///
 /// # Errors
 ///
 /// Returns why the program's path is unknown.
 #[cfg(windows)]
-pub(crate) fn socket() -> anyhow::Result<PathBuf> {
+pub(crate) fn address() -> anyhow::Result<PathBuf> {
     let program = std::env::current_exe().context("finding the program file")?;
     Ok(socket::pipe(&program))
 }
