@@ -6360,7 +6360,7 @@ dependencies = [
 
 [[package]]
 name = "ruta"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
