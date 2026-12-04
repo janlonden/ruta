@@ -3,6 +3,9 @@
 
 use super::*;
 use alacritty_terminal::term::TermMode;
+use std::ffi::OsStr;
+
+use crate::pty::hosted::with_local_bin;
 
 use crate::shell_host::tests::shared_connection;
 use crate::testing::{self, sh, wait_for};

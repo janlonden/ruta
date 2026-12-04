@@ -4,9 +4,8 @@
 
 use std::borrow::Cow;
 use std::cell::Cell;
-use std::collections::HashMap;
 #[cfg(unix)]
-use std::ffi::{CStr, OsStr, OsString};
+use std::ffi::CStr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -15,7 +14,6 @@ use alacritty_terminal::event::{EventListener, WindowSize};
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::{Config, Term};
-use alacritty_terminal::tty;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::locking::lock;
@@ -26,9 +24,6 @@ use crate::shell_program::Shell;
 use crate::shell_program::program_name;
 
 pub(crate) mod hosted;
-
-#[cfg(windows)]
-use crate::shell_integration::Integration;
 
 /// Forwards events from the PTY reader thread to whoever holds the receiver, and holds back
 /// the events of a replay that the view must not act on.
@@ -458,50 +453,6 @@ pub(crate) fn new_term(size: Size, listener: Listener) -> Term<Listener> {
     Term::new(config, &size, listener)
 }
 
-/// How alacritty starts `shell` in `folder`, with the variables that Ruta gives every shell.
-fn tty_options(shell: &Shell, folder: &Path) -> tty::Options {
-    let mut env = HashMap::from([
-        ("TERM".into(), "xterm-256color".into()),
-        ("COLORTERM".into(), "truecolor".into()),
-    ]);
-    #[cfg(unix)]
-    if let Some(path) = path_for_shells() {
-        env.insert("PATH".into(), path);
-    }
-    #[cfg(windows)]
-    let shell = &with_integration(shell, &mut env);
-    tty::Options {
-        // On macOS, alacritty_terminal starts a shell of `None` through `/usr/bin/login`,
-        // and the child pid would then be login's, not the shell's.
-        shell: Some(tty::Shell::new(shell.program.clone(), shell.args.clone())),
-        working_directory: Some(folder.to_path_buf()),
-        drain_on_exit: true,
-        env,
-        // Windows hands a program one command line, and the C runtime's quoting splits it
-        // back into the arguments.
-        #[cfg(windows)]
-        escape_args: true,
-    }
-}
-
-/// `shell` with the shell integration of its program: arguments for PowerShell, or cmd's
-/// `PROMPT` in `env`.
-#[cfg(windows)]
-fn with_integration(shell: &Shell, env: &mut HashMap<String, String>) -> Shell {
-    let user_prompt = std::env::var("PROMPT").ok();
-    match Integration::for_shell(&shell.program, &shell.args, user_prompt.as_deref()) {
-        Integration::Arguments(arguments) => Shell {
-            program: shell.program.clone(),
-            args: shell.args.iter().cloned().chain(arguments).collect(),
-        },
-        Integration::Prompt(prompt) => {
-            env.insert("PROMPT".into(), prompt);
-            shell.clone()
-        }
-        Integration::None => shell.clone(),
-    }
-}
-
 #[cfg(unix)]
 fn shell_from_passwd() -> Option<String> {
     // SAFETY: getuid can't fail. getpwuid returns null or a pointer to a record in static
@@ -522,36 +473,6 @@ fn shell_from_passwd() -> Option<String> {
         .to_string_lossy()
         .into_owned();
     (!shell.is_empty()).then_some(shell)
-}
-
-/// The PATH for the shells, or `None` to leave the app's PATH as it is. An app started from
-/// the Dock gets only the system's folders on PATH. Claude Code, pipx and uv install their
-/// commands in `~/.local/bin`, and the user's startup files may not add it. Herdr puts it on
-/// PATH for its shells, so a user of Herdr doesn't notice. `docs/design.md`, section
-/// "Terminal features", has the rule.
-#[cfg(unix)]
-fn path_for_shells() -> Option<String> {
-    let path = std::env::var_os("PATH")?;
-    let home = std::env::var_os("HOME")?;
-    with_local_bin(&path, Path::new(&home))?.into_string().ok()
-}
-
-/// `path` with `home`'s `.local/bin` as its first entry, or `None` when that folder is
-/// missing or already on `path`. An empty `home` counts as unknown, because it would give
-/// the relative folder `.local/bin`.
-#[cfg(unix)]
-fn with_local_bin(path: &OsStr, home: &Path) -> Option<OsString> {
-    let local_bin = home.join(".local/bin");
-    if home.as_os_str().is_empty()
-        || !local_bin.is_dir()
-        || std::env::split_paths(path).any(|entry| entry == local_bin)
-    {
-        return None;
-    }
-    // `split_paths` reads an empty PATH as one empty entry, which a shell reads as the
-    // current folder.
-    let rest = (!path.is_empty()).then(|| std::env::split_paths(path));
-    std::env::join_paths(std::iter::once(local_bin).chain(rest.into_iter().flatten())).ok()
 }
 
 #[cfg(test)]
