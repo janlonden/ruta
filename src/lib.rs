@@ -2,7 +2,7 @@
 //! terminal's folder. Each module is in one layer of `docs/rust-standards.md`:
 //!
 //! - The pure core has no GPUI types and no I/O: `arrangement`, `character_cells`, `colors`,
-//!   `command`, `config`, `confirmation`, `editor`, `file_search`, `file_tree`, `font_size`,
+//!   `command`, `config`, `confirmation`, `editor`, `ending`, `file_search`, `file_tree`, `font_size`,
 //!   `git/parse.rs`, `grid`, `joining_characters`, `keyboard`, `keys`, `links`, `list`,
 //!   `markdown`, `menu`, `mouse`, `palette`, `percent_decoding`, `pointer`, `preview`,
 //!   `process/children.rs`, `saved`, `search`, `shell_host/output.rs`, `shell_host/protocol.rs`,
@@ -22,6 +22,7 @@ pub mod config;
 mod confirmation;
 pub mod confirmation_view;
 mod editor;
+mod ending;
 mod file_search;
 mod file_search_view;
 mod file_tree;

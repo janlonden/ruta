@@ -184,6 +184,18 @@ pub(crate) fn speaks_this_version(program: &Path) -> bool {
     crate::shell_host::program_speaks_this_version(program)
 }
 
+/// How many shells of the shell host have a command running, in the open windows, in the
+/// window that closed last and in no window at all, which ending every shell ends.
+pub(crate) fn running_commands(cx: &App) -> usize {
+    // A shell host that doesn't answer has no shell left that a window shows.
+    connection(cx)
+        .and_then(|connection| connection.list().ok())
+        .map_or(0, |running| {
+            let pids: Vec<u32> = running.shells.iter().map(|listed| listed.pid).collect();
+            crate::pty::running_commands(&pids)
+        })
+}
+
 /// The number of shells that run in the shell host, which ending every shell ends.
 pub(crate) fn shell_count(cx: &App) -> usize {
     // A shell host that doesn't answer has no shell left that a window shows.

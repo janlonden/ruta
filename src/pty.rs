@@ -339,8 +339,7 @@ impl Pty {
     /// `exec` counts as idle.
     #[cfg(unix)]
     pub(crate) fn has_running_command(&self) -> bool {
-        self.foreground_process_group()
-            .is_some_and(|group| group != self.pid as i32)
+        has_running_command(self.pid)
     }
 
     /// Whether the shell has a child process. Windows has no foreground process group, so a
@@ -409,6 +408,26 @@ impl Pty {
         self.term.lock().resize(size);
         self.connection.resize(self.shell, size);
     }
+}
+
+/// Whether the shell `pid` has a command in the foreground. A shell that replaced itself with
+/// `exec` counts as idle.
+#[cfg(unix)]
+fn has_running_command(pid: u32) -> bool {
+    process::foreground_group(pid).is_some_and(|group| group != pid as i32)
+}
+
+/// How many of the shells `pids` have a command in the foreground (`GLOSSARY.md`, Running
+/// terminal).
+#[cfg(unix)]
+pub(crate) fn running_commands(pids: &[u32]) -> usize {
+    pids.iter().filter(|&&pid| has_running_command(pid)).count()
+}
+
+/// How many of the shells `pids` have a child process (`GLOSSARY.md`, Running terminal).
+#[cfg(windows)]
+pub(crate) fn running_commands(pids: &[u32]) -> usize {
+    newest_commands(pids).iter().flatten().count()
 }
 
 /// The name of the newest child process without `.exe` of each of the shells `pids`, in their
