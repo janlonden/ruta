@@ -146,15 +146,17 @@ pub(crate) fn address() -> anyhow::Result<PathBuf> {
     Ok(socket::path(folder, &program))
 }
 
-/// Where the shell host of the running program listens on Windows: a named pipe.
+/// Where the shell host of the running program listens on Windows: a named pipe of the
+/// current user.
 ///
 /// # Errors
 ///
-/// Returns why the program's path is unknown.
+/// Returns why the program's path or the user is unknown.
 #[cfg(windows)]
 pub(crate) fn address() -> anyhow::Result<PathBuf> {
     let program = std::env::current_exe().context("finding the program file")?;
-    Ok(socket::pipe(&program))
+    let sid = pipe::current_user_sid().context("finding the current user")?;
+    Ok(socket::pipe(&program, &sid))
 }
 
 /// Connects to the shell host of the running program at `socket`, and starts it when none

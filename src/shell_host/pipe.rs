@@ -1,7 +1,7 @@
 //! The named pipe between a window and the shell host on Windows, with the calls of a Unix
 //! socket that the shell host makes: connect, accept, read with a time limit, write, clone and
-//! shut down. Only the current user can open the pipe (ADR 0008). This module is in the edge
-//! layer.
+//! shut down. Only the current user can open the pipe, and a window talks only to a pipe that
+//! a process of the current user made (ADR 0008). This module is in the edge layer.
 //!
 //! The pipe runs in overlapped mode, because Windows queues the reads and writes of a pipe in
 //! synchronous mode one after the other, so a reader that waits would hold up every write.
@@ -36,11 +36,13 @@ use windows_sys::Win32::System::IO::{
     CancelIoEx, GetOverlappedResult, GetOverlappedResultEx, OVERLAPPED,
 };
 use windows_sys::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
-    PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, WaitNamedPipeW,
+    ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeServerProcessId, PIPE_READMODE_BYTE,
+    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+    WaitNamedPipeW,
 };
 use windows_sys::Win32::System::Threading::{
-    CreateEventW, GetCurrentProcess, INFINITE, OpenProcessToken,
+    CreateEventW, GetCurrentProcess, INFINITE, OpenProcess, OpenProcessToken,
+    PROCESS_QUERY_LIMITED_INFORMATION,
 };
 
 use super::socket::pipe_security;
@@ -104,7 +106,8 @@ impl Stream {
     ///
     /// # Errors
     ///
-    /// Returns the system's error, such as `NotFound` when no shell host has the pipe.
+    /// Returns the system's error, such as `NotFound` when no shell host has the pipe, or
+    /// `PermissionDenied` when a process of another user made the pipe.
     pub(crate) fn connect(pipe: &Path) -> io::Result<Stream> {
         let name = wide(pipe.as_os_str());
         loop {
@@ -124,7 +127,9 @@ impl Stream {
             };
             if handle != INVALID_HANDLE_VALUE {
                 // SAFETY: the handle is open, checked above, and nothing else owns it.
-                return Ok(Stream::new(unsafe { OwnedHandle::from_raw_handle(handle) }));
+                let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+                check_server_user(handle.as_raw_handle())?;
+                return Ok(Stream::new(handle));
             }
             let error = io::Error::last_os_error();
             if error.raw_os_error() != Some(ERROR_PIPE_BUSY as i32) {
@@ -416,12 +421,50 @@ fn only_current_user() -> io::Result<Security> {
     Ok(Security(descriptor))
 }
 
+/// Refuses the pipe `handle` unless the process that made it runs as the user of this process.
+/// Every user shares the namespace of pipes, so another user can make a pipe of the name
+/// first, and a window that connected to it would send that user every key typed into a
+/// shell.
+fn check_server_user(handle: HANDLE) -> io::Result<()> {
+    let mut server = 0;
+    // SAFETY: the handle is an open pipe, and the call writes the process id into `server`
+    // when it succeeds, checked below.
+    if unsafe { GetNamedPipeServerProcessId(handle, &raw mut server) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the call takes plain values, and returns null when it fails, checked below.
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, server) };
+    if process.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the handle is open, checked above, and nothing else owns it.
+    let process = unsafe { OwnedHandle::from_raw_handle(process) };
+    if user_sid(process.as_raw_handle())? == current_user_sid()? {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            ErrorKind::PermissionDenied,
+            "a process of another user made the shell host's named pipe",
+        ))
+    }
+}
+
 /// The SID of the user of this process as text, such as `S-1-5-21-…-1001`.
-fn current_user_sid() -> io::Result<String> {
+///
+/// # Errors
+///
+/// Returns the system's error when the process's token can't be read.
+pub(crate) fn current_user_sid() -> io::Result<String> {
+    // SAFETY: the pseudo handle of this process is always open and needs no closing.
+    user_sid(unsafe { GetCurrentProcess() })
+}
+
+/// The SID of the user that the process `process` runs as, as text.
+fn user_sid(process: HANDLE) -> io::Result<String> {
     let mut token = std::ptr::null_mut();
-    // SAFETY: the pseudo handle of this process needs no closing, and the call writes an open
-    // token into `token` when it succeeds, checked below.
-    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token) } == 0 {
+    // SAFETY: the process handle is open, and the call writes an open token into `token` when
+    // it succeeds, checked below.
+    if unsafe { OpenProcessToken(process, TOKEN_QUERY, &raw mut token) } == 0 {
         return Err(io::Error::last_os_error());
     }
     // SAFETY: the token is open, checked above, and nothing else owns it.

@@ -20,12 +20,15 @@ pub(crate) fn path(saved_folder: &Path, program: &Path) -> PathBuf {
         .join(format!("{:016x}", hash(program)))
 }
 
-/// The named pipe of the shell host of `program`, the path of the running program, on
-/// Windows. Pipes have a namespace of their own, so the name has the hash that `path` gives
-/// the socket.
+/// The named pipe of the shell host of `program`, the path of the running program, for the
+/// user `sid` on Windows. Every user of the machine shares the namespace of pipes, so the name
+/// has the user's SID as well as the hash that `path` gives the socket.
 #[cfg(any(windows, test))]
-pub(crate) fn pipe(program: &Path) -> PathBuf {
-    PathBuf::from(format!(r"\\.\pipe\ruta-shell-host-{:016x}", hash(program)))
+pub(crate) fn pipe(program: &Path, sid: &str) -> PathBuf {
+    PathBuf::from(format!(
+        r"\\.\pipe\ruta-shell-host-{sid}-{:016x}",
+        hash(program)
+    ))
 }
 
 /// The security descriptor, in the system's SDDL, of a named pipe that only the user `sid`
