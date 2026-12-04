@@ -227,7 +227,7 @@ fn open_one_by_one(
 }
 
 /// A saved window rebuilt for a launch.
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Restored {
     /// The terminals on the grid, the minimized ones and the focus.
     pub(crate) arrangement: Arrangement,
@@ -372,7 +372,7 @@ pub(crate) struct Saved {
 }
 
 /// A window that a launch opens: its arrangement, where it was and its sidebar.
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RestoredWindow {
     pub(crate) restored: Restored,
     pub(crate) bounds: Option<WindowBounds>,

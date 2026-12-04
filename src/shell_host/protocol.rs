@@ -203,47 +203,55 @@ impl ToHost {
     /// The message in a frame's body, or `None` when the body holds no whole message or more
     /// than one.
     pub(crate) fn decode(body: &[u8]) -> Option<ToHost> {
-        let mut fields = Fields(body);
-        let message = match fields.byte()? {
-            HELLO => ToHost::Hello {
-                version: fields.number()?,
-            },
+        let (kind, fields) = Fields(body).byte()?;
+        let (message, rest) = match kind {
+            HELLO => {
+                let (version, rest) = fields.number()?;
+                (ToHost::Hello { version }, rest)
+            }
             OPEN => {
-                let program = fields.string()?;
-                let count = fields.number()?;
-                let args = (0..count)
-                    .map(|_| fields.string())
-                    .collect::<Option<Vec<_>>>()?;
-                ToHost::Open {
+                let (program, fields) = fields.string()?;
+                let (count, fields) = fields.number()?;
+                let (args, fields) = fields.list(count, Fields::string)?;
+                let (folder, fields) = fields.path()?;
+                let (size, rest) = fields.size()?;
+                let open = ToHost::Open {
                     program,
                     args,
-                    folder: fields.path()?,
-                    size: fields.size()?,
-                }
+                    folder,
+                    size,
+                };
+                (open, rest)
             }
-            INPUT => ToHost::Input {
-                shell: fields.shell()?,
-                bytes: fields.bytes()?.to_vec(),
-            },
-            RESIZE => ToHost::Resize {
-                shell: fields.shell()?,
-                size: fields.size()?,
-            },
-            END => ToHost::End {
-                shell: fields.shell()?,
-            },
-            END_ALL => ToHost::EndAll,
-            LIST => ToHost::List,
-            ATTACH => ToHost::Attach {
-                shell: fields.shell()?,
-            },
-            HAND_OVER => ToHost::HandOver,
-            DETACH => ToHost::Detach {
-                shell: fields.shell()?,
-            },
+            INPUT => {
+                let (shell, fields) = fields.shell()?;
+                let (bytes, rest) = fields.bytes()?;
+                let bytes = bytes.to_vec();
+                (ToHost::Input { shell, bytes }, rest)
+            }
+            RESIZE => {
+                let (shell, fields) = fields.shell()?;
+                let (size, rest) = fields.size()?;
+                (ToHost::Resize { shell, size }, rest)
+            }
+            END => {
+                let (shell, rest) = fields.shell()?;
+                (ToHost::End { shell }, rest)
+            }
+            END_ALL => (ToHost::EndAll, fields),
+            LIST => (ToHost::List, fields),
+            ATTACH => {
+                let (shell, rest) = fields.shell()?;
+                (ToHost::Attach { shell }, rest)
+            }
+            HAND_OVER => (ToHost::HandOver, fields),
+            DETACH => {
+                let (shell, rest) = fields.shell()?;
+                (ToHost::Detach { shell }, rest)
+            }
             _ => return None,
         };
-        fields.0.is_empty().then_some(message)
+        rest.is_empty().then_some(message)
     }
 }
 
@@ -289,60 +297,68 @@ impl ToWindow {
     /// The message in a frame's body, or `None` when the body holds no whole message or more
     /// than one.
     pub(crate) fn decode(body: &[u8]) -> Option<ToWindow> {
-        let mut fields = Fields(body);
-        let message = match fields.byte()? {
-            HELLO => ToWindow::Hello {
-                version: fields.number()?,
-                shells: fields.number()?,
-            },
-            OPENED => ToWindow::Opened {
-                shell: fields.shell()?,
-                pid: fields.number()?,
-            },
-            NOT_OPENED => ToWindow::NotOpened {
-                problem: fields.string()?,
-            },
-            SHELLS => {
-                let count = fields.number()?;
-                let shells = (0..count)
-                    .map(|_| {
-                        Some(ListedShell {
-                            shell: fields.shell()?,
-                            pid: fields.number()?,
-                            size: fields.size()?,
-                        })
-                    })
-                    .collect::<Option<Vec<_>>>()?;
-                ToWindow::Shells(shells)
+        let (kind, fields) = Fields(body).byte()?;
+        let (message, rest) = match kind {
+            HELLO => {
+                let (version, fields) = fields.number()?;
+                let (shells, rest) = fields.number()?;
+                (ToWindow::Hello { version, shells }, rest)
             }
-            OUTPUT => ToWindow::Output {
-                shell: fields.shell()?,
-                bytes: fields.bytes()?.to_vec(),
-            },
-            ENDED => ToWindow::Ended {
-                shell: fields.shell()?,
-            },
-            REPLAY => ToWindow::Replay {
-                shell: fields.shell()?,
-                bytes: fields.bytes()?.to_vec(),
-                unreceived: fields.number()? as usize,
-                folder: Some(fields.path()?).filter(|folder| !folder.as_os_str().is_empty()),
-            },
-            FOLDER => ToWindow::Folder {
-                shell: fields.shell()?,
-                folder: fields.path()?,
-            },
-            HANDED_OVER => ToWindow::HandedOver {
-                handed: match fields.number()? {
+            OPENED => {
+                let (shell, fields) = fields.shell()?;
+                let (pid, rest) = fields.number()?;
+                (ToWindow::Opened { shell, pid }, rest)
+            }
+            NOT_OPENED => {
+                let (problem, rest) = fields.string()?;
+                (ToWindow::NotOpened { problem }, rest)
+            }
+            SHELLS => {
+                let (count, fields) = fields.number()?;
+                let (shells, rest) = fields.list(count, Fields::listed_shell)?;
+                (ToWindow::Shells(shells), rest)
+            }
+            OUTPUT => {
+                let (shell, fields) = fields.shell()?;
+                let (bytes, rest) = fields.bytes()?;
+                let bytes = bytes.to_vec();
+                (ToWindow::Output { shell, bytes }, rest)
+            }
+            ENDED => {
+                let (shell, rest) = fields.shell()?;
+                (ToWindow::Ended { shell }, rest)
+            }
+            REPLAY => {
+                let (shell, fields) = fields.shell()?;
+                let (bytes, fields) = fields.bytes()?;
+                let (unreceived, fields) = fields.number()?;
+                let (folder, rest) = fields.path()?;
+                let replay = ToWindow::Replay {
+                    shell,
+                    bytes: bytes.to_vec(),
+                    unreceived: unreceived as usize,
+                    folder: Some(folder).filter(|folder| !folder.as_os_str().is_empty()),
+                };
+                (replay, rest)
+            }
+            FOLDER => {
+                let (shell, fields) = fields.shell()?;
+                let (folder, rest) = fields.path()?;
+                (ToWindow::Folder { shell, folder }, rest)
+            }
+            HANDED_OVER => {
+                let (handed, rest) = fields.number()?;
+                let handed = match handed {
                     0 => false,
                     1 => true,
                     _ => return None,
-                },
-            },
-            OPEN_WINDOW => ToWindow::OpenWindow,
+                };
+                (ToWindow::HandedOver { handed }, rest)
+            }
+            OPEN_WINDOW => (ToWindow::OpenWindow, fields),
             _ => return None,
         };
-        fields.0.is_empty().then_some(message)
+        rest.is_empty().then_some(message)
     }
 }
 
@@ -444,54 +460,90 @@ impl Frame {
     }
 }
 
-/// The fields of a frame's body not yet read. Each read returns `None` when the body ends
-/// first.
+/// The fields of a frame's body not yet read. Each read returns the field and the fields after
+/// it, or `None` when the body ends first.
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Fields<'a>(&'a [u8]);
 
 impl<'a> Fields<'a> {
-    fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
+    fn is_empty(self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn take<const N: usize>(self) -> Option<([u8; N], Fields<'a>)> {
         let (taken, rest) = self.0.split_first_chunk::<N>()?;
-        self.0 = rest;
-        Some(*taken)
+        Some((*taken, Fields(rest)))
     }
 
-    fn byte(&mut self) -> Option<u8> {
-        self.take::<1>().map(|[byte]| byte)
+    fn byte(self) -> Option<(u8, Fields<'a>)> {
+        let ([byte], rest) = self.take::<1>()?;
+        Some((byte, rest))
     }
 
-    fn number(&mut self) -> Option<u32> {
-        self.take().map(u32::from_le_bytes)
+    fn number(self) -> Option<(u32, Fields<'a>)> {
+        let (bytes, rest) = self.take()?;
+        Some((u32::from_le_bytes(bytes), rest))
     }
 
-    fn short(&mut self) -> Option<u16> {
-        self.take().map(u16::from_le_bytes)
+    fn short(self) -> Option<(u16, Fields<'a>)> {
+        let (bytes, rest) = self.take()?;
+        Some((u16::from_le_bytes(bytes), rest))
     }
 
-    fn shell(&mut self) -> Option<ShellId> {
-        self.take().map(u64::from_le_bytes).map(ShellId)
+    fn shell(self) -> Option<(ShellId, Fields<'a>)> {
+        let (bytes, rest) = self.take()?;
+        Some((ShellId(u64::from_le_bytes(bytes)), rest))
     }
 
-    fn bytes(&mut self) -> Option<&'a [u8]> {
-        let length = self.number()? as usize;
-        let (bytes, rest) = self.0.split_at_checked(length)?;
-        self.0 = rest;
-        Some(bytes)
+    fn bytes(self) -> Option<(&'a [u8], Fields<'a>)> {
+        let (length, rest) = self.number()?;
+        let (bytes, rest) = rest.0.split_at_checked(length as usize)?;
+        Some((bytes, Fields(rest)))
     }
 
-    fn string(&mut self) -> Option<String> {
-        String::from_utf8(self.bytes()?.to_vec()).ok()
+    fn string(self) -> Option<(String, Fields<'a>)> {
+        let (bytes, rest) = self.bytes()?;
+        Some((String::from_utf8(bytes.to_vec()).ok()?, rest))
     }
 
-    fn path(&mut self) -> Option<PathBuf> {
-        path_from(self.bytes()?)
+    fn path(self) -> Option<(PathBuf, Fields<'a>)> {
+        let (bytes, rest) = self.bytes()?;
+        Some((path_from(bytes)?, rest))
     }
 
-    fn size(&mut self) -> Option<Size> {
-        Some(Size {
-            columns: self.short()?,
-            lines: self.short()?,
-            cell_width: self.short()?,
-            cell_height: self.short()?,
+    fn size(self) -> Option<(Size, Fields<'a>)> {
+        let (columns, rest) = self.short()?;
+        let (lines, rest) = rest.short()?;
+        let (cell_width, rest) = rest.short()?;
+        let (cell_height, rest) = rest.short()?;
+        let size = Size {
+            columns,
+            lines,
+            cell_width,
+            cell_height,
+        };
+        Some((size, rest))
+    }
+
+    fn listed_shell(self) -> Option<(ListedShell, Fields<'a>)> {
+        let (shell, rest) = self.shell()?;
+        let (pid, rest) = rest.number()?;
+        let (size, rest) = rest.size()?;
+        Some((ListedShell { shell, pid, size }, rest))
+    }
+
+    /// `count` fields that `field` reads one after the other.
+    fn list<T>(
+        self,
+        count: u32,
+        field: impl Fn(Fields<'a>) -> Option<(T, Fields<'a>)>,
+    ) -> Option<(Vec<T>, Fields<'a>)> {
+        // The count comes from the socket, so the list grows with what the body holds instead
+        // of taking room for the count up front.
+        (0..count).try_fold((Vec::new(), self), |(mut list, fields), _| {
+            let (item, rest) = field(fields)?;
+            list.push(item);
+            Some((list, rest))
         })
     }
 }
