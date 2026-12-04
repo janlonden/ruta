@@ -12,6 +12,7 @@ use gpui_kit::component::tooltip::Tooltip;
 
 use super::{RutaWindow, window_buttons};
 use crate::actions::{CommandPalette, RestoreMinimized, shown_key};
+use crate::claude_bell::{self, offer};
 use crate::look::{
     self, BAR_ITEM_GAP, BRANCH_FLOOR, CLAUDE_BELL_PILL_ICON, FOLDER_FLOOR, GAP, MARK_SIZE,
     MINIMIZED_BAR_MAX_WIDTH, MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, PADDING, PART_GAP,
@@ -19,7 +20,7 @@ use crate::look::{
 };
 use crate::status::MinimizedTerminal;
 use crate::toolbar::{self, Commands, Fit, Pill, PillWidths, Sizes, Wanted};
-use crate::{claude_bell, claude_settings, updates};
+use crate::updates;
 
 impl RutaWindow {
     /// The toolbar at the top of the window: the sidebar's two labels above the sidebar, the
@@ -201,7 +202,7 @@ impl RutaWindow {
     fn render_claude_bell_pill(pill: Pill, cx: &mut Context<Self>) -> impl IntoElement {
         Self::render_pill(
             "claude-bell-pill",
-            claude_settings::LABEL.into(),
+            offer::LABEL.into(),
             CLAUDE_BELL_PILL_ICON,
             pill,
             cx,
@@ -274,8 +275,7 @@ fn measured_fit(shown: Shown, room: f32, window: &Window, cx: &Context<RutaWindo
         entries,
         more: MARK_SIZE + PART_GAP + width(&toolbar::more_label(minimized.len())),
         update: update_label.map(|label| pill_widths(label, UPDATE_PILL_ICON)),
-        claude_bell: claude_bell
-            .then(|| pill_widths(claude_settings::LABEL, CLAUDE_BELL_PILL_ICON)),
+        claude_bell: claude_bell.then(|| pill_widths(offer::LABEL, CLAUDE_BELL_PILL_ICON)),
     };
     let sizes = Sizes {
         room,

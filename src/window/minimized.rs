@@ -13,7 +13,7 @@ use gpui::{
 use super::{OpenBox, RutaWindow};
 use crate::actions::{RestoreMinimized, shown_key};
 use crate::arrangement::Arrangement;
-use crate::claude_settings;
+use crate::claude_bell::offer;
 use crate::colors::Theme;
 use crate::grid::TerminalId;
 use crate::look::{
@@ -154,7 +154,7 @@ impl RutaWindow {
         let program = self
             .terminal(id)
             .and_then(|view| view.read(cx).pty().foreground_program());
-        claude_settings::is_claude_code(command, program.as_deref())
+        offer::is_claude_code(command, program.as_deref())
     }
 
     /// Gives the window the focused terminal's title, so that the Window menu, Mission Control

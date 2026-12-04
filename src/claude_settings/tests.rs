@@ -174,13 +174,3 @@ fn the_file_is_in_claude_config_dir_when_it_is_set_and_in_the_home_folder_otherw
         Path::new("/home/jan/.claude/settings.json")
     );
 }
-
-#[test]
-fn claude_code_is_the_command_claude_or_a_program_file_in_claudes_versions() {
-    let versions = Path::new("/Users/jan/.local/share/claude/versions/2.1.336");
-    assert!(is_claude_code("claude", None));
-    assert!(is_claude_code("2.1.336", Some(versions)));
-    assert!(!is_claude_code("2.1.336", Some(Path::new("/tmp/2.1.336"))));
-    assert!(!is_claude_code("2.1.336", None));
-    assert!(!is_claude_code("claude-code", None));
-}

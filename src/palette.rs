@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use crate::claude_settings;
+use crate::claude_bell::offer;
 use crate::command::{Command, Platform};
 use crate::config::{Config, KeyLabel};
 use crate::grid::TerminalId;
@@ -80,7 +80,7 @@ pub(crate) fn entries(
             target: Target::Command(command),
         });
     let claude_bell = claude_bell.then(|| Entry {
-        label: claude_settings::LABEL.to_string(),
+        label: offer::LABEL.to_string(),
         key: None,
         target: Target::TurnOnClaudeBell,
     });

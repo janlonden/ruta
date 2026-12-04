@@ -76,9 +76,9 @@ pub(crate) struct RutaWindow {
 }
 
 /// A part of the problems box: a heading and the lines under it.
-struct Problems {
-    heading: SharedString,
-    lines: Vec<SharedString>,
+pub(crate) struct Problems {
+    pub(crate) heading: SharedString,
+    pub(crate) lines: Vec<SharedString>,
 }
 
 struct Terminal {
@@ -847,11 +847,11 @@ fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) ->
         heading: SHELL_PROBLEM_HEADING.into(),
         lines: vec![problem.to_string().into()],
     });
-    let claude_bell = crate::claude_bell::problem(cx).map(|(heading, line)| Problems {
-        heading: heading.clone().into(),
-        lines: vec![line.clone().into()],
-    });
-    config.into_iter().chain(shell).chain(claude_bell).collect()
+    config
+        .into_iter()
+        .chain(shell)
+        .chain(crate::claude_bell::problems(cx))
+        .collect()
 }
 
 impl Focusable for RutaWindow {
