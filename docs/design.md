@@ -302,6 +302,7 @@ All settings live in one TOML file, `~/.config/ruta/config.toml`, or `$XDG_CONFI
 - Quitting ends the processes, and asks for confirmation only when a command is running. No background process keeps terminals alive.
 - The saved windows are in `~/Library/Application Support/ruta` on macOS, in `$XDG_STATE_HOME/ruta` or `~/.local/state/ruta` on Linux, and in `%LOCALAPPDATA%\ruta` on Windows. The home folder is `HOME`, or `USERPROFILE` on Windows, and the toolbar writes it as `~` with the platform's separator after it, such as `~\code` on Windows.
 - A launch restores the windows, the rectangles, the folders, the renames, which terminals were minimized, and whether each window's sidebar was shown and which view it had. It also restores the change to the font size, which belongs to the app and not to a window. It doesn't restore processes or scrollback.
+- The windows are saved after each change to the arrangement, the windows, a sidebar's view or the font size. The save waits until 0.5 seconds pass without another change, so moving a window writes once. An edge drag or a title drag saves once, after it ends. A title that a program sets and the zoom don't start a save, because a launch doesn't restore them. A shell that changes its folder doesn't start one either, and the next save or the quit writes the new folder. The save runs off the main thread. It writes a temporary file next to the saved file and renames it over the old one, so a crash during a write leaves the old file whole. A quit and a restart save at once.
 
 ## Look
 

@@ -3,6 +3,7 @@
 //! what it hands over.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::Context;
 
@@ -50,11 +51,59 @@ pub(crate) fn save(path: &Path, saved: &Saved) -> anyhow::Result<()> {
         std::fs::create_dir_all(folder)
             .with_context(|| format!("making the folder {}", folder.display()))?;
     }
-    let partial = path.with_extension("partial");
+    let partial = partial_path(path);
     let text = serde_json::to_string_pretty(saved).context("writing the windows as JSON")?;
     std::fs::write(&partial, text).with_context(|| format!("writing {}", partial.display()))?;
     std::fs::rename(&partial, path)
         .with_context(|| format!("renaming {} to {}", partial.display(), path.display()))
+}
+
+/// The temporary file that `save` writes before it renames it over `path`.
+fn partial_path(path: &Path) -> PathBuf {
+    path.with_extension("partial")
+}
+
+/// Writes the state file at one path from any thread. The app numbers each write when it
+/// takes the windows, and a write never replaces the file of a write with a higher number,
+/// so a save that ran late can't undo the save of a quit.
+#[derive(Clone, Debug)]
+pub(crate) struct Writer {
+    path: PathBuf,
+    /// The number of the last write. The lock also keeps two writes out of the temporary
+    /// file at once.
+    written: Arc<Mutex<u64>>,
+}
+
+impl Writer {
+    /// A writer of the state file at `path` that has written nothing yet.
+    pub(crate) fn new(path: PathBuf) -> Writer {
+        Writer {
+            path,
+            written: Arc::default(),
+        }
+    }
+
+    /// The state file.
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Saves `saved` as write `number`, unless a write with a higher number came first.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of `save`.
+    pub(crate) fn write(&self, saved: &Saved, number: u64) -> anyhow::Result<()> {
+        // A write that panicked left the number as it was, and the temporary file is
+        // written whole by the next write, so the lock is still good.
+        let mut written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
+        if *written > number {
+            return Ok(());
+        }
+        save(&self.path, saved)?;
+        *written = number;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

@@ -488,3 +488,115 @@ fn closing_an_idle_window_does_not_ask(cx: &mut TestAppContext) {
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
     assert!(window_cx.simulate_close());
 }
+
+/// Runs the app past the pause after a change, so the save that the change started runs.
+fn pass_the_pause(cx: &mut TestAppContext) {
+    cx.executor().advance_clock(SAVE_PAUSE);
+    cx.run_until_parked();
+}
+
+/// A first launch whose saves after the launch have run, with a context for its window.
+fn launched(name: &str, cx: &mut TestAppContext) -> (PathBuf, VisualTestContext) {
+    let path = testing::folder(name).join("windows.json");
+    let windows = start(&path, cx);
+    pass_the_pause(cx);
+    let window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    (path, window_cx)
+}
+
+fn saved_terminal_count(path: &Path) -> usize {
+    saved::load(path)
+        .windows
+        .iter()
+        .map(|window| window.terminals.len())
+        .sum()
+}
+
+#[gpui::test]
+fn a_change_to_the_arrangement_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
+    let (path, mut window_cx) = launched("save-arrangement", cx);
+    assert_eq!(saved_terminal_count(&path), 1);
+
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    window_cx.run_until_parked();
+    assert_eq!(saved_terminal_count(&path), 1);
+    pass_the_pause(cx);
+    assert_eq!(saved_terminal_count(&path), 2);
+}
+
+#[gpui::test]
+fn a_change_to_the_sidebar_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
+    let (path, mut window_cx) = launched("save-sidebar", cx);
+    let shown = |path: &Path| saved::load(path).windows[0].sidebar.shown;
+    let before = shown(&path);
+
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-b"));
+    pass_the_pause(cx);
+    assert_eq!(shown(&path), !before);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-b"));
+    pass_the_pause(cx);
+    assert_eq!(shown(&path), before);
+}
+
+#[gpui::test]
+fn a_change_to_the_font_size_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
+    cx.update(|cx| settings::set_font_size_change(0, cx));
+    let (path, mut window_cx) = launched("save-font-size", cx);
+
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-="));
+    pass_the_pause(cx);
+    assert_eq!(saved::load(&path).font_size_change, 1);
+}
+
+#[gpui::test]
+fn a_new_window_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
+    let (path, mut window_cx) = launched("save-new-window", cx);
+
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-n"));
+    pass_the_pause(cx);
+    assert_eq!(saved::load(&path).windows.len(), 2);
+}
+
+#[gpui::test]
+fn a_resized_window_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
+    let (path, window_cx) = launched("save-bounds", cx);
+
+    window_cx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(700.)));
+    pass_the_pause(cx);
+    let bounds = saved::load(&path).windows[0].bounds.unwrap();
+    assert_eq!((bounds.width, bounds.height), (900., 700.));
+}
+
+#[gpui::test]
+fn an_edge_drag_saves_once_after_it_ends(cx: &mut TestAppContext) {
+    let (path, mut window_cx) = launched("save-drag", cx);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-b"));
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    pass_the_pause(cx);
+    let widths = |path: &Path| -> Vec<u16> {
+        saved::load(path).windows[0]
+            .terminals
+            .iter()
+            .map(|terminal| terminal.rect.width)
+            .collect()
+    };
+    assert_eq!(widths(&path), [12, 12]);
+
+    // With the sidebar hidden the grid spans the window but for a gap on each side.
+    let viewport = window_cx.update(|window, _| window.viewport_size());
+    let grid_width = f32::from(viewport.width) - 2. * crate::look::GAP;
+    let at_column = |column: f32| {
+        let x = crate::look::GAP + column * grid_width / f32::from(crate::config::COLUMNS);
+        gpui::point(gpui::px(x), viewport.height / 2.)
+    };
+    let none = gpui::Modifiers::default();
+    window_cx.simulate_mouse_move(at_column(12.), None, none);
+    window_cx.simulate_mouse_down(at_column(12.), gpui::MouseButton::Left, none);
+    window_cx.simulate_mouse_move(at_column(16.), gpui::MouseButton::Left, none);
+    pass_the_pause(cx);
+    assert_eq!(widths(&path), [12, 12]);
+
+    window_cx.simulate_mouse_up(at_column(16.), gpui::MouseButton::Left, none);
+    pass_the_pause(cx);
+    assert_eq!(widths(&path), [16, 8]);
+}

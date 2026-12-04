@@ -1,19 +1,24 @@
 //! The app's windows: the windows a launch restores, the command that opens a new window,
-//! saving the arrangement on quit, and the confirmation before quitting or restarting. This
-//! module is in the shell. `docs/design.md`, sections "Windows and quitting" and "Updates",
-//! holds the rules.
+//! saving the windows after each change and on quit, and the confirmation before quitting or
+//! restarting. This module is in the shell. `docs/design.md`, sections "Windows and quitting"
+//! and "Updates", holds the rules.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use gpui::{App, AppContext, Bounds, WindowHandle, point, px, size};
+use gpui::{App, AppContext, Bounds, Global, Task, WindowHandle, point, px, size};
 
 use crate::actions::{NewWindow, Quit, Restart};
 use crate::confirmation_view::ask_before_ending;
-use crate::saved::{self, Saved, SavedWindow};
+use crate::saved::{self, Saved, SavedWindow, Writer};
 use crate::settings;
 use crate::shell_program::Shell;
 use crate::update;
 use crate::window::{RutaWindow, home_folder, start_notifications};
+
+/// How long the app waits after a change before it saves the windows, so a drag that moves a
+/// window doesn't write on every frame (`docs/design.md`, "Windows and quitting").
+const SAVE_PAUSE: Duration = Duration::from_millis(500);
 
 /// Opens the saved windows, or one window on a first launch, and starts the checks for an
 /// Update. A terminal runs the user's login shell when the config file names no shell.
@@ -25,25 +30,26 @@ pub fn start(cx: &mut App) {
 
 /// `start` with the saved arrangement at `saved_path`, and terminals that run `shell` when the
 /// config file names none.
-// The handlers below keep `saved_path` and `shell` after this call returns, so the function
-// takes them owned and hands each handler a clone.
+// The handler of `NewWindow` keeps `shell` after this call returns, so the function takes it
+// owned and hands the handler a clone.
 #[allow(clippy::needless_pass_by_value)]
 fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
-    cx.on_action({
-        let saved_path = saved_path.clone();
-        move |_: &Quit, cx| end_after_dispatch(saved_path.clone(), Ending::Quit, cx)
-    });
-    cx.on_action({
-        let saved_path = saved_path.clone();
-        move |_: &Restart, cx| {
-            // The palette and the update pill offer the restart only once the program file
-            // changed.
-            let Some(program) = crate::updates::changed_program(cx) else {
-                return;
-            };
-            let ending = Ending::Restart(update::restart_path(program).to_path_buf());
-            end_after_dispatch(saved_path.clone(), ending, cx);
-        }
+    if let Some(path) = &saved_path {
+        cx.set_global(Saving {
+            writer: Writer::new(path.clone()),
+            taken: 0,
+            waiting: None,
+        });
+    }
+    cx.on_action(|_: &Quit, cx| end_after_dispatch(Ending::Quit, cx));
+    cx.on_action(|_: &Restart, cx| {
+        // The palette and the update pill offer the restart only once the program file
+        // changed.
+        let Some(program) = crate::updates::changed_program(cx) else {
+            return;
+        };
+        let ending = Ending::Restart(update::restart_path(program).to_path_buf());
+        end_after_dispatch(ending, cx);
     });
     cx.on_action({
         let shell = shell.clone();
@@ -59,18 +65,19 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     cx.on_window_closed(|cx, _| {
         if cx.windows().is_empty() {
             cx.quit();
+        } else {
+            save_soon(cx);
         }
     })
     .detach();
     // A quit from the Dock menu or from logging out doesn't go through `Quit`.
-    cx.on_app_quit({
-        let saved_path = saved_path.clone();
-        move |cx| {
-            save(saved_path.as_deref(), cx);
-            async {}
-        }
+    cx.on_app_quit(|cx| {
+        save_now(cx);
+        async {}
     })
     .detach();
+    cx.observe_global::<settings::FontSizeChange>(save_soon)
+        .detach();
 
     let Saved {
         windows,
@@ -87,8 +94,8 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
 
 /// Ends the app as `ending` says once the dispatch of the action ends, because the window
 /// that got the key can't be read until then.
-fn end_after_dispatch(saved_path: Option<PathBuf>, ending: Ending, cx: &mut App) {
-    cx.defer(move |cx| end(saved_path, ending, cx));
+fn end_after_dispatch(ending: Ending, cx: &mut App) {
+    cx.defer(move |cx| end(ending, cx));
 }
 
 /// What a window opens with.
@@ -137,8 +144,9 @@ fn open_window(start: Start, shell: Shell, cx: &mut App) {
             Start::Folder(folder) => RutaWindow::new(shell, folder, window, cx),
         })
     });
-    if let Err(error) = opened {
-        eprintln!("ruta: could not open a window: {error}");
+    match opened {
+        Ok(_) => save_soon(cx),
+        Err(error) => eprintln!("ruta: could not open a window: {error}"),
     }
 }
 
@@ -149,10 +157,76 @@ fn ruta_windows(cx: &App) -> Vec<WindowHandle<RutaWindow>> {
         .collect()
 }
 
-fn save(saved_path: Option<&Path>, cx: &mut App) {
-    let Some(path) = saved_path else {
+/// The saving of the windows to the state file. The app has it once `start_with` was given a
+/// state file, so a test that opens a window on its own saves nothing.
+struct Saving {
+    writer: Writer,
+    /// The number of the last write that took the windows, which orders the writes.
+    taken: u64,
+    /// The save that waits for the pause after the last change to end. Replacing it cancels
+    /// it.
+    waiting: Option<Task<()>>,
+}
+
+impl Global for Saving {}
+
+/// A save of the windows as they were when it took them.
+struct Write {
+    writer: Writer,
+    number: u64,
+    saved: Saved,
+}
+
+impl Write {
+    /// Writes the state file, and prints why when it can't, as the app has no window to show
+    /// it in when it quits.
+    fn run(&self) {
+        if let Err(error) = self.writer.write(&self.saved, self.number) {
+            eprintln!(
+                "ruta: could not save the windows to {}: {error:#}",
+                self.writer.path().display()
+            );
+        }
+    }
+}
+
+/// Saves the windows off the main thread once `SAVE_PAUSE` passes without another change.
+/// Each change of what a launch restores calls it: the arrangement, the windows, the sidebar
+/// and the font size (`docs/design.md`, "Windows and quitting").
+pub(crate) fn save_soon(cx: &mut App) {
+    if !cx.has_global::<Saving>() {
         return;
-    };
+    }
+    let waiting = cx.spawn(async |cx| {
+        cx.background_executor().timer(SAVE_PAUSE).await;
+        let Some(write) = cx.update(take_windows) else {
+            return;
+        };
+        cx.background_executor()
+            .spawn(async move { write.run() })
+            .await;
+    });
+    cx.global_mut::<Saving>().waiting = Some(waiting);
+}
+
+/// Saves the windows on the main thread, for a quit or a restart, and cancels the save that
+/// waits for the pause to end.
+fn save_now(cx: &mut App) {
+    if !cx.has_global::<Saving>() {
+        return;
+    }
+    cx.global_mut::<Saving>().waiting = None;
+    if let Some(write) = take_windows(cx) {
+        write.run();
+    }
+}
+
+/// The windows as a launch would restore them, numbered after every write that took them
+/// before, or `None` when the app saves nothing.
+fn take_windows(cx: &mut App) -> Option<Write> {
+    if !cx.has_global::<Saving>() {
+        return None;
+    }
     let windows: Vec<SavedWindow> = ruta_windows(cx)
         .into_iter()
         .filter_map(|handle| {
@@ -165,12 +239,13 @@ fn save(saved_path: Option<&Path>, cx: &mut App) {
         windows,
         font_size_change: settings::font_size_change(cx),
     };
-    if let Err(error) = saved::save(path, &saved) {
-        eprintln!(
-            "ruta: could not save the windows to {}: {error:#}",
-            path.display()
-        );
-    }
+    let saving = cx.global_mut::<Saving>();
+    saving.taken += 1;
+    Some(Write {
+        writer: saving.writer.clone(),
+        number: saving.taken,
+        saved,
+    })
 }
 
 /// How the app ends once it saved the windows.
@@ -193,7 +268,7 @@ impl Ending {
 
 /// Saves the windows and ends the app as `ending` says. GPUI can't cancel a quit once it has
 /// started, so the confirmation comes first.
-fn end(saved_path: Option<PathBuf>, ending: Ending, cx: &mut App) {
+fn end(ending: Ending, cx: &mut App) {
     let running = ruta_windows(cx).into_iter().any(|handle| {
         handle
             .read_with(cx, RutaWindow::has_running_command)
@@ -201,7 +276,7 @@ fn end(saved_path: Option<PathBuf>, ending: Ending, cx: &mut App) {
     });
     let asking = cx.active_window().or_else(|| cx.windows().first().copied());
     let Some(asking) = asking.filter(|_| running) else {
-        save_and_end(saved_path.as_deref(), ending, cx);
+        save_and_end(ending, cx);
         return;
     };
     let (detail, answer) = ending.confirmation();
@@ -212,7 +287,7 @@ fn end(saved_path: Option<PathBuf>, ending: Ending, cx: &mut App) {
             let ends = ask_before_ending("A command is running.", detail, answer, window, cx);
             cx.spawn(async move |cx| {
                 if ends.await {
-                    cx.update(|cx| save_and_end(saved_path.as_deref(), ending, cx));
+                    cx.update(|cx| save_and_end(ending, cx));
                 }
             })
             .detach();
@@ -220,8 +295,8 @@ fn end(saved_path: Option<PathBuf>, ending: Ending, cx: &mut App) {
         .ok();
 }
 
-fn save_and_end(saved_path: Option<&Path>, ending: Ending, cx: &mut App) {
-    save(saved_path, cx);
+fn save_and_end(ending: Ending, cx: &mut App) {
+    save_now(cx);
     match ending {
         Ending::Quit => cx.quit(),
         Ending::Restart(path) => {

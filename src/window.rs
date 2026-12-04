@@ -68,6 +68,7 @@ pub(crate) struct RutaWindow {
     problems: Vec<Problems>,
     focus_handle: FocusHandle,
     _appearance: Subscription,
+    _bounds: Subscription,
     _activation: Subscription,
     _settings: Subscription,
     _status_timer: Task<()>,
@@ -165,6 +166,7 @@ impl RutaWindow {
             cx.observe_global_in::<settings::Settings>(window, RutaWindow::follow_settings);
         let status_timer = Self::poll_statuses(window, cx);
         saving::ask_before_closing(window, cx);
+        let bounds = cx.observe_window_bounds(window, |_, _, cx| crate::windows::save_soon(cx));
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             this.refresh_menu_bar(window, cx);
             this.see_focused(window, cx);
@@ -188,6 +190,7 @@ impl RutaWindow {
             window_title: crate::APP_NAME.into(),
             focus_handle: cx.focus_handle(),
             _appearance: appearance,
+            _bounds: bounds,
             _activation: activation,
             _settings: settings,
             _status_timer: status_timer,
@@ -251,6 +254,10 @@ impl RutaWindow {
         let window_id = window.window_handle().window_id();
         for id in effects.dismissed {
             attention::dismiss(window_id, id, cx);
+        }
+        // A drag saves once, when it ends.
+        if effects.saves && self.drag.is_none() {
+            crate::windows::save_soon(cx);
         }
         cx.notify();
     }

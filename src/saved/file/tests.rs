@@ -103,3 +103,41 @@ fn a_file_without_the_sidebar_state_loads_with_the_sidebar_shown_on_the_file_tre
         }
     );
 }
+
+/// A crash while the app writes leaves part of the new file in the temporary file.
+#[test]
+fn a_write_cut_off_midway_leaves_the_old_file_whole() {
+    let path = testing::folder("cut-off").join("windows.json");
+    let old = Saved {
+        windows: two_windows(),
+        font_size_change: 2,
+    };
+    save(&path, &old).unwrap();
+    let new = Saved {
+        windows: vec![two_windows().remove(1)],
+        font_size_change: 0,
+    };
+    let text = serde_json::to_string_pretty(&new).unwrap();
+    std::fs::write(partial_path(&path), &text[..text.len() / 2]).unwrap();
+    assert_eq!(load(&path), old);
+
+    save(&path, &new).unwrap();
+    assert_eq!(load(&path), new);
+}
+
+#[test]
+fn a_write_of_windows_taken_earlier_does_not_replace_a_later_one() {
+    let path = testing::folder("write-order").join("windows.json");
+    let writer = Writer::new(path.clone());
+    let later = Saved {
+        windows: two_windows(),
+        font_size_change: 1,
+    };
+    let earlier = Saved {
+        windows: vec![],
+        font_size_change: 0,
+    };
+    writer.write(&later, 2).unwrap();
+    writer.write(&earlier, 1).unwrap();
+    assert_eq!(load(&path), later);
+}
