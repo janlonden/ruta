@@ -40,6 +40,10 @@ _Avoid_: Busy terminal, active terminal
 A terminal whose shell waits at its prompt.
 _Avoid_: Inactive terminal
 
+**Shell host**:
+The `ruta` process that owns the shells on macOS and Linux and keeps the last 4 MiB of each one's output. A window opens, resizes and ends its shells through it.
+_Avoid_: Daemon, server, mux, backend
+
 **Shell integration**:
 What Ruta adds to a shell's prompt so that each prompt tells Ruta the shell's folder.
 _Avoid_: Prompt hook, OSC 7, folder report

@@ -21,6 +21,7 @@ use crate::window::RutaWindow;
 fn start(saved_path: &Path, cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWindow>> {
     cx.executor().allow_parking();
     cx.update(bind_default_keys);
+    cx.update(crate::window::connect_to_test_shell_host);
     cx.update(|cx| start_with(Some(saved_path.to_path_buf()), sh(), cx));
     cx.run_until_parked();
     ruta_windows(cx)
@@ -259,6 +260,7 @@ fn the_first_window_opens_with_the_grid_size_and_font_of_the_config_file(cx: &mu
     let saved_path = scratch.join("windows.json");
     cx.executor().allow_parking();
     cx.update(|cx| {
+        crate::window::connect_to_test_shell_host(cx);
         settings::watch(
             config_path,
             move |cx| start_with(Some(saved_path), sh(), cx),

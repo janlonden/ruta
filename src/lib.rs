@@ -5,11 +5,12 @@
 //!   `command`, `config`, `confirmation`, `editor`, `file_search`, `file_tree`, `font_size`,
 //!   `git/parse.rs`, `grid`, `joining_characters`, `keyboard`, `keys`, `links`, `list`,
 //!   `markdown`, `menu`, `mouse`, `palette`, `percent_decoding`, `pointer`, `preview`,
-//!   `process/children.rs`, `saved`, `search`, `shell_integration`, `shell_program`,
-//!   `shell_quoting`, `sidebar`, `status`, `toolbar` and `update`.
-//! - The edge does I/O without GPUI: `git`, `old_program`, `process`, `pty`, `watch`, and the
-//!   files `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`, `preview/read.rs`,
-//!   `saved/file.rs`, `update/program_file.rs` and `update/release.rs`.
+//!   `process/children.rs`, `saved`, `search`, `shell_host/output.rs`, `shell_host/protocol.rs`,
+//!   `shell_host/socket.rs`, `shell_integration`, `shell_program`, `shell_quoting`, `sidebar`,
+//!   `status`, `toolbar` and `update`.
+//! - The edge does I/O without GPUI: `git`, `old_program`, `process`, `pty`, `shell_host`,
+//!   `watch`, and the files `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`,
+//!   `preview/read.rs`, `saved/file.rs`, `update/program_file.rs` and `update/release.rs`.
 //! - The shell holds the GPUI views, windows and actions: every other module.
 
 mod actions;
@@ -54,6 +55,12 @@ mod rename_field;
 mod saved;
 mod search;
 pub mod settings;
+// Windows keeps its own PTYs until ticket 05 of `.scratch/shell-host` moves them.
+#[cfg(unix)]
+pub mod shell_host;
+// macOS and Linux ask the system for a shell's folder (ADR 0005), so only Windows scans the
+// output for it.
+#[cfg(any(windows, test))]
 mod shell_integration;
 mod shell_program;
 mod shell_quoting;
