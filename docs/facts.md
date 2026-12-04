@@ -84,6 +84,8 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, the three platforms and Claude C
 - With another `HOME` it finds no login, because `security` looks for the login keychain under `$HOME/Library/Keychains`. A link to the real folder and a copy of `~/.claude.json` with the repo marked trusted are enough. The scratch `HOME` must be the resolved path (`pwd -P`), or the toolbar shows `/private/var/...`.
 - `--disallowedTools Bash` swallows the prompt after it. Write `--disallowedTools=Bash`.
 - A hook runs without a controlling terminal, so `printf '\a' > /dev/tty` fails with "Device not configured".
+- In Claude Code 2.1.336, `preferredNotifChannel` takes `auto`, `terminal_bell`, `iterm2`, `iterm2_with_bell`, `kitty`, `ghostty` and `notifications_disabled`. `auto` picks a channel from the terminal's name and its XTVERSION reply, and only Apple Terminal, iTerm2, Kitty and Ghostty get one. Ruta gets none. No environment variable sets the channel, and the `claude config` subcommand is gone, so only the key in `settings.json` or `/config` in a session sets it.
+- A Notification hook can print JSON with a `terminalSequence` field, and Claude Code writes that sequence to the terminal (https://code.claude.com/docs/en/hooks.md). A plugin can ship such a hook.
 
 ## Tools and distribution
 

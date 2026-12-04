@@ -24,7 +24,7 @@ Windows 11, in PowerShell:
 
 - **Grid.** Each terminal covers a rectangle of whole cells on the grid, and terminals never overlap. Drag a title onto another terminal to swap the two, and drag an edge to resize.
 - **Attention mark.** A terminal whose program rings the bell gets a yellow dot on its title, and a notification when the window isn't active. Set Claude Code to ring the bell when it waits for you, and the dot shows which terminal that is.
-- **Sidebar.** The sidebar follows the folder of the focused terminal. It shows the file tree, or the changes list with the added and removed lines of each file.
+- **Sidebar.** The sidebar follows the folder of the focused terminal. It shows the file tree, or the changes list with the added and removed lines of each file. It shows folders on this computer, not the folder of an SSH session or a container.
 - **Preview.** A file or a diff from the sidebar opens in the preview, a sheet over the grid. A click with ⌘ or Ctrl on a file path in a terminal's text opens that file too.
 - **Zoomed and minimized terminals.** A zoomed terminal covers the whole grid while the others keep running. A minimized terminal leaves the grid, its process keeps running, and the minimized bar lists it.
 - **File search and command palette.** The file search finds a file by letters of its path. The command palette lists every command with its key, and the config file changes the keys.
