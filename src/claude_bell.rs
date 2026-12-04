@@ -36,18 +36,18 @@ pub(crate) fn start(cx: &mut App) {
 /// in a scratch folder.
 pub(crate) fn start_at(path: PathBuf, cx: &mut App) {
     cx.default_global::<ClaudeBell>().path = Some(path);
-    read(cx);
+    read(std::convert::identity, cx);
 }
 
 /// Reads the settings file again once a terminal starts Claude Code, so a change made outside
-/// Ruta counts, and lets the toolbar show the bell pill while the file offers the bell.
+/// Ruta counts, and then lets the toolbar show the bell pill while the file offers the bell.
+/// The pill waits for the read, so it doesn't show for a key set by hand since the last read.
 pub(crate) fn claude_code_started(cx: &mut App) {
-    change(Offer::claude_code_started, cx);
-    read(cx);
+    read(Offer::claude_code_started, cx);
 }
 
-/// Reads the settings file again off the main thread.
-fn read(cx: &mut App) {
+/// Reads the settings file again off the main thread, and then changes the offer with `then`.
+fn read(then: fn(Offer) -> Offer, cx: &mut App) {
     let Some(path) = path(cx) else {
         return;
     };
@@ -59,7 +59,7 @@ fn read(cx: &mut App) {
             // a terminal.
             .inspect_err(|error| eprintln!("ruta: Claude Code's settings: {error:#}"))
             .ok();
-        cx.update(|cx| change(|offer| offer.read(reading), cx));
+        cx.update(|cx| change(|offer| then(offer.read(reading)), cx));
     })
     .detach();
 }

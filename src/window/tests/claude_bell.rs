@@ -268,3 +268,15 @@ fn a_key_set_by_hand_hides_the_pill_when_a_terminal_next_starts_claude(cx: &mut 
     run_claude(&window, &path, &mut cx);
     assert!(!pill_is_drawn(&mut cx));
 }
+
+#[gpui::test]
+fn the_pill_waits_for_the_read_that_claude_code_starts(cx: &mut TestAppContext) {
+    let (_window, mut cx, path) = open_with_settings("claude-bell-pill-waits", "{}", cx);
+    std::fs::write(&path, r#"{"preferredNotifChannel": "terminal_bell"}"#).unwrap();
+    // The window would draw the pill from what the read at launch found.
+    cx.update(|_, cx| {
+        claude_bell::claude_code_started(cx);
+        assert!(!claude_bell::shows_pill(cx));
+    });
+    assert!(!pill_is_drawn(&mut cx));
+}
