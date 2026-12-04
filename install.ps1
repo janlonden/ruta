@@ -29,15 +29,12 @@
         Write-Host "ruta: $message"
     }
 
-    # The architecture of Windows, not of the PowerShell process. RuntimeInformation knows it in
-    # PowerShell 7 and in Windows PowerShell 5.1 on .NET Framework 4.7.1 or newer, and names it
-    # X64 or Arm64. Without it, a 32-bit PowerShell on 64-bit Windows reports x86 in
-    # PROCESSOR_ARCHITECTURE and the machine in PROCESSOR_ARCHITEW6432 as AMD64 or ARM64.
+    # The architecture of Windows, not of the PowerShell process. A 32-bit PowerShell on 64-bit
+    # Windows reports x86 in PROCESSOR_ARCHITECTURE and the machine in PROCESSOR_ARCHITEW6432 as
+    # AMD64 or ARM64. The script doesn't read RuntimeInformation.OSArchitecture. In Windows
+    # PowerShell 5.1 the type's name can find a copy of the type in PSReadLine, and on Jan's
+    # Windows the property read as nothing, so the script refused that machine.
     function Get-Machine {
-        $information = 'System.Runtime.InteropServices.RuntimeInformation' -as [type]
-        if ($information) {
-            return [string]$information::OSArchitecture
-        }
         if ($env:PROCESSOR_ARCHITEW6432) {
             return $env:PROCESSOR_ARCHITEW6432
         }
@@ -45,11 +42,10 @@
     }
 
     # Windows on Arm runs the x86_64 build through emulation, so it gets that build too. An x64
-    # PowerShell that Windows on Arm emulates may report X64, which leads to the same build.
-    # -in compares without case.
+    # PowerShell that Windows on Arm emulates reports AMD64, which leads to the same build.
     function Test-Machine {
         $machine = Get-Machine
-        if ($machine -notin 'X64', 'AMD64', 'Arm64') {
+        if ($machine -notin 'AMD64', 'ARM64') {
             throw "releases exist only for x86_64 Windows, which Windows on Arm runs through emulation, and this machine is $machine. https://github.com/janlonden/ruta/blob/main/docs/install.md says how to build Ruta from source."
         }
     }
