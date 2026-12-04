@@ -9,14 +9,14 @@ use futures::channel::mpsc::UnboundedReceiver;
 use gpui::App;
 
 use crate::pty::{Event, Pty};
-use crate::shell_host::{Connection, ListedShell, OtherVersion, ShellId};
+use crate::shell_host::{Connection, HostId, OtherVersion, RunningShells, ShellId};
 use crate::shell_program::Shell;
 use crate::terminal_view::INITIAL_SIZE;
 
 /// The connection to the shell host, or why the app has none, and the shells it listed last.
 struct ShellHost {
     connection: Result<Arc<Connection>, String>,
-    listed: Vec<ListedShell>,
+    running: Option<RunningShells>,
     /// The socket of a shell host of another protocol version and its number of shells, which
     /// the launch asks to end.
     other_version: Option<(PathBuf, usize)>,
@@ -28,7 +28,7 @@ impl ShellHost {
     fn new(connection: Result<Arc<Connection>, String>) -> ShellHost {
         ShellHost {
             connection,
-            listed: Vec::new(),
+            running: None,
             other_version: None,
         }
     }
@@ -100,20 +100,26 @@ pub(crate) fn spawn(
     }
 }
 
-/// The numbers of the shells that run in the shell host, which `attach` can show. The app
-/// asks once per restore of windows, because a shell may end while no window shows it.
-pub(crate) fn running_shells(cx: &mut App) -> Vec<ShellId> {
-    let listed = connection(cx).map_or_else(|| Ok(Vec::new()), |connection| connection.list());
-    let listed = listed.unwrap_or_else(|error| {
-        // The windows then open without the shells, as on a launch without a shell host.
-        eprintln!("ruta: could not list the shells of the shell host: {error:#}");
-        Vec::new()
-    });
-    let running = listed.iter().map(|listed| listed.shell).collect();
-    if cx.has_global::<ShellHost>() {
-        cx.global_mut::<ShellHost>().listed = listed;
-    }
+/// The shells that run in the shell host, which `attach` can show, or `None` without a shell
+/// host. The app asks once per restore of windows, because a shell may end while no window
+/// shows it.
+pub(crate) fn running_shells(cx: &mut App) -> Option<RunningShells> {
+    let connection = Arc::clone(connection(cx)?);
+    let running = connection
+        .list()
+        .inspect_err(|error| {
+            // The windows then open with new shells, as on a launch without a shell host.
+            eprintln!("ruta: could not list the shells of the shell host: {error:#}");
+        })
+        .ok();
+    cx.global_mut::<ShellHost>().running.clone_from(&running);
     running
+}
+
+/// The shell host that numbers the shells, which the saved windows record with their numbers,
+/// or `None` before it listed its shells.
+pub(crate) fn shell_host_id(cx: &App) -> Option<HostId> {
+    Some(cx.try_global::<ShellHost>()?.running.as_ref()?.host)
 }
 
 /// Shows `shell`, one of `running_shells`, in a new terminal state, or `None` when it ended
@@ -126,7 +132,12 @@ pub(crate) fn attach(
 ) -> Option<(Pty, UnboundedReceiver<Event>)> {
     let host = cx.try_global::<ShellHost>()?;
     let connection = host.connection.as_ref().ok()?;
-    let listed = host.listed.iter().find(|listed| listed.shell == shell)?;
+    let listed = host
+        .running
+        .as_ref()?
+        .shells
+        .iter()
+        .find(|listed| listed.shell == shell)?;
     Pty::attach(connection, listed, saved_folder).unwrap_or_else(|error| {
         // The terminal then leaves the window, as when its shell ends.
         eprintln!("ruta: could not show a shell of the shell host: {error:#}");
@@ -178,7 +189,7 @@ pub(crate) fn shell_count(cx: &App) -> usize {
     // A shell host that doesn't answer has no shell left that a window shows.
     connection(cx)
         .and_then(|connection| connection.list().ok())
-        .map_or(0, |listed| listed.len())
+        .map_or(0, |running| running.shells.len())
 }
 
 /// The number of shells of the shell host that the launch found speaking another protocol

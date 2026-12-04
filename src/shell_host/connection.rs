@@ -18,7 +18,7 @@ use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 use anyhow::{Context, bail};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
-use super::protocol::{self, RequestId, ShellId, ToHost, ToWindow, VERSION};
+use super::protocol::{self, RequestId, RunningShells, ShellId, ToHost, ToWindow, VERSION};
 use super::{FLAG, Frames, Stream};
 use crate::locking::lock;
 use crate::pty::{Event, Listener, Replaying, ReportedFolder, Size};
@@ -300,9 +300,9 @@ impl Connection {
     /// # Errors
     ///
     /// Returns the error of the connection when the shell host doesn't answer.
-    pub(crate) fn list(&self) -> anyhow::Result<Vec<super::protocol::ListedShell>> {
+    pub(crate) fn list(&self) -> anyhow::Result<RunningShells> {
         match self.request(|request| ToHost::List { request }, None)? {
-            ToWindow::Shells { shells, .. } => Ok(shells),
+            ToWindow::Shells { running, .. } => Ok(running),
             other => bail!("the shell host answered the list with {other:?}"),
         }
     }

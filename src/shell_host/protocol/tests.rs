@@ -67,25 +67,31 @@ fn every_message_to_the_window() -> Vec<ToWindow> {
         },
         ToWindow::Shells {
             request: RequestId(3),
-            shells: vec![],
+            running: RunningShells {
+                host: HostId(0),
+                shells: vec![],
+            },
         },
         ToWindow::Shells {
             request: RequestId(4),
-            shells: vec![
-                ListedShell {
-                    shell: ShellId(1),
-                    pid: 10,
-                    size: SIZE,
-                },
-                ListedShell {
-                    shell: ShellId(2),
-                    pid: 11,
-                    size: Size {
-                        columns: 80,
-                        ..SIZE
+            running: RunningShells {
+                host: HostId(u64::MAX),
+                shells: vec![
+                    ListedShell {
+                        shell: ShellId(1),
+                        pid: 10,
+                        size: SIZE,
                     },
-                },
-            ],
+                    ListedShell {
+                        shell: ShellId(2),
+                        pid: 11,
+                        size: Size {
+                            columns: 80,
+                            ..SIZE
+                        },
+                    },
+                ],
+            },
         },
         ToWindow::Output {
             shell: ShellId(2),

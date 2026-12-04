@@ -13,6 +13,7 @@ fn saved_windows_load_back_the_same() {
     let saved = Saved {
         windows: two_windows(),
         font_size_change: -3,
+        shell_host: None,
     };
     save(&path, &saved).unwrap();
     assert_eq!(load(&path), saved);
@@ -24,6 +25,7 @@ fn the_font_size_change_is_saved_with_no_windows() {
     let saved = Saved {
         windows: vec![],
         font_size_change: 5,
+        shell_host: None,
     };
     save(&path, &saved).unwrap();
     assert_eq!(load(&path).font_size_change, 5);
@@ -53,6 +55,7 @@ fn a_window_without_terminals_is_not_loaded() {
         &Saved {
             windows,
             font_size_change: 0,
+            shell_host: None,
         },
     )
     .unwrap();
@@ -111,11 +114,13 @@ fn a_write_cut_off_midway_leaves_the_old_file_whole() {
     let old = Saved {
         windows: two_windows(),
         font_size_change: 2,
+        shell_host: None,
     };
     save(&path, &old).unwrap();
     let new = Saved {
         windows: vec![two_windows().remove(1)],
         font_size_change: 0,
+        shell_host: None,
     };
     let text = serde_json::to_string_pretty(&new).unwrap();
     std::fs::write(partial_path(&path), &text[..text.len() / 2]).unwrap();
@@ -132,10 +137,12 @@ fn a_write_of_windows_taken_earlier_does_not_replace_a_later_one() {
     let later = Saved {
         windows: two_windows(),
         font_size_change: 1,
+        shell_host: None,
     };
     let earlier = Saved {
         windows: vec![],
         font_size_change: 0,
+        shell_host: None,
     };
     writer.write(&later, 2).unwrap();
     writer.write(&earlier, 1).unwrap();

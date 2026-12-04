@@ -41,6 +41,21 @@ const LENGTH_BYTES: usize = 4;
 #[serde(transparent)]
 pub(crate) struct ShellId(pub(crate) u64);
 
+/// A number that a shell host picks at random when it starts. The saved windows record it with
+/// the numbers of the shells, so that a launch tells the shell host that numbered them from a
+/// new one, such as one that started after a logout or a reboot (`docs/design.md`, Windows and
+/// quitting).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct HostId(pub(crate) u64);
+
+/// The shells that run in a shell host, the answer to `ToHost::List`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RunningShells {
+    pub(crate) host: HostId,
+    pub(crate) shells: Vec<ListedShell>,
+}
+
 /// The number a window gives a request that the shell host answers, which the answer carries,
 /// so that an answer that comes after the window stopped waiting answers no later request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,7 +125,7 @@ pub(crate) enum ToWindow {
     /// Every shell of the shell host, the answer to `ToHost::List`.
     Shells {
         request: RequestId,
-        shells: Vec<ListedShell>,
+        running: RunningShells,
     },
     /// Bytes that the shell wrote.
     Output { shell: ShellId, bytes: Vec<u8> },
@@ -343,11 +358,12 @@ impl ToWindow {
                 .kind(NOT_OPENED)
                 .request(*request)
                 .bytes(problem.as_bytes()),
-            ToWindow::Shells { request, shells } => shells.iter().fold(
+            ToWindow::Shells { request, running } => running.shells.iter().fold(
                 frame
                     .kind(SHELLS)
                     .request(*request)
-                    .number(shells.len() as u32),
+                    .host(running.host)
+                    .number(running.shells.len() as u32),
                 |frame, listed| {
                     frame
                         .shell(listed.shell)
@@ -411,9 +427,11 @@ impl ToWindow {
             }
             SHELLS => {
                 let (request, fields) = fields.request()?;
+                let (host, fields) = fields.host()?;
                 let (count, fields) = fields.number()?;
                 let (shells, rest) = fields.list(count, Fields::listed_shell)?;
-                (ToWindow::Shells { request, shells }, rest)
+                let running = RunningShells { host, shells };
+                (ToWindow::Shells { request, running }, rest)
             }
             OUTPUT => {
                 let (shell, fields) = fields.shell()?;
@@ -554,6 +572,11 @@ impl Frame {
         self.number(request.0)
     }
 
+    fn host(mut self, host: HostId) -> Frame {
+        self.0.extend(host.0.to_le_bytes());
+        self
+    }
+
     fn shell(mut self, shell: ShellId) -> Frame {
         self.0.extend(shell.0.to_le_bytes());
         self
@@ -613,6 +636,11 @@ impl<'a> Fields<'a> {
     fn short(self) -> Option<(u16, Fields<'a>)> {
         let (bytes, rest) = self.take()?;
         Some((u16::from_le_bytes(bytes), rest))
+    }
+
+    fn host(self) -> Option<(HostId, Fields<'a>)> {
+        let (bytes, rest) = self.take()?;
+        Some((HostId(u64::from_le_bytes(bytes)), rest))
     }
 
     fn request(self) -> Option<(RequestId, Fields<'a>)> {

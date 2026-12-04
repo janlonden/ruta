@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::arrangement::Arrangement;
 use crate::grid::{GridSize, Rect, TerminalId};
-use crate::shell_host::ShellId;
+use crate::shell_host::{HostId, RunningShells, ShellId};
 use crate::sidebar::SidebarState;
 
 mod file;
@@ -268,6 +268,21 @@ impl Restored {
         }
     }
 
+    /// The window with a new shell in the folder of each terminal, for the shells of a shell
+    /// host that is gone.
+    #[must_use]
+    pub(crate) fn with_new_shells(self) -> Restored {
+        let terminals = self
+            .terminals
+            .into_iter()
+            .map(|terminal| RestoredTerminal {
+                shell: None,
+                ..terminal
+            })
+            .collect();
+        Restored { terminals, ..self }
+    }
+
     /// The window with a terminal for each of `shells`, placed as a new terminal is, or at
     /// the end of the minimized bar when the grid has no room.
     #[must_use]
@@ -369,6 +384,10 @@ pub(crate) struct Saved {
     /// before it was saved have none, which means 0.
     #[serde(default)]
     pub(crate) font_size_change: i32,
+    /// The shell host that gave the terminals' shells their numbers. A file without shells has
+    /// none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) shell_host: Option<HostId>,
 }
 
 /// A window that a launch opens: its arrangement, where it was and its sidebar.
@@ -380,18 +399,28 @@ pub(crate) struct RestoredWindow {
 }
 
 impl Saved {
-    /// The windows that a launch opens on a grid of `size`, when the shells `running` run in
-    /// the shell host. A terminal whose shell ended is gone, and a window with no terminal
-    /// left doesn't open. A running shell that no terminal showed goes to the first window,
-    /// or to a window of its own when none opens. No windows means a first launch.
+    /// The windows that a launch opens on a grid of `size`, when `running` are the shells of
+    /// the shell host, or `None` without one. When the shell host is the one that numbered the
+    /// saved shells, a terminal whose shell ended is gone, and a window with no terminal left
+    /// doesn't open. Another shell host, such as a new one after a logout or a reboot, or none,
+    /// knows none of the saved shells, so each terminal starts a new shell in its folder. A
+    /// running shell that no terminal showed goes to the first window, or to a window of its
+    /// own when none opens. No windows means a first launch.
     pub(crate) fn restore(
         &self,
         size: GridSize,
         home: &Path,
         is_folder: impl Fn(&Path) -> bool,
-        running: &[ShellId],
+        running: Option<&RunningShells>,
     ) -> Vec<RestoredWindow> {
-        let shown = self.shells();
+        let numbered_them = running.is_some_and(|running| Some(running.host) == self.shell_host);
+        let running: Vec<ShellId> = running
+            .map_or_default(|running| running.shells.iter().map(|listed| listed.shell).collect());
+        let shown = if numbered_them {
+            self.shells()
+        } else {
+            Vec::new()
+        };
         let unshown: Vec<ShellId> = running
             .iter()
             .copied()
@@ -401,9 +430,13 @@ impl Saved {
             .windows
             .iter()
             .map(|window| RestoredWindow {
-                restored: window
-                    .rebuild(size, home, &is_folder)
-                    .without_ended_shells(|shell| running.contains(&shell)),
+                restored: if numbered_them {
+                    window
+                        .rebuild(size, home, &is_folder)
+                        .without_ended_shells(|shell| running.contains(&shell))
+                } else {
+                    window.rebuild(size, home, &is_folder).with_new_shells()
+                },
                 bounds: window.bounds,
                 sidebar: window.sidebar,
             })
@@ -448,7 +481,11 @@ impl Saved {
                 ..window
             })
             .collect();
-        Saved { windows, ..self }
+        Saved {
+            windows,
+            shell_host: None,
+            ..self
+        }
     }
 
     /// The shells of the shell host that the saved terminals show.
@@ -469,10 +506,7 @@ impl Saved {
             .into_iter()
             .filter(|window| !window.terminals.is_empty() || !window.minimized.is_empty())
             .collect();
-        Some(Saved {
-            windows,
-            font_size_change: saved.font_size_change,
-        })
+        Some(Saved { windows, ..saved })
     }
 }
 

@@ -17,8 +17,8 @@ use crate::shell_program::Shell;
 use crate::update;
 use crate::window::{
     RutaWindow, disconnect_from_shell_host, end_all_shells, end_shell_host_of_other_version,
-    home_folder, other_version_shells, running_shells, shell_count, speaks_this_version,
-    start_notifications,
+    home_folder, other_version_shells, running_shells, shell_count, shell_host_id,
+    speaks_this_version, start_notifications,
 };
 
 /// How long the app waits after a change before it saves the windows, so a drag that moves a
@@ -127,7 +127,7 @@ fn ask_to_end_other_version(cx: &mut App) {
 fn open_restored(saved: &Saved, shell: Shell, cx: &mut App) {
     let running = running_shells(cx);
     let size = settings::config(cx).grid;
-    let windows = saved.restore(size, &home_folder(), Path::is_dir, &running);
+    let windows = saved.restore(size, &home_folder(), Path::is_dir, running.as_ref());
     if windows.is_empty() {
         open_window(Start::Folder(&home_folder()), shell.clone(), cx);
     }
@@ -144,6 +144,7 @@ fn open_new_window(shell: Shell, cx: &mut App) {
         let saved = Saved {
             windows: vec![closed],
             font_size_change: settings::font_size_change(cx),
+            shell_host: shell_host_id(cx),
         };
         open_restored(&saved, shell, cx);
         return;
@@ -353,6 +354,7 @@ fn take_windows(cx: &mut App) -> Option<Write> {
     let saved = Saved {
         windows,
         font_size_change: settings::font_size_change(cx),
+        shell_host: shell_host_id(cx),
     };
     let saving = cx.global_mut::<Saving>();
     let saved = if saving.shells_end {

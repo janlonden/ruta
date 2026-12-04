@@ -127,6 +127,7 @@ fn running_shells(socket: &Path) -> usize {
         .unwrap()
         .list()
         .unwrap()
+        .shells
         .len()
 }
 
@@ -223,6 +224,7 @@ fn saved_windows(windows: Vec<SavedWindow>, font_size_change: i32) -> saved::Sav
     saved::Saved {
         windows,
         font_size_change,
+        shell_host: None,
     }
 }
 
@@ -548,6 +550,39 @@ fn a_shell_that_exits_while_ruta_is_closed_is_gone_and_its_neighbour_grows(
         })
         .unwrap();
     assert_eq!(terminals, vec![(TerminalId(1), rect(0, 0, 24, 12))]);
+}
+
+#[gpui::test]
+fn a_launch_on_a_new_shell_host_restores_the_terminals_with_new_shells_in_their_folders(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let scratch = testing::folder("new-shell-host");
+    let path = scratch.join("windows.json");
+    let inner = scratch.join("inner");
+    std::fs::create_dir_all(&inner).unwrap();
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    type_line(windows[0], &cd(&inner), cx_a);
+    wait_for("the shell changes its folder", cx_a, |cx| {
+        folder(windows[0], TerminalId(2), cx).as_ref() == Some(&inner)
+    });
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+
+    // A logout or a reboot ends the shell host, and the launch after it starts a new one.
+    let (new_socket, _new_host) = shell_host();
+    let windows = start_on(&new_socket, &path, cx_b);
+    assert_eq!(windows.len(), 1);
+    let terminals = windows[0]
+        .read_with(cx_b, |this, _| {
+            this.arrangement().grid().terminals().count()
+        })
+        .unwrap();
+    assert_eq!(terminals, 2);
+    assert_eq!(folder(windows[0], TerminalId(2), cx_b), Some(inner));
+    assert_eq!(running_shells(&new_socket), 2);
 }
 
 /// Makes the FIFO `bell` in `folder` and types a command into the focused terminal that

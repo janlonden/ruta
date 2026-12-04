@@ -203,6 +203,7 @@ fn a_command_in_the_foreground_gets_a_window_change_after_a_replay() {
     let listed = connection
         .list()
         .unwrap()
+        .shells
         .into_iter()
         .find(|listed| listed.pid == pty.pid())
         .unwrap();
@@ -246,6 +247,7 @@ fn a_shown_shell_has_the_folder_it_reported_last_after_its_kept_output_lost_the_
     let listed = connection
         .list()
         .unwrap()
+        .shells
         .into_iter()
         .find(|listed| listed.pid == pty.pid())
         .unwrap();

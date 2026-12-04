@@ -27,7 +27,7 @@ mod socket;
 use pipe::{Listener as StreamListener, Stream};
 
 pub(crate) use connection::{Connection, OtherVersion, end_shell_host};
-pub(crate) use protocol::{ListedShell, ShellId};
+pub(crate) use protocol::{HostId, ListedShell, RunningShells, ShellId};
 
 /// The flag that makes `ruta` the shell host, followed by the socket's path, or the named
 /// pipe's name on Windows.

@@ -224,7 +224,7 @@ fn the_list_has_each_shell_with_its_pid_and_size() {
             ..SIZE
         },
     );
-    let listed = connection.list().unwrap();
+    let listed = connection.list().unwrap().shells;
     let listed: Vec<_> = listed
         .into_iter()
         .map(|listed| (listed.shell, listed.pid, listed.size.columns))
@@ -258,7 +258,9 @@ fn ending_every_shell_empties_the_list() {
     open(&connection);
     open(&connection);
     connection.end_all();
-    wait_for("the shells end", || connection.list().unwrap().is_empty());
+    wait_for("the shells end", || {
+        connection.list().unwrap().shells.is_empty()
+    });
 }
 
 /// A terminal state whose events the test reads.
@@ -454,7 +456,11 @@ fn serve_late_answers_in_thread(socket: &Path) -> JoinHandle<()> {
                     size: SIZE,
                 };
                 for (request, shells) in [(first, vec![listed]), (second, vec![])] {
-                    let answer = ToWindow::Shells { request, shells };
+                    let running = RunningShells {
+                        host: HostId(1),
+                        shells,
+                    };
+                    let answer = ToWindow::Shells { request, running };
                     stream.write_all(&answer.encode()).unwrap();
                 }
                 lists.clear();
@@ -472,7 +478,7 @@ fn an_answer_that_comes_after_the_wait_answers_no_later_request() {
     serve_late_answers_in_thread(&socket);
     let connection = Connection::connect(&socket).unwrap();
     assert!(connection.list().is_err());
-    assert_eq!(connection.list().unwrap(), vec![]);
+    assert_eq!(connection.list().unwrap().shells, vec![]);
 }
 
 #[test]

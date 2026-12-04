@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::grid::tests::rect;
+use crate::shell_host::{HostId, ListedShell, RunningShells};
 use crate::sidebar::View;
 use crate::status::Mark;
 use crate::testing;
@@ -216,15 +217,31 @@ fn a_shell_with_no_room_on_the_grid_goes_to_the_minimized_bar() {
     assert_eq!(shells, vec![Some(7), Some(8)]);
 }
 
-/// The terminals of each window that `saved` restores while `running` run, by their shells.
-fn restored_shells(saved: &Saved, running: &[u64]) -> Vec<Vec<Option<u64>>> {
-    let running: Vec<ShellId> = running.iter().copied().map(ShellId).collect();
+/// The shell host that numbered the shells of the saved files of these tests.
+pub(crate) const HOST: HostId = HostId(1);
+
+/// The terminals of each window that `saved` restores while `running` run in the shell host
+/// `host`, by their shells.
+fn restored_shells_of(saved: &Saved, host: HostId, running: &[u64]) -> Vec<Vec<Option<u64>>> {
+    let shells = running
+        .iter()
+        .map(|&shell| ListedShell {
+            shell: ShellId(shell),
+            pid: 1,
+            size: crate::pty::Size {
+                columns: 80,
+                lines: 24,
+                cell_width: 8,
+                cell_height: 16,
+            },
+        })
+        .collect();
     saved
         .restore(
             GridSize::new(24, 12).unwrap(),
             Path::new("/home"),
             |_| true,
-            &running,
+            Some(&RunningShells { host, shells }),
         )
         .iter()
         .map(|window| {
@@ -238,6 +255,12 @@ fn restored_shells(saved: &Saved, running: &[u64]) -> Vec<Vec<Option<u64>>> {
         .collect()
 }
 
+/// The terminals of each window that `saved` restores while `running` run in the shell host
+/// that numbered them, by their shells.
+fn restored_shells(saved: &Saved, running: &[u64]) -> Vec<Vec<Option<u64>>> {
+    restored_shells_of(saved, HOST, running)
+}
+
 #[test]
 fn a_launch_opens_no_window_whose_shells_all_ended_and_gives_the_first_the_unshown_shells() {
     let saved = Saved {
@@ -246,11 +269,53 @@ fn a_launch_opens_no_window_whose_shells_all_ended_and_gives_the_first_the_unsho
             saved_with(vec![hosted(rect(0, 0, 24, 12), 2)], vec![]),
         ],
         font_size_change: 0,
+        shell_host: Some(HOST),
     };
     assert_eq!(
         restored_shells(&saved, &[2, 5]),
         vec![vec![Some(2), Some(5)]]
     );
+}
+
+#[test]
+fn a_launch_on_a_new_shell_host_starts_a_new_shell_in_each_saved_folder() {
+    // After a logout or a reboot the shell host is new, and the shells it lists are its own.
+    let saved = Saved {
+        windows: vec![saved_with(
+            vec![
+                hosted(rect(0, 0, 12, 12), 1),
+                hosted(rect(12, 0, 12, 12), 2),
+            ],
+            vec![],
+        )],
+        font_size_change: 0,
+        shell_host: Some(HOST),
+    };
+    assert_eq!(
+        restored_shells_of(&saved, HostId(2), &[]),
+        vec![vec![None, None]]
+    );
+    assert_eq!(
+        restored_shells_of(&saved, HostId(2), &[1]),
+        vec![vec![None, None, Some(1)]]
+    );
+}
+
+#[test]
+fn a_launch_without_a_shell_host_starts_a_new_shell_in_each_saved_folder() {
+    let saved = Saved {
+        windows: vec![saved_with(vec![hosted(rect(0, 0, 24, 12), 1)], vec![])],
+        font_size_change: 0,
+        shell_host: Some(HOST),
+    };
+    let restored = saved.restore(
+        GridSize::new(24, 12).unwrap(),
+        Path::new("/home"),
+        |_| true,
+        None,
+    );
+    assert_eq!(restored.len(), 1);
+    assert_eq!(restored[0].restored.terminals[0].shell, None);
 }
 
 #[test]
@@ -273,6 +338,7 @@ fn the_saved_file_lists_the_shells_of_every_window() {
     let saved = Saved {
         windows,
         font_size_change: 0,
+        shell_host: None,
     };
     assert_eq!(saved.shells(), vec![ShellId(3), ShellId(5)]);
 }
@@ -600,6 +666,7 @@ fn a_saved_grid_smaller_than_one_terminal_is_dropped_and_its_window_kept() {
     let saved = Saved {
         windows: two_windows(),
         font_size_change: 0,
+        shell_host: None,
     };
     let text = serde_json::to_string(&saved)
         .unwrap()

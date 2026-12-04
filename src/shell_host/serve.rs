@@ -13,7 +13,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use anyhow::Context;
 
 use super::output::{Delivery, Output};
-use super::protocol::{self, ListedShell, RequestId, ShellId, ToHost, ToWindow, VERSION};
+use super::protocol::{
+    self, HostId, ListedShell, RequestId, RunningShells, ShellId, ToHost, ToWindow, VERSION,
+};
 use super::{Frames, Stream, StreamListener};
 use crate::pty::Size;
 use crate::pty::hosted::{self, PtyControl};
@@ -87,6 +89,7 @@ fn make_private_folder(folder: &Path) -> anyhow::Result<()> {
 /// listener.
 pub(crate) fn serve(listener: &StreamListener, socket: &Path) {
     let host = Arc::new(Host {
+        id: new_host_id(),
         state: Mutex::new(State::default()),
         socket: socket.to_path_buf(),
     });
@@ -105,8 +108,17 @@ pub(crate) fn serve(listener: &StreamListener, socket: &Path) {
     let _ = std::fs::remove_file(socket);
 }
 
+/// A number that no other shell host of this program path is likely to have had: a hash of
+/// the time and the process id with the random keys of `RandomState`.
+fn new_host_id() -> HostId {
+    use std::hash::BuildHasher;
+    let now = std::time::SystemTime::now();
+    HostId(std::hash::RandomState::new().hash_one((now, std::process::id())))
+}
+
 /// The shell host's shells and windows, shared by the threads of the windows and the shells.
 struct Host {
+    id: HostId,
     state: Mutex<State>,
     socket: PathBuf,
 }
@@ -284,7 +296,11 @@ impl Host {
                     })
                     .collect();
                 shells.sort_by_key(|listed| listed.shell);
-                state.send(window, &ToWindow::Shells { request, shells });
+                let running = RunningShells {
+                    host: self.id,
+                    shells,
+                };
+                state.send(window, &ToWindow::Shells { request, running });
             }
             ToHost::Attach { request, shell } => self.attach(window, request, shell),
             ToHost::Detach { shell } => {
