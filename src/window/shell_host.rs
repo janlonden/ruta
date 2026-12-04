@@ -9,7 +9,7 @@ use futures::channel::mpsc::UnboundedReceiver;
 use gpui::App;
 
 use crate::pty::{Event, Pty};
-use crate::shell_host::{Connection, ListedShell, OtherVersion};
+use crate::shell_host::{Connection, ListedShell, OtherVersion, ShellId};
 use crate::shell_program::Shell;
 use crate::terminal_view::INITIAL_SIZE;
 
@@ -102,14 +102,14 @@ pub(crate) fn spawn(
 
 /// The numbers of the shells that run in the shell host, which `attach` can show. The app
 /// asks once per restore of windows, because a shell may end while no window shows it.
-pub(crate) fn running_shells(cx: &mut App) -> Vec<u64> {
+pub(crate) fn running_shells(cx: &mut App) -> Vec<ShellId> {
     let listed = connection(cx).map_or_else(|| Ok(Vec::new()), |connection| connection.list());
     let listed = listed.unwrap_or_else(|error| {
         // The windows then open without the shells, as on a launch without a shell host.
         eprintln!("ruta: could not list the shells of the shell host: {error:#}");
         Vec::new()
     });
-    let running = listed.iter().map(|listed| listed.shell.0).collect();
+    let running = listed.iter().map(|listed| listed.shell).collect();
     if cx.has_global::<ShellHost>() {
         cx.global_mut::<ShellHost>().listed = listed;
     }
@@ -120,13 +120,13 @@ pub(crate) fn running_shells(cx: &mut App) -> Vec<u64> {
 /// since or the shell host doesn't answer. `saved_folder` is the folder that the saved file
 /// records for its terminal.
 pub(crate) fn attach(
-    shell: u64,
+    shell: ShellId,
     saved_folder: &Path,
     cx: &App,
 ) -> Option<(Pty, UnboundedReceiver<Event>)> {
     let host = cx.try_global::<ShellHost>()?;
     let connection = host.connection.as_ref().ok()?;
-    let listed = host.listed.iter().find(|listed| listed.shell.0 == shell)?;
+    let listed = host.listed.iter().find(|listed| listed.shell == shell)?;
     Pty::attach(connection, listed, saved_folder).unwrap_or_else(|error| {
         // The terminal then leaves the window, as when its shell ends.
         eprintln!("ruta: could not show a shell of the shell host: {error:#}");

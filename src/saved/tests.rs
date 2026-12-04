@@ -24,7 +24,7 @@ pub(crate) fn terminal(
 /// A saved terminal at `rect` that shows shell `shell` of the shell host.
 pub(crate) fn hosted(rect: Rect, shell: u64) -> SavedTerminal {
     SavedTerminal {
-        shell: Some(shell),
+        shell: Some(ShellId(shell)),
         ..terminal(rect, "/", None)
     }
 }
@@ -126,13 +126,13 @@ fn a_saved_window_records_the_shell_that_each_terminal_shows() {
         None,
         SidebarState::default(),
         folder,
-        |id| Some(id.0 + 10),
+        |id| Some(ShellId(id.0 + 10)),
     );
     let shells: Vec<Option<u64>> = saved
         .terminals
         .iter()
         .chain(&saved.minimized)
-        .map(|terminal| terminal.shell)
+        .map(|terminal| Some(terminal.shell?.0))
         .collect();
     assert_eq!(shells, vec![Some(11), Some(12), Some(13)]);
 }
@@ -147,7 +147,8 @@ fn a_terminal_whose_shell_ended_is_gone_and_its_neighbours_grow_into_the_hole() 
         ],
         vec![hosted(rect(0, 0, 12, 12), 3)],
     );
-    let restored = rebuilt_on_the_saved_size(&saved).without_ended_shells(|shell| shell == 1);
+    let restored =
+        rebuilt_on_the_saved_size(&saved).without_ended_shells(|shell| shell == ShellId(1));
     let arrangement = &restored.arrangement;
     assert_eq!(
         arrangement.grid().terminals().collect::<Vec<_>>(),
@@ -157,12 +158,15 @@ fn a_terminal_whose_shell_ended_is_gone_and_its_neighbours_grow_into_the_hole() 
         ]
     );
     assert_eq!(arrangement.minimized(), vec![]);
-    let kept: Vec<(TerminalId, Option<u64>)> = restored
+    let kept: Vec<(TerminalId, Option<ShellId>)> = restored
         .terminals
         .iter()
         .map(|terminal| (terminal.id, terminal.shell))
         .collect();
-    assert_eq!(kept, vec![(TerminalId(1), Some(1)), (TerminalId(3), None)]);
+    assert_eq!(
+        kept,
+        vec![(TerminalId(1), Some(ShellId(1))), (TerminalId(3), None)]
+    );
 }
 
 #[test]
@@ -176,7 +180,7 @@ fn a_window_whose_shells_all_ended_is_empty() {
 #[test]
 fn a_shell_that_the_saved_file_doesnt_list_is_placed_as_a_new_terminal_is() {
     let saved = saved_with(vec![hosted(rect(0, 0, 24, 12), 1)], vec![]);
-    let restored = rebuilt_on_the_saved_size(&saved).with_shells([7]);
+    let restored = rebuilt_on_the_saved_size(&saved).with_shells([ShellId(7)]);
     assert_eq!(
         restored.arrangement.grid().terminals().collect::<Vec<_>>(),
         vec![
@@ -190,7 +194,7 @@ fn a_shell_that_the_saved_file_doesnt_list_is_placed_as_a_new_terminal_is() {
             id: TerminalId(2),
             folder: PathBuf::from("/home"),
             name: None,
-            shell: Some(7),
+            shell: Some(ShellId(7)),
         })
     );
 }
@@ -198,24 +202,29 @@ fn a_shell_that_the_saved_file_doesnt_list_is_placed_as_a_new_terminal_is() {
 #[test]
 fn a_shell_with_no_room_on_the_grid_goes_to_the_minimized_bar() {
     let size = GridSize::new(4, 2).unwrap();
-    let restored = Restored::empty(size, Path::new("/home")).with_shells([7, 8]);
+    let restored = Restored::empty(size, Path::new("/home")).with_shells([ShellId(7), ShellId(8)]);
     assert_eq!(
         restored.arrangement.grid().terminals().collect::<Vec<_>>(),
         vec![(TerminalId(1), rect(0, 0, 4, 2))]
     );
     assert_eq!(restored.arrangement.minimized(), vec![TerminalId(2)]);
-    let shells: Vec<Option<u64>> = restored.terminals.iter().map(|t| t.shell).collect();
+    let shells: Vec<Option<u64>> = restored
+        .terminals
+        .iter()
+        .map(|terminal| Some(terminal.shell?.0))
+        .collect();
     assert_eq!(shells, vec![Some(7), Some(8)]);
 }
 
 /// The terminals of each window that `saved` restores while `running` run, by their shells.
 fn restored_shells(saved: &Saved, running: &[u64]) -> Vec<Vec<Option<u64>>> {
+    let running: Vec<ShellId> = running.iter().copied().map(ShellId).collect();
     saved
         .restore(
             GridSize::new(24, 12).unwrap(),
             Path::new("/home"),
             |_| true,
-            running,
+            &running,
         )
         .iter()
         .map(|window| {
@@ -223,7 +232,7 @@ fn restored_shells(saved: &Saved, running: &[u64]) -> Vec<Vec<Option<u64>>> {
                 .restored
                 .terminals
                 .iter()
-                .map(|terminal| terminal.shell)
+                .map(|terminal| Some(terminal.shell?.0))
                 .collect()
         })
         .collect()
@@ -259,13 +268,13 @@ fn shells_that_no_saved_window_shows_open_a_window_of_their_own() {
 #[test]
 fn the_saved_file_lists_the_shells_of_every_window() {
     let mut windows = two_windows();
-    windows[0].minimized[0].shell = Some(3);
-    windows[1].terminals[0].shell = Some(5);
+    windows[0].minimized[0].shell = Some(ShellId(3));
+    windows[1].terminals[0].shell = Some(ShellId(5));
     let saved = Saved {
         windows,
         font_size_change: 0,
     };
-    assert_eq!(saved.shells(), vec![3, 5]);
+    assert_eq!(saved.shells(), vec![ShellId(3), ShellId(5)]);
 }
 
 #[test]

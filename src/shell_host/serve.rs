@@ -21,7 +21,8 @@ use crate::shell_integration::FolderScanner;
 use crate::shell_program::Shell;
 
 /// The number the shell host gives a window's connection.
-type WindowId = u64;
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+struct WindowId(u64);
 
 /// Binds the socket at `socket` in a folder that only the current user can open, or returns
 /// `None` when another shell host already listens there.
@@ -181,7 +182,7 @@ impl Host {
         let window = {
             let mut state = self.lock();
             let window = state.next_window;
-            state.next_window += 1;
+            state.next_window = WindowId(window.0 + 1);
             state.windows.insert(window, frames);
             window
         };
@@ -278,7 +279,7 @@ impl Host {
                         size: shell.size,
                     })
                     .collect();
-                shells.sort_by_key(|listed| listed.shell.0);
+                shells.sort_by_key(|listed| listed.shell);
                 state.send(window, &ToWindow::Shells(shells));
             }
             ToHost::Attach { shell } => self.attach(window, shell),

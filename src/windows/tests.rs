@@ -12,6 +12,7 @@ use crate::grid::{GridSize, TerminalId};
 use crate::saved::tests::terminal;
 use crate::saved::{self, SavedWindow};
 use crate::settings;
+use crate::shell_host::ShellId;
 use crate::sidebar::{SidebarState, View};
 use crate::status::Mark;
 use crate::testing::{self, sh};
@@ -699,7 +700,7 @@ fn end_all_terminals_and_quit_asks_ends_every_shell_and_the_shell_host_exits(
     testing::wait_for("the shell host exits", || host.is_finished());
     let saved = saved::load(&path);
     assert_eq!(saved.windows.len(), 1);
-    assert_eq!(saved.shells(), Vec::<u64>::new());
+    assert_eq!(saved.shells(), Vec::<ShellId>::new());
 }
 
 #[gpui::test]
@@ -815,7 +816,7 @@ fn a_restart_into_another_protocol_version_asks_first_and_ends_the_terminals(
     testing::wait_for("the shell host exits", || host.is_finished());
     let saved = saved::load(&path);
     assert_eq!(saved.windows.len(), 1);
-    assert_eq!(saved.shells(), Vec::<u64>::new());
+    assert_eq!(saved.shells(), Vec::<ShellId>::new());
 }
 
 #[gpui::test]

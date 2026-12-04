@@ -9,6 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::arrangement::Arrangement;
 use crate::grid::{GridSize, Rect, TerminalId};
+use crate::shell_host::ShellId;
 use crate::sidebar::SidebarState;
 
 mod file;
@@ -48,7 +49,7 @@ impl SavedWindow {
         bounds: Option<WindowBounds>,
         sidebar: SidebarState,
         mut folder: impl FnMut(TerminalId) -> PathBuf,
-        shell: impl Fn(TerminalId) -> Option<u64>,
+        shell: impl Fn(TerminalId) -> Option<ShellId>,
     ) -> SavedWindow {
         let mut save = |id: TerminalId, rect: Rect| SavedTerminal {
             rect,
@@ -250,7 +251,7 @@ impl Restored {
     /// The window without the terminals whose shell `is_running` denies. Their neighbours
     /// grow into the holes, as when a shell exits (`docs/design.md`, Windows and quitting).
     #[must_use]
-    pub(crate) fn without_ended_shells(self, is_running: impl Fn(u64) -> bool) -> Restored {
+    pub(crate) fn without_ended_shells(self, is_running: impl Fn(ShellId) -> bool) -> Restored {
         let (terminals, ended): (Vec<_>, Vec<_>) = self
             .terminals
             .into_iter()
@@ -270,7 +271,7 @@ impl Restored {
     /// The window with a terminal for each of `shells`, placed as a new terminal is, or at
     /// the end of the minimized bar when the grid has no room.
     #[must_use]
-    pub(crate) fn with_shells(self, shells: impl IntoIterator<Item = u64>) -> Restored {
+    pub(crate) fn with_shells(self, shells: impl IntoIterator<Item = ShellId>) -> Restored {
         shells.into_iter().fold(self, |restored, shell| {
             let (arrangement, id) = match restored.arrangement.open() {
                 Ok(opened) => opened,
@@ -303,7 +304,7 @@ pub(crate) struct RestoredTerminal {
     /// The title given by a rename.
     pub(crate) name: Option<String>,
     /// The shell of the shell host that it shows.
-    pub(crate) shell: Option<u64>,
+    pub(crate) shell: Option<ShellId>,
 }
 
 /// Where a window was on screen, in pixels.
@@ -332,7 +333,7 @@ pub(crate) struct SavedTerminal {
     /// The number of the shell in the shell host that the terminal shows. Files from before
     /// it was saved, and Windows, have none, and the terminal starts a new shell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) shell: Option<u64>,
+    pub(crate) shell: Option<ShellId>,
 }
 
 const FILE_NAME: &str = "windows.json";
@@ -388,10 +389,10 @@ impl Saved {
         size: GridSize,
         home: &Path,
         is_folder: impl Fn(&Path) -> bool,
-        running: &[u64],
+        running: &[ShellId],
     ) -> Vec<RestoredWindow> {
         let shown = self.shells();
-        let unshown: Vec<u64> = running
+        let unshown: Vec<ShellId> = running
             .iter()
             .copied()
             .filter(|shell| !shown.contains(shell))
@@ -451,7 +452,7 @@ impl Saved {
     }
 
     /// The shells of the shell host that the saved terminals show.
-    pub(crate) fn shells(&self) -> Vec<u64> {
+    pub(crate) fn shells(&self) -> Vec<ShellId> {
         self.windows
             .iter()
             .flat_map(|window| window.terminals.iter().chain(&window.minimized))

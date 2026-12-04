@@ -304,8 +304,8 @@ impl Pty {
     }
 
     /// The shell's number in the shell host, which the saved windows record.
-    pub(crate) fn shell_id(&self) -> u64 {
-        self.shell.0
+    pub(crate) fn shell_id(&self) -> ShellId {
+        self.shell
     }
 
     /// Lets the shell run on in the shell host, which keeps its later output for the next

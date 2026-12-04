@@ -9,6 +9,8 @@
 
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 use crate::pty::Size;
 
 /// The version of these messages. A window and a shell host of different versions can't talk,
@@ -34,8 +36,9 @@ const MAX_FRAME: usize = 8 * 1024 * 1024;
 /// The bytes of a frame's length.
 const LENGTH_BYTES: usize = 4;
 
-/// The number the shell host gives a shell when it opens it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// The number the shell host gives a shell when it opens it, which the saved windows record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
 pub(crate) struct ShellId(pub(crate) u64);
 
 /// A shell in the answer to `ToHost::List`.
