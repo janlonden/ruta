@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use anyhow::Context;
 
 use super::output::{Delivery, Output};
-use super::protocol::{ListedShell, ShellId, ToHost, ToWindow, VERSION};
+use super::protocol::{ListedShell, RequestId, ShellId, ToHost, ToWindow, VERSION};
 use super::{Frames, Stream, StreamListener};
 use crate::pty::Size;
 use crate::pty::hosted::{self, PtyControl};
@@ -247,11 +247,12 @@ impl Host {
                 );
             }
             ToHost::Open {
+                request,
                 program,
                 args,
                 folder,
                 size,
-            } => self.open(window, &Shell { program, args }, &folder, size),
+            } => self.open(window, request, &Shell { program, args }, &folder, size),
             ToHost::Input { shell, bytes } => {
                 if let Some(shell) = self.lock().shells.get(&shell) {
                     shell.control.write(bytes);
@@ -267,7 +268,7 @@ impl Host {
                 self.lock().shells.remove(&shell);
             }
             ToHost::EndAll => self.lock().shells.clear(),
-            ToHost::List => {
+            ToHost::List { request } => {
                 let state = self.lock();
                 let mut shells: Vec<ListedShell> = state
                     .shells
@@ -279,9 +280,9 @@ impl Host {
                     })
                     .collect();
                 shells.sort_by_key(|listed| listed.shell);
-                state.send(window, &ToWindow::Shells(shells));
+                state.send(window, &ToWindow::Shells { request, shells });
             }
-            ToHost::Attach { shell } => self.attach(window, shell),
+            ToHost::Attach { request, shell } => self.attach(window, request, shell),
             ToHost::Detach { shell } => {
                 if let Some(shell) = self.lock().shells.get_mut(&shell)
                     && shell.window == Some(window)
@@ -289,25 +290,33 @@ impl Host {
                     shell.window = None;
                 }
             }
-            ToHost::HandOver => {
+            ToHost::HandOver { request } => {
                 let state = self.lock();
                 let other = state.windows.keys().copied().find(|&other| other != window);
                 if let Some(other) = other {
                     state.send(other, &ToWindow::OpenWindow);
                 }
                 let handed = other.is_some();
-                state.send(window, &ToWindow::HandedOver { handed });
+                state.send(window, &ToWindow::HandedOver { request, handed });
             }
         }
     }
 
     /// Starts a shell whose output goes to `window`, and tells the window.
-    fn open(self: &Arc<Host>, window: WindowId, shell: &Shell, folder: &Path, size: Size) {
+    fn open(
+        self: &Arc<Host>,
+        window: WindowId,
+        request: RequestId,
+        shell: &Shell,
+        folder: &Path,
+        size: Size,
+    ) {
         let (hosted, control) = match hosted::spawn(shell, folder, size) {
             Ok(spawned) => spawned,
             Err(error) => {
                 let problem = format!("{error:#}");
-                self.lock().send(window, &ToWindow::NotOpened { problem });
+                self.lock()
+                    .send(window, &ToWindow::NotOpened { request, problem });
                 return;
             }
         };
@@ -330,7 +339,14 @@ impl Host {
             );
             // The answer goes before the thread starts, so the window knows the shell before
             // its first output.
-            state.send(window, &ToWindow::Opened { shell: id, pid });
+            state.send(
+                window,
+                &ToWindow::Opened {
+                    request,
+                    shell: id,
+                    pid,
+                },
+            );
             id
         };
         let output = Arc::clone(self);
@@ -390,10 +406,10 @@ impl Host {
     }
 
     /// Sends the shell's kept output to `window`, which receives its output from now on.
-    fn attach(&self, window: WindowId, id: ShellId) {
+    fn attach(&self, window: WindowId, request: RequestId, id: ShellId) {
         let mut state = self.lock();
         let Some(shell) = state.shells.get_mut(&id) else {
-            state.send(window, &ToWindow::Ended { shell: id });
+            state.send(window, &ToWindow::NotAttached { request });
             return;
         };
         shell.window = Some(window);
@@ -403,6 +419,7 @@ impl Host {
         state.send(
             window,
             &ToWindow::Replay {
+                request,
                 shell: id,
                 bytes: replay.bytes,
                 unreceived: replay.unreceived,

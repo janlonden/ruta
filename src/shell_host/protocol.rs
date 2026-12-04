@@ -41,6 +41,11 @@ const LENGTH_BYTES: usize = 4;
 #[serde(transparent)]
 pub(crate) struct ShellId(pub(crate) u64);
 
+/// The number a window gives a request that the shell host answers, which the answer carries,
+/// so that an answer that comes after the window stopped waiting answers no later request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RequestId(pub(crate) u32);
+
 /// A shell in the answer to `ToHost::List`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ListedShell {
@@ -60,6 +65,7 @@ pub(crate) enum ToHost {
     /// Starts `program` with `args` in `folder` on a new PTY of `size`. The answer is
     /// `ToWindow::Opened` or `ToWindow::NotOpened`, and the shell's output goes to this window.
     Open {
+        request: RequestId,
         program: String,
         args: Vec<String>,
         folder: PathBuf,
@@ -75,38 +81,48 @@ pub(crate) enum ToHost {
     /// its bytes never change.
     EndAll,
     /// Asks for `ToWindow::Shells`.
-    List,
+    List { request: RequestId },
     /// Asks for the shell's kept output as `ToWindow::Replay`, and for its later output. A
-    /// shell that is gone gets `ToWindow::Ended` instead.
-    Attach { shell: ShellId },
+    /// shell that is gone gets `ToWindow::NotAttached` instead.
+    Attach { request: RequestId, shell: ShellId },
     /// Asks another connected window to open a new window, for a second launch of the same
     /// program (`docs/design.md`, Windows and quitting). The answer is `ToWindow::HandedOver`.
-    HandOver,
+    HandOver { request: RequestId },
     /// Keeps the shell's later output in its buffer and sends it to no window, until a window
     /// attaches it again. The window closed, and the shell runs on.
     Detach { shell: ShellId },
 }
 
-/// A message from the shell host to a window.
+/// A message from the shell host to a window. Each answer to a request names the request.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ToWindow {
     /// The answer to the window's hello, with the number of shells that run, which a window
     /// of another version counts before it ends them.
     Hello { version: u32, shells: u32 },
     /// The shell of a `ToHost::Open` runs.
-    Opened { shell: ShellId, pid: u32 },
+    Opened {
+        request: RequestId,
+        shell: ShellId,
+        pid: u32,
+    },
     /// The shell of a `ToHost::Open` couldn't start, and why.
-    NotOpened { problem: String },
+    NotOpened { request: RequestId, problem: String },
     /// Every shell of the shell host, the answer to `ToHost::List`.
-    Shells(Vec<ListedShell>),
+    Shells {
+        request: RequestId,
+        shells: Vec<ListedShell>,
+    },
     /// Bytes that the shell wrote.
     Output { shell: ShellId, bytes: Vec<u8> },
     /// The shell exited, after its last output.
     Ended { shell: ShellId },
+    /// The answer to `ToHost::Attach` for a shell that has ended.
+    NotAttached { request: RequestId },
     /// The kept output of a shell, the answer to `ToHost::Attach`. The bytes from
     /// `unreceived` on reached no window before. `folder` is the last folder that the shell
     /// reported through shell integration, which the kept bytes may no longer hold.
     Replay {
+        request: RequestId,
         shell: ShellId,
         bytes: Vec<u8>,
         unreceived: usize,
@@ -117,7 +133,7 @@ pub(crate) enum ToWindow {
     Folder { shell: ShellId, folder: PathBuf },
     /// The answer to `ToHost::HandOver`: whether another window was connected and got
     /// `ToWindow::OpenWindow`.
-    HandedOver { handed: bool },
+    HandedOver { request: RequestId, handed: bool },
     /// Another launch of the same program asks this window to open a new window.
     OpenWindow,
 }
@@ -165,6 +181,7 @@ const REPLAY: u8 = 6;
 const HANDED_OVER: u8 = 7;
 const OPEN_WINDOW: u8 = 8;
 const FOLDER: u8 = 9;
+const NOT_ATTACHED: u8 = 10;
 
 impl ToHost {
     /// The message as a frame.
@@ -173,6 +190,7 @@ impl ToHost {
         match self {
             ToHost::Hello { version } => frame.kind(HELLO).number(*version),
             ToHost::Open {
+                request,
                 program,
                 args,
                 folder,
@@ -182,6 +200,7 @@ impl ToHost {
                 .fold(
                     frame
                         .kind(OPEN)
+                        .request(*request)
                         .bytes(program.as_bytes())
                         .number(args.len() as u32),
                     |frame, arg| frame.bytes(arg.as_bytes()),
@@ -192,9 +211,9 @@ impl ToHost {
             ToHost::Resize { shell, size } => frame.kind(RESIZE).shell(*shell).size(*size),
             ToHost::End { shell } => frame.kind(END).shell(*shell),
             ToHost::EndAll => frame.kind(END_ALL),
-            ToHost::List => frame.kind(LIST),
-            ToHost::Attach { shell } => frame.kind(ATTACH).shell(*shell),
-            ToHost::HandOver => frame.kind(HAND_OVER),
+            ToHost::List { request } => frame.kind(LIST).request(*request),
+            ToHost::Attach { request, shell } => frame.kind(ATTACH).request(*request).shell(*shell),
+            ToHost::HandOver { request } => frame.kind(HAND_OVER).request(*request),
             ToHost::Detach { shell } => frame.kind(DETACH).shell(*shell),
         }
         .finish()
@@ -210,12 +229,14 @@ impl ToHost {
                 (ToHost::Hello { version }, rest)
             }
             OPEN => {
+                let (request, fields) = fields.request()?;
                 let (program, fields) = fields.string()?;
                 let (count, fields) = fields.number()?;
                 let (args, fields) = fields.list(count, Fields::string)?;
                 let (folder, fields) = fields.path()?;
                 let (size, rest) = fields.size()?;
                 let open = ToHost::Open {
+                    request,
                     program,
                     args,
                     folder,
@@ -239,12 +260,19 @@ impl ToHost {
                 (ToHost::End { shell }, rest)
             }
             END_ALL => (ToHost::EndAll, fields),
-            LIST => (ToHost::List, fields),
-            ATTACH => {
-                let (shell, rest) = fields.shell()?;
-                (ToHost::Attach { shell }, rest)
+            LIST => {
+                let (request, rest) = fields.request()?;
+                (ToHost::List { request }, rest)
             }
-            HAND_OVER => (ToHost::HandOver, fields),
+            ATTACH => {
+                let (request, fields) = fields.request()?;
+                let (shell, rest) = fields.shell()?;
+                (ToHost::Attach { request, shell }, rest)
+            }
+            HAND_OVER => {
+                let (request, rest) = fields.request()?;
+                (ToHost::HandOver { request }, rest)
+            }
             DETACH => {
                 let (shell, rest) = fields.shell()?;
                 (ToHost::Detach { shell }, rest)
@@ -256,6 +284,23 @@ impl ToHost {
 }
 
 impl ToWindow {
+    /// The request that the message answers, or `None` when it answers none.
+    pub(crate) fn request(&self) -> Option<RequestId> {
+        match self {
+            ToWindow::Opened { request, .. }
+            | ToWindow::NotOpened { request, .. }
+            | ToWindow::Shells { request, .. }
+            | ToWindow::NotAttached { request }
+            | ToWindow::Replay { request, .. }
+            | ToWindow::HandedOver { request, .. } => Some(*request),
+            ToWindow::Hello { .. }
+            | ToWindow::Output { .. }
+            | ToWindow::Ended { .. }
+            | ToWindow::Folder { .. }
+            | ToWindow::OpenWindow => None,
+        }
+    }
+
     /// The message as a frame.
     pub(crate) fn encode(&self) -> Vec<u8> {
         let frame = Frame::default();
@@ -263,10 +308,24 @@ impl ToWindow {
             ToWindow::Hello { version, shells } => {
                 frame.kind(HELLO).number(*version).number(*shells)
             }
-            ToWindow::Opened { shell, pid } => frame.kind(OPENED).shell(*shell).number(*pid),
-            ToWindow::NotOpened { problem } => frame.kind(NOT_OPENED).bytes(problem.as_bytes()),
-            ToWindow::Shells(shells) => shells.iter().fold(
-                frame.kind(SHELLS).number(shells.len() as u32),
+            ToWindow::Opened {
+                request,
+                shell,
+                pid,
+            } => frame
+                .kind(OPENED)
+                .request(*request)
+                .shell(*shell)
+                .number(*pid),
+            ToWindow::NotOpened { request, problem } => frame
+                .kind(NOT_OPENED)
+                .request(*request)
+                .bytes(problem.as_bytes()),
+            ToWindow::Shells { request, shells } => shells.iter().fold(
+                frame
+                    .kind(SHELLS)
+                    .request(*request)
+                    .number(shells.len() as u32),
                 |frame, listed| {
                     frame
                         .shell(listed.shell)
@@ -276,19 +335,25 @@ impl ToWindow {
             ),
             ToWindow::Output { shell, bytes } => frame.kind(OUTPUT).shell(*shell).bytes(bytes),
             ToWindow::Ended { shell } => frame.kind(ENDED).shell(*shell),
+            ToWindow::NotAttached { request } => frame.kind(NOT_ATTACHED).request(*request),
             ToWindow::Replay {
+                request,
                 shell,
                 bytes,
                 unreceived,
                 folder,
             } => frame
                 .kind(REPLAY)
+                .request(*request)
                 .shell(*shell)
                 .bytes(bytes)
                 .number(*unreceived as u32)
                 .path(folder.as_deref().unwrap_or(Path::new(""))),
             ToWindow::Folder { shell, folder } => frame.kind(FOLDER).shell(*shell).path(folder),
-            ToWindow::HandedOver { handed } => frame.kind(HANDED_OVER).number(u32::from(*handed)),
+            ToWindow::HandedOver { request, handed } => frame
+                .kind(HANDED_OVER)
+                .request(*request)
+                .number(u32::from(*handed)),
             ToWindow::OpenWindow => frame.kind(OPEN_WINDOW),
         }
         .finish()
@@ -305,18 +370,28 @@ impl ToWindow {
                 (ToWindow::Hello { version, shells }, rest)
             }
             OPENED => {
+                let (request, fields) = fields.request()?;
                 let (shell, fields) = fields.shell()?;
                 let (pid, rest) = fields.number()?;
-                (ToWindow::Opened { shell, pid }, rest)
+                (
+                    ToWindow::Opened {
+                        request,
+                        shell,
+                        pid,
+                    },
+                    rest,
+                )
             }
             NOT_OPENED => {
+                let (request, fields) = fields.request()?;
                 let (problem, rest) = fields.string()?;
-                (ToWindow::NotOpened { problem }, rest)
+                (ToWindow::NotOpened { request, problem }, rest)
             }
             SHELLS => {
+                let (request, fields) = fields.request()?;
                 let (count, fields) = fields.number()?;
                 let (shells, rest) = fields.list(count, Fields::listed_shell)?;
-                (ToWindow::Shells(shells), rest)
+                (ToWindow::Shells { request, shells }, rest)
             }
             OUTPUT => {
                 let (shell, fields) = fields.shell()?;
@@ -328,12 +403,18 @@ impl ToWindow {
                 let (shell, rest) = fields.shell()?;
                 (ToWindow::Ended { shell }, rest)
             }
+            NOT_ATTACHED => {
+                let (request, rest) = fields.request()?;
+                (ToWindow::NotAttached { request }, rest)
+            }
             REPLAY => {
+                let (request, fields) = fields.request()?;
                 let (shell, fields) = fields.shell()?;
                 let (bytes, fields) = fields.bytes()?;
                 let (unreceived, fields) = fields.number()?;
                 let (folder, rest) = fields.path()?;
                 let replay = ToWindow::Replay {
+                    request,
                     shell,
                     bytes: bytes.to_vec(),
                     unreceived: unreceived as usize,
@@ -347,13 +428,14 @@ impl ToWindow {
                 (ToWindow::Folder { shell, folder }, rest)
             }
             HANDED_OVER => {
+                let (request, fields) = fields.request()?;
                 let (handed, rest) = fields.number()?;
                 let handed = match handed {
                     0 => false,
                     1 => true,
                     _ => return None,
                 };
-                (ToWindow::HandedOver { handed }, rest)
+                (ToWindow::HandedOver { request, handed }, rest)
             }
             OPEN_WINDOW => (ToWindow::OpenWindow, fields),
             _ => return None,
@@ -429,6 +511,10 @@ impl Frame {
         self
     }
 
+    fn request(self, request: RequestId) -> Frame {
+        self.number(request.0)
+    }
+
     fn shell(mut self, shell: ShellId) -> Frame {
         self.0.extend(shell.0.to_le_bytes());
         self
@@ -488,6 +574,11 @@ impl<'a> Fields<'a> {
     fn short(self) -> Option<(u16, Fields<'a>)> {
         let (bytes, rest) = self.take()?;
         Some((u16::from_le_bytes(bytes), rest))
+    }
+
+    fn request(self) -> Option<(RequestId, Fields<'a>)> {
+        let (number, rest) = self.number()?;
+        Some((RequestId(number), rest))
     }
 
     fn shell(self) -> Option<(ShellId, Fields<'a>)> {

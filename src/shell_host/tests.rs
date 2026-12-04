@@ -421,6 +421,60 @@ fn a_window_that_attaches_to_a_shell_that_is_gone_gets_nothing() {
     );
 }
 
+/// A stand-in shell host on `socket` that answers the first `ToHost::List` only once the
+/// second one comes, and then answers both, the first with one shell and the second with none.
+fn serve_late_answers_in_thread(socket: &Path) -> JoinHandle<()> {
+    let listener = serve::bind(socket).unwrap().unwrap();
+    std::thread::spawn(move || {
+        let mut stream = listener.incoming().next().unwrap().unwrap();
+        let mut frames = Frames::default();
+        let mut lists = Vec::new();
+        loop {
+            let mut messages = Vec::new();
+            let open = frames
+                .read(&mut stream, |body| messages.extend(ToHost::decode(body)))
+                .unwrap_or(false);
+            for message in messages {
+                match message {
+                    ToHost::Hello { .. } => {
+                        let hello = ToWindow::Hello {
+                            version: protocol::VERSION,
+                            shells: 1,
+                        };
+                        stream.write_all(&hello.encode()).unwrap();
+                    }
+                    ToHost::List { request } => lists.push(request),
+                    _ => {}
+                }
+            }
+            if let [first, second] = lists[..] {
+                let listed = ListedShell {
+                    shell: ShellId(1),
+                    pid: 1,
+                    size: SIZE,
+                };
+                for (request, shells) in [(first, vec![listed]), (second, vec![])] {
+                    let answer = ToWindow::Shells { request, shells };
+                    stream.write_all(&answer.encode()).unwrap();
+                }
+                lists.clear();
+            }
+            if !open {
+                return;
+            }
+        }
+    })
+}
+
+#[test]
+fn an_answer_that_comes_after_the_wait_answers_no_later_request() {
+    let socket = new_socket();
+    serve_late_answers_in_thread(&socket);
+    let connection = Connection::connect(&socket).unwrap();
+    assert!(connection.list().is_err());
+    assert_eq!(connection.list().unwrap(), vec![]);
+}
+
 #[test]
 fn the_shell_host_ends_once_its_last_shell_ended_and_no_window_is_connected() {
     let socket = new_socket();

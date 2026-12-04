@@ -18,7 +18,7 @@ use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 use anyhow::{Context, bail};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
-use super::protocol::{ShellId, ToHost, ToWindow, VERSION};
+use super::protocol::{RequestId, ShellId, ToHost, ToWindow, VERSION};
 use super::{FLAG, Frames, Stream};
 use crate::locking::lock;
 use crate::pty::{Event, Listener, Replaying, ReportedFolder, Size};
@@ -33,21 +33,28 @@ const CONNECT_INTERVAL: Duration = Duration::from_millis(10);
 /// A connection to the shell host. Dropping the last handle closes it.
 pub(crate) struct Connection {
     /// `None` once `close` closed the connection. The reader holds the other handle of the
-    /// stream, and the shell host sees the window go once both are gone.
-    writer: Mutex<Option<Stream>>,
-    /// The answers to requests, held for the whole of a request so that answers can't cross.
-    answers: Mutex<Receiver<ToWindow>>,
+    /// stream, and the shell host sees the window go once both are gone. The reader writes
+    /// through it too, to let go of a shell that an answer brought too late.
+    writer: Arc<Mutex<Option<Stream>>>,
+    /// The answers to requests, held for the whole of a request so that requests can't cross.
+    requests: Mutex<Requests>,
     feeds: Arc<Feeds>,
     /// The asks of a second launch to open a new window, until the app takes them.
     window_requests: Mutex<Option<UnboundedReceiver<()>>>,
+}
+
+/// The answers to requests, and the number of the next request.
+struct Requests {
+    answers: Receiver<ToWindow>,
+    next: RequestId,
 }
 
 /// The terminal states that the reader thread feeds.
 #[derive(Default)]
 struct Feeds {
     by_shell: Mutex<HashMap<ShellId, Feed>>,
-    /// The feed of the shell that a request opens or attaches, until its answer names it.
-    waiting: Mutex<Option<Feed>>,
+    /// The feed of the shell that a request opens or attaches, until its answer comes.
+    waiting: Mutex<Option<(RequestId, Feed)>>,
 }
 
 /// The terminal state of one shell, the parser that writes its output into it, and the last
@@ -59,11 +66,13 @@ struct Feed {
     folder: ReportedFolder,
 }
 
-/// What the reader thread hands on besides the output: the answers to requests, and the asks
-/// to open a window.
-struct Answers {
+/// Where the reader thread hands on what isn't output: the answers to requests, and the asks
+/// to open a window. It writes to the shell host only to let go of a shell whose answer came
+/// after its request stopped waiting.
+struct Recipients {
     answers: Sender<ToWindow>,
     window_requests: UnboundedSender<()>,
+    writer: Arc<Mutex<Option<Stream>>>,
 }
 
 /// A shell host that speaks another protocol version than this Ruta, and how many shells run
@@ -191,17 +200,22 @@ impl Connection {
         let (answers, answer) = mpsc::channel();
         let (window_requests, window_requested) = unbounded();
         let reading = Arc::clone(&feeds);
-        let handing = Answers {
+        let writer = Arc::new(Mutex::new(Some(stream)));
+        let handing = Recipients {
             answers,
             window_requests,
+            writer: Arc::clone(&writer),
         };
         std::thread::Builder::new()
             .name("shell host connection".into())
             .spawn(move || read(reader, frames, &reading, &handing))
             .context("starting the reader of the shell host's connection")?;
         Ok(Arc::new(Connection {
-            writer: Mutex::new(Some(stream)),
-            answers: Mutex::new(answer),
+            writer,
+            requests: Mutex::new(Requests {
+                answers: answer,
+                next: RequestId(0),
+            }),
             feeds,
             window_requests: Mutex::new(Some(window_requested)),
         }))
@@ -223,15 +237,16 @@ impl Connection {
         listener: Listener,
         reported: ReportedFolder,
     ) -> anyhow::Result<(ShellId, u32)> {
-        let message = ToHost::Open {
+        let message = |request| ToHost::Open {
+            request,
             program: shell.program.clone(),
             args: shell.args.clone(),
             folder: folder.to_path_buf(),
             size,
         };
-        match self.request(&message, Some(Feed::new(term, listener, reported)))? {
-            ToWindow::Opened { shell, pid } => Ok((shell, pid)),
-            ToWindow::NotOpened { problem } => bail!(problem),
+        match self.request(message, Some(Feed::new(term, listener, reported)))? {
+            ToWindow::Opened { shell, pid, .. } => Ok((shell, pid)),
+            ToWindow::NotOpened { problem, .. } => bail!(problem),
             other => bail!("the shell host answered the open with {other:?}"),
         }
     }
@@ -284,8 +299,8 @@ impl Connection {
     ///
     /// Returns the error of the connection when the shell host doesn't answer.
     pub(crate) fn list(&self) -> anyhow::Result<Vec<super::protocol::ListedShell>> {
-        match self.request(&ToHost::List, None)? {
-            ToWindow::Shells(shells) => Ok(shells),
+        match self.request(|request| ToHost::List { request }, None)? {
+            ToWindow::Shells { shells, .. } => Ok(shells),
             other => bail!("the shell host answered the list with {other:?}"),
         }
     }
@@ -305,10 +320,10 @@ impl Connection {
         listener: Listener,
         reported: ReportedFolder,
     ) -> anyhow::Result<bool> {
-        let message = ToHost::Attach { shell };
-        match self.request(&message, Some(Feed::new(term, listener, reported)))? {
+        let message = |request| ToHost::Attach { request, shell };
+        match self.request(message, Some(Feed::new(term, listener, reported)))? {
             ToWindow::Replay { .. } => Ok(true),
-            ToWindow::Ended { .. } => Ok(false),
+            ToWindow::NotAttached { .. } => Ok(false),
             other => bail!("the shell host answered the attach with {other:?}"),
         }
     }
@@ -320,8 +335,8 @@ impl Connection {
     ///
     /// Returns the error of the connection when the shell host doesn't answer.
     pub(crate) fn hand_over(&self) -> anyhow::Result<bool> {
-        match self.request(&ToHost::HandOver, None)? {
-            ToWindow::HandedOver { handed } => Ok(handed),
+        match self.request(|request| ToHost::HandOver { request }, None)? {
+            ToWindow::HandedOver { handed, .. } => Ok(handed),
             other => bail!("the shell host answered the hand-over with {other:?}"),
         }
     }
@@ -331,28 +346,49 @@ impl Connection {
         lock(&self.window_requests).take()
     }
 
-    /// Sends `message` and waits for its answer. `feed` is the terminal state of the shell
-    /// that the answer names.
-    fn request(&self, message: &ToHost, feed: Option<Feed>) -> anyhow::Result<ToWindow> {
-        let answers = lock(&self.answers);
-        *lock(&self.feeds.waiting) = feed;
+    /// Sends the message that `message` makes with the request's number, and waits up to
+    /// `PATIENCE` for its answer. `feed` is the terminal state of the shell that the answer
+    /// names. An answer to an earlier request that stopped waiting is dropped.
+    fn request(
+        &self,
+        message: impl FnOnce(RequestId) -> ToHost,
+        feed: Option<Feed>,
+    ) -> anyhow::Result<ToWindow> {
+        let mut requests = lock(&self.requests);
+        let request = requests.next;
+        requests.next = RequestId(request.0.wrapping_add(1));
+        *lock(&self.feeds.waiting) = feed.map(|feed| (request, feed));
+        let answer = self.write_and_wait(&requests.answers, &message(request), request);
+        // The answer took the feed when it came, and a late one finds none to take.
+        lock(&self.feeds.waiting).take();
+        answer
+    }
+
+    fn write_and_wait(
+        &self,
+        answers: &Receiver<ToWindow>,
+        message: &ToHost,
+        request: RequestId,
+    ) -> anyhow::Result<ToWindow> {
         lock(&self.writer)
             .as_mut()
             .context("the connection to the shell host is closed")?
             .write_all(&message.encode())
             .context("writing to the shell host")?;
-        answers
-            .recv_timeout(PATIENCE)
-            .context("waiting for the shell host's answer")
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let answer = answers
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .context("waiting for the shell host's answer")?;
+            if answer.request() == Some(request) {
+                return Ok(answer);
+            }
+        }
     }
 
     /// Sends a message that has no answer.
     fn send(&self, message: &ToHost) {
-        // A write fails only once the shell host is gone. The reader then ends every terminal,
-        // so the message has nothing left to reach. A closed connection has no shell to reach.
-        if let Some(writer) = lock(&self.writer).as_mut() {
-            let _ = writer.write_all(&message.encode());
-        }
+        send(&self.writer, message);
     }
 }
 
@@ -422,7 +458,7 @@ impl Feed {
 }
 
 /// Reads the shell host's messages until the connection closes, and then ends every terminal.
-fn read(mut stream: Stream, mut frames: Frames, feeds: &Feeds, answers: &Answers) {
+fn read(mut stream: Stream, mut frames: Frames, feeds: &Feeds, recipients: &Recipients) {
     loop {
         // A synchronized update that times out shows what it held, so the read waits no
         // longer than the first one's deadline.
@@ -440,7 +476,7 @@ fn read(mut stream: Stream, mut frames: Frames, feeds: &Feeds, answers: &Answers
         }
         let mut valid = true;
         let read = frames.read(&mut stream, |body| match ToWindow::decode(body) {
-            Some(message) => handle(message, feeds, answers),
+            Some(message) => handle(message, feeds, recipients),
             None => valid = false,
         });
         match read {
@@ -461,25 +497,30 @@ fn read(mut stream: Stream, mut frames: Frames, feeds: &Feeds, answers: &Answers
 }
 
 /// Feeds output to its terminal, closes the terminal of a shell that ended, replays a shell
-/// that a request attaches, and hands answers to the request that waits.
-fn handle(message: ToWindow, feeds: &Feeds, answers: &Answers) {
+/// that a request attaches, and hands answers to the request that waits. A shell that an
+/// answer opens or attaches after its request stopped waiting has no terminal, so the reader
+/// ends a shell that opened and leaves an attached one running for a later window.
+fn handle(message: ToWindow, feeds: &Feeds, recipients: &Recipients) {
     match message {
         ToWindow::Output { shell, bytes } => {
             if let Some(feed) = lock(&feeds.by_shell).get_mut(&shell) {
                 feed.advance(&bytes);
             }
         }
-        ToWindow::Ended { shell } => match lock(&feeds.by_shell).remove(&shell) {
+        ToWindow::Ended { shell } => {
             // alacritty's `EventLoop` sends `Exit` after the last output, and so does this.
-            Some(feed) => feed.listener.send_event(Event::Exit),
-            // Only an attach to a shell that is gone gets an end for a shell without a feed.
-            None => answer(message, answers),
-        },
-        ToWindow::Opened { shell, .. } => {
-            if let Some(feed) = lock(&feeds.waiting).take() {
-                lock(&feeds.by_shell).insert(shell, feed);
+            if let Some(feed) = lock(&feeds.by_shell).remove(&shell) {
+                feed.listener.send_event(Event::Exit);
             }
-            answer(message, answers);
+        }
+        ToWindow::Opened { request, shell, .. } => {
+            match waiting_for(request, feeds) {
+                Some(feed) => {
+                    lock(&feeds.by_shell).insert(shell, feed);
+                }
+                None => send(&recipients.writer, &ToHost::End { shell }),
+            }
+            answer(message, recipients);
         }
         ToWindow::Folder { shell, folder } => {
             if let Some(feed) = lock(&feeds.by_shell).get(&shell) {
@@ -489,34 +530,61 @@ fn handle(message: ToWindow, feeds: &Feeds, answers: &Answers) {
         // The replay goes into the terminal before the feed takes the shell's later output,
         // which the shell host sends after it.
         ToWindow::Replay {
+            request,
             shell,
             ref bytes,
             unreceived,
             ref folder,
         } => {
-            if let Some(mut feed) = lock(&feeds.waiting).take() {
-                feed.replay(bytes, unreceived);
-                if let Some(folder) = folder {
-                    feed.folder.set(folder.clone());
+            match waiting_for(request, feeds) {
+                Some(mut feed) => {
+                    feed.replay(bytes, unreceived);
+                    if let Some(folder) = folder {
+                        feed.folder.set(folder.clone());
+                    }
+                    lock(&feeds.by_shell).insert(shell, feed);
                 }
-                lock(&feeds.by_shell).insert(shell, feed);
+                None => send(&recipients.writer, &ToHost::Detach { shell }),
             }
-            answer(message, answers);
+            answer(message, recipients);
         }
         // The send fails only once the connection is dropped, and then no app takes the ask.
         ToWindow::OpenWindow => {
-            let _ = answers.window_requests.unbounded_send(());
+            let _ = recipients.window_requests.unbounded_send(());
         }
         ToWindow::Hello { .. }
         | ToWindow::NotOpened { .. }
-        | ToWindow::Shells(_)
+        | ToWindow::NotAttached { .. }
+        | ToWindow::Shells { .. }
         | ToWindow::HandedOver { .. } => {
-            answer(message, answers);
+            answer(message, recipients);
         }
     }
 }
 
-fn answer(message: ToWindow, answers: &Answers) {
+/// Sends `message`, which has no answer, through `writer`.
+fn send(writer: &Mutex<Option<Stream>>, message: &ToHost) {
+    // A write fails only once the shell host is gone. The reader then ends every terminal, so
+    // the message has nothing left to reach. A closed connection has no shell to reach.
+    if let Some(writer) = lock(writer).as_mut() {
+        let _ = writer.write_all(&message.encode());
+    }
+}
+
+/// The feed that waits for the answer to `request`, or `None` when the request stopped
+/// waiting before the answer came.
+fn waiting_for(request: RequestId, feeds: &Feeds) -> Option<Feed> {
+    let mut waiting = lock(&feeds.waiting);
+    match waiting.take() {
+        Some((waits, feed)) if waits == request => Some(feed),
+        other => {
+            *waiting = other;
+            None
+        }
+    }
+}
+
+fn answer(message: ToWindow, recipients: &Recipients) {
     // The send fails only once the connection is dropped, and then no request waits.
-    let _ = answers.answers.send(message);
+    let _ = recipients.answers.send(message);
 }
