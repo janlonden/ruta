@@ -1,18 +1,17 @@
 //! The app's windows: the windows a launch restores, the command that opens a new window,
-//! saving the windows after each change and on quit, and the ending of the app that the core
-//! module `ending` plans. This module is in the shell. `docs/design.md`, sections "Windows and
+//! and the ending of the app that the core module `ending` plans. `windows/saving.rs` saves
+//! the windows after each change and at the end. This module is in the shell. `docs/design.md`, sections "Windows and
 //! quitting" and "Updates", holds the rules.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use futures::StreamExt;
-use gpui::{App, AppContext, Bounds, Global, Task, WindowHandle, point, px, size};
+use gpui::{App, AppContext, Bounds, Global, WindowHandle, point, px, size};
 
 use crate::actions::{EndAllAndQuit, NewWindow, Quit, Restart};
 use crate::confirmation_view::ask_before_ending;
 use crate::ending::{Confirmation, Ending, Plan, Save, Shells, ShellsAtEnd, Then};
-use crate::saved::{self, RestoredWindow, Saved, SavedWindow, Writer};
+use crate::saved::{self, RestoredWindow, Saved, SavedWindow};
 use crate::settings;
 use crate::shell_program::Shell;
 use crate::update;
@@ -21,10 +20,6 @@ use crate::window::{
     home_folder, other_version_shells, running_commands, running_shells, shell_count,
     shell_host_id, speaks_this_version, start_notifications,
 };
-
-/// How long the app waits after a change before it saves the windows, so a drag that moves a
-/// window doesn't write on every frame (`docs/design.md`, "Windows and quitting").
-const SAVE_PAUSE: Duration = Duration::from_millis(500);
 
 /// Opens the saved windows, or one window on a first launch, and starts the checks for an
 /// Update. A terminal runs the user's login shell when the config file names no shell. A
@@ -49,13 +44,10 @@ pub fn start(cx: &mut App) {
 fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     let saved = saved_path.as_deref().map_or_default(saved::load);
     if let Some(path) = &saved_path {
-        cx.set_global(Saving {
-            writer: Writer::new(path.clone()),
-            taken: 0,
-            waiting: None,
-            shells_end: false,
-            loaded: other_version_shells(cx).is_some().then(|| saved.clone()),
-        });
+        // While the shell host speaks another protocol version no terminal can start, and the
+        // file belongs to the Ruta that can talk to it.
+        let loaded = other_version_shells(cx).is_some().then(|| saved.clone());
+        saving::start_saving(path.clone(), loaded, cx);
     }
     cx.set_global(Closed(None));
     cx.on_action(|_: &Quit, cx| end_after_dispatch(Ending::Quit, cx));
@@ -93,7 +85,7 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     .detach();
     // A quit from the Dock menu or from logging out doesn't go through `Quit`.
     cx.on_app_quit(|cx| {
-        save_now(cx);
+        saving::save_now(Save::WithShells, cx);
         disconnect_from_shell_host(cx);
         async {}
     })
@@ -266,140 +258,6 @@ fn ruta_windows(cx: &App) -> Vec<WindowHandle<RutaWindow>> {
         .collect()
 }
 
-/// The saving of the windows to the state file. The app has it once `start_with` was given a
-/// state file, so a test that opens a window on its own saves nothing.
-struct Saving {
-    writer: Writer,
-    /// The number of the last write that took the windows, which orders the writes.
-    taken: u64,
-    /// The save that waits for the pause after the last change to end. Replacing it cancels
-    /// it.
-    waiting: Option<Task<()>>,
-    /// Set once the app ends every shell, so the saves leave out the shells and the next
-    /// launch starts new ones.
-    shells_end: bool,
-    /// The saved windows as the launch loaded them, which every save writes while the shell
-    /// host speaks another protocol version. No terminal can start then, and the file belongs
-    /// to the Ruta that can talk to that shell host (`docs/design.md`, Updates).
-    loaded: Option<Saved>,
-}
-
-impl Global for Saving {}
-
-/// A save of the windows as they were when it took them.
-struct Write {
-    writer: Writer,
-    number: u64,
-    saved: Saved,
-}
-
-impl Write {
-    /// Writes the state file, and prints why when it can't, as the app has no window to show
-    /// it in when it quits.
-    fn run(&self) {
-        if let Err(error) = self.writer.write(&self.saved, self.number) {
-            eprintln!(
-                "ruta: could not save the windows to {}: {error:#}",
-                self.writer.path().display()
-            );
-        }
-    }
-}
-
-/// Saves the windows off the main thread once `SAVE_PAUSE` passes without another change.
-/// Each change of what a launch restores calls it: the arrangement, the windows, the sidebar
-/// and the font size (`docs/design.md`, "Windows and quitting").
-pub(crate) fn save_soon(cx: &mut App) {
-    if !cx.has_global::<Saving>() {
-        return;
-    }
-    let waiting = cx.spawn(async |cx| {
-        cx.background_executor().timer(SAVE_PAUSE).await;
-        let Some(write) = cx.update(take_windows) else {
-            return;
-        };
-        cx.background_executor()
-            .spawn(async move { write.run() })
-            .await;
-    });
-    cx.global_mut::<Saving>().waiting = Some(waiting);
-}
-
-/// Saves the windows on the main thread, for a quit or a restart, and cancels the save that
-/// waits for the pause to end.
-fn save_now(cx: &mut App) {
-    if !cx.has_global::<Saving>() {
-        return;
-    }
-    cx.global_mut::<Saving>().waiting = None;
-    if let Some(write) = take_windows(cx) {
-        write.run();
-    }
-}
-
-/// The windows as a launch would restore them, numbered after every write that took them
-/// before, or `None` when the app saves nothing.
-fn take_windows(cx: &mut App) -> Option<Write> {
-    let saving = cx.try_global::<Saving>()?;
-    let saved = match &saving.loaded {
-        Some(loaded) => loaded.clone(),
-        None => windows_to_save(cx),
-    };
-    let saving = cx.global_mut::<Saving>();
-    let saved = if saving.shells_end {
-        saved.without_shells()
-    } else {
-        saved
-    };
-    saving.taken += 1;
-    Some(Write {
-        writer: saving.writer.clone(),
-        number: saving.taken,
-        saved,
-    })
-}
-
-/// The open windows, or the last window that closed when none is open, as a launch would
-/// restore them.
-fn windows_to_save(cx: &mut App) -> Saved {
-    let mut windows: Vec<SavedWindow> = ruta_windows(cx)
-        .into_iter()
-        .filter_map(|handle| {
-            handle
-                .update(cx, |this, window, cx| this.saved(window, cx))
-                .ok()
-        })
-        .collect();
-    if windows.is_empty() {
-        windows.extend(
-            cx.try_global::<Closed>()
-                .and_then(|closed| closed.0.clone()),
-        );
-    }
-    Saved {
-        windows,
-        font_size_change: settings::font_size_change(cx),
-        shell_host: shell_host_id(cx),
-    }
-}
-
-/// Saves the windows on the main thread as `save` says, for a quit or a restart, and stops
-/// every save after it, the one of the quit included, so the app writes once at its end.
-fn save_for_the_last_time(save: Save, cx: &mut App) {
-    if !cx.has_global::<Saving>() {
-        return;
-    }
-    match save {
-        Save::WithShells => save_now(cx),
-        Save::WithoutShells => {
-            cx.global_mut::<Saving>().shells_end = true;
-            save_now(cx);
-        }
-        Save::Nothing => {}
-    }
-    cx.remove_global::<Saving>();
-}
-
 /// Ends the app as `ending` says, after its question when it asks one. GPUI can't cancel a
 /// quit once it has started, so the question comes first.
 fn end(ending: Ending, cx: &mut App) {
@@ -453,7 +311,7 @@ fn ask(ending: Ending, question: &Confirmation, cx: &mut App) {
 
 /// Saves the windows, deals with the shells and quits or restarts, as `plan` says.
 fn carry_out(plan: Plan, cx: &mut App) {
-    save_for_the_last_time(plan.save, cx);
+    saving::save_for_the_last_time(plan.save, cx);
     match plan.shells {
         ShellsAtEnd::Leave => {}
         ShellsAtEnd::EndAll => end_all_shells(cx),
@@ -469,6 +327,10 @@ fn carry_out(plan: Plan, cx: &mut App) {
         }
     }
 }
+
+mod saving;
+
+pub(crate) use saving::save_soon;
 
 // These tests run `/bin/sh` in each terminal, or `cmd.exe` on Windows.
 #[cfg(test)]

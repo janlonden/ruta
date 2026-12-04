@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use gpui::{AnyWindowHandle, TestAppContext, VisualTestContext, WindowHandle};
 
+use super::saving::SAVE_PAUSE;
 use super::*;
 use crate::actions::bind_default_keys;
 use crate::grid::tests::rect;
