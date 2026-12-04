@@ -251,6 +251,8 @@ impl RutaWindow {
     fn end_drag(&mut self, window: &Window, cx: &mut Context<Self>) {
         if let Some(drag) = self.drag.take() {
             self.change_arrangement(|arrangement| drag.dropped(arrangement), window, cx);
+            // The steps of an edge drag changed the arrangement without saving it.
+            crate::windows::save_soon(cx);
         }
         cx.notify();
     }

@@ -168,3 +168,23 @@ fn showing_a_terminal_focuses_it_and_restores_it_from_the_minimized_bar() {
     assert_eq!(restored.minimized_terminals().len(), 0);
     assert_eq!(arrangement.show(TerminalId(9)), None);
 }
+
+#[test]
+fn a_change_saves_only_when_a_launch_would_restore_something_else() {
+    let (arrangement, first, second) = two_started();
+    let saves = |after: &Arrangement, before: &Arrangement| after.effects_since(before).saves;
+
+    let titled = arrangement.set_program_title(first, Some("vim")).unwrap();
+    assert!(!saves(&titled, &arrangement));
+    let zoomed = arrangement.toggle_zoom().unwrap();
+    assert!(!saves(&zoomed, &arrangement));
+
+    let renamed = arrangement.rename(first, "api").unwrap();
+    assert!(saves(&renamed, &arrangement));
+    let focused = arrangement.focus(first).unwrap();
+    assert!(saves(&focused, &arrangement));
+    let minimized = arrangement.minimize(second, None).unwrap();
+    assert!(saves(&minimized, &arrangement));
+    let (split, _) = arrangement.open().unwrap();
+    assert!(saves(&split, &arrangement));
+}
