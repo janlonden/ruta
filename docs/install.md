@@ -30,9 +30,9 @@ To uninstall, delete the app and, if you want, its config and saved windows. The
     # Linux
     rm -rf ~/.local/bin/ruta ~/.local/share/applications/ruta.desktop ~/.config/ruta ~/.local/state/ruta
 
-On Windows, the first command ends Ruta and the shell host that keeps its terminals running, with the terminals in it, because Windows can't delete a running program. The last command removes the registry key with Ruta's AppUserModelID, which Ruta writes so that Windows can show its notifications:
+On Windows, the first command ends the installed Ruta and the shell host that keeps its terminals running, with the terminals in it, because Windows can't delete a running program. It ends only the processes that run from the install folder, so a Ruta that you built from source keeps running. The last command removes the registry key with Ruta's AppUserModelID, which Ruta writes so that Windows can show its notifications:
 
-    Stop-Process -Name ruta -ErrorAction SilentlyContinue
+    Get-Process ruta -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$env:LOCALAPPDATA\Programs\Ruta\*" } | Stop-Process
     Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\Ruta", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Ruta.lnk"
     Remove-Item -Recurse "$env:APPDATA\ruta", "$env:LOCALAPPDATA\ruta"
     Remove-Item -Recurse HKCU:\Software\Classes\AppUserModelId\io.github.janlonden.ruta
