@@ -272,6 +272,26 @@ impl Pty {
         process::group_command_name(group)
     }
 
+    /// The program file of the command in the foreground, with its links resolved, or `None`
+    /// while the shell is idle. Claude Code's process on macOS is named after its version, and
+    /// its program file says what it is (`docs/facts.md`, Claude Code in Ruta and in tests).
+    #[cfg(unix)]
+    pub(crate) fn foreground_program(&self) -> Option<PathBuf> {
+        let group = self.foreground_process_group()?;
+        if group == self.pid as i32 {
+            return None;
+        }
+        process::program_path(group as u32)
+    }
+
+    /// `None`, because the name of the command in the foreground is its program file's name on
+    /// Windows, so the program file says nothing more.
+    #[cfg(windows)]
+    #[expect(clippy::unused_self, reason = "the Unix version reads the PTY")]
+    pub(crate) fn foreground_program(&self) -> Option<PathBuf> {
+        None
+    }
+
     /// The name of the shell's newest child process without `.exe`, or `None` while the
     /// shell has no child.
     #[cfg(windows)]

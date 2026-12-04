@@ -1,6 +1,6 @@
 //! The layout of the toolbar from `docs/design.md`, sections "Toolbar", "Minimized
-//! terminals" and "Updates": which items show and how wide each one is, from the widths the
-//! items want and the room the window gives. This module is in the pure core.
+//! terminals", "Updates" and "Claude Code's bell": which items show and how wide each one is,
+//! from the widths the items want and the room the window gives. This module is in the pure core.
 
 use crate::status::{Mark, MinimizedTerminal};
 
@@ -22,12 +22,14 @@ pub(crate) struct Wanted {
     /// The "+N" entry with the most digits it can have.
     pub(crate) more: f32,
     /// The update pill, or `None` while there is no Update.
-    pub(crate) update: Option<UpdatePillWidths>,
+    pub(crate) update: Option<PillWidths>,
+    /// The bell pill, or `None` while Ruta doesn't offer to turn on Claude Code's bell.
+    pub(crate) claude_bell: Option<PillWidths>,
 }
 
-/// The widths the update pill takes, with the space after it.
+/// The widths a pill at the right end takes, with the space after it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct UpdatePillWidths {
+pub(crate) struct PillWidths {
     /// The pill with its label, such as "Update 0.4.0".
     pub(crate) label: f32,
     /// The pill with its icon alone.
@@ -68,9 +70,9 @@ pub(crate) enum Commands {
     Hidden,
 }
 
-/// How the update pill shows.
+/// How a pill at the right end shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum UpdatePill {
+pub(crate) enum Pill {
     /// The pill with its label.
     Label,
     /// The pill with its icon alone, and the label in a tooltip.
@@ -89,7 +91,60 @@ pub(crate) struct Fit {
     /// How many minimized entries show from the start. A "+N" entry counts the rest.
     pub(crate) shown_entries: usize,
     /// How the update pill shows, or `None` while there is no Update.
-    pub(crate) update: Option<UpdatePill>,
+    pub(crate) update: Option<Pill>,
+    /// How the bell pill shows, or `None` while Ruta doesn't offer it.
+    pub(crate) claude_bell: Option<Pill>,
+}
+
+/// How the two pills at the right end show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Pills {
+    update: Pill,
+    /// `None` when the bell pill hides.
+    claude_bell: Option<Pill>,
+}
+
+impl Pills {
+    /// The pills in the order they give up their room: the bell pill drops its label, the
+    /// update pill drops its label, and then the bell pill hides.
+    const DROPPING: [Pills; 4] = [
+        Pills {
+            update: Pill::Label,
+            claude_bell: Some(Pill::Label),
+        },
+        Pills {
+            update: Pill::Label,
+            claude_bell: Some(Pill::Icon),
+        },
+        Pills {
+            update: Pill::Icon,
+            claude_bell: Some(Pill::Icon),
+        },
+        Pills {
+            update: Pill::Icon,
+            claude_bell: None,
+        },
+    ];
+
+    /// The width that the pills of `wanted` take.
+    fn width(self, wanted: &Wanted) -> f32 {
+        let width = |widths: Option<PillWidths>, pill: Option<Pill>| {
+            widths.zip(pill).map_or(0., |(widths, pill)| match pill {
+                Pill::Label => widths.label,
+                Pill::Icon => widths.icon,
+            })
+        };
+        width(wanted.update, Some(self.update)) + width(wanted.claude_bell, self.claude_bell)
+    }
+
+    /// The toolbar's `fit` with these pills, for the pills that `wanted` has.
+    fn shown(self, wanted: &Wanted, fit: Fit) -> Fit {
+        Fit {
+            update: wanted.update.map(|_| self.update),
+            claude_bell: wanted.claude_bell.and(self.claude_bell),
+            ..fit
+        }
+    }
 }
 
 impl Sizes {
@@ -99,53 +154,52 @@ impl Sizes {
     }
 }
 
-/// The toolbar's items that fit in `sizes.room` beside the window buttons. The update pill
-/// takes its width first, and drops its label only when nothing but the "+N" entry would be
-/// left beside it.
+/// The toolbar's items that fit in `sizes.room` beside the window buttons. The pills take
+/// their widths first. They drop their labels, the bell pill first, only when nothing but
+/// the "+N" entry would be left beside them, and the bell pill hides once the two icons
+/// don't fit.
 #[must_use]
 pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
-    let Some(widths) = wanted.update else {
-        return fit_items(wanted, sizes, None);
-    };
-    let beside = |pill: f32| Sizes {
-        room: sizes.room - pill,
+    let beside = |pills: Pills| Sizes {
+        room: sizes.room - pills.width(wanted),
         ..*sizes
     };
-    let label_room = beside(widths.label);
-    let label_fits = Middle::NOTHING.floor_width(wanted, &label_room)
-        <= label_room.items_room() - bar_width(wanted, &label_room, 0);
-    if label_fits {
-        return fit_items(wanted, &label_room, Some(UpdatePill::Label));
+    let [labels, dropping @ ..] = Pills::DROPPING;
+    let room = beside(labels);
+    if fits_beside_more_entry(wanted, &room) {
+        return labels.shown(wanted, fit_items(wanted, &room));
     }
-    // The room the icon gives back would bring back items that hid before the label.
-    Fit {
-        update: Some(UpdatePill::Icon),
-        ..place(wanted, &beside(widths.icon), Middle::NOTHING, 0)
-    }
+    // The room an icon gives back would bring back items that hid before its label.
+    let pills = dropping
+        .into_iter()
+        .find(|&pills| fits_beside_more_entry(wanted, &beside(pills)))
+        .unwrap_or(Pills::DROPPING[3]);
+    pills.shown(wanted, place(wanted, &beside(pills), Middle::NOTHING, 0))
+}
+
+/// Whether the empty middle and the "+N" entry fit in `sizes.room`.
+fn fits_beside_more_entry(wanted: &Wanted, sizes: &Sizes) -> bool {
+    Middle::NOTHING.floor_width(wanted, sizes) <= sizes.items_room() - bar_width(wanted, sizes, 0)
 }
 
 /// The items of the middle and the minimized bar that fit in `sizes.room`, beside the window
-/// buttons, with `update` as the pill that shows.
-fn fit_items(wanted: &Wanted, sizes: &Sizes, update: Option<UpdatePill>) -> Fit {
+/// buttons and the pills.
+fn fit_items(wanted: &Wanted, sizes: &Sizes) -> Fit {
     let capped = entries_within(wanted, sizes, sizes.items_room() * sizes.bar_max_width);
     let fits = |middle: Middle, entries: usize| {
         middle.floor_width(wanted, sizes) <= sizes.items_room() - bar_width(wanted, sizes, entries)
-    };
-    let shown = |middle: Middle, entries: usize| Fit {
-        update,
-        ..place(wanted, sizes, middle, entries)
     };
     if let Some(entries) = (0..=capped)
         .rev()
         .find(|&entries| fits(Middle::ALL, entries))
     {
-        return shown(Middle::ALL, entries);
+        return place(wanted, sizes, Middle::ALL, entries);
     }
     let middle = Middle::HIDING
         .into_iter()
         .find(|&middle| fits(middle, 0))
         .unwrap_or(Middle::NOTHING);
-    shown(middle, 0)
+    place(wanted, sizes, middle, 0)
 }
 
 /// The items of the middle that the toolbar may show.
@@ -245,6 +299,7 @@ fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, entries: usize) -> Fit 
         commands: middle.commands,
         shown_entries: entries,
         update: None,
+        claude_bell: None,
     }
 }
 

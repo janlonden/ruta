@@ -75,6 +75,7 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, the three platforms and Claude C
 - `AVCaptureDevice` permission for a program in a terminal is asked on behalf of the app, so `macos/Info.plist` declares the usage descriptions (`macos/README.md`).
 - An `NSBitmapImageRep` whose `size` is in points already scales its context. `NSCursor.arrow` has an empty image in a Swift script until it calls `NSApplication.shared`.
 - A `./target/debug/ruta` started with a relative path doesn't match `pkill -f <checkout>/target/debug/ruta`. Find it with `ps -axo pid,command | grep target/debug/ruta` and check its folder with `lsof -a -p <pid> -d cwd`.
+- macOS kills a copy of a system program, such as `/bin/sleep` copied to a scratch folder, at its start with SIGKILL, because the copy keeps Apple's signature. `codesign --force --sign -` on the copy gives it an ad hoc signature, and it then runs. `testing::copy_sleep` does that for the window tests that need a command with a given name. Checked on 2026-12-04 on macOS 27.2.
 
 ## Claude Code in Ruta and in tests
 

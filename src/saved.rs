@@ -292,11 +292,16 @@ pub(crate) struct Saved {
     /// before it was saved have none, which means 0.
     #[serde(default)]
     pub(crate) font_size_change: i32,
+    /// Whether the user answered "Not now" to Ruta's offer to turn on Claude Code's bell,
+    /// which hides the bell pill for good (`docs/design.md`, Claude Code's bell). Files
+    /// from before it was saved have none, which means no answer.
+    #[serde(default)]
+    pub(crate) claude_bell_declined: bool,
 }
 
 impl Saved {
-    /// The saved windows that have terminals and the font size change in `text`, or `None`
-    /// when `text` is not a state file.
+    /// The saved windows that have terminals, the font size change and the answer to the
+    /// bell's offer in `text`, or `None` when `text` is not a state file.
     fn from_json(text: &str) -> Option<Saved> {
         let saved: Saved = serde_json::from_str(text).ok()?;
         let windows = saved
@@ -304,10 +309,7 @@ impl Saved {
             .into_iter()
             .filter(|window| !window.terminals.is_empty() || !window.minimized.is_empty())
             .collect();
-        Some(Saved {
-            windows,
-            font_size_change: saved.font_size_change,
-        })
+        Some(Saved { windows, ..saved })
     }
 }
 

@@ -19,7 +19,7 @@ const LONG_TITLES: [&str; 4] = [
 ];
 
 /// The debug selectors of the toolbar's items, from left to right.
-const ITEMS: [&str; 11] = [
+const ITEMS: [&str; 12] = [
     "sidebar-label-files",
     "sidebar-label-changes",
     "toolbar-folder",
@@ -31,6 +31,7 @@ const ITEMS: [&str; 11] = [
     "minimized-3",
     "minimized-more",
     "update-pill",
+    "claude-bell-pill",
 ];
 
 /// A test app whose windows lay text out with the platform's fonts, as the app does.
@@ -87,13 +88,27 @@ fn find_update(cx: &mut VisualTestContext) {
     });
 }
 
+/// Offers the bell with a missing settings file and starts Claude Code as a terminal would, so
+/// the toolbar has the bell pill.
+fn offer_claude_bell(cx: &mut VisualTestContext) {
+    let path = testing::folder("toolbar-claude-bell").join("settings.json");
+    cx.update(|_, cx| {
+        crate::claude_bell::start_at(path, cx);
+        crate::claude_bell::claude_code_started(cx);
+    });
+    cx.run_until_parked();
+}
+
 /// Checks that no two of the toolbar's items overlap and none passes the window's edges at
-/// each width, with the update pill when `update`.
-fn assert_items_fit(sidebar: bool, update: bool) {
+/// each width, with the update pill when `update` and the bell pill when `claude_bell`.
+fn assert_items_fit(sidebar: bool, update: bool, claude_bell: bool) {
     let mut app = app_with_real_text();
     let (_window, mut cx) = crowded_window(sidebar, &mut app);
     if update {
         find_update(&mut cx);
+    }
+    if claude_bell {
+        offer_claude_bell(&mut cx);
     }
     for width in [400., 800., 1800.] {
         let items = items_at(width, &mut cx);
@@ -121,18 +136,66 @@ fn assert_items_fit(sidebar: bool, update: bool) {
 
 #[test]
 fn the_toolbar_items_fit_beside_the_sidebar_at_every_width() {
-    assert_items_fit(true, false);
+    assert_items_fit(true, false, false);
 }
 
 #[test]
 fn the_toolbar_items_fit_without_the_sidebar_at_every_width() {
-    assert_items_fit(false, false);
+    assert_items_fit(false, false, false);
 }
 
 #[test]
 fn the_toolbar_items_and_the_update_pill_fit_at_every_width() {
-    assert_items_fit(true, true);
-    assert_items_fit(false, true);
+    assert_items_fit(true, true, false);
+    assert_items_fit(false, true, false);
+}
+
+#[test]
+fn the_toolbar_items_and_both_pills_fit_at_every_width() {
+    assert_items_fit(true, true, true);
+    assert_items_fit(false, true, true);
+}
+
+#[test]
+fn the_bell_pill_drops_its_label_before_the_update_pill() {
+    let mut app = app_with_real_text();
+    let (_window, mut cx) = crowded_window(false, &mut app);
+    find_update(&mut cx);
+    offer_claude_bell(&mut cx);
+    // A pill that hides has the width 0.
+    let width = |item: &str, items: &[(&str, Bounds<Pixels>)]| {
+        items
+            .iter()
+            .find(|(shown, _)| *shown == item)
+            .map_or(0., |(_, bounds)| f32::from(bounds.size.width))
+    };
+    let wide = items_at(1800., &mut cx);
+    let (update_label, bell_label) = (
+        width("update-pill", &wide),
+        width("claude-bell-pill", &wide),
+    );
+    let widths: Vec<(f32, f32)> = (100..1800)
+        .step_by(10)
+        .map(|room| {
+            let items = items_at(room as f32, &mut cx);
+            (
+                width("update-pill", &items),
+                width("claude-bell-pill", &items),
+            )
+        })
+        .collect();
+    assert!(
+        widths
+            .iter()
+            .all(|&(update, bell)| update >= update_label || bell < bell_label),
+        "the update pill drops its label only after the bell pill: {widths:?}"
+    );
+    assert!(
+        widths
+            .iter()
+            .any(|&(update, bell)| update >= update_label && bell < bell_label),
+        "some width shows the update pill's label and the bell's icon: {widths:?}"
+    );
 }
 
 #[test]

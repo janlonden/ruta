@@ -76,8 +76,10 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     let Saved {
         windows,
         font_size_change,
+        claude_bell_declined,
     } = saved_path.as_deref().map_or_default(saved::load);
     settings::set_font_size_change(font_size_change, cx);
+    crate::claude_bell::set_declined(claude_bell_declined, cx);
     if windows.is_empty() {
         open_window(Start::Folder(&home_folder()), shell.clone(), cx);
     }
@@ -165,6 +167,7 @@ fn save(saved_path: Option<&Path>, cx: &mut App) {
     let saved = Saved {
         windows,
         font_size_change: settings::font_size_change(cx),
+        claude_bell_declined: crate::claude_bell::is_declined(cx),
     };
     if let Err(error) = saved::save(path, &saved) {
         eprintln!(
