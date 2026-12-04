@@ -14,7 +14,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{
@@ -267,7 +267,7 @@ impl Listener {
 
     /// Waits for a window to connect to the waiting instance, and makes the next one.
     fn accept(&self) -> io::Result<Stream> {
-        let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut next = crate::locking::lock(&self.next);
         let connected = overlapped(
             next.as_raw_handle(),
             None,

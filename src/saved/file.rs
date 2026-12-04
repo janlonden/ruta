@@ -3,9 +3,11 @@
 //! what it hands over.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use anyhow::Context;
+
+use crate::locking::lock;
 
 use super::{Saved, linux_path, macos_path, windows_path};
 
@@ -94,9 +96,9 @@ impl Writer {
     ///
     /// Returns the error of `save`.
     pub(crate) fn write(&self, saved: &Saved, number: u64) -> anyhow::Result<()> {
-        // A write that panicked left the number as it was, and the temporary file is
-        // written whole by the next write, so the lock is still good.
-        let mut written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
+        // A write that panicked left the number as it was, and the next write writes the
+        // temporary file whole.
+        let mut written = lock(&self.written);
         if *written > number {
             return Ok(());
         }

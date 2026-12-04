@@ -8,7 +8,7 @@ use std::net::Shutdown;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use alacritty_terminal::event::EventListener;
@@ -20,6 +20,7 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use super::protocol::{ShellId, ToHost, ToWindow, VERSION};
 use super::{FLAG, Frames, Stream};
+use crate::locking::lock;
 use crate::pty::{Event, Listener, Replaying, ReportedFolder, Size};
 use crate::shell_program::Shell;
 
@@ -109,11 +110,6 @@ pub(crate) fn end_shell_host(socket: &Path) -> anyhow::Result<()> {
         std::thread::sleep(CONNECT_INTERVAL);
     }
     Ok(())
-}
-
-/// Locks `mutex`. A thread that panicked while it held the lock left whole maps behind.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Connection {

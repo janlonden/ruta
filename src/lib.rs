@@ -8,7 +8,7 @@
 //!   `process/children.rs`, `saved`, `search`, `shell_host/output.rs`, `shell_host/protocol.rs`,
 //!   `shell_host/socket.rs`, `shell_integration`, `shell_program`, `shell_quoting`, `sidebar`,
 //!   `status`, `toolbar` and `update`.
-//! - The edge does I/O without GPUI: `git`, `old_program`, `process`, `pty`, `shell_host`,
+//! - The edge does I/O without GPUI: `git`, `locking`, `old_program`, `process`, `pty`, `shell_host`,
 //!   `watch`, and the files `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`,
 //!   `preview/read.rs`, `saved/file.rs`, `update/program_file.rs` and `update/release.rs`.
 //! - The shell holds the GPUI views, windows and actions: every other module.
@@ -35,6 +35,7 @@ pub mod kit;
 mod links;
 mod list;
 mod list_view;
+mod locking;
 mod look;
 mod markdown;
 mod markdown_view;

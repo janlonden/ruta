@@ -8,7 +8,7 @@ use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use anyhow::Context;
 
@@ -154,8 +154,7 @@ impl State {
 
 impl Host {
     fn lock(&self) -> MutexGuard<'_, State> {
-        // A thread that panicked while it held the lock left whole maps behind.
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        crate::locking::lock(&self.state)
     }
 
     /// Ends the accept loop once the shell host is idle.

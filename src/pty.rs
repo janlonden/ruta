@@ -8,7 +8,7 @@ use std::collections::HashMap;
 #[cfg(unix)]
 use std::ffi::{CStr, OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 pub(crate) use alacritty_terminal::event::Event;
 use alacritty_terminal::event::{EventListener, WindowSize};
@@ -18,6 +18,7 @@ use alacritty_terminal::term::{Config, Term};
 use alacritty_terminal::tty;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
+use crate::locking::lock;
 use crate::process;
 use crate::shell_host::{Connection, ListedShell, ShellId};
 use crate::shell_program::Shell;
@@ -50,19 +51,13 @@ impl Listener {
 
     /// Says which part of a replay the `Term` parses from now on, or `Replaying::No`.
     pub(crate) fn set_replaying(&self, replaying: Replaying) {
-        *self
-            .replaying
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = replaying;
+        *lock(&self.replaying) = replaying;
     }
 }
 
 impl EventListener for Listener {
     fn send_event(&self, event: Event) {
-        let replaying = *self
-            .replaying
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let replaying = *lock(&self.replaying);
         if !replaying.passes(&event) {
             return;
         }
@@ -112,16 +107,11 @@ impl ReportedFolder {
     /// The last folder reported, or `None` before the first report.
     #[cfg(any(windows, test))]
     pub(crate) fn get(&self) -> Option<PathBuf> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        lock(&self.0).clone()
     }
 
     pub(crate) fn set(&self, folder: PathBuf) {
-        // A thread that panicked while it held the lock left a whole `Option` behind, so the
-        // value is still good.
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(folder);
+        *lock(&self.0) = Some(folder);
     }
 }
 
