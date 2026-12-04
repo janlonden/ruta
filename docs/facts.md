@@ -53,6 +53,9 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, the three platforms and Claude C
 - The Kitty keyboard protocol's push, pop and query are ignored unless `term::Config::kitty_keyboard` is on. The query is answered with whatever flags were pushed, including ones Ruta doesn't encode.
 - A failed `chdir` is ignored on Unix, so a deleted folder never stops a shell there. On Windows `CreateProcessW` fails.
 - The ConPTY backend needs `escape_args` in `tty::Options`, and `child_watcher().pid()`.
+- `Term` answers these queries with `Event::PtyWrite`: DA1 (`CSI c`, `CSI 0 c`, `ESC Z`) with `CSI ? 6 c`, DA2 (`CSI > c`) with `CSI > 0 ; 2600 ; 1 c`, `CSI 5 n` with `CSI 0 n`, the cursor position `CSI 6 n` with `CSI <line> ; <column> R`, DECRQM (`CSI <mode> $ p` and `CSI ? <mode> $ p`) with `CSI [?] <mode> ; <state> $ y`, the Kitty keyboard query `CSI ? u` with `CSI ? <flags> u` (only with `kitty_keyboard` on), and `CSI 18 t` with `CSI 8 ; <lines> ; <columns> t`. Three more reach the listener as events that the window answers by writing: OSC 4, 10, 11 and 12 with `?` as `ColorRequest`, `CSI 14 t` as `TextAreaSizeRequest`, and OSC 52 with `?` as `ClipboardLoad`, which the default `Osc52::OnlyCopy` never sends. XTVERSION (`CSI > q`), the modifyOtherKeys query (`CSI ? 4 m`), DCS requests such as XTGETTCAP and DECRQSS, and unknown OSCs get no reply. `Processor::advance` sends every reply before it returns, so a replay that drops the reply events during its own `advance` calls drops exactly these.
+- A replay of 4 MiB of Claude Code output into a new `Term`, in 64 KiB `advance` calls, takes 11 ms in a release build on an Apple M6, and 4 MiB of colored log lines takes 14 ms, at 100×30 and at 200×60 alike.
+- `Processor` holds back the bytes after `CSI ? 2026 h` until `CSI ? 2026 l`, 2 MiB, or a 150 ms timeout that only its owner can act on (`sync_timeout()`, `stop_sync()`). alacritty's `EventLoop` does that. Code that feeds a `Term` itself has to, or a replay that ends inside a synchronized update shows nothing of it.
 
 ## Windows
 
@@ -64,22 +67,29 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, the three platforms and Claude C
 - A cargo `cfg(windows)` table for build dependencies matches the machine that builds, not the target, so `embed-resource` is a plain build dependency.
 - Clippy in the dev profile doesn't check a release-only line such as `windows_subsystem = "windows"`.
 - A folder named `windows/` makes `git log windows` ambiguous. Put `--` after revisions.
+- A pseudoconsole (`HPCON`) points into the memory of the process that called `CreatePseudoConsole`, at three handles: a signal pipe, the `\Reference` handle and the conhost process (`src/winconpty/winconpty.h` in microsoft/terminal). conhost closes the session, as if the console window were closed, when the signal pipe breaks, which happens when that process calls `ClosePseudoConsole` or exits (`src/host/PtySignalInputThread.cpp`). So the process that creates a pseudoconsole owns it for its whole life and can't hand it to another. alacritty's `tty::new` creates it in the calling process and starts the shell with `CreateProcessW` and only `EXTENDED_STARTUPINFO_PRESENT` and `CREATE_UNICODE_ENVIRONMENT`.
+- Windows ends no child process when its parent exits (https://learn.microsoft.com/en-us/windows/win32/procthread/terminating-a-process). A process in a job with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` ends when the last handle to the job closes, and the processes it starts join the job unless the job allows breakaway (https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects).
 
 ## Linux
 
 - In the container, `RUTA_DUMP=/ruta/.scratch/<folder>` dumps frames into the checkout.
 - dash prints its prompt after a command's echo when the command reaches the PTY before the prompt, so the output follows `$ ` on its line.
+- Field 8 of `/proc/<pid>/stat`, `tpgid`, is the foreground process group of the process's terminal, and any process can read it. For a shell's pid it gives the same group as `tcgetpgrp` on the PTY's master, for an idle shell, a command, a pipeline, a job in the background and a shell replaced by `exec`. Once the shell has exited and not been reaped it reads `-1`, with state `Z`. A process without the PTY's file can therefore tell a shell's foreground command from the shell's pid alone.
 
 ## macOS
 
 - `AVCaptureDevice` permission for a program in a terminal is asked on behalf of the app, so `macos/Info.plist` declares the usage descriptions (`macos/README.md`).
 - An `NSBitmapImageRep` whose `size` is in points already scales its context. `NSCursor.arrow` has an empty image in a Swift script until it calls `NSApplication.shared`.
+- `proc_pidinfo` with `PROC_PIDTBSDINFO` gives a process's `e_tpgid`, the foreground process group of its terminal, for any process of the same user. For a shell's pid it gives the same group as `tcgetpgrp` on the PTY's master, in a process that doesn't have the master. `PROC_PIDT_SHORTBSDINFO` lacks the field. Once the shell has exited, the call fails with `ESRCH`.
 - A `./target/debug/ruta` started with a relative path doesn't match `pkill -f <checkout>/target/debug/ruta`. Find it with `ps -axo pid,command | grep target/debug/ruta` and check its folder with `lsof -a -p <pid> -d cwd`.
 
 ## Claude Code in Ruta and in tests
 
 - At startup Claude Code sends `CSI ? u` and `CSI > 0 q`. Only when the terminal answers the first does it push `CSI > 5 u` and `CSI > 4;2 m`. Without the answer, Shift+Enter arrives as `\r`.
-- Claude Code turns on no mouse mode at startup, so a drag over its output selects in the terminal.
+- Claude Code 2.1.336, captured on 2026-12-04, draws on the alternate screen (`CSI ? 1049 h`) and turns on the mouse modes 1000, 1002, 1003 and 1006 at startup, so a drag goes to Claude Code. With `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` it draws in the normal screen and turns on no mouse mode, so a drag over its output selects in the terminal. Both also turn on bracketed paste, focus reports (`CSI ? 1004 h`) and `CSI ? 2031 h`, and send the queries `CSI > 0 q`, `CSI ? u`, `OSC 7501 ; ?` and `CSI c` at startup and no query after that.
+- On the alternate screen Claude Code moves the cursor with `CSI H` and `CSI <n> B` and writes no line feed. A capture of 15 minutes and 1 MiB had none. The normal-screen renderer wrote a line feed every 1.4 KB or less. Each writes about 1 KB a second while it works, so 4 MiB is about an hour of work.
+- After a SIGWINCH both renderers repaint the whole screen (the alternate screen one with `CSI 2 J`) and send bracketed paste, the Kitty keyboard pop and push `CSI < u` and `CSI > 5 u`, `CSI > 4 ; 2 m` and the mouse modes again, but not `CSI ? 1049 h` or `CSI ? 1004 h`. The kernel sends SIGWINCH only when the size changes, on macOS and on Linux.
+- A replay into a new terminal that starts after Claude Code's last full repaint shows only what it redrew since. On the alternate screen that is scattered cells of the conversation and no input box. The replayed terminal also lacks every mode set before the replay's start. A SIGWINCH after the replay gives the same screen as a replay of the whole session, and every mode but the alternate screen and focus reports. Outside the alternate screen, `Term` moves the screen into the scrollback at each `CSI 2 J`, so each repaint of the alternate screen renderer adds a screen of scrollback.
 - It refuses to start while a parent session's `CLAUDECODE` and `CLAUDE_CODE_*` variables are set.
 - With another `HOME` it finds no login, because `security` looks for the login keychain under `$HOME/Library/Keychains`. A link to the real folder and a copy of `~/.claude.json` with the repo marked trusted are enough. The scratch `HOME` must be the resolved path (`pwd -P`), or the toolbar shows `/private/var/...`.
 - `--disallowedTools Bash` swallows the prompt after it. Write `--disallowedTools=Bash`.
