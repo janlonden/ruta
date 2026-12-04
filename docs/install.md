@@ -18,7 +18,7 @@ The Windows release is an x86_64 build. Windows on Arm runs it through emulation
 
 ## Update
 
-Running the command again updates Ruta to the latest release. A Ruta that the command installed checks GitHub for a newer release at launch and once a day, and offers to run the command for you in a new terminal. `check-for-updates = false` in the config file turns the check off. On Windows the command also works while Ruta runs. The script renames the running `ruta.exe` to `ruta.exe.old`, and the next start of Ruta uses the new version. The terminals keep running in the old shell host, which runs from `ruta.exe.old` until its last terminal ends, and a start of Ruta after that deletes the file.
+Running the command again updates Ruta to the latest release. A Ruta that the command installed checks GitHub for a newer release at launch and once a day, and offers to run the command for you in a new terminal. `check-for-updates = false` in the config file turns the check off. On Windows the command also works while Ruta runs. The script renames the running `ruta.exe` to `ruta.exe.old`, or to `ruta.exe.old-1`, `ruta.exe.old-2` and so on while an older one still runs, and the next start of Ruta uses the new version. The terminals keep running in the old shell host, which runs from the renamed file until its last terminal ends, and a start of Ruta after that deletes the file.
 
 ## Uninstall
 

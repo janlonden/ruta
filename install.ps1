@@ -71,19 +71,28 @@
 
     # Writing to a temporary name and renaming it means an interrupted copy never leaves half
     # a ruta.exe. Windows allows renaming a running program but not writing over it or deleting
-    # it, so the installed ruta.exe moves aside to ruta.exe.old first, and the next launch of
-    # Ruta deletes that (docs/design.md, Updates). A ruta.exe.old that an older Ruta still runs
-    # from can't be deleted. Then no Ruta runs from ruta.exe, unless two run at once, so the new
-    # file can take its place.
+    # it, so the installed ruta.exe moves aside first, and the next launch of Ruta deletes it
+    # (docs/design.md, Updates). The script first deletes every ruta.exe.old and
+    # ruta.exe.old-<n> that it can. One that a Ruta still runs from, such as a shell host that
+    # kept its terminals over an earlier update, can't be deleted, so ruta.exe moves to the
+    # first ruta.exe.old-<n> that doesn't exist. Then no Ruta runs from ruta.exe, unless two
+    # run at once, so the new file can take its place.
     function Install-Exe($downloaded, $programs) {
         New-Item -ItemType Directory -Path $programs -Force | Out-Null
         $exe = Join-Path $programs 'ruta.exe'
         $new = Join-Path $programs 'ruta.exe.new'
-        $old = Join-Path $programs 'ruta.exe.old'
         Copy-Item -LiteralPath $downloaded -Destination $new -Force
-        Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue
+        Get-ChildItem -LiteralPath $programs -File |
+            Where-Object { $_.Name -match '^ruta\.exe\.old(-\d+)?$' } |
+            ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
+        $old = Join-Path $programs 'ruta.exe.old'
+        $number = 0
+        while (Test-Path -LiteralPath $old) {
+            $number += 1
+            $old = Join-Path $programs "ruta.exe.old-$number"
+        }
         try {
-            if ((Test-Path -LiteralPath $exe) -and -not (Test-Path -LiteralPath $old)) {
+            if (Test-Path -LiteralPath $exe) {
                 Move-Item -LiteralPath $exe -Destination $old
             }
             Move-Item -LiteralPath $new -Destination $exe -Force
