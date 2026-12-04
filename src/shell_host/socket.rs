@@ -1,9 +1,11 @@
-//! Where the socket of a shell host is. This module is in the pure core.
+//! Where the socket or the named pipe of a shell host is, and who may open the pipe. This
+//! module is in the pure core.
 
 use std::path::{Path, PathBuf};
 
 /// The folder of the sockets inside the folder of the saved windows. Only its owner can open
 /// it, because a connection can type into every shell (ADR 0008).
+#[cfg(any(unix, test))]
 const FOLDER: &str = "shell-hosts";
 
 /// The socket of the shell host of `program`, the path of the running program, in
@@ -11,15 +13,38 @@ const FOLDER: &str = "shell-hosts";
 /// so a build in `target/release` and the installed Ruta don't share shells. The name is a
 /// hash that no Rust release changes, so an updated Ruta finds the shell host of the one
 /// before it.
+#[cfg(any(unix, test))]
 pub(crate) fn path(saved_folder: &Path, program: &Path) -> PathBuf {
-    let hash = program
+    saved_folder
+        .join(FOLDER)
+        .join(format!("{:016x}", hash(program)))
+}
+
+/// The named pipe of the shell host of `program`, the path of the running program, on
+/// Windows. Pipes have a namespace of their own, so the name has the hash that `path` gives
+/// the socket.
+#[cfg(any(windows, test))]
+pub(crate) fn pipe(program: &Path) -> PathBuf {
+    PathBuf::from(format!(r"\\.\pipe\ruta-shell-host-{:016x}", hash(program)))
+}
+
+/// The security descriptor, in the system's SDDL, of a named pipe that only the user `sid`
+/// can open: one entry that gives that user every right, and no rights inherited from
+/// elsewhere (ADR 0008).
+#[cfg(any(windows, test))]
+pub(crate) fn pipe_security(sid: &str) -> String {
+    format!("D:P(A;;GA;;;{sid})")
+}
+
+/// The FNV-1a hash of the bytes of `program`.
+fn hash(program: &Path) -> u64 {
+    program
         .as_os_str()
         .as_encoded_bytes()
         .iter()
         .fold(0xcbf2_9ce4_8422_2325_u64, |hash, &byte| {
             (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-        });
-    saved_folder.join(FOLDER).join(format!("{hash:016x}"))
+        })
 }
 
 #[cfg(test)]

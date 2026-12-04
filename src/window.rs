@@ -221,7 +221,7 @@ impl RutaWindow {
     }
 
     /// The terminals on the grid, the minimized ones and the focus.
-    #[cfg(all(test, unix))]
+    #[cfg(test)]
     pub(crate) fn arrangement(&self) -> &Arrangement {
         &self.arrangement
     }
@@ -394,11 +394,12 @@ impl RutaWindow {
         &mut self,
         id: TerminalId,
         hosted: u64,
+        saved_folder: &Path,
         name: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((pty, events)) = shell_host::attach(hosted, cx) else {
+        let Some((pty, events)) = shell_host::attach(hosted, saved_folder, cx) else {
             self.change_arrangement(|arrangement| arrangement.exit(id), window, cx);
             return;
         };
@@ -1000,16 +1001,13 @@ pub(crate) use attention::start_notifications;
 
 mod saving;
 mod shell_host;
-#[cfg(unix)]
-pub(crate) use shell_host::{connect_to_shell_host, hand_over};
-#[cfg(all(test, unix))]
+pub(crate) use shell_host::{
+    connect_to_shell_host, disconnect_from_shell_host, end_all_shells,
+    end_shell_host_of_other_version, hand_over, other_version_shells, running_shells, shell_count,
+    speaks_this_version, window_requests,
+};
+#[cfg(test)]
 pub(crate) use shell_host::{connect_to_test_shell_host, connect_to_test_shell_host_at};
-pub(crate) use shell_host::{
-    disconnect_from_shell_host, end_all_shells, running_shells, window_requests,
-};
-pub(crate) use shell_host::{
-    end_shell_host_of_other_version, other_version_shells, shell_count, speaks_this_version,
-};
 
 // The window tests type POSIX commands into `/bin/sh`, and the screenshot tests need a text
 // system that GPUI makes public on macOS and Linux only.

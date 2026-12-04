@@ -10,7 +10,6 @@ use gpui::{App, AppContext};
 use ruta::{config, settings};
 
 fn main() {
-    #[cfg(unix)]
     if let Some(socket) = ruta::shell_host::socket_in_args(std::env::args_os().skip(1)) {
         if let Err(error) = ruta::shell_host::run(&socket) {
             eprintln!("ruta: the shell host stopped: {error:#}");
@@ -18,7 +17,6 @@ fn main() {
         }
         return;
     }
-    #[cfg(unix)]
     if ruta::shell_host::asks_for_version(std::env::args_os().skip(1)) {
         ruta::shell_host::print_version();
         return;

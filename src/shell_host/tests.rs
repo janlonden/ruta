@@ -1,8 +1,10 @@
 //! Tests of the shell host and a window's connection to it. Each test runs a shell host in a
-//! thread on a socket of its own, with real `/bin/sh` shells. This module also holds the
-//! helpers that start such a shell host for the tests of the PTY and the windows.
+//! thread on a socket or a named pipe of its own, with real `/bin/sh` shells, or `cmd.exe` on
+//! Windows. This module also holds the helpers that start such a shell host for the tests of
+//! the PTY and the windows.
 
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 use std::sync::OnceLock;
@@ -10,11 +12,14 @@ use std::thread::JoinHandle;
 
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::Term;
+#[cfg(unix)]
 use futures::channel::mpsc::UnboundedReceiver;
 
 use super::protocol::{ToHost, ToWindow};
 use super::*;
-use crate::pty::{Event, Listener, Size, new_term};
+#[cfg(unix)]
+use crate::pty::Event;
+use crate::pty::{Listener, ReportedFolder, Size, new_term};
 use crate::testing::{self, sh, wait_for};
 
 const SIZE: Size = Size {
@@ -25,8 +30,18 @@ const SIZE: Size = Size {
 };
 
 /// A socket in a new folder of its own.
+#[cfg(unix)]
 pub(crate) fn new_socket() -> PathBuf {
     testing::folder("host").join("s")
+}
+
+/// A named pipe of its own.
+#[cfg(windows)]
+pub(crate) fn new_socket() -> PathBuf {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    PathBuf::from(format!(r"\\.\pipe\ruta-test-{}-{n}", std::process::id()))
 }
 
 /// Starts a shell host in a thread on `socket`, and returns the thread, which ends when the
@@ -42,6 +57,7 @@ pub(crate) fn serve_in_thread(socket: &Path) -> JoinHandle<()> {
 /// window sends `EndAll`.
 pub(crate) fn serve_another_version_in_thread(socket: &Path, shells: u32) -> JoinHandle<()> {
     let listener = serve::bind(socket).unwrap().unwrap();
+    #[cfg(unix)]
     let socket = socket.to_path_buf();
     let hello = ToWindow::Hello {
         version: protocol::VERSION + 1,
@@ -61,6 +77,8 @@ pub(crate) fn serve_another_version_in_thread(socket: &Path, shells: u32) -> Joi
                 .unwrap_or(false)
             {}
             if ended {
+                // A named pipe goes away with its listener when the thread returns.
+                #[cfg(unix)]
                 std::fs::remove_file(&socket).unwrap();
                 return;
             }
@@ -82,17 +100,33 @@ pub(crate) fn shared_connection() -> Arc<Connection> {
     Arc::clone(SHARED.get_or_init(connection))
 }
 
-/// A program file in an app bundle of a new folder, which prints `printed` and exits with
-/// `status`, as a newly installed Ruta answers the flag `--protocol-version`.
-fn program_that_prints(printed: &str, status: u8) -> PathBuf {
-    let program = testing::folder("program").join("Ruta.app/Contents/MacOS/ruta");
-    std::fs::create_dir_all(program.parent().unwrap()).unwrap();
-    std::fs::write(
-        &program,
-        format!("#!/bin/sh\nprintf '{printed}'\nexit {status}\n"),
-    )
-    .unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+/// A program file in an app bundle of a new folder, which prints `version` and exits with
+/// `status`, as a newly installed Ruta answers the flag `--protocol-version`. On Windows it is
+/// a `.cmd` file.
+fn program_that_prints(version: u32, status: u8) -> PathBuf {
+    let bundle = testing::folder("program").join("Ruta.app/Contents/MacOS");
+    std::fs::create_dir_all(&bundle).unwrap();
+    #[cfg(unix)]
+    let program = {
+        let program = bundle.join("ruta");
+        std::fs::write(
+            &program,
+            format!("#!/bin/sh\nprintf '{version}\\n'\nexit {status}\n"),
+        )
+        .unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        program
+    };
+    #[cfg(windows)]
+    let program = {
+        let program = bundle.join("ruta.cmd");
+        std::fs::write(
+            &program,
+            format!("@echo off\r\necho {version}\r\nexit /b {status}\r\n"),
+        )
+        .unwrap();
+        program
+    };
     // On Linux a shell that another test thread forks while the file is open for writing
     // keeps it open until its exec, and running the program fails with "Text file busy"
     // until then.
@@ -104,12 +138,12 @@ fn program_that_prints(printed: &str, status: u8) -> PathBuf {
 
 /// A program file of a new install that speaks this Ruta's protocol version.
 pub(crate) fn program_of_this_version() -> PathBuf {
-    program_that_prints(&format!("{}\\n", protocol::VERSION), 0)
+    program_that_prints(protocol::VERSION, 0)
 }
 
 /// A program file of a new install that speaks another protocol version.
 pub(crate) fn program_of_another_version() -> PathBuf {
-    program_that_prints(&format!("{}\\n", protocol::VERSION + 1), 0)
+    program_that_prints(protocol::VERSION + 1, 0)
 }
 
 /// A terminal state that nothing reads but the test.
@@ -123,15 +157,23 @@ fn term() -> (Arc<FairMutex<Term<Listener>>>, Listener) {
     )
 }
 
-/// Opens `/bin/sh` in a new folder through `connection`.
+/// Opens the test shell in a new folder through `connection`.
 fn open(connection: &Connection) -> (ShellId, u32) {
     let (term, listener) = term();
     connection
-        .open(&sh(), &testing::folder("shell"), SIZE, term, listener)
+        .open(
+            &sh(),
+            &testing::folder("shell"),
+            SIZE,
+            term,
+            listener,
+            ReportedFolder::default(),
+        )
         .unwrap()
 }
 
 #[test]
+#[cfg(unix)]
 fn the_socket_folder_is_open_only_to_its_owner() {
     let socket = testing::folder("private").join("state/shell-hosts/s");
     let listener = serve::bind(&socket).unwrap();
@@ -144,6 +186,7 @@ fn the_socket_folder_is_open_only_to_its_owner() {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_socket_folder_that_others_can_open_is_closed_to_them() {
     let folder = testing::folder("opened");
     std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -197,7 +240,14 @@ fn a_shell_that_cant_start_says_why() {
         args: vec![],
     };
     let error = connection()
-        .open(&shell, &testing::folder("missing"), SIZE, term, listener)
+        .open(
+            &shell,
+            &testing::folder("missing"),
+            SIZE,
+            term,
+            listener,
+            ReportedFolder::default(),
+        )
         .unwrap_err();
     assert!(format!("{error:#}").contains("/no/such/shell"), "{error:#}");
 }
@@ -212,6 +262,7 @@ fn ending_every_shell_empties_the_list() {
 }
 
 /// A terminal state whose events the test reads.
+#[cfg(unix)]
 fn term_with_events() -> (
     Arc<FairMutex<Term<Listener>>>,
     Listener,
@@ -223,17 +274,26 @@ fn term_with_events() -> (
 }
 
 /// The events that arrived so far.
+#[cfg(unix)]
 fn arrived(events: &mut UnboundedReceiver<Event>) -> Vec<Event> {
     std::iter::from_fn(|| events.try_recv().ok()).collect()
 }
 
 /// Opens `/bin/sh` in `folder` through a first connection to a shell host on `socket`, types
 /// `command`, waits until the screen shows `shown`, and disconnects. The shell keeps running.
+#[cfg(unix)]
 fn type_and_disconnect(socket: &Path, folder: &Path, command: &[u8], shown: &str) -> ShellId {
     let first = Connection::connect(socket).unwrap();
     let (term, listener) = term();
     let (shell, _) = first
-        .open(&sh(), folder, SIZE, Arc::clone(&term), listener)
+        .open(
+            &sh(),
+            folder,
+            SIZE,
+            Arc::clone(&term),
+            listener,
+            ReportedFolder::default(),
+        )
         .unwrap();
     first.input(shell, command);
     wait_for("the first window shows the output", || {
@@ -243,6 +303,7 @@ fn type_and_disconnect(socket: &Path, folder: &Path, command: &[u8], shown: &str
 }
 
 #[test]
+#[cfg(unix)]
 fn a_replay_shows_the_kept_output_and_rings_only_the_bells_that_no_window_received() {
     let socket = new_socket();
     serve_in_thread(&socket);
@@ -262,7 +323,16 @@ fn a_replay_shows_the_kept_output_and_rings_only_the_bells_that_no_window_receiv
 
     let second = Connection::connect(&socket).unwrap();
     let (term, listener, mut events) = term_with_events();
-    assert!(second.attach(shell, Arc::clone(&term), listener).unwrap());
+    assert!(
+        second
+            .attach(
+                shell,
+                Arc::clone(&term),
+                listener,
+                ReportedFolder::default()
+            )
+            .unwrap()
+    );
     let text = screen(&term.lock());
     assert!(
         text.contains("before-42") && text.contains("after-42"),
@@ -276,6 +346,7 @@ fn a_replay_shows_the_kept_output_and_rings_only_the_bells_that_no_window_receiv
 }
 
 #[test]
+#[cfg(unix)]
 fn a_replay_drops_the_replies_to_the_queries_in_its_bytes() {
     let socket = new_socket();
     serve_in_thread(&socket);
@@ -289,7 +360,16 @@ fn a_replay_drops_the_replies_to_the_queries_in_its_bytes() {
 
     let second = Connection::connect(&socket).unwrap();
     let (term, listener, mut events) = term_with_events();
-    assert!(second.attach(shell, Arc::clone(&term), listener).unwrap());
+    assert!(
+        second
+            .attach(
+                shell,
+                Arc::clone(&term),
+                listener,
+                ReportedFolder::default()
+            )
+            .unwrap()
+    );
     assert!(screen(&term.lock()).contains("asked-42"));
     let replies: Vec<Event> = arrived(&mut events)
         .into_iter()
@@ -334,7 +414,11 @@ fn a_launch_with_no_other_window_connected_doesnt_hand_over() {
 #[test]
 fn a_window_that_attaches_to_a_shell_that_is_gone_gets_nothing() {
     let (term, listener) = term();
-    assert!(!connection().attach(ShellId(99), term, listener).unwrap());
+    assert!(
+        !connection()
+            .attach(ShellId(99), term, listener, ReportedFolder::default())
+            .unwrap()
+    );
 }
 
 #[test]
@@ -346,6 +430,8 @@ fn the_shell_host_ends_once_its_last_shell_ended_and_no_window_is_connected() {
     connection.input(shell, b"exit\r");
     drop(connection);
     wait_for("the shell host ends", || host.is_finished());
+    assert!(Connection::connect(&socket).is_err());
+    #[cfg(unix)]
     assert!(!socket.exists());
 }
 
@@ -363,6 +449,7 @@ fn the_shell_host_keeps_running_while_a_shell_runs_without_a_window() {
 }
 
 /// The text on the screen of `term`, one line per row.
+#[cfg(unix)]
 fn screen(term: &Term<Listener>) -> String {
     let mut text = String::new();
     let mut line = None;
@@ -394,7 +481,7 @@ fn a_program_of_this_version_speaks_it() {
 
 #[test]
 fn a_program_that_fails_does_not_speak_this_version() {
-    let program = program_that_prints(&format!("{}\\n", protocol::VERSION), 1);
+    let program = program_that_prints(protocol::VERSION, 1);
     assert!(!program_speaks_this_version(&program));
     assert!(!program_speaks_this_version(Path::new("/no/such/program")));
 }
@@ -416,6 +503,7 @@ fn ending_a_shell_host_of_another_version_waits_until_it_is_gone() {
     let socket = new_socket();
     let host = serve_another_version_in_thread(&socket, 3);
     end_shell_host(&socket).unwrap();
+    #[cfg(unix)]
     assert!(!socket.exists());
     wait_for("the shell host ends", || host.is_finished());
 }

@@ -65,8 +65,8 @@ embed-resource = "3"
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-# The snapshot of the system's processes that `process.rs` reads to find a shell's child processes, and the console call that lets the shells take Ctrl+C.
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }
+# The snapshot of the system's processes that `process.rs` reads to find a shell's child processes, the console call that lets the shells take Ctrl+C, and the named pipe of the shell host that only the current user can open.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # GPUI turns on neither display server by default.

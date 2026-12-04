@@ -16,7 +16,7 @@ mod file;
 pub(crate) use file::{Writer, default_path, load};
 // The app writes through `Writer`, and the window tests, which need a POSIX shell, write their
 // files with `save`.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 pub(crate) use file::save;
 
 /// One window as the state file holds it.

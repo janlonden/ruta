@@ -207,7 +207,52 @@ fn a_command_in_the_foreground_gets_a_window_change_after_a_replay() {
         .find(|listed| listed.pid == pty.pid())
         .unwrap();
 
-    let (attached, _events) = Pty::attach(&connection, &listed).unwrap().unwrap();
+    let (attached, _events) = Pty::attach(&connection, &listed, &folder).unwrap().unwrap();
     wait_for("the command repaints", || folder.join("winched").exists());
     attached.write(vec![0x03]);
+}
+
+/// Types a command into `pty` that reports `folder` the way cmd's prompt does on Windows
+/// (ADR 0005).
+fn report_folder(pty: &Pty, folder: &str) {
+    pty.write(format!("printf '\\033]9;9;\"%s\"\\033\\\\' '{folder}'\r").into_bytes());
+}
+
+#[test]
+fn a_folder_that_the_shell_reports_reaches_its_terminal() {
+    let (pty, _events) = spawn(&testing::folder("report"), SIZE).unwrap();
+    assert_eq!(pty.reported_folder(), None);
+    report_folder(&pty, "/reported/first");
+    wait_for("the first report arrives", || {
+        pty.reported_folder() == Some(PathBuf::from("/reported/first"))
+    });
+    report_folder(&pty, "/reported/second");
+    wait_for("the second report arrives", || {
+        pty.reported_folder() == Some(PathBuf::from("/reported/second"))
+    });
+}
+
+#[test]
+fn a_shown_shell_has_the_folder_it_reported_last_after_its_kept_output_lost_the_report() {
+    let folder = testing::folder("report-replay");
+    let connection = shared_connection();
+    let (pty, _events) = spawn(&folder, SIZE).unwrap();
+    report_folder(&pty, "/reported/before");
+    wait_for("the report arrives", || pty.reported_folder().is_some());
+    // More than the 4 MiB that the shell host keeps, written while no window shows the shell.
+    pty.write(b"head -c 5000000 /dev/zero | tr '\\0' x; touch done\r".to_vec());
+    pty.detach();
+    wait_for("the shell writes", || folder.join("done").exists());
+    let listed = connection
+        .list()
+        .unwrap()
+        .into_iter()
+        .find(|listed| listed.pid == pty.pid())
+        .unwrap();
+
+    let (shown, _events) = Pty::attach(&connection, &listed, &folder).unwrap().unwrap();
+    assert_eq!(
+        shown.reported_folder(),
+        Some(PathBuf::from("/reported/before"))
+    );
 }

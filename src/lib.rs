@@ -55,12 +55,7 @@ mod rename_field;
 mod saved;
 mod search;
 pub mod settings;
-// Windows keeps its own PTYs until ticket 05 of `.scratch/shell-host` moves them.
-#[cfg(unix)]
 pub mod shell_host;
-// macOS and Linux ask the system for a shell's folder (ADR 0005), so only Windows scans the
-// output for it.
-#[cfg(any(windows, test))]
 mod shell_integration;
 mod shell_program;
 mod shell_quoting;
@@ -91,7 +86,7 @@ mod testing;
 /// The tests write keystrokes as the macOS defaults, such as `cmd-t cmd-w`. This turns each
 /// default key of a command into that command's default key on the current platform, and
 /// leaves the other keystrokes as they are.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 fn test_keys(macos: &str) -> String {
     use command::{Command, Platform};
     macos
