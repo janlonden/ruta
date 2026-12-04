@@ -1,21 +1,25 @@
 //! Ruta arranges terminals on a grid and shows the files and git changes of the focused
 //! terminal's folder. Each module is in one layer of `docs/rust-standards.md`:
 //!
-//! - The pure core has no GPUI types and no I/O: `arrangement`, `character_cells`, `colors`,
-//!   `command`, `config`, `confirmation`, `editor`, `ending`, `file_search`, `file_tree`, `font_size`,
-//!   `git/parse.rs`, `grid`, `joining_characters`, `keyboard`, `keys`, `links`, `list`,
-//!   `markdown`, `menu`, `mouse`, `palette`, `percent_decoding`, `pointer`, `preview`,
-//!   `process/children.rs`, `saved`, `search`, `shell_host/output.rs`, `shell_host/protocol.rs`,
-//!   `shell_host/socket.rs`, `shell_integration`, `shell_program`, `shell_quoting`, `sidebar`,
-//!   `status`, `toolbar` and `update`.
-//! - The edge does I/O without GPUI: `git`, `locking`, `old_program`, `process`, `pty`, `shell_host`,
-//!   `watch`, and the files `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`,
-//!   `preview/read.rs`, `saved/file.rs`, `update/program_file.rs` and `update/release.rs`.
+//! - The pure core has no GPUI types and no I/O: `arrangement`, `character_cells`,
+//!   `claude_bell/offer.rs`, `claude_settings`, `colors`, `command`, `config`, `confirmation`,
+//!   `editor`, `ending`, `file_search`, `file_tree`, `font_size`, `git/parse.rs`, `grid`,
+//!   `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`, `menu`, `mouse`,
+//!   `palette`, `percent_decoding`, `pointer`, `preview`, `process/children.rs`, `saved`,
+//!   `search`, `shell_host/output.rs`, `shell_host/protocol.rs`, `shell_host/socket.rs`,
+//!   `shell_integration`, `shell_program`, `shell_quoting`, `sidebar`, `status`, `toolbar` and
+//!   `update`.
+//! - The edge does I/O without GPUI: `git`, `locking`, `old_program`, `process`, `pty`,
+//!   `shell_host`, `watch`, and the files `claude_settings/file.rs`, `config/file.rs`,
+//!   `file_search/find.rs`, `file_tree/read.rs`, `preview/read.rs`, `saved/file.rs`,
+//!   `update/program_file.rs` and `update/release.rs`.
 //! - The shell holds the GPUI views, windows and actions: every other module.
 
 mod actions;
 mod arrangement;
 mod character_cells;
+mod claude_bell;
+mod claude_settings;
 mod colors;
 mod command;
 pub mod config;

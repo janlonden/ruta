@@ -384,6 +384,11 @@ pub(crate) struct Saved {
     /// before it was saved have none, which means 0.
     #[serde(default)]
     pub(crate) font_size_change: i32,
+    /// Whether the user answered "Not now" to Ruta's offer to turn on Claude Code's bell,
+    /// which hides the bell pill for good (`docs/design.md`, Claude Code's bell). Files
+    /// from before it was saved have none, which means no answer.
+    #[serde(default)]
+    pub(crate) claude_bell_declined: bool,
     /// The shell host that gave the terminals' shells their numbers. A file without shells has
     /// none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -497,8 +502,8 @@ impl Saved {
             .collect()
     }
 
-    /// The saved windows that have terminals and the font size change in `text`, or `None`
-    /// when `text` is not a state file.
+    /// The saved windows that have terminals, the font size change, the answer to the bell's
+    /// offer and the shell host in `text`, or `None` when `text` is not a state file.
     fn from_json(text: &str) -> Option<Saved> {
         let saved: Saved = serde_json::from_str(text).ok()?;
         let windows = saved

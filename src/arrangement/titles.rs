@@ -71,6 +71,19 @@ impl Arrangement {
             .then(|| self.with_statuses_changed(|statuses| statuses.extend(changed)))
     }
 
+    /// The commands in `commands` that their terminal didn't have at the last poll, such as
+    /// one the user just started.
+    pub(crate) fn new_commands<'a>(
+        &'a self,
+        commands: &'a [(TerminalId, Option<String>)],
+    ) -> impl Iterator<Item = (TerminalId, &'a str)> {
+        commands.iter().filter_map(|(id, command)| {
+            let command = command.as_deref()?;
+            self.statuses.get(id)?.update(Some(command))?;
+            Some((*id, command))
+        })
+    }
+
     /// Takes the title that the program in terminal `id` set, or `None` when it reset it, as
     /// `Status::set_program_title` does. Returns `None` when the title stays the same.
     #[must_use]

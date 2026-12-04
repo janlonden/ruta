@@ -34,6 +34,7 @@ pub fn start(cx: &mut App) {
     }
     start_notifications(cx);
     crate::updates::start(cx);
+    crate::claude_bell::start(cx);
     start_with(saved::default_path(), Shell::login(), cx);
 }
 
@@ -95,6 +96,7 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
         .detach();
 
     settings::set_font_size_change(saved.font_size_change, cx);
+    crate::claude_bell::set_declined(saved.claude_bell_declined, cx);
     open_restored(&saved, shell, cx);
     ask_to_end_other_version(cx);
 }
@@ -139,6 +141,7 @@ fn open_new_window(shell: Shell, cx: &mut App) {
         let saved = Saved {
             windows: vec![closed],
             font_size_change: settings::font_size_change(cx),
+            claude_bell_declined: crate::claude_bell::is_declined(cx),
             shell_host: shell_host_id(cx),
         };
         open_restored(&saved, shell, cx);

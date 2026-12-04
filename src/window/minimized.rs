@@ -13,6 +13,7 @@ use gpui::{
 use super::{OpenBox, RutaWindow};
 use crate::actions::{RestoreMinimized, shown_key};
 use crate::arrangement::Arrangement;
+use crate::claude_bell::offer;
 use crate::colors::Theme;
 use crate::grid::TerminalId;
 use crate::look::{
@@ -25,7 +26,7 @@ use crate::toolbar;
 
 /// How often the window asks for the command in the foreground of each terminal. Nothing
 /// signals a change of the foreground process group, so the window polls it.
-const STATUS_INTERVAL: Duration = Duration::from_millis(500);
+pub(crate) const STATUS_INTERVAL: Duration = Duration::from_millis(500);
 
 /// The field that edits a terminal's title, while it is open.
 pub(super) struct Renaming {
@@ -136,11 +137,26 @@ impl RutaWindow {
             let commands = foreground_commands(this, cx).await?;
             let poll = |arrangement: &Arrangement| arrangement.poll(&commands);
             this.update_in(cx, |this, window, cx| {
+                let claude_code = this
+                    .arrangement
+                    .new_commands(&commands)
+                    .any(|(id, command)| this.runs_claude_code(id, command, cx));
                 this.change_arrangement(poll, window, cx);
                 this.save_after_folder_change(cx);
+                if claude_code {
+                    crate::claude_bell::claude_code_started(cx);
+                }
             })
         };
         Self::every(STATUS_INTERVAL, step, window, cx)
+    }
+
+    /// Whether terminal `id`, with `command` in the foreground, runs Claude Code.
+    fn runs_claude_code(&self, id: TerminalId, command: &str, cx: &App) -> bool {
+        let program = self
+            .terminal(id)
+            .and_then(|view| view.read(cx).pty().foreground_program());
+        offer::is_claude_code(command, program.as_deref())
     }
 
     /// Gives the window the focused terminal's title, so that the Window menu, Mission Control

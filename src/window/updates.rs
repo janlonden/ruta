@@ -1,14 +1,13 @@
 //! The update pill at the right end of the toolbar and what the palette's entries of an Update
 //! do (`docs/design.md`, Updates). This module is in the shell.
 
-use gpui::{App, Context, IntoElement, MouseButton, SharedString, Window, div, prelude::*, px};
-use gpui_kit::component::tooltip::Tooltip;
+use gpui::{App, Context, IntoElement, MouseButton, SharedString, Window, prelude::*};
 
 use super::{OPENED_SPLIT, RutaWindow, home_folder};
 use crate::command::Platform;
-use crate::look::{self, MINIMIZED_BAR_PADDING, UPDATE_PILL_ICON};
+use crate::look::UPDATE_PILL_ICON;
 use crate::shell_program::Shell;
-use crate::toolbar::UpdatePill;
+use crate::toolbar::Pill;
 use crate::update;
 use crate::updates;
 
@@ -18,25 +17,11 @@ impl RutaWindow {
     /// file.
     pub(super) fn render_update_pill(
         label: SharedString,
-        pill: UpdatePill,
+        pill: Pill,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let shown = match pill {
-            UpdatePill::Label => label.clone(),
-            UpdatePill::Icon => UPDATE_PILL_ICON.into(),
-        };
-        div()
-            .id("update-pill")
-            .debug_selector(|| format!("update-pill: {label}"))
-            .flex_none()
-            .mr(px(MINIMIZED_BAR_PADDING))
-            .child(
-                look::pill(shown, None, look::theme(cx), cx)
-                    .debug_selector(|| "update-pill".into()),
-            )
-            .when(pill == UpdatePill::Icon, |element| {
-                element.tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
-            })
+        Self::render_pill("update-pill", label.clone(), UPDATE_PILL_ICON, pill, cx)
+            .debug_selector(move || format!("update-pill: {label}"))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| {
