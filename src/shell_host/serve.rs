@@ -19,6 +19,7 @@ use super::protocol::{
 use super::{Frames, Stream, StreamListener};
 use crate::pty::Size;
 use crate::pty::hosted::{self, PtyControl};
+#[cfg(any(windows, test))]
 use crate::shell_integration::FolderScanner;
 use crate::shell_program::Shell;
 
@@ -143,10 +144,28 @@ struct HostedShell {
     output: Output,
     /// The window that receives the shell's output.
     window: Option<WindowId>,
-    /// Finds the folders that the shell reports through shell integration (ADR 0005).
+    /// Finds the folders that the shell reports through shell integration (ADR 0005). Only
+    /// Windows needs them, because macOS and Linux read a shell's folder from its process, and
+    /// the shell host does no more than it must (ADR 0008). The tests of the reports run on
+    /// every platform.
+    #[cfg(any(windows, test))]
     scanner: FolderScanner,
     /// The last folder the shell reported, which a replay may no longer hold.
     folder: Option<PathBuf>,
+}
+
+impl HostedShell {
+    /// The folder that the shell reports in `bytes`, when it differs from the one it reported
+    /// before, which it then keeps.
+    #[cfg(any(windows, test))]
+    fn new_folder(&mut self, bytes: &[u8]) -> Option<PathBuf> {
+        let folder = self
+            .scanner
+            .scan(bytes)
+            .filter(|folder| self.folder.as_ref() != Some(folder))?;
+        self.folder = Some(folder.clone());
+        Some(folder)
+    }
 }
 
 impl State {
@@ -353,6 +372,7 @@ impl Host {
                     size,
                     output: Output::default(),
                     window: Some(window),
+                    #[cfg(any(windows, test))]
                     scanner: FolderScanner::default(),
                     folder: None,
                 },
@@ -380,8 +400,8 @@ impl Host {
         }
     }
 
-    /// Keeps the shell's output and the folder it reports, and sends both to its window when
-    /// one is connected.
+    /// Keeps the shell's output, and on Windows the folder it reports, and sends both to its
+    /// window when one is connected.
     fn output(&self, id: ShellId, bytes: &[u8]) {
         let mut state = self.lock();
         let window = state
@@ -403,15 +423,11 @@ impl Host {
             return;
         };
         shell.output = std::mem::take(&mut shell.output).push(bytes, delivery);
-        let reported = shell
-            .scanner
-            .scan(bytes)
-            .filter(|folder| shell.folder.as_ref() != Some(folder));
-        if let Some(folder) = reported {
-            shell.folder = Some(folder.clone());
-            if let Some(window) = window {
-                state.send(window, &ToWindow::Folder { shell: id, folder });
-            }
+        #[cfg(any(windows, test))]
+        if let Some(folder) = shell.new_folder(bytes)
+            && let Some(window) = window
+        {
+            state.send(window, &ToWindow::Folder { shell: id, folder });
         }
     }
 
