@@ -3,7 +3,7 @@
 A tag such as `v0.2.0` makes `.github/workflows/release.yml` build and publish a GitHub Release. `docs/adr/0004-releases-with-an-install-script.md` and `docs/adr/0006-a-windows-release-with-a-powershell-install-script.md` have the reasons for the setup.
 
 1. Set the new version in `Cargo.toml` and in both version strings of `macos/Info.plist`, then run `cargo build` so `Cargo.lock` follows. `build.rs` takes the version of `ruta.exe` from `Cargo.toml`.
-2. Write the release notes in `docs/releases/<version>.md`, such as `docs/releases/0.2.0.md`. They list what a user notices since the last release, grouped under headings, from `git log --no-merges v<last version>..`. The files of earlier releases show the form.
+2. Write the release notes in `docs/releases/<version>.md`, such as `docs/releases/0.2.0.md`. They list what a user notices since the last release, grouped under headings, from `git log --no-merges v<last version>..`. The files of earlier releases show the form. When `VERSION` in `src/shell_host/protocol.rs` changed since the last release (`git diff v<last version>.. -- src/shell_host/protocol.rs`), the notes say so: the restart after the update ends every terminal, because the new Ruta can't talk to the old shell host (`docs/design.md`, Updates).
 3. Run `./check.sh`, which runs the gate on the Mac and in the Linux container, and clippy for Windows (`docs/rust-standards.md`).
 4. Commit, tag and push:
 

@@ -121,7 +121,7 @@ pub(super) fn on_close(window: &mut Window, cx: &mut Context<RutaWindow>) {
         }
         let close = ask_before_ending(
             "A command is running in this window.",
-            "Closing the window ends it.",
+            Some("Closing the window ends it."),
             "Close",
             window,
             cx,

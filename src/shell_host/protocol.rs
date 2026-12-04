@@ -10,8 +10,20 @@ use std::path::PathBuf;
 use crate::pty::Size;
 
 /// The version of these messages. A window and a shell host of different versions can't talk,
-/// and the hello tells them so (`docs/design.md`, Updates).
+/// and the hello tells them so (`docs/design.md`, Updates). Change it with every change to the
+/// messages, because a restart after an update keeps the shell host only when the version
+/// stays.
 pub(crate) const VERSION: u32 = 1;
+
+/// Whether a program that printed `printed` for the flag `--protocol-version`, or failed to
+/// (`None`), speaks `VERSION`, so that a restart into it keeps the shells (`docs/design.md`,
+/// Updates). A program that prints no number, such as one from before the flag, doesn't.
+pub(crate) fn speaks_this_version(printed: Option<&[u8]>) -> bool {
+    printed
+        .and_then(|printed| std::str::from_utf8(printed).ok())
+        .and_then(|printed| printed.trim().parse::<u32>().ok())
+        == Some(VERSION)
+}
 
 /// The longest frame either side accepts: a replay of 4 MiB with room to spare. A longer
 /// length means the bytes on the socket aren't frames.
@@ -54,7 +66,8 @@ pub(crate) enum ToHost {
     Resize { shell: ShellId, size: Size },
     /// Hangs up the shell. No `ToWindow::Ended` follows.
     End { shell: ShellId },
-    /// Hangs up every shell of the shell host.
+    /// Hangs up every shell of the shell host. A window of another version sends it too, so
+    /// its bytes never change.
     EndAll,
     /// Asks for `ToWindow::Shells`.
     List,
@@ -72,8 +85,9 @@ pub(crate) enum ToHost {
 /// A message from the shell host to a window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ToWindow {
-    /// The answer to the window's hello.
-    Hello { version: u32 },
+    /// The answer to the window's hello, with the number of shells that run, which a window
+    /// of another version counts before it ends them.
+    Hello { version: u32, shells: u32 },
     /// The shell of a `ToHost::Open` runs.
     Opened { shell: ShellId, pid: u32 },
     /// The shell of a `ToHost::Open` couldn't start, and why.
@@ -120,7 +134,8 @@ pub(crate) fn next_frame(bytes: &[u8]) -> Result<Option<(&[u8], usize)>, FrameTo
     Ok(bytes.get(LENGTH_BYTES..end).map(|body| (body, end)))
 }
 
-// The kinds of the messages. Hello is 0 in both directions and never changes.
+// The kinds of the messages. Hello is 0 in both directions, and neither the hellos nor EndAll
+// ever change.
 const HELLO: u8 = 0;
 const OPEN: u8 = 1;
 const INPUT: u8 = 2;
@@ -226,7 +241,9 @@ impl ToWindow {
     pub(crate) fn encode(&self) -> Vec<u8> {
         let frame = Frame::default();
         match self {
-            ToWindow::Hello { version } => frame.kind(HELLO).number(*version),
+            ToWindow::Hello { version, shells } => {
+                frame.kind(HELLO).number(*version).number(*shells)
+            }
             ToWindow::Opened { shell, pid } => frame.kind(OPENED).shell(*shell).number(*pid),
             ToWindow::NotOpened { problem } => frame.kind(NOT_OPENED).bytes(problem.as_bytes()),
             ToWindow::Shells(shells) => shells.iter().fold(
@@ -262,6 +279,7 @@ impl ToWindow {
         let message = match fields.byte()? {
             HELLO => ToWindow::Hello {
                 version: fields.number()?,
+                shells: fields.number()?,
             },
             OPENED => ToWindow::Opened {
                 shell: fields.shell()?,

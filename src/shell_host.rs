@@ -7,7 +7,9 @@ use std::ffi::OsString;
 use std::io::{self, ErrorKind, Read};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use anyhow::Context;
 
@@ -17,11 +19,22 @@ mod protocol;
 mod serve;
 mod socket;
 
-pub(crate) use connection::Connection;
+pub(crate) use connection::{Connection, OtherVersion, end_shell_host};
 pub(crate) use protocol::{ListedShell, ShellId};
 
 /// The flag that makes `ruta` the shell host, followed by the socket's path.
 const FLAG: &str = "--shell-host";
+
+/// The flag that makes `ruta` print the version of the protocol between a window and the
+/// shell host, and exit.
+const VERSION_FLAG: &str = "--protocol-version";
+
+/// How long a restart waits for the new program to print its version. A program from before
+/// the flag starts the app instead, and the wait ends it.
+const VERSION_PATIENCE: Duration = Duration::from_secs(5);
+
+/// How often the restart looks whether the new program has exited.
+const VERSION_INTERVAL: Duration = Duration::from_millis(10);
 
 /// The bytes of one read from the socket.
 const READ_SIZE: usize = 64 * 1024;
@@ -31,6 +44,56 @@ const READ_SIZE: usize = 64 * 1024;
 pub fn socket_in_args(args: impl IntoIterator<Item = OsString>) -> Option<PathBuf> {
     let mut args = args.into_iter();
     (args.next()? == FLAG).then(|| args.next().map(PathBuf::from))?
+}
+
+/// Whether `args`, the program's arguments without the program, ask for the protocol's
+/// version.
+pub fn asks_for_version(args: impl IntoIterator<Item = OsString>) -> bool {
+    let mut args = args.into_iter();
+    args.next().is_some_and(|flag| flag == VERSION_FLAG) && args.next().is_none()
+}
+
+/// Prints the protocol's version, the answer to `VERSION_FLAG`.
+pub fn print_version() {
+    println!("{}", protocol::VERSION);
+}
+
+/// Whether the program file `program` speaks the protocol version of this Ruta, so that a
+/// restart into it keeps the shells (`docs/design.md`, Updates). It runs the program with
+/// `VERSION_FLAG` and blocks until it exits, for up to `VERSION_PATIENCE`.
+pub(crate) fn program_speaks_this_version(program: &Path) -> bool {
+    protocol::speaks_this_version(printed_version(program).as_deref())
+}
+
+/// What `program` prints for `VERSION_FLAG`, or `None` when it can't start, fails or takes
+/// longer than `VERSION_PATIENCE`.
+fn printed_version(program: &Path) -> Option<Vec<u8>> {
+    let mut child = Command::new(program)
+        .arg(VERSION_FLAG)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(None) if start.elapsed() < VERSION_PATIENCE => {
+                std::thread::sleep(VERSION_INTERVAL);
+            }
+            Ok(Some(status)) if status.success() => break,
+            _ => {
+                // A program that is still running is ended, and one that has exited can't
+                // be killed, which changes nothing.
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let mut printed = Vec::new();
+    child.stdout?.read_to_end(&mut printed).ok()?;
+    Some(printed)
 }
 
 /// Runs the shell host on `socket` until its last shell has ended and no window is connected.
@@ -47,19 +110,29 @@ pub fn run(socket: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Connects to the shell host of the running program, and starts it when none listens. Its
-/// socket is in the folder of the saved windows.
+/// The socket of the running program's shell host, in the folder of the saved windows.
 ///
 /// # Errors
 ///
-/// Returns why the program's path or the folder is unknown, or why the connection failed.
-pub(crate) fn connect() -> anyhow::Result<Arc<Connection>> {
+/// Returns why the program's path or the folder is unknown.
+pub(crate) fn socket() -> anyhow::Result<PathBuf> {
     let program = std::env::current_exe().context("finding the program file")?;
     let saved = crate::saved::default_path().context("finding the folder of the saved windows")?;
     let folder = saved
         .parent()
         .context("finding the folder of the saved windows")?;
-    Connection::connect_or_start(&socket::path(folder, &program), &program)
+    Ok(socket::path(folder, &program))
+}
+
+/// Connects to the shell host of the running program at `socket`, and starts it when none
+/// listens.
+///
+/// # Errors
+///
+/// Returns why the program's path is unknown, or why the connection failed.
+pub(crate) fn connect(socket: &Path) -> anyhow::Result<Arc<Connection>> {
+    let program = std::env::current_exe().context("finding the program file")?;
+    Connection::connect_or_start(socket, &program)
 }
 
 /// The bytes read from a socket that don't yet make a whole frame.

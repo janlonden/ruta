@@ -215,9 +215,17 @@ impl Host {
 
     fn handle(self: &Arc<Host>, window: WindowId, message: ToHost) {
         match message {
-            ToHost::Hello { .. } => self
-                .lock()
-                .send(window, &ToWindow::Hello { version: VERSION }),
+            ToHost::Hello { .. } => {
+                let state = self.lock();
+                let shells = state.shells.len() as u32;
+                state.send(
+                    window,
+                    &ToWindow::Hello {
+                        version: VERSION,
+                        shells,
+                    },
+                );
+            }
             ToHost::Open {
                 program,
                 args,

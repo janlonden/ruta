@@ -4,6 +4,8 @@
 
 use std::path::Path;
 #[cfg(unix)]
+use std::path::PathBuf;
+#[cfg(unix)]
 use std::sync::Arc;
 
 use futures::channel::mpsc::UnboundedReceiver;
@@ -11,7 +13,7 @@ use gpui::App;
 
 use crate::pty::{Event, Pty};
 #[cfg(unix)]
-use crate::shell_host::{Connection, ListedShell};
+use crate::shell_host::{Connection, ListedShell, OtherVersion};
 use crate::shell_program::Shell;
 use crate::terminal_view::INITIAL_SIZE;
 
@@ -20,6 +22,9 @@ use crate::terminal_view::INITIAL_SIZE;
 struct ShellHost {
     connection: Result<Arc<Connection>, String>,
     listed: Vec<ListedShell>,
+    /// The socket of a shell host of another protocol version and its number of shells, which
+    /// the launch asks to end.
+    other_version: Option<(PathBuf, usize)>,
 }
 
 #[cfg(unix)]
@@ -31,6 +36,20 @@ impl ShellHost {
         ShellHost {
             connection,
             listed: Vec::new(),
+            other_version: None,
+        }
+    }
+
+    /// The result of a connect to the shell host at `socket`.
+    fn connected(socket: &Path, connection: anyhow::Result<Arc<Connection>>) -> ShellHost {
+        let other_version = connection
+            .as_ref()
+            .err()
+            .and_then(anyhow::Error::downcast_ref::<OtherVersion>)
+            .map(|other| (socket.to_path_buf(), other.shells as usize));
+        ShellHost {
+            other_version,
+            ..ShellHost::new(connection.map_err(|error| format!("{error:#}")))
         }
     }
 }
@@ -45,8 +64,11 @@ fn connection(cx: &App) -> Option<&Arc<Connection>> {
 /// failure shows when a terminal opens, as the reason its shell can't start.
 #[cfg(unix)]
 pub(crate) fn connect_to_shell_host(cx: &mut App) {
-    let connection = crate::shell_host::connect().map_err(|error| format!("{error:#}"));
-    cx.set_global(ShellHost::new(connection));
+    let host = match crate::shell_host::socket() {
+        Ok(socket) => ShellHost::connected(&socket, crate::shell_host::connect(&socket)),
+        Err(error) => ShellHost::new(Err(format!("{error:#}"))),
+    };
+    cx.set_global(host);
 }
 
 /// Connects to a new shell host that runs in a thread of the test, unless the app has one.
@@ -61,8 +83,7 @@ pub(crate) fn connect_to_test_shell_host(cx: &mut App) {
 /// Connects to the shell host of the test that listens on `socket`.
 #[cfg(all(test, unix))]
 pub(crate) fn connect_to_test_shell_host_at(socket: &Path, cx: &mut App) {
-    let connection = Connection::connect(socket).map_err(|error| format!("{error:#}"));
-    cx.set_global(ShellHost::new(connection));
+    cx.set_global(ShellHost::connected(socket, Connection::connect(socket)));
 }
 
 /// Starts `shell` in `folder` in a new PTY, and returns it with the receiver of its events.
@@ -196,3 +217,67 @@ pub(crate) fn window_requests(cx: &App) -> Option<UnboundedReceiver<()>> {
 pub(crate) fn window_requests(_: &App) -> Option<UnboundedReceiver<()>> {
     None
 }
+
+/// Whether the program file `program` speaks the protocol version of the shell host, so that
+/// a restart into it keeps the shells (`docs/design.md`, Updates). It runs the program, so it
+/// belongs off the main thread.
+#[cfg(unix)]
+pub(crate) fn speaks_this_version(program: &Path) -> bool {
+    crate::shell_host::program_speaks_this_version(program)
+}
+
+/// Says no, because on Windows the shells end with the app, and a restart ends them.
+#[cfg(windows)]
+pub(crate) fn speaks_this_version(_: &Path) -> bool {
+    false
+}
+
+/// The number of shells that run in the shell host, which ending every shell ends.
+#[cfg(unix)]
+pub(crate) fn shell_count(cx: &App) -> usize {
+    // A shell host that doesn't answer has no shell left that a window shows.
+    connection(cx)
+        .and_then(|connection| connection.list().ok())
+        .map_or(0, |listed| listed.len())
+}
+
+/// Has none to count, because on Windows the shell host doesn't run yet.
+#[cfg(windows)]
+pub(crate) fn shell_count(_: &App) -> usize {
+    0
+}
+
+/// The number of shells of the shell host that the launch found speaking another protocol
+/// version, or `None` when it found none (`docs/design.md`, Updates).
+#[cfg(unix)]
+pub(crate) fn other_version_shells(cx: &App) -> Option<usize> {
+    let (_, shells) = cx.try_global::<ShellHost>()?.other_version.as_ref()?;
+    Some(*shells)
+}
+
+/// Finds none, because on Windows the shell host doesn't run yet.
+#[cfg(windows)]
+pub(crate) fn other_version_shells(_: &App) -> Option<usize> {
+    None
+}
+
+/// Ends every shell of the shell host of another protocol version, and waits until it is
+/// gone, so that the next launch starts a shell host of its own. The wait blocks the main
+/// thread, as the app is about to restart.
+#[cfg(unix)]
+pub(crate) fn end_shell_host_of_other_version(cx: &App) {
+    let Some((socket, _)) = cx
+        .try_global::<ShellHost>()
+        .and_then(|host| host.other_version.as_ref())
+    else {
+        return;
+    };
+    if let Err(error) = crate::shell_host::end_shell_host(socket) {
+        // The launch after the restart finds the old shell host again and asks again.
+        eprintln!("ruta: could not end the shell host of another version: {error:#}");
+    }
+}
+
+/// Does nothing, because on Windows the shell host doesn't run yet.
+#[cfg(windows)]
+pub(crate) fn end_shell_host_of_other_version(_: &App) {}

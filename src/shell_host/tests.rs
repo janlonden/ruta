@@ -2,7 +2,9 @@
 //! thread on a socket of its own, with real `/bin/sh` shells. This module also holds the
 //! helpers that start such a shell host for the tests of the PTY and the windows.
 
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
+use std::process::Command;
 use std::sync::OnceLock;
 use std::thread::JoinHandle;
 
@@ -10,6 +12,7 @@ use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::Term;
 use futures::channel::mpsc::UnboundedReceiver;
 
+use super::protocol::{ToHost, ToWindow};
 use super::*;
 use crate::pty::{Event, Listener, Size, new_term};
 use crate::testing::{self, sh, wait_for};
@@ -34,6 +37,37 @@ pub(crate) fn serve_in_thread(socket: &Path) -> JoinHandle<()> {
     std::thread::spawn(move || serve::serve(&listener, &socket))
 }
 
+/// Starts a stand-in for a shell host of another protocol version on `socket`, which says it
+/// has `shells` shells. It answers each connection with its hello, and the thread ends once a
+/// window sends `EndAll`.
+pub(crate) fn serve_another_version_in_thread(socket: &Path, shells: u32) -> JoinHandle<()> {
+    let listener = serve::bind(socket).unwrap().unwrap();
+    let socket = socket.to_path_buf();
+    let hello = ToWindow::Hello {
+        version: protocol::VERSION + 1,
+        shells,
+    };
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            // A window that only looks whether the socket listens has closed it already.
+            let _ = stream.write_all(&hello.encode());
+            let mut frames = Frames::default();
+            let mut ended = false;
+            while frames
+                .read(&mut stream, |body| {
+                    ended |= ToHost::decode(body) == Some(ToHost::EndAll);
+                })
+                .unwrap_or(false)
+            {}
+            if ended {
+                std::fs::remove_file(&socket).unwrap();
+                return;
+            }
+        }
+    })
+}
+
 /// A connection to a new shell host that runs in a thread on a socket of its own.
 pub(crate) fn connection() -> Arc<Connection> {
     let socket = new_socket();
@@ -46,6 +80,36 @@ pub(crate) fn connection() -> Arc<Connection> {
 pub(crate) fn shared_connection() -> Arc<Connection> {
     static SHARED: OnceLock<Arc<Connection>> = OnceLock::new();
     Arc::clone(SHARED.get_or_init(connection))
+}
+
+/// A program file in an app bundle of a new folder, which prints `printed` and exits with
+/// `status`, as a newly installed Ruta answers the flag `--protocol-version`.
+fn program_that_prints(printed: &str, status: u8) -> PathBuf {
+    let program = testing::folder("program").join("Ruta.app/Contents/MacOS/ruta");
+    std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+    std::fs::write(
+        &program,
+        format!("#!/bin/sh\nprintf '{printed}'\nexit {status}\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // On Linux a shell that another test thread forks while the file is open for writing
+    // keeps it open until its exec, and running the program fails with "Text file busy"
+    // until then.
+    wait_for("the program file can run", || {
+        Command::new(&program).output().is_ok()
+    });
+    program
+}
+
+/// A program file of a new install that speaks this Ruta's protocol version.
+pub(crate) fn program_of_this_version() -> PathBuf {
+    program_that_prints(&format!("{}\\n", protocol::VERSION), 0)
+}
+
+/// A program file of a new install that speaks another protocol version.
+pub(crate) fn program_of_another_version() -> PathBuf {
+    program_that_prints(&format!("{}\\n", protocol::VERSION + 1), 0)
 }
 
 /// A terminal state that nothing reads but the test.
@@ -310,4 +374,48 @@ fn screen(term: &Term<Listener>) -> String {
         text.push(cell.c);
     }
     text
+}
+
+#[test]
+fn the_version_flag_asks_for_the_protocol_version() {
+    assert!(asks_for_version([OsString::from("--protocol-version")]));
+    assert!(!asks_for_version([]));
+    assert!(!asks_for_version([OsString::from("README.md")]));
+    assert!(!asks_for_version(
+        ["--protocol-version", "README.md"].map(OsString::from)
+    ));
+}
+
+#[test]
+fn a_program_of_this_version_speaks_it() {
+    assert!(program_speaks_this_version(&program_of_this_version()));
+    assert!(!program_speaks_this_version(&program_of_another_version()));
+}
+
+#[test]
+fn a_program_that_fails_does_not_speak_this_version() {
+    let program = program_that_prints(&format!("{}\\n", protocol::VERSION), 1);
+    assert!(!program_speaks_this_version(&program));
+    assert!(!program_speaks_this_version(Path::new("/no/such/program")));
+}
+
+#[test]
+fn a_shell_host_of_another_version_says_how_many_shells_it_has() {
+    let socket = new_socket();
+    serve_another_version_in_thread(&socket, 3);
+    let Err(error) = Connection::connect(&socket) else {
+        panic!("the connection speaks another version");
+    };
+    let other = error.downcast_ref::<OtherVersion>().unwrap();
+    assert_eq!(other.shells, 3);
+    assert!(format!("{error:#}").contains("speaks version"), "{error:#}");
+}
+
+#[test]
+fn ending_a_shell_host_of_another_version_waits_until_it_is_gone() {
+    let socket = new_socket();
+    let host = serve_another_version_in_thread(&socket, 3);
+    end_shell_host(&socket).unwrap();
+    assert!(!socket.exists());
+    wait_for("the shell host ends", || host.is_finished());
 }

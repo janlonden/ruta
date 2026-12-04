@@ -63,3 +63,16 @@ fn the_question_counts_the_running_commands() {
         ))
     );
 }
+
+#[test]
+fn the_question_before_a_restart_counts_the_terminals_it_ends() {
+    assert_eq!(restart_ending_terminals(0), None);
+    assert_eq!(
+        restart_ending_terminals(1),
+        Some("Restarting ends 1 terminal.".into())
+    );
+    assert_eq!(
+        restart_ending_terminals(3),
+        Some("Restarting ends 3 terminals.".into())
+    );
+}

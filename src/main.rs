@@ -1,5 +1,6 @@
 //! Starts Ruta: it watches the config file, restores the windows and runs the app, or runs the
-//! shell host when the arguments ask for it. This file is in the shell.
+//! shell host or prints its protocol version when the arguments ask for it. This file is in
+//! the shell.
 
 // A release of ruta.exe opens no console window next to its own. A debug build keeps the
 // console, so `cargo run` on Windows shows a panic.
@@ -15,6 +16,11 @@ fn main() {
             eprintln!("ruta: the shell host stopped: {error:#}");
             std::process::exit(1);
         }
+        return;
+    }
+    #[cfg(unix)]
+    if ruta::shell_host::asks_for_version(std::env::args_os().skip(1)) {
+        ruta::shell_host::print_version();
         return;
     }
     let application = gpui_platform::application();
