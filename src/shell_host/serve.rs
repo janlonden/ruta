@@ -254,6 +254,22 @@ impl Host {
                 state.send(window, &ToWindow::Shells(shells));
             }
             ToHost::Attach { shell } => self.attach(window, shell),
+            ToHost::Detach { shell } => {
+                if let Some(shell) = self.lock().shells.get_mut(&shell)
+                    && shell.window == Some(window)
+                {
+                    shell.window = None;
+                }
+            }
+            ToHost::HandOver => {
+                let state = self.lock();
+                let other = state.windows.keys().copied().find(|&other| other != window);
+                if let Some(other) = other {
+                    state.send(other, &ToWindow::OpenWindow);
+                }
+                let handed = other.is_some();
+                state.send(window, &ToWindow::HandedOver { handed });
+            }
         }
     }
 

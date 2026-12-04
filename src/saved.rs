@@ -41,12 +41,14 @@ pub(crate) struct SavedWindow {
 
 impl SavedWindow {
     /// A window's arrangement and sidebar as a launch would restore them. `folder` gives a
-    /// terminal's folder, and the arrangement gives its rename.
+    /// terminal's folder, `shell` the shell of the shell host that it shows, and the
+    /// arrangement gives its rename.
     pub(crate) fn new(
         arrangement: &Arrangement,
         bounds: Option<WindowBounds>,
         sidebar: SidebarState,
         mut folder: impl FnMut(TerminalId) -> PathBuf,
+        shell: impl Fn(TerminalId) -> Option<u64>,
     ) -> SavedWindow {
         let mut save = |id: TerminalId, rect: Rect| SavedTerminal {
             rect,
@@ -54,6 +56,7 @@ impl SavedWindow {
             name: arrangement
                 .status(id)
                 .and_then(|status| status.name().map(str::to_string)),
+            shell: shell(id),
         };
         let on_grid: Vec<(TerminalId, Rect)> = arrangement.grid().terminals().collect();
         let focused = on_grid
@@ -130,11 +133,13 @@ impl SavedWindow {
                     home.to_path_buf()
                 },
                 name: saved.name.clone(),
+                shell: saved.shell,
             })
             .collect();
         Restored {
             arrangement,
             terminals,
+            home: home.to_path_buf(),
         }
     }
 
@@ -180,7 +185,9 @@ fn first_launch(size: GridSize, home: &Path) -> Restored {
             id,
             folder: home.to_path_buf(),
             name: None,
+            shell: None,
         }],
+        home: home.to_path_buf(),
     }
 }
 
@@ -225,17 +232,78 @@ pub(crate) struct Restored {
     pub(crate) arrangement: Arrangement,
     /// Every terminal of the arrangement, on the grid or minimized.
     pub(crate) terminals: Vec<RestoredTerminal>,
+    /// The folder of a terminal that shows a shell the saved file didn't list.
+    home: PathBuf,
 }
 
-/// A terminal to start for a restored window: an idle shell in `folder`.
+impl Restored {
+    /// A window with no terminals on a grid of `size`, for the shells that the saved file
+    /// doesn't list when it has no window. `home` is the folder their terminals record.
+    pub(crate) fn empty(size: GridSize, home: &Path) -> Restored {
+        Restored {
+            arrangement: Arrangement::new(size),
+            terminals: Vec::new(),
+            home: home.to_path_buf(),
+        }
+    }
+
+    /// The window without the terminals whose shell `is_running` denies. Their neighbours
+    /// grow into the holes, as when a shell exits (`docs/design.md`, Windows and quitting).
+    #[must_use]
+    pub(crate) fn without_ended_shells(self, is_running: impl Fn(u64) -> bool) -> Restored {
+        let (terminals, ended): (Vec<_>, Vec<_>) = self
+            .terminals
+            .into_iter()
+            .partition(|terminal| terminal.shell.is_none_or(&is_running));
+        let arrangement = ended
+            .iter()
+            .fold(self.arrangement, |arrangement, terminal| {
+                arrangement.close(terminal.id).unwrap_or(arrangement)
+            });
+        Restored {
+            arrangement,
+            terminals,
+            ..self
+        }
+    }
+
+    /// The window with a terminal for each of `shells`, placed as a new terminal is, or at
+    /// the end of the minimized bar when the grid has no room.
+    #[must_use]
+    pub(crate) fn with_shells(self, shells: impl IntoIterator<Item = u64>) -> Restored {
+        shells.into_iter().fold(self, |restored, shell| {
+            let (arrangement, id) = match restored.arrangement.open() {
+                Ok(opened) => opened,
+                Err(_) => restored.arrangement.open_minimized(),
+            };
+            let mut terminals = restored.terminals;
+            terminals.push(RestoredTerminal {
+                id,
+                folder: restored.home.clone(),
+                name: None,
+                shell: Some(shell),
+            });
+            Restored {
+                arrangement,
+                terminals,
+                ..restored
+            }
+        })
+    }
+}
+
+/// A terminal to start for a restored window: the shell of the shell host that it showed, or
+/// an idle shell in `folder`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RestoredTerminal {
     /// The terminal in the arrangement.
     pub(crate) id: TerminalId,
-    /// The folder its shell starts in.
+    /// The folder its shell starts in when it has no shell of the shell host.
     pub(crate) folder: PathBuf,
     /// The title given by a rename.
     pub(crate) name: Option<String>,
+    /// The shell of the shell host that it shows.
+    pub(crate) shell: Option<u64>,
 }
 
 /// Where a window was on screen, in pixels.
@@ -258,9 +326,13 @@ pub(crate) struct SavedTerminal {
     pub(crate) rect: Rect,
     /// The folder its shell was in.
     pub(crate) folder: PathBuf,
-    /// The title given by a rename. The automatic title is not saved, because a launch
-    /// starts idle shells.
+    /// The title given by a rename. The automatic title is not saved, because a program's
+    /// title is gone from a replay that starts after it was set.
     pub(crate) name: Option<String>,
+    /// The number of the shell in the shell host that the terminal shows. Files from before
+    /// it was saved, and Windows, have none, and the terminal starts a new shell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) shell: Option<u64>,
 }
 
 const FILE_NAME: &str = "windows.json";
@@ -298,7 +370,95 @@ pub(crate) struct Saved {
     pub(crate) font_size_change: i32,
 }
 
+/// A window that a launch opens: its arrangement, where it was and its sidebar.
+#[derive(Debug)]
+pub(crate) struct RestoredWindow {
+    pub(crate) restored: Restored,
+    pub(crate) bounds: Option<WindowBounds>,
+    pub(crate) sidebar: SidebarState,
+}
+
 impl Saved {
+    /// The windows that a launch opens on a grid of `size`, when the shells `running` run in
+    /// the shell host. A terminal whose shell ended is gone, and a window with no terminal
+    /// left doesn't open. A running shell that no terminal showed goes to the first window,
+    /// or to a window of its own when none opens. No windows means a first launch.
+    pub(crate) fn restore(
+        &self,
+        size: GridSize,
+        home: &Path,
+        is_folder: impl Fn(&Path) -> bool,
+        running: &[u64],
+    ) -> Vec<RestoredWindow> {
+        let shown = self.shells();
+        let unshown: Vec<u64> = running
+            .iter()
+            .copied()
+            .filter(|shell| !shown.contains(shell))
+            .collect();
+        let mut windows: Vec<RestoredWindow> = self
+            .windows
+            .iter()
+            .map(|window| RestoredWindow {
+                restored: window
+                    .rebuild(size, home, &is_folder)
+                    .without_ended_shells(|shell| running.contains(&shell)),
+                bounds: window.bounds,
+                sidebar: window.sidebar,
+            })
+            .filter(|window| !window.restored.arrangement.is_empty())
+            .collect();
+        if unshown.is_empty() {
+            return windows;
+        }
+        match windows.first_mut() {
+            Some(first) => {
+                let restored = std::mem::replace(&mut first.restored, Restored::empty(size, home));
+                first.restored = restored.with_shells(unshown);
+            }
+            None => windows.push(RestoredWindow {
+                restored: Restored::empty(size, home).with_shells(unshown),
+                bounds: None,
+                sidebar: SidebarState::default(),
+            }),
+        }
+        windows
+    }
+
+    /// The windows as a launch restores them once every shell has ended: each terminal
+    /// starts a new shell in its folder.
+    #[must_use]
+    pub(crate) fn without_shells(self) -> Saved {
+        let strip = |terminals: Vec<SavedTerminal>| -> Vec<SavedTerminal> {
+            terminals
+                .into_iter()
+                .map(|terminal| SavedTerminal {
+                    shell: None,
+                    ..terminal
+                })
+                .collect()
+        };
+        let windows = self
+            .windows
+            .into_iter()
+            .map(|window| SavedWindow {
+                terminals: strip(window.terminals),
+                minimized: strip(window.minimized),
+                ..window
+            })
+            .collect();
+        Saved { windows, ..self }
+    }
+
+    /// The shells of the shell host that the saved terminals show.
+    pub(crate) fn shells(&self) -> Vec<u64> {
+        self.windows
+            .iter()
+            .flat_map(|window| window.terminals.iter().chain(&window.minimized))
+            .filter_map(|terminal| terminal.shell)
+            .collect()
+    }
+
     /// The saved windows that have terminals and the font size change in `text`, or `None`
     /// when `text` is not a state file.
     fn from_json(text: &str) -> Option<Saved> {

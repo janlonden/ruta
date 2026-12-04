@@ -1,4 +1,5 @@
-//! Tests of the keys that pick a confirmation's answer.
+//! Tests of the keys that pick a confirmation's answer, and of the question before ending
+//! commands.
 
 use super::*;
 use crate::list::Reply;
@@ -45,4 +46,20 @@ fn escape_picks_the_answer_named_cancel() {
 #[test]
 fn without_a_cancel_answer_escape_picks_the_last_one() {
     assert_eq!(Answers::new(3, None).cancel(), 2);
+}
+
+#[test]
+fn the_question_counts_the_running_commands() {
+    assert_eq!(ending_commands(0, "Quitting"), None);
+    assert_eq!(
+        ending_commands(1, "Quitting"),
+        Some(("A command is running.".into(), "Quitting ends it.".into()))
+    );
+    assert_eq!(
+        ending_commands(3, "Restarting"),
+        Some((
+            "3 commands are running.".into(),
+            "Restarting ends them.".into()
+        ))
+    );
 }

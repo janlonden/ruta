@@ -23,7 +23,14 @@ fn the_menus_are_the_ones_the_design_lists() {
     assert_eq!(titles, ["Ruta", "File", "Edit", "View", "Window"]);
     assert_eq!(
         names(&menus[0]),
-        ["About Ruta", "-", "Settings…", "-", "Quit"]
+        [
+            "About Ruta",
+            "-",
+            "Settings…",
+            "-",
+            "Quit",
+            "End all terminals and quit"
+        ]
     );
     assert_eq!(
         names(&menus[1]),
@@ -91,6 +98,10 @@ fn an_item_runs_the_action_of_its_command() {
         action(Command::FindFile).name()
     );
     assert_eq!(action_of(0, "Quit"), action(Command::Quit).name());
+    assert_eq!(
+        action_of(0, "End all terminals and quit"),
+        action(Command::EndAllAndQuit).name()
+    );
     assert_eq!(action_of(0, "About Ruta"), action(Command::About).name());
     assert_eq!(
         action_of(3, "Increase font size"),

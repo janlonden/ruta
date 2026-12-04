@@ -135,6 +135,7 @@ impl RutaWindow {
             // `Command::runs_in_window` leaves these to the app, a terminal, the sidebar, the
             // palette and the preview, so their actions never reach this listener.
             Command::Quit
+            | Command::EndAllAndQuit
             | Command::NewWindow
             | Command::Copy
             | Command::Paste

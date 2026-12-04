@@ -17,7 +17,9 @@ fn main() {
         }
         return;
     }
-    gpui_platform::application().run(|cx: &mut App| {
+    let application = gpui_platform::application();
+    application.on_reopen(ruta::windows::reopen);
+    application.run(|cx: &mut App| {
         ruta::kit::init(cx);
         // install.ps1 renames a running ruta.exe to ruta.exe.old, and only a launch after the
         // update can delete it (docs/design.md, Updates).

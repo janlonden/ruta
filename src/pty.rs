@@ -3,11 +3,13 @@
 //! connection. On Windows it runs on a PTY of Ruta's own. This module is in the edge layer.
 
 use std::borrow::Cow;
+#[cfg(unix)]
+use std::cell::Cell;
 use std::collections::HashMap;
 #[cfg(unix)]
 use std::ffi::{CStr, OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 pub(crate) use alacritty_terminal::event::Event;
 use alacritty_terminal::event::{EventListener, WindowSize};
@@ -23,7 +25,7 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::process;
 #[cfg(unix)]
-use crate::shell_host::{Connection, ShellId};
+use crate::shell_host::{Connection, ListedShell, ShellId};
 use crate::shell_program::Shell;
 #[cfg(windows)]
 use crate::shell_program::program_name;
@@ -39,23 +41,85 @@ use crate::shell_integration::Integration;
 #[cfg(windows)]
 use scanning::{ReportedFolder, ScanningPty};
 
-/// Forwards events from the PTY reader thread to whoever holds the receiver.
+/// Forwards events from the PTY reader thread to whoever holds the receiver, and holds back
+/// the events of a replay that the view must not act on.
 #[derive(Clone)]
-pub(crate) struct Listener(UnboundedSender<Event>);
+pub(crate) struct Listener {
+    sender: UnboundedSender<Event>,
+    replaying: Arc<Mutex<Replaying>>,
+}
 
 impl Listener {
     /// A listener and the receiver of the events it forwards.
     pub(crate) fn new() -> (Listener, UnboundedReceiver<Event>) {
         let (sender, receiver) = unbounded();
-        (Listener(sender), receiver)
+        let listener = Listener {
+            sender,
+            replaying: Arc::default(),
+        };
+        (listener, receiver)
+    }
+
+    /// Says which part of a replay the `Term` parses from now on, or `Replaying::No`.
+    #[cfg(unix)]
+    pub(crate) fn set_replaying(&self, replaying: Replaying) {
+        *self
+            .replaying
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = replaying;
     }
 }
 
 impl EventListener for Listener {
     fn send_event(&self, event: Event) {
+        let replaying = *self
+            .replaying
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !replaying.passes(&event) {
+            return;
+        }
         // The send fails only once the view that holds the receiver is gone, and then no one
         // is left to tell.
-        let _ = self.0.unbounded_send(event);
+        let _ = self.sender.unbounded_send(event);
+    }
+}
+
+/// Which bytes the `Term` of a terminal parses: live output, or the kept output that a window
+/// replays when it connects (`docs/design.md`, Windows and quitting).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(
+    windows,
+    expect(
+        dead_code,
+        reason = "only the shell host replays, and Windows has none until ticket 05"
+    )
+)]
+pub(crate) enum Replaying {
+    #[default]
+    No,
+    /// The kept bytes that a window received before.
+    Received,
+    /// The kept bytes that no window received.
+    Unreceived,
+}
+
+impl Replaying {
+    /// Whether `event` reaches the view. A replay's replies to terminal queries would reach a
+    /// program that asked long ago, and a bell that a window already received was seen then.
+    fn passes(self, event: &Event) -> bool {
+        let reply = matches!(
+            event,
+            Event::PtyWrite(_)
+                | Event::ColorRequest(..)
+                | Event::TextAreaSizeRequest(_)
+                | Event::ClipboardLoad(..)
+        );
+        match self {
+            Replaying::No => true,
+            Replaying::Received => !reply && !matches!(event, Event::Bell),
+            Replaying::Unreceived => !reply,
+        }
     }
 }
 
@@ -123,7 +187,8 @@ impl Shell {
     }
 }
 
-/// A running shell and its terminal state. Dropping it hangs up the shell.
+/// A running shell and its terminal state. Dropping it hangs up the shell, unless `detach`
+/// left it running in the shell host.
 pub(crate) struct Pty {
     term: Arc<FairMutex<Term<Listener>>>,
     size: Size,
@@ -132,6 +197,9 @@ pub(crate) struct Pty {
     shell: ShellId,
     #[cfg(unix)]
     connection: Arc<Connection>,
+    /// Set once `detach` left the shell running in the shell host.
+    #[cfg(unix)]
+    kept: Cell<bool>,
     #[cfg(windows)]
     sender: EventLoopSender,
     /// The folder the shell started in.
@@ -165,8 +233,76 @@ impl Pty {
             pid,
             shell,
             connection: Arc::clone(connection),
+            kept: Cell::new(false),
         };
         Ok((pty, events_rx))
+    }
+
+    /// Shows a shell that runs in the shell host of `connection`: its kept output replays into
+    /// a new terminal state of the shell's size, and its later output follows. A command in
+    /// the foreground then gets SIGWINCH, so it draws its whole screen and sets its modes
+    /// again, which a replay that starts midway lacks (`docs/facts.md`, Claude Code). Returns
+    /// `None` when the shell has ended.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the connection when the shell host doesn't answer.
+    #[cfg(unix)]
+    pub(crate) fn attach(
+        connection: &Arc<Connection>,
+        listed: &ListedShell,
+    ) -> anyhow::Result<Option<(Pty, UnboundedReceiver<Event>)>> {
+        let (listener, events_rx) = Listener::new();
+        let term = Arc::new(FairMutex::new(new_term(listed.size, listener.clone())));
+        if !connection.attach(listed.shell, Arc::clone(&term), listener)? {
+            return Ok(None);
+        }
+        let pty = Pty {
+            term,
+            size: listed.size,
+            pid: listed.pid,
+            shell: listed.shell,
+            connection: Arc::clone(connection),
+            kept: Cell::new(false),
+        };
+        if let Some(group) = pty.foreground_process_group()
+            && group != pty.pid as i32
+        {
+            process::signal_window_change(group);
+        }
+        Ok(Some((pty, events_rx)))
+    }
+
+    /// The shell's number in the shell host, which the saved windows record.
+    #[cfg(unix)]
+    #[expect(clippy::unnecessary_wraps, reason = "the Windows version has none")]
+    pub(crate) fn shell_id(&self) -> Option<u64> {
+        Some(self.shell.0)
+    }
+
+    /// Has no number, because on Windows the window owns the shell.
+    #[cfg(windows)]
+    #[expect(
+        clippy::unused_self,
+        reason = "the Unix version reads the shell's number"
+    )]
+    pub(crate) fn shell_id(&self) -> Option<u64> {
+        None
+    }
+
+    /// Lets the shell run on in the shell host, which keeps its later output for the next
+    /// window, as the close of the last window does (`docs/design.md`, Windows and quitting).
+    /// Dropping the PTY then leaves the shell running. On Windows the shell ends with the app.
+    #[cfg_attr(
+        windows,
+        expect(clippy::unused_self, reason = "the Unix version detaches")
+    )]
+    pub(crate) fn detach(&self) {
+        #[cfg(unix)]
+        {
+            self.kept.set(true);
+            self.connection.detach(self.shell);
+        }
     }
 
     /// Starts `shell` in `folder` on a new PTY of `size`, and returns the PTY with the
@@ -339,6 +475,10 @@ pub(crate) fn newest_commands(pids: &[u32]) -> Vec<Option<String>> {
 
 impl Drop for Pty {
     fn drop(&mut self) {
+        #[cfg(unix)]
+        if self.kept.get() {
+            return;
+        }
         self.hang_up();
     }
 }

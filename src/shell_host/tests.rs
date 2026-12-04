@@ -8,9 +8,10 @@ use std::thread::JoinHandle;
 
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::Term;
+use futures::channel::mpsc::UnboundedReceiver;
 
 use super::*;
-use crate::pty::{Listener, Size, new_term};
+use crate::pty::{Event, Listener, Size, new_term};
 use crate::testing::{self, sh, wait_for};
 
 const SIZE: Size = Size {
@@ -21,13 +22,13 @@ const SIZE: Size = Size {
 };
 
 /// A socket in a new folder of its own.
-fn new_socket() -> PathBuf {
+pub(crate) fn new_socket() -> PathBuf {
     testing::folder("host").join("s")
 }
 
 /// Starts a shell host in a thread on `socket`, and returns the thread, which ends when the
 /// shell host does.
-fn serve_in_thread(socket: &Path) -> JoinHandle<()> {
+pub(crate) fn serve_in_thread(socket: &Path) -> JoinHandle<()> {
     let listener = serve::bind(socket).unwrap().unwrap();
     let socket = socket.to_path_buf();
     std::thread::spawn(move || serve::serve(&listener, &socket))
@@ -146,24 +147,48 @@ fn ending_every_shell_empties_the_list() {
     wait_for("the shells end", || connection.list().unwrap().is_empty());
 }
 
+/// A terminal state whose events the test reads.
+fn term_with_events() -> (
+    Arc<FairMutex<Term<Listener>>>,
+    Listener,
+    UnboundedReceiver<Event>,
+) {
+    let (listener, events) = Listener::new();
+    let term = Arc::new(FairMutex::new(new_term(SIZE, listener.clone())));
+    (term, listener, events)
+}
+
+/// The events that arrived so far.
+fn arrived(events: &mut UnboundedReceiver<Event>) -> Vec<Event> {
+    std::iter::from_fn(|| events.try_recv().ok()).collect()
+}
+
+/// Opens `/bin/sh` in `folder` through a first connection to a shell host on `socket`, types
+/// `command`, waits until the screen shows `shown`, and disconnects. The shell keeps running.
+fn type_and_disconnect(socket: &Path, folder: &Path, command: &[u8], shown: &str) -> ShellId {
+    let first = Connection::connect(socket).unwrap();
+    let (term, listener) = term();
+    let (shell, _) = first
+        .open(&sh(), folder, SIZE, Arc::clone(&term), listener)
+        .unwrap();
+    first.input(shell, command);
+    wait_for("the first window shows the output", || {
+        screen(&term.lock()).contains(shown)
+    });
+    shell
+}
+
 #[test]
-fn a_window_that_attaches_gets_the_kept_output_and_where_its_unreceived_bytes_start() {
+fn a_replay_shows_the_kept_output_and_rings_only_the_bells_that_no_window_received() {
     let socket = new_socket();
     serve_in_thread(&socket);
     let folder = testing::folder("replay");
-    let first = Connection::connect(&socket).unwrap();
-    let (first_term, listener) = term();
-    let (shell, _) = first
-        .open(&sh(), &folder, SIZE, Arc::clone(&first_term), listener)
-        .unwrap();
-    first.input(
-        shell,
-        b"echo before-$((6*7)); sleep 0.5; echo after-$((6*7)); touch done\r",
+    let shell = type_and_disconnect(
+        &socket,
+        &folder,
+        b"printf 'before-%s\\a' $((6*7)); sleep 0.5; printf 'after-%s\\a' $((6*7)); touch done\r",
+        "before-42",
     );
-    wait_for("the first window shows the output", || {
-        screen(&first_term.lock()).contains("before-42")
-    });
-    drop(first);
     wait_for("the shell writes while no window is connected", || {
         folder.join("done").exists()
     });
@@ -172,22 +197,80 @@ fn a_window_that_attaches_gets_the_kept_output_and_where_its_unreceived_bytes_st
     std::thread::sleep(std::time::Duration::from_millis(100));
 
     let second = Connection::connect(&socket).unwrap();
-    let (term, listener) = term();
-    let (bytes, unreceived) = second.attach(shell, term, listener).unwrap().unwrap();
-    let text = String::from_utf8_lossy(&bytes);
-    let (received, unreceived) = text.split_at(unreceived);
-    assert!(received.contains("before-42"), "{received:?}");
-    assert!(!received.contains("after-42"), "{received:?}");
-    assert!(unreceived.contains("after-42"), "{unreceived:?}");
+    let (term, listener, mut events) = term_with_events();
+    assert!(second.attach(shell, Arc::clone(&term), listener).unwrap());
+    let text = screen(&term.lock());
+    assert!(
+        text.contains("before-42") && text.contains("after-42"),
+        "{text}"
+    );
+    let bells = arrived(&mut events)
+        .into_iter()
+        .filter(|event| matches!(event, Event::Bell))
+        .count();
+    assert_eq!(bells, 1);
+}
+
+#[test]
+fn a_replay_drops_the_replies_to_the_queries_in_its_bytes() {
+    let socket = new_socket();
+    serve_in_thread(&socket);
+    let folder = testing::folder("replay-queries");
+    let shell = type_and_disconnect(
+        &socket,
+        &folder,
+        b"printf '\\033[6n\\033[c\\033]11;?\\007asked-%s' $((6*7))\r",
+        "asked-42",
+    );
+
+    let second = Connection::connect(&socket).unwrap();
+    let (term, listener, mut events) = term_with_events();
+    assert!(second.attach(shell, Arc::clone(&term), listener).unwrap());
+    assert!(screen(&term.lock()).contains("asked-42"));
+    let replies: Vec<Event> = arrived(&mut events)
+        .into_iter()
+        .filter(|event| {
+            matches!(
+                event,
+                Event::PtyWrite(_) | Event::ColorRequest(..) | Event::TextAreaSizeRequest(_)
+            )
+        })
+        .collect();
+    assert!(replies.is_empty(), "{replies:?}");
+
+    second.input(shell, b"printf '\\033[6n'\r");
+    wait_for("a live query gets its reply", || {
+        arrived(&mut events)
+            .iter()
+            .any(|event| matches!(event, Event::PtyWrite(_)))
+    });
+}
+
+#[test]
+fn a_second_launch_hands_over_to_the_window_that_is_connected() {
+    let socket = new_socket();
+    serve_in_thread(&socket);
+    let first = Connection::connect(&socket).unwrap();
+    let mut requests = first.take_window_requests().unwrap();
+    let second = Connection::connect(&socket).unwrap();
+    assert!(second.hand_over().unwrap());
+    wait_for("the first window is asked to open a window", || {
+        requests.try_recv().is_ok()
+    });
+}
+
+#[test]
+fn a_launch_with_no_other_window_connected_doesnt_hand_over() {
+    let socket = new_socket();
+    serve_in_thread(&socket);
+    let only = Connection::connect(&socket).unwrap();
+    assert!(!only.hand_over().unwrap());
 }
 
 #[test]
 fn a_window_that_attaches_to_a_shell_that_is_gone_gets_nothing() {
     let (term, listener) = term();
-    assert_eq!(
-        connection().attach(ShellId(99), term, listener).unwrap(),
-        None
-    );
+    assert!(!connection().attach(ShellId(99), term, listener).unwrap());
 }
 
 #[test]

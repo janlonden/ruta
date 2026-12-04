@@ -247,6 +247,16 @@ impl Arrangement {
         })
     }
 
+    /// The arrangement with a new terminal at the end of the minimized bar, and its id. Its
+    /// rectangle is the whole grid, so a restore cuts it out of an empty grid, or else
+    /// splits the focused terminal as a new terminal does.
+    #[must_use]
+    pub(crate) fn open_minimized(&self) -> (Arrangement, TerminalId) {
+        let id = TerminalId(self.next_id);
+        let opened = self.clone().with_minimized([(id, self.grid.whole())]);
+        (opened, id)
+    }
+
     /// The minimized terminals in the order of the minimized bar.
     pub(crate) fn minimized(&self) -> Vec<TerminalId> {
         self.minimized.iter().map(|(id, _)| *id).collect()

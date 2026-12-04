@@ -192,3 +192,22 @@ fn a_program_can_turn_on_the_kitty_keyboard_protocol() {
         pty.term().lock().mode().contains(flags)
     });
 }
+
+#[test]
+fn a_command_in_the_foreground_gets_a_window_change_after_a_replay() {
+    let folder = testing::folder("winch");
+    let connection = shared_connection();
+    let (pty, _events) = spawn(&folder, SIZE).unwrap();
+    pty.write(b"sh -c 'trap \"touch winched\" WINCH; while :; do sleep 0.1; done'\r".to_vec());
+    wait_for("the command runs", || pty.has_running_command());
+    let listed = connection
+        .list()
+        .unwrap()
+        .into_iter()
+        .find(|listed| listed.pid == pty.pid())
+        .unwrap();
+
+    let (attached, _events) = Pty::attach(&connection, &listed).unwrap().unwrap();
+    wait_for("the command repaints", || folder.join("winched").exists());
+    attached.write(vec![0x03]);
+}

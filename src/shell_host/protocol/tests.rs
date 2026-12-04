@@ -36,6 +36,8 @@ fn every_message_to_the_host() -> Vec<ToHost> {
         ToHost::EndAll,
         ToHost::List,
         ToHost::Attach { shell: ShellId(3) },
+        ToHost::HandOver,
+        ToHost::Detach { shell: ShellId(5) },
     ]
 }
 
@@ -74,6 +76,9 @@ fn every_message_to_the_window() -> Vec<ToWindow> {
             bytes: vec![],
         },
         ToWindow::Ended { shell: ShellId(9) },
+        ToWindow::HandedOver { handed: true },
+        ToWindow::HandedOver { handed: false },
+        ToWindow::OpenWindow,
         ToWindow::Replay {
             shell: ShellId(2),
             bytes: b"kept\n".to_vec(),

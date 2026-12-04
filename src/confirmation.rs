@@ -1,6 +1,6 @@
-//! The answers of a confirmation, and the keys that pick one. This module is in the pure core.
-//! Enter picks the selected answer, Escape picks Cancel, and the arrow keys and Tab move the
-//! selection.
+//! The answers of a confirmation, the keys that pick one, and the question before an action
+//! that ends running commands. This module is in the pure core. Enter picks the selected
+//! answer, Escape picks Cancel, and the arrow keys and Tab move the selection.
 
 use crate::list::{self, Key, List};
 
@@ -65,6 +65,20 @@ impl List for Answers {
 
     fn chosen(&self) -> Option<usize> {
         (self.selected < self.count).then_some(self.selected)
+    }
+}
+
+/// The question and its detail before an action that ends `running` commands, where `verb`
+/// names the action, such as "Quitting". `None` when no command runs, and the action asks
+/// nothing.
+pub(crate) fn ending_commands(running: usize, verb: &str) -> Option<(String, String)> {
+    match running {
+        0 => None,
+        1 => Some(("A command is running.".into(), format!("{verb} ends it."))),
+        count => Some((
+            format!("{count} commands are running."),
+            format!("{verb} ends them."),
+        )),
     }
 }
 

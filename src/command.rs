@@ -71,7 +71,10 @@ pub(crate) enum Command {
     OpenWithDefaultApp,
     /// Shows the app's name and version in a dialog.
     About,
+    /// Quits and leaves the shells running in the shell host.
     Quit,
+    /// Ends every shell of the shell host and quits.
+    EndAllAndQuit,
     PaletteSelectNext,
     PaletteSelectPrevious,
     /// Runs the selected entry of the palette.
@@ -227,7 +230,7 @@ const NO_RESTORE: Description = Description::new("", "", "", "");
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 69] = [
+    pub(crate) const ALL: [Command; 70] = [
         Command::CommandPalette,
         Command::NewTerminal,
         Command::SplitSideBySide,
@@ -285,6 +288,7 @@ impl Command {
         Command::OpenWithDefaultApp,
         Command::About,
         Command::Quit,
+        Command::EndAllAndQuit,
         Command::PaletteSelectNext,
         Command::PaletteSelectPrevious,
         Command::PaletteRun,
@@ -364,7 +368,7 @@ impl Command {
             | Command::ScrollPageDown
             | Command::ScrollToTop
             | Command::ScrollToBottom => Scope::Terminal,
-            Command::Quit | Command::NewWindow => Scope::App,
+            Command::Quit | Command::EndAllAndQuit | Command::NewWindow => Scope::App,
             Command::CopyPath
             | Command::OpenInEditor
             | Command::ShowInFileManager
@@ -637,6 +641,14 @@ impl Command {
             // version (`docs/design.md`, Command palette).
             Command::About => Description::new("about", "About Ruta", "", ""),
             Command::Quit => Description::new("quit", "Quit", "cmd-q", "ctrl-shift-q"),
+            // It ends what a quit keeps, so no key runs it by accident (`docs/design.md`,
+            // Windows and quitting).
+            Command::EndAllAndQuit => Description::new(
+                "end-all-terminals-and-quit",
+                "End all terminals and quit",
+                "",
+                "",
+            ),
             Command::NewWindow => {
                 Description::new("new-window", "New window", "cmd-n", "ctrl-shift-n")
             }
