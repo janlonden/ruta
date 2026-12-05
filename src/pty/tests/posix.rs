@@ -278,3 +278,15 @@ fn a_shown_shell_has_the_folder_it_reported_last_after_its_kept_output_lost_the_
         Some(PathBuf::from("/reported/before"))
     );
 }
+
+#[test]
+fn a_shell_whose_output_no_one_read_yet_ends_when_its_terminal_closes() {
+    let (pty, _events) = spawn(&testing::folder("unread"), SIZE).unwrap();
+    pty.write(b"yes\r".to_vec());
+    wait_for("yes prints", || {
+        screen_text(&pty).lines().any(|line| line.trim_end() == "y")
+    });
+    let pid = pty.pid() as i32;
+    pty.hang_up();
+    wait_for("the shell ends", || !process::exists(pid));
+}

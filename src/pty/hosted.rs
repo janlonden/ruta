@@ -200,6 +200,10 @@ impl HostedPty {
         };
         // The poller goes away with this thread, so a failure to deregister changes nothing.
         let _ = self.pty.deregister(&self.poller);
+        #[cfg(unix)]
+        if let Finish::Ended = finish {
+            close_master(&self.pty);
+        }
         finish
     }
 
@@ -281,6 +285,23 @@ impl Drop for PtyControl {
     fn drop(&mut self) {
         self.send(Command::End);
     }
+}
+
+/// Closes the PTY's master side, which hangs up the shell, before alacritty's `Drop` waits
+/// for the shell. On macOS a shell that exits while its PTY holds output that no one read
+/// stays in its exit as long as the master is open (`docs/facts.md`, macOS), and `Drop`
+/// closes the master only after the wait.
+#[cfg(unix)]
+fn close_master(pty: &tty::Pty) {
+    use std::os::fd::AsRawFd;
+    // Without /dev/null the master stays open until `Drop`, as before.
+    let Ok(null) = std::fs::File::open("/dev/null") else {
+        return;
+    };
+    // SAFETY: both descriptors are open. dup2 puts /dev/null in place of the master in one
+    // step, so the master's number stays open and owned by the PTY's file, which `Drop`
+    // closes.
+    let _ = unsafe { libc::dup2(null.as_raw_fd(), pty.file().as_raw_fd()) };
 }
 
 /// What `open` gives, which runs again while it fails with `REDRIVE_OPEN`, up to `OPEN_TRIES`
