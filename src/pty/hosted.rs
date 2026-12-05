@@ -81,7 +81,9 @@ pub(crate) fn spawn(
     #[cfg(windows)]
     crate::process::pass_ctrl_c_to_children();
     let pty = tty::new(&tty_options(shell, folder), size.into(), 0)
-        .context("opening a PTY for the shell")?;
+        // alacritty's error names the program on macOS and Linux, and not on Windows, where
+        // ConPTY gives only the system's error.
+        .with_context(|| format!("opening a PTY for the shell {}", shell.program))?;
     #[cfg(unix)]
     let pid = pty.child().id();
     #[cfg(windows)]
