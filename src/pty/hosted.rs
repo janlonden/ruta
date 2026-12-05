@@ -38,6 +38,14 @@ const READ_SIZE: usize = 64 * 1024;
 /// input and its resizes waiting.
 const READS_PER_WAKEUP: usize = 16;
 
+/// The error that macOS gives now and then when it opens a PTY while another thread or
+/// process opens one too: the kernel's own EREDRIVEOPEN, which asks for the open again
+/// (`docs/facts.md`, macOS).
+const REDRIVE_OPEN: i32 = -6;
+
+/// How many times `open_again_when_redriven` tries.
+const OPEN_TRIES: usize = 10;
+
 /// A shell that runs on a PTY, before the thread that serves it starts.
 pub(crate) struct HostedPty {
     pty: tty::Pty,
@@ -80,7 +88,8 @@ pub(crate) fn spawn(
     // The shell host may have started in a new process group, whose processes ignore Ctrl+C.
     #[cfg(windows)]
     crate::process::pass_ctrl_c_to_children();
-    let pty = tty::new(&tty_options(shell, folder), size.into(), 0)
+    let options = tty_options(shell, folder);
+    let pty = open_again_when_redriven(|| tty::new(&options, size.into(), 0))
         // alacritty's error names the program on macOS and Linux, and not on Windows, where
         // ConPTY gives only the system's error.
         .with_context(|| format!("opening a PTY for the shell {}", shell.program))?;
@@ -271,6 +280,22 @@ impl PtyControl {
 impl Drop for PtyControl {
     fn drop(&mut self) {
         self.send(Command::End);
+    }
+}
+
+/// What `open` gives, which runs again while it fails with `REDRIVE_OPEN`, up to `OPEN_TRIES`
+/// times in all.
+pub(super) fn open_again_when_redriven<T>(
+    mut open: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
+    let mut tries = 1;
+    loop {
+        match open() {
+            Err(error) if error.raw_os_error() == Some(REDRIVE_OPEN) && tries < OPEN_TRIES => {
+                tries += 1;
+            }
+            result => return result,
+        }
     }
 }
 

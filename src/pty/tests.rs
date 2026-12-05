@@ -11,6 +11,49 @@ mod posix;
 #[cfg(windows)]
 mod shell_integration;
 
+use std::cell::Cell;
+use std::io;
+use std::rc::Rc;
+
+use super::hosted::open_again_when_redriven;
+
+/// An open that fails with `errors` in turn, and then gives its number of tries, and how many
+/// times it ran.
+fn failing_open(errors: Vec<io::Error>) -> (impl FnMut() -> io::Result<usize>, Rc<Cell<usize>>) {
+    let runs = Rc::new(Cell::new(0));
+    let counted = Rc::clone(&runs);
+    let mut errors = errors.into_iter();
+    let open = move || {
+        counted.set(counted.get() + 1);
+        errors.next().map_or(Ok(counted.get()), Err)
+    };
+    (open, runs)
+}
+
+#[test]
+fn an_open_that_the_kernel_asks_to_redo_runs_again() {
+    let redo = || io::Error::from_raw_os_error(-6);
+    let (open, _) = failing_open(vec![redo(), redo()]);
+    assert_eq!(open_again_when_redriven(open).unwrap(), 3);
+}
+
+#[test]
+fn an_open_that_fails_otherwise_runs_once() {
+    let (open, runs) = failing_open(vec![io::Error::from(io::ErrorKind::NotFound)]);
+    assert!(open_again_when_redriven(open).is_err());
+    assert_eq!(runs.get(), 1);
+}
+
+#[test]
+fn an_open_that_the_kernel_asks_to_redo_every_time_stops_after_ten_tries() {
+    let (open, runs) = failing_open((0..20).map(|_| io::Error::from_raw_os_error(-6)).collect());
+    assert_eq!(
+        open_again_when_redriven(open).unwrap_err().raw_os_error(),
+        Some(-6)
+    );
+    assert_eq!(runs.get(), 10);
+}
+
 /// The size of the PTYs that the tests start.
 const SIZE: Size = Size {
     columns: 80,
