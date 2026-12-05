@@ -3,7 +3,14 @@
 
 use super::*;
 use crate::shell_host::tests::shared_connection;
-use crate::testing::{self, wait_for};
+use std::time::Duration;
+
+use crate::testing;
+
+/// How long a test waits for the folder after it types `cd`. PowerShell can take more than
+/// the tests' usual 5 seconds to start on a busy CI runner, and it reports no folder before
+/// its first prompt.
+const FIRST_PROMPT: Duration = Duration::from_secs(30);
 
 /// Starts `shell` in one folder, types `cd` into another, and waits for `Pty::folder` to
 /// follow.
@@ -13,9 +20,12 @@ fn assert_folder_follows_cd(shell: &Shell, cd: impl Fn(&Path) -> String) {
     let (pty, _events) = Pty::spawn(&shared_connection(), shell, &start, SIZE).unwrap();
     assert_eq!(pty.folder(), Some(start));
     pty.write(format!("{}\r", cd(&target)).into_bytes());
-    wait_for("the folder follows cd", || {
-        pty.folder().as_ref() == Some(&target)
-    });
+    testing::wait_up_to(
+        FIRST_PROMPT,
+        "the folder follows cd",
+        || pty.folder().as_ref() == Some(&target),
+        || format!("the folder is {:?}, not {target:?}", pty.folder()),
+    );
 }
 
 #[test]

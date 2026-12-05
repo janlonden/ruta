@@ -25,12 +25,22 @@ pub(crate) fn wait_for(what: &str, condition: impl FnMut() -> bool) {
 /// processes or the screen that the test waited on.
 pub(crate) fn wait_for_showing(
     what: &str,
+    condition: impl FnMut() -> bool,
+    seen: impl Fn() -> String,
+) {
+    wait_up_to(TIMEOUT, what, condition, seen);
+}
+
+/// Like `wait_for_showing`, with a timeout of the caller's own.
+pub(crate) fn wait_up_to(
+    timeout: Duration,
+    what: &str,
     mut condition: impl FnMut() -> bool,
     seen: impl Fn() -> String,
 ) {
     let start = Instant::now();
     while !condition() {
-        assert!(start.elapsed() < TIMEOUT, "timed out: {what}\n{}", seen());
+        assert!(start.elapsed() < timeout, "timed out: {what}\n{}", seen());
         std::thread::sleep(Duration::from_millis(20));
     }
 }

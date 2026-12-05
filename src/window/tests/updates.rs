@@ -122,8 +122,12 @@ fn a_click_on_the_update_pill_opens_the_terminal_update_ruta_and_types_the_insta
     assert_ne!(terminal, first);
     assert_eq!(rects(&window, &mut cx).len(), 2);
     assert_eq!(title(&window, terminal, &mut cx), "Update Ruta");
-    // The shell typed the command, so it shows, and the terminal stays open after it ends.
-    assert!(screen_text(&window, terminal, &mut cx).contains("echo installed"));
+    // The shell typed the command, so it shows, and the terminal stays open after it ends. The
+    // shell host sends the echo to the window apart from the command's own write to the file,
+    // so the screen can show it after the file exists.
+    wait_for("the typed command shows", &mut cx, |cx| {
+        screen_text(&window, terminal, cx).contains("echo installed")
+    });
 }
 
 /// Clicks the update pill and waits until the terminal "Update Ruta" has run the install
