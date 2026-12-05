@@ -124,9 +124,16 @@ fn a_click_on_the_update_pill_opens_the_terminal_update_ruta_and_types_the_insta
     assert_eq!(title(&window, terminal, &mut cx), "Update Ruta");
     // The shell typed the command, so it shows, and the terminal stays open after it ends. The
     // shell host sends the echo to the window apart from the command's own write to the file,
-    // so the screen can show it after the file exists.
+    // so the screen can show it after the file exists. The test looks for the command's end:
+    // the shell started at the first size of the terminal, and when the command arrives after
+    // the shell's line editor started, the editor wraps the line at that width and writes its
+    // end over its start.
+    let end = format!(
+        "{}/installed'",
+        folder.file_name().unwrap().to_str().unwrap()
+    );
     wait_for("the typed command shows", &mut cx, |cx| {
-        screen_text(&window, terminal, cx).contains("echo installed")
+        screen_text(&window, terminal, cx).contains(&end)
     });
 }
 
