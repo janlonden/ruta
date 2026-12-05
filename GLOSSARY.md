@@ -81,7 +81,7 @@ The **Focused terminal** while the window draws it over the whole **Grid**. The 
 _Avoid_: Maximized terminal, full screen terminal, solo
 
 **Arrangement**:
-The **Terminals** of one window: their rectangles on the **Grid**, the **Minimized terminals**, which one is the **Focused terminal**, whether it is the **Zoomed terminal**, and each one's **Title**, **Ended mark** and **Attention mark**. A launch restores the saved arrangement of each window with the renames and the shells that still run in the **Shell host**, and without the zoom and the marks.
+The **Terminals** of one window: their rectangles on the **Grid**, the **Minimized terminals**, which one is the **Focused terminal**, whether it is the **Zoomed terminal**, and each one's **Title**, **Ended mark** and **Attention mark**. A launch restores the saved arrangement of each window with the renames and the shells that still run in the **Shell host**, and without the zoom. The saved file holds no marks, and a bell in output that no window received sets the **Attention mark** at the launch.
 _Avoid_: Layout, workspace
 
 **Command palette**:
@@ -93,7 +93,7 @@ The list over the **Grid** that finds a file of the **Focused terminal**'s file 
 _Avoid_: Quick open, fuzzy finder, go to file
 
 **Box over the grid**:
-One of seven things the window draws over the **Grid**: the **Command palette**, the **File search**, the **Context menu**, the field that renames a **Terminal**, the confirmation before a running command ends, the "About Ruta" dialog on Linux, and the problems with the config file. The first four have the keyboard while they are open. Opening one of those four closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
+One of eight things the window draws over the **Grid**: the **Command palette**, the **File search**, the **Context menu**, the field that renames a **Terminal**, the problems with the config file, and on Linux the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's bell, and the "About Ruta" dialog. The first four have the keyboard while they are open. Opening one of those four closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
 _Avoid_: Popup, modal, overlay
 
 **Sidebar**:
