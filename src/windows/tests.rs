@@ -134,6 +134,18 @@ fn running_shells(socket: &Path) -> usize {
         .len()
 }
 
+/// Waits until the shell host of `socket` has no window connected but the one that asks. A
+/// quit closes the window's connection at once, and the shell host's thread of that
+/// connection forgets the window later. Until then the shell host sends the window's output
+/// to it, and the output counts as received.
+#[cfg(unix)]
+fn wait_until_no_window_is_connected(socket: &Path) {
+    let asking = crate::shell_host::Connection::connect(socket).unwrap();
+    testing::wait_for("the shell host forgets the window", || {
+        !asking.hand_over().unwrap()
+    });
+}
+
 /// `windows` as they are saved without the shells of the shell host, which a test can't
 /// know beforehand.
 fn without_shells(windows: Vec<SavedWindow>) -> Vec<SavedWindow> {
@@ -630,6 +642,7 @@ fn a_bell_rung_while_no_window_is_connected_sets_the_attention_mark_at_the_launc
     ring_on_signal(&scratch, windows[0], cx_a);
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+    wait_until_no_window_is_connected(&socket);
     ring(&scratch);
     // The shell host reads the bell before the shell runs `touch`, and a moment more lets
     // its thread keep it.
