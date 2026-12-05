@@ -201,8 +201,16 @@ fn a_command_in_the_foreground_gets_a_window_change_after_a_replay() {
     let folder = testing::folder("winch");
     let connection = shared_connection();
     let (pty, _events) = spawn(&folder, SIZE).unwrap();
-    pty.write(b"sh -c 'trap \"touch winched\" WINCH; while :; do sleep 0.1; done'\r".to_vec());
-    wait_for("the command runs", || pty.has_running_command());
+    pty.write(
+        b"sh -c 'trap \"touch winched\" WINCH; touch trapped; while :; do sleep 0.1; done'\r"
+            .to_vec(),
+    );
+    // The shell hands the terminal to the command's group before the command sets its trap,
+    // and a SIGWINCH before the trap is lost.
+    wait_for("the command sets its trap", || {
+        folder.join("trapped").exists()
+    });
+    assert!(pty.has_running_command());
     let listed = connection
         .list()
         .unwrap()
