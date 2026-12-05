@@ -95,6 +95,13 @@ pub(crate) fn folder(name: &str) -> PathBuf {
 #[cfg(unix)]
 pub(crate) fn install_sleep(program: &Path) {
     std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+    // A test that runs the program twice installs it twice, and the first may not have ended.
+    // macOS kills every later start of a program file that was written over while it ran
+    // (`docs/facts.md`, macOS), so the copy goes into a new file.
+    match std::fs::remove_file(program) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => panic!("{error}"),
+        _ => {}
+    }
     std::fs::copy(built_sleep(), program).unwrap();
     let output = Command::new(program)
         .arg("0")
@@ -244,4 +251,15 @@ pub(crate) fn png(width: u32, height: u32, color: Rgb) -> Vec<u8> {
         .write_to(&mut bytes, image::ImageFormat::Png)
         .unwrap();
     bytes.into_inner()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_sleep_program_installed_again_while_it_runs_still_runs() {
+    let program = folder("sleep-again").join("claude");
+    install_sleep(&program);
+    let mut running = Command::new(&program).arg("60").spawn().unwrap();
+    install_sleep(&program);
+    running.kill().unwrap();
+    running.wait().unwrap();
 }
