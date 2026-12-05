@@ -21,11 +21,15 @@ fn the_shell_starts_in_the_given_folder() {
     let (pty, _events) = spawn(&folder, SIZE).unwrap();
     pty.write(b"pwd\r".to_vec());
     let expected = folder.to_string_lossy().into_owned();
-    wait_for("pwd prints the folder", || {
-        screen_text(&pty)
-            .lines()
-            .any(|line| line.trim_end() == expected)
-    });
+    testing::wait_for_showing(
+        "pwd prints the folder",
+        || {
+            screen_text(&pty)
+                .lines()
+                .any(|line| line.trim_end() == expected)
+        },
+        || format!("the screen shows:\n{}", screen_text(&pty)),
+    );
 }
 
 #[test]

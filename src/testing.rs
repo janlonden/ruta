@@ -103,10 +103,22 @@ pub(crate) fn install_sleep(program: &Path) {
         _ => {}
     }
     std::fs::copy(built_sleep(), program).unwrap();
-    let output = Command::new(program)
-        .arg("0")
-        .output()
-        .unwrap_or_else(|error| panic!("{} doesn't start: {error}", program.display()));
+    // A shell that another test thread forks while the copy is open for writing holds that
+    // file until it execs, and Linux refuses to start a program open for writing.
+    let mut busy = 0;
+    let output = loop {
+        match Command::new(program).arg("0").output() {
+            Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy && busy < 50 => {
+                busy += 1;
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            result => {
+                break result.unwrap_or_else(|error| {
+                    panic!("{} doesn't start: {error}", program.display())
+                });
+            }
+        }
+    };
     assert!(
         output.status.success(),
         "{} doesn't run: {}\n{}",
