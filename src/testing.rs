@@ -74,22 +74,61 @@ pub(crate) fn folder(name: &str) -> PathBuf {
     without_verbatim_prefix(folder.canonicalize().unwrap())
 }
 
-/// Copies `sleep` to `program`, so a test can run a command with the program's file name.
+/// Puts a program at `program` that sleeps for the seconds of its argument, as `sleep` does,
+/// so a test can run a command with the program's file name. Fails the test when the program
+/// doesn't run.
+///
+/// The program is built with `cc` instead of copied from `/bin/sleep`. A copy of a system
+/// program on macOS needs a new signature (`docs/facts.md`, macOS). The tests that ran the
+/// re-signed copy passed on macOS 27 and timed out on the macos-15 runner of CI, as they do
+/// on macOS 27 when the copy has no slice that the Mac can run.
 #[cfg(unix)]
-pub(crate) fn copy_sleep(program: &Path) {
+pub(crate) fn install_sleep(program: &Path) {
     std::fs::create_dir_all(program.parent().unwrap()).unwrap();
-    std::fs::copy("/bin/sleep", program).unwrap();
-    // macOS kills a copy of a system program that keeps Apple's signature.
-    #[cfg(target_os = "macos")]
+    std::fs::copy(built_sleep(), program).unwrap();
+    let output = Command::new(program)
+        .arg("0")
+        .output()
+        .unwrap_or_else(|error| panic!("{} doesn't start: {error}", program.display()));
     assert!(
-        std::process::Command::new("codesign")
-            .args(["--force", "--sign", "-"])
-            .arg(program)
-            .output()
-            .unwrap()
-            .status
-            .success()
+        output.status.success(),
+        "{} doesn't run: {}\n{}",
+        program.display(),
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
     );
+}
+
+/// The sleep program of `install_sleep`, built once per run of the tests.
+#[cfg(unix)]
+fn built_sleep() -> &'static Path {
+    use std::io::Write;
+    use std::process::Stdio;
+    use std::sync::OnceLock;
+
+    const SOURCE: &str = "#include <stdlib.h>\n#include <unistd.h>\n\
+        int main(int argc, char **argv) { sleep(argc > 1 ? atoi(argv[1]) : 0); return 0; }\n";
+    static BUILT: OnceLock<PathBuf> = OnceLock::new();
+    BUILT.get_or_init(|| {
+        let path = folder("sleep").join("sleep");
+        let mut cc = Command::new("cc")
+            .args(["-x", "c", "-o"])
+            .arg(&path)
+            .arg("-")
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        cc.stdin
+            .take()
+            .unwrap()
+            .write_all(SOURCE.as_bytes())
+            .unwrap();
+        assert!(
+            cc.wait().unwrap().success(),
+            "cc couldn't build the sleep program"
+        );
+        path
+    })
 }
 
 /// `path` without the `\\?\` that `canonicalize` puts in front on Windows. Git, cmd and a

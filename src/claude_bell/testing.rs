@@ -2,6 +2,7 @@
 //! program with Claude Code's name in a terminal, and whether the bell pill is drawn. This
 //! module is compiled only for tests.
 
+use std::cell::RefCell;
 use std::path::Path;
 
 use gpui::{VisualTestContext, WindowHandle};
@@ -9,15 +10,16 @@ use gpui::{VisualTestContext, WindowHandle};
 use crate::testing;
 use crate::window::{RutaWindow, STATUS_INTERVAL};
 
-/// Runs a copy of `sleep` at `program` in the focused terminal of `window` and waits until the
-/// window's poll has seen it, which starts a read of the settings file. The terminal's
-/// foreground command then has the program's file name, as Claude Code's has.
+/// Runs a program at `program` that sleeps, as `sleep` does, in the focused terminal of
+/// `window` and waits until the window's poll has seen it, which starts a read of the settings
+/// file. The terminal's foreground command then has the program's file name, as Claude Code's
+/// has.
 pub(crate) fn run_program(
     window: WindowHandle<RutaWindow>,
     program: &Path,
     cx: &mut VisualTestContext,
 ) {
-    testing::copy_sleep(program);
+    testing::install_sleep(program);
     let name = program.file_name().unwrap().to_str().unwrap().to_string();
     let line = format!("'{}' 60\n", program.display());
     let id = window
@@ -31,13 +33,21 @@ pub(crate) fn run_program(
             id
         })
         .unwrap();
-    testing::wait_for("the poll sees the program", || {
-        cx.executor().advance_clock(STATUS_INTERVAL);
-        cx.run_until_parked();
-        window
-            .read_with(cx, |this, _| this.status(id).unwrap().title() == name)
-            .unwrap()
-    });
+    let title = RefCell::new(String::new());
+    testing::wait_for_showing(
+        "the poll sees the program",
+        || {
+            cx.executor().advance_clock(STATUS_INTERVAL);
+            cx.run_until_parked();
+            let seen = window
+                .read_with(cx, |this, _| this.status(id).unwrap().title().to_string())
+                .unwrap();
+            let found = seen == name;
+            title.replace(seen);
+            found
+        },
+        || format!("the title the poll saw: {:?}", title.borrow()),
+    );
     cx.run_until_parked();
 }
 
