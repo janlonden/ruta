@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ruta, a terminal grid for coding agents</title>
+<meta name="description" content="Ruta, a terminal grid for coding agents. A desktop app that arranges terminals on a grid and shows the files and git changes of the focused terminal's folder.">
+<link rel="canonical" href="https://janlonden.github.io/ruta/">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Ruta">
+<meta property="og:title" content="Ruta, a terminal grid for coding agents">
+<meta property="og:description" content="Ruta, a terminal grid for coding agents. A desktop app that arranges terminals on a grid and shows the files and git changes of the focused terminal's folder.">
+<meta property="og:url" content="https://janlonden.github.io/ruta/">
+<meta property="og:image" content="https://janlonden.github.io/ruta/images/share.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="The Ruta icon, the phrase and four terminals on the grid.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Ruta, a terminal grid for coding agents">
+<meta name="twitter:description" content="Ruta, a terminal grid for coding agents. A desktop app that arranges terminals on a grid and shows the files and git changes of the focused terminal's folder.">
+<meta name="twitter:image" content="https://janlonden.github.io/ruta/images/share.png">
+<meta name="twitter:image:alt" content="The Ruta icon, the phrase and four terminals on the grid.">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body id="top">
+<div class="hero">
+<header class="top wrap">
+<a class="brand" href="#top"><img src="images/icon.svg" alt="" width="32" height="32">Ruta</a>
+<nav aria-label="Links"><a href="https://github.com/janlonden/ruta">GitHub</a><a href="https://github.com/janlonden/ruta/releases">Releases</a></nav>
+</header>
+<div class="wrap">
+<h1>Ruta, a terminal grid for coding agents</h1>
+<p class="pitch">Ruta is a desktop app that arranges terminals on a grid and shows the files and git changes of the focused terminal's folder.</p>
+<dl class="install" id="install">
+<div>
+<dt><span>macOS (Apple Silicon)</span> · <span>Linux (x86_64, glibc 2.35 or newer)</span></dt>
+<dd><code id="install-sh">curl -fsSL https://github.com/janlonden/ruta/releases/latest/download/install.sh | sh</code><button type="button" class="copy" data-copy="install-sh" aria-label="Copy the install command for macOS and Linux" hidden>Copy</button></dd>
+</div>
+<div>
+<dt><span>Windows 11 (PowerShell)</span></dt>
+<dd><code id="install-ps1">irm https://github.com/janlonden/ruta/releases/latest/download/install.ps1 | iex</code><button type="button" class="copy" data-copy="install-ps1" aria-label="Copy the install command for Windows" hidden>Copy</button></dd>
+</div>
+</dl>
+<p class="hidden-text" id="copy-status" role="status"></p>
+</div>
+</div>
+<figure class="demo"><div class="frame"><img src="images/ruta.gif" alt="Four terminals on Ruta's grid. Two of them run Claude Code. One finishes and its title gets a yellow dot. The changes list shows its edits, a diff opens in the preview, and a drag of a title swaps two terminals." width="960" height="611"></div></figure>
+<main class="wrap">
+<section class="window" id="features">
+<h2>Features</h2>
+<ul class="features">
+<li class="grid focused running">
+<div>
+<h3>Grid</h3>
+<p>Each terminal covers a rectangle of whole cells on the grid, and terminals never overlap. Drag a title onto another terminal to swap the two, and drag an edge to resize.</p>
+</div>
+<div class="fig fig-grid" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+</li>
+<li class="attention">
+<div>
+<h3>Attention mark</h3>
+<p>A terminal whose program rings the bell gets a yellow dot on its title, and a notification when the window isn't active. Set Claude Code to ring the bell when it waits for you, and the dot shows which terminal that is.</p>
+</div>
+</li>
+<li class="sidebar">
+<div>
+<h3>Sidebar</h3>
+<p>The sidebar follows the folder of the focused terminal. It shows the file tree, or the changes list with the added and removed lines of each file.</p>
+</div>
+<div class="fig fig-changes" aria-hidden="true">
+<p class="labels"><span>Files</span><b>Changes 4</b></p>
+<p class="group">Staged</p>
+<p><span>M</span>Cargo.toml<ins>+1</ins><del>−1</del></p>
+<p class="group">Unstaged</p>
+<p><span>M</span>README.md<ins>+0</ins><del>−1</del></p>
+<p class="selected"><span>M</span>src/routes.rs<ins>+12</ins><del>−1</del></p>
+<p class="group">Untracked</p>
+<p><span>?</span>src/version.rs<ins>+4</ins><del>−0</del></p>
+</div>
+</li>
+<li class="preview">
+<div>
+<h3>Preview</h3>
+<p>A file or a diff from the sidebar opens in the preview, a sheet over the grid. A click with <kbd>⌘</kbd> or <kbd>Ctrl</kbd> on a file path in a terminal's text opens that file too.</p>
+</div>
+<div class="fig fig-diff" aria-hidden="true">
+<p class="hunk">@@ -1,3 +1,4 @@</p>
+<p> [server]</p>
+<p class="removed">-port = 8080</p>
+<p class="added">+port = 8081</p>
+<p class="added">+reload = true</p>
+</div>
+</li>
+<li class="zoomed">
+<div>
+<h3>Zoomed and minimized terminals</h3>
+<p>A zoomed terminal covers the whole grid while the others keep running. A minimized terminal leaves the grid, its process keeps running, and the minimized bar lists it.</p>
+</div>
+<div class="fig fig-minimized" aria-hidden="true"><p class="running">lantern serve</p><p>zsh</p></div>
+</li>
+<li class="quit">
+<div>
+<h3>Terminals that outlive a quit</h3>
+<p>A quit, a closed last window and a crash leave the shells running, and the next launch shows each terminal again with its earlier output. A Claude Code session keeps working while Ruta is closed. "Restart Ruta" after an update keeps the terminals too, when the new Ruta can talk to the running shells. "End all terminals and quit" ends them.</p>
+</div>
+<div class="fig fig-quit" aria-hidden="true"><p class="running">claude</p><span>Quit</span><p class="running closed">claude</p><span>Launch</span><p class="running">claude</p></div>
+</li>
+<li class="search">
+<div>
+<h3>File search and command palette</h3>
+<p>The file search finds a file by letters of its path. The command palette lists every command with its key, and the config file changes the keys.</p>
+</div>
+<div class="fig fig-search" aria-hidden="true">
+<p class="query">rout</p>
+<p class="selected">routes.rs<span>src</span></p>
+<p>routes.rs<span>tests</span></p>
+</div>
+</li>
+</ul>
+</section>
+</main>
+<footer class="foot" id="links">
+<div class="wrap">
+<img src="images/icon.svg" alt="" width="56" height="56" loading="lazy">
+<p class="runs">Ruta runs on macOS, Linux and Windows.</p>
+<ul>
+<li><a href="https://github.com/janlonden/ruta">Source and issues on GitHub</a></li>
+<li><a href="https://github.com/janlonden/ruta/releases">Releases</a></li>
+</ul>
+<p class="license">Ruta is licensed under either the MIT license or the Apache License 2.0, at your option.</p>
+</div>
+</footer>
+<!-- A copy button is hidden until this script shows it. Without the script a command is text
+     to select. -->
+<script>
+(function () {
+  if (!navigator.clipboard) return;
+  var status = document.getElementById("copy-status");
+  document.querySelectorAll("button[data-copy]").forEach(function (button) {
+    var label = button.getAttribute("aria-label");
+    var timer;
+    button.hidden = false;
+    button.addEventListener("click", function () {
+      var command = document.getElementById(button.dataset.copy).textContent;
+      navigator.clipboard.writeText(command).then(function () {
+        button.textContent = "Copied";
+        button.setAttribute("aria-label", "Copied");
+        button.classList.add("copied");
+        status.textContent = "Copied the command.";
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          button.textContent = "Copy";
+          button.setAttribute("aria-label", label);
+          button.classList.remove("copied");
+          status.textContent = "";
+        }, 2000);
+      }, function () {
+        // The browser refused the clipboard, so the command is selected for a copy by hand.
+        getSelection().selectAllChildren(document.getElementById(button.dataset.copy));
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>

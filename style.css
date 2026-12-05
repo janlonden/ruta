@@ -1,0 +1,196 @@
+/* One column 960 px wide, the width of the GIF. */
+:root {
+  --paper: #fbfbfd;
+  --ink: #141415;
+  --dim: #6e6e73;
+  --line: #d6d6dc;
+  --link: #0064d2;
+  /* The features are drawn as Ruta draws a window: terminals with corners of 8 px, 6 px apart,
+     one step brighter than the window, and the focused terminal two steps brighter. */
+  --window: #e9e9ee;
+  --terminal: #f6f6f9;
+  --focused: #ffffff;
+  --selected: rgba(0, 0, 0, 0.06);
+  --accent: #0a7aff;
+  --attention: #d49400;
+  --added: #1a7f37;
+  --removed: #cf222e;
+  /* The hero and the footer are dark in light mode too, because the GIF is dark. */
+  --night: #151516;
+  --night-ink: #f5f5f7;
+  --night-dim: #a1a1a6;
+  --night-terminal: rgba(255, 255, 255, 0.06);
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+  --edge: clamp(20px, 5vw, 72px);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #151516;
+    --ink: #f5f5f7;
+    --dim: #a1a1a6;
+    --line: #38383b;
+    --link: #4aa3ff;
+    --window: #0c0c0d;
+    --terminal: #1c1c1e;
+    --focused: #242427;
+    --selected: rgba(255, 255, 255, 0.08);
+    --accent: #0a84ff;
+    --attention: #ffd60a;
+    --added: #30d158;
+    --removed: #ff6961;
+    --night: #0c0c0d;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 var(--sans); }
+a { color: var(--link); text-underline-offset: 0.18em; }
+p { margin: 0; }
+img { display: block; max-width: 100%; height: auto; }
+figure { margin: 0; }
+.wrap { max-width: calc(960px + 2 * var(--edge)); margin: 0 auto; padding: 0 var(--edge); }
+h1, h2, h3 { text-wrap: balance; margin: 0; }
+.hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.hero { color: var(--night-ink); background: var(--night); text-align: center; padding-bottom: clamp(32px, 4.4vw, 52px); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-top: 22px; padding-bottom: 22px; }
+.top a { color: inherit; text-decoration: none; }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600; line-height: 1; }
+.brand img { border-radius: 7px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.top nav { display: flex; gap: 24px; font-size: 15px; }
+.top nav a { color: var(--night-dim); }
+.top nav a:hover { color: var(--night-ink); }
+h1 { font-size: clamp(38px, 8.4vw, 86px); font-weight: 700; line-height: 1.02; letter-spacing: -0.03em; margin: clamp(28px, 5vw, 64px) 0 clamp(18px, 2.4vw, 28px); }
+.pitch { font-size: clamp(19px, 2.2vw, 24px); line-height: 1.38; max-width: 33em; margin: 0 auto; }
+
+/* The mark of a terminal: a hollow dot when idle, the accent when running, yellow for
+   attention. */
+.install dt::before, h3::before { content: ""; flex: none; width: 8px; height: 8px; border: 1.5px solid currentColor; border-radius: 50%; opacity: 0.55; }
+
+/* Each command is a terminal on the dark band: a title row with the machines it is for and the
+   copy button, and the command under it. */
+.install { display: grid; gap: 6px; max-width: 880px; margin: clamp(26px, 3.4vw, 40px) auto 0; text-align: left; }
+.install div { position: relative; padding: 0 16px 14px; border-radius: 8px; background: var(--night-terminal); }
+.install dt { position: relative; padding: 12px 84px 10px 17px; font-size: 13px; line-height: 20px; color: var(--night-dim); }
+.install dt::before { position: absolute; left: 0; top: 18px; }
+.install dt span { white-space: nowrap; }
+.install dd { margin: 0; }
+/* A command is 86 characters long. It fits on one row from 768 px up. */
+.install code { display: block; font: 14px/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
+.copy { position: absolute; top: 8px; right: 8px; min-width: 68px; height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: rgba(255, 255, 255, 0.1); color: var(--night-ink); font: 500 13px/1 var(--sans); cursor: pointer; }
+.copy[hidden] { display: none; }
+.copy:hover { background: rgba(255, 255, 255, 0.18); }
+.copy:focus-visible { outline: 2px solid #4aa3ff; outline-offset: 2px; }
+.copy.copied { color: #30d158; }
+
+/* The dark band ends behind the GIF, so the lower part of the GIF lies on the page. */
+.demo .frame { padding: 0 var(--edge); background: linear-gradient(var(--night) 0 58%, transparent 58%); }
+.demo img { width: 100%; max-width: 960px; margin: 0 auto; border-radius: 10px; box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.28), 0 24px 60px rgba(0, 0, 0, 0.3); }
+
+/* The features are seven terminals on a grid of three columns and four rows, in a window with a
+   toolbar. Each covers a rectangle of whole cells, as a terminal does in Ruta. */
+.window { margin-top: clamp(56px, 8vw, 104px); padding: 0 6px 6px; border-radius: 14px; background: var(--window); box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.2); }
+h2 { display: flex; align-items: center; height: 46px; padding: 0 14px; font-size: 15px; font-weight: 600; line-height: 1; }
+.features { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.features li { display: flex; flex-direction: column; gap: 20px; padding: 0 20px 22px; border-radius: 8px; background: var(--terminal); }
+.features .focused { background: var(--focused); }
+.grid { grid-column: 1 / 3; }
+.sidebar { grid-row: 2 / 4; }
+.quit { grid-column: 2 / 4; }
+.search { grid-column: 1 / 4; }
+.features .grid, .features .search { flex-direction: row; gap: 28px; }
+.grid .fig, .search .fig { align-self: center; }
+h3 { display: flex; align-items: flex-start; gap: 9px; padding: 13px 0 12px; font-size: 16px; font-weight: 600; line-height: 21px; }
+/* The mark stays on the first line of a title that wraps. */
+h3::before { margin-top: 6.5px; }
+.running h3::before { border-color: var(--accent); background: var(--accent); opacity: 1; }
+.attention h3::before { border-color: var(--attention); background: var(--attention); opacity: 1; }
+.features h3 + p { font-size: 16px; color: var(--dim); }
+code, kbd { font-family: var(--mono); }
+kbd { font-size: 0.86em; border: 1px solid var(--line); border-bottom-width: 2px; padding: 0 5px; border-radius: 5px; white-space: nowrap; }
+
+/* The six drawings are decoration and hidden from a screen reader. */
+.fig { flex: none; font: 12px/1.5 var(--mono); color: var(--ink); cursor: default; user-select: none; }
+.fig p { display: flex; gap: 8px; padding: 3px 10px; border-radius: 5px; white-space: nowrap; }
+.fig p span { color: var(--dim); }
+.fig .selected { background: var(--selected); }
+
+/* Four terminals and two empty cells on a grid of four columns and three rows. */
+.fig-grid { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 1fr); gap: 4px; width: 236px; height: 140px; padding: 4px; border-radius: 8px; background: var(--window); }
+.fig-grid i { border-radius: 4px; background: var(--terminal); }
+.fig-grid i::before { content: ""; display: block; width: 5px; height: 5px; margin: 6px; border: 1px solid var(--dim); border-radius: 50%; }
+.fig-grid i:nth-child(1) { grid-area: 1 / 1 / 3 / 3; background: var(--focused); box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.16); }
+.fig-grid i:nth-child(1)::before { border-color: var(--accent); background: var(--accent); }
+.fig-grid i:nth-child(2) { grid-area: 1 / 3 / 2 / 5; }
+.fig-grid i:nth-child(2)::before { border-color: var(--attention); background: var(--attention); }
+.fig-grid i:nth-child(3) { grid-area: 2 / 3 / 4 / 4; }
+.fig-grid i:nth-child(4) { grid-area: 3 / 1 / 4 / 3; }
+.fig-grid i:nth-child(n + 5) { background: none; border: 1px dashed var(--line); }
+.fig-grid i:nth-child(n + 5)::before { content: none; }
+
+/* The changes list, as the sidebar shows it. */
+.fig-changes { flex: 1; padding: 6px; border-radius: 8px; background: var(--window); }
+.fig-changes .labels { gap: 16px; padding-bottom: 8px; }
+.fig-changes b { font-weight: 500; }
+.fig-changes .group { color: var(--dim); }
+.fig-changes ins, .fig-changes del { text-decoration: none; }
+.fig-changes ins { margin-left: auto; color: var(--added); }
+.fig-changes del { color: var(--removed); }
+
+/* A diff as the preview shows it: the row of the hunk, then a kept, a removed and two added
+   lines. */
+.fig-diff { margin-top: auto; padding: 6px; border-radius: 8px; background: var(--focused); box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.18), 0 10px 28px rgba(0, 0, 0, 0.14); overflow: hidden; }
+.fig-diff p { border-radius: 0; white-space: pre; }
+.fig-diff .hunk { color: var(--dim); }
+.fig-diff .removed { background: color-mix(in srgb, var(--removed) 14%, transparent); }
+.fig-diff .added { background: color-mix(in srgb, var(--added) 14%, transparent); }
+
+/* Two drawings in the minimized bar's style. One is the minimized bar with two minimized
+   terminals, one of them running. The other is a running terminal kept through a quit: in the
+   window, while Ruta is closed and the shell runs on, and after the next launch. */
+.fig-minimized, .fig-quit { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding: 8px; border-radius: 8px; background: var(--window); }
+.fig-minimized p, .fig-quit p { align-items: center; gap: 7px; padding: 4px 10px; background: var(--selected); color: var(--dim); }
+.fig-minimized p::before, .fig-quit p::before { content: ""; width: 7px; height: 7px; border: 1px solid var(--dim); border-radius: 50%; }
+.fig-minimized .running::before, .fig-quit .running::before { border-color: var(--accent); background: var(--accent); }
+.fig-quit { align-items: center; gap: 6px 8px; }
+.fig-quit span { color: var(--dim); }
+.fig-quit .closed { background: none; outline: 1px dashed var(--line); outline-offset: -1px; }
+
+/* The file search with a query and its two matches. */
+.fig-search { width: 264px; padding: 6px; border-radius: 8px; background: var(--focused); box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.18), 0 10px 28px rgba(0, 0, 0, 0.14); }
+.fig-search .query { gap: 2px; padding-top: 6px; padding-bottom: 8px; }
+.fig-search .query::after { content: ""; width: 1px; background: var(--ink); }
+
+/* The footer is the dark band of the header again. */
+.foot { margin-top: clamp(64px, 9vw, 112px); padding: clamp(48px, 7vw, 80px) 0 120px; background: var(--night); color: var(--night-dim); font-size: 14px; text-align: center; }
+.foot img { margin: 0 auto; border-radius: 12px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.foot .runs { margin-top: 18px; font-size: clamp(19px, 2.2vw, 22px); line-height: 1.38; color: var(--night-ink); }
+.foot ul { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 26px 0 0; padding: 0; }
+.foot li a { display: block; padding: 9px 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.1); color: var(--night-ink); font-size: 15px; font-weight: 500; text-decoration: none; }
+.foot li a:hover { background: rgba(255, 255, 255, 0.18); }
+.foot a:focus-visible { outline: 2px solid #4aa3ff; outline-offset: 2px; }
+.foot .license { max-width: 34em; margin: 28px auto 0; }
+
+@media (max-width: 1023px) {
+  .install code { font-size: clamp(12px, 1.6vw, 14px); }
+  /* Two columns and six rows. */
+  .features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid, .zoomed, .quit, .search { grid-column: 1 / 3; }
+  .sidebar { grid-column: 2; grid-row: 2 / 4; }
+}
+@media (max-width: 620px) {
+  .install dt span { white-space: normal; }
+  .features { grid-template-columns: minmax(0, 1fr); }
+  .features li.grid, .features li.sidebar, .features li.zoomed, .features li.quit, .features li.search { grid-column: auto; grid-row: auto; flex-direction: column; align-items: stretch; gap: 20px; }
+  .features .fig { align-self: stretch; width: auto; }
+  .fig-grid { height: 150px; }
+  /* The three titles don't fit on one row, so they go in a column with the "Quit" and "Launch"
+     labels between them. */
+  .fig-quit { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .fig-quit span { padding-left: 10px; }
+}
+@media (max-width: 360px) {
+  .features li { padding: 0 16px 18px; }
+  .fig { font-size: 11px; }
+}
