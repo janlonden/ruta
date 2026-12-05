@@ -27,7 +27,7 @@ Windows 11, in PowerShell:
 - **Sidebar.** The sidebar follows the folder of the focused terminal. It shows the file tree, or the changes list with the added and removed lines of each file. It shows folders on this computer, not the folder of an SSH session or a container.
 - **Preview.** A file or a diff from the sidebar opens in the preview, a sheet over the grid. A click with ⌘ or Ctrl on a file path in a terminal's text opens that file too.
 - **Zoomed and minimized terminals.** A zoomed terminal covers the whole grid while the others keep running. A minimized terminal leaves the grid, its process keeps running, and the minimized bar lists it.
-- **Terminals that outlive a quit.** On macOS and Linux a quit, a closed last window and a crash leave the shells running, and the next launch shows each terminal again with its earlier output. A Claude Code session keeps working while Ruta is closed. "End all terminals and quit" ends them.
+- **Terminals that outlive a quit.** A quit, a closed last window and a crash leave the shells running, and the next launch shows each terminal again with its earlier output. A Claude Code session keeps working while Ruta is closed. "Restart Ruta" after an update keeps the terminals too, when the new Ruta can talk to the running shells. "End all terminals and quit" ends them.
 - **File search and command palette.** The file search finds a file by letters of its path. The command palette lists every command with its key, and the config file changes the keys.
 
 Ruta runs on macOS, Linux and Windows. `docs/config.md` describes the config file.
