@@ -9,7 +9,7 @@
 //!   `search`, `search_in_files`, `shell_host/parsed.rs`, `shell_host/protocol.rs`,
 //!   `shell_host/screens.rs`, `shell_host/socket.rs`, `shell_integration`, `shell_program`,
 //!   `shell_quoting`, `sidebar`, `sidebar_width`, `status`, `toolbar` and `update`.
-//! - The edge does I/O without GPUI: `git`, `locking`, `old_program`, `process`, `pty`,
+//! - The edge does I/O without GPUI: `cancel`, `git`, `locking`, `old_program`, `process`, `pty`,
 //!   `shell_host`, `watch`, and the files `claude_settings/file.rs`, `config/file.rs`,
 //!   `file_search/find.rs`, `file_tree/read.rs`, `preview/read.rs`, `saved/file.rs`,
 //!   `search_in_files/find.rs`, `update/program_file.rs` and `update/release.rs`.
@@ -17,6 +17,7 @@
 
 mod actions;
 mod arrangement;
+mod cancel;
 mod character_cells;
 mod claude_bell;
 mod claude_settings;

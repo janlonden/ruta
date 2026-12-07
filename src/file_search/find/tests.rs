@@ -6,7 +6,8 @@ use crate::testing;
 /// Every file that `find` reports, sorted, and whether it stopped at the limit.
 fn find_all(folder: &Path, show_ignored: bool, limit: usize) -> (Vec<String>, bool) {
     let mut paths = Vec::new();
-    let limited = find(&git::locate(folder), show_ignored, limit, |batch| {
+    let (_cancel, token) = crate::cancel::new();
+    let limited = find(&git::locate(folder), show_ignored, limit, &token, |batch| {
         paths.extend(batch.iter().map(|path| testing::slashed(path)));
         true
     });

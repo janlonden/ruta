@@ -12,6 +12,7 @@ use gpui::{
     Render, SharedString, StyledText, Task, Window, div, prelude::*, px,
 };
 
+use crate::cancel::{self, Cancel, Token};
 use crate::colors::Theme;
 use crate::file_search::Reading;
 use crate::git::Location;
@@ -38,9 +39,11 @@ pub(crate) struct SearchInFilesView {
     show_ignored: bool,
     reading: Reading,
     query: QueryField,
-    /// The search for the current query. Dropping it drops the receiver of the lines, and the
-    /// next batch then stops the search.
+    /// The search for the current query, which adds the lines as they arrive.
     finding: Task<()>,
+    /// Ends the search for the current query when it is dropped, also a search that finds
+    /// nothing and so never learns that no one reads its lines.
+    cancel: Option<Cancel>,
 }
 
 impl EventEmitter<SearchInFilesEvent> for SearchInFilesView {}
@@ -66,6 +69,7 @@ impl SearchInFilesView {
             reading: Reading::Done,
             query,
             finding: Task::ready(()),
+            cancel: None,
         }
     }
 
@@ -79,20 +83,23 @@ impl SearchInFilesView {
     fn search_for(&mut self, text: &str, cx: &mut Context<Self>) {
         let query = Query::new(text);
         self.search = SearchInFiles::new(query.clone());
-        (self.reading, self.finding) = match query {
-            Some(query) => (Reading::Running, self.find(query, cx)),
-            None => (Reading::Done, Task::ready(())),
+        (self.reading, self.finding, self.cancel) = match query {
+            Some(query) => {
+                let (cancel, token) = cancel::new();
+                (Reading::Running, self.find(query, token, cx), Some(cancel))
+            }
+            None => (Reading::Done, Task::ready(()), None),
         };
         cx.notify();
     }
 
     /// Searches for `query` off the main thread and adds the lines as they arrive.
-    fn find(&self, query: Query, cx: &mut Context<Self>) -> Task<()> {
+    fn find(&self, query: Query, token: Token, cx: &mut Context<Self>) -> Task<()> {
         let location = self.location.clone();
         let show_ignored = self.show_ignored;
         let (sender, mut receiver) = futures::channel::mpsc::unbounded();
         let find = cx.background_spawn(async move {
-            search_in_files::find(&location, show_ignored, &query, |batch| {
+            search_in_files::find(&location, show_ignored, &query, &token, |batch| {
                 sender.unbounded_send(batch).is_ok()
             })
         });

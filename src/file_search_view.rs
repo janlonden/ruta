@@ -10,6 +10,7 @@ use gpui::{
     Window, div, prelude::*,
 };
 
+use crate::cancel::{self, Cancel};
 use crate::file_search::{self, FileSearch, LIMIT, Reading};
 use crate::git::Location;
 use crate::list::{Scroll, shown_rows};
@@ -31,6 +32,8 @@ pub(crate) struct FileSearchView {
     reading: Reading,
     query: QueryField,
     _finding: Task<()>,
+    /// Ends the reading of the files when the view is dropped.
+    _cancel: Cancel,
 }
 
 impl EventEmitter<FileSearchEvent> for FileSearchView {}
@@ -45,9 +48,9 @@ impl FileSearchView {
     ) -> Self {
         let root = location.root.clone();
         let (sender, mut receiver) = futures::channel::mpsc::unbounded();
-        // Dropping the view drops the receiver, and the next batch then stops `find`.
+        let (cancel, token) = cancel::new();
         let find = cx.background_spawn(async move {
-            file_search::find(&location, show_ignored, LIMIT, |batch| {
+            file_search::find(&location, show_ignored, LIMIT, &token, |batch| {
                 sender.unbounded_send(batch).is_ok()
             })
         });
@@ -80,6 +83,7 @@ impl FileSearchView {
             reading: Reading::Running,
             query,
             _finding: finding,
+            _cancel: cancel,
         }
     }
 

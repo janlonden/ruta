@@ -265,7 +265,7 @@ Esc closes the palette, and the keyboard returns to where it was when the palett
 - `⌘P` opens the file search over the grid. It works whether the sidebar is shown or hidden.
 - It searches the files that the file tree of the focused terminal shows: the same root, and git-ignored files only when the file tree shows them.
 - The search matches the typed letters in order anywhere in the path, with gaps allowed, ignoring case. A match with more of the letters in the file name ranks higher, so matches in the file name rank above matches in the folders. Among equal matches the shorter path comes first.
-- Files are read in the background and results appear as they are found. The search stops at 100,000 files and says so.
+- Files are read in the background and results appear as they are found. The search stops at 100,000 files and says so. Closing the file search stops the reading and ends `git ls-files`.
 - Enter opens the file in the preview. Esc on that preview gives the keyboard back to the focused terminal.
 - The file search shows at most 12 rows, and the wheel scrolls them as it scrolls the palette's rows.
 
@@ -275,7 +275,7 @@ Esc closes the palette, and the keyboard returns to where it was when the palett
 - It searches the files that the file tree of the focused terminal shows: the same root, and git-ignored files only when the file tree shows them.
 - The query is plain text, with no regex. It ignores case unless it has a capital letter, as the search row does. An empty query searches nothing, and the box says "Plain text. A capital letter makes the search match case." under the field.
 - In a repo, Ruta runs `git grep --untracked`, which searches the tracked and the untracked files and skips binary files. Outside a repo, Ruta walks the folder itself, with the file search's limit of 100,000 files, and says "The search stopped at 100,000 files." when it stops there. It skips a file whose first 8,000 bytes have a NUL byte, as git does.
-- Each change to the query starts the search over. Results appear as they are found. Beside the query the box says "Searching" while the search runs, then the number of matching lines and of files, such as "12 in 3 files". A search that finds nothing says "No match".
+- Each change to the query starts the search over. The old search stops at once, also one that has found nothing yet: Ruta ends its `git grep` or stops its walk before the next file. Closing the search in files stops it the same way. Results appear as they are found. Beside the query the box says "Searching" while the search runs, then the number of matching lines and of files, such as "12 in 3 files". A search that finds nothing says "No match".
 - The results are grouped by file. A heading row names the file and its folder, with its number of matching lines at the right end. Under it, each matching line has a row with its line number and its text. The heading can't be selected, and up and down move over the rows of the lines only, wrapping at both ends.
 - The box shows at most 12 rows, and the wheel scrolls them as in the file search. The first row is always a heading: the heading of the file whose row would show there, so the top file's name stays in view while the list scrolls.
 - A row shows a line from its indent. When the first match lies past what the row shows, the row starts about a third of its width before the match, with an ellipsis for the text it leaves out. The text gets about 70 characters, and a longer line ends in an ellipsis. Tabs show as spaces.

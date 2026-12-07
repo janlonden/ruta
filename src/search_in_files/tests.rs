@@ -244,3 +244,27 @@ fn a_search_that_found_nothing_says_no_match_and_whether_it_stopped_at_the_limit
     );
     assert_eq!(notes(&search, Reading::Running), Vec::<&str>::new());
 }
+
+/// The lines that `find` hands over for "needle" in `location`, with `token`.
+fn found_by_find(location: &crate::git::Location, token: &crate::cancel::Token) -> Vec<u32> {
+    let query = Query::new("needle").unwrap();
+    let mut lines = Vec::new();
+    find(location, false, &query, token, |batch| {
+        lines.extend(batch.iter().map(|(_, hit)| hit.line()));
+        true
+    });
+    lines
+}
+
+#[test]
+fn a_cancelled_search_hands_over_no_line_in_a_repo_or_a_folder() {
+    let repo = crate::testing::repo("search-in-files-cancel", &[("a.txt", "needle\n")]);
+    let folder = crate::testing::folder("search-in-files-cancel-folder");
+    crate::testing::write(&folder, "a.txt", "needle\n");
+    for location in [crate::git::locate(&repo), crate::git::locate(&folder)] {
+        let (cancel, token) = crate::cancel::new();
+        assert_eq!(found_by_find(&location, &token), [1], "{location:?}");
+        drop(cancel);
+        assert_eq!(found_by_find(&location, &token), Vec::<u32>::new());
+    }
+}

@@ -5,6 +5,7 @@ use std::fs::FileType;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use crate::cancel::Token;
 use crate::git::{self, Location};
 
 /// A batch goes out when it has this many items, or when this much time has passed since the
@@ -14,18 +15,19 @@ const BATCH_TIME: Duration = Duration::from_millis(100);
 
 /// Finds the files that the file tree of `location` shows, and hands them to `found` in
 /// batches, with paths relative to the root. Returns whether it stopped at `limit`. It stops
-/// early when `found` returns false. It reads the file system and runs git, so call it off
-/// the main thread.
+/// early when `found` returns false or `token` is cancelled. It reads the file system and runs
+/// git, so call it off the main thread.
 pub(crate) fn find(
     location: &Location,
     show_ignored: bool,
     limit: usize,
+    token: &Token,
     found: impl FnMut(Vec<PathBuf>) -> bool,
 ) -> bool {
-    let mut batches = Batches::new(found, limit);
+    let mut batches = Batches::new(found, limit, token);
     let root = &location.root;
     let ended = match location.git_dir {
-        Some(_) => git::list_files(root, show_ignored, |path| {
+        Some(_) => git::list_files(root, show_ignored, token, |path| {
             let full = root.join(&path);
             // Git lists a tracked file that was deleted, which the file tree doesn't show, so
             // its type can't be read and it is skipped.
@@ -57,7 +59,7 @@ pub(crate) fn find(
 fn walk<F: FnMut(Vec<PathBuf>) -> bool>(
     root: &Path,
     folder: PathBuf,
-    batches: &mut Batches<PathBuf, F>,
+    batches: &mut Batches<'_, PathBuf, F>,
 ) -> Result<(), Stop> {
     let mut folders = vec![folder];
     while let Some(folder) = folders.pop() {
@@ -105,14 +107,16 @@ fn entry(kind: Option<FileType>, links_to_folder: impl FnOnce() -> bool) -> Entr
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Stop {
     Limit,
-    /// `found` returned false, because nothing reads the files any more.
+    /// `found` returned false or the token was cancelled, because nothing reads the files any
+    /// more.
     Cancelled,
 }
 
 /// What a search found and hasn't handed over yet: files of the file search, or lines of the
 /// search in files.
-pub(crate) struct Batches<T, F> {
+pub(crate) struct Batches<'a, T, F> {
     found: F,
+    token: &'a Token,
     batch: Vec<T>,
     /// The items found so far.
     count: usize,
@@ -121,12 +125,13 @@ pub(crate) struct Batches<T, F> {
     sent: Instant,
 }
 
-impl<T, F: FnMut(Vec<T>) -> bool> Batches<T, F> {
-    /// Batches that hand each batch to `found` and stop at `limit` items. `found` returns false
-    /// once nothing reads them any more.
-    pub(crate) fn new(found: F, limit: usize) -> Batches<T, F> {
+impl<'a, T, F: FnMut(Vec<T>) -> bool> Batches<'a, T, F> {
+    /// Batches that hand each batch to `found` and stop at `limit` items, or once `found`
+    /// returns false or `token` is cancelled, because nothing reads them any more.
+    pub(crate) fn new(found: F, limit: usize, token: &'a Token) -> Batches<'a, T, F> {
         Batches {
             found,
+            token,
             batch: Vec::new(),
             count: 0,
             limit,
@@ -138,8 +143,12 @@ impl<T, F: FnMut(Vec<T>) -> bool> Batches<T, F> {
     ///
     /// # Errors
     ///
-    /// Returns `Stop::Limit` at the limit, and `Stop::Cancelled` once `found` returned false.
+    /// Returns `Stop::Limit` at the limit, and `Stop::Cancelled` once `found` returned false
+    /// or the token was cancelled.
     pub(crate) fn push(&mut self, item: T) -> Result<(), Stop> {
+        if self.token.is_cancelled() {
+            return Err(Stop::Cancelled);
+        }
         if self.count == self.limit {
             return Err(Stop::Limit);
         }

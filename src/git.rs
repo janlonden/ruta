@@ -11,6 +11,7 @@ use parse::{
     path_bytes, path_from,
 };
 
+use crate::cancel::Token;
 use crate::search_in_files::Case;
 
 mod parse;
@@ -176,18 +177,16 @@ pub(crate) fn ignored(root: &Path, paths: &[PathBuf]) -> HashSet<PathBuf> {
 
 /// Hands each tracked and untracked file under `root` to `each`, relative to `root`, as git
 /// reads them. Ignored files come too when `show_ignored` is set. Stops, and ends git, at the
-/// first error from `each`, and returns it. When git fails, the files so far are all there is.
+/// first error from `each`, and returns it, or when `token` is cancelled. When git fails, the
+/// files so far are all there is.
 ///
 /// # Errors
 ///
 /// Returns the first error from `each`. A failure of git itself is not an error.
-///
-/// # Panics
-///
-/// Never in practice. The child's stdout is piped on the lines above.
 pub(crate) fn list_files<E>(
     root: &Path,
     show_ignored: bool,
+    token: &Token,
     mut each: impl FnMut(PathBuf) -> Result<(), E>,
 ) -> Result<(), E> {
     let mut command = command(root);
@@ -195,45 +194,25 @@ pub(crate) fn list_files<E>(
     if !show_ignored {
         command.arg("--exclude-standard");
     }
-    let Ok(mut child) = command.stdout(Stdio::piped()).spawn() else {
-        return Ok(());
-    };
-    let stdout = child.stdout.take().expect("stdout is piped");
-    let mut result = Ok(());
-    for record in std::io::BufReader::new(stdout).split(0) {
-        let Ok(record) = record else {
-            break;
-        };
-        result = each(path_from(&record));
-        if result.is_err() {
-            // git may have ended already, and the wait below reaps it either way.
-            let _ = child.kill();
-            break;
-        }
-    }
-    // The wait only reaps the child. Its exit status changes nothing, as the doc says.
-    let _ = child.wait();
-    result
+    each_record(command, 0, token, |record| each(path_from(record)))
 }
 
 /// Hands each line of the tracked and untracked files under `root` that has `query` to
 /// `each`, with its path relative to `root`, its line number and its text, as `git grep`
 /// finds them, one file after another. Ignored files are searched too when `show_ignored`
 /// is set, and binary files never. Stops, and ends git, at the first error from `each`, and
-/// returns it. When git fails, the lines so far are all there is.
+/// returns it, or when `token` is cancelled. When git fails, the lines so far are all there
+/// is.
 ///
 /// # Errors
 ///
 /// Returns the first error from `each`. A failure of git itself is not an error.
-///
-/// # Panics
-///
-/// Never in practice. The child's stdout is piped on the lines above.
 pub(crate) fn grep<E>(
     root: &Path,
     query: &str,
     case: Case,
     show_ignored: bool,
+    token: &Token,
     mut each: impl FnMut(PathBuf, u32, &str) -> Result<(), E>,
 ) -> Result<(), E> {
     let mut command = command(root);
@@ -247,28 +226,42 @@ pub(crate) fn grep<E>(
         command.arg("--no-exclude-standard");
     }
     command.arg("-e").arg(query);
+    // git exits with 1 when no line matches, which `each_record` doesn't read.
+    each_record(command, b'\n', token, |record| {
+        parse_grep_line(record).map_or(Ok(()), |(path, line, text)| each(path, line, &text))
+    })
+}
+
+/// Runs `command` and hands each record of its output, which ends at `separator`, to `each`.
+/// Stops, and ends the command, at the first error from `each`, and returns it, or when
+/// `token` is cancelled. When the command fails, the records so far are all there is.
+fn each_record<E>(
+    mut command: Command,
+    separator: u8,
+    token: &Token,
+    mut each: impl FnMut(&[u8]) -> Result<(), E>,
+) -> Result<(), E> {
     let Ok(mut child) = command.stdout(Stdio::piped()).spawn() else {
         return Ok(());
     };
-    let stdout = child.stdout.take().expect("stdout is piped");
+    let stdout = child
+        .stdout
+        .take()
+        .expect("stdout is piped on the line above");
+    token.hold(child);
     let mut result = Ok(());
-    for record in std::io::BufReader::new(stdout).split(b'\n') {
+    // A cancel kills the command, and its output then ends.
+    for record in std::io::BufReader::new(stdout).split(separator) {
         let Ok(record) = record else {
             break;
         };
-        let Some((path, line, text)) = parse_grep_line(&record) else {
-            continue;
-        };
-        result = each(path, line, &text);
+        result = each(&record);
         if result.is_err() {
-            // git may have ended already, and the wait below reaps it either way.
-            let _ = child.kill();
+            token.kill();
             break;
         }
     }
-    // The wait only reaps the child. Its exit status changes nothing, as the doc says: git
-    // exits with 1 when no line matches.
-    let _ = child.wait();
+    token.wait();
     result
 }
 

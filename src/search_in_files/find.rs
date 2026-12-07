@@ -6,21 +6,23 @@ use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
 use super::{Hit, Query};
+use crate::cancel::Token;
 use crate::file_search::{self, Batches, LIMIT, Stop};
 use crate::git::{self, Location, marks_binary};
 
 /// Finds the lines that have `query` in the files that the file tree of `location` shows, and
 /// hands them to `found` in batches, each with its path relative to the root. Returns whether
 /// the walk of a folder outside a repo stopped at the file search's limit of files. It stops
-/// early when `found` returns false. It reads the file system and runs git, so call it off the
-/// main thread.
+/// early when `found` returns false or `token` is cancelled. It reads the file system and runs
+/// git, so call it off the main thread.
 pub(crate) fn find(
     location: &Location,
     show_ignored: bool,
     query: &Query,
+    token: &Token,
     found: impl FnMut(Vec<(PathBuf, Hit)>) -> bool,
 ) -> bool {
-    let mut batches = Batches::new(found, usize::MAX);
+    let mut batches = Batches::new(found, usize::MAX, token);
     let root = &location.root;
     let limited = match location.git_dir {
         Some(_) => {
@@ -30,14 +32,20 @@ pub(crate) fn find(
                 query.as_str(),
                 query.case(),
                 show_ignored,
+                token,
                 |path, line, text| batches.push((path, Hit::new(line, text, query))),
             );
             false
         }
-        None => file_search::find(location, false, LIMIT, |paths| {
+        None => file_search::find(location, false, LIMIT, token, |paths| {
             paths
                 .into_iter()
                 .try_for_each(|path| {
+                    // A file without a match hands nothing to `batches`, so the walk looks at
+                    // the token before it reads each file.
+                    if token.is_cancelled() {
+                        return Err(Stop::Cancelled);
+                    }
                     search_file(&root.join(&path), query, |line, text| {
                         batches.push((path.clone(), Hit::new(line, text, query)))
                     })
