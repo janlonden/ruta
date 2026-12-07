@@ -166,7 +166,7 @@ pub(crate) struct RestoredShell {
     /// line with the local time of the write.
     pub(crate) restored_text: Vec<u8>,
     /// The Claude Code session that ran in the terminal, which the new shell resumes.
-    pub(crate) claude_session: Option<String>,
+    pub(crate) claude_session: Option<crate::claude_session::SessionId>,
 }
 
 /// What a terminal gets from the file `name` in the folder `terminals`, which is nothing when

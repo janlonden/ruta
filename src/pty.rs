@@ -338,7 +338,7 @@ impl Pty {
 
     /// Tells the shell host which Claude Code session runs in the shell's foreground, or that
     /// none does, for the shell's terminal file.
-    pub(crate) fn record_claude_session(&self, session: Option<&str>) {
+    pub(crate) fn record_claude_session(&self, session: Option<&crate::claude_session::SessionId>) {
         self.connection.record_claude_session(self.shell, session);
     }
 

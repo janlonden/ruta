@@ -6,6 +6,7 @@ use std::time::Duration;
 use super::super::serve::SessionEnd;
 use super::super::terminal_file::{TerminalFile, file_name};
 use super::*;
+use crate::claude_session::SessionId;
 use crate::testing::wait_up_to;
 
 /// A command that prints `marker-42`, which the command line itself doesn't show.
@@ -168,7 +169,7 @@ fn the_end_of_the_session_writes_a_terminal_whose_file_had_all_its_output() {
 }
 
 /// The Claude Code session in the file at `path`, once the end of the session wrote it.
-fn claude_session_in(path: &Path, session_end: &SessionEnd) -> Option<String> {
+fn claude_session_in(path: &Path, session_end: &SessionEnd) -> Option<SessionId> {
     session_end.write_every_terminal();
     TerminalFile::decode(&std::fs::read(path).unwrap())
         .unwrap()
@@ -179,10 +180,10 @@ fn claude_session_in(path: &Path, session_end: &SessionEnd) -> Option<String> {
 fn the_file_records_the_claude_code_session_that_the_window_last_named() {
     let (connection, terminals, session_end) = host_writing_files();
     let (shell, file) = open_and_print(&connection, &terminals);
-    let id = "83dbcdc2-77e6-4905-acf2-3eb2563223cd";
-    connection.record_claude_session(shell, Some(id));
+    let id = SessionId::new("83dbcdc2-77e6-4905-acf2-3eb2563223cd");
+    connection.record_claude_session(shell, id.as_ref());
     wait_for("the shell host writes the session", || {
-        claude_session_in(&file, &session_end).as_deref() == Some(id)
+        claude_session_in(&file, &session_end) == id
     });
 
     // Claude Code ended, and its session no longer resumes.

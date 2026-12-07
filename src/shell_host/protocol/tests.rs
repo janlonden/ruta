@@ -52,7 +52,7 @@ fn every_message_to_the_host() -> Vec<ToHost> {
         ToHost::Detach { shell: ShellId(5) },
         ToHost::ClaudeSession {
             shell: ShellId(6),
-            session: Some("83dbcdc2-77e6-4905-acf2-3eb2563223cd".into()),
+            session: SessionId::new("83dbcdc2-77e6-4905-acf2-3eb2563223cd"),
         },
         ToHost::ClaudeSession {
             shell: ShellId(6),

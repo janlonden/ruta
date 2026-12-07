@@ -25,41 +25,55 @@ pub(crate) fn sessions_folder(config_dir: Option<&OsStr>, home: &Path) -> PathBu
     claude_settings::config_folder(config_dir, home).join("sessions")
 }
 
-/// The id of the session in the text of a session file, or `None` when the text isn't a JSON
-/// object with a `sessionId` that `is_session_id` takes.
-pub(crate) fn session_id(text: &str) -> Option<String> {
-    match serde_json::from_str::<Value>(text).ok()?.get(SESSION_ID)? {
-        Value::String(id) if is_session_id(id) => Some(id.clone()),
-        _ => None,
+/// The id of a Claude Code session: letters, digits and dashes, as in a UUID. Ruta types the
+/// id into a shell, which would read any other character as more than a word, so no other id
+/// can be made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SessionId(String);
+
+impl SessionId {
+    /// `id` as a session's id, or `None` when it is empty or has another character than a
+    /// letter, a digit or a dash.
+    pub(crate) fn new(id: &str) -> Option<SessionId> {
+        let is_word = !id.is_empty()
+            && id
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || character == '-');
+        is_word.then(|| SessionId(id.to_owned()))
+    }
+
+    /// The id as it is typed into a shell.
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
     }
 }
 
-/// Whether `id` can be a session's id: letters, digits and dashes, as in a UUID. Ruta types
-/// the id into a shell, which would read any other character as more than a word.
-pub(crate) fn is_session_id(id: &str) -> bool {
-    !id.is_empty()
-        && id
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || character == '-')
+/// The id of the session in the text of a session file, or `None` when the text isn't a JSON
+/// object with a `sessionId` that `SessionId::new` takes.
+pub(crate) fn session_id(text: &str) -> Option<SessionId> {
+    match serde_json::from_str::<Value>(text).ok()?.get(SESSION_ID)? {
+        Value::String(id) => SessionId::new(id),
+        _ => None,
+    }
 }
 
 /// The terminals of `sessions` whose Claude Code session differs from the one the shell host
 /// was told last in `told`, with the new session. A terminal missing from `told` was never
 /// told.
 pub(crate) fn changed_sessions<'a>(
-    told: &HashMap<TerminalId, Option<String>>,
-    sessions: &'a [(TerminalId, Option<String>)],
-) -> Vec<(TerminalId, Option<&'a str>)> {
+    told: &HashMap<TerminalId, Option<SessionId>>,
+    sessions: &'a [(TerminalId, Option<SessionId>)],
+) -> Vec<(TerminalId, Option<&'a SessionId>)> {
     sessions
         .iter()
         .filter(|(id, session)| told.get(id) != Some(session))
-        .map(|(id, session)| (*id, session.as_deref()))
+        .map(|(id, session)| (*id, session.as_ref()))
         .collect()
 }
 
 /// The line that resumes the Claude Code session `id`, with the platform's Enter key.
-pub(crate) fn resume_line(id: &str, platform: Platform) -> String {
-    format!("claude --resume {id}{}", platform.enter())
+pub(crate) fn resume_line(id: &SessionId, platform: Platform) -> String {
+    format!("claude --resume {}{}", id.as_str(), platform.enter())
 }
 
 #[cfg(test)]

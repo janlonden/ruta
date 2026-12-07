@@ -10,7 +10,7 @@ use gpui::{App, AsyncWindowContext, Global, WeakEntity};
 
 use super::RutaWindow;
 use crate::claude_bell::offer;
-use crate::claude_session::{self, file};
+use crate::claude_session::{self, SessionId, file};
 use crate::grid::TerminalId;
 use crate::pty::Foreground;
 
@@ -68,7 +68,7 @@ impl RutaWindow {
     /// one it was told last, and forgets the terminals that closed.
     fn tell_changed_claude_sessions(
         &mut self,
-        sessions: Vec<(TerminalId, Option<String>)>,
+        sessions: Vec<(TerminalId, Option<SessionId>)>,
         cx: &App,
     ) {
         for (id, session) in claude_session::changed_sessions(&self.claude_sessions, &sessions) {

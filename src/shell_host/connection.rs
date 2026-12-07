@@ -18,6 +18,7 @@ use super::feed::Feed;
 use super::other_version::OtherVersion;
 use super::protocol::{self, RequestId, RunningShells, ShellId, ToHost, ToWindow, VERSION};
 use super::{CONNECT_INTERVAL, FLAG, Frames, PATIENCE, Stream};
+use crate::claude_session::SessionId;
 use crate::locking::lock;
 use crate::pty::Size;
 use crate::shell_program::Shell;
@@ -291,10 +292,10 @@ impl Connection {
 
     /// Tells the shell host which Claude Code session runs in the shell, or that none does, for
     /// the shell's terminal file.
-    pub(crate) fn record_claude_session(&self, shell: ShellId, session: Option<&str>) {
+    pub(crate) fn record_claude_session(&self, shell: ShellId, session: Option<&SessionId>) {
         self.send(&ToHost::ClaudeSession {
             shell,
-            session: session.map(str::to_owned),
+            session: session.cloned(),
         });
     }
 

@@ -86,7 +86,7 @@ fn a_file_reads_back_with_its_text_and_the_time_it_was_saved() {
 #[test]
 fn a_file_reads_back_with_the_claude_code_session_of_its_terminal() {
     let file = TerminalFile {
-        claude_session: Some("83dbcdc2-77e6-4905-acf2-3eb2563223cd".into()),
+        claude_session: SessionId::new("83dbcdc2-77e6-4905-acf2-3eb2563223cd"),
         ..saved_at(DECEMBER_4, b"text")
     };
     assert_eq!(TerminalFile::decode(&file.encode()), Some(file));

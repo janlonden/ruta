@@ -8,6 +8,7 @@ use std::time::{Duration, Instant, SystemTime};
 use serde::{Deserialize, Serialize};
 
 use super::protocol::{HostId, STATE_PART, ShellId};
+use crate::claude_session::SessionId;
 
 /// How long a terminal's output must stop before the shell host writes its file, so that a
 /// power loss loses at most the last 5 seconds of a busy terminal (`docs/design.md`, Windows
@@ -95,7 +96,7 @@ pub(crate) struct TerminalFile {
     pub(crate) text: Vec<u8>,
     /// The id of the Claude Code session that ran in the terminal, which a launch after a
     /// restart resumes in its new shell.
-    pub(crate) claude_session: Option<String>,
+    pub(crate) claude_session: Option<SessionId>,
 }
 
 /// The first line of a file: JSON, so that a field can be added that an older Ruta ignores.
@@ -114,7 +115,10 @@ impl TerminalFile {
     pub(crate) fn encode(&self) -> Vec<u8> {
         let header = serde_json::to_vec(&Header {
             saved: self.saved_seconds(),
-            claude_session: self.claude_session.clone(),
+            claude_session: self
+                .claude_session
+                .as_ref()
+                .map(|id| id.as_str().to_owned()),
         })
         .expect("a struct of a number and a string is always written as JSON");
         let mut bytes = Vec::with_capacity(header.len() + 1 + self.text.len());
@@ -152,8 +156,8 @@ impl TerminalFile {
     }
 
     /// The file that `bytes` hold, or `None` when they don't start with a header. A Claude Code
-    /// session whose id a shell would read as more than a word resumes nothing, because a
-    /// launch types the id into a shell.
+    /// session whose id `SessionId::new` doesn't take resumes nothing, because a launch types
+    /// the id into a shell.
     #[must_use]
     pub(crate) fn decode(bytes: &[u8]) -> Option<TerminalFile> {
         let end = bytes.iter().position(|&byte| byte == b'\n')?;
@@ -161,9 +165,7 @@ impl TerminalFile {
         Some(TerminalFile {
             saved: SystemTime::UNIX_EPOCH + Duration::from_secs(header.saved),
             text: bytes[end + 1..].to_vec(),
-            claude_session: header
-                .claude_session
-                .filter(|id| crate::claude_session::is_session_id(id)),
+            claude_session: header.claude_session.and_then(|id| SessionId::new(&id)),
         })
     }
 }

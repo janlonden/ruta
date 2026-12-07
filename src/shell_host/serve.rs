@@ -18,6 +18,7 @@ use super::protocol::{
 };
 use super::terminal_file::{self, Occasion, TerminalFile};
 use super::{Frames, Stream, StreamListener};
+use crate::claude_session::SessionId;
 use crate::pty::Size;
 use crate::pty::hosted::{self, PtyControl, ShellOutput};
 #[cfg(any(windows, test))]
@@ -184,7 +185,7 @@ struct HostedShell {
     /// has all of it.
     last_unwritten_output: Option<Instant>,
     /// The Claude Code session that the window last named for the shell's foreground.
-    claude_session: Option<String>,
+    claude_session: Option<SessionId>,
 }
 
 impl HostedShell {
@@ -488,7 +489,7 @@ impl Host {
 
     /// Keeps the Claude Code session of the shell `id` for its file. A change is due for a
     /// write as new output is, so a write that the shell's output had made due keeps its time.
-    fn record_claude_session(&self, id: ShellId, session: Option<String>) {
+    fn record_claude_session(&self, id: ShellId, session: Option<SessionId>) {
         let mut registry = self.lock();
         let Some(shell) = registry.shells.get_mut(&id) else {
             return;

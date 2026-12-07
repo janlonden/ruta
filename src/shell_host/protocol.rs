@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::claude_session::SessionId;
 use crate::pty::Size;
 
 /// The version of these messages. A window and a shell host of different versions can't talk,
@@ -119,7 +120,7 @@ pub(crate) enum ToHost {
     /// after a restart resumes it (`docs/design.md`, Windows and quitting).
     ClaudeSession {
         shell: ShellId,
-        session: Option<String>,
+        session: Option<SessionId>,
     },
 }
 
@@ -254,7 +255,7 @@ impl ToHost {
             ToHost::ClaudeSession { shell, session } => frame
                 .kind(CLAUDE_SESSION)
                 .shell(*shell)
-                .bytes(session.as_deref().unwrap_or_default().as_bytes()),
+                .bytes(session.as_ref().map_or("", SessionId::as_str).as_bytes()),
         }
         .finish()
     }
@@ -322,7 +323,7 @@ impl ToHost {
             CLAUDE_SESSION => {
                 let (shell, fields) = fields.shell()?;
                 let (session, rest) = fields.string()?;
-                let session = Some(session).filter(|session| !session.is_empty());
+                let session = SessionId::new(&session);
                 (ToHost::ClaudeSession { shell, session }, rest)
             }
             _ => return None,

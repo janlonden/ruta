@@ -66,7 +66,7 @@ pub(crate) struct RutaWindow {
     folders: HashMap<TerminalId, PathBuf>,
     /// The Claude Code session of each terminal that the window last told the shell host, so
     /// that it tells only a change. A terminal that the window hasn't told yet is missing.
-    claude_sessions: HashMap<TerminalId, Option<String>>,
+    claude_sessions: HashMap<TerminalId, Option<crate::claude_session::SessionId>>,
     /// Why the shell of the last new terminal couldn't start, until a shell starts or the
     /// config file changes.
     shell_problem: Option<String>,
