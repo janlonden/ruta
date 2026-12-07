@@ -4,7 +4,7 @@
 //! core, so the view hands it the characters of the line and maps the result back to character
 //! cells.
 
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 use std::path::{Path, PathBuf};
 
 use alacritty_terminal::term::cell::Hyperlink;
@@ -40,7 +40,32 @@ pub(crate) enum Target {
     Url(String),
     /// The absolute path of a file, which opens in the preview. A path in the text is a link
     /// only when it names a file, which the caller checks off the main thread.
-    File(PathBuf),
+    File {
+        /// The file.
+        path: PathBuf,
+        /// The line and the column that a `:line` or `:line:column` suffix names.
+        position: Option<Position>,
+    },
+}
+
+/// A place in a file that a path link names after its path, as in `src/grid.rs:42:7`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Position {
+    /// The line, counted from 1.
+    pub(crate) line: u32,
+    /// The column, counted from 1, when the link names one.
+    pub(crate) column: Option<u32>,
+}
+
+/// The links that may cover a character of a line, in the order that the check tries them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Candidates {
+    /// A URL or an OSC 8 hyperlink alone, or the paths in the order of `docs/design.md`, Mouse.
+    /// The first that `is_link` accepts is the link.
+    pub(crate) links: Vec<Link>,
+    /// The characters around the one asked for that have the same candidates, so a pointer
+    /// that moves over them needs no new reading.
+    pub(crate) characters: Range<usize>,
 }
 
 /// A link in the terminal's text, with the character cells it covers.
@@ -67,44 +92,61 @@ impl TextLink {
 pub(crate) enum Hover {
     /// A character cell without a link.
     Text(Point),
-    /// A path whose check runs or found no file. The paint shows nothing and a click opens
-    /// nothing.
-    Path(TextLink),
+    /// Paths whose check runs or found no file, in the order that the check tries them, and
+    /// the character cells around the pointer that have the same paths. The paint shows nothing
+    /// and a click opens nothing.
+    Paths {
+        paths: Vec<TextLink>,
+        around: RangeInclusive<Point>,
+    },
     /// A link that the paint underlines and a click opens: a URL, or a path that names a file.
     Link(TextLink),
 }
 
 impl Hover {
-    /// What the pointer at `pointer` is on, when `link` is the link there. A URL is a link at
-    /// once, and a path waits for the check that it names a file.
-    pub(crate) fn new(pointer: Point, link: Option<TextLink>) -> Hover {
-        match link {
+    /// What the pointer at `pointer` is on, when `links` are the links that may be there, in the
+    /// order of `Candidates`, and the character cells `around` it have the same links. A URL
+    /// is a link at once, and paths wait for the check that one names a file.
+    pub(crate) fn new(
+        pointer: Point,
+        links: Vec<TextLink>,
+        around: RangeInclusive<Point>,
+    ) -> Hover {
+        let mut links = links.into_iter();
+        match links.next() {
             None => Hover::Text(pointer),
-            Some(link) => match link.target {
-                Target::Url(_) => Hover::Link(link),
-                Target::File(_) => Hover::Path(link),
+            Some(
+                url @ TextLink {
+                    target: Target::Url(_),
+                    ..
+                },
+            ) => Hover::Link(url),
+            Some(first) => Hover::Paths {
+                paths: std::iter::once(first).chain(links).collect(),
+                around,
             },
         }
     }
 
     /// Whether the pointer at `pointer` is still on what this hover is on, so the line under it
-    /// needs no reading again: the same link or path, or the same character cell.
+    /// needs no reading again: the same link, the same paths, or the same character cell.
     pub(crate) fn is_at(&self, pointer: Point) -> bool {
         match self {
             Hover::Text(point) => *point == pointer,
-            Hover::Path(link) | Hover::Link(link) => link.has_character_cell(pointer),
+            Hover::Paths { around, .. } => around.contains(&pointer),
+            Hover::Link(link) => link.has_character_cell(pointer),
         }
     }
 
-    /// The hover after the check of `path` found whether it names a file, or `None` when
-    /// nothing changes: the path names no file, or the pointer has left it.
+    /// The hover after the check of `paths` found that the one at index `file` names a file, or
+    /// `None` when nothing changes: no path names a file, or the pointer has left the paths.
     #[must_use]
-    pub(crate) fn checked(&self, path: &TextLink, is_file: bool) -> Option<Hover> {
+    pub(crate) fn checked(&self, paths: &[TextLink], file: Option<usize>) -> Option<Hover> {
         match self {
-            Hover::Path(checked) if is_file && checked == path => {
-                Some(Hover::Link(checked.clone()))
-            }
-            Hover::Text(_) | Hover::Path(_) | Hover::Link(_) => None,
+            Hover::Paths { paths: checked, .. } if checked == paths => file
+                .and_then(|file| checked.get(file))
+                .map(|link| Hover::Link(link.clone())),
+            Hover::Text(_) | Hover::Paths { .. } | Hover::Link(_) => None,
         }
     }
 
@@ -112,14 +154,14 @@ impl Hover {
     pub(crate) fn shown(&self) -> Option<&TextLink> {
         match self {
             Hover::Link(link) => Some(link),
-            Hover::Text(_) | Hover::Path(_) => None,
+            Hover::Text(_) | Hover::Paths { .. } => None,
         }
     }
 
-    /// The path that the check of the file system looks at.
-    pub(crate) fn path(&self) -> Option<&TextLink> {
+    /// The paths that the check of the file system looks at.
+    pub(crate) fn paths(&self) -> Option<&[TextLink]> {
         match self {
-            Hover::Path(path) => Some(path),
+            Hover::Paths { paths, .. } => Some(paths),
             Hover::Text(_) | Hover::Link(_) => None,
         }
     }
@@ -153,13 +195,17 @@ pub(crate) fn is_link_modifier(modifiers: Modifiers, platform: Platform) -> bool
     modifiers == link
 }
 
-/// The link that covers the character at `index` of `line`, a line that may wrap across
-/// several lines of the screen. A path resolves against `places`.
+/// The links that may cover the character at `index` of `line`, a line that may wrap across
+/// several lines of the screen, or `None` when no link may. A path resolves against `places`.
 #[must_use]
-pub(crate) fn at(line: &[Character], index: usize, places: &Places) -> Option<Link> {
+pub(crate) fn at(line: &[Character], index: usize, places: &Places) -> Option<Candidates> {
     hyperlink_at(line, index)
         .or_else(|| text_url_at(line, index))
-        .or_else(|| path_at(line, index, places))
+        .map(|link| Candidates {
+            characters: link.characters.clone(),
+            links: vec![link],
+        })
+        .or_else(|| paths_at(line, index, places))
 }
 
 /// Whether `target` is a link: a URL always, and a path when it names a file and not a folder
@@ -167,8 +213,18 @@ pub(crate) fn at(line: &[Character], index: usize, places: &Places) -> Option<Li
 pub(crate) fn is_link(target: &Target, found: impl FnOnce(&Path) -> Found) -> bool {
     match target {
         Target::Url(_) => true,
-        Target::File(path) => found(path) == Found::File,
+        Target::File { path, .. } => found(path) == Found::File,
     }
+}
+
+/// The index of the first of `targets` that is a link, as `is_link` decides with `found`.
+pub(crate) fn first_link<'a>(
+    targets: impl IntoIterator<Item = &'a Target>,
+    found: impl Fn(&Path) -> Found,
+) -> Option<usize> {
+    targets
+        .into_iter()
+        .position(|target| is_link(target, &found))
 }
 
 /// The OSC 8 hyperlink that covers the character at `index`: the characters around it that the
@@ -196,33 +252,264 @@ fn text_url_at(line: &[Character], index: usize) -> Option<Link> {
     })
 }
 
-/// The path in the text that covers the character at `index`: the characters around it up to
-/// a separator, without the periods, question and exclamation marks that end a sentence.
-fn path_at(line: &[Character], index: usize, places: &Places) -> Option<Link> {
-    let belongs = |at: usize| {
-        is_path_character(&line[at])
-            || (places.platform == Platform::Windows && is_drive_colon(line, at))
-    };
-    if index >= line.len() || !belongs(index) {
+/// The paths in the text that may cover the character at `index`, in the order of
+/// `docs/design.md`, Mouse: the text of the quotes around it, the word under it, and that word
+/// grown over the spaces around it, longest first. Each comes as it is written, then without a
+/// `:line` suffix and a `:line:column` suffix, and then cut at each colon from the last. A path
+/// that an earlier candidate already names is left out.
+fn paths_at(line: &[Character], index: usize, places: &Places) -> Option<Candidates> {
+    if index >= line.len() {
         return None;
     }
-    let run = run_around(line, index, belongs);
-    let kept = line[run.clone()]
+    let escapes = has_escaped_spaces(places.platform);
+    let word = word_at(line, index, escapes);
+    let bare = word
+        .clone()
+        .into_iter()
+        .chain(grown(line, index, word.as_ref(), escapes))
+        .map(|text| (text, Reading::Bare { escapes }));
+    let spellings: Vec<Spelling> = quoted_around(line, index)
+        .into_iter()
+        .map(|text| (text, Reading::Quoted))
+        .chain(bare)
+        .flat_map(|(text, reading)| spellings(line, text, reading))
+        .collect();
+    let characters = spellings
         .iter()
-        .rposition(|character| !".?!".contains(character.symbol))
-        .map_or(0, |last| last + 1);
-    let characters = run.start..run.start + kept;
-    if !characters.contains(&index) {
+        .flat_map(|spelling| [spelling.characters.start, spelling.characters.end])
+        .fold(word.unwrap_or(index..index + 1), |around, bound| {
+            if bound <= index {
+                around.start.max(bound)..around.end
+            } else {
+                around.start..around.end.min(bound)
+            }
+        });
+    let links = spellings
+        .into_iter()
+        .filter(|spelling| spelling.characters.contains(&index))
+        .filter_map(|spelling| {
+            Some(Link {
+                target: Target::File {
+                    path: resolved(&spelling.written, places)?,
+                    position: spelling.position,
+                },
+                characters: spelling.characters,
+            })
+        })
+        .fold(Vec::new(), |mut links: Vec<Link>, link| {
+            if !links.iter().any(|kept| kept.path() == link.path()) {
+                links.push(link);
+            }
+            links
+        });
+    (!links.is_empty()).then_some(Candidates { links, characters })
+}
+
+impl Link {
+    /// The file of a path link.
+    fn path(&self) -> Option<&Path> {
+        match &self.target {
+            Target::File { path, .. } => Some(path),
+            Target::Url(_) => None,
+        }
+    }
+}
+
+/// One way to read a text as a path.
+#[derive(Clone, Debug, PartialEq)]
+struct Spelling {
+    /// The characters of the link, as indices into the line.
+    characters: Range<usize>,
+    /// The path as the text writes it.
+    written: String,
+    /// The line and the column after the path.
+    position: Option<Position>,
+}
+
+/// How a text reads as a path.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Reading {
+    /// The text inside quotes or backticks, all of it.
+    Quoted,
+    /// A text without quotes, without the periods, question and exclamation marks and colons
+    /// that end a sentence. With `escapes`, a backslash before a space is not part of the path.
+    Bare { escapes: bool },
+}
+
+/// Whether a backslash before a space makes the space part of a path, as the shells of macOS
+/// and Linux read it. On Windows a backslash separates folders.
+fn has_escaped_spaces(platform: Platform) -> bool {
+    match platform {
+        Platform::MacOs | Platform::Linux => true,
+        Platform::Windows => false,
+    }
+}
+
+/// Whether the character at `at` is a space after a backslash of a path.
+fn is_escaped_space(line: &[Character], at: usize) -> bool {
+    line[at].symbol == ' '
+        && line[at].hyperlink.is_none()
+        && at > 0
+        && line[at - 1].symbol == '\\'
+        && is_path_character(&line[at - 1])
+}
+
+/// The characters that make the text between two of them one path candidate.
+const QUOTES: [char; 3] = ['\'', '"', '`'];
+
+/// The texts inside the quotes or backticks around the character at `index`, the innermost
+/// first. A quote pairs with the nearest one of its kind on the other side, so an apostrophe
+/// before a quoted path leaves the path whole.
+fn quoted_around(line: &[Character], index: usize) -> Vec<Range<usize>> {
+    let mut quoted: Vec<Range<usize>> = QUOTES
+        .iter()
+        .filter_map(|&quote| {
+            let is_quote = |at: usize| line[at].symbol == quote && line[at].hyperlink.is_none();
+            if is_quote(index) {
+                return None;
+            }
+            let open = (0..index).rev().find(|&at| is_quote(at))?;
+            let close = (index + 1..line.len()).find(|&at| is_quote(at))?;
+            Some(open + 1..close)
+        })
+        .collect();
+    quoted.sort_by_key(|text| std::cmp::Reverse(text.start));
+    quoted
+}
+
+/// The word of path characters around the character at `index`.
+fn word_at(line: &[Character], index: usize, escapes: bool) -> Option<Range<usize>> {
+    let belongs = |at: usize| is_in_word(line, at, escapes);
+    belongs(index).then(|| run_around(line, index, belongs))
+}
+
+/// Whether the character at `at` can be part of a word of a path. With `escapes`, a space after
+/// a backslash is.
+fn is_in_word(line: &[Character], at: usize, escapes: bool) -> bool {
+    is_path_character(&line[at]) || (escapes && is_escaped_space(line, at))
+}
+
+/// The most spaces that a path without quotes grows over (`docs/design.md`, Mouse).
+const MOST_SPACES: usize = 4;
+
+/// The texts that grow from the character at `index` over the spaces around it to whole words
+/// on both sides, across at most `MOST_SPACES` spaces, the longest first. `word`, the word
+/// under the pointer, is not one of them.
+fn grown(
+    line: &[Character],
+    index: usize,
+    word: Option<&Range<usize>>,
+    escapes: bool,
+) -> Vec<Range<usize>> {
+    let belongs = |at: usize| is_in_word(line, at, escapes);
+    let is_space =
+        |at: usize| line[at].symbol == ' ' && line[at].hyperlink.is_none() && !belongs(at);
+    let crosses = |at: &usize| belongs(*at) || is_space(*at);
+    let starts: Vec<usize> = (0..=index)
+        .rev()
+        .take_while(crosses)
+        .filter(|&at| belongs(at) && (at == 0 || !belongs(at - 1)))
+        .take(MOST_SPACES + 1)
+        .collect();
+    let ends: Vec<usize> = (index..line.len())
+        .take_while(crosses)
+        .filter(|&at| belongs(at) && (at + 1 == line.len() || !belongs(at + 1)))
+        .map(|last| last + 1)
+        .take(MOST_SPACES + 1)
+        .collect();
+    let mut grown: Vec<Range<usize>> = starts
+        .iter()
+        .flat_map(|&start| ends.iter().map(move |&end| start..end))
+        .filter(|text| Some(text) != word)
+        .filter(|text| text.clone().filter(|&at| is_space(at)).count() <= MOST_SPACES)
+        .collect();
+    grown.sort_by_key(|text| std::cmp::Reverse(text.len()));
+    grown
+}
+
+/// The ways to read `text` as a path: as it is, without a `:line` and a `:line:column` suffix,
+/// and then cut at each of its colons from the last, each read in the same ways.
+fn spellings(line: &[Character], text: Range<usize>, reading: Reading) -> Vec<Spelling> {
+    let kept = match reading {
+        Reading::Quoted => text.len(),
+        Reading::Bare { .. } => line[text.clone()]
+            .iter()
+            .rposition(|character| !".?!:".contains(character.symbol))
+            .map_or(0, |last| last + 1),
+    };
+    let text = text.start..text.start + kept;
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let escapes = matches!(reading, Reading::Bare { escapes: true });
+    let cuts = (text.start + 1..text.end)
+        .rev()
+        .filter(|&at| line[at].symbol == ':')
+        .map(|colon| text.start..colon);
+    std::iter::once(text.clone())
+        .chain(cuts)
+        .flat_map(|shown| numbered(line, shown, escapes))
+        .collect()
+}
+
+/// `shown` read as a path, then without a `:line` suffix, then without a `:line:column` suffix.
+/// Each reading covers all of `shown`. With `escapes`, a backslash before a space is left out.
+fn numbered(line: &[Character], shown: Range<usize>, escapes: bool) -> Vec<Spelling> {
+    let spelling = |path: Range<usize>, position| Spelling {
+        characters: shown.clone(),
+        written: path
+            .clone()
+            .filter(|&at| !(escapes && path.contains(&(at + 1)) && is_escaped_space(line, at + 1)))
+            .map(|at| line[at].symbol)
+            .collect(),
+        position,
+    };
+    let whole = spelling(shown.clone(), None);
+    let Some((without_line, first)) = without_number(line, shown.clone()) else {
+        return vec![whole];
+    };
+    let with_line = spelling(
+        without_line.clone(),
+        Some(Position {
+            line: first,
+            column: None,
+        }),
+    );
+    match without_number(line, without_line) {
+        Some((path, second)) => vec![
+            whole,
+            with_line,
+            spelling(
+                path,
+                Some(Position {
+                    line: second,
+                    column: Some(first),
+                }),
+            ),
+        ],
+        None => vec![whole, with_line],
+    }
+}
+
+/// `text` without a `:digits` suffix, and the number, when it ends in one after at least one
+/// other character.
+fn without_number(line: &[Character], text: Range<usize>) -> Option<(Range<usize>, u32)> {
+    let digits = line[text.clone()]
+        .iter()
+        .rev()
+        .take_while(|character| character.symbol.is_ascii_digit())
+        .count();
+    let colon = text.end.checked_sub(digits + 1)?;
+    if digits == 0 || colon <= text.start || line[colon].symbol != ':' {
         return None;
     }
-    let written: String = line[characters.clone()]
+    let number = line[colon + 1..text.end]
         .iter()
         .map(|character| character.symbol)
-        .collect();
-    Some(Link {
-        target: Target::File(resolved(&written, places)?),
-        characters,
-    })
+        .collect::<String>()
+        .parse()
+        .ok()?;
+    Some((text.start..colon, number))
 }
 
 /// The characters around the one at `index` of `line` whose indices `belongs` accepts, as
@@ -236,18 +523,6 @@ fn run_around(line: &[Character], index: usize, belongs: impl Fn(usize) -> bool)
         .find(|&at| !belongs(at))
         .unwrap_or(line.len());
     start..end
-}
-
-/// Whether the character at `at` is the colon of a Windows drive, as in `C:\` or `C:/`: a
-/// colon after a single letter that starts a path, and before a slash.
-fn is_drive_colon(line: &[Character], at: usize) -> bool {
-    let symbol = |at: usize| line.get(at).map(|character| character.symbol);
-    let starts_path = at < 2 || !is_path_character(&line[at - 2]);
-    symbol(at) == Some(':')
-        && at >= 1
-        && symbol(at - 1).is_some_and(|letter| letter.is_ascii_alphabetic())
-        && starts_path
-        && symbol(at + 1).is_some_and(|slash| slash == '\\' || slash == '/')
 }
 
 /// The absolute path that `written` names: as it is when it starts with `/`, in the home folder
@@ -286,16 +561,15 @@ fn is_absolute_on_windows(written: &str) -> bool {
     drive || written.starts_with("\\\\")
 }
 
-/// Whether `character` can be part of a path in the text. White space, control characters,
-/// quotes, brackets, a comma, a semicolon and a colon end a path, and so do the characters of
-/// an OSC 8 hyperlink. A colon ends it so that the line and column after a path, as in
-/// `src/grid.rs:42:7`, are not part of it.
+/// Whether `character` can be part of a word of a path in the text. White space, control
+/// characters, quotes, brackets, a comma and a semicolon end a word, and so do the characters of
+/// an OSC 8 hyperlink.
 fn is_path_character(character: &Character) -> bool {
     let symbol = character.symbol;
     character.hyperlink.is_none()
         && !symbol.is_whitespace()
         && !symbol.is_control()
-        && !"\"'`<>()[]{}|,;:“”‘’".contains(symbol)
+        && !"\"'`<>()[]{}|,;“”‘’".contains(symbol)
 }
 
 /// The schemes of the URLs that the text links, in lower case.

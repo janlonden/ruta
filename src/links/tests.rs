@@ -28,9 +28,9 @@ fn link_at(line: &[Character], index: usize) -> Option<Link> {
     link_on(Platform::MacOs, line, index)
 }
 
-/// The link at the character `index` of `line`, in a terminal on `platform` whose folder is
-/// `FOLDER`.
-fn link_on(platform: Platform, line: &[Character], index: usize) -> Option<Link> {
+/// The links that may cover the character `index` of `line`, in a terminal on `platform` whose
+/// folder is `FOLDER`.
+fn candidates_on(platform: Platform, line: &[Character], index: usize) -> Option<Candidates> {
     let places = Places {
         folder: Some(Path::new(FOLDER)),
         home: Path::new(HOME),
@@ -39,11 +39,17 @@ fn link_on(platform: Platform, line: &[Character], index: usize) -> Option<Link>
     at(line, index, &places)
 }
 
+/// The first link that may cover the character `index` of `line`, in a terminal on `platform`
+/// whose folder is `FOLDER`: the link itself for a URL, and the first path that the check tries.
+fn link_on(platform: Platform, line: &[Character], index: usize) -> Option<Link> {
+    candidates_on(platform, line, index).and_then(|candidates| candidates.links.into_iter().next())
+}
+
 /// The URL at the character `index` of `text`.
 fn url_at(text: &str, index: usize) -> Option<String> {
     link_at(&line(text), index).and_then(|link| match link.target {
         Target::Url(url) => Some(url),
-        Target::File(_) => None,
+        Target::File { .. } => None,
     })
 }
 

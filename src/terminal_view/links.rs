@@ -1,9 +1,10 @@
 //! Links in a terminal's text, from `docs/design.md`, section "Mouse". This module is in the
 //! shell: it reads the line under the pointer from the terminal, `links::at` finds the link in
-//! it, `links::Hover` decides what shows, a background task checks that a path names a file,
+//! it, `links::Hover` decides what shows, a background task checks which path names a file,
 //! the paint underlines the link while the link modifier is held, and a click with the
 //! modifier opens it.
 
+use std::ops::Range;
 use std::path::PathBuf;
 
 use alacritty_terminal::grid::Dimensions;
@@ -26,7 +27,7 @@ pub(super) struct HeldModifier {
     /// The folders that a path resolves against. The terminal's folder takes system calls, so
     /// the view reads it once when the modifier goes down and not on each move.
     folders: Folders,
-    /// The check whether the path in `hover` names a file.
+    /// The check whether one of the paths in `hover` names a file.
     _check: Option<Task<()>>,
 }
 
@@ -138,7 +139,7 @@ impl TerminalView {
             .take()
             .map_or_else(|| Folders::read(&self.pty), |held| held.folders);
         let hover = hover_at(&self.pty, &mut self.link_line, pointer, &folders.places());
-        let check = hover.path().map(|path| check_file(path.clone(), cx));
+        let check = hover.paths().map(|paths| check_paths(paths.to_vec(), cx));
         if was_shown || hover.shown().is_some() {
             cx.notify();
         }
@@ -159,12 +160,13 @@ impl TerminalView {
         }
     }
 
-    /// Shows `path` when its check found a file and the pointer is still on it.
-    fn show_checked(&mut self, path: &TextLink, is_file: bool, cx: &mut Context<Self>) {
+    /// Shows the path at index `file` of `paths` when their check found it names a file and the
+    /// pointer is still on them.
+    fn show_checked(&mut self, paths: &[TextLink], file: Option<usize>, cx: &mut Context<Self>) {
         let Some(held) = &mut self.held_modifier else {
             return;
         };
-        if let Some(hover) = held.hover.checked(path, is_file) {
+        if let Some(hover) = held.hover.checked(paths, file) {
             held.hover = hover;
             cx.notify();
         }
@@ -209,22 +211,24 @@ impl TerminalView {
         };
         match target {
             Target::Url(url) => cx.open_url(&url),
-            Target::File(path) => cx.emit(TerminalEvent::OpenFile(path)),
+            Target::File { path, .. } => cx.emit(TerminalEvent::OpenFile(path)),
         }
         true
     }
 }
 
-/// Checks off the main thread whether `path` names a file, and shows it when it does and the
-/// pointer is still on it.
-fn check_file(path: TextLink, cx: &mut Context<TerminalView>) -> Task<()> {
+/// Checks off the main thread, in one batch, which of `paths` is the first to name a file, and
+/// shows it when the pointer is still on the paths.
+fn check_paths(paths: Vec<TextLink>, cx: &mut Context<TerminalView>) -> Task<()> {
     cx.spawn(async move |this, cx| {
-        let target = path.target.clone();
-        let is_file = cx
-            .background_spawn(async move { links::is_link(&target, preview::found) })
+        let (paths, file) = cx
+            .background_spawn(async move {
+                let file = links::first_link(paths.iter().map(|path| &path.target), preview::found);
+                (paths, file)
+            })
             .await;
         // The update fails only once the terminal is gone, and then nothing shows the link.
-        this.update(cx, |this, cx| this.show_checked(&path, is_file, cx))
+        this.update(cx, |this, cx| this.show_checked(&paths, file, cx))
             .ok();
     })
 }
@@ -261,15 +265,32 @@ fn hover_at(
     }
     drop(term);
     // The pointer on the spacer of a wide character is on the wide character.
-    let found = line
+    let Some(candidates) = line
         .points
         .iter()
         .rposition(|&point| point <= pointer)
         .and_then(|index| links::at(&line.characters, index, places))
-        .map(|link| TextLink {
-            target: link.target,
-            start: line.points[link.characters.start],
-            end: line.points[link.characters.end - 1],
-        });
-    Hover::new(pointer, found)
+    else {
+        return Hover::Text(pointer);
+    };
+    let cells = |characters: &Range<usize>| {
+        (
+            line.points[characters.start],
+            line.points[characters.end - 1],
+        )
+    };
+    let links = candidates
+        .links
+        .into_iter()
+        .map(|link| {
+            let (start, end) = cells(&link.characters);
+            TextLink {
+                target: link.target,
+                start,
+                end,
+            }
+        })
+        .collect();
+    let (first, last) = cells(&candidates.characters);
+    Hover::new(pointer, links, first..=last)
 }
