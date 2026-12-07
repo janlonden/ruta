@@ -1,7 +1,7 @@
-//! Watching the file system: the folder of the config file, and the root of the sidebar's
-//! folder. This module is in the edge layer. Each function starts a `notify` watcher and
-//! returns it with the receiver of its events, and the tests of an event say which events the
-//! caller acts on.
+//! Watching the file system: the folder of the config file, the folder of the file in the
+//! preview, and the root of the sidebar's folder. This module is in the edge layer. Each
+//! function starts a `notify` watcher and returns it with the receiver of its events, and the
+//! tests of an event say which events the caller acts on.
 
 use std::path::{Path, PathBuf};
 
@@ -29,6 +29,22 @@ pub(crate) fn config_folder(path: &Path) -> (anyhow::Result<RecommendedWatcher>,
         Ok(watcher)
     };
     (start(), events)
+}
+
+/// Watches the folder of the file at `path`, which the preview shows. It watches the folder
+/// rather than the file for the reason that `config_folder` gives, and so a file that is
+/// deleted and written again shows again.
+///
+/// # Errors
+///
+/// Fails when the folder can't be watched, such as when it doesn't exist.
+pub(crate) fn file_folder(path: &Path) -> (notify::Result<RecommendedWatcher>, Events) {
+    let (sender, events) = unbounded();
+    let watcher = notify::recommended_watcher(sender).and_then(|mut watcher| {
+        watcher.watch(path.parent().unwrap_or(path), RecursiveMode::NonRecursive)?;
+        Ok(watcher)
+    });
+    (watcher, events)
 }
 
 /// Whether a watcher event may have changed the file at `path`. A rename carries both paths,
