@@ -1,8 +1,9 @@
 //! The shell host: the `ruta` process that owns the shells, and a window's connection to it
 //! (`docs/adr/0008-a-shell-host-keeps-the-shells-running-after-ruta-quits.md`). A window talks
 //! to it over a Unix socket on macOS and Linux, and over a named pipe on Windows. `parsed`,
-//! `protocol`, `screens` and `socket` are in the pure core, and this file, `connection`,
-//! `feed`, `other_version`, `pipe` and `serve` are in the edge layer.
+//! `protocol`, `screens`, `socket` and `terminal_file` are in the pure core, and this file,
+//! `connection`, `feed`, `files`, `other_version`, `pipe`, `serve` and `session_end` are in the
+//! edge layer.
 
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Read};
@@ -17,6 +18,7 @@ use anyhow::Context;
 
 mod connection;
 mod feed;
+mod files;
 mod other_version;
 mod parsed;
 #[cfg(windows)]
@@ -24,7 +26,9 @@ mod pipe;
 mod protocol;
 mod screens;
 mod serve;
+mod session_end;
 mod socket;
+mod terminal_file;
 
 #[cfg(windows)]
 use pipe::{Listener as StreamListener, Stream};
@@ -54,6 +58,9 @@ const PATIENCE: Duration = Duration::from_secs(5);
 
 /// How often a window tries to connect while the shell host starts.
 const CONNECT_INTERVAL: Duration = Duration::from_millis(10);
+
+/// The folder of the terminal files, in the folder of the saved windows.
+const TERMINALS: &str = "terminals";
 
 /// The bytes of one read from the socket.
 const READ_SIZE: usize = 64 * 1024;
@@ -125,10 +132,25 @@ fn printed_version(program: &Path) -> Option<Vec<u8>> {
 pub fn run(socket: &Path) -> anyhow::Result<()> {
     #[cfg(unix)]
     crate::process::start_session();
+    let terminals = terminals_folder()?;
     if let Some(listener) = serve::bind(socket)? {
-        serve::serve(&listener, socket);
+        serve::serve(&listener, socket, &terminals, session_end::watch);
     }
     Ok(())
+}
+
+/// The folder `terminals` in the folder of the saved windows, where the shell host writes the
+/// file of each terminal (`docs/design.md`, Windows and quitting).
+///
+/// # Errors
+///
+/// Returns why the folder of the saved windows is unknown.
+pub(crate) fn terminals_folder() -> anyhow::Result<PathBuf> {
+    let saved = crate::saved::default_path().context("finding the folder of the saved windows")?;
+    let folder = saved
+        .parent()
+        .context("finding the folder of the saved windows")?;
+    Ok(folder.join(TERMINALS))
 }
 
 /// Where the shell host of the running program listens: a socket in the folder of the saved

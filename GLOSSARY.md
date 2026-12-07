@@ -44,6 +44,10 @@ _Avoid_: Inactive terminal
 The `ruta` process that owns the shells and keeps a parsed terminal of each one. A window opens, resizes and ends its shells through it, and gets the state of each shell's terminal when it connects.
 _Avoid_: Daemon, server, mux, backend
 
+**Terminal file**:
+The file in which the **Shell host** keeps a terminal's scrollback and screen on disk, so that a launch after a logout or a reboot can show them again.
+_Avoid_: Snapshot, dump, restore file
+
 **Shell integration**:
 What Ruta adds to a shell's prompt so that each prompt tells Ruta the shell's folder.
 _Avoid_: Prompt hook, OSC 7, folder report

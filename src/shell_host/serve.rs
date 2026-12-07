@@ -4,19 +4,19 @@
 
 use std::collections::HashMap;
 use std::io::Write;
-#[cfg(unix)]
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Instant;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Instant, SystemTime};
 
 use anyhow::Context;
 
+use super::files;
 use super::parsed::{Delivery, ParsedTerminal};
 use super::protocol::{
     self, HostId, ListedShell, RequestId, RunningShells, ShellId, ToHost, ToWindow, VERSION,
 };
+use super::terminal_file::{self, Occasion, TerminalFile};
 use super::{Frames, Stream, StreamListener};
 use crate::pty::Size;
 use crate::pty::hosted::{self, PtyControl, ShellOutput};
@@ -40,7 +40,8 @@ pub(crate) fn bind(socket: &Path) -> anyhow::Result<Option<StreamListener>> {
     let folder = socket
         .parent()
         .context("finding the folder of the shell host's socket")?;
-    make_private_folder(folder)?;
+    // A connection to the socket can type into every shell (ADR 0008).
+    files::make_private_folder(folder)?;
     if Stream::connect(socket).is_ok() {
         return Ok(None);
     }
@@ -66,35 +67,30 @@ pub(crate) fn bind(pipe: &Path) -> anyhow::Result<Option<StreamListener>> {
     StreamListener::bind(pipe).with_context(|| format!("making the pipe {}", pipe.display()))
 }
 
-/// Makes `folder` and its parents, and lets only the current user open `folder`, because a
-/// connection to the socket in it can type into every shell (ADR 0008).
-#[cfg(unix)]
-fn make_private_folder(folder: &Path) -> anyhow::Result<()> {
-    if let Some(parent) = folder.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("making the folder {}", parent.display()))?;
-    }
-    match std::fs::DirBuilder::new().mode(0o700).create(folder) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-        Err(error) => {
-            return Err(error).with_context(|| format!("making the folder {}", folder.display()));
-        }
-    }
-    // A folder from before, or one that someone else made, may be open to others.
-    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))
-        .with_context(|| format!("closing the folder {} to other users", folder.display()))
-}
-
 /// Answers the windows that connect to `listener` until the last shell has ended and no window
 /// is connected, and then removes the socket at `socket`. A named pipe goes away with its
-/// listener.
-pub(crate) fn serve(listener: &StreamListener, socket: &Path) {
+/// listener. It writes the file of each terminal to the folder `terminals`, and hands `watch`
+/// what writes every terminal at the end of the session.
+pub(crate) fn serve(
+    listener: &StreamListener,
+    socket: &Path,
+    terminals: &Path,
+    watch: impl FnOnce(SessionEnd),
+) {
     let host = Arc::new(Host {
         id: new_host_id(),
         registry: Mutex::new(Registry::default()),
         socket: socket.to_path_buf(),
+        terminals: terminals.to_path_buf(),
+        disk: Mutex::new(()),
+        output_waits: Condvar::new(),
     });
+    let writer = Arc::clone(&host);
+    // Without the thread the terminals are written only at the end of the session.
+    let _ = std::thread::Builder::new()
+        .name("terminal writer".into())
+        .spawn(move || writer.write_when_due());
+    watch(SessionEnd(Arc::clone(&host)));
     for stream in listener.incoming() {
         if host.lock().done {
             break;
@@ -118,11 +114,40 @@ fn new_host_id() -> HostId {
     HostId(std::hash::RandomState::new().hash_one((now, std::process::id())))
 }
 
+/// What writes every terminal of a shell host at the signal of a logout or a shutdown.
+#[derive(Clone)]
+pub(crate) struct SessionEnd(Arc<Host>);
+
+impl SessionEnd {
+    /// Writes the file of every terminal whose output its file lacks, and keeps every file from
+    /// then on, so that the shells that the system ends next come back at the next launch
+    /// (`docs/design.md`, Windows and quitting).
+    pub(crate) fn write_every_terminal(&self) {
+        self.0.lock().session_ended = true;
+        self.0.write(Occasion::SessionEnds);
+    }
+
+    /// Removes the file of each shell that ends from now on again, after a logout that
+    /// another program stopped.
+    #[cfg(windows)]
+    pub(crate) fn go_on(&self) {
+        self.0.lock().session_ended = false;
+    }
+}
+
 /// The shell host's shells and windows, shared by the threads of the windows and the shells.
 struct Host {
     id: HostId,
     registry: Mutex<Registry>,
     socket: PathBuf,
+    /// The folder of the terminal files.
+    terminals: PathBuf,
+    /// Held while the terminal files are written or removed, so that a write that took a
+    /// terminal's text before its shell ended is on disk before the removal of its file.
+    disk: Mutex<()>,
+    /// Wakes the thread that writes the terminal files when a terminal gets output that its
+    /// file lacks, and when the shell host is done.
+    output_waits: Condvar,
 }
 
 /// The shells and the connected windows, which the threads of the windows and the shells share.
@@ -135,6 +160,8 @@ struct Registry {
     next_window: WindowId,
     /// Set once the last shell has ended with no window connected. The accept loop then ends.
     done: bool,
+    /// Set at the signal of a logout or a shutdown, after which no terminal file is removed.
+    session_ended: bool,
 }
 
 /// A shell that the shell host owns.
@@ -154,6 +181,9 @@ struct HostedShell {
     scanner: FolderScanner,
     /// The last folder the shell reported, which the terminal doesn't keep.
     folder: Option<PathBuf>,
+    /// When the latest output that the shell's file lacks arrived, or `None` when the file
+    /// has all of it.
+    last_unwritten_output: Option<Instant>,
 }
 
 impl HostedShell {
@@ -218,9 +248,79 @@ impl Host {
             registry.done
         };
         if ended {
+            self.output_waits.notify_all();
             // The accept loop reads `done` after its next accept, which this connection
             // makes. Should it fail, the socket is already gone.
             let _ = Stream::connect(&self.socket);
+        }
+    }
+
+    /// Writes the file of each terminal when it is due, until the shell host is done.
+    fn write_when_due(&self) {
+        let mut registry = self.lock();
+        while !registry.done {
+            let now = Instant::now();
+            let due = terminal_file::next_due(
+                registry
+                    .shells
+                    .values()
+                    .map(|shell| shell.last_unwritten_output),
+            );
+            registry = match due {
+                Some(due) if due <= now => {
+                    drop(registry);
+                    self.write(Occasion::At(now));
+                    self.lock()
+                }
+                Some(due) => {
+                    self.output_waits
+                        .wait_timeout(registry, due - now)
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .0
+                }
+                None => self
+                    .output_waits
+                    .wait(registry)
+                    .unwrap_or_else(PoisonError::into_inner),
+            };
+        }
+    }
+
+    /// Writes the file of each terminal that is due at `occasion`.
+    fn write(&self, occasion: Occasion) {
+        let _disk = crate::locking::lock(&self.disk);
+        let saved = SystemTime::now();
+        let files: Vec<(ShellId, TerminalFile)> = self
+            .lock()
+            .shells
+            .iter_mut()
+            .filter(|(_, shell)| terminal_file::is_due(shell.last_unwritten_output, occasion))
+            .map(|(&id, shell)| {
+                shell.last_unwritten_output = None;
+                let text = shell.parsed.text();
+                (id, TerminalFile { saved, text })
+            })
+            .collect();
+        for (id, file) in files {
+            let name = terminal_file::file_name(self.id, id);
+            // A write that fails leaves the file of the write before, and the shell host has
+            // no window to tell. The next output of the shell tries again.
+            let _ = files::write_terminal(&self.terminals, &name, &file);
+        }
+    }
+
+    /// Removes the files of the shells `ended`, unless the session has ended, after which the
+    /// system ends the shells and their files are for the next launch.
+    fn remove_files(&self, ended: &[ShellId]) {
+        if self.lock().session_ended {
+            return;
+        }
+        let _disk = crate::locking::lock(&self.disk);
+        for &id in ended {
+            let name = terminal_file::file_name(self.id, id);
+            // A file that stays shows its text once more at a launch after a restart, which
+            // is all that a failed removal can do.
+            let _ = files::remove_terminal(&self.terminals, &name);
         }
     }
 
@@ -321,8 +421,12 @@ impl Host {
             }
             ToHost::End { shell } => {
                 self.lock().shells.remove(&shell);
+                self.remove_files(&[shell]);
             }
-            ToHost::EndAll => self.lock().shells.clear(),
+            ToHost::EndAll => {
+                let ended: Vec<ShellId> = self.lock().shells.drain().map(|(id, _)| id).collect();
+                self.remove_files(&ended);
+            }
             ToHost::List { request } => {
                 let registry = self.lock();
                 let mut shells: Vec<ListedShell> = registry
@@ -399,6 +503,7 @@ impl Host {
                     #[cfg(any(windows, test))]
                     scanner: FolderScanner::default(),
                     folder: None,
+                    last_unwritten_output: None,
                 },
             );
             // The answer goes before the thread starts, so the window knows the shell before
@@ -422,7 +527,7 @@ impl Host {
         }
     }
 
-    /// Forgets a shell that exited, and tells its window.
+    /// Forgets a shell that exited, removes its file and tells its window.
     fn exited(&self, id: ShellId) {
         {
             let mut registry = self.lock();
@@ -431,6 +536,7 @@ impl Host {
                 registry.send(window, &ToWindow::Ended { shell: id });
             }
         }
+        self.remove_files(&[id]);
         self.end_when_idle();
     }
 
@@ -478,6 +584,14 @@ impl ShellOutput for HostedOutput {
         let delivery = delivery_to(window);
         let shell = registry.shells.get_mut(&self.id)?;
         let deadline = shell.parsed.advance(bytes, delivery);
+        if shell
+            .last_unwritten_output
+            .replace(Instant::now())
+            .is_none()
+        {
+            // The thread that writes the files waits for no later output than this.
+            self.host.output_waits.notify_all();
+        }
         #[cfg(any(windows, test))]
         if let Some(folder) = shell.new_folder(bytes)
             && let Some(window) = window

@@ -1,0 +1,155 @@
+//! Tests of the files that the shell host writes of its terminals, for a launch after a logout
+//! or a reboot (`docs/design.md`, Windows and quitting).
+
+use std::time::Duration;
+
+use super::super::serve::SessionEnd;
+use super::super::terminal_file::{TerminalFile, file_name};
+use super::*;
+use crate::testing::wait_up_to;
+
+/// A command that prints `marker-42`, which the command line itself doesn't show.
+const PRINT_MARKER: &[u8] = if cfg!(windows) {
+    b"echo marker-4^2\r"
+} else {
+    b"printf 'marker-%s\\n' 42\r"
+};
+
+/// A shell host in a thread that writes its terminal files to a new folder, a connection to
+/// it, the folder, and what tells it that the session ends.
+fn host_writing_files() -> (Arc<Connection>, PathBuf, SessionEnd) {
+    let socket = new_socket();
+    let terminals = testing::folder("files").join("terminals");
+    let session_end = serve_in_thread_writing_to(&socket, &terminals);
+    (
+        Connection::connect(&socket).unwrap(),
+        terminals,
+        session_end,
+    )
+}
+
+/// Opens a shell through `connection`, has it print `marker-42`, and waits until the window's
+/// terminal shows it. Returns the shell and its file, which may not exist yet.
+fn open_and_print(connection: &Connection, terminals: &Path) -> (ShellId, PathBuf) {
+    let (feed, term) = feed();
+    let (shell, _) = connection
+        .open(&sh(), &testing::folder("shell"), SIZE, feed)
+        .unwrap();
+    connection.input(shell, PRINT_MARKER);
+    wait_for("the window shows the output", || {
+        screen(&term.lock()).contains("marker-42")
+    });
+    let host = connection.list().unwrap().host;
+    (shell, terminals.join(file_name(host, shell)))
+}
+
+/// The text in the file at `path`, once the file exists and holds the marker.
+fn wait_for_marker_in(path: &Path) -> String {
+    let mut text = String::new();
+    wait_up_to(
+        Duration::from_secs(15),
+        "the shell host writes the file with the output",
+        || {
+            text = std::fs::read(path)
+                .ok()
+                .and_then(|bytes| TerminalFile::decode(&bytes))
+                .map_or_else(String::new, |file| {
+                    String::from_utf8_lossy(&file.text).into_owned()
+                });
+            text.contains("marker-42")
+        },
+        || path.display().to_string(),
+    );
+    text
+}
+
+/// Checks that only the current user can open `path`: the mode `mode` on macOS and Linux.
+#[cfg(unix)]
+fn assert_only_the_user_can_open(path: &Path, mode: u32) {
+    let permissions = std::fs::metadata(path).unwrap().permissions();
+    assert_eq!(permissions.mode() & 0o777, mode, "{}", path.display());
+}
+
+/// Checks that only the current user can open `path`: an access list whose every entry
+/// allows the user's account, on Windows.
+#[cfg(windows)]
+fn assert_only_the_user_can_open(path: &Path, _: u32) {
+    let sid = pipe::current_user_sid().unwrap();
+    let list = super::super::files::access_list(path).unwrap();
+    let entries: Vec<&str> = list
+        .split('(')
+        .skip(1)
+        .map(|entry| entry.trim_end_matches(')'))
+        .collect();
+    assert!(!entries.is_empty(), "{list}");
+    for entry in entries {
+        assert!(
+            entry.starts_with("A;") && entry.ends_with(&format!(";{sid}")),
+            "{list}"
+        );
+    }
+}
+
+#[test]
+fn a_terminals_file_is_written_5_seconds_after_its_output_stops_and_only_its_user_can_open_it() {
+    let (connection, terminals, _) = host_writing_files();
+    let (_, file) = open_and_print(&connection, &terminals);
+    let shown = Instant::now();
+    wait_for_marker_in(&file);
+    // The shell host had the output before the window showed it.
+    assert!(
+        shown.elapsed() >= Duration::from_millis(4500),
+        "written after {:?}",
+        shown.elapsed()
+    );
+    assert_only_the_user_can_open(&terminals, 0o700);
+    assert_only_the_user_can_open(&file, 0o600);
+}
+
+#[test]
+fn a_shell_that_exits_or_that_its_window_ends_takes_its_file_with_it() {
+    let (connection, terminals, _) = host_writing_files();
+    let (exiting, exiting_file) = open_and_print(&connection, &terminals);
+    let (ended, ended_file) = open_and_print(&connection, &terminals);
+    wait_for_marker_in(&exiting_file);
+    wait_for_marker_in(&ended_file);
+    connection.input(exiting, b"exit\r");
+    connection.end(ended);
+    wait_for("the files go", || {
+        !exiting_file.exists() && !ended_file.exists()
+    });
+}
+
+#[test]
+fn ending_every_shell_removes_every_file() {
+    let (connection, terminals, _) = host_writing_files();
+    let (_, first) = open_and_print(&connection, &terminals);
+    let (_, second) = open_and_print(&connection, &terminals);
+    wait_for_marker_in(&first);
+    wait_for_marker_in(&second);
+    connection.end_all();
+    wait_for("the files go", || !first.exists() && !second.exists());
+}
+
+#[test]
+fn the_end_of_the_session_writes_every_terminal_at_once_and_keeps_the_files() {
+    let (connection, terminals, session_end) = host_writing_files();
+    let (shell, file) = open_and_print(&connection, &terminals);
+    let (_, other) = open_and_print(&connection, &terminals);
+    session_end.write_every_terminal();
+    let text = std::fs::read(&file).unwrap();
+    let text = TerminalFile::decode(&text).unwrap().text;
+    assert!(String::from_utf8_lossy(&text).contains("marker-42"));
+    assert!(other.exists());
+    // The system ends the shells after the signal, and their files stay for the next launch.
+    connection.input(shell, b"exit\r");
+    wait_for("the shell exits", || {
+        connection
+            .list()
+            .unwrap()
+            .shells
+            .iter()
+            .all(|listed| listed.shell != shell)
+    });
+    assert!(file.exists());
+}
