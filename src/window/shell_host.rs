@@ -188,10 +188,11 @@ pub(crate) fn shell_host_id(cx: &App) -> Option<HostId> {
     Some(cx.try_global::<ShellHost>()?.running.as_ref()?.host)
 }
 
-/// Removes the terminal files that no saved window names in `named`, once a launch has opened
-/// its windows and read the files it shows. It keeps the files of the shell host that numbers
-/// the shells now, because the launch shows each of its shells. Without a shell host that
-/// answered, it keeps every file for the next launch.
+/// Removes the terminal files that no saved window names in `named`, at a launch. The launch
+/// reads only files that the saved windows name, so the removal can run beside the read. It
+/// keeps the files of the shell host that numbers the shells now, because the launch shows
+/// each of its shells. Without a shell host that answered, it keeps every file for the next
+/// launch.
 pub(crate) fn remove_left_over_terminal_files(named: Vec<String>, cx: &App) {
     let (Some(host), Some(terminals)) = (shell_host_id(cx), cx.try_global::<TerminalsFolder>())
     else {
