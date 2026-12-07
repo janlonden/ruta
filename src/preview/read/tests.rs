@@ -12,7 +12,11 @@ fn a_text_file_is_shown_as_source_with_the_language_of_its_extension() {
     let folder = testing::folder("preview-text");
     write(&folder, "Cargo.toml", "[package]\n");
     assert_eq!(
-        load(&Target::File(folder.join("Cargo.toml")), &folder),
+        load(
+            &Target::File(folder.join("Cargo.toml")),
+            &folder,
+            Load::Open
+        ),
         Preview::Text {
             text: "[package]\n".into(),
             language: "toml".into(),
@@ -24,7 +28,7 @@ fn a_text_file_is_shown_as_source_with_the_language_of_its_extension() {
 fn a_file_without_an_extension_takes_its_name_as_the_language() {
     let folder = testing::folder("preview-name");
     write(&folder, "Makefile", "all:\n");
-    let preview = load(&Target::File(folder.join("Makefile")), &folder);
+    let preview = load(&Target::File(folder.join("Makefile")), &folder, Load::Open);
     assert!(matches!(preview, Preview::Text { language, .. } if language == "Makefile"));
 }
 
@@ -34,7 +38,7 @@ fn an_image_file_is_shown_as_an_image() {
     write_bytes(&folder, "logo.PNG", b"\x89PNG");
     let path = folder.join("logo.PNG");
     assert_eq!(
-        load(&Target::File(path.clone()), &folder),
+        load(&Target::File(path.clone()), &folder, Load::Open),
         Preview::Image(path)
     );
 }
@@ -48,7 +52,8 @@ fn a_markdown_file_comes_with_the_local_images_that_exist() {
         "![shot](img/shot.png) ![gone](gone.png) ![badge](https://example.com/b.png)\n",
     );
     write_bytes(&folder, "docs/img/shot.png", b"\x89PNG");
-    let Preview::Markdown { images, .. } = load(&Target::File(folder.join("docs/a.md")), &folder)
+    let Preview::Markdown { images, .. } =
+        load(&Target::File(folder.join("docs/a.md")), &folder, Load::Open)
     else {
         panic!("not Rendered Markdown");
     };
@@ -64,7 +69,7 @@ fn a_binary_file_gets_a_message() {
     let folder = testing::folder("preview-binary");
     write_bytes(&folder, "app.bin", b"\x7fELF\0\0\0");
     assert!(matches!(
-        load(&Target::File(folder.join("app.bin")), &folder),
+        load(&Target::File(folder.join("app.bin")), &folder, Load::Open),
         Preview::Message(_)
     ));
 }
@@ -74,13 +79,26 @@ fn a_missing_file_gets_a_message_with_its_path_from_the_root() {
     let folder = testing::folder("preview-missing");
     let separator = crate::command::Platform::current().separator();
     assert_eq!(
-        load(&Target::File(folder.join("docs").join("gone.md")), &folder),
+        load(
+            &Target::File(folder.join("docs").join("gone.md")),
+            &folder,
+            Load::Open
+        ),
         Preview::Message(format!("The file `docs{separator}gone.md` doesn't exist."))
     );
     let outside = testing::folder("preview-missing-outside").join("gone.md");
     assert_eq!(
-        load(&Target::File(outside.clone()), &folder),
+        load(&Target::File(outside.clone()), &folder, Load::Open),
         Preview::Message(format!("The file `{}` doesn't exist.", outside.display()))
+    );
+}
+
+#[test]
+fn a_file_that_is_gone_when_the_preview_reloads_it_was_deleted() {
+    let folder = testing::folder("preview-deleted");
+    assert_eq!(
+        load(&Target::File(folder.join("gone.md")), &folder, Load::Reload),
+        Preview::Message("The file was deleted.".into())
     );
 }
 
@@ -100,12 +118,12 @@ fn a_changed_text_file_shows_its_diff_and_a_changed_image_shows_the_image() {
     write_bytes(&repo, "shot.png", b"\x89PNG\0");
     let changes = git::status(&repo).changes;
     assert_eq!(changes[0].area, Area::Unstaged);
-    match load(&Target::Change(changes[0].clone()), &repo) {
+    match load(&Target::Change(changes[0].clone()), &repo, Load::Open) {
         Preview::Diff(text) => assert!(text.contains("+b\n"), "{text}"),
         other => panic!("{other:?}"),
     }
     assert_eq!(
-        load(&Target::Change(changes[1].clone()), &repo),
+        load(&Target::Change(changes[1].clone()), &repo, Load::Open),
         Preview::Image(repo.join("shot.png"))
     );
 }
@@ -115,7 +133,7 @@ fn a_changed_markdown_file_shows_its_diff_and_not_rendered_markdown() {
     let repo = testing::repo("preview-markdown-change", &[("README.md", "# A\n")]);
     write(&repo, "README.md", "# A\n\nB\n");
     let changes = git::status(&repo).changes;
-    match load(&Target::Change(changes[0].clone()), &repo) {
+    match load(&Target::Change(changes[0].clone()), &repo, Load::Open) {
         Preview::Diff(text) => assert!(text.contains("+B\n"), "{text}"),
         other => panic!("{other:?}"),
     }

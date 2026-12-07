@@ -395,6 +395,10 @@ pub(crate) struct Saved {
     /// unified.
     #[serde(default)]
     pub(crate) diff_form: DiffForm,
+    /// The width of the sidebar in every window, in characters, which a drag of its edge
+    /// sets. Files from before it was saved have none, which means the default width.
+    #[serde(default)]
+    pub(crate) sidebar_width: Option<u16>,
     /// The shell host that gave the terminals' shells their numbers. A file without shells has
     /// none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -509,7 +513,8 @@ impl Saved {
     }
 
     /// The saved windows that have terminals, the font size change, the answer to the bell's
-    /// offer, the form of a diff and the shell host in `text`, or `None` when `text` is not a state file.
+    /// offer, the form of a diff, the sidebar's width and the shell host in `text`, or `None`
+    /// when `text` is not a state file.
     fn from_json(text: &str) -> Option<Saved> {
         let saved: Saved = serde_json::from_str(text).ok()?;
         let windows = saved

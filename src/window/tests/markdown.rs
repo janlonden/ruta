@@ -50,7 +50,10 @@ fn wait_rendered(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) 
 }
 
 /// The text that the preview's Rendered Markdown shows, or `None` without it.
-fn rendered_text(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<String> {
+pub(super) fn rendered_text(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> Option<String> {
     window
         .read_with(cx, |this, cx| {
             this.preview()

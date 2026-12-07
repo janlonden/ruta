@@ -96,8 +96,11 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
         .detach();
     cx.observe_global::<settings::DiffFormChoice>(save_soon)
         .detach();
+    cx.observe_global::<settings::SidebarWidth>(save_soon)
+        .detach();
 
     settings::set_font_size_change(saved.font_size_change, cx);
+    settings::set_sidebar_width(saved.sidebar_width, cx);
     crate::claude_bell::set_declined(saved.claude_bell_declined, cx);
     settings::set_diff_form(saved.diff_form, cx);
     open_restored(&saved, shell, cx);
@@ -146,6 +149,7 @@ fn open_new_window(shell: Shell, cx: &mut App) {
             font_size_change: settings::font_size_change(cx),
             claude_bell_declined: crate::claude_bell::is_declined(cx),
             diff_form: settings::diff_form(cx),
+            sidebar_width: settings::sidebar_width(cx),
             shell_host: shell_host_id(cx),
         };
         open_restored(&saved, shell, cx);

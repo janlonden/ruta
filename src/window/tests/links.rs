@@ -275,6 +275,33 @@ fn a_second_click_with_the_link_modifier_opens_a_path_in_a_terminal_that_the_fir
     });
 }
 
+#[gpui::test]
+fn a_click_with_the_link_modifier_opens_a_path_with_a_space_in_the_preview(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("link-file-space", &[("my notes.md", "# Notes\n")]);
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+    let id = focused(&window, &mut cx);
+    run(
+        "echo my notes.md:$((1+1)) done",
+        "my notes.md:2 done",
+        &window,
+        id,
+        &mut cx,
+    );
+
+    // The pointer is on "my", which names no file alone.
+    point_with_link_modifier(text_point(1., 0.), &mut cx);
+    cx.simulate_click(text_point(1., 0.), link_modifier());
+    wait_for("the preview opens", &mut cx, |cx| {
+        preview(&window, cx).is_some()
+    });
+    assert_eq!(
+        preview_path(&window, &mut cx),
+        Some(repo.join("my notes.md"))
+    );
+}
+
 /// A screenshot window shows the link under the pointer while the link modifier is held.
 mod screenshots {
     use gpui::{Capslock, ModifiersChangedEvent, MouseMoveEvent, PlatformInput};

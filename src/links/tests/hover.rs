@@ -22,47 +22,74 @@ fn url() -> TextLink {
     text_link(Target::Url("https://example.com".into()), 2, 20)
 }
 
-fn path() -> TextLink {
-    text_link(Target::File(PathBuf::from("/work/ruta/src/grid.rs")), 2, 12)
+/// A path link over the columns `start` to `end` of the first line.
+fn path(file: &str, start: usize, end: usize) -> TextLink {
+    let target = Target::File {
+        path: PathBuf::from(file),
+        position: None,
+    };
+    text_link(target, start, end)
+}
+
+/// The paths of `src/grid.rs:42`: the whole text, and the file without its line.
+fn paths() -> Vec<TextLink> {
+    vec![
+        path("/work/ruta/src/grid.rs:42", 2, 15),
+        path("/work/ruta/src/grid.rs", 2, 15),
+    ]
+}
+
+/// The hover of the pointer at column 4 on `paths()`, which have the same paths from column 2
+/// to column 12.
+fn on_paths() -> Hover {
+    Hover::new(at(4), paths(), at(2)..=at(12))
 }
 
 #[test]
-fn a_url_shows_at_once_and_a_path_waits_for_its_check() {
-    assert_eq!(Hover::new(at(4), Some(url())).shown(), Some(&url()));
-    assert_eq!(Hover::new(at(4), Some(path())).shown(), None);
-    assert_eq!(Hover::new(at(4), None).shown(), None);
+fn a_url_shows_at_once_and_paths_wait_for_their_check() {
+    assert_eq!(
+        Hover::new(at(4), vec![url()], at(2)..=at(20)).shown(),
+        Some(&url())
+    );
+    assert_eq!(on_paths().shown(), None);
+    assert_eq!(on_paths().paths(), Some(paths().as_slice()));
+    assert_eq!(Hover::new(at(4), Vec::new(), at(4)..=at(4)).shown(), None);
 }
 
 #[test]
-fn a_path_shows_once_its_check_finds_a_file() {
-    let hover = Hover::new(at(4), Some(path()));
-    let checked = hover.checked(&path(), true).unwrap();
-    assert_eq!(checked.shown(), Some(&path()));
+fn the_path_that_the_check_finds_shows() {
+    let checked = on_paths().checked(&paths(), Some(1)).unwrap();
+    assert_eq!(checked.shown(), Some(&paths()[1]));
 }
 
 #[test]
 fn a_check_that_finds_no_file_or_comes_after_the_pointer_left_changes_nothing() {
-    let hover = Hover::new(at(4), Some(path()));
-    assert_eq!(hover.checked(&path(), false), None);
-    let elsewhere = Hover::new(at(30), None);
-    assert_eq!(elsewhere.checked(&path(), true), None);
+    assert_eq!(on_paths().checked(&paths(), None), None);
+    let elsewhere = Hover::new(at(30), Vec::new(), at(30)..=at(30));
+    assert_eq!(elsewhere.checked(&paths(), Some(0)), None);
+    let other = Hover::new(at(4), paths()[1..].to_vec(), at(2)..=at(12));
+    assert_eq!(other.checked(&paths(), Some(0)), None);
 }
 
 #[test]
-fn the_pointer_stays_on_a_link_or_a_path_anywhere_in_it() {
-    for hover in [
-        Hover::new(at(4), Some(url())),
-        Hover::new(at(4), Some(path())),
-    ] {
-        assert!(hover.is_at(at(2)));
-        assert!(hover.is_at(at(12)));
-        assert!(!hover.is_at(at(21)));
-    }
+fn the_pointer_stays_on_a_link_anywhere_in_it() {
+    let hover = Hover::new(at(4), vec![url()], at(2)..=at(20));
+    assert!(hover.is_at(at(2)));
+    assert!(hover.is_at(at(20)));
+    assert!(!hover.is_at(at(21)));
+}
+
+#[test]
+fn the_pointer_stays_on_paths_only_where_the_same_paths_cover_it() {
+    assert!(on_paths().is_at(at(2)));
+    assert!(on_paths().is_at(at(12)));
+    assert!(!on_paths().is_at(at(13)));
+    assert!(!on_paths().is_at(at(1)));
 }
 
 #[test]
 fn the_pointer_stays_on_text_without_a_link_only_in_the_same_character_cell() {
-    let hover = Hover::new(at(4), None);
+    let hover = Hover::new(at(4), Vec::new(), at(4)..=at(4));
     assert!(hover.is_at(at(4)));
     assert!(!hover.is_at(at(5)));
 }

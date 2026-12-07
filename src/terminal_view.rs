@@ -61,6 +61,9 @@ pub(crate) struct TerminalView {
     /// The character cell size and the terminal size from the last paint.
     character_cell: CharacterCellSize,
     size: (u16, u16),
+    /// Whether the shell keeps its size while the terminal's box changes, as during a drag of
+    /// the sidebar's edge, which gives the shell its new size once it ends.
+    size_is_held: bool,
     /// Where a single click went down, so that dragging from there starts a selection.
     click_anchor: Option<(character_cells::Point, Side)>,
     mouse: crate::mouse::TextMouse,
@@ -136,6 +139,7 @@ impl TerminalView {
                 height: f32::from(INITIAL_SIZE.cell_height),
             },
             size: (INITIAL_SIZE.columns, INITIAL_SIZE.lines),
+            size_is_held: false,
             click_anchor: None,
             mouse: crate::mouse::TextMouse::default(),
             held_modifier: None,
@@ -159,6 +163,13 @@ impl TerminalView {
     /// The kind of the shell on the PTY, which reads a quoted path its own way.
     pub(crate) fn shell_kind(&self) -> ShellKind {
         self.shell_kind
+    }
+
+    /// Holds the shell's size while `held`. Once it isn't, the next paint gives the shell the
+    /// size of the terminal's box.
+    pub(crate) fn hold_size(&mut self, held: bool, cx: &mut Context<Self>) {
+        self.size_is_held = held;
+        cx.notify();
     }
 
     fn handle_event(&mut self, event: Event, cx: &mut Context<Self>) {

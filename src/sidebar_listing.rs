@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use futures::StreamExt;
-use gpui::{Context, Task, prelude::*};
+use gpui::{Context, EventEmitter, Task, prelude::*};
 
 use crate::file_tree;
 use crate::git;
@@ -19,6 +19,10 @@ use crate::watch;
 /// How long the listing waits after a file changes before it lists again, because a change
 /// such as a checkout or a build writes many files.
 const SETTLE: Duration = Duration::from_millis(150);
+
+/// The changes and the tree of the root are listed again, so a preview of a change reads its
+/// diff again (`docs/design.md`, Sidebar).
+pub(crate) struct Listed;
 
 /// The sidebar's entries, selection and state, with the listing and the file watcher behind
 /// them.
@@ -35,6 +39,8 @@ pub(crate) struct SidebarListing {
     /// Present while the root is watched.
     watching: Option<Task<()>>,
 }
+
+impl EventEmitter<Listed> for SidebarListing {}
 
 impl SidebarListing {
     /// A listing that follows no folder yet.
@@ -167,6 +173,7 @@ impl SidebarListing {
                 this.sidebar =
                     std::mem::take(&mut this.sidebar).set_contents(&location, status, files);
                 this.watch_open_folders();
+                cx.emit(Listed);
                 cx.notify();
                 if std::mem::take(&mut this.relist_again) {
                     this.relist(cx);

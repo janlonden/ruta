@@ -242,6 +242,7 @@ fn saved_windows(windows: Vec<SavedWindow>, font_size_change: i32) -> saved::Sav
         font_size_change,
         claude_bell_declined: false,
         diff_form: DiffForm::Unified,
+        sidebar_width: None,
         shell_host: None,
     }
 }
@@ -413,6 +414,29 @@ fn a_launch_opens_a_diff_in_the_saved_form_and_a_quit_saves_the_last_switch(
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
     window_cx.run_until_parked();
     assert_eq!(saved::load(&path).diff_form, DiffForm::Unified);
+}
+
+#[gpui::test]
+fn a_launch_restores_the_sidebar_width_and_quitting_saves_it(cx: &mut TestAppContext) {
+    let scratch = testing::folder("sidebar-width");
+    let path = scratch.join("windows.json");
+    let saved = saved::Saved {
+        sidebar_width: Some(40),
+        ..saved_windows(two_windows(&scratch), 0)
+    };
+    saved::save(&path, &saved).unwrap();
+    let windows = start(&path, cx);
+    assert_eq!(cx.update(|cx| settings::sidebar_width(cx)), Some(40));
+    // The second window shows its sidebar.
+    let mut window_cx = VisualTestContext::from_window(windows[1].into(), cx);
+    window_cx.run_until_parked();
+    let character = window_cx.update(|window, cx| crate::look::character_width(window, cx));
+    let width = window_cx.debug_bounds("sidebar").unwrap().size.width;
+    assert!((width - character * 40.).abs() < gpui::px(1.), "{width:?}");
+
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+    window_cx.run_until_parked();
+    assert_eq!(saved::load(&path).sidebar_width, Some(40));
 }
 
 #[gpui::test]
@@ -1105,6 +1129,24 @@ fn a_change_to_the_font_size_is_saved_once_the_pause_ends(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+fn a_drag_of_the_sidebars_edge_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
+    let (path, mut window_cx) = launched("save-sidebar-width", cx);
+    let edge = window_cx.debug_bounds("sidebar").unwrap().top_right()
+        + gpui::point(gpui::px(0.), gpui::px(100.));
+    let to = edge + gpui::point(gpui::px(80.), gpui::px(0.));
+    let none = gpui::Modifiers::default();
+    window_cx.simulate_mouse_move(edge, None, none);
+    window_cx.simulate_mouse_down(edge, gpui::MouseButton::Left, none);
+    window_cx.simulate_mouse_move(to, gpui::MouseButton::Left, none);
+    window_cx.simulate_mouse_up(to, gpui::MouseButton::Left, none);
+    let dragged = window_cx.update(|_, cx| settings::sidebar_width(cx));
+    assert!(dragged.is_some());
+    assert_eq!(saved::load(&path).sidebar_width, None);
+    pass_the_pause(cx);
+    assert_eq!(saved::load(&path).sidebar_width, dragged);
+}
+
+#[gpui::test]
 fn a_new_window_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
     let (path, mut window_cx) = launched("save-new-window", cx);
 
@@ -1222,6 +1264,7 @@ fn a_launch_from_a_state_file_with_the_answer_not_now_shows_no_pill(cx: &mut Tes
     let path = scratch.join("windows.json");
     let saved = saved::Saved {
         claude_bell_declined: true,
+        sidebar_width: None,
         ..saved_windows(two_windows(&scratch), 0)
     };
     saved::save(&path, &saved).unwrap();

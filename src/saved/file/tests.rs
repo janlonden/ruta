@@ -16,6 +16,7 @@ fn saved_windows_load_back_the_same() {
         font_size_change: -3,
         claude_bell_declined: false,
         diff_form: DiffForm::Unified,
+        sidebar_width: None,
         shell_host: None,
     };
     save(&path, &saved).unwrap();
@@ -30,6 +31,7 @@ fn the_font_size_change_is_saved_with_no_windows() {
         font_size_change: 5,
         claude_bell_declined: false,
         diff_form: DiffForm::Unified,
+        sidebar_width: None,
         shell_host: None,
     };
     save(&path, &saved).unwrap();
@@ -49,6 +51,7 @@ fn a_file_without_a_font_size_change_loads_with_the_change_0() {
     assert_eq!(saved.font_size_change, 0);
     assert!(!saved.claude_bell_declined);
     assert_eq!(saved.diff_form, DiffForm::Unified);
+    assert_eq!(saved.sidebar_width, None);
 }
 
 #[test]
@@ -59,10 +62,26 @@ fn the_form_of_a_diff_is_saved_with_no_windows() {
         font_size_change: 0,
         claude_bell_declined: false,
         diff_form: DiffForm::SideBySide,
+        sidebar_width: None,
         shell_host: None,
     };
     save(&path, &saved).unwrap();
     assert_eq!(load(&path).diff_form, DiffForm::SideBySide);
+}
+
+#[test]
+fn the_sidebar_width_is_saved_with_no_windows() {
+    let path = testing::folder("sidebar-width").join("windows.json");
+    let saved = Saved {
+        windows: vec![],
+        font_size_change: 0,
+        claude_bell_declined: false,
+        diff_form: DiffForm::Unified,
+        sidebar_width: Some(42),
+        shell_host: None,
+    };
+    save(&path, &saved).unwrap();
+    assert_eq!(load(&path).sidebar_width, Some(42));
 }
 
 #[test]
@@ -73,6 +92,7 @@ fn the_answer_not_now_to_claude_codes_bell_is_saved_with_no_windows() {
         font_size_change: 0,
         claude_bell_declined: true,
         diff_form: DiffForm::Unified,
+        sidebar_width: None,
         shell_host: None,
     };
     save(&path, &saved).unwrap();
@@ -92,6 +112,7 @@ fn a_window_without_terminals_is_not_loaded() {
             font_size_change: 0,
             claude_bell_declined: false,
             diff_form: DiffForm::Unified,
+            sidebar_width: None,
             shell_host: None,
         },
     )
@@ -153,6 +174,7 @@ fn a_write_cut_off_midway_leaves_the_old_file_whole() {
         font_size_change: 2,
         claude_bell_declined: false,
         diff_form: DiffForm::Unified,
+        sidebar_width: None,
         shell_host: None,
     };
     save(&path, &old).unwrap();
@@ -161,6 +183,7 @@ fn a_write_cut_off_midway_leaves_the_old_file_whole() {
         font_size_change: 0,
         claude_bell_declined: false,
         diff_form: DiffForm::Unified,
+        sidebar_width: None,
         shell_host: None,
     };
     let text = serde_json::to_string_pretty(&new).unwrap();
@@ -180,6 +203,7 @@ fn a_write_of_windows_taken_earlier_does_not_replace_a_later_one() {
         font_size_change: 1,
         claude_bell_declined: false,
         diff_form: DiffForm::Unified,
+        sidebar_width: None,
         shell_host: None,
     };
     let earlier = Saved {
@@ -187,6 +211,7 @@ fn a_write_of_windows_taken_earlier_does_not_replace_a_later_one() {
         font_size_change: 0,
         claude_bell_declined: false,
         diff_form: DiffForm::Unified,
+        sidebar_width: None,
         shell_host: None,
     };
     writer.write(&later, 2).unwrap();

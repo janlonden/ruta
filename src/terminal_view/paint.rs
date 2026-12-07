@@ -18,8 +18,7 @@ use crate::character_cells::CharacterCellSize;
 use crate::colors::{CharacterCellColors, Highlight, Theme};
 use crate::joining_characters::{self, Pen, Rect, Shape};
 use crate::look::{
-    self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, FALLBACK_CHARACTER_CELL_WIDTH, HIGHLIGHT_SHARE,
-    LINE_HEIGHT, TEXT_LINE_THICKNESS,
+    self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, HIGHLIGHT_SHARE, LINE_HEIGHT, TEXT_LINE_THICKNESS,
 };
 use crate::pty::Size;
 
@@ -100,29 +99,27 @@ impl Element for TerminalElement {
     ) -> Frame {
         let base_font = look::font(cx);
         let font_size = px(look::font_size(cx));
-        let text_system = window.text_system().clone();
-        let font_id = text_system.resolve_font(&base_font);
-        let character_cell_width = text_system
-            .advance(font_id, font_size, 'm')
-            .map_or(px(FALLBACK_CHARACTER_CELL_WIDTH), |advance| advance.width);
+        let character_cell_width = look::character_width(window, cx);
         let character_cell_height = (font_size * LINE_HEIGHT).round();
         let character_cell = CharacterCellSize {
             width: f32::from(character_cell_width),
             height: f32::from(character_cell_height),
         };
-        let (columns, rows) = character_cell
-            .terminal_size(f32::from(bounds.size.width), f32::from(bounds.size.height));
-
-        self.view.update(cx, |view, _| {
+        let rows = self.view.update(cx, |view, _| {
             view.character_cell = character_cell;
-            view.size = (columns, rows);
             view.text_origin = bounds.origin;
-            view.pty.resize(Size {
-                columns,
-                lines: rows,
-                cell_width: character_cell.width as u16,
-                cell_height: character_cell.height as u16,
-            });
+            // While the size is held, the text keeps its columns and rows and the box clips it.
+            if !view.size_is_held {
+                view.size = character_cell
+                    .terminal_size(f32::from(bounds.size.width), f32::from(bounds.size.height));
+                view.pty.resize(Size {
+                    columns: view.size.0,
+                    lines: view.size.1,
+                    cell_width: character_cell.width as u16,
+                    cell_height: character_cell.height as u16,
+                });
+            }
+            view.size.1
         });
 
         let pen = Pen {

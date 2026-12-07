@@ -53,6 +53,8 @@ pub(crate) struct RutaWindow {
     /// Present while the preview is open.
     preview: Option<sidebar::OpenPreview>,
     drag: Option<crate::pointer::Drag>,
+    /// Present while the sidebar's edge is dragged.
+    sidebar_drag: Option<sidebar_edge::SidebarDrag>,
     sidebar: sidebar::WindowSidebar,
     /// The commands from `commands::plain_window_commands`.
     plain_commands: Vec<(Command, Box<dyn Action>)>,
@@ -198,6 +200,7 @@ impl RutaWindow {
             over_grid: None,
             preview: None,
             drag: None,
+            sidebar_drag: None,
             sidebar: sidebar::WindowSidebar::new(window, cx),
             plain_commands: commands::plain_window_commands(),
             window_title: crate::APP_NAME.into(),
@@ -990,6 +993,7 @@ impl Render for RutaWindow {
             .map(|(id, rect)| self.render_terminal(id, rect, cx))
             .collect();
         let can_drag = self.arrangement.can_drag();
+        let (sidebar_width, labels_width) = self.sidebar_widths(window, cx);
         div()
             .size_full()
             .key_context(WINDOW_CONTEXT)
@@ -1002,13 +1006,14 @@ impl Render for RutaWindow {
             .map(|root| look::root_text(root, cx))
             .flex()
             .flex_col()
-            .child(self.render_toolbar(window, cx))
+            .child(self.render_toolbar(labels_width, window, cx))
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
+                    .relative()
                     .flex()
-                    .children(self.render_sidebar(cx))
+                    .children(self.render_sidebar(sidebar_width, cx))
                     .child(
                         div()
                             .flex_1()
@@ -1027,7 +1032,12 @@ impl Render for RutaWindow {
                                     .children(self.render_preview(cx))
                                     .children(self.render_problems(cx)),
                             ),
-                    ),
+                    )
+                    // A key may hide the sidebar during a drag of its edge, and the edge's
+                    // release still ends the drag.
+                    .when(sidebar_shown || self.sidebar_drag.is_some(), |row| {
+                        row.child(self.render_sidebar_edge(sidebar_width, cx))
+                    }),
             )
             .children(self.render_list_over_grid(cx))
             .children(self.render_menu(window, cx))
@@ -1056,6 +1066,7 @@ mod menu;
 mod minimized;
 mod mouse;
 mod sidebar;
+mod sidebar_edge;
 mod toolbar;
 mod updates;
 mod window_buttons;
