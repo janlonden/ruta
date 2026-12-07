@@ -12,11 +12,11 @@ use super::protocol::{HostId, STATE_PART, ShellId};
 /// How long a terminal's output must stop before the shell host writes its file, so that a
 /// power loss loses at most the last 5 seconds of a busy terminal (`docs/design.md`, Windows
 /// and quitting).
-pub(crate) const QUIET: Duration = Duration::from_secs(5);
+const QUIET: Duration = Duration::from_secs(5);
 
 /// The most bytes of saved text that a new terminal shows, so that `ToHost::Open` with the text
 /// fits in a frame.
-pub(crate) const RESTORED_TEXT: usize = STATE_PART;
+const RESTORED_TEXT: usize = STATE_PART;
 
 /// The names of the months in the dim line of a restored terminal.
 const MONTHS: [&str; 12] = [
