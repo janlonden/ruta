@@ -233,8 +233,9 @@ impl Connection {
         }))
     }
 
-    /// Opens `shell` in `folder` on a PTY of `size`, and feeds its output and the folders it
-    /// reports into `feed`. Returns the shell's number and process id.
+    /// Opens `shell` in `folder` on a PTY of `size` below `restored_text`, which the shell
+    /// host's terminal parses first, and feeds the shell's output and the folders it reports
+    /// into `feed`. Returns the shell's number and process id.
     ///
     /// # Errors
     ///
@@ -245,6 +246,7 @@ impl Connection {
         shell: &Shell,
         folder: &Path,
         size: Size,
+        restored_text: &[u8],
         feed: Feed,
     ) -> anyhow::Result<(ShellId, u32)> {
         let message = |request| ToHost::Open {
@@ -253,6 +255,7 @@ impl Connection {
             args: shell.args.clone(),
             folder: folder.to_path_buf(),
             size,
+            restored_text: restored_text.to_vec(),
         };
         match self.request(message, Some(feed))? {
             ToWindow::Opened { shell, pid, .. } => Ok((shell, pid)),

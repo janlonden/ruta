@@ -67,6 +67,18 @@ pub(crate) fn serve_in_thread_writing_to(socket: &Path, terminals: &Path) -> ser
     session_end.recv().unwrap()
 }
 
+/// Writes the file of the shell `shell` of the shell host `host` into `terminals` with `text`,
+/// as the shell host writes it.
+// The screenshot tests use it, which need a text system of macOS or Linux.
+#[cfg(unix)]
+pub(crate) fn write_terminal_file(terminals: &Path, host: HostId, shell: ShellId, text: &[u8]) {
+    let file = terminal_file::TerminalFile {
+        saved: std::time::SystemTime::now(),
+        text: text.to_vec(),
+    };
+    files::write_terminal(terminals, &file_name(host, shell), &file).unwrap();
+}
+
 /// Starts a stand-in for a shell host of another protocol version on `socket`, which says it
 /// has `shells` shells. It answers each connection with its hello, and the thread ends once a
 /// window sends `EndAll`.
@@ -174,7 +186,7 @@ fn feed() -> (Feed, Arc<FairMutex<Term<Listener>>>) {
 fn open(connection: &Connection) -> (ShellId, u32) {
     let (feed, _) = feed();
     connection
-        .open(&sh(), &testing::folder("shell"), SIZE, feed)
+        .open(&sh(), &testing::folder("shell"), SIZE, &[], feed)
         .unwrap()
 }
 
@@ -246,7 +258,7 @@ fn a_shell_that_cant_start_says_why() {
         args: vec![],
     };
     let error = connection()
-        .open(&shell, &testing::folder("missing"), SIZE, feed)
+        .open(&shell, &testing::folder("missing"), SIZE, &[], feed)
         .unwrap_err();
     assert!(format!("{error:#}").contains("/no/such/shell"), "{error:#}");
 }
@@ -274,7 +286,7 @@ fn arrived(events: &mut UnboundedReceiver<Event>) -> Vec<Event> {
 fn type_and_disconnect(socket: &Path, folder: &Path, command: &[u8], shown: &str) -> ShellId {
     let first = Connection::connect(socket).unwrap();
     let (feed, term) = feed();
-    let (shell, _) = first.open(&sh(), folder, SIZE, feed).unwrap();
+    let (shell, _) = first.open(&sh(), folder, SIZE, &[], feed).unwrap();
     first.input(shell, command);
     wait_for("the first window shows the output", || {
         screen(&term.lock()).contains(shown)

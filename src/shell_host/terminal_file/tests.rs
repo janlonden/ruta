@@ -106,3 +106,76 @@ fn a_files_name_tells_the_shell_hosts_and_their_shells_apart() {
         file_name(HostId(2), ShellId(2))
     );
 }
+
+/// The file of a terminal that the shell host saved at `seconds` since the Unix epoch.
+fn saved_at(seconds: u64, text: &[u8]) -> TerminalFile {
+    TerminalFile {
+        saved: SystemTime::UNIX_EPOCH + Duration::from_secs(seconds),
+        text: text.to_vec(),
+    }
+}
+
+/// 2026-12-04 15:42:30 UTC.
+const DECEMBER_4: u64 = 1_796_398_950;
+
+#[test]
+fn a_restored_terminal_shows_the_saved_text_then_a_dim_line_with_the_local_time_of_the_save() {
+    let file = saved_at(DECEMBER_4, b"\x1b[0;31m$ ls\x1b[0m\r\nsrc");
+    assert_eq!(
+        String::from_utf8(file.restored(2 * 3600)).unwrap(),
+        "\x1b[0;31m$ ls\x1b[0m\r\nsrc\r\n\x1b[90mRestored from 4 Dec 17:42\x1b[0m\r\n"
+    );
+}
+
+#[test]
+fn the_date_of_the_dim_line_follows_the_offset_across_midnight_a_leap_day_and_a_new_year() {
+    // 2024-02-29 23:05 UTC and 1999-12-31 23:59 UTC.
+    let leap_day = saved_at(1_709_247_900, b"");
+    let new_years_eve = saved_at(946_684_740, b"");
+    let line = |file: &TerminalFile, offset: i64| String::from_utf8(file.restored(offset)).unwrap();
+    assert_eq!(
+        line(&leap_day, 3600),
+        "\x1b[90mRestored from 1 Mar 00:05\x1b[0m\r\n"
+    );
+    assert_eq!(
+        line(&leap_day, -5 * 3600),
+        "\x1b[90mRestored from 29 Feb 18:05\x1b[0m\r\n"
+    );
+    assert_eq!(
+        line(&new_years_eve, 60),
+        "\x1b[90mRestored from 1 Jan 00:00\x1b[0m\r\n"
+    );
+    assert_eq!(
+        line(&new_years_eve, 0),
+        "\x1b[90mRestored from 31 Dec 23:59\x1b[0m\r\n"
+    );
+}
+
+#[test]
+fn a_saved_text_too_long_for_one_frame_keeps_its_end_from_the_start_of_a_line() {
+    let line = "0123456789".repeat(10);
+    let lines = vec![line.as_str(); 60_000].join("\r\n");
+    assert!(lines.len() > RESTORED_TEXT);
+    let file = saved_at(DECEMBER_4, lines.as_bytes());
+    let restored = file.restored(0);
+    assert!(restored.len() <= RESTORED_TEXT + 100);
+    assert!(restored.starts_with(line.as_bytes()));
+    assert!(restored.ends_with(b"\x1b[90mRestored from 4 Dec 15:42\x1b[0m\r\n"));
+}
+
+#[test]
+fn every_file_but_those_of_the_connected_shell_host_is_left_over() {
+    let host = HostId(0xabc);
+    for kept in ["0000000000000abc-7", "0000000000000abc-12.partial"] {
+        assert!(!is_left_over(kept, host), "{kept}");
+    }
+    for left_over in [
+        "0000000000000def-7",
+        "0000000000000def-7.partial",
+        "0000000000000abc",
+        "notes.txt",
+        "",
+    ] {
+        assert!(is_left_over(left_over, host), "{left_over}");
+    }
+}

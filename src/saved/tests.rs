@@ -196,6 +196,7 @@ fn a_shell_that_the_saved_file_doesnt_list_is_placed_as_a_new_terminal_is() {
             folder: PathBuf::from("/home"),
             name: None,
             shell: Some(ShellId(7)),
+            terminal_file: None,
         })
     );
 }
@@ -303,6 +304,81 @@ fn a_launch_on_a_new_shell_host_starts_a_new_shell_in_each_saved_folder() {
     );
 }
 
+/// The terminal files whose text the terminals of each window that `saved` restores show,
+/// when `running` lists the shells of the shell host, or `None` without one.
+fn terminal_files(saved: &Saved, running: Option<&RunningShells>) -> Vec<Vec<Option<String>>> {
+    saved
+        .restore(
+            GridSize::new(24, 12).unwrap(),
+            Path::new("/home"),
+            |_| true,
+            running,
+        )
+        .iter()
+        .map(|window| {
+            window
+                .restored
+                .terminals
+                .iter()
+                .map(|terminal| terminal.terminal_file.clone())
+                .collect()
+        })
+        .collect()
+}
+
+/// A window with a terminal of shell 1, one without a recorded shell and a minimized terminal
+/// of shell 3, saved with the shell host `host`.
+fn saved_shells_of(host: Option<HostId>) -> Saved {
+    Saved {
+        windows: vec![saved_with(
+            vec![
+                hosted(rect(0, 0, 12, 12), 1),
+                terminal(rect(12, 0, 12, 12), "/", None),
+            ],
+            vec![hosted(rect(12, 0, 12, 12), 3)],
+        )],
+        font_size_change: 0,
+        claude_bell_declined: false,
+        shell_host: host,
+    }
+}
+
+#[test]
+fn a_launch_on_a_new_shell_host_or_none_shows_the_terminal_file_of_each_saved_shell() {
+    let saved = saved_shells_of(Some(HOST));
+    let first = Some("0000000000000001-1".to_string());
+    let third = Some("0000000000000001-3".to_string());
+    assert_eq!(
+        terminal_files(&saved, None),
+        vec![vec![first.clone(), None, third.clone()]]
+    );
+    let new_host = RunningShells {
+        host: HostId(2),
+        shells: Vec::new(),
+    };
+    assert_eq!(
+        terminal_files(&saved, Some(&new_host)),
+        vec![vec![first, None, third]]
+    );
+}
+
+#[test]
+fn a_launch_on_the_shell_host_that_numbered_the_saved_shells_reads_no_file() {
+    let saved = saved_shells_of(Some(HOST));
+    let same_host = RunningShells {
+        host: HOST,
+        shells: Vec::new(),
+    };
+    assert_eq!(terminal_files(&saved, Some(&same_host)), vec![vec![None]]);
+}
+
+#[test]
+fn a_file_saved_without_its_shells_shows_no_terminal_file() {
+    // "End all terminals and quit" saves the windows without their shells and shell host.
+    let saved = saved_shells_of(Some(HOST)).without_shells();
+    assert_eq!(terminal_files(&saved, None), vec![vec![None, None, None]]);
+}
+
 #[test]
 fn a_launch_without_a_shell_host_starts_a_new_shell_in_each_saved_folder() {
     let saved = Saved {
@@ -389,18 +465,21 @@ fn a_rebuilt_window_has_the_saved_rectangles_focus_folders_names_and_minimized_b
                 folder: folder(TerminalId(1)),
                 name: None,
                 shell: None,
+                terminal_file: None,
             },
             RestoredTerminal {
                 id: TerminalId(2),
                 folder: folder(TerminalId(2)),
                 name: None,
                 shell: None,
+                terminal_file: None,
             },
             RestoredTerminal {
                 id: TerminalId(3),
                 folder: folder(TerminalId(3)),
                 name: Some("server".into()),
                 shell: None,
+                terminal_file: None,
             },
         ]
     );
@@ -607,6 +686,7 @@ fn assert_first_launch(restored: &Restored) {
             folder: PathBuf::from("/home"),
             name: None,
             shell: None,
+            terminal_file: None,
         }]
     );
 }

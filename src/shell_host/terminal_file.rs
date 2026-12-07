@@ -1,17 +1,27 @@
 //! The file of a terminal that the shell host writes to disk, so that a launch after a logout
 //! or a reboot can show the text again (`docs/adr/0010-terminal-text-is-saved-for-a-restart.md`):
-//! when it is due for a write, its name and its format. This module is in the pure core.
+//! when it is due for a write, its name, its format, what a restored terminal shows of it and
+//! which files a launch leaves over. This module is in the pure core.
 
 use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
-use super::protocol::{HostId, ShellId};
+use super::protocol::{HostId, STATE_PART, ShellId};
 
 /// How long a terminal's output must stop before the shell host writes its file, so that a
 /// power loss loses at most the last 5 seconds of a busy terminal (`docs/design.md`, Windows
 /// and quitting).
 pub(crate) const QUIET: Duration = Duration::from_secs(5);
+
+/// The most bytes of saved text that a new terminal shows, so that `ToHost::Open` with the text
+/// fits in a frame.
+pub(crate) const RESTORED_TEXT: usize = STATE_PART;
+
+/// The names of the months in the dim line of a restored terminal.
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
 
 /// When the shell host checks which terminals are due for a write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,7 +61,21 @@ pub(crate) fn next_due(last_outputs: impl IntoIterator<Item = Option<Instant>>) 
 /// so the name holds the shell host's number, which the saved windows record with the shell.
 #[must_use]
 pub(crate) fn file_name(host: HostId, shell: ShellId) -> String {
-    format!("{:016x}-{}", host.0, shell.0)
+    format!("{}{}", host_prefix(host), shell.0)
+}
+
+/// Whether the file or temporary file `name` in the folder `terminals` is left over once a
+/// launch has restored its windows on the shell host `host`: the files of every other shell
+/// host. The saved windows show only the shells of `host` from then on, and the shells of the
+/// other shell hosts are gone or not theirs (`docs/design.md`, Windows and quitting).
+#[must_use]
+pub(crate) fn is_left_over(name: &str, host: HostId) -> bool {
+    !name.starts_with(&host_prefix(host))
+}
+
+/// The start of the name of each file of `host`.
+fn host_prefix(host: HostId) -> String {
+    format!("{:016x}-", host.0)
 }
 
 /// What the file of a terminal holds.
@@ -87,9 +111,25 @@ impl TerminalFile {
         bytes
     }
 
+    /// What a terminal shows above its new shell after a restart (`docs/design.md`, Windows and
+    /// quitting): the saved text, then a dim line that says when the shell host saved it, in
+    /// the local time that `utc_offset` gives in seconds east of UTC. The new shell's prompt
+    /// starts on the line below. A text longer than `RESTORED_TEXT` keeps its end, from the
+    /// start of a line.
+    #[must_use]
+    pub(crate) fn restored(&self, utc_offset: i64) -> Vec<u8> {
+        let text = last_part(&self.text);
+        let line = restored_line(self.saved, utc_offset);
+        let mut bytes = Vec::with_capacity(text.len() + 2 + line.len());
+        if !text.is_empty() {
+            bytes.extend_from_slice(text);
+            bytes.extend_from_slice(b"\r\n");
+        }
+        bytes.extend_from_slice(line.as_bytes());
+        bytes
+    }
+
     /// The file that `bytes` hold, or `None` when they don't start with a header.
-    // Only the tests read a file until a launch after a restart shows the text.
-    #[cfg(test)]
     #[must_use]
     pub(crate) fn decode(bytes: &[u8]) -> Option<TerminalFile> {
         let end = bytes.iter().position(|&byte| byte == b'\n')?;
@@ -99,6 +139,55 @@ impl TerminalFile {
             text: bytes[end + 1..].to_vec(),
         })
     }
+}
+
+/// The end of `text` from the start of the first line that leaves at most `RESTORED_TEXT`
+/// bytes, or all of it when it is no longer.
+fn last_part(text: &[u8]) -> &[u8] {
+    if text.len() <= RESTORED_TEXT {
+        return text;
+    }
+    let from = text.len() - RESTORED_TEXT;
+    text[from..]
+        .iter()
+        .position(|&byte| byte == b'\n')
+        .map_or(&[], |at| &text[from + at + 1..])
+}
+
+/// The dim line under the saved text, such as "Restored from 4 Dec 17:42", and the line break
+/// after it. Bright black is the dim gray of both themes, where the faint style darkens the
+/// text of the light theme.
+fn restored_line(saved: SystemTime, utc_offset: i64) -> String {
+    let seconds = saved
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64)
+        + utc_offset;
+    let (day, minute) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400) / 60);
+    let (month, day_of_month) = month_and_day(day);
+    format!(
+        "\x1b[90mRestored from {day_of_month} {} {:02}:{:02}\x1b[0m\r\n",
+        MONTHS[month - 1],
+        minute / 60,
+        minute % 60
+    )
+}
+
+/// The month, from 1 to 12, and the day of the month of the day `day` after 1970-01-01, by
+/// Howard Hinnant's `civil_from_days` (<https://howardhinnant.github.io/date_algorithms.html>).
+fn month_and_day(day: i64) -> (usize, i64) {
+    let shifted = day + 719_468;
+    let day_of_era = shifted - shifted.div_euclid(146_097) * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_from_march = (5 * day_of_year + 2) / 153;
+    let day_of_month = day_of_year - (153 * month_from_march + 2) / 5 + 1;
+    let month = if month_from_march < 10 {
+        month_from_march + 3
+    } else {
+        month_from_march - 9
+    };
+    (month as usize, day_of_month)
 }
 
 #[cfg(test)]

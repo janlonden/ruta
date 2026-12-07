@@ -358,26 +358,29 @@ impl RutaWindow {
         // the keyboard.
         self.close_box(window, cx);
         self.set_arrangement(arrangement, window, cx);
-        let started = self.start_shell(id, folder, shell, None, window, cx);
+        let started = self.start_shell(id, folder, shell, None, None, window, cx);
         self.focus_terminal(window, cx);
         started.then_some(id)
     }
 
     /// Starts the shell of a terminal that the arrangement already has, with `name` as its
-    /// rename. The shell is `shell`, else the config file's, else the window's. When the shell
-    /// can't start, the terminal leaves the arrangement and the problems box says why. Says
-    /// whether the shell started.
+    /// rename, below the text of `terminal_file` when it names one. The shell is `shell`, else
+    /// the config file's, else the window's. When the shell can't start, the terminal leaves
+    /// the arrangement and the problems box says why. Says whether the shell started.
+    // The arguments are the parts of a terminal that `from_saved` and a split each have.
+    #[allow(clippy::too_many_arguments)]
     fn start_shell(
         &mut self,
         id: TerminalId,
         folder: &Path,
         shell: Option<&Shell>,
         name: Option<&str>,
+        terminal_file: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
         let shell = self.shell_to_run(shell, cx);
-        let (pty, events) = match shell_host::spawn(&shell, folder, cx) {
+        let (pty, events) = match shell_host::spawn(&shell, folder, terminal_file, cx) {
             Ok(spawned) => spawned,
             Err(error) => {
                 let problem = format!(
@@ -1021,8 +1024,9 @@ mod saving;
 mod shell_host;
 pub(crate) use shell_host::{
     connect_to_shell_host, disconnect_from_shell_host, end_all_shells,
-    end_shell_host_of_other_version, hand_over, other_version_shells, running_commands,
-    running_shells, shell_count, shell_host_id, window_requests,
+    end_shell_host_of_other_version, hand_over, other_version_shells,
+    remove_left_over_terminal_files, running_commands, running_shells, set_terminals_folder,
+    shell_count, shell_host_id, window_requests,
 };
 #[cfg(test)]
 pub(crate) use shell_host::{connect_to_test_shell_host, connect_to_test_shell_host_at};

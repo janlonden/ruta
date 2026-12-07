@@ -46,6 +46,7 @@ pub fn start(cx: &mut App) {
 fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     let saved = saved_path.as_deref().map_or_default(saved::load);
     if let Some(path) = &saved_path {
+        crate::window::set_terminals_folder(path, cx);
         // While the shell host speaks another protocol version no terminal can start, and the
         // file belongs to the Ruta that can talk to it.
         let loaded = other_version_shells(cx).is_some().then(|| saved.clone());
@@ -98,6 +99,7 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     settings::set_font_size_change(saved.font_size_change, cx);
     crate::claude_bell::set_declined(saved.claude_bell_declined, cx);
     open_restored(&saved, shell, cx);
+    crate::window::remove_left_over_terminal_files(cx);
     ask_to_end_other_version(cx);
 }
 

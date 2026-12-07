@@ -37,6 +37,8 @@ pub(crate) use connection::Connection;
 pub(crate) use feed::Feed;
 pub(crate) use other_version::{OtherVersion, end_shell_host};
 pub(crate) use protocol::{HostId, ListedShell, RunningShells, ShellId};
+use terminal_file::TerminalFile;
+pub(crate) use terminal_file::file_name;
 
 /// The flag that makes `ruta` the shell host, followed by the socket's path, or the named
 /// pipe's name on Windows.
@@ -147,10 +149,42 @@ pub fn run(socket: &Path) -> anyhow::Result<()> {
 /// Returns why the folder of the saved windows is unknown.
 pub(crate) fn terminals_folder() -> anyhow::Result<PathBuf> {
     let saved = crate::saved::default_path().context("finding the folder of the saved windows")?;
-    let folder = saved
-        .parent()
-        .context("finding the folder of the saved windows")?;
-    Ok(folder.join(TERMINALS))
+    terminals_folder_next_to(&saved).context("finding the folder of the saved windows")
+}
+
+/// The folder of the terminal files next to the saved windows at `saved`, or `None` when
+/// `saved` has no folder.
+pub(crate) fn terminals_folder_next_to(saved: &Path) -> Option<PathBuf> {
+    Some(saved.parent()?.join(TERMINALS))
+}
+
+/// What a terminal shows above its new shell from the file `name` in the folder `terminals`:
+/// the text that a shell host saved, and the dim line with the local time of the write. It is
+/// empty when the file is missing or damaged.
+pub(crate) fn restored_text(terminals: &Path, name: &str) -> Vec<u8> {
+    // Without the file the terminal starts empty, as a new terminal does.
+    std::fs::read(terminals.join(name))
+        .ok()
+        .and_then(|bytes| TerminalFile::decode(&bytes))
+        .map_or_default(|file| file.restored(crate::local_time::utc_offset(file.saved)))
+}
+
+/// Removes the files in the folder `terminals` that are left over once a launch has restored
+/// its windows on the shell host `host`: those of every other shell host (`docs/design.md`,
+/// Windows and quitting).
+pub(crate) fn remove_left_over_files(terminals: &Path, host: HostId) {
+    // Without the folder no shell host has written a file.
+    let Ok(entries) = std::fs::read_dir(terminals) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if terminal_file::is_left_over(&name.to_string_lossy(), host) {
+            // A file that stays is removed at the next launch, which is all that this one
+            // could do about it.
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Where the shell host of the running program listens: a socket in the folder of the saved

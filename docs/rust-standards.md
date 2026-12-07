@@ -134,4 +134,4 @@ The code is fast by construction, and no benchmarks check it. These rules are ch
 ## Dependencies and `unsafe`
 
 - Adding a crate needs a reason in a comment above it in `Cargo.toml`, as the existing ones have. Prefer the standard library when it does the job in a few lines.
-- `unsafe` appears only at the operating system's edge (`pty.rs` and its children, `process.rs`, the named pipe of the shell host in `shell_host/pipe.rs`, the private folders of `shell_host/files.rs` and the signals and the hidden window of `shell_host/session_end.rs`), wrapped in a small safe function. Every `unsafe` block has a `// SAFETY:` comment that states why it is sound.
+- `unsafe` appears only at the operating system's edge (`pty.rs` and its children, `process.rs`, the named pipe of the shell host in `shell_host/pipe.rs`, the private folders of `shell_host/files.rs`, the signals and the hidden window of `shell_host/session_end.rs` and the local time of `local_time.rs`), wrapped in a small safe function. Every `unsafe` block has a `// SAFETY:` comment that states why it is sound.

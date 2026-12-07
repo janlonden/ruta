@@ -17,7 +17,7 @@ use crate::pty::Size;
 /// and the hello tells them so (`docs/design.md`, Updates). Change it with every change to the
 /// messages, because a restart after an update keeps the shell host only when the version
 /// stays.
-pub(crate) const VERSION: u32 = 2;
+pub(crate) const VERSION: u32 = 3;
 
 /// Whether a program that printed `printed` for the flag `--protocol-version`, or failed to
 /// (`None`), speaks `VERSION`, so that a restart into it keeps the shells (`docs/design.md`,
@@ -33,9 +33,9 @@ pub(crate) fn speaks_this_version(printed: Option<&[u8]>) -> bool {
 /// frames.
 const MAX_FRAME: usize = 8 * 1024 * 1024;
 
-/// The most bytes of a shell's state in one frame (`replay_frames`), which leaves room in
-/// `MAX_FRAME` for the other fields.
-const STATE_PART: usize = 4 * 1024 * 1024;
+/// The most bytes of a shell's state in one frame (`replay_frames`), or of the restored text
+/// in `ToHost::Open`, which leaves room in `MAX_FRAME` for the other fields.
+pub(crate) const STATE_PART: usize = 4 * 1024 * 1024;
 
 /// The bytes of a frame's length.
 const LENGTH_BYTES: usize = 4;
@@ -83,12 +83,16 @@ pub(crate) enum ToHost {
     Hello { version: u32 },
     /// Starts `program` with `args` in `folder` on a new PTY of `size`. The answer is
     /// `ToWindow::Opened` or `ToWindow::NotOpened`, and the shell's output goes to this window.
+    /// The shell host's terminal parses `restored_text` before the shell's output: the text
+    /// that a terminal shows above its new shell after a restart, which the window's terminal
+    /// shows too. It is empty for every other new shell.
     Open {
         request: RequestId,
         program: String,
         args: Vec<String>,
         folder: PathBuf,
         size: Size,
+        restored_text: Vec<u8>,
     },
     /// Bytes for the shell, as if typed.
     Input { shell: ShellId, bytes: Vec<u8> },
@@ -216,6 +220,7 @@ impl ToHost {
                 args,
                 folder,
                 size,
+                restored_text,
             } => args
                 .iter()
                 .fold(
@@ -227,7 +232,8 @@ impl ToHost {
                     |frame, arg| frame.bytes(arg.as_bytes()),
                 )
                 .path(folder)
-                .size(*size),
+                .size(*size)
+                .bytes(restored_text),
             ToHost::Input { shell, bytes } => frame.input(*shell, bytes),
             ToHost::Resize { shell, size } => frame.kind(RESIZE).shell(*shell).size(*size),
             ToHost::End { shell } => frame.kind(END).shell(*shell),
@@ -255,13 +261,15 @@ impl ToHost {
                 let (count, fields) = fields.number()?;
                 let (args, fields) = fields.list(count, Fields::string)?;
                 let (folder, fields) = fields.path()?;
-                let (size, rest) = fields.size()?;
+                let (size, fields) = fields.size()?;
+                let (restored_text, rest) = fields.bytes()?;
                 let open = ToHost::Open {
                     request,
                     program,
                     args,
                     folder,
                     size,
+                    restored_text: restored_text.to_vec(),
                 };
                 (open, rest)
             }

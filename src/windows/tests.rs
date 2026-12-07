@@ -601,6 +601,189 @@ fn a_launch_on_a_new_shell_host_restores_the_terminals_with_new_shells_in_their_
     assert_eq!(running_shells(&new_socket), 2);
 }
 
+/// A shell host in a thread of the test that writes its terminal files in the folder of the
+/// saved windows at `saved_path`, as every shell host of the user does. It returns the socket
+/// and what writes every terminal at the signal of a logout.
+fn shell_host_next_to(saved_path: &Path) -> (PathBuf, impl Fn()) {
+    let socket = crate::shell_host::tests::new_socket();
+    let terminals = saved_path.parent().unwrap().join("terminals");
+    let session_end = crate::shell_host::tests::serve_in_thread_writing_to(&socket, &terminals);
+    (socket, move || session_end.write_every_terminal())
+}
+
+/// The names of the terminal files next to the saved windows at `saved_path`.
+fn terminal_files(saved_path: &Path) -> Vec<String> {
+    std::fs::read_dir(saved_path.parent().unwrap().join("terminals")).map_or_default(|entries| {
+        entries
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect()
+    })
+}
+
+/// The start of the dim line between the saved text and the new shell.
+const RESTORED: &str = "Restored from ";
+
+/// Types a line into the focused terminal of `window` that prints a word, and returns the
+/// word once the shell has printed it.
+fn print(window: WindowHandle<RutaWindow>, word: &str, cx: &mut TestAppContext) -> String {
+    let (line, printed) = echo(word);
+    type_line(window, &line, cx);
+    wait_for("the shell prints", cx, |cx| {
+        screen(window, TerminalId(1), cx).contains(&printed)
+    });
+    printed
+}
+
+fn quit(window: WindowHandle<RutaWindow>, cx: &mut TestAppContext) {
+    let mut window_cx = VisualTestContext::from_window(window.into(), cx);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+}
+
+/// The text colors of the character cells of the first `text` on the screen of terminal `id`.
+fn colors_of(
+    window: WindowHandle<RutaWindow>,
+    id: TerminalId,
+    text: &str,
+    cx: &mut TestAppContext,
+) -> Vec<alacritty_terminal::vte::ansi::Color> {
+    window
+        .read_with(cx, |this, cx| {
+            let view = this.terminal(id).unwrap().read(cx);
+            let term = view.pty().term().lock();
+            let cells: Vec<_> = term
+                .renderable_content()
+                .display_iter
+                .map(|cell| (cell.c, cell.fg))
+                .collect();
+            let wanted: Vec<char> = text.chars().collect();
+            let start = cells
+                .windows(wanted.len())
+                .position(|run| run.iter().map(|(c, _)| *c).eq(wanted.iter().copied()))
+                .unwrap();
+            cells[start..start + wanted.len()]
+                .iter()
+                .map(|(_, fg)| *fg)
+                .collect()
+        })
+        .unwrap()
+}
+
+#[gpui::test]
+fn a_launch_after_a_restart_shows_the_saved_text_and_a_dim_line_above_a_new_prompt(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("restart").join("windows.json");
+    let (socket, log_out) = shell_host_next_to(&path);
+    let windows = start_on(&socket, &path, cx_a);
+    let saved = print(windows[0], "saved", cx_a);
+    quit(windows[0], cx_a);
+    log_out();
+    let old_files = terminal_files(&path);
+    assert_eq!(old_files.len(), 1);
+
+    // A reboot ended the shell host, and the launch after it starts a new one.
+    let (new_socket, _) = shell_host_next_to(&path);
+    let windows = start_on(&new_socket, &path, cx_b);
+    let after = print(windows[0], "after", cx_b);
+    let shown = screen(windows[0], TerminalId(1), cx_b);
+    let (saved_at, restored_at, after_at) = (
+        shown.find(&saved).unwrap(),
+        shown.find(RESTORED).unwrap(),
+        shown.find(&after).unwrap(),
+    );
+    assert!(saved_at < restored_at && restored_at < after_at, "{shown}");
+    let dim = alacritty_terminal::vte::ansi::Color::Named(
+        alacritty_terminal::vte::ansi::NamedColor::BrightBlack,
+    );
+    assert!(
+        colors_of(windows[0], TerminalId(1), RESTORED, cx_b)
+            .iter()
+            .all(|&color| color == dim)
+    );
+    testing::wait_for("the launch deletes the files of the old shell host", || {
+        terminal_files(&path)
+            .iter()
+            .all(|name| !old_files.contains(name))
+    });
+}
+
+#[gpui::test]
+fn a_quit_after_a_restart_keeps_the_saved_text_in_the_shell_host(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+    cx_c: &mut TestAppContext,
+) {
+    let path = testing::folder("restart-quit").join("windows.json");
+    let (socket, log_out) = shell_host_next_to(&path);
+    let windows = start_on(&socket, &path, cx_a);
+    let saved = print(windows[0], "saved", cx_a);
+    quit(windows[0], cx_a);
+    log_out();
+    let (new_socket, _) = shell_host_next_to(&path);
+    let windows = start_on(&new_socket, &path, cx_b);
+    print(windows[0], "after", cx_b);
+    quit(windows[0], cx_b);
+
+    let windows = start_on(&new_socket, &path, cx_c);
+    wait_for("the replay shows the saved text", cx_c, |cx| {
+        let shown = screen(windows[0], TerminalId(1), cx);
+        shown.contains(&saved) && shown.contains(RESTORED)
+    });
+}
+
+#[gpui::test]
+fn a_launch_on_the_shell_host_that_numbered_the_saved_windows_shows_no_saved_text(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("relaunch-files").join("windows.json");
+    let (socket, write_every_terminal) = shell_host_next_to(&path);
+    let windows = start_on(&socket, &path, cx_a);
+    let saved = print(windows[0], "saved", cx_a);
+    write_every_terminal();
+    quit(windows[0], cx_a);
+
+    let windows = start_on(&socket, &path, cx_b);
+    wait_for("the replay shows the earlier output", cx_b, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains(&saved)
+    });
+    assert!(!screen(windows[0], TerminalId(1), cx_b).contains(RESTORED));
+    assert_eq!(running_shells(&socket), 1);
+}
+
+#[gpui::test]
+fn a_launch_after_end_all_terminals_and_quit_shows_empty_terminals(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("end-all-files").join("windows.json");
+    let (socket, _) = shell_host_next_to(&path);
+    let windows = start_on(&socket, &path, cx_a);
+    let saved = print(windows[0], "saved", cx_a);
+    // The shell host writes a terminal 5 seconds after its output stops.
+    testing::wait_up_to(
+        std::time::Duration::from_secs(15),
+        "the shell host writes the terminal",
+        || terminal_files(&path).len() == 1,
+        || format!("{:?}", terminal_files(&path)),
+    );
+    cx_a.update(|cx| cx.dispatch_action(&crate::actions::EndAllAndQuit));
+    cx_a.run_until_parked();
+    testing::wait_for("the shell host removes the file", || {
+        terminal_files(&path).is_empty()
+    });
+
+    let (new_socket, _) = shell_host_next_to(&path);
+    let windows = start_on(&new_socket, &path, cx_b);
+    print(windows[0], "after", cx_b);
+    let shown = screen(windows[0], TerminalId(1), cx_b);
+    assert!(
+        !shown.contains(&saved) && !shown.contains(RESTORED),
+        "{shown}"
+    );
+}
+
 /// Makes the FIFO `bell` in `folder` and types a command into the focused terminal that
 /// reads a line from it, then rings the bell and makes the file `rung`.
 #[cfg(unix)]

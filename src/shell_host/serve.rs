@@ -406,7 +406,11 @@ impl Host {
                 args,
                 folder,
                 size,
-            } => self.open(window, request, &Shell { program, args }, &folder, size),
+                restored_text,
+            } => {
+                let shell = Shell { program, args };
+                self.open(window, request, &shell, &folder, size, &restored_text);
+            }
             ToHost::Input { shell, bytes } => {
                 if let Some(shell) = self.lock().shells.get(&shell) {
                     shell.control.write(bytes);
@@ -469,7 +473,8 @@ impl Host {
         }
     }
 
-    /// Starts a shell whose output goes to `window`, and tells the window.
+    /// Starts a shell whose output goes to `window`, below `restored_text`, and tells the
+    /// window.
     fn open(
         self: &Arc<Host>,
         window: WindowId,
@@ -477,6 +482,7 @@ impl Host {
         shell: &Shell,
         folder: &Path,
         size: Size,
+        restored_text: &[u8],
     ) {
         let (hosted, control) = match hosted::spawn(shell, folder, size) {
             Ok(spawned) => spawned,
@@ -488,6 +494,10 @@ impl Host {
             }
         };
         let pid = hosted.pid();
+        let mut parsed = ParsedTerminal::new(size);
+        // The window shows the text too, and the shell's first output starts the write of the
+        // terminal's file with it.
+        parsed.advance(restored_text, Delivery::Sent);
         let id = {
             let mut registry = self.lock();
             let id = ShellId(registry.next_shell);
@@ -498,7 +508,7 @@ impl Host {
                     control,
                     pid,
                     size,
-                    parsed: ParsedTerminal::new(size),
+                    parsed,
                     window: Some(window),
                     #[cfg(any(windows, test))]
                     scanner: FolderScanner::default(),
