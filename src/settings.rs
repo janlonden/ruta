@@ -196,7 +196,7 @@ pub fn watch(path: PathBuf, then: impl FnOnce(&mut App) + 'static, cx: &mut App)
         let _watcher = watcher;
         while watch::next_change(
             &mut events,
-            |event| watch::is_about(event, &path),
+            |event| watch::may_change_config(event, &path),
             || cx.background_executor().timer(SETTLE),
         )
         .await

@@ -68,19 +68,28 @@ pub(crate) async fn next_change<F: Future<Output = ()>>(
     true
 }
 
-/// Whether a watcher event may have changed the file at `path`. A rename carries both paths,
-/// and `FSEvents` reports resolved paths, so this compares file names.
+/// Whether a watcher event may have changed the file at `path`, which the preview shows. An
+/// error says nothing about the file, and the preview keeps what it shows then
+/// (`docs/design.md`, Sidebar).
 pub(crate) fn is_about(event: &notify::Result<notify::Event>, path: &Path) -> bool {
-    match event {
-        Ok(event) => {
-            event.need_rescan()
-                || event
-                    .paths
-                    .iter()
-                    .any(|changed| changed.file_name() == path.file_name())
-        }
-        Err(_) => true,
-    }
+    event.as_ref().is_ok_and(|event| names(event, path))
+}
+
+/// Whether a watcher event may have changed the config file at `path`. An error may hide a
+/// change, and reading the file again changes nothing when the file is the same, so the
+/// settings read it again.
+pub(crate) fn may_change_config(event: &notify::Result<notify::Event>, path: &Path) -> bool {
+    event.as_ref().map_or(true, |event| names(event, path))
+}
+
+/// Whether `event` may be about the file at `path`. A rename carries both paths, and
+/// `FSEvents` reports resolved paths, so this compares file names.
+fn names(event: &notify::Event, path: &Path) -> bool {
+    event.need_rescan()
+        || event
+            .paths
+            .iter()
+            .any(|changed| changed.file_name() == path.file_name())
 }
 
 /// Watches the root of `location`. In a repo the watch covers the whole tree and the git dir,

@@ -1,4 +1,4 @@
-//! Tests of which file system events the sidebar and the settings act on.
+//! Tests of which file system events the sidebar, the settings and the preview act on.
 
 use notify::event::{EventKind, Flag};
 
@@ -53,22 +53,32 @@ fn an_error_a_rescan_or_an_event_without_paths_always_matters() {
 }
 
 #[test]
-fn an_event_is_about_the_config_file_when_a_path_has_its_name() {
+fn an_event_may_change_the_config_file_when_a_path_has_its_name_or_it_is_an_error() {
     let config = Path::new("/home/jan/.config/ruta/config.toml");
-    assert!(is_about(
+    assert!(may_change_config(
         &event(&["/private/home/jan/.config/ruta/config.toml"]),
         config
     ));
-    assert!(is_about(
+    assert!(may_change_config(
         &event(&[
             "/home/jan/.config/ruta/.config.toml.swp",
             "/home/jan/.config/ruta/config.toml"
         ]),
         config
     ));
-    assert!(!is_about(
+    assert!(!may_change_config(
         &event(&["/home/jan/.config/ruta/state.json"]),
         config
     ));
-    assert!(is_about(&Err(notify::Error::generic("lost")), config));
+    assert!(may_change_config(
+        &Err(notify::Error::generic("lost")),
+        config
+    ));
+}
+
+#[test]
+fn an_error_is_not_about_the_file_in_the_preview() {
+    let file = Path::new("/repo/notes.md");
+    assert!(!is_about(&Err(notify::Error::generic("lost")), file));
+    assert!(is_about(&event(&["/repo/notes.md"]), file));
 }
