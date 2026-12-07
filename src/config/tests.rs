@@ -417,6 +417,23 @@ fn an_empty_editor_is_refused() {
 }
 
 #[test]
+fn the_editor_command_keeps_its_placeholders() {
+    let config = parse("editor = \"hx {file}:{line}:{column}\"\n").unwrap();
+    assert_eq!(config.editor.as_deref(), Some("hx {file}:{line}:{column}"));
+}
+
+#[test]
+fn an_unknown_placeholder_in_the_editor_command_is_refused() {
+    assert_eq!(
+        problems(r#"editor = "hx {path}:{line} {Row}""#),
+        [
+            "editor: there is no placeholder {path}, only {file}, {line} and {column}",
+            "editor: there is no placeholder {Row}, only {file}, {line} and {column}",
+        ]
+    );
+}
+
+#[test]
 fn the_shell_is_a_program_with_its_arguments_and_unset_by_default() {
     assert_eq!(parse("").unwrap().shell, None);
     let config = parse(r#"shell = ['C:\Program Files\Git\bin\bash.exe', "-l"]"#).unwrap();

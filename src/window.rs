@@ -613,7 +613,7 @@ impl RutaWindow {
             };
             // The window may have closed in the meantime, and then there is nothing to open.
             let _ = this.update_in(cx, |this, window, cx| {
-                this.open_in_editor_from(start.as_deref(), &path, window, cx);
+                this.open_in_editor_from(start.as_deref(), &path, None, window, cx);
             });
         })
         .detach();
