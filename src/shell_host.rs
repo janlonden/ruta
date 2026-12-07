@@ -182,16 +182,16 @@ pub(crate) fn restored(terminals: &Path, name: &str) -> Restored {
 }
 
 /// Removes the files in the folder `terminals` that are left over once a launch has restored
-/// its windows on the shell host `host`: those of every other shell host (`docs/design.md`,
-/// Windows and quitting).
-pub(crate) fn remove_left_over_files(terminals: &Path, host: HostId) {
+/// its windows on the shell host `host`: those that the saved windows don't name in `named`,
+/// of every other shell host (`docs/design.md`, Windows and quitting).
+pub(crate) fn remove_left_over_files(terminals: &Path, named: &[String], host: HostId) {
     // Without the folder no shell host has written a file.
     let Ok(entries) = std::fs::read_dir(terminals) else {
         return;
     };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        if terminal_file::is_left_over(&name.to_string_lossy(), host) {
+        if terminal_file::is_left_over(&name.to_string_lossy(), named, host) {
             // A file that stays is removed at the next launch, which is all that this one
             // could do about it.
             let _ = std::fs::remove_file(entry.path());

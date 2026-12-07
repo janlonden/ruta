@@ -679,8 +679,7 @@ fn a_launch_after_a_restart_shows_the_saved_text_and_a_dim_line_above_a_new_prom
     let saved = print(windows[0], "saved", cx_a);
     quit(windows[0], cx_a);
     log_out();
-    let old_files = terminal_files(&path);
-    assert_eq!(old_files.len(), 1);
+    assert_eq!(terminal_files(&path).len(), 1);
 
     // A reboot ended the shell host, and the launch after it starts a new one.
     let (new_socket, _) = shell_host_next_to(&path);
@@ -701,11 +700,37 @@ fn a_launch_after_a_restart_shows_the_saved_text_and_a_dim_line_above_a_new_prom
             .iter()
             .all(|&color| color == dim)
     );
-    testing::wait_for("the launch deletes the files of the old shell host", || {
-        terminal_files(&path)
-            .iter()
-            .all(|name| !old_files.contains(name))
-    });
+}
+
+#[gpui::test]
+fn a_launch_removes_only_the_terminal_files_that_no_saved_window_names(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("left-over-files").join("windows.json");
+    let (socket, write_every_terminal) = shell_host_next_to(&path);
+    let windows = start_on(&socket, &path, cx_a);
+    print(windows[0], "saved", cx_a);
+    quit(windows[0], cx_a);
+    write_every_terminal();
+    let named = terminal_files(&path);
+    assert_eq!(named.len(), 1);
+    let terminals = path.parent().unwrap().join("terminals");
+    let left_over = ["0000000000000def-3", "0000000000000def-3.partial"];
+    for name in left_over {
+        std::fs::write(terminals.join(name), b"{\"saved\":1}\nold").unwrap();
+    }
+
+    // A development build launches on a shell host of its own, while the shells of the first
+    // still run.
+    let (other_socket, _) = shell_host_next_to(&path);
+    start_on(&other_socket, &path, cx_b);
+    testing::wait_for(
+        "the launch removes the files that no saved window names",
+        || left_over.iter().all(|name| !terminals.join(name).exists()),
+    );
+    let files = terminal_files(&path);
+    assert!(named.iter().all(|name| files.contains(name)), "{files:?}");
 }
 
 #[gpui::test]

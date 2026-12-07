@@ -189,18 +189,28 @@ fn a_saved_text_too_long_for_one_frame_keeps_its_end_from_the_start_of_a_line() 
 }
 
 #[test]
-fn every_file_but_those_of_the_connected_shell_host_is_left_over() {
+fn a_file_is_left_over_when_no_saved_window_names_it_and_the_connected_shell_host_has_not_its_number()
+ {
     let host = HostId(0xabc);
-    for kept in ["0000000000000abc-7", "0000000000000abc-12.partial"] {
-        assert!(!is_left_over(kept, host), "{kept}");
+    let named = ["0000000000000123-4".to_string()];
+    for kept in [
+        "0000000000000abc-7",
+        "0000000000000abc-12.partial",
+        "0000000000000123-4",
+        "0000000000000123-4.partial",
+    ] {
+        assert!(!is_left_over(kept, &named, host), "{kept}");
     }
     for left_over in [
         "0000000000000def-7",
         "0000000000000def-7.partial",
+        "0000000000000123-5",
+        "0000000000000123-45",
+        "0000000000000123-4.old",
         "0000000000000abc",
         "notes.txt",
         "",
     ] {
-        assert!(is_left_over(left_over, host), "{left_over}");
+        assert!(is_left_over(left_over, &named, host), "{left_over}");
     }
 }

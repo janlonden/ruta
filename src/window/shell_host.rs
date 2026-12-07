@@ -146,11 +146,11 @@ pub(crate) fn shell_host_id(cx: &App) -> Option<HostId> {
     Some(cx.try_global::<ShellHost>()?.running.as_ref()?.host)
 }
 
-/// Removes the terminal files that no restored terminal shows, once a launch has opened its
-/// windows and read the files it shows: every file of another shell host than the one that
-/// numbers the shells now. Without a shell host that answered, it keeps every file for the
-/// next launch.
-pub(crate) fn remove_left_over_terminal_files(cx: &App) {
+/// Removes the terminal files that no saved window names in `named`, once a launch has opened
+/// its windows and read the files it shows. It keeps the files of the shell host that numbers
+/// the shells now, because the launch shows each of its shells. Without a shell host that
+/// answered, it keeps every file for the next launch.
+pub(crate) fn remove_left_over_terminal_files(named: Vec<String>, cx: &App) {
     let (Some(host), Some(terminals)) = (shell_host_id(cx), cx.try_global::<TerminalsFolder>())
     else {
         return;
@@ -158,7 +158,7 @@ pub(crate) fn remove_left_over_terminal_files(cx: &App) {
     let terminals = terminals.0.clone();
     cx.background_executor()
         .spawn(async move {
-            crate::shell_host::remove_left_over_files(&terminals, host);
+            crate::shell_host::remove_left_over_files(&terminals, &named, host);
         })
         .detach();
 }

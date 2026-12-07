@@ -23,4 +23,4 @@ The shell host writes the scrollback and the screen of each parsed terminal (ADR
 - A shell killed after a logout's signal keeps its file, and so does a shell host killed without one. Files that no saved window shows are left to the launch to remove.
 - The window sends the restored text to the new shell host with the open of the shell, so the text survives a later quit and the next restart. That changed the protocol's version.
 - The window tells the shell host each terminal's Claude Code session in a message of its own, which changed the protocol's version again.
-- A launch removes the files of every shell host but its own. A development build and the installed Ruta share the folder, so a launch of one removes the other's files until its terminals print again.
+- A launch removes the files that the saved windows it read don't name, except those of the shell host it connected to. A development build and the installed Ruta share the folder and the saved windows, so a launch of one keeps the other's files while the saved windows name them.

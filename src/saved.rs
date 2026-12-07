@@ -515,6 +515,17 @@ impl Saved {
             .collect()
     }
 
+    /// The names of the terminal files of the shells that the saved terminals show, which a
+    /// launch keeps.
+    pub(crate) fn terminal_files(&self) -> Vec<String> {
+        self.shell_host.map_or_default(|host| {
+            self.shells()
+                .into_iter()
+                .map(|shell| file_name(host, shell))
+                .collect()
+        })
+    }
+
     /// The saved windows that have terminals, the font size change, the answer to the bell's
     /// offer and the shell host in `text`, or `None` when `text` is not a state file.
     fn from_json(text: &str) -> Option<Saved> {

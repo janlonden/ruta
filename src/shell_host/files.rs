@@ -165,7 +165,7 @@ pub(crate) fn remove_terminal(folder: &Path, name: &str) -> anyhow::Result<()> {
 
 /// The temporary file that `write_terminal` writes before it renames it over `path`.
 fn partial_path(path: &Path) -> PathBuf {
-    path.with_extension("partial")
+    path.with_extension(super::terminal_file::PARTIAL)
 }
 
 /// Writes `bytes` to the file at `path`, which only the current user can open.

@@ -63,13 +63,22 @@ pub(crate) fn file_name(host: HostId, shell: ShellId) -> String {
     format!("{}{}", host_prefix(host), shell.0)
 }
 
+/// The extension of the temporary file that a write renames over a terminal's file.
+pub(crate) const PARTIAL: &str = "partial";
+
 /// Whether the file or temporary file `name` in the folder `terminals` is left over once a
-/// launch has restored its windows on the shell host `host`: the files of every other shell
-/// host. The saved windows show only the shells of `host` from then on, and the shells of the
-/// other shell hosts are gone or not theirs (`docs/design.md`, Windows and quitting).
+/// launch has restored its windows on the shell host `host`: a file that the saved windows
+/// that the launch read don't name in `named`, and that isn't of `host`, whose every shell the
+/// launch shows. The file of a shell of another shell host that still runs, such as that of
+/// another build, stays while the saved windows name it (`docs/design.md`, Windows and
+/// quitting).
 #[must_use]
-pub(crate) fn is_left_over(name: &str, host: HostId) -> bool {
-    !name.starts_with(&host_prefix(host))
+pub(crate) fn is_left_over(name: &str, named: &[String], host: HostId) -> bool {
+    let file = name
+        .rsplit_once('.')
+        .filter(|(_, extension)| *extension == PARTIAL)
+        .map_or(name, |(file, _)| file);
+    !file.starts_with(&host_prefix(host)) && !named.iter().any(|named| named == file)
 }
 
 /// The start of the name of each file of `host`.
