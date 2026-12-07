@@ -43,11 +43,13 @@ mod markdown;
 mod menu;
 mod minimized;
 mod mouse;
+mod reload;
 mod search;
 mod sheet;
 #[cfg(target_os = "macos")]
 mod shots;
 mod sidebar;
+mod sidebar_width;
 mod terminals;
 mod text_lines;
 mod text_preview;
@@ -254,6 +256,19 @@ fn focused(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Ter
     window
         .read_with(cx, |this, _| this.arrangement().focused())
         .unwrap()
+        .unwrap()
+}
+
+/// The folder of terminal `id`.
+fn folder_of(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> Option<PathBuf> {
+    window
+        .read_with(cx, |this, cx| {
+            this.terminal(id).unwrap().read(cx).pty().folder()
+        })
         .unwrap()
 }
 

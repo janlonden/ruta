@@ -9,9 +9,10 @@ use std::time::Duration;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
     Action, AnyElement, AnyView, App, AsyncWindowContext, Bounds, Context, Div, Entity,
-    EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent, Pixels, Render,
-    SharedString, Subscription, Task, TitlebarOptions, WeakEntity, Window, WindowBounds,
-    WindowOptions, deferred, div, point, prelude::*, px, relative, size,
+    EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent,
+    PathPromptOptions, Pixels, Render, SharedString, Subscription, Task, TitlebarOptions,
+    WeakEntity, Window, WindowBounds, WindowOptions, deferred, div, point, prelude::*, px,
+    relative, size,
 };
 
 use crate::actions::{MinimizeWindow, Restart, WINDOW_CONTEXT, ZoomWindow, action};
@@ -52,6 +53,8 @@ pub(crate) struct RutaWindow {
     /// Present while the preview is open.
     preview: Option<sidebar::OpenPreview>,
     drag: Option<crate::pointer::Drag>,
+    /// Present while the sidebar's edge is dragged.
+    sidebar_drag: Option<sidebar_edge::SidebarDrag>,
     sidebar: sidebar::WindowSidebar,
     /// The commands from `commands::plain_window_commands`.
     plain_commands: Vec<(Command, Box<dyn Action>)>,
@@ -197,6 +200,7 @@ impl RutaWindow {
             over_grid: None,
             preview: None,
             drag: None,
+            sidebar_drag: None,
             sidebar: sidebar::WindowSidebar::new(window, cx),
             plain_commands: commands::plain_window_commands(),
             window_title: crate::APP_NAME.into(),
@@ -740,6 +744,51 @@ impl RutaWindow {
         self.split_terminal(split, &folder, None, window, cx);
     }
 
+    /// Adds a terminal that splits the focused one as "New terminal" does, and runs the shell
+    /// in `folder`. The preview closes first, as before "New terminal".
+    pub(super) fn new_terminal_in(
+        &mut self,
+        folder: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_preview(window, cx);
+        self.split_terminal(Split::LongerSide, folder, None, window, cx);
+    }
+
+    /// Asks for a folder with the system's dialog, and opens a terminal there as
+    /// `new_terminal_in` does. A cancelled dialog opens nothing, and a dialog that fails says
+    /// why in the problems box.
+    pub(super) fn new_terminal_in_chosen_folder(window: &mut Window, cx: &mut Context<Self>) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let folder = match answer.await {
+                Ok(Ok(paths)) => paths.and_then(|paths| paths.into_iter().next()),
+                Ok(Err(error)) => {
+                    let problem = format!("The folder dialog didn't open: {error:#}");
+                    // The window may have closed in the meantime, and then no one sees it.
+                    let _ = this.update(cx, |this, cx| this.set_shell_problem(Some(problem), cx));
+                    None
+                }
+                // The platform dropped the dialog without an answer, which a cancel means too.
+                Err(_) => None,
+            };
+            let Some(folder) = folder else {
+                return;
+            };
+            // The window may have closed in the meantime, and then there is nothing to open.
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.new_terminal_in(&folder, window, cx);
+            });
+        })
+        .detach();
+    }
+
     /// Closes the focused terminal, after asking when a command runs in it.
     pub(super) fn close_focused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(id) = self.arrangement.focused() {
@@ -944,6 +993,7 @@ impl Render for RutaWindow {
             .map(|(id, rect)| self.render_terminal(id, rect, cx))
             .collect();
         let can_drag = self.arrangement.can_drag();
+        let (sidebar_width, labels_width) = self.sidebar_widths(window, cx);
         div()
             .size_full()
             .key_context(WINDOW_CONTEXT)
@@ -956,13 +1006,14 @@ impl Render for RutaWindow {
             .map(|root| look::root_text(root, cx))
             .flex()
             .flex_col()
-            .child(self.render_toolbar(window, cx))
+            .child(self.render_toolbar(labels_width, window, cx))
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
+                    .relative()
                     .flex()
-                    .children(self.render_sidebar(cx))
+                    .children(self.render_sidebar(sidebar_width, cx))
                     .child(
                         div()
                             .flex_1()
@@ -981,7 +1032,12 @@ impl Render for RutaWindow {
                                     .children(self.render_preview(cx))
                                     .children(self.render_problems(cx)),
                             ),
-                    ),
+                    )
+                    // A key may hide the sidebar during a drag of its edge, and the edge's
+                    // release still ends the drag.
+                    .when(sidebar_shown || self.sidebar_drag.is_some(), |row| {
+                        row.child(self.render_sidebar_edge(sidebar_width, cx))
+                    }),
             )
             .children(self.render_list_over_grid(cx))
             .children(self.render_menu(window, cx))
@@ -1010,6 +1066,7 @@ mod menu;
 mod minimized;
 mod mouse;
 mod sidebar;
+mod sidebar_edge;
 mod toolbar;
 mod updates;
 mod window_buttons;

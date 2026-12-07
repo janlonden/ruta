@@ -504,6 +504,15 @@ pub(crate) fn key_label(label: &KeyLabel, theme: &Theme, cx: &App) -> Div {
         )
 }
 
+/// The width of a character cell: the advance of "m" in the one font at the font size.
+pub(crate) fn character_width(window: &Window, cx: &App) -> Pixels {
+    let text_system = window.text_system();
+    let font_id = text_system.resolve_font(&font(cx));
+    text_system
+        .advance(font_id, px(font_size(cx)), 'm')
+        .map_or(px(FALLBACK_CHARACTER_CELL_WIDTH), |advance| advance.width)
+}
+
 /// The width of `text` in the one font at the font size and `weight`, as a text element draws
 /// it.
 pub(crate) fn text_width(text: &str, weight: FontWeight, window: &Window, cx: &App) -> f32 {

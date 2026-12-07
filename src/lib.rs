@@ -8,7 +8,7 @@
 //!   `palette`, `percent_decoding`, `pointer`, `preview`, `process/children.rs`, `saved`,
 //!   `search`, `shell_host/parsed.rs`, `shell_host/protocol.rs`, `shell_host/screens.rs`,
 //!   `shell_host/socket.rs`, `shell_integration`, `shell_program`, `shell_quoting`, `sidebar`,
-//!   `status`, `toolbar` and `update`.
+//!   `sidebar_width`, `status`, `toolbar` and `update`.
 //! - The edge does I/O without GPUI: `git`, `locking`, `old_program`, `process`, `pty`,
 //!   `shell_host`, `watch`, and the files `claude_settings/file.rs`, `config/file.rs`,
 //!   `file_search/find.rs`, `file_tree/read.rs`, `preview/read.rs`, `saved/file.rs`,
@@ -71,6 +71,7 @@ mod shell_quoting;
 mod sidebar;
 mod sidebar_listing;
 mod sidebar_view;
+mod sidebar_width;
 mod status;
 mod terminal_view;
 mod text_field;

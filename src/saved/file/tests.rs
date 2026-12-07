@@ -14,6 +14,7 @@ fn saved_windows_load_back_the_same() {
         windows: two_windows(),
         font_size_change: -3,
         claude_bell_declined: false,
+        sidebar_width: None,
         shell_host: None,
     };
     save(&path, &saved).unwrap();
@@ -27,6 +28,7 @@ fn the_font_size_change_is_saved_with_no_windows() {
         windows: vec![],
         font_size_change: 5,
         claude_bell_declined: false,
+        sidebar_width: None,
         shell_host: None,
     };
     save(&path, &saved).unwrap();
@@ -45,6 +47,21 @@ fn a_file_without_a_font_size_change_loads_with_the_change_0() {
     assert_eq!(saved.windows.len(), 1);
     assert_eq!(saved.font_size_change, 0);
     assert!(!saved.claude_bell_declined);
+    assert_eq!(saved.sidebar_width, None);
+}
+
+#[test]
+fn the_sidebar_width_is_saved_with_no_windows() {
+    let path = testing::folder("sidebar-width").join("windows.json");
+    let saved = Saved {
+        windows: vec![],
+        font_size_change: 0,
+        claude_bell_declined: false,
+        sidebar_width: Some(42),
+        shell_host: None,
+    };
+    save(&path, &saved).unwrap();
+    assert_eq!(load(&path).sidebar_width, Some(42));
 }
 
 #[test]
@@ -54,6 +71,7 @@ fn the_answer_not_now_to_claude_codes_bell_is_saved_with_no_windows() {
         windows: vec![],
         font_size_change: 0,
         claude_bell_declined: true,
+        sidebar_width: None,
         shell_host: None,
     };
     save(&path, &saved).unwrap();
@@ -72,6 +90,7 @@ fn a_window_without_terminals_is_not_loaded() {
             windows,
             font_size_change: 0,
             claude_bell_declined: false,
+            sidebar_width: None,
             shell_host: None,
         },
     )
@@ -132,6 +151,7 @@ fn a_write_cut_off_midway_leaves_the_old_file_whole() {
         windows: two_windows(),
         font_size_change: 2,
         claude_bell_declined: false,
+        sidebar_width: None,
         shell_host: None,
     };
     save(&path, &old).unwrap();
@@ -139,6 +159,7 @@ fn a_write_cut_off_midway_leaves_the_old_file_whole() {
         windows: vec![two_windows().remove(1)],
         font_size_change: 0,
         claude_bell_declined: false,
+        sidebar_width: None,
         shell_host: None,
     };
     let text = serde_json::to_string_pretty(&new).unwrap();
@@ -157,12 +178,14 @@ fn a_write_of_windows_taken_earlier_does_not_replace_a_later_one() {
         windows: two_windows(),
         font_size_change: 1,
         claude_bell_declined: false,
+        sidebar_width: None,
         shell_host: None,
     };
     let earlier = Saved {
         windows: vec![],
         font_size_change: 0,
         claude_bell_declined: false,
+        sidebar_width: None,
         shell_host: None,
     };
     writer.write(&later, 2).unwrap();

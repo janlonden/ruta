@@ -27,6 +27,15 @@ const IMAGE_EXTENSIONS: [&str; 22] = [
     "exr", "pbm", "pam", "ppm", "pgm", "ff", "farbfeld", "qoi", "svg",
 ];
 
+/// Why the preview reads its file or its diff.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Load {
+    /// The preview opens it.
+    Open,
+    /// The file changed on disk, or the changes list updated, while the preview shows it.
+    Reload,
+}
+
 /// What the preview shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Preview {
@@ -149,13 +158,17 @@ fn of_file(path: &Path, bytes: &[u8], is_file: impl Fn(&Path) -> bool) -> Previe
     Preview::Text { text, language }
 }
 
-/// What the preview shows for a file at `path` that doesn't exist, such as the target of a
-/// link in Rendered Markdown (`docs/design.md`, Rendered Markdown).
-fn of_missing(path: &Path, root: &Path) -> Preview {
-    Preview::Message(format!(
-        "The file `{}` doesn't exist.",
-        shown_path(path, root).display()
-    ))
+/// What the preview shows for a file at `path` that doesn't exist: the target of a link in
+/// Rendered Markdown when it opens (`docs/design.md`, Rendered Markdown), and a file that was
+/// deleted while the preview showed it (`docs/design.md`, Sidebar).
+fn of_missing(path: &Path, root: &Path, load: Load) -> Preview {
+    match load {
+        Load::Open => Preview::Message(format!(
+            "The file `{}` doesn't exist.",
+            shown_path(path, root).display()
+        )),
+        Load::Reload => Preview::Message("The file was deleted.".into()),
+    }
 }
 
 /// `path` relative to `root`, or the whole path for a file outside it.

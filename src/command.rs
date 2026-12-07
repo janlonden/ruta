@@ -10,6 +10,9 @@ use crate::grid::Direction;
 pub(crate) enum Command {
     CommandPalette,
     NewTerminal,
+    /// Asks for a folder with the system's dialog, and splits the focused terminal as
+    /// `NewTerminal` does, with the new terminal in that folder.
+    NewTerminalInFolder,
     SplitSideBySide,
     SplitOneAboveTheOther,
     CloseTerminal,
@@ -64,6 +67,9 @@ pub(crate) enum Command {
     FindFile,
     CopyPath,
     OpenInEditor,
+    /// Splits the focused terminal as `NewTerminal` does, with the new terminal in the folder
+    /// of the file in the preview, or in the selected sidebar entry's folder.
+    NewTerminalHere,
     /// Selects the file in the preview, or the selected sidebar entry, in the file manager.
     ShowInFileManager,
     /// Opens the file in the preview, or the selected sidebar entry, with the system's
@@ -230,9 +236,10 @@ const NO_RESTORE: Description = Description::new("", "", "", "");
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 70] = [
+    pub(crate) const ALL: [Command; 72] = [
         Command::CommandPalette,
         Command::NewTerminal,
+        Command::NewTerminalInFolder,
         Command::SplitSideBySide,
         Command::SplitOneAboveTheOther,
         Command::CloseTerminal,
@@ -284,6 +291,7 @@ impl Command {
         Command::FindFile,
         Command::CopyPath,
         Command::OpenInEditor,
+        Command::NewTerminalHere,
         Command::ShowInFileManager,
         Command::OpenWithDefaultApp,
         Command::About,
@@ -371,6 +379,7 @@ impl Command {
             Command::Quit | Command::EndAllAndQuit | Command::NewWindow => Scope::App,
             Command::CopyPath
             | Command::OpenInEditor
+            | Command::NewTerminalHere
             | Command::ShowInFileManager
             | Command::OpenWithDefaultApp
             | Command::SidebarSelectNext
@@ -386,6 +395,7 @@ impl Command {
             Command::ClosePreview | Command::ToggleMarkdownSource => Scope::Preview,
             Command::CommandPalette
             | Command::NewTerminal
+            | Command::NewTerminalInFolder
             | Command::SplitSideBySide
             | Command::SplitOneAboveTheOther
             | Command::CloseTerminal
@@ -422,6 +432,7 @@ impl Command {
                 self,
                 Command::CopyPath
                     | Command::OpenInEditor
+                    | Command::NewTerminalHere
                     | Command::ShowInFileManager
                     | Command::OpenWithDefaultApp
             ),
@@ -445,6 +456,9 @@ impl Command {
             ),
             Command::NewTerminal => {
                 Description::new("new-terminal", "New terminal", "cmd-t", "ctrl-shift-t")
+            }
+            Command::NewTerminalInFolder => {
+                Description::new("new-terminal-in-folder", "New terminal in folder…", "", "")
             }
             Command::SplitSideBySide => Description::new(
                 "split-side-by-side",
@@ -693,6 +707,9 @@ impl Command {
             }
             Command::OpenInEditor => {
                 Description::new("open-in-editor", "Open in editor", "cmd-o", "ctrl-shift-o")
+            }
+            Command::NewTerminalHere => {
+                Description::new("new-terminal-here", "New terminal here", "", "")
             }
             Command::ShowInFileManager => {
                 Description::new("show-in-file-manager", "Show in file manager", "", "")

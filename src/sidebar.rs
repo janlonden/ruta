@@ -511,6 +511,17 @@ impl Sidebar {
         self.path_of(self.selected()?)
     }
 
+    /// The folder that a new terminal at the selected entry starts in: the entry itself when it
+    /// is a folder, and the folder of a file or a change (`docs/design.md`, Mouse).
+    pub(crate) fn selected_folder_path(&self) -> Option<PathBuf> {
+        let path = self.selected_path()?;
+        if self.selected_is_folder() {
+            Some(path)
+        } else {
+            path.parent().map(Path::to_path_buf)
+        }
+    }
+
     /// The absolute path of entry `index` of `lines`, the lines that a drag of the entry
     /// started from, or `None` when the sidebar shows other lines now. A listing that came in
     /// during the drag, or a switch of the view, may have put another entry at `index`, and a

@@ -16,14 +16,14 @@ use crate::editor;
 use crate::keyboard::{self, Keyboard, Opener};
 use crate::look::{
     self, PADDING, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT, SHEET_MARGIN, SHEET_WIDTH,
-    SIDEBAR_WIDTH, VEIL_OPACITY,
+    VEIL_OPACITY,
 };
 use crate::menu::Handoff;
 use crate::preview::SheetRoom;
 use crate::preview_view::{self, PreviewEvent, PreviewView};
 use crate::settings;
 use crate::sidebar::{self, Sidebar, SidebarState, View};
-use crate::sidebar_listing::SidebarListing;
+use crate::sidebar_listing::{Listed, SidebarListing};
 use crate::sidebar_view::{SidebarEvent, SidebarView};
 
 /// How often the window asks the focused terminal for its folder. Nothing signals a `cd`, so
@@ -46,7 +46,28 @@ pub(super) struct WindowSidebar {
     _sidebar_events: Subscription,
     /// The toolbar shows the sidebar's view, its number of changes and its folder.
     _sidebar_changes: Subscription,
+    _listings: Subscription,
     _folder_timer: Task<()>,
+}
+
+/// One of the sidebar's two labels in the toolbar.
+pub(super) struct SidebarLabel {
+    /// The view that a click on the label switches to.
+    view: View,
+    pub(super) text: SharedString,
+    selector: &'static str,
+    is_current: bool,
+}
+
+impl SidebarLabel {
+    /// The current view's label has medium weight.
+    pub(super) fn weight(&self) -> FontWeight {
+        if self.is_current {
+            FontWeight::MEDIUM
+        } else {
+            FontWeight::NORMAL
+        }
+    }
 }
 
 /// The preview while it is open.
@@ -76,6 +97,11 @@ impl WindowSidebar {
                 SidebarEvent::Leave => this.leave_sidebar(window, cx),
             });
         let sidebar_changes = cx.observe(&view, |_, _, cx| cx.notify());
+        let listings = cx.subscribe_in(&listing, window, |this, _, _: &Listed, window, cx| {
+            if let Some(preview) = this.preview().cloned() {
+                preview.update(cx, |preview, cx| preview.refresh_change(window, cx));
+            }
+        });
         let folder_timer = RutaWindow::every(
             FOLDER_INTERVAL,
             async |this, cx| this.update(cx, RutaWindow::follow_focused_folder),
@@ -87,6 +113,7 @@ impl WindowSidebar {
             view,
             _sidebar_events: sidebar_events,
             _sidebar_changes: sidebar_changes,
+            _listings: listings,
             _folder_timer: folder_timer,
         }
     }
@@ -314,6 +341,24 @@ impl RutaWindow {
         }
     }
 
+    /// Opens a terminal in the folder of the file in the preview, or of the selected entry of
+    /// the sidebar.
+    pub(super) fn new_terminal_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = match &self.preview {
+            Some(open) => open
+                .subscribed
+                .view
+                .read(cx)
+                .path()
+                .parent()
+                .map(std::path::Path::to_path_buf),
+            None => self.sidebar(cx).selected_folder_path(),
+        };
+        if let Some(folder) = folder {
+            self.new_terminal_in(&folder, window, cx);
+        }
+    }
+
     /// Types the editor command and the path into a new terminal, as `editor::line` gives
     /// them.
     pub(super) fn open_current_in_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -363,47 +408,59 @@ impl RutaWindow {
             .write(editor::line(editor, path, view.shell_kind(), Platform::current()).into_bytes());
     }
 
-    /// The sidebar, or `None` while it is hidden.
-    pub(super) fn render_sidebar(&self, cx: &App) -> Option<impl IntoElement> {
+    /// The sidebar `width` pixels wide, or `None` while it is hidden.
+    pub(super) fn render_sidebar(&self, width: f32, cx: &App) -> Option<impl IntoElement> {
         self.sidebar_state(cx).shown.then(|| {
             div()
                 .flex_none()
-                .w(px(look::scaled(SIDEBAR_WIDTH, cx)))
+                .debug_selector(|| "sidebar".into())
+                .w(px(width))
                 .h_full()
                 .child(self.sidebar.view.clone())
         })
     }
 
     /// The sidebar's two labels, which the toolbar shows above the sidebar: "Files", and
-    /// "Changes" with the number of changed files. The current view's label has the text
-    /// color and the other is dim. A click on the other label switches to its view.
-    pub(super) fn render_sidebar_labels(&self, cx: &mut Context<Self>) -> Vec<Div> {
-        let theme = look::theme(cx).clone();
+    /// "Changes" with the number of changed files.
+    pub(super) fn sidebar_labels(&self, cx: &App) -> [SidebarLabel; 2] {
         let sidebar = self.sidebar(cx);
         let current = sidebar.view();
-        let labels = [
-            (
-                View::FileTree,
-                SharedString::new_static("Files"),
-                "sidebar-label-files",
-            ),
-            (
-                View::ChangesList,
-                SharedString::from(sidebar.changes_label()),
-                "sidebar-label-changes",
-            ),
-        ];
-        labels
+        [
+            SidebarLabel {
+                view: View::FileTree,
+                text: SharedString::new_static("Files"),
+                selector: "sidebar-label-files",
+                is_current: current == View::FileTree,
+            },
+            SidebarLabel {
+                view: View::ChangesList,
+                text: SharedString::from(sidebar.changes_label()),
+                selector: "sidebar-label-changes",
+                is_current: current == View::ChangesList,
+            },
+        ]
+    }
+
+    /// The sidebar's two labels as the toolbar draws them. The current view's label has the
+    /// text color and the other is dim. A click on the other label switches to its view.
+    pub(super) fn render_sidebar_labels(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let theme = look::theme(cx).clone();
+        self.sidebar_labels(cx)
             .into_iter()
-            .map(|(view, text, selector)| {
-                let is_current = view == current;
+            .map(|label| {
+                let SidebarLabel {
+                    view,
+                    selector,
+                    is_current,
+                    ..
+                } = label;
                 let color = theme.text(!is_current);
                 div()
                     .flex_none()
                     .cursor_pointer()
                     .debug_selector(|| selector.into())
                     .text_color(look::hsla(color))
-                    .when(is_current, |label| label.font_weight(FontWeight::MEDIUM))
+                    .font_weight(label.weight())
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
@@ -412,7 +469,7 @@ impl RutaWindow {
                             this.change_sidebar(|sidebar| sidebar.switch_to(view), cx);
                         }),
                     )
-                    .child(text)
+                    .child(label.text)
             })
             .collect()
     }
