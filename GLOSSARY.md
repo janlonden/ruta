@@ -45,7 +45,7 @@ The `ruta` process that owns the shells and keeps a parsed terminal of each one.
 _Avoid_: Daemon, server, mux, backend
 
 **Terminal file**:
-The file in which the **Shell host** keeps a terminal's scrollback and screen on disk, so that a launch after a logout or a reboot can show them again.
+The file in which the **Shell host** keeps a terminal's scrollback and screen, and the id of the Claude Code session that runs in it, on disk, so that a launch after a logout or a reboot can show the text again and resume the session.
 _Avoid_: Snapshot, dump, restore file
 
 **Restored text**:
