@@ -1,5 +1,6 @@
-//! Tests of the rule that decides when the shell host writes a terminal's file, on a clock that
-//! the test moves.
+//! Tests of the terminal file: when the shell host writes it, on a clock that the test moves,
+//! its format, its name, the dim line of the restored text and which files a launch leaves
+//! over.
 
 use std::time::{Duration, Instant, SystemTime};
 
