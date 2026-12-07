@@ -246,6 +246,44 @@ fn the_palette_runs_a_window_command(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn new_terminal_in_folder_starts_a_terminal_in_the_folder_the_dialog_picks(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("palette-in-folder");
+    let picked = testing::folder("palette-in-folder-picked");
+    let (window, mut cx) = open(&folder, cx);
+    let first = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("new terminal in folder", &mut cx);
+    assert!(cx.did_prompt_for_paths());
+    cx.simulate_path_prompt_response({
+        let picked = picked.clone();
+        move |options| {
+            assert!(options.directories && !options.files && !options.multiple);
+            Some(vec![picked])
+        }
+    });
+    cx.run_until_parked();
+    let second = focused(&window, &mut cx);
+    assert_ne!(second, first);
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+    assert!(has_keyboard(&window, second, &mut cx));
+    assert_eq!(folder_of(&window, second, &mut cx), Some(picked));
+}
+
+#[gpui::test]
+fn new_terminal_in_folder_opens_nothing_when_the_dialog_is_cancelled(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("palette-in-folder-cancel"), cx);
+    let first = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("new terminal in folder", &mut cx);
+    cx.simulate_path_prompt_response(|_| None);
+    cx.run_until_parked();
+    assert_eq!(rects(&window, &mut cx).len(), 1);
+    assert_eq!(focused(&window, &mut cx), first);
+}
+
+#[gpui::test]
 fn the_palette_runs_a_terminal_command(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("palette-terminal"), cx);
     let id = focused(&window, &mut cx);
@@ -263,9 +301,9 @@ fn the_palette_runs_a_terminal_command(cx: &mut TestAppContext) {
 fn the_arrow_keys_pick_an_entry_and_backspace_edits_the_query(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("palette-arrows"), cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
-    cx.simulate_input("new terx");
+    cx.simulate_input("split sidx");
     cx.simulate_keystrokes(&crate::test_keys("backspace"));
-    // "New terminal" is the only match, so down wraps around to it.
+    // "Split side by side" is the only match, so down wraps around to it.
     cx.simulate_keystrokes(&crate::test_keys("down up down enter"));
     assert_eq!(rects(&window, &mut cx).len(), 2);
 }

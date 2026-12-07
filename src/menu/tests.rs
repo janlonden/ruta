@@ -77,14 +77,16 @@ fn a_minimized_terminal_offers_restore_with_the_key_of_its_position_and_close() 
 }
 
 #[test]
-fn a_sidebar_entry_offers_its_path_commands_and_closing_all_folders() {
+fn a_sidebar_entry_offers_its_path_commands_a_terminal_in_its_folder_and_closing_all_folders() {
     let path = PathBuf::from("/repo/a.txt");
-    let menu = Menu::for_sidebar_entry(path.clone(), &defaults(), Platform::MacOs);
+    let folder = PathBuf::from("/repo");
+    let menu = Menu::for_sidebar_entry(path.clone(), folder.clone(), &defaults(), Platform::MacOs);
     assert_eq!(
         labels(&menu),
         [
             "Copy path",
             "Open in editor",
+            "New terminal here",
             "Show in file manager",
             "Open with default app",
             "Close all folders"
@@ -92,21 +94,20 @@ fn a_sidebar_entry_offers_its_path_commands_and_closing_all_folders() {
     );
     assert_eq!(key(&menu.items()[0]), Some("⇧⌘C"));
     assert_eq!(key(&menu.items()[1]), Some("⌘O"));
-    assert_eq!(key(&menu.items()[2]), None);
-    assert_eq!(key(&menu.items()[3]), None);
-    assert_eq!(key(&menu.items()[4]), None);
+    assert!(menu.items()[2..].iter().all(|item| item.key.is_none()));
     assert_eq!(menu.items()[0].choice, Choice::CopyPath(path.clone()));
     assert_eq!(menu.items()[1].choice, Choice::OpenInEditor(path.clone()));
+    assert_eq!(menu.items()[2].choice, Choice::NewTerminalIn(folder));
     assert_eq!(
-        menu.items()[2].choice,
+        menu.items()[3].choice,
         Choice::Handoff(Handoff::ShowInFileManager, path.clone())
     );
     assert_eq!(
-        menu.items()[3].choice,
+        menu.items()[4].choice,
         Choice::Handoff(Handoff::OpenWithDefaultApp, path)
     );
     assert_eq!(
-        menu.items()[4].choice,
+        menu.items()[5].choice,
         Choice::Command(Command::CloseAllFolders)
     );
 }

@@ -258,6 +258,19 @@ fn focused(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Ter
         .unwrap()
 }
 
+/// The folder of terminal `id`.
+fn folder_of(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> Option<PathBuf> {
+    window
+        .read_with(cx, |this, cx| {
+            this.terminal(id).unwrap().read(cx).pty().folder()
+        })
+        .unwrap()
+}
+
 fn minimized(
     window: &WindowHandle<RutaWindow>,
     cx: &mut VisualTestContext,

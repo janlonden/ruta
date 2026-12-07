@@ -16,6 +16,8 @@ actions!(
     [
         CommandPalette,
         NewTerminal,
+        /// Asks for a folder, and opens a terminal there that splits the focused one.
+        NewTerminalInFolder,
         /// Splits the focused terminal into a left and a right half.
         SplitSideBySide,
         /// Splits the focused terminal into a top and a bottom half.
@@ -123,6 +125,9 @@ actions!(
         /// Opens the file in the preview, or the selected entry in the sidebar, with the editor
         /// command in a new terminal.
         OpenInEditor,
+        /// Opens a terminal that splits the focused one, in the folder of the file in the
+        /// preview, or in the selected entry's folder in the sidebar.
+        NewTerminalHere,
         /// Selects the file in the preview, or the selected entry in the sidebar, in the file
         /// manager.
         ShowInFileManager,
@@ -170,6 +175,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
     match command {
         Command::CommandPalette => Box::new(CommandPalette),
         Command::NewTerminal => Box::new(NewTerminal),
+        Command::NewTerminalInFolder => Box::new(NewTerminalInFolder),
         Command::SplitSideBySide => Box::new(SplitSideBySide),
         Command::SplitOneAboveTheOther => Box::new(SplitOneAboveTheOther),
         Command::CloseTerminal => Box::new(CloseTerminal),
@@ -207,6 +213,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::FindFile => Box::new(FindFile),
         Command::CopyPath => Box::new(CopyPath),
         Command::OpenInEditor => Box::new(OpenInEditor),
+        Command::NewTerminalHere => Box::new(NewTerminalHere),
         Command::ShowInFileManager => Box::new(ShowInFileManager),
         Command::OpenWithDefaultApp => Box::new(OpenWithDefaultApp),
         Command::PaletteSelectNext => Box::new(SelectNext),

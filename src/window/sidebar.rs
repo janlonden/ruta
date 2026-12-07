@@ -334,6 +334,24 @@ impl RutaWindow {
         }
     }
 
+    /// Opens a terminal in the folder of the file in the preview, or of the selected entry of
+    /// the sidebar.
+    pub(super) fn new_terminal_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = match &self.preview {
+            Some(open) => open
+                .subscribed
+                .view
+                .read(cx)
+                .path()
+                .parent()
+                .map(std::path::Path::to_path_buf),
+            None => self.sidebar(cx).selected_folder_path(),
+        };
+        if let Some(folder) = folder {
+            self.new_terminal_in(&folder, window, cx);
+        }
+    }
+
     /// Types the editor command and the path into a new terminal, as `editor::line` gives
     /// them.
     pub(super) fn open_current_in_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {

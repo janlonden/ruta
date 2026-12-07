@@ -9,9 +9,10 @@ use std::time::Duration;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
     Action, AnyElement, AnyView, App, AsyncWindowContext, Bounds, Context, Div, Entity,
-    EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent, Pixels, Render,
-    SharedString, Subscription, Task, TitlebarOptions, WeakEntity, Window, WindowBounds,
-    WindowOptions, deferred, div, point, prelude::*, px, relative, size,
+    EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent,
+    PathPromptOptions, Pixels, Render, SharedString, Subscription, Task, TitlebarOptions,
+    WeakEntity, Window, WindowBounds, WindowOptions, deferred, div, point, prelude::*, px,
+    relative, size,
 };
 
 use crate::actions::{MinimizeWindow, Restart, WINDOW_CONTEXT, ZoomWindow, action};
@@ -741,6 +742,51 @@ impl RutaWindow {
     ) {
         let folder = self.focused_folder(cx).unwrap_or_else(home_folder);
         self.split_terminal(split, &folder, None, window, cx);
+    }
+
+    /// Adds a terminal that splits the focused one as "New terminal" does, and runs the shell
+    /// in `folder`. The preview closes first, as before "New terminal".
+    pub(super) fn new_terminal_in(
+        &mut self,
+        folder: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_preview(window, cx);
+        self.split_terminal(Split::LongerSide, folder, None, window, cx);
+    }
+
+    /// Asks for a folder with the system's dialog, and opens a terminal there as
+    /// `new_terminal_in` does. A cancelled dialog opens nothing, and a dialog that fails says
+    /// why in the problems box.
+    pub(super) fn new_terminal_in_chosen_folder(window: &mut Window, cx: &mut Context<Self>) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let folder = match answer.await {
+                Ok(Ok(paths)) => paths.and_then(|paths| paths.into_iter().next()),
+                Ok(Err(error)) => {
+                    let problem = format!("The folder dialog didn't open: {error:#}");
+                    // The window may have closed in the meantime, and then no one sees it.
+                    let _ = this.update(cx, |this, cx| this.set_shell_problem(Some(problem), cx));
+                    None
+                }
+                // The platform dropped the dialog without an answer, which a cancel means too.
+                Err(_) => None,
+            };
+            let Some(folder) = folder else {
+                return;
+            };
+            // The window may have closed in the meantime, and then there is nothing to open.
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.new_terminal_in(&folder, window, cx);
+            });
+        })
+        .detach();
     }
 
     /// Closes the focused terminal, after asking when a command runs in it.
