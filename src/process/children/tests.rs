@@ -15,7 +15,7 @@ fn child(name: &str, started: Option<u64>) -> Child {
 
 #[test]
 fn a_shell_without_children_has_no_command() {
-    assert_eq!(newest_live_child(Some(SHELL_STARTED), &[]), None);
+    assert_eq!(newest_live_child::<Child>(Some(SHELL_STARTED), &[]), None);
 }
 
 #[test]
