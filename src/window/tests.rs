@@ -43,6 +43,7 @@ mod markdown;
 mod menu;
 mod minimized;
 mod mouse;
+mod reload;
 mod search;
 mod sheet;
 #[cfg(target_os = "macos")]

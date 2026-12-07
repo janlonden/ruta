@@ -2,12 +2,14 @@
 //! `TextView`. This module is in the shell, and `markdown` in the pure core decides how a key
 //! scrolls and which image shows its file.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, FontWeight, ImageCacheError, ImageSource,
     IntoElement, KeyDownEvent, ListOffset, Render, ScrollEvent, SharedString, SharedUri,
-    StyleRefinement, Task, WeakEntity, Window, div, prelude::*, px, relative, rems,
+    StyleRefinement, Task, WeakEntity, Window, canvas, div, prelude::*, px, relative, rems,
 };
 use gpui_kit::base::TextSelectionLayer;
 use gpui_kit::base::text::{
@@ -60,6 +62,8 @@ pub(crate) struct MarkdownView {
     look: Option<Look>,
     /// The search for the heading of the last `#heading` link.
     finding_heading: Task<()>,
+    /// The scroll of the view of the file before it reloaded, until this view takes it.
+    kept_scroll: Rc<Cell<Option<ListOffset>>>,
 }
 
 /// The style of the text view, kept until the look it comes from changes, because building
@@ -151,7 +155,42 @@ impl MarkdownView {
             images,
             look: None,
             finding_heading: Task::ready(()),
+            kept_scroll: Rc::default(),
         }
+    }
+
+    /// The block at the top of the page and how far it is scrolled past the top, which a view
+    /// of the reloaded file keeps.
+    pub(crate) fn scroll_top(&self, cx: &App) -> ListOffset {
+        self.state.read(cx).list_state().logical_scroll_top()
+    }
+
+    /// Scrolls to `top` once Kit has listed the blocks of the file, as the view of the file
+    /// before it reloaded was scrolled (`docs/design.md`, Sidebar).
+    pub(crate) fn keep_scroll(&mut self, top: ListOffset, cx: &mut Context<Self>) {
+        self.kept_scroll.set(Some(top));
+        cx.notify();
+    }
+
+    /// An element that scrolls the text view to the kept scroll. Kit lists the blocks of a new
+    /// file while the window lays out, and that resets the scroll, so a scroll set earlier is
+    /// lost. This element's prepaint runs after the layout and before the list's prepaint,
+    /// which places the blocks.
+    fn scroll_keeper(&self, cx: &App) -> impl IntoElement + use<> {
+        let list = self.state.read(cx).list_state().clone();
+        let kept = self.kept_scroll.clone();
+        canvas(
+            move |_, _, _| {
+                // A larger file is parsed in the background, and its blocks come later.
+                if list.item_count() > 0
+                    && let Some(top) = kept.take()
+                {
+                    list.scroll_to(top);
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
     }
 
     /// The focus handle that gives the Rendered Markdown the keyboard, so the copy key and
@@ -580,6 +619,7 @@ impl Render for MarkdownView {
             // The mouse selects text in Kit's text view only under a selection layer, and
             // no other view of the window needs one.
             .child(TextSelectionLayer)
+            .child(self.scroll_keeper(cx))
             .child(
                 div()
                     .size_full()

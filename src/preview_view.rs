@@ -5,6 +5,9 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
+
+use futures::StreamExt;
 
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
@@ -26,8 +29,13 @@ use crate::markdown::link::{self, Link};
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
 #[cfg(all(test, unix))]
 use crate::markdown_view::{ScrollPosition, TopBlock};
-use crate::preview::{self, ImageSize, MarkdownForm, Preview, TitleRow};
+use crate::preview::{self, ImageSize, Load, MarkdownForm, Preview, TitleRow};
 use crate::sidebar::Target;
+use crate::watch;
+
+/// How long the preview waits after its file changes before it reads the file again, because
+/// an editor or an agent may write it in several steps.
+const SETTLE: Duration = Duration::from_millis(100);
 
 /// What the preview asks of the window.
 pub(crate) enum PreviewEvent {
@@ -40,6 +48,8 @@ pub(crate) enum PreviewEvent {
 pub(crate) struct PreviewView {
     /// The root of the file tree, which the title row shows the path from.
     root: PathBuf,
+    /// The file or the change that the preview shows.
+    target: Target,
     title_row: TitleRow,
     /// `None` while the file or the diff loads.
     preview: Option<Preview>,
@@ -48,6 +58,8 @@ pub(crate) struct PreviewView {
     loading: gpui::Task<()>,
     /// The link being followed, while the file system says what is at its path.
     following: gpui::Task<()>,
+    /// The watch of the file, which ends when the preview closes or shows another file.
+    watching: gpui::Task<()>,
 }
 
 /// The state of the search in the text preview, as a test reads it. Kit doesn't export the
@@ -88,33 +100,78 @@ impl PreviewView {
         let mut view = PreviewView {
             root: root.to_path_buf(),
             title_row: TitleRow::of(&target, root),
+            target,
             preview: None,
             shown: None,
             focus_handle: cx.focus_handle(),
             loading: gpui::Task::ready(()),
             following: gpui::Task::ready(()),
+            watching: gpui::Task::ready(()),
         };
-        view.load(target, window, cx);
+        view.load(Load::Open, window, cx);
+        view.watch(window, cx);
         view
     }
 
     /// Shows `target` in place of what the preview shows, once it loads in the background.
     fn open(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         self.title_row = TitleRow::of(&target, &self.root);
+        self.target = target;
         self.preview = None;
         self.replace_shown(None, window, cx);
-        self.load(target, window, cx);
+        self.load(Load::Open, window, cx);
+        self.watch(window, cx);
     }
 
-    fn load(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
+    /// Reads the target off the main thread and shows it. A reload replaces what the preview
+    /// shows in place.
+    fn load(&mut self, load: Load, window: &mut Window, cx: &mut Context<Self>) {
+        let target = self.target.clone();
         let root = self.root.clone();
         self.loading = cx.spawn_in(window, async move |this, cx| {
             let preview = cx
-                .background_spawn(async move { preview::load(&target, &root) })
+                .background_spawn(async move { preview::load(&target, &root, load) })
                 .await;
             // The update fails only once the preview is closed, and then nothing shows it.
-            this.update_in(cx, |this, window, cx| this.show(preview, window, cx))
-                .ok();
+            this.update_in(cx, |this, window, cx| match load {
+                Load::Open => this.show(preview, window, cx),
+                Load::Reload => this.reshow(preview, window, cx),
+            })
+            .ok();
+        });
+    }
+
+    /// Watches the file that the preview shows, and reloads it when it changes on disk
+    /// (`docs/design.md`, Sidebar). A diff reloads when the changes list updates instead.
+    fn watch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Target::File(path) = &self.target else {
+            self.watching = gpui::Task::ready(());
+            return;
+        };
+        let path = path.clone();
+        self.watching = cx.spawn_in(window, async move |this, cx| {
+            let (watcher, mut events) = cx
+                .background_spawn({
+                    let path = path.clone();
+                    async move { watch::file_folder(&path) }
+                })
+                .await;
+            // Without a watch the preview keeps what it shows (`docs/design.md`, Sidebar).
+            let Ok(_watcher) = watcher else {
+                return;
+            };
+            while let Some(event) = events.next().await {
+                if !watch::is_about(&event, &path) {
+                    continue;
+                }
+                cx.background_executor().timer(SETTLE).await;
+                while events.try_recv().is_ok() {}
+                let reloads =
+                    this.update_in(cx, |this, window, cx| this.load(Load::Reload, window, cx));
+                if reloads.is_err() {
+                    break;
+                }
+            }
         });
     }
 
@@ -206,6 +263,13 @@ impl PreviewView {
     pub(crate) fn source_text(&self, cx: &App) -> Option<String> {
         self.text()
             .map(|editor| editor.read(cx).value().to_string())
+    }
+
+    /// How far the editor has scrolled down, in pixels, or `None` for a preview without text.
+    #[cfg(all(test, unix))]
+    pub(crate) fn text_scroll_offset(&self, cx: &App) -> Option<f32> {
+        self.text()
+            .map(|editor| -f32::from(editor.read(cx).scroll_offset().y))
     }
 
     /// Each line that the editor has laid out, counted from zero, with the rows it takes, or
@@ -322,6 +386,37 @@ impl PreviewView {
         let shown = Self::view_of(&preview, MarkdownForm::Rendered, window, cx);
         self.preview = Some(preview);
         self.replace_shown(shown, window, cx);
+    }
+
+    /// Shows `preview`, the target read again, in place of what the preview shows. The view
+    /// of a text keeps its scroll, and a Markdown file keeps its form.
+    fn reshow(&mut self, preview: Preview, window: &mut Window, cx: &mut Context<Self>) {
+        if self.preview.as_ref() == Some(&preview) {
+            return;
+        }
+        match (&self.shown, &preview) {
+            (Some(Shown::Text(editor)), Preview::Text { text, .. })
+            | (Some(Shown::MarkdownSource(editor)), Preview::Markdown { text, .. }) => {
+                editor.update(cx, |editor, cx| {
+                    let scroll = editor.scroll_offset();
+                    editor.set_value(text.clone(), window, cx);
+                    editor.set_scroll_offset(scroll, cx);
+                });
+            }
+            _ => {
+                let form = self.markdown_form().unwrap_or(MarkdownForm::Rendered);
+                let shown = Self::view_of(&preview, form, window, cx);
+                if let (Some(Shown::Markdown(old)), Some(Shown::Markdown(new))) =
+                    (&self.shown, &shown)
+                {
+                    let top = old.read(cx).scroll_top(cx);
+                    new.update(cx, |new, cx| new.keep_scroll(top, cx));
+                }
+                self.replace_shown(shown, window, cx);
+            }
+        }
+        self.preview = Some(preview);
+        cx.notify();
     }
 
     /// The Kit view of `preview`, with a Markdown file in `form`.
