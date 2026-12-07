@@ -3,7 +3,8 @@
 //! the palette.
 
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, Window, prelude::*,
+    App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, SharedString, Window,
+    prelude::*,
 };
 
 use crate::list::{Scroll, shown_rows};
@@ -90,12 +91,10 @@ impl Render for PaletteView {
                     })
             })
             .collect::<Vec<_>>();
-        let notes: Vec<String> = matches
+        let note = matches
             .is_empty()
-            .then(|| "No command matches".into())
-            .into_iter()
-            .collect();
-        frame(&self.query, None, rows, &notes, &theme, cx)
+            .then_some(SharedString::new_static("No command matches"));
+        frame(&self.query, None, rows, note, &theme, cx)
             .map(|palette| with_list_keys(palette, cx))
             .map(|palette| with_wheel(palette, cx))
     }

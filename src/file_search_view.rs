@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use futures::StreamExt;
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, Task, Window, div,
-    prelude::*,
+    App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, SharedString, Task,
+    Window, div, prelude::*,
 };
 
 use crate::file_search::{self, FileSearch, LIMIT, Reading};
@@ -148,8 +148,15 @@ impl Render for FileSearchView {
             })
             .collect();
         let note = self.search.note(self.reading);
-        frame(&self.query, None, rows, note.as_slice(), &theme, cx)
-            .map(|search| with_list_keys(search, cx))
-            .map(|search| with_wheel(search, cx))
+        frame(
+            &self.query,
+            None,
+            rows,
+            note.map(SharedString::from),
+            &theme,
+            cx,
+        )
+        .map(|search| with_list_keys(search, cx))
+        .map(|search| with_wheel(search, cx))
     }
 }

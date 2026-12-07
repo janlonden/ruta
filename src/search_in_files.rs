@@ -6,6 +6,7 @@
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::file_search::{Reading, stopped_at_limit, with_separators};
 use crate::list::{self, List, Scroll, Selection};
@@ -108,12 +109,17 @@ const ROOM: usize = 70;
 /// line goes on, also with a narrower font.
 const PAST_ROOM: usize = 8;
 
-/// A line that matches the query: its number and the part of its text that a row shows.
+/// What stands for the start of a line that a row leaves out.
+const ELLIPSIS: &str = "…";
+
+/// A line that matches the query: its number and the part of its text that a row shows. The
+/// texts are built once, when the line is found, because the box draws them on every frame.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Hit {
     line: u32,
-    text: String,
-    starts_cut: bool,
+    /// `line` as text.
+    number: String,
+    text: Arc<str>,
     matches: Vec<Range<usize>>,
 }
 
@@ -154,16 +160,18 @@ impl Hit {
             .char_indices()
             .nth(ROOM + PAST_ROOM)
             .map_or(clean.len(), |(offset, _)| start + offset);
+        let ellipsis = if starts_cut { ELLIPSIS } else { "" };
+        let shift = ellipsis.len();
         let matches = std::iter::successors(query.find_in(&clean, start), |found| {
             query.find_in(&clean, found.end)
         })
         .take_while(|found| found.start < end)
-        .map(|found| found.start - start..found.end.min(end) - start)
+        .map(|found| shift + found.start - start..shift + found.end.min(end) - start)
         .collect();
         Hit {
             line,
-            text: clean[start..end].to_string(),
-            starts_cut,
+            number: line.to_string(),
+            text: [ellipsis, &clean[start..end]].concat().into(),
             matches,
         }
     }
@@ -173,15 +181,15 @@ impl Hit {
         self.line
     }
 
-    /// The part of the line that the row shows.
-    pub(crate) fn text(&self) -> &str {
-        &self.text
+    /// The line number as text.
+    pub(crate) fn number(&self) -> &str {
+        &self.number
     }
 
-    /// Whether the line has text before the part that the row shows, which an ellipsis stands
-    /// for.
-    pub(crate) fn starts_cut(&self) -> bool {
-        self.starts_cut
+    /// The part of the line that the row shows, with an ellipsis first when the line has text
+    /// before that part.
+    pub(crate) fn text(&self) -> &Arc<str> {
+        &self.text
     }
 
     /// The matches of the query in `text()`, as ranges of bytes.
@@ -203,12 +211,18 @@ pub(crate) struct SearchInFiles {
     selection: Selection,
 }
 
-/// One file of the search and its matches.
+/// One file of the search and its matches, with the texts of its heading, which are built
+/// when the matches arrive because the box draws them on every frame.
 #[derive(Clone, Debug, PartialEq)]
 struct FileHits {
     /// Relative to the root.
     path: PathBuf,
+    name: Arc<str>,
+    /// The folder of `path`, which is empty at the root.
+    folder: Arc<str>,
     hits: Vec<Hit>,
+    /// The number of `hits`, as text.
+    count: String,
     /// The position of the first of `hits` among the matches of every file.
     first: usize,
     /// The row of the file's heading among the headings and matches of every file.
@@ -218,15 +232,22 @@ struct FileHits {
 /// A row that shows in the box.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Row<'a> {
-    /// The heading of a file's matches.
-    Heading { path: &'a Path, count: usize },
-    /// A match, with its position among the matches of every file and its line number,
-    /// padded to the width of the widest that shows.
+    /// The heading of a file's matches: its path, its name and folder, and its number of
+    /// matches as text.
+    Heading {
+        path: &'a Path,
+        name: &'a Arc<str>,
+        folder: &'a Arc<str>,
+        count: &'a str,
+    },
+    /// A match, with its position among the matches of every file.
     Hit {
         index: usize,
         /// The file's path, relative to the root.
         path: &'a Path,
-        number: String,
+        /// The width in characters of the column of line numbers: the digits of the widest
+        /// that shows. The numbers line up at its right end.
+        width: usize,
         hit: &'a Hit,
         selected: bool,
     },
@@ -266,14 +287,13 @@ impl SearchInFiles {
 
     /// The dim lines under the rows: the rule of the query while the field is empty, and
     /// whether the search found nothing or stopped at the limit.
-    pub(crate) fn notes(&self, reading: Reading) -> Vec<String> {
-        if self.query.is_none() {
-            return vec![QUERY_RULE.into()];
-        }
+    pub(crate) fn notes(&self, reading: Reading) -> impl Iterator<Item = &'static str> {
+        let empty = self.query.is_none();
+        let rule = empty.then_some(QUERY_RULE);
         let no_match =
-            (reading != Reading::Running && self.hit_count == 0).then(|| NO_MATCH.into());
-        let limited = (reading == Reading::Limited).then(stopped_at_limit);
-        no_match.into_iter().chain(limited).collect()
+            (!empty && reading != Reading::Running && self.hit_count == 0).then_some(NO_MATCH);
+        let limited = (!empty && reading == Reading::Limited).then(stopped_at_limit);
+        rule.into_iter().chain(no_match).chain(limited)
     }
 
     /// The search with more matching lines, each with its path relative to the root. The
@@ -281,20 +301,36 @@ impl SearchInFiles {
     #[must_use]
     pub(crate) fn with_hits(mut self, hits: Vec<(PathBuf, Hit)>) -> SearchInFiles {
         let had_hits = self.hit_count > 0;
+        // The last file may gain matches, and so may every file that the batch adds.
+        let touched = self.files.len().saturating_sub(1);
         for (path, hit) in hits {
             match self.files.last_mut() {
                 Some(last) if last.path == path => last.hits.push(hit),
                 _ => {
                     let row = self.row_count();
                     self.files.push(FileHits {
+                        name: path
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into(),
+                        folder: path
+                            .parent()
+                            .unwrap_or(Path::new(""))
+                            .to_string_lossy()
+                            .into(),
                         path,
                         hits: vec![hit],
+                        count: String::new(),
                         first: self.hit_count,
                         row,
                     });
                 }
             }
             self.hit_count += 1;
+        }
+        for file in &mut self.files[touched..] {
+            file.count = file.hits.len().to_string();
         }
         if !had_hits && self.hit_count > 0 {
             self.selection = Selection::default().showing_below(1, self.row_count(), COVERED);
@@ -320,13 +356,15 @@ impl SearchInFiles {
                 Some((index, hit)) if row != top => Some(Row::Hit {
                     index,
                     path: &file.path,
-                    number: format!("{:>width$}", hit.line),
+                    width,
                     hit,
                     selected: row == self.selection.index(),
                 }),
                 Some(_) | None => Some(Row::Heading {
                     path: &file.path,
-                    count: file.hits.len(),
+                    name: &file.name,
+                    folder: &file.folder,
+                    count: &file.count,
                 }),
             }
         })

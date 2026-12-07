@@ -6,6 +6,7 @@
 use std::cmp::{Ordering, Reverse};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use crate::command::Platform;
 use crate::list::{List, Query, Scroll, Selection};
@@ -204,7 +205,7 @@ impl FileSearch {
     /// and when nothing matches.
     pub(crate) fn note(&self, reading: Reading) -> Option<String> {
         match reading {
-            Reading::Limited => Some(stopped_at_limit()),
+            Reading::Limited => Some(stopped_at_limit().into()),
             Reading::Running => Some(format!(
                 "Reading files: {}",
                 with_separators(self.file_count())
@@ -314,9 +315,12 @@ impl FileSearch {
     }
 }
 
-/// The dim line of a search that stopped at `LIMIT` files.
-pub(crate) fn stopped_at_limit() -> String {
-    format!("The search stopped at {} files.", with_separators(LIMIT))
+/// The dim line of a search that stopped at `LIMIT` files. It is built once, because the box
+/// that shows it draws it on every frame.
+pub(crate) fn stopped_at_limit() -> &'static str {
+    static STOPPED: LazyLock<String> =
+        LazyLock::new(|| format!("The search stopped at {} files.", with_separators(LIMIT)));
+    &STOPPED
 }
 
 /// `count` with a comma between each group of three digits, such as `100,000`.

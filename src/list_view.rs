@@ -7,7 +7,8 @@
 
 use gpui::{
     App, Context, Div, ElementId, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
-    MouseButton, ScrollDelta, ScrollEvent, Stateful, Subscription, Window, div, prelude::*, px,
+    MouseButton, ScrollDelta, ScrollEvent, SharedString, Stateful, Subscription, Window, div,
+    prelude::*, px,
 };
 use gpui_kit::component::input::{InputEvent, InputState};
 
@@ -222,18 +223,14 @@ pub(crate) fn with_label_and_key(
 /// `count` beside it, then the rows, then dim `notes`. The box has the palette's key context.
 pub(crate) fn frame(
     query: &QueryField,
-    count: Option<&str>,
+    count: Option<SharedString>,
     rows: Vec<Stateful<Div>>,
-    notes: &[String],
+    notes: impl IntoIterator<Item = SharedString>,
     theme: &Theme,
     cx: &mut App,
 ) -> Div {
     let query_line = text_field::input(&query.input, cx);
-    let dim = |text: &str| {
-        div()
-            .text_color(look::hsla(theme.dim))
-            .child(text.to_string())
-    };
+    let dim = |text: SharedString| div().text_color(look::hsla(theme.dim)).child(text);
     look::box_over_grid(cx)
         .key_context(PALETTE_CONTEXT)
         .map(text_field::with_field_events)
@@ -258,7 +255,7 @@ pub(crate) fn frame(
                 .flex_col()
                 .p(px(LIST_PADDING))
                 .children(rows)
-                .children(notes.iter().map(|note| {
+                .children(notes.into_iter().map(|note| {
                     dim(note)
                         .h(px(look::scaled(ROW_HEIGHT, cx)))
                         .px(px(ROW_PADDING))

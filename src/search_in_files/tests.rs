@@ -57,9 +57,6 @@ fn marked(hit: &Hit) -> String {
                 (shown, found.end)
             });
     shown.push_str(&text[end..]);
-    if hit.starts_cut() {
-        shown.insert(0, '…');
-    }
     shown
 }
 
@@ -108,15 +105,16 @@ fn rows(search: &SearchInFiles) -> Vec<String> {
     search
         .rows()
         .map(|row| match row {
-            Row::Heading { path, count } => format!("{} {count}", path.display()),
+            Row::Heading { path, count, .. } => format!("{} {count}", path.display()),
             Row::Hit {
-                number,
+                width,
                 hit,
                 selected,
                 ..
             } => format!(
-                "{}{number} {}",
+                "{}{:>width$} {}",
                 if selected { ">" } else { " " },
+                hit.number(),
                 hit.text()
             ),
         })
@@ -193,6 +191,11 @@ fn a_selection_that_moves_past_the_last_row_scrolls_it_into_view_under_the_headi
     assert_eq!(rows(&search)[1], ">  1 x");
 }
 
+/// The dim lines under the rows.
+fn notes(search: &SearchInFiles, reading: Reading) -> Vec<&'static str> {
+    search.notes(reading).collect()
+}
+
 fn searching(text: &str) -> SearchInFiles {
     SearchInFiles::new(Query::new(text))
 }
@@ -201,7 +204,7 @@ fn searching(text: &str) -> SearchInFiles {
 fn an_empty_query_shows_the_rule_of_the_query_under_the_field() {
     let search = searching("");
     assert_eq!(
-        search.notes(Reading::Done),
+        notes(&search, Reading::Done),
         ["Plain text. A capital letter makes the search match case."]
     );
     assert_eq!(search.count(Reading::Done), None);
@@ -221,7 +224,7 @@ fn the_count_beside_the_query_says_whether_the_search_still_runs() {
         Some("Searching: 3 in 2 files")
     );
     assert_eq!(search.count(Reading::Done).as_deref(), Some("3 in 2 files"));
-    assert_eq!(search.notes(Reading::Done), Vec::<String>::new());
+    assert_eq!(notes(&search, Reading::Done), Vec::<&str>::new());
 }
 
 #[test]
@@ -234,10 +237,10 @@ fn one_match_in_one_file_has_no_plural() {
 fn a_search_that_found_nothing_says_no_match_and_whether_it_stopped_at_the_limit() {
     let search = searching("x");
     assert_eq!(search.count(Reading::Done), None);
-    assert_eq!(search.notes(Reading::Done), ["No match"]);
+    assert_eq!(notes(&search, Reading::Done), ["No match"]);
     assert_eq!(
-        search.notes(Reading::Limited),
+        notes(&search, Reading::Limited),
         ["No match", "The search stopped at 100,000 files."]
     );
-    assert_eq!(search.notes(Reading::Running), Vec::<String>::new());
+    assert_eq!(notes(&search, Reading::Running), Vec::<&str>::new());
 }

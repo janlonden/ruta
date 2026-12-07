@@ -3,12 +3,13 @@
 //! query, adds the lines as they arrive, and emits the line that Enter picks, which the window
 //! shows in the preview.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use futures::StreamExt;
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, HighlightStyle, IntoElement,
-    Render, StyledText, Task, Window, div, prelude::*, px,
+    Render, SharedString, StyledText, Task, Window, div, prelude::*, px,
 };
 
 use crate::colors::Theme;
@@ -148,17 +149,23 @@ impl Focusable for SearchInFilesView {
 }
 
 impl Render for SearchInFilesView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
+        let character = f32::from(look::character_width(window, cx));
         let rows = self
             .search
             .rows()
             .enumerate()
             .map(|(position, shown)| match shown {
-                Row::Heading { path, count } => heading(position, path, count, &theme, cx),
+                Row::Heading {
+                    name,
+                    folder,
+                    count,
+                    ..
+                } => heading(position, name, folder, count, &theme, cx),
                 Row::Hit {
                     path,
-                    number,
+                    width,
                     hit,
                     selected,
                     ..
@@ -167,10 +174,15 @@ impl Render for SearchInFilesView {
                     .justify_start()
                     .map(|row| chosen_on_click(row, (path.to_path_buf(), hit.line()), cx))
                     .child(
+                        // The numbers line up at their right end, as the line numbers of a
+                        // text preview do.
                         div()
                             .flex_none()
+                            .flex()
+                            .justify_end()
+                            .w(px(character * width as f32))
                             .text_color(look::hsla(theme.dim))
-                            .child(number),
+                            .child(SharedString::from(hit.number())),
                     )
                     .child(
                         div()
@@ -181,9 +193,12 @@ impl Render for SearchInFilesView {
                     ),
             })
             .collect();
-        let count = self.search.count(self.reading);
-        let notes = self.search.notes(self.reading);
-        frame(&self.query, count.as_deref(), rows, &notes, &theme, cx)
+        let count = self.search.count(self.reading).map(SharedString::from);
+        let notes = self
+            .search
+            .notes(self.reading)
+            .map(SharedString::new_static);
+        frame(&self.query, count, rows, notes, &theme, cx)
             .map(|search| with_list_keys(search, cx))
             .map(|search| with_wheel(search, cx))
     }
@@ -193,13 +208,12 @@ impl Render for SearchInFilesView {
 /// at the right end. It can't be selected.
 fn heading(
     position: usize,
-    path: &Path,
-    count: usize,
+    name: &Arc<str>,
+    folder: &Arc<str>,
+    count: &str,
     theme: &Theme,
     cx: &App,
 ) -> gpui::Stateful<gpui::Div> {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let folder = path.parent().unwrap_or(Path::new("")).display();
     let dim = look::hsla(theme.dim);
     row_without_fill(("search-in-files-heading", position), cx)
         .child(
@@ -211,41 +225,32 @@ fn heading(
                     div()
                         .flex_none()
                         .font_weight(FontWeight::MEDIUM)
-                        .child(name.into_owned()),
+                        .child(SharedString::from(name)),
                 )
                 .child(
                     div()
                         .min_w_0()
                         .truncate()
                         .text_color(dim)
-                        .child(folder.to_string()),
+                        .child(SharedString::from(folder)),
                 ),
         )
-        .child(div().flex_none().text_color(dim).child(count.to_string()))
+        .child(
+            div()
+                .flex_none()
+                .text_color(dim)
+                .child(SharedString::from(count)),
+        )
 }
 
 /// The line's text in dim text with each match in the text color and medium weight, as Jan
-/// picked in the prototype (`docs/design.md`, Search in files). An ellipsis starts a line whose
-/// start the row leaves out.
+/// picked in the prototype (`docs/design.md`, Search in files).
 fn line_text(hit: &Hit, theme: &Theme) -> StyledText {
-    let ellipsis = if hit.starts_cut() { ELLIPSIS } else { "" };
     let shown = HighlightStyle {
         color: Some(look::hsla(theme.foreground)),
         font_weight: Some(FontWeight::MEDIUM),
         ..HighlightStyle::default()
     };
-    let highlights = hit
-        .matches()
-        .iter()
-        .map(|found| {
-            (
-                found.start + ellipsis.len()..found.end + ellipsis.len(),
-                shown,
-            )
-        })
-        .collect::<Vec<_>>();
-    StyledText::new(format!("{ellipsis}{}", hit.text())).with_highlights(highlights)
+    StyledText::new(SharedString::from(hit.text()))
+        .with_highlights(hit.matches().iter().map(|found| (found.clone(), shown)))
 }
-
-/// What stands for the start of a line that a row leaves out.
-const ELLIPSIS: &str = "…";
