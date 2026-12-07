@@ -120,6 +120,8 @@ actions!(
         CloseAllFolders,
         /// Opens the file search over the grid.
         FindFile,
+        /// Opens the search in files over the grid.
+        SearchInFiles,
         /// Copies the path of the file in the preview, or of the selected entry in the sidebar.
         CopyPath,
         /// Opens the file in the preview, or the selected entry in the sidebar, with the editor
@@ -213,6 +215,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::ShowIgnoredFiles => Box::new(ShowIgnoredFiles),
         Command::CloseAllFolders => Box::new(CloseAllFolders),
         Command::FindFile => Box::new(FindFile),
+        Command::SearchInFiles => Box::new(SearchInFiles),
         Command::CopyPath => Box::new(CopyPath),
         Command::OpenInEditor => Box::new(OpenInEditor),
         Command::NewTerminalHere => Box::new(NewTerminalHere),

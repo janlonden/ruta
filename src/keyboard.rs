@@ -33,6 +33,7 @@ pub(crate) enum FocusMove {
 pub(crate) enum Opener {
     Sidebar,
     FileSearch,
+    SearchInFiles,
     Terminal,
 }
 
@@ -67,9 +68,15 @@ pub(crate) fn preview_returns_to_sidebar(
     opener: Opener,
 ) -> bool {
     match (keyboard, opener) {
-        (Keyboard::Sidebar, Opener::Sidebar | Opener::FileSearch | Opener::Terminal) => true,
+        (
+            Keyboard::Sidebar,
+            Opener::Sidebar | Opener::FileSearch | Opener::SearchInFiles | Opener::Terminal,
+        ) => true,
         (Keyboard::Grid | Keyboard::Preview, Opener::Sidebar) => sidebar_shown,
-        (Keyboard::Grid | Keyboard::Preview, Opener::FileSearch | Opener::Terminal) => false,
+        (
+            Keyboard::Grid | Keyboard::Preview,
+            Opener::FileSearch | Opener::SearchInFiles | Opener::Terminal,
+        ) => false,
     }
 }
 
@@ -142,6 +149,7 @@ pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::ShowIgnoredFiles
         | Command::CloseAllFolders
         | Command::FindFile
+        | Command::SearchInFiles
         | Command::CopyPath
         | Command::OpenInEditor
         | Command::NewTerminalHere

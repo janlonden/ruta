@@ -29,6 +29,7 @@ use crate::look::{
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
 use crate::pty::{Event, Pty};
+use crate::search_in_files_view::SearchInFilesView;
 use crate::settings;
 use crate::shell_host::ShellId;
 use crate::shell_program::{Shell, ShellKind};
@@ -95,9 +96,9 @@ struct Terminal {
     _subscriptions: [Subscription; 2],
 }
 
-/// The palette, the file search, the context menu or the rename field while it is open. These
-/// are the boxes over the grid that have the keyboard until they close, and one of them opening
-/// closes the other.
+/// The palette, the file search, the search in files, the context menu or the rename field
+/// while it is open. These are the boxes over the grid that have the keyboard until they close,
+/// and one of them opening closes the other.
 struct BoxOverGrid {
     open: OpenBox,
     /// Where the keyboard was when the first of a run of boxes opened. It goes back there
@@ -108,6 +109,7 @@ struct BoxOverGrid {
 enum OpenBox {
     Palette(SubscribedView<PaletteView>),
     FileSearch(SubscribedView<FileSearchView>),
+    SearchInFiles(SubscribedView<SearchInFilesView>),
     Menu(menu::OpenMenu),
     Rename(minimized::Renaming),
 }
@@ -289,7 +291,10 @@ impl RutaWindow {
     fn palette(&self) -> Option<&Entity<PaletteView>> {
         match &self.over_grid.as_ref()?.open {
             OpenBox::Palette(subscribed) => Some(&subscribed.view),
-            OpenBox::FileSearch(_) | OpenBox::Menu(_) | OpenBox::Rename(_) => None,
+            OpenBox::FileSearch(_)
+            | OpenBox::SearchInFiles(_)
+            | OpenBox::Menu(_)
+            | OpenBox::Rename(_) => None,
         }
     }
 
@@ -870,12 +875,14 @@ impl RutaWindow {
             .into_any_element()
     }
 
-    /// The palette or the file search near the top of the window, over the grid. A click
+    /// The palette, the file search or the search in files near the top of the window, over the
+    /// grid. A click
     /// beside it closes it.
     fn render_list_over_grid(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let view: AnyView = match &self.over_grid.as_ref()?.open {
             OpenBox::Palette(subscribed) => subscribed.view.clone().into(),
             OpenBox::FileSearch(subscribed) => subscribed.view.clone().into(),
+            OpenBox::SearchInFiles(subscribed) => subscribed.view.clone().into(),
             OpenBox::Menu(_) | OpenBox::Rename(_) => return None,
         };
         Some(deferred(
@@ -1065,6 +1072,7 @@ mod file_search;
 mod menu;
 mod minimized;
 mod mouse;
+mod search_in_files;
 mod sidebar;
 mod sidebar_edge;
 mod toolbar;

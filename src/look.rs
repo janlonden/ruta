@@ -108,10 +108,10 @@ pub(crate) const BLOCK_CURSOR_OPACITY: f32 = 0.6;
 /// the 16 colors the background of a match has that isn't the current one.
 pub(crate) const HIGHLIGHT_SHARE: f32 = 0.35;
 
-/// How far below the toolbar the palette and the file search start.
+/// How far below the toolbar the palette, the file search and the search in files start.
 pub(crate) const LIST_OVER_GRID_TOP: f32 = 48.;
-/// The width of the palette and the file search at the default font size, wide enough for
-/// the longest label next to a Linux key such as Ctrl+Shift+Super+Right.
+/// The width of the palette, the file search and the search in files at the default font size,
+/// wide enough for the longest label next to a Linux key such as Ctrl+Shift+Super+Right.
 pub(crate) const PALETTE_WIDTH: f32 = 580.;
 /// The space around the palette's query, left and right.
 pub(crate) const QUERY_PADDING_X: f32 = 16.;
@@ -195,7 +195,8 @@ pub(crate) const UPDATE_PILL_ICON: &str = "↓";
 /// mark, which the bell brings. SF Mono has the glyph, and a font without it gets it from the
 /// platform's fallback (`docs/design.md`, Look).
 pub(crate) const CLAUDE_BELL_PILL_ICON: &str = "●";
-/// The space between the file's name and its folder in the preview.
+/// The space between the file's name and its folder in the preview, and in a heading of the
+/// search in files.
 pub(crate) const PREVIEW_NAME_GAP: f32 = 10.;
 /// The space between the column of keys and the column of values in the frontmatter of
 /// Rendered Markdown.

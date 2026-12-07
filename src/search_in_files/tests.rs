@@ -1,0 +1,243 @@
+//! Tests of the query rule and the rows of a search in files.
+
+use super::*;
+use crate::file_search::Reading;
+use crate::list::{List, Scroll, VISIBLE_ROWS};
+
+fn first_match<'a>(query: &str, text: &'a str) -> Option<&'a str> {
+    let query = Query::new(query).unwrap();
+    query.find_in(text, 0).map(|found| &text[found])
+}
+
+#[test]
+fn a_query_in_lowercase_ignores_case() {
+    assert_eq!(first_match("grid", "let Grid = 1;"), Some("Grid"));
+    assert_eq!(first_match("äpple", "ett ÄPPLE"), Some("ÄPPLE"));
+}
+
+#[test]
+fn a_capital_letter_makes_the_query_match_case() {
+    assert_eq!(first_match("Grid", "grid and GRID"), None);
+    assert_eq!(first_match("Grid", "grid and Grid"), Some("Grid"));
+}
+
+#[test]
+fn a_query_is_plain_text_without_regex() {
+    assert_eq!(first_match("a.b", "axb"), None);
+    assert_eq!(first_match("a.b", "axb a.b"), Some("a.b"));
+    assert_eq!(first_match("(x", "f(x)"), Some("(x"));
+}
+
+#[test]
+fn an_empty_query_searches_nothing() {
+    assert_eq!(Query::new(""), None);
+}
+
+#[test]
+fn a_search_from_a_byte_finds_the_next_match() {
+    let query = Query::new("ab").unwrap();
+    assert_eq!(query.find_in("ab ab", 1), Some(3..5));
+}
+
+fn hit(query: &str, text: &str) -> Hit {
+    Hit::new(7, text, &Query::new(query).unwrap())
+}
+
+/// The row's text with each match in brackets, and an ellipsis where the start is cut.
+fn marked(hit: &Hit) -> String {
+    let text = hit.text();
+    let (mut shown, end) =
+        hit.matches()
+            .iter()
+            .fold((String::new(), 0), |(mut shown, at), found| {
+                shown.push_str(&text[at..found.start]);
+                shown.push('[');
+                shown.push_str(&text[found.clone()]);
+                shown.push(']');
+                (shown, found.end)
+            });
+    shown.push_str(&text[end..]);
+    if hit.starts_cut() {
+        shown.insert(0, '…');
+    }
+    shown
+}
+
+#[test]
+fn a_row_shows_the_line_from_its_indent_with_every_match_marked() {
+    assert_eq!(
+        marked(&hit("sel", "        let selected = self.selected();")),
+        "let [sel]ected = [sel]f.[sel]ected();"
+    );
+}
+
+#[test]
+fn a_match_past_the_room_of_a_row_cuts_the_start_of_the_line() {
+    let line = format!("    {}needle end", "x".repeat(100));
+    let shown = marked(&hit("needle", &line));
+    // A third of the 70 characters stays before the match, less the ellipsis.
+    assert_eq!(shown, format!("…{}[needle] end", "x".repeat(22)));
+}
+
+#[test]
+fn a_long_line_keeps_a_few_characters_past_the_room() {
+    let line = format!("needle {}", "x".repeat(500));
+    assert_eq!(hit("needle", &line).text().chars().count(), 78);
+}
+
+#[test]
+fn tabs_and_control_characters_show_as_spaces_and_a_carriage_return_goes() {
+    assert_eq!(marked(&hit("b", "\ta\tb\u{1b}c\r")), "a [b] c");
+}
+
+/// A search for "x" that found `hits`, each a path, a line number and the line's text.
+fn found(hits: &[(&str, u32, &str)]) -> Vec<(PathBuf, Hit)> {
+    let query = Query::new("x").unwrap();
+    hits.iter()
+        .map(|&(path, line, text)| (PathBuf::from(path), Hit::new(line, text, &query)))
+        .collect()
+}
+
+fn search(hits: &[(&str, u32, &str)]) -> SearchInFiles {
+    SearchInFiles::default().with_hits(found(hits))
+}
+
+/// The rows that show: a heading as its path and count, and a match as its line number and
+/// text, with `>` before the selected one.
+fn rows(search: &SearchInFiles) -> Vec<String> {
+    search
+        .rows()
+        .map(|row| match row {
+            Row::Heading { path, count } => format!("{} {count}", path.display()),
+            Row::Hit {
+                number,
+                hit,
+                selected,
+                ..
+            } => format!(
+                "{}{number} {}",
+                if selected { ">" } else { " " },
+                hit.text()
+            ),
+        })
+        .collect()
+}
+
+/// A search with one file of `count` matches on lines 1, 2, 3 and on.
+fn one_file(count: u32) -> SearchInFiles {
+    let lines: Vec<(&str, u32, &str)> = (1..=count).map(|line| ("a.rs", line, "x")).collect();
+    search(&lines)
+}
+
+#[test]
+fn the_matches_show_under_a_heading_per_file_with_its_count_and_the_first_is_selected() {
+    let search = search(&[
+        ("src/a.rs", 3, "x = 1"),
+        ("src/a.rs", 12, "y = x"),
+        ("b.rs", 7, "x"),
+    ]);
+    assert_eq!(
+        rows(&search),
+        ["src/a.rs 2", ">  3 x = 1", "  12 y = x", "b.rs 1", "   7 x",]
+    );
+    assert_eq!(search.chosen(), Some((PathBuf::from("src/a.rs"), 3)));
+}
+
+#[test]
+fn a_batch_that_goes_on_with_the_last_file_adds_to_its_group() {
+    let search =
+        search(&[("a.rs", 1, "x")]).with_hits(found(&[("a.rs", 2, "x"), ("b.rs", 1, "x")]));
+    assert_eq!(
+        rows(&search),
+        ["a.rs 2", ">  1 x", "   2 x", "b.rs 1", "   1 x"]
+    );
+}
+
+#[test]
+fn the_line_numbers_line_up_at_the_width_of_the_widest_that_shows() {
+    let search = search(&[("a.rs", 9, "x"), ("a.rs", 12345, "x")]);
+    assert_eq!(rows(&search), ["a.rs 2", ">    9 x", " 12345 x"]);
+}
+
+#[test]
+fn the_arrows_move_over_the_matches_only_and_wrap_at_both_ends() {
+    let search = search(&[("a.rs", 1, "x"), ("b.rs", 2, "x")]);
+    let search = search.select_next();
+    assert_eq!(search.chosen(), Some((PathBuf::from("b.rs"), 2)));
+    let search = search.select_next();
+    assert_eq!(search.chosen(), Some((PathBuf::from("a.rs"), 1)));
+    let search = search.select_previous();
+    assert_eq!(search.chosen(), Some((PathBuf::from("b.rs"), 2)));
+}
+
+#[test]
+fn the_box_shows_at_most_twelve_rows() {
+    assert_eq!(rows(&one_file(20)).len(), VISIBLE_ROWS);
+}
+
+#[test]
+fn the_heading_of_the_top_file_stays_in_the_first_row_while_the_rows_scroll() {
+    let search = one_file(20).scrolled(5.);
+    let shown = rows(&search);
+    assert_eq!(shown[0], "a.rs 20");
+    assert_eq!(shown[1], "   6 x");
+}
+
+#[test]
+fn a_selection_that_moves_past_the_last_row_scrolls_it_into_view_under_the_heading() {
+    let search = (0..12).fold(one_file(20), |search, _| search.select_next());
+    let shown = rows(&search);
+    assert_eq!(shown[0], "a.rs 20");
+    assert_eq!(shown.last().unwrap(), "> 13 x");
+    let search = (0..12).fold(search, |search, _| search.select_previous());
+    assert_eq!(rows(&search)[1], ">  1 x");
+}
+
+fn searching(text: &str) -> SearchInFiles {
+    SearchInFiles::new(Query::new(text))
+}
+
+#[test]
+fn an_empty_query_shows_the_rule_of_the_query_under_the_field() {
+    let search = searching("");
+    assert_eq!(
+        search.notes(Reading::Done),
+        ["Plain text. A capital letter makes the search match case."]
+    );
+    assert_eq!(search.count(Reading::Done), None);
+}
+
+#[test]
+fn the_count_beside_the_query_says_whether_the_search_still_runs() {
+    let search = searching("x");
+    assert_eq!(search.count(Reading::Running).as_deref(), Some("Searching"));
+    let search = search.with_hits(found(&[
+        ("a.rs", 1, "x"),
+        ("a.rs", 2, "x"),
+        ("b.rs", 1, "x"),
+    ]));
+    assert_eq!(
+        search.count(Reading::Running).as_deref(),
+        Some("Searching: 3 in 2 files")
+    );
+    assert_eq!(search.count(Reading::Done).as_deref(), Some("3 in 2 files"));
+    assert_eq!(search.notes(Reading::Done), Vec::<String>::new());
+}
+
+#[test]
+fn one_match_in_one_file_has_no_plural() {
+    let search = searching("x").with_hits(found(&[("a.rs", 1, "x")]));
+    assert_eq!(search.count(Reading::Done).as_deref(), Some("1 in 1 file"));
+}
+
+#[test]
+fn a_search_that_found_nothing_says_no_match_and_whether_it_stopped_at_the_limit() {
+    let search = searching("x");
+    assert_eq!(search.count(Reading::Done), None);
+    assert_eq!(search.notes(Reading::Done), ["No match"]);
+    assert_eq!(
+        search.notes(Reading::Limited),
+        ["No match", "The search stopped at 100,000 files."]
+    );
+    assert_eq!(search.notes(Reading::Running), Vec::<String>::new());
+}

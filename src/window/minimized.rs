@@ -125,7 +125,10 @@ impl RutaWindow {
     fn renaming(&self) -> Option<&Renaming> {
         match &self.over_grid.as_ref()?.open {
             OpenBox::Rename(renaming) => Some(renaming),
-            OpenBox::Palette(_) | OpenBox::FileSearch(_) | OpenBox::Menu(_) => None,
+            OpenBox::Palette(_)
+            | OpenBox::FileSearch(_)
+            | OpenBox::SearchInFiles(_)
+            | OpenBox::Menu(_) => None,
         }
     }
 

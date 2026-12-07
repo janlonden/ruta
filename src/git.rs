@@ -7,8 +7,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use parse::{
-    parse_branch, parse_location, parse_numstat, parse_status, path_arg, path_bytes, path_from,
+    parse_branch, parse_grep_line, parse_location, parse_numstat, parse_status, path_arg,
+    path_bytes, path_from,
 };
+
+use crate::search_in_files::Case;
 
 mod parse;
 
@@ -209,6 +212,62 @@ pub(crate) fn list_files<E>(
         }
     }
     // The wait only reaps the child. Its exit status changes nothing, as the doc says.
+    let _ = child.wait();
+    result
+}
+
+/// Hands each line of the tracked and untracked files under `root` that has `query` to
+/// `each`, with its path relative to `root`, its line number and its text, as `git grep`
+/// finds them, one file after another. Ignored files are searched too when `show_ignored`
+/// is set, and binary files never. Stops, and ends git, at the first error from `each`, and
+/// returns it. When git fails, the lines so far are all there is.
+///
+/// # Errors
+///
+/// Returns the first error from `each`. A failure of git itself is not an error.
+///
+/// # Panics
+///
+/// Never in practice. The child's stdout is piped on the lines above.
+pub(crate) fn grep<E>(
+    root: &Path,
+    query: &str,
+    case: Case,
+    show_ignored: bool,
+    mut each: impl FnMut(PathBuf, u32, &str) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut command = command(root);
+    // `-z` ends the path and the line number with a NUL, and `-F` reads the query as plain
+    // text, whatever `grep.patternType` the user's git config sets.
+    command.args(["grep", "--untracked", "-I", "-n", "-z", "--no-color", "-F"]);
+    if case == Case::Ignored {
+        command.arg("-i");
+    }
+    if show_ignored {
+        command.arg("--no-exclude-standard");
+    }
+    command.arg("-e").arg(query);
+    let Ok(mut child) = command.stdout(Stdio::piped()).spawn() else {
+        return Ok(());
+    };
+    let stdout = child.stdout.take().expect("stdout is piped");
+    let mut result = Ok(());
+    for record in std::io::BufReader::new(stdout).split(b'\n') {
+        let Ok(record) = record else {
+            break;
+        };
+        let Some((path, line, text)) = parse_grep_line(&record) else {
+            continue;
+        };
+        result = each(path, line, &text);
+        if result.is_err() {
+            // git may have ended already, and the wait below reaps it either way.
+            let _ = child.kill();
+            break;
+        }
+    }
+    // The wait only reaps the child. Its exit status changes nothing, as the doc says: git
+    // exits with 1 when no line matches.
     let _ = child.wait();
     result
 }

@@ -1,9 +1,9 @@
-//! The keys and clicks that the palette, the file search, the context menu and the confirmation
-//! share, the wheel of the palette and the file search, and the rows and the box that the first
-//! three draw. This module is in the shell.
-//! Each of these views holds a `List` from the core, hands it a `list::Key`, writes the new list
-//! back once and carries out the reply. The palette and the file search also hand their list
-//! the text of their query field.
+//! The keys and clicks that the palette, the file search, the search in files, the context menu and
+//! the confirmation share, the wheel of the first three, and the rows and the box that the first
+//! four draw. This module is in the shell. Each of these views holds a `List` from the core, hands
+//! it a `list::Key`, writes the new list back once and carries out the reply. The palette and the
+//! file search also hand their list the text of their query field, and the search in files searches
+//! again for it.
 
 use gpui::{
     App, Context, Div, ElementId, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
@@ -73,9 +73,9 @@ pub(crate) fn with_list_keys<V: ListView>(element: Div, cx: &Context<V>) -> Div 
         }))
 }
 
-/// `element` that scrolls the rows of the palette or the file search by the wheel. The layer
-/// that the window draws under the box occludes the terminal and the preview, so the wheel
-/// over the box doesn't reach them.
+/// `element` that scrolls the rows of the palette, the file search or the search in files by the
+/// wheel. The layer that the window draws under the box occludes the terminal and the preview, so
+/// the wheel over the box doesn't reach them.
 pub(crate) fn with_wheel<V>(element: Div, cx: &Context<V>) -> Div
 where
     V: ListView<List: Scroll>,
@@ -96,7 +96,8 @@ where
     }))
 }
 
-/// The query field of the palette or the file search, which has the list's keyboard.
+/// The query field of the palette, the file search or the search in files, which has the list's
+/// keyboard.
 pub(crate) struct QueryField {
     input: Entity<InputState>,
     _changes: Subscription,
@@ -113,16 +114,34 @@ impl QueryField {
     where
         V: ListView<List: Query>,
     {
+        Self::with_changes(
+            placeholder,
+            |view: &mut V, query, cx| {
+                // The list lends itself out for this one call, as in `take_key`.
+                let list = std::mem::take(view.list_mut()).with_query(query);
+                *view.list_mut() = list;
+                cx.notify();
+            },
+            window,
+            cx,
+        )
+    }
+
+    /// An empty field that shows `placeholder` and hands each change of its text to `on_change`,
+    /// as the search in files does, which searches again for each query.
+    pub(crate) fn with_changes<V: 'static>(
+        placeholder: &'static str,
+        on_change: impl Fn(&mut V, &str, &mut Context<V>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<V>,
+    ) -> Self {
         let input = text_field::new("", placeholder, window, cx);
-        let changes = cx.subscribe(&input, |view, input, event: &InputEvent, cx| {
+        let changes = cx.subscribe(&input, move |view, input, event: &InputEvent, cx| {
             if !matches!(event, InputEvent::Change) {
                 return;
             }
             let query = input.read(cx).value();
-            // The list lends itself out for this one call, as in `take_key`.
-            let list = std::mem::take(view.list_mut()).with_query(&query);
-            *view.list_mut() = list;
-            cx.notify();
+            on_change(view, &query, cx);
         });
         QueryField {
             input,
@@ -166,18 +185,24 @@ pub(crate) fn row(
     cx: &App,
 ) -> Stateful<Div> {
     let fill = look::selection(theme, theme.box_background);
-    div()
-        .id(id)
+    row_without_fill(id, cx)
         .cursor_pointer()
         .hover(move |row| row.bg(fill))
+        .rounded(px(ENTRY_CORNER_RADIUS))
+        .when(selected, |row| row.bg(fill))
+}
+
+/// A row with the size and the space of `row` that can't be selected or clicked, as a heading
+/// of the search in files.
+pub(crate) fn row_without_fill(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
+    div()
+        .id(id)
         .flex()
         .items_center()
         .justify_between()
         .gap(px(ROW_GAP))
         .h(px(look::scaled(ROW_HEIGHT, cx)))
         .px(px(ROW_PADDING))
-        .rounded(px(ENTRY_CORNER_RADIUS))
-        .when(selected, |row| row.bg(fill))
 }
 
 /// `row` with a command's label on the left and its key on the right, as the palette and the
@@ -193,12 +218,13 @@ pub(crate) fn with_label_and_key(
         .children(key.map(|key| look::key_label(key, theme, cx)))
 }
 
-/// The box of the palette and the file search: the query field, then the rows, then a dim
-/// note. The box has the palette's key context.
+/// The box of the palette, the file search and the search in files: the query field with a dim
+/// `count` beside it, then the rows, then dim `notes`. The box has the palette's key context.
 pub(crate) fn frame(
     query: &QueryField,
+    count: Option<&str>,
     rows: Vec<Stateful<Div>>,
-    note: Option<&str>,
+    notes: &[String],
     theme: &Theme,
     cx: &mut App,
 ) -> Div {
@@ -217,10 +243,14 @@ pub(crate) fn frame(
         .flex_col()
         .child(
             div()
+                .flex()
+                .items_center()
+                .gap(px(ROW_GAP))
                 .px(px(QUERY_PADDING_X))
                 .pt(px(QUERY_PADDING_TOP))
                 .pb(px(QUERY_PADDING_BOTTOM))
-                .child(query_line),
+                .child(div().flex_1().min_w_0().child(query_line))
+                .children(count.map(|count| dim(count).flex_none().whitespace_nowrap())),
         )
         .child(
             div()
@@ -228,7 +258,7 @@ pub(crate) fn frame(
                 .flex_col()
                 .p(px(LIST_PADDING))
                 .children(rows)
-                .children(note.map(|note| {
+                .children(notes.iter().map(|note| {
                     dim(note)
                         .h(px(look::scaled(ROW_HEIGHT, cx)))
                         .px(px(ROW_PADDING))

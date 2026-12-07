@@ -35,7 +35,10 @@ impl RutaWindow {
     fn open_menu(&self) -> Option<&OpenMenu> {
         match &self.over_grid.as_ref()?.open {
             OpenBox::Menu(open) => Some(open),
-            OpenBox::Palette(_) | OpenBox::FileSearch(_) | OpenBox::Rename(_) => None,
+            OpenBox::Palette(_)
+            | OpenBox::FileSearch(_)
+            | OpenBox::SearchInFiles(_)
+            | OpenBox::Rename(_) => None,
         }
     }
 

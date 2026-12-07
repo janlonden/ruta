@@ -46,6 +46,7 @@ mod minimized;
 mod mouse;
 mod reload;
 mod search;
+mod search_in_files;
 mod sheet;
 #[cfg(target_os = "macos")]
 mod shots;

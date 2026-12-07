@@ -1,0 +1,431 @@
+//! Search in files of the focused terminal's file tree, from `docs/design.md`, section "Search
+//! in files". This module is in the pure core: `Query` is the plain-text query with its case
+//! rule, and `SearchInFiles` holds the matching lines found so far, grouped by file, with the
+//! rows they show as. The lines arrive in batches from `find` in the edge layer, which runs off
+//! the main thread.
+
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+
+use crate::file_search::{Reading, stopped_at_limit, with_separators};
+use crate::list::{self, List, Scroll, Selection};
+
+mod find;
+
+pub(crate) use find::find;
+
+/// The plain-text query of a search in files. It has no regex, and it ignores case unless it
+/// has a capital letter, as the search row of a terminal does.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Query {
+    text: String,
+    /// `text` in lower case, which a query without a capital letter matches.
+    folded: String,
+    case: Case,
+}
+
+/// Whether a query matches case exactly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Case {
+    Exact,
+    Ignored,
+}
+
+impl Query {
+    /// The query for `text`, or `None` for an empty one, which searches nothing.
+    pub(crate) fn new(text: &str) -> Option<Query> {
+        if text.is_empty() {
+            return None;
+        }
+        let case = if crate::search::is_case_sensitive(text) {
+            Case::Exact
+        } else {
+            Case::Ignored
+        };
+        Some(Query {
+            text: text.to_string(),
+            folded: text.to_lowercase(),
+            case,
+        })
+    }
+
+    /// The text of the query, as it was typed.
+    pub(crate) fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    /// Whether the query matches case exactly.
+    pub(crate) fn case(&self) -> Case {
+        self.case
+    }
+
+    /// The first match in `text` at or after the byte `from`, as a range of bytes.
+    pub(crate) fn find_in(&self, text: &str, from: usize) -> Option<Range<usize>> {
+        let rest = text.get(from..)?;
+        let start = match self.case {
+            Case::Exact => rest.find(&self.text)?,
+            // Most queries are ASCII, and their bytes compare without folding each character
+            // of every line that a walk of the folder reads.
+            Case::Ignored if self.folded.is_ascii() => {
+                rest.as_bytes()
+                    .windows(self.folded.len())
+                    .position(|window| window.eq_ignore_ascii_case(self.folded.as_bytes()))?
+            }
+            Case::Ignored => {
+                return rest.char_indices().find_map(|(offset, _)| {
+                    let start = from + offset;
+                    self.folded_end(text, start).map(|end| start..end)
+                });
+            }
+        };
+        Some(from + start..from + start + self.text.len())
+    }
+
+    /// The end of a match of the folded query that starts at the byte `start` of `text`, or
+    /// `None` when none starts there. A character may fold to more than one, so the folded
+    /// characters of `text` are compared one by one.
+    fn folded_end(&self, text: &str, start: usize) -> Option<usize> {
+        let mut wanted = self.folded.chars().peekable();
+        for (offset, character) in text[start..].char_indices() {
+            for folded in character.to_lowercase() {
+                if wanted.next() != Some(folded) {
+                    return None;
+                }
+            }
+            if wanted.peek().is_none() {
+                return Some(start + offset + character.len_utf8());
+            }
+        }
+        None
+    }
+}
+
+/// The characters of a line that a row shows at the default font size. The box is as wide as
+/// the palette, and the line number and the space around it take the rest.
+const ROOM: usize = 70;
+
+/// The characters that a row keeps past `ROOM`, so that the row's own ellipsis shows where a
+/// line goes on, also with a narrower font.
+const PAST_ROOM: usize = 8;
+
+/// A line that matches the query: its number and the part of its text that a row shows.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Hit {
+    line: u32,
+    text: String,
+    starts_cut: bool,
+    matches: Vec<Range<usize>>,
+}
+
+impl Hit {
+    /// The row of line number `line`, whose text is `text`, for `query`.
+    pub(crate) fn new(line: u32, text: &str, query: &Query) -> Hit {
+        let clean: String = text
+            .trim_end_matches(['\r', '\n'])
+            .chars()
+            .map(|character| {
+                if character.is_control() {
+                    ' '
+                } else {
+                    character
+                }
+            })
+            .collect();
+        let indent = clean.len() - clean.trim_start().len();
+        let start = query
+            .find_in(&clean, 0)
+            .filter(|found| clean[indent..found.end].chars().count() >= ROOM)
+            .map_or(indent, |found| {
+                let before = &clean[indent..found.start];
+                before
+                    .char_indices()
+                    .rev()
+                    .nth(ROOM / 3 - 1)
+                    .map_or(indent, |(offset, _)| indent + offset)
+            });
+        let starts_cut = start > indent;
+        // The ellipsis takes the place of the first character that would show.
+        let start = if starts_cut {
+            start + clean[start..].chars().next().map_or(0, char::len_utf8)
+        } else {
+            start
+        };
+        let end = clean[start..]
+            .char_indices()
+            .nth(ROOM + PAST_ROOM)
+            .map_or(clean.len(), |(offset, _)| start + offset);
+        let matches = std::iter::successors(query.find_in(&clean, start), |found| {
+            query.find_in(&clean, found.end)
+        })
+        .take_while(|found| found.start < end)
+        .map(|found| found.start - start..found.end.min(end) - start)
+        .collect();
+        Hit {
+            line,
+            text: clean[start..end].to_string(),
+            starts_cut,
+            matches,
+        }
+    }
+
+    /// The line number, counted from 1.
+    pub(crate) fn line(&self) -> u32 {
+        self.line
+    }
+
+    /// The part of the line that the row shows.
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Whether the line has text before the part that the row shows, which an ellipsis stands
+    /// for.
+    pub(crate) fn starts_cut(&self) -> bool {
+        self.starts_cut
+    }
+
+    /// The matches of the query in `text()`, as ranges of bytes.
+    pub(crate) fn matches(&self) -> &[Range<usize>] {
+        &self.matches
+    }
+}
+
+/// The matching lines found so far, grouped by file in the order found, and the selected one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct SearchInFiles {
+    /// `None` while the field is empty.
+    query: Option<Query>,
+    files: Vec<FileHits>,
+    /// The matches of every file.
+    hit_count: usize,
+    /// The selected row and the rows that show. A row is a file's heading or one of its
+    /// matches, and the selection is always on a match.
+    selection: Selection,
+}
+
+/// One file of the search and its matches.
+#[derive(Clone, Debug, PartialEq)]
+struct FileHits {
+    /// Relative to the root.
+    path: PathBuf,
+    hits: Vec<Hit>,
+    /// The position of the first of `hits` among the matches of every file.
+    first: usize,
+    /// The row of the file's heading among the headings and matches of every file.
+    row: usize,
+}
+
+/// A row that shows in the box.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Row<'a> {
+    /// The heading of a file's matches.
+    Heading { path: &'a Path, count: usize },
+    /// A match, with its position among the matches of every file and its line number,
+    /// padded to the width of the widest that shows.
+    Hit {
+        index: usize,
+        /// The file's path, relative to the root.
+        path: &'a Path,
+        number: String,
+        hit: &'a Hit,
+        selected: bool,
+    },
+}
+
+// `with_hits` adds every match that a search finds, which makes it a hot path
+// (`docs/rust-standards.md`, "Ownership and speed"). It takes the search by value and extends
+// its lists in place, so a batch costs no copy of the matches before it.
+impl SearchInFiles {
+    /// A search for `query` that has found nothing yet.
+    pub(crate) fn new(query: Option<Query>) -> SearchInFiles {
+        SearchInFiles {
+            query,
+            ..SearchInFiles::default()
+        }
+    }
+
+    /// The dim text beside the query: the matches and their files, and whether the search
+    /// still runs.
+    pub(crate) fn count(&self, reading: Reading) -> Option<String> {
+        self.query.as_ref()?;
+        let files = self.files.len();
+        let found = (self.hit_count > 0).then(|| {
+            format!(
+                "{} in {} {}",
+                with_separators(self.hit_count),
+                with_separators(files),
+                if files == 1 { "file" } else { "files" }
+            )
+        });
+        match (reading, found) {
+            (Reading::Running, Some(found)) => Some(format!("{SEARCHING}: {found}")),
+            (Reading::Running, None) => Some(SEARCHING.into()),
+            (Reading::Done | Reading::Limited, found) => found,
+        }
+    }
+
+    /// The dim lines under the rows: the rule of the query while the field is empty, and
+    /// whether the search found nothing or stopped at the limit.
+    pub(crate) fn notes(&self, reading: Reading) -> Vec<String> {
+        if self.query.is_none() {
+            return vec![QUERY_RULE.into()];
+        }
+        let no_match =
+            (reading != Reading::Running && self.hit_count == 0).then(|| NO_MATCH.into());
+        let limited = (reading == Reading::Limited).then(stopped_at_limit);
+        no_match.into_iter().chain(limited).collect()
+    }
+
+    /// The search with more matching lines, each with its path relative to the root. The
+    /// lines of one file arrive together, so a line of the last file joins its group.
+    #[must_use]
+    pub(crate) fn with_hits(mut self, hits: Vec<(PathBuf, Hit)>) -> SearchInFiles {
+        let had_hits = self.hit_count > 0;
+        for (path, hit) in hits {
+            match self.files.last_mut() {
+                Some(last) if last.path == path => last.hits.push(hit),
+                _ => {
+                    let row = self.row_count();
+                    self.files.push(FileHits {
+                        path,
+                        hits: vec![hit],
+                        first: self.hit_count,
+                        row,
+                    });
+                }
+            }
+            self.hit_count += 1;
+        }
+        if !had_hits && self.hit_count > 0 {
+            self.selection = Selection::default().showing_below(1, self.row_count(), COVERED);
+        }
+        self
+    }
+
+    /// The rows that show. The first is always a heading: the heading of the file whose
+    /// match or heading would show there.
+    pub(crate) fn rows(&self) -> impl Iterator<Item = Row<'_>> {
+        let shown = self.shown();
+        let width = shown
+            .clone()
+            .filter_map(|row| self.hit_at(row))
+            .map(|(_, hit)| digits(hit.line))
+            .max()
+            .unwrap_or(0)
+            .max(LINE_NUMBER_DIGITS);
+        let top = shown.start;
+        shown.filter_map(move |row| {
+            let file = self.file_at(row)?;
+            match self.hit_at(row) {
+                Some((index, hit)) if row != top => Some(Row::Hit {
+                    index,
+                    path: &file.path,
+                    number: format!("{:>width$}", hit.line),
+                    hit,
+                    selected: row == self.selection.index(),
+                }),
+                Some(_) | None => Some(Row::Heading {
+                    path: &file.path,
+                    count: file.hits.len(),
+                }),
+            }
+        })
+    }
+
+    /// The headings and the matches.
+    fn row_count(&self) -> usize {
+        self.files.len() + self.hit_count
+    }
+
+    /// The file whose heading or match is the row `row`.
+    fn file_at(&self, row: usize) -> Option<&FileHits> {
+        let after = self.files.partition_point(|file| file.row <= row);
+        self.files.get(after.checked_sub(1)?)
+    }
+
+    /// The match on the row `row`, with its position among every match, or `None` on a
+    /// heading.
+    fn hit_at(&self, row: usize) -> Option<(usize, &Hit)> {
+        let file = self.file_at(row)?;
+        let in_file = row.checked_sub(file.row + 1)?;
+        file.hits
+            .get(in_file)
+            .map(|hit| (file.first + in_file, hit))
+    }
+
+    /// The row of the match at `index` among every match.
+    fn row_of(&self, index: usize) -> usize {
+        let after = self.files.partition_point(|file| file.first <= index);
+        let file = &self.files[after - 1];
+        file.row + 1 + index - file.first
+    }
+
+    /// The search with the selection on the match after the selected one, as `step` counts.
+    fn moved_to(self, step: fn(usize, usize) -> usize) -> SearchInFiles {
+        let Some((index, _)) = self.hit_at(self.selection.index()) else {
+            return self;
+        };
+        let row = self.row_of(step(index, self.hit_count));
+        SearchInFiles {
+            selection: self.selection.showing_below(row, self.row_count(), COVERED),
+            ..self
+        }
+    }
+}
+
+/// What the box says under an empty field.
+const QUERY_RULE: &str = "Plain text. A capital letter makes the search match case.";
+
+/// What the count beside the query starts with while the search runs.
+const SEARCHING: &str = "Searching";
+
+/// What the box says when the search found nothing.
+const NO_MATCH: &str = "No match";
+
+/// The rows at the top that the heading of the top file covers.
+const COVERED: usize = 1;
+
+/// The least digits that the column of line numbers has room for.
+const LINE_NUMBER_DIGITS: usize = 3;
+
+/// The digits of `number`.
+fn digits(number: u32) -> usize {
+    number.checked_ilog10().map_or(1, |log| log as usize + 1)
+}
+
+impl List for SearchInFiles {
+    /// The file and the line number of a match.
+    type Choice = (PathBuf, u32);
+
+    /// The search with the next match selected, wrapping at the end. Headings can't be
+    /// selected.
+    fn select_next(self) -> SearchInFiles {
+        self.moved_to(list::next)
+    }
+
+    /// The search with the previous match selected, wrapping at the start.
+    fn select_previous(self) -> SearchInFiles {
+        self.moved_to(list::previous)
+    }
+
+    fn chosen(&self) -> Option<(PathBuf, u32)> {
+        let row = self.selection.index();
+        let (_, hit) = self.hit_at(row)?;
+        let file = self.file_at(row)?;
+        Some((file.path.clone(), hit.line))
+    }
+}
+
+impl Scroll for SearchInFiles {
+    fn shown(&self) -> Range<usize> {
+        self.selection.shown(self.row_count())
+    }
+
+    fn scrolled(self, rows: f32) -> SearchInFiles {
+        let selection = self.selection.scrolled(rows, self.row_count());
+        SearchInFiles { selection, ..self }
+    }
+}
+
+#[cfg(test)]
+mod tests;

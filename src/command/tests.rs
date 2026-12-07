@@ -285,6 +285,19 @@ fn find_works_in_the_terminal_with_cmd_f_and_ctrl_shift_f() {
 }
 
 #[test]
+fn search_in_files_works_in_the_window_with_cmd_shift_f_and_ctrl_shift_h() {
+    assert_command(
+        "search-in-files",
+        "Search in files",
+        "cmd-shift-f",
+        "ctrl-shift-h",
+        Scope::Window,
+    );
+    let command = Command::from_name("search-in-files").unwrap();
+    assert_eq!(command.default_keys(Platform::Windows), "ctrl-shift-h");
+}
+
+#[test]
 fn the_scroll_commands_work_in_the_terminal_and_page_with_shift() {
     let terminal = Scope::Terminal;
     let up = "Scroll up one page";

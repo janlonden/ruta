@@ -14,7 +14,10 @@ use crate::testing::{write, write_bytes};
 use crate::window::sidebar::Handoffs;
 
 /// The sidebar's root, or `None` before the first folder is found.
-fn root(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<PathBuf> {
+pub(super) fn root(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> Option<PathBuf> {
     window
         .read_with(cx, |this, cx| {
             let sidebar = this.sidebar(cx);

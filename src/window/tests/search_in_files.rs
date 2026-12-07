@@ -1,0 +1,198 @@
+//! Search in files over the grid, in a scratch repo and in a folder outside a repo
+//! (`docs/design.md`, Search in files).
+
+use gpui::TestAppContext;
+
+use super::at_a_line::marked_line;
+use super::links::preview_path;
+use super::sidebar::root;
+use super::*;
+use crate::search_in_files::Row;
+use crate::testing::write;
+
+/// The matches that show, as `path:line` sorted, or nothing while the box is closed.
+fn found(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<String> {
+    window
+        .read_with(cx, |this, cx| {
+            let Some(view) = this.search_in_files() else {
+                return Vec::new();
+            };
+            let mut path = PathBuf::new();
+            let mut found: Vec<String> = view
+                .read(cx)
+                .search()
+                .rows()
+                .filter_map(|row| match row {
+                    Row::Heading { path: heading, .. } => {
+                        path = heading.to_path_buf();
+                        None
+                    }
+                    Row::Hit { hit, .. } => {
+                        Some(format!("{}:{}", testing::slashed(&path), hit.line()))
+                    }
+                })
+                .collect();
+            found.sort();
+            found
+        })
+        .unwrap()
+}
+
+/// Opens the search in files in the window's folder, once the sidebar has found its root, and
+/// types `query`.
+fn search_for(
+    query: &str,
+    folder: &Path,
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) {
+    wait_for("the sidebar follows the folder", cx, |cx| {
+        root(window, cx).as_deref() == Some(folder)
+    });
+    press("cmd-shift-f", cx);
+    cx.simulate_input(query);
+}
+
+#[gpui::test]
+fn a_query_finds_a_line_in_a_tracked_and_an_untracked_file_and_skips_an_ignored_one(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo(
+        "search-in-files",
+        &[
+            (".gitignore", "*.log\n"),
+            ("src/a.rs", "fn main() {}\nfn needle() {}\n"),
+        ],
+    );
+    write(&repo, "notes.txt", "one\ntwo\nA Needle here\n");
+    write(&repo, "debug.log", "needle\n");
+    let (window, mut cx) = open(&repo, cx);
+
+    search_for("needle", &repo, &window, &mut cx);
+    wait_for("the search finds both lines", &mut cx, |cx| {
+        found(&window, cx) == ["notes.txt:3", "src/a.rs:2"]
+    });
+
+    press("escape", &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("ignored", &mut cx);
+    search_for("needle", &repo, &window, &mut cx);
+    wait_for("the search finds the ignored file too", &mut cx, |cx| {
+        found(&window, cx) == ["debug.log:1", "notes.txt:3", "src/a.rs:2"]
+    });
+}
+
+#[gpui::test]
+fn a_capital_letter_makes_the_search_match_case(cx: &mut TestAppContext) {
+    let repo = testing::repo("search-in-files-case", &[("a.txt", "needle\nNeedle\n")]);
+    let (window, mut cx) = open(&repo, cx);
+
+    search_for("Needle", &repo, &window, &mut cx);
+    wait_for("the search finds the line in that case", &mut cx, |cx| {
+        found(&window, cx) == ["a.txt:2"]
+    });
+}
+
+#[gpui::test]
+fn enter_opens_the_preview_at_the_line_and_esc_gives_the_keyboard_to_the_terminal(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("search-in-files-enter", &[("a.txt", "one\ntwo\nneedle\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    let id = focused(&window, &mut cx);
+
+    search_for("needle", &repo, &window, &mut cx);
+    wait_for("the search finds the line", &mut cx, |cx| {
+        found(&window, cx) == ["a.txt:3"]
+    });
+    press("enter", &mut cx);
+    wait_for("the preview marks the line", &mut cx, |cx| {
+        marked_line(&window, cx).is_some()
+    });
+    assert_eq!(preview_path(&window, &mut cx), Some(repo.join("a.txt")));
+    assert_eq!(marked_line(&window, &mut cx).unwrap().line, 3);
+    assert!(
+        window
+            .read_with(&cx, |this, _| this.search_in_files().is_none())
+            .unwrap()
+    );
+
+    press("escape", &mut cx);
+    assert_eq!(preview(&window, &mut cx), None);
+    assert!(has_keyboard(&window, id, &mut cx));
+}
+
+#[gpui::test]
+fn outside_a_repo_the_walk_of_the_folder_finds_the_line(cx: &mut TestAppContext) {
+    let folder = testing::folder("search-in-files-outside");
+    write(&folder, "sub/b.txt", "x\nneedle\n");
+    let (window, mut cx) = open(&folder, cx);
+
+    search_for("needle", &folder, &window, &mut cx);
+    wait_for("the walk finds the line", &mut cx, |cx| {
+        found(&window, cx) == ["sub/b.txt:2"]
+    });
+}
+
+/// Screenshots of the search in files, in the window of 720 by 360 logical pixels with the
+/// sidebar. The box spans x = 70 to 650, and the text of a match's row starts at x = 127.
+mod screenshots {
+    use gpui::{Keystroke, Modifiers};
+
+    use super::*;
+    use crate::actions::SearchInFiles;
+    use crate::colors::Theme;
+
+    /// Types `text` into the field that has the keyboard.
+    fn type_field(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, text: &str) {
+        for character in text.chars() {
+            let key = character.to_string();
+            let keystroke = Keystroke {
+                modifiers: Modifiers::default(),
+                key: key.clone(),
+                key_char: Some(key),
+            };
+            cx.update_window(window.into(), |_, window, cx| {
+                window.dispatch_keystroke(keystroke, cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+        }
+    }
+
+    #[test]
+    fn the_match_has_the_text_color_and_the_rest_of_the_line_is_dim() {
+        let line = format!("{} needle", "a".repeat(20));
+        let repo = testing::repo("shot-search-in-files", &[("a.txt", &line)]);
+        let (mut cx, window) = screenshot_window_with_sidebar(&repo);
+        wait_until("the sidebar lists the file", &mut cx, window, |this, cx| {
+            this.sidebar(cx).location().is_some()
+        });
+        dispatch(&mut cx, window, SearchInFiles);
+        type_field(&mut cx, window, "needle");
+        wait_until("the search finds the line", &mut cx, window, |this, cx| {
+            this.search_in_files()
+                .is_some_and(|view| view.read(cx).search().rows().count() == 2)
+        });
+        let image = screenshot(&mut cx, window);
+        dump(&image, "search-in-files");
+        let theme = Theme::light();
+        // The row of the match, under the heading row of the file.
+        let row = 172.0..194.0;
+        let before_the_match = 130.0..270.0;
+        let the_match = 285.0..325.0;
+        assert!(area_has(
+            &image,
+            before_the_match.clone(),
+            row.clone(),
+            is(theme.dim)
+        ));
+        assert!(!area_has(
+            &image,
+            before_the_match,
+            row.clone(),
+            is(theme.foreground)
+        ));
+        assert!(area_has(&image, the_match, row, is(theme.foreground)));
+    }
+}

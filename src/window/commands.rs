@@ -126,6 +126,7 @@ impl RutaWindow {
                 self.change_sidebar(Sidebar::close_all_folders, cx);
             }
             Command::FindFile => self.find_file(window, cx),
+            Command::SearchInFiles => self.open_search_in_files(window, cx),
             Command::CopyPath => self.copy_current_path(cx),
             Command::OpenInEditor => self.open_current_in_editor(window, cx),
             Command::NewTerminalHere => self.new_terminal_here(window, cx),

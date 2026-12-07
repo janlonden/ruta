@@ -213,7 +213,7 @@ fn regex(query: &str) -> Option<RegexSearch> {
 
 /// Whether `query` matches case exactly, which a capital letter in it asks for. A query in
 /// lowercase matches any case.
-fn is_case_sensitive(query: &str) -> bool {
+pub(crate) fn is_case_sensitive(query: &str) -> bool {
     query.chars().any(char::is_uppercase)
 }
 

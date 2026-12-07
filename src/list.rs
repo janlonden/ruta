@@ -1,16 +1,17 @@
-//! The lists that take the keys of the palette: the command palette, the file search, the
-//! context menu and a confirmation's answers. This module is in the pure core. Moving the
-//! selection wraps around at both ends, and every list answers a key the same way. The wheel
-//! scrolls the palette and the file search and stops at both ends.
+//! The lists that take the keys of the palette: the command palette, the file search, the search in
+//! files, the context menu and a confirmation's answers. This module is in the pure core. Moving
+//! the selection wraps around at both ends, and every list answers a key the same way. The wheel
+//! scrolls the palette, the file search and the search in files and stops at both ends.
 
 use std::ops::Range;
 
-/// The most rows the palette and the file search show at once. The arrow keys and the wheel
-/// scroll through the rest.
+/// The most rows the palette, the file search and the search in files show at once. The arrow keys
+/// and the wheel scroll through the rest.
 pub(crate) const VISIBLE_ROWS: usize = 12;
 
-/// A key that a list takes. The arrow keys, Enter and Esc are commands, so the config file
-/// may change them. The text field of the palette and the file search takes the other keys.
+/// A key that a list takes. The arrow keys, Enter and Esc are commands, so the config file may
+/// change them. The text field of the palette, the file search and the search in files takes the
+/// other keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Key {
     Next,
@@ -70,7 +71,7 @@ pub(crate) trait Query {
 }
 
 /// A list that shows at most `VISIBLE_ROWS` rows at once, which the wheel scrolls: the command
-/// palette and the file search.
+/// palette, the file search and the search in files.
 pub(crate) trait Scroll {
     /// The rows that show.
     fn shown(&self) -> Range<usize>;
@@ -101,10 +102,10 @@ pub(crate) fn previous(index: usize, count: usize) -> usize {
     (index + count - 1) % count
 }
 
-/// The selected row of the palette or the file search, the first of the rows that show, and
-/// the part of a row that the wheel turned. The wheel moves the rows and leaves the selection,
-/// as in VS Code's palette, so the first row that shows is state of its own (`docs/design.md`,
-/// "Command palette").
+/// The selected row of the palette, the file search or the search in files, the first of the rows
+/// that show, and the part of a row that the wheel turned. The wheel moves the rows and leaves the
+/// selection, as in VS Code's palette, so the first row that shows is state of its own
+/// (`docs/design.md`, "Command palette").
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Selection {
     index: usize,
@@ -154,8 +155,16 @@ impl Selection {
     /// of a row that the wheel turned before is dropped, so the next turn starts from whole
     /// rows.
     fn showing(self, index: usize, count: usize) -> Selection {
-        let first = if index < self.first {
-            index
+        self.showing_below(index, count, 0)
+    }
+
+    /// `showing`, for a list whose first `covered` rows that show are covered, as the heading
+    /// of the top file covers the first row of the search in files. The selected row then shows
+    /// below them.
+    #[must_use]
+    pub(crate) fn showing_below(self, index: usize, count: usize, covered: usize) -> Selection {
+        let first = if index < self.first + covered {
+            index.saturating_sub(covered)
         } else {
             self.first.max((index + 1).saturating_sub(VISIBLE_ROWS))
         };

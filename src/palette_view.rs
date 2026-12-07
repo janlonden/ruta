@@ -90,8 +90,12 @@ impl Render for PaletteView {
                     })
             })
             .collect::<Vec<_>>();
-        let note = matches.is_empty().then_some("No command matches");
-        frame(&self.query, rows, note, &theme, cx)
+        let notes: Vec<String> = matches
+            .is_empty()
+            .then(|| "No command matches".into())
+            .into_iter()
+            .collect();
+        frame(&self.query, None, rows, &notes, &theme, cx)
             .map(|palette| with_list_keys(palette, cx))
             .map(|palette| with_wheel(palette, cx))
     }

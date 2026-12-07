@@ -65,6 +65,8 @@ pub(crate) enum Command {
     CloseAllFolders,
     /// Opens the file search over the grid.
     FindFile,
+    /// Opens the search in files over the grid.
+    SearchInFiles,
     CopyPath,
     OpenInEditor,
     /// Splits the focused terminal as `NewTerminal` does, with the new terminal in the folder
@@ -238,7 +240,7 @@ const NO_RESTORE: Description = Description::new("", "", "", "");
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 73] = [
+    pub(crate) const ALL: [Command; 74] = [
         Command::CommandPalette,
         Command::NewTerminal,
         Command::NewTerminalInFolder,
@@ -291,6 +293,7 @@ impl Command {
         Command::ShowIgnoredFiles,
         Command::CloseAllFolders,
         Command::FindFile,
+        Command::SearchInFiles,
         Command::CopyPath,
         Command::OpenInEditor,
         Command::NewTerminalHere,
@@ -424,6 +427,7 @@ impl Command {
             | Command::ShowIgnoredFiles
             | Command::CloseAllFolders
             | Command::FindFile
+            | Command::SearchInFiles
             | Command::About => Scope::Window,
         }
     }
@@ -706,6 +710,13 @@ impl Command {
                 Description::new("find-file", "Find a file", "cmd-p", "ctrl-shift-alt-p")
                     .on_windows("ctrl-shift-j")
             }
+            // On Linux and Windows, ctrl-shift-f finds in the terminal's scrollback.
+            Command::SearchInFiles => Description::new(
+                "search-in-files",
+                "Search in files",
+                "cmd-shift-f",
+                "ctrl-shift-h",
+            ),
             // On Linux, ctrl-shift-c copies in the terminal.
             Command::CopyPath => {
                 Description::new("copy-path", "Copy path", "cmd-shift-c", "ctrl-shift-alt-c")

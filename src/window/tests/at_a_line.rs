@@ -10,7 +10,7 @@ use super::*;
 use crate::preview_view::MarkedLine;
 
 /// The line that the preview marks and where it sits, or `None` without a mark.
-fn marked_line(
+pub(super) fn marked_line(
     window: &WindowHandle<RutaWindow>,
     cx: &mut VisualTestContext,
 ) -> Option<MarkedLine> {

@@ -14,7 +14,10 @@ impl RutaWindow {
     pub(super) fn file_search(&self) -> Option<&gpui::Entity<FileSearchView>> {
         match &self.over_grid.as_ref()?.open {
             OpenBox::FileSearch(subscribed) => Some(&subscribed.view),
-            OpenBox::Palette(_) | OpenBox::Menu(_) | OpenBox::Rename(_) => None,
+            OpenBox::Palette(_)
+            | OpenBox::SearchInFiles(_)
+            | OpenBox::Menu(_)
+            | OpenBox::Rename(_) => None,
         }
     }
 

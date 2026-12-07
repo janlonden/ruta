@@ -158,6 +158,16 @@ pub(super) fn parse_numstat(output: &[u8]) -> HashMap<PathBuf, Option<(u32, u32)
     lines
 }
 
+/// The path, the line number and the text of a line of `git grep -n -z`, which ends the path
+/// and the number with a NUL. A line that isn't UTF-8 has its other bytes replaced.
+pub(super) fn parse_grep_line(record: &[u8]) -> Option<(PathBuf, u32, Cow<'_, str>)> {
+    let mut parts = record.splitn(3, |&byte| byte == 0);
+    let path = parts.next()?;
+    let line = std::str::from_utf8(parts.next()?).ok()?.parse().ok()?;
+    let text = String::from_utf8_lossy(parts.next()?);
+    Some((path_from(path), line, text))
+}
+
 /// A path from the bytes that git writes. On Unix they need not be UTF-8. Git for Windows
 /// writes UTF-8 with `/` between folders, which becomes `\`, as Windows writes a path.
 pub(super) fn path_from(bytes: &[u8]) -> PathBuf {

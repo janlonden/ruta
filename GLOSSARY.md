@@ -92,8 +92,12 @@ _Avoid_: Launcher, command menu
 The list over the **Grid** that finds a file of the **Focused terminal**'s file tree by letters of its path, and opens it in the **Preview**.
 _Avoid_: Quick open, fuzzy finder, go to file
 
+**Search in files**:
+The list over the **Grid** that finds the lines with a plain-text query in the files of the **Focused terminal**'s file tree, grouped by file, and opens the file of a line in the **Preview** at that line.
+_Avoid_: Grep, find in files, global search
+
 **Box over the grid**:
-One of eight things the window draws over the **Grid**. On every platform these are the **Command palette**, the **File search**, the **Context menu**, the field that renames a **Terminal** and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's bell, and the "About Ruta" dialog. The first four have the keyboard while they are open. Opening one of those four closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
+One of nine things the window draws over the **Grid**. On every platform these are the **Command palette**, the **File search**, the **Search in files**, the **Context menu**, the field that renames a **Terminal** and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's bell, and the "About Ruta" dialog. The first five have the keyboard while they are open. Opening one of those five closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
 _Avoid_: Popup, modal, overlay
 
 **Sidebar**:
@@ -113,7 +117,7 @@ The row at the bottom of a **Terminal** with the field that finds text in its sc
 _Avoid_: Find bar, search bar, search box, overlay
 
 **Preview**:
-The sheet over the middle of the **Grid**, with the terminals drawn behind a veil, that shows a file or a diff from the **Sidebar**, a file from the **File search**, or a file whose path a **Terminal**'s text shows. Its title row shows the file's name and folder and "Close", and a row under its body holds its other actions. It is not a **Box over the grid**.
+The sheet over the middle of the **Grid**, with the terminals drawn behind a veil, that shows a file or a diff from the **Sidebar**, a file from the **File search** or the **Search in files**, or a file whose path a **Terminal**'s text shows. Its title row shows the file's name and folder and "Close", and a row under its body holds its other actions. It is not a **Box over the grid**.
 _Avoid_: Viewer, popup
 
 **Rendered Markdown**:

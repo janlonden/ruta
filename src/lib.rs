@@ -6,13 +6,13 @@
 //!   `editor`, `ending`, `file_search`, `file_tree`, `font_size`, `git/parse.rs`, `grid`,
 //!   `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`, `menu`, `mouse`,
 //!   `palette`, `percent_decoding`, `pointer`, `preview`, `process/children.rs`, `saved`,
-//!   `search`, `shell_host/parsed.rs`, `shell_host/protocol.rs`, `shell_host/screens.rs`,
-//!   `shell_host/socket.rs`, `shell_integration`, `shell_program`, `shell_quoting`, `sidebar`,
-//!   `sidebar_width`, `status`, `toolbar` and `update`.
+//!   `search`, `search_in_files`, `shell_host/parsed.rs`, `shell_host/protocol.rs`,
+//!   `shell_host/screens.rs`, `shell_host/socket.rs`, `shell_integration`, `shell_program`,
+//!   `shell_quoting`, `sidebar`, `sidebar_width`, `status`, `toolbar` and `update`.
 //! - The edge does I/O without GPUI: `git`, `locking`, `old_program`, `process`, `pty`,
 //!   `shell_host`, `watch`, and the files `claude_settings/file.rs`, `config/file.rs`,
 //!   `file_search/find.rs`, `file_tree/read.rs`, `preview/read.rs`, `saved/file.rs`,
-//!   `update/program_file.rs` and `update/release.rs`.
+//!   `search_in_files/find.rs`, `update/program_file.rs` and `update/release.rs`.
 //! - The shell holds the GPUI views, windows and actions: every other module.
 
 mod actions;
@@ -60,6 +60,8 @@ mod pty;
 mod rename_field;
 mod saved;
 mod search;
+mod search_in_files;
+mod search_in_files_view;
 pub mod settings;
 pub mod shell_host;
 // Only Windows reads a shell's folder from its output, and the tests of the reports run on

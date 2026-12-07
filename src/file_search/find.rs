@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 
 use crate::git::{self, Location};
 
-/// A batch goes out when it has this many files, or when this much time has passed since the
-/// last one, so the list updates often without redrawing for every file.
-const BATCH_FILES: usize = 2_000;
+/// A batch goes out when it has this many items, or when this much time has passed since the
+/// last one, so the list updates often without redrawing for every item.
+const BATCH_SIZE: usize = 2_000;
 const BATCH_TIME: Duration = Duration::from_millis(100);
 
 /// Finds the files that the file tree of `location` shows, and hands them to `found` in
@@ -22,13 +22,7 @@ pub(crate) fn find(
     limit: usize,
     found: impl FnMut(Vec<PathBuf>) -> bool,
 ) -> bool {
-    let mut batches = Batches {
-        found,
-        batch: Vec::new(),
-        count: 0,
-        limit,
-        sent: Instant::now(),
-    };
+    let mut batches = Batches::new(found, limit);
     let root = &location.root;
     let ended = match location.git_dir {
         Some(_) => git::list_files(root, show_ignored, |path| {
@@ -63,7 +57,7 @@ pub(crate) fn find(
 fn walk<F: FnMut(Vec<PathBuf>) -> bool>(
     root: &Path,
     folder: PathBuf,
-    batches: &mut Batches<F>,
+    batches: &mut Batches<PathBuf, F>,
 ) -> Result<(), Stop> {
     let mut folders = vec![folder];
     while let Some(folder) = folders.pop() {
@@ -109,36 +103,60 @@ fn entry(kind: Option<FileType>, links_to_folder: impl FnOnce() -> bool) -> Entr
 
 /// Why `find` stopped before it had read every file.
 #[derive(Debug, PartialEq, Eq)]
-enum Stop {
+pub(crate) enum Stop {
     Limit,
     /// `found` returned false, because nothing reads the files any more.
     Cancelled,
 }
 
-struct Batches<F> {
+/// What a search found and hasn't handed over yet: files of the file search, or lines of the
+/// search in files.
+pub(crate) struct Batches<T, F> {
     found: F,
-    batch: Vec<PathBuf>,
-    /// The files found so far.
+    batch: Vec<T>,
+    /// The items found so far.
     count: usize,
     limit: usize,
     /// When the last batch went out.
     sent: Instant,
 }
 
-impl<F: FnMut(Vec<PathBuf>) -> bool> Batches<F> {
-    fn push(&mut self, path: PathBuf) -> Result<(), Stop> {
+impl<T, F: FnMut(Vec<T>) -> bool> Batches<T, F> {
+    /// Batches that hand each batch to `found` and stop at `limit` items. `found` returns false
+    /// once nothing reads them any more.
+    pub(crate) fn new(found: F, limit: usize) -> Batches<T, F> {
+        Batches {
+            found,
+            batch: Vec::new(),
+            count: 0,
+            limit,
+            sent: Instant::now(),
+        }
+    }
+
+    /// Adds `item`, and hands over the batch when it is full or old enough.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Stop::Limit` at the limit, and `Stop::Cancelled` once `found` returned false.
+    pub(crate) fn push(&mut self, item: T) -> Result<(), Stop> {
         if self.count == self.limit {
             return Err(Stop::Limit);
         }
         self.count += 1;
-        self.batch.push(path);
-        if self.batch.len() == BATCH_FILES || self.sent.elapsed() >= BATCH_TIME {
+        self.batch.push(item);
+        if self.batch.len() == BATCH_SIZE || self.sent.elapsed() >= BATCH_TIME {
             self.send()?;
         }
         Ok(())
     }
 
-    fn send(&mut self) -> Result<(), Stop> {
+    /// Hands over the items that haven't gone out yet.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Stop::Cancelled` when `found` returned false.
+    pub(crate) fn send(&mut self) -> Result<(), Stop> {
         self.sent = Instant::now();
         if self.batch.is_empty() || (self.found)(std::mem::take(&mut self.batch)) {
             Ok(())
