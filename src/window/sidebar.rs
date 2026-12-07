@@ -1,7 +1,6 @@
 //! The sidebar in a window, the preview over the grid, and their commands, from
 //! `docs/design.md`, section "Sidebar". This module is in the shell.
 
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,7 +20,7 @@ use crate::look::{
 };
 use crate::menu::Handoff;
 use crate::preview::SheetRoom;
-use crate::preview_view::{self, PreviewEvent, PreviewView};
+use crate::preview_view::{PreviewEvent, PreviewView};
 use crate::settings;
 use crate::sidebar::{self, Sidebar, SidebarState, View};
 use crate::sidebar_listing::{Listed, SidebarListing};
@@ -158,6 +157,18 @@ impl RutaWindow {
     /// Whether the sidebar is shown and which view it has.
     pub(crate) fn sidebar_state(&self, cx: &App) -> SidebarState {
         self.sidebar(cx).state()
+    }
+
+    /// The number of changed files that the changes list shows.
+    #[cfg(all(test, unix))]
+    pub(crate) fn changed_files(&self, cx: &App) -> usize {
+        self.sidebar(cx).changed_files()
+    }
+
+    /// How the diff in the preview shows, or `None` while the preview shows no diff.
+    #[cfg(all(test, unix))]
+    pub(crate) fn diff_form(&self, cx: &App) -> Option<crate::preview::DiffForm> {
+        self.preview()?.read(cx).diff_form(cx)
     }
 
     /// The preview, while it is open.
@@ -501,11 +512,8 @@ impl RutaWindow {
         let buttons = [MouseButton::Left];
         let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
         let room = container_query(move |room, window, cx| {
-            let image = view
-                .read(cx)
-                .image_path()
-                .map(Arc::<Path>::from)
-                .and_then(|path| preview_view::decoded_size(&path, window, cx));
+            // An update and not a read, because the decode of an image needs the app mutably.
+            let fit = view.update(cx, |view, cx| view.sheet_fit(window, cx));
             let width = SheetRoom {
                 usual: look::scaled(SHEET_WIDTH, cx),
                 widest: f32::from(room.width),
@@ -514,7 +522,7 @@ impl RutaWindow {
                     - look::scaled(PREVIEW_ACTIONS_ROW_HEIGHT, cx),
                 body_padding: PADDING,
             }
-            .sheet_width(image);
+            .sheet_width(fit);
             let sheet = look::sheet(cx)
                 .debug_selector(|| "preview-sheet".into())
                 .h_full()

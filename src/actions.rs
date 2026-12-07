@@ -153,6 +153,8 @@ actions!(
         ClosePreview,
         /// Switches a Markdown file in the preview between rendered and source.
         ToggleMarkdownSource,
+        /// Switches a diff in the preview between side by side and unified.
+        ToggleSideBySideDiff,
     ]
 );
 
@@ -228,6 +230,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::SidebarLeave => Box::new(LeaveSidebar),
         Command::ClosePreview => Box::new(ClosePreview),
         Command::ToggleMarkdownSource => Box::new(ToggleMarkdownSource),
+        Command::ToggleSideBySideDiff => Box::new(ToggleSideBySideDiff),
     }
 }
 

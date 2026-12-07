@@ -145,6 +145,7 @@ fn windows_to_save(cx: &mut App) -> Saved {
         windows,
         font_size_change: settings::font_size_change(cx),
         claude_bell_declined: crate::claude_bell::is_declined(cx),
+        diff_form: settings::diff_form(cx),
         sidebar_width: settings::sidebar_width(cx),
         shell_host: shell_host_id(cx),
     }

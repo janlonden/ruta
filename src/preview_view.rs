@@ -14,10 +14,13 @@ use gpui::{
     ImgResourceLoader, IntoElement, MouseButton, ObjectFit, Render, Resource,
     SMOOTH_SVG_SCALE_FACTOR, Window, container_query, div, img, prelude::*, px,
 };
-use gpui_kit::component::diff::{Diff, DiffFile, DiffState};
+use gpui_kit::component::diff::{Diff, DiffFile, DiffMode, DiffState};
 use gpui_kit::component::input::{self, Editor, EditorState};
 
-use crate::actions::{self, ClosePreview, PREVIEW_CONTEXT, SIDEBAR_CONTEXT, ToggleMarkdownSource};
+use crate::actions::{
+    self, ClosePreview, PREVIEW_CONTEXT, SIDEBAR_CONTEXT, ToggleMarkdownSource,
+    ToggleSideBySideDiff,
+};
 use crate::colors::Theme;
 use crate::command::Command;
 use crate::config::KeyLabel;
@@ -30,7 +33,10 @@ use crate::markdown::link::{self, Link};
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
 #[cfg(all(test, unix))]
 use crate::markdown_view::{ScrollPosition, TopBlock};
-use crate::preview::{self, ImageSize, Load, MarkdownForm, Preview, TitleRow};
+use crate::preview::{
+    self, DiffForm, ImageSize, Load, MarkdownForm, Preview, SheetFit, Switch, TitleRow,
+};
+use crate::settings;
 use crate::sidebar::Target;
 use crate::watch;
 
@@ -236,8 +242,20 @@ impl PreviewView {
 
     /// The path of the image that the preview shows, or `None` while the file loads and for a
     /// preview without an image.
-    pub(crate) fn image_path(&self) -> Option<&Path> {
+    fn image_path(&self) -> Option<&Path> {
         self.preview.as_ref()?.image_path()
+    }
+
+    /// What the sheet's width fits: the grid for a side-by-side diff, and the decoded size of
+    /// an image. Only call it while GPUI lays out or paints, as `decoded_size` reads the decode.
+    pub(crate) fn sheet_fit(&self, window: &mut Window, cx: &mut App) -> SheetFit {
+        if self.diff_form(cx) == Some(DiffForm::SideBySide) {
+            return SheetFit::Grid;
+        }
+        self.image_path()
+            .map(Arc::<Path>::from)
+            .and_then(|path| decoded_size(&path, window, cx))
+            .map_or(SheetFit::Usual, SheetFit::Image)
     }
 
     /// What the preview shows, once it has loaded.
@@ -363,6 +381,21 @@ impl PreviewView {
         }
     }
 
+    /// How the preview shows its diff, or `None` for a preview of another kind.
+    pub(crate) fn diff_form(&self, cx: &App) -> Option<DiffForm> {
+        match &self.shown {
+            Some(Shown::Diff(diff)) => Some(form_of(diff.read(cx).mode())),
+            Some(Shown::Text(_) | Shown::Markdown(_) | Shown::MarkdownSource(_)) | None => None,
+        }
+    }
+
+    /// What the switch in the row of actions switches, or `None` for a preview without one.
+    fn switch(&self, cx: &App) -> Option<Switch> {
+        self.markdown_form()
+            .map(Switch::Markdown)
+            .or_else(|| self.diff_form(cx).map(Switch::Diff))
+    }
+
     /// The block at the top of the Rendered Markdown's page, or `None` for a preview without
     /// it.
     #[cfg(all(test, unix))]
@@ -401,6 +434,27 @@ impl PreviewView {
         };
         let shown = Self::view_of(preview, form.switched(), self.mark.as_ref(), window, cx);
         self.replace_shown(shown, window, cx);
+    }
+
+    fn toggle_side_by_side_diff(
+        &mut self,
+        _: &ToggleSideBySideDiff,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.switch_diff(cx);
+    }
+
+    /// Shows the diff in the form it doesn't show now, and makes that the form every diff opens
+    /// in (`docs/design.md`, Look).
+    fn switch_diff(&mut self, cx: &mut Context<Self>) {
+        let Some(Shown::Diff(diff)) = &self.shown else {
+            return;
+        };
+        let form = form_of(diff.read(cx).mode()).switched();
+        diff.update(cx, |diff, cx| diff.set_mode(mode_of(form), cx));
+        settings::set_diff_form(form, cx);
+        cx.notify();
     }
 
     /// Closes the search of the text when it is open, and the preview otherwise. Kit's search
@@ -483,7 +537,12 @@ impl PreviewView {
         let shown = match preview {
             Preview::Text { text, language } => Some(Shown::Text(editor(text, language, cx))),
             Preview::Diff(patch) => match DiffFile::parse(patch) {
-                Ok(files) => Some(Shown::Diff(cx.new(|cx| DiffState::new(files, cx)))),
+                Ok(files) => {
+                    let mode = mode_of(settings::diff_form(cx));
+                    Some(Shown::Diff(
+                        cx.new(|cx| DiffState::new(files, cx).with_mode(mode)),
+                    ))
+                }
                 // Kit can't read some patches, such as the combined diff of a conflict, so
                 // they show as text.
                 Err(_) => Some(Shown::Text(editor(patch, "diff", cx))),
@@ -582,11 +641,7 @@ impl PreviewView {
 /// The size that `img` draws the image file at `path` at, from GPUI's decode of the file,
 /// which `img` draws from too. `None` until the decode finishes, and then GPUI draws the view
 /// that asked again. Only call it while GPUI lays out or paints.
-pub(crate) fn decoded_size(
-    path: &Arc<Path>,
-    window: &mut Window,
-    cx: &mut App,
-) -> Option<ImageSize> {
+fn decoded_size(path: &Arc<Path>, window: &mut Window, cx: &mut App) -> Option<ImageSize> {
     let resource = Resource::Path(path.clone());
     // A file that GPUI can't decode shows "This image can't be shown." on the usual sheet, so
     // the reason doesn't matter here.
@@ -598,6 +653,24 @@ pub(crate) fn decoded_size(
         pixels.height.0 as u32,
         SMOOTH_SVG_SCALE_FACTOR,
     ))
+}
+
+/// Kit's mode for a diff that shows in `form`.
+fn mode_of(form: DiffForm) -> DiffMode {
+    match form {
+        DiffForm::Unified => DiffMode::Unified,
+        DiffForm::SideBySide => DiffMode::Split,
+    }
+}
+
+/// The form of a diff that Kit shows in `mode`.
+fn form_of(mode: DiffMode) -> DiffForm {
+    // Kit marks `DiffMode` non-exhaustive, so a `match` would need an arm for modes to come.
+    if mode == DiffMode::Split {
+        DiffForm::SideBySide
+    } else {
+        DiffForm::Unified
+    }
 }
 
 /// Drops GPUI's decode of the image file at `path`, which GPUI keeps by the path, so `img`
@@ -632,6 +705,8 @@ fn pill(
                 this.update(cx, |_, cx| cx.emit(PreviewEvent::Close));
             } else if command == Command::ToggleMarkdownSource {
                 this.update(cx, |this, cx| this.switch_markdown(window, cx));
+            } else if command == Command::ToggleSideBySideDiff {
+                this.update(cx, PreviewView::switch_diff);
             } else {
                 window.dispatch_action(actions::action(command).boxed_clone(), cx);
             }
@@ -661,7 +736,7 @@ impl Render for PreviewView {
             (action, key)
         };
         let (close, close_key) = keyed(preview::TITLE_ROW_ACTION);
-        let row: Vec<_> = preview::row_of_actions(self.markdown_form())
+        let row: Vec<_> = preview::row_of_actions(self.switch(cx))
             .map(keyed)
             .collect();
         div()
@@ -673,6 +748,7 @@ impl Render for PreviewView {
                     .track_focus(&self.focus_handle)
                     .on_action(cx.listener(Self::close))
                     .on_action(cx.listener(Self::toggle_markdown_source))
+                    .on_action(cx.listener(Self::toggle_side_by_side_diff))
                     .on_action(cx.listener(Self::search_rendered))
                     .size_full()
                     .flex()

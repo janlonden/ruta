@@ -4,6 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 use crate::command::Command;
 use crate::git;
 use crate::links::Position;
@@ -110,14 +112,30 @@ pub(crate) struct SheetRoom {
     pub(crate) body_padding: f32,
 }
 
+/// What the sheet's width fits (`docs/design.md`, Look).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum SheetFit {
+    /// The width of a text file, which an image gets before its decode and every preview
+    /// without a width of its own gets too.
+    Usual,
+    /// An image of this size.
+    Image(ImageSize),
+    /// The grid, which a side-by-side diff takes up to the sheet's margins.
+    Grid,
+}
+
 impl SheetRoom {
-    /// The width of the sheet for a preview of an image of size `image`, or of anything else
-    /// when `image` is `None`, as before an image's decode. The sheet fits the width that the
+    /// The width of the sheet for a preview that fits `fit`. The sheet fits the width that an
     /// image is drawn at, plus the body's padding, and is never narrower than the usual sheet
-    /// nor wider than the room (`docs/design.md`, Look).
+    /// nor wider than the room. A side-by-side diff takes the whole room (`docs/design.md`,
+    /// Look).
     #[must_use]
-    pub(crate) fn sheet_width(self, image: Option<ImageSize>) -> f32 {
-        let fitted = image.map_or(0., |image| self.drawn_width(image) + 2. * self.body_padding);
+    pub(crate) fn sheet_width(self, fit: SheetFit) -> f32 {
+        let fitted = match fit {
+            SheetFit::Usual => 0.,
+            SheetFit::Image(image) => self.drawn_width(image) + 2. * self.body_padding,
+            SheetFit::Grid => self.widest,
+        };
         fitted.max(self.usual).min(self.widest)
     }
 
@@ -253,6 +271,57 @@ pub(crate) fn marked_row_scroll(row_top: f32, body_height: f32) -> f32 {
     -(row_top - body_height * MARKED_ROW_PLACE).max(0.)
 }
 
+/// How the preview shows a diff. The last choice belongs to the app, the state file keeps it,
+/// and every diff opens in it (`docs/design.md`, Look).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum DiffForm {
+    #[default]
+    Unified,
+    SideBySide,
+}
+
+impl DiffForm {
+    /// The form that the switch between side by side and unified shows next.
+    #[must_use]
+    pub(crate) fn switched(self) -> DiffForm {
+        match self {
+            DiffForm::Unified => DiffForm::SideBySide,
+            DiffForm::SideBySide => DiffForm::Unified,
+        }
+    }
+}
+
+/// What the switch in the row of actions switches: a Markdown file or a diff, in the form it
+/// shows now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Switch {
+    Markdown(MarkdownForm),
+    Diff(DiffForm),
+}
+
+impl Switch {
+    /// The pill of the switch, labelled with the form it shows next.
+    fn action(self) -> Action {
+        match self {
+            Switch::Markdown(form) => Action {
+                command: Command::ToggleMarkdownSource,
+                label: match form.switched() {
+                    MarkdownForm::Rendered => "Rendered",
+                    MarkdownForm::Source => "Source",
+                },
+            },
+            Switch::Diff(form) => Action {
+                command: Command::ToggleSideBySideDiff,
+                label: match form.switched() {
+                    DiffForm::Unified => "Unified",
+                    DiffForm::SideBySide => "Side by side",
+                },
+            },
+        }
+    }
+}
+
 /// What the preview's title row shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TitleRow {
@@ -303,26 +372,16 @@ pub(crate) const TITLE_ROW_ACTION: Action = Action {
 };
 
 /// The actions of the row under the preview's body in order, with their labels. A Markdown
-/// file has the switch between rendered and source, labelled with the form it shows next
-/// (`docs/design.md`, Rendered Markdown).
-pub(crate) fn row_of_actions(markdown: Option<MarkdownForm>) -> impl Iterator<Item = Action> {
-    let switch = markdown.map(|form| {
-        let label = match form.switched() {
-            MarkdownForm::Rendered => "Rendered",
-            MarkdownForm::Source => "Source",
-        };
-        Action {
-            command: Command::ToggleMarkdownSource,
-            label,
-        }
-    });
+/// file and a diff end with their switch, labelled with the form it shows next
+/// (`docs/design.md`, Rendered Markdown and Look).
+pub(crate) fn row_of_actions(switch: Option<Switch>) -> impl Iterator<Item = Action> {
     [Command::CopyPath, Command::OpenInEditor]
         .map(|command| Action {
             command,
             label: command.label(),
         })
         .into_iter()
-        .chain(switch)
+        .chain(switch.map(Switch::action))
 }
 
 /// The widths of a pill in the row of actions, in logical pixels.

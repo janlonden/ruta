@@ -7,6 +7,7 @@ use super::*;
 
 mod diff_and_image;
 mod rows;
+mod side_by_side;
 
 /// The bounds of the sheet, once the preview has drawn.
 fn sheet(cx: &mut VisualTestContext) -> Bounds<Pixels> {
