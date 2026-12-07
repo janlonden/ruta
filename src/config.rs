@@ -14,6 +14,7 @@ use serde::Deserialize;
 
 use crate::colors::{Theme, rgb};
 use crate::command::{Command, Platform};
+use crate::editor;
 use crate::font_size;
 use crate::grid::GridSize;
 use crate::keys::OptionKey;
@@ -201,11 +202,13 @@ impl Config {
             problems.extend(found);
         }
 
-        match file.editor {
-            Some(editor) if editor.trim().is_empty() => {
+        if let Some(editor) = file.editor {
+            if editor.trim().is_empty() {
                 problems.push("editor must not be empty".into());
+            } else {
+                problems.extend(editor::placeholder_problems(&editor));
+                config.editor = Some(editor);
             }
-            editor => config.editor = editor,
         }
         if let Some(words) = file.shell {
             let mut words = words.into_iter();

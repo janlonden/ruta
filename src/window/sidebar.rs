@@ -373,11 +373,17 @@ impl RutaWindow {
     }
 
     /// Types the editor command and the path into a new terminal, as `editor::line` gives
-    /// them.
+    /// them, with the line and the column that the preview marks.
     pub(super) fn open_current_in_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(path) = self.current_path(cx) {
-            self.open_in_editor_at(&path, window, cx);
-        }
+        let Some(path) = self.current_path(cx) else {
+            return;
+        };
+        let at = self
+            .preview
+            .as_ref()
+            .and_then(|open| open.subscribed.view.read(cx).marked_at());
+        let root = self.root(cx);
+        self.open_in_editor_from(root.as_deref(), &path, at, window, cx);
     }
 
     /// Opens `path` in the editor in a new terminal that starts in the root of the file tree.
@@ -388,15 +394,16 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) {
         let root = self.root(cx);
-        self.open_in_editor_from(root.as_deref(), path, window, cx);
+        self.open_in_editor_from(root.as_deref(), path, None, window, cx);
     }
 
-    /// Opens `path` in the editor in a new terminal that starts in `root`, or in the file's
-    /// folder when `root` is `None`.
+    /// Opens `path` in the editor at `at` in a new terminal that starts in `root`, or in the
+    /// file's folder when `root` is `None`.
     pub(super) fn open_in_editor_from(
         &mut self,
         root: Option<&std::path::Path>,
         path: &std::path::Path,
+        at: Option<Position>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -417,8 +424,9 @@ impl RutaWindow {
             .as_deref()
             .unwrap_or_else(|| editor::default_editor(Platform::current(), environment.as_deref()));
         let view = view.read(cx);
-        view.pty()
-            .write(editor::line(editor, path, view.shell_kind(), Platform::current()).into_bytes());
+        view.pty().write(
+            editor::line(editor, path, at, view.shell_kind(), Platform::current()).into_bytes(),
+        );
     }
 
     /// The sidebar `width` pixels wide, or `None` while it is hidden.

@@ -347,6 +347,12 @@ impl PreviewView {
         Some(self.mark.as_ref()?.scroller(self.text()?))
     }
 
+    /// The line and the column that the preview marks, which "Open in editor" passes on, or
+    /// `None` without a mark.
+    pub(crate) fn marked_at(&self) -> Option<Position> {
+        self.mark.as_ref().map(Mark::at)
+    }
+
     /// The line that the preview marks, when its editor shows the mark. `None` without a mark,
     /// or while the row isn't laid out.
     #[cfg(all(test, unix))]
