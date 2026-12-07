@@ -85,6 +85,9 @@ pub(crate) struct TerminalFile {
     pub(crate) saved: SystemTime,
     /// The terminal's scrollback and screen, as `Screens::text` gives them.
     pub(crate) text: Vec<u8>,
+    /// The id of the Claude Code session that ran in the terminal, which a launch after a
+    /// restart resumes in its new shell.
+    pub(crate) claude_session: Option<String>,
 }
 
 /// The first line of a file: JSON, so that a field can be added that an older Ruta ignores.
@@ -92,6 +95,9 @@ pub(crate) struct TerminalFile {
 struct Header {
     /// `TerminalFile::saved` in seconds since the Unix epoch.
     saved: u64,
+    /// `TerminalFile::claude_session`, which a file of a Ruta before it lacks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    claude_session: Option<String>,
 }
 
 impl TerminalFile {
@@ -102,8 +108,11 @@ impl TerminalFile {
             .saved
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
-        let header = serde_json::to_vec(&Header { saved })
-            .expect("a struct of one number is always written as JSON");
+        let header = serde_json::to_vec(&Header {
+            saved,
+            claude_session: self.claude_session.clone(),
+        })
+        .expect("a struct of a number and a string is always written as JSON");
         let mut bytes = Vec::with_capacity(header.len() + 1 + self.text.len());
         bytes.extend(header);
         bytes.push(b'\n');
@@ -129,7 +138,9 @@ impl TerminalFile {
         bytes
     }
 
-    /// The file that `bytes` hold, or `None` when they don't start with a header.
+    /// The file that `bytes` hold, or `None` when they don't start with a header. A Claude Code
+    /// session whose id a shell would read as more than a word resumes nothing, because a
+    /// launch types the id into a shell.
     #[must_use]
     pub(crate) fn decode(bytes: &[u8]) -> Option<TerminalFile> {
         let end = bytes.iter().position(|&byte| byte == b'\n')?;
@@ -137,6 +148,9 @@ impl TerminalFile {
         Some(TerminalFile {
             saved: SystemTime::UNIX_EPOCH + Duration::from_secs(header.saved),
             text: bytes[end + 1..].to_vec(),
+            claude_session: header
+                .claude_session
+                .filter(|id| crate::claude_session::is_session_id(id)),
         })
     }
 }

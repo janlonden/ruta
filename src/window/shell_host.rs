@@ -9,7 +9,7 @@ use futures::channel::mpsc::UnboundedReceiver;
 use gpui::App;
 
 use crate::pty::{Event, Pty};
-use crate::shell_host::{Connection, HostId, OtherVersion, RunningShells, ShellId};
+use crate::shell_host::{Connection, HostId, OtherVersion, Restored, RunningShells, ShellId};
 use crate::shell_program::Shell;
 use crate::terminal_view::INITIAL_SIZE;
 
@@ -90,9 +90,17 @@ pub(crate) fn set_terminals_folder(saved_path: &Path, cx: &mut App) {
     }
 }
 
+/// What a terminal gets from the file `name` of a shell that a logout or a reboot ended, or
+/// nothing when `name` is `None`.
+pub(crate) fn restored(name: Option<&str>, cx: &App) -> Restored {
+    // The read blocks the main thread, as the launch's read of the saved windows does, because
+    // the terminal parses the text before the shell's first output.
+    name.zip(cx.try_global::<TerminalsFolder>())
+        .map_or_default(|(name, terminals)| crate::shell_host::restored(&terminals.0, name))
+}
+
 /// Starts `shell` in `folder` in a new PTY, and returns it with the receiver of its events.
-/// When `terminal_file` names the file of a shell that a logout or a reboot ended, the
-/// terminal shows its text above the new shell.
+/// The terminal shows `restored_text` above the new shell.
 ///
 /// # Errors
 ///
@@ -100,19 +108,14 @@ pub(crate) fn set_terminals_folder(saved_path: &Path, cx: &mut App) {
 pub(crate) fn spawn(
     shell: &Shell,
     folder: &Path,
-    terminal_file: Option<&str>,
+    restored_text: &[u8],
     cx: &App,
 ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
-    // The read blocks the main thread, as the launch's read of the saved windows does, because
-    // the terminal parses the text before the shell's first output.
-    let restored_text = terminal_file
-        .zip(cx.try_global::<TerminalsFolder>())
-        .map_or_default(|(name, terminals)| crate::shell_host::restored_text(&terminals.0, name));
     match cx.try_global::<ShellHost>() {
         Some(ShellHost {
             connection: Ok(connection),
             ..
-        }) => Pty::spawn(connection, shell, folder, INITIAL_SIZE, &restored_text),
+        }) => Pty::spawn(connection, shell, folder, INITIAL_SIZE, restored_text),
         Some(ShellHost {
             connection: Err(problem),
             ..

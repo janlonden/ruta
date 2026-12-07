@@ -46,14 +46,20 @@ impl Problem {
     }
 }
 
-/// Claude Code's user settings file: `settings.json` in `config_dir`, the value of
-/// `CLAUDE_CONFIG_DIR`, or in `.claude` in the `home` folder when the variable is unset or
-/// empty.
-pub(crate) fn settings_path(config_dir: Option<&OsStr>, home: &Path) -> PathBuf {
+/// The variable of Ruta's environment that names Claude Code's config folder.
+pub(crate) const CONFIG_DIR: &str = "CLAUDE_CONFIG_DIR";
+
+/// Claude Code's config folder: `config_dir`, the value of `CONFIG_DIR`, or `.claude` in the
+/// `home` folder when the variable is unset or empty.
+pub(crate) fn config_folder(config_dir: Option<&OsStr>, home: &Path) -> PathBuf {
     config_dir
         .filter(|folder| !folder.is_empty())
         .map_or_else(|| home.join(".claude"), PathBuf::from)
-        .join("settings.json")
+}
+
+/// Claude Code's user settings file: `settings.json` in its config folder.
+pub(crate) fn settings_path(config_dir: Option<&OsStr>, home: &Path) -> PathBuf {
+    config_folder(config_dir, home).join("settings.json")
 }
 
 /// What the settings file `text` says about the bell. `None` is a missing file.

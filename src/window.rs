@@ -64,6 +64,9 @@ pub(crate) struct RutaWindow {
     install_terminal: Option<TerminalId>,
     /// The folder of each terminal at the last poll, so that a `cd` starts a save.
     folders: HashMap<TerminalId, PathBuf>,
+    /// The Claude Code session of each terminal that the window last told the shell host, so
+    /// that it tells only a change. A terminal that the window hasn't told yet is missing.
+    claude_sessions: HashMap<TerminalId, Option<String>>,
     /// Why the shell of the last new terminal couldn't start, until a shell starts or the
     /// config file changes.
     shell_problem: Option<String>,
@@ -190,6 +193,7 @@ impl RutaWindow {
             problems: problems(&arrangement, None, cx),
             install_terminal: None,
             folders: HashMap::new(),
+            claude_sessions: HashMap::new(),
             shell_problem: None,
             arrangement,
             terminals: HashMap::new(),
@@ -364,9 +368,12 @@ impl RutaWindow {
     }
 
     /// Starts the shell of a terminal that the arrangement already has, with `name` as its
-    /// rename, below the text of `terminal_file` when it names one. The shell is `shell`, else
-    /// the config file's, else the window's. When the shell can't start, the terminal leaves
-    /// the arrangement and the problems box says why. Says whether the shell started.
+    /// rename, below the text of `terminal_file` when it names one. A Claude Code session that
+    /// the file records is resumed in the new shell, with a line typed as the user would type
+    /// it, so that it shows in the shell's history (`docs/design.md`, Windows and quitting).
+    /// The shell is `shell`, else the config file's, else the window's. When the shell can't
+    /// start, the terminal leaves the arrangement and the problems box says why. Says whether
+    /// the shell started.
     // The arguments are the parts of a terminal that `from_saved` and a split each have.
     #[allow(clippy::too_many_arguments)]
     fn start_shell(
@@ -380,7 +387,8 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) -> bool {
         let shell = self.shell_to_run(shell, cx);
-        let (pty, events) = match shell_host::spawn(&shell, folder, terminal_file, cx) {
+        let restored = shell_host::restored(terminal_file, cx);
+        let (pty, events) = match shell_host::spawn(&shell, folder, &restored.text, cx) {
             Ok(spawned) => spawned,
             Err(error) => {
                 let problem = format!(
@@ -394,6 +402,12 @@ impl RutaWindow {
             }
         };
         self.set_shell_problem(None, cx);
+        // The shell has started, and it reads the line once it shows its prompt.
+        if let Some(session) = &restored.claude_session {
+            pty.write(
+                crate::claude_session::resume_line(session, Platform::current()).into_bytes(),
+            );
+        }
         self.add_terminal(id, pty, events, &shell, name, window, cx);
         true
     }
@@ -1007,6 +1021,7 @@ pub(crate) fn home_folder() -> PathBuf {
 }
 
 mod attention;
+mod claude_session;
 mod commands;
 mod file_search;
 mod menu;
@@ -1017,6 +1032,9 @@ mod toolbar;
 mod updates;
 mod window_buttons;
 pub(crate) use attention::start_notifications;
+pub(crate) use claude_session::find_claude_sessions;
+#[cfg(all(test, unix))]
+pub(crate) use claude_session::set_claude_sessions_folder;
 #[cfg(all(test, unix))]
 pub(crate) use minimized::STATUS_INTERVAL;
 

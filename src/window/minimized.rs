@@ -10,16 +10,16 @@ use gpui::{
     prelude::*, px,
 };
 
-use super::{OpenBox, RutaWindow};
+use super::{OpenBox, RutaWindow, claude_session};
 use crate::actions::{RestoreMinimized, shown_key};
 use crate::arrangement::Arrangement;
-use crate::claude_bell::offer;
 use crate::colors::Theme;
 use crate::grid::TerminalId;
 use crate::look::{
     self, BAR_ITEM_GAP, MARK_SIZE, MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, PADDING,
     PART_GAP, TITLE_ROW_HEIGHT,
 };
+use crate::pty::Foreground;
 use crate::rename_field::{RenameEvent, RenameField};
 use crate::status::{Mark, MinimizedTerminal, Status};
 use crate::toolbar;
@@ -134,9 +134,20 @@ impl RutaWindow {
     /// starts a save.
     pub(super) fn poll_statuses(window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
         let step = async |this: &WeakEntity<Self>, cx: &mut AsyncWindowContext| {
-            let commands = foreground_commands(this, cx).await?;
+            let foregrounds = foregrounds(this, cx).await?;
+            let commands: Commands = foregrounds
+                .iter()
+                .map(|(id, foreground)| {
+                    (
+                        *id,
+                        foreground
+                            .as_ref()
+                            .map(|foreground| foreground.name.clone()),
+                    )
+                })
+                .collect();
             let poll = |arrangement: &Arrangement| arrangement.poll(&commands);
-            this.update_in(cx, |this, window, cx| {
+            let claude_codes = this.update_in(cx, |this, window, cx| {
                 let claude_code = this
                     .arrangement
                     .new_commands(&commands)
@@ -146,17 +157,11 @@ impl RutaWindow {
                 if claude_code {
                     crate::claude_bell::claude_code_started(cx);
                 }
-            })
+                this.claude_codes(&foregrounds, cx)
+            })?;
+            claude_session::record_claude_sessions(this, claude_codes, cx).await
         };
         Self::every(STATUS_INTERVAL, step, window, cx)
-    }
-
-    /// Whether terminal `id`, with `command` in the foreground, runs Claude Code.
-    fn runs_claude_code(&self, id: TerminalId, command: &str, cx: &App) -> bool {
-        let program = self
-            .terminal(id)
-            .and_then(|view| view.read(cx).pty().foreground_program());
-        offer::is_claude_code(command, program.as_deref())
     }
 
     /// Gives the window the focused terminal's title, so that the Window menu, Mission Control
@@ -285,20 +290,24 @@ impl RutaWindow {
 /// The command in the foreground of each terminal, or `None` for an idle shell.
 type Commands = Vec<(TerminalId, Option<String>)>;
 
+/// The command in the foreground of each terminal with its process, or `None` for an idle
+/// shell.
+type Foregrounds = Vec<(TerminalId, Option<Foreground>)>;
+
 /// The command in the foreground of each of the window's terminals, or an error once the
 /// window has closed. On Unix each PTY answers with a few system calls on the main thread.
 #[cfg(unix)]
-fn foreground_commands(
+fn foregrounds(
     this: &WeakEntity<RutaWindow>,
     cx: &mut AsyncWindowContext,
-) -> impl Future<Output = anyhow::Result<Commands>> {
-    let commands = this.update(cx, |this, cx| {
+) -> impl Future<Output = anyhow::Result<Foregrounds>> {
+    let foregrounds = this.update(cx, |this, cx| {
         this.terminals
             .iter()
-            .map(|(&id, terminal)| (id, terminal.view.read(cx).pty().foreground_command()))
+            .map(|(&id, terminal)| (id, terminal.view.read(cx).pty().foreground()))
             .collect()
     });
-    std::future::ready(commands)
+    std::future::ready(foregrounds)
 }
 
 /// The command in the foreground of each of the window's terminals, or an error once the
@@ -306,21 +315,21 @@ fn foreground_commands(
 /// background executor takes one list for all the terminals (`docs/rust-standards.md`,
 /// Ownership and speed).
 #[cfg(windows)]
-async fn foreground_commands(
+async fn foregrounds(
     this: &WeakEntity<RutaWindow>,
     cx: &mut AsyncWindowContext,
-) -> anyhow::Result<Commands> {
+) -> anyhow::Result<Foregrounds> {
     let (ids, pids): (Vec<TerminalId>, Vec<u32>) = this.update(cx, |this, cx| {
         this.terminals
             .iter()
             .map(|(&id, terminal)| (id, terminal.view.read(cx).pty().pid()))
             .unzip()
     })?;
-    let commands = cx
+    let foregrounds = cx
         .background_executor()
-        .spawn(async move { crate::pty::newest_commands(&pids) })
+        .spawn(async move { crate::pty::newest_foregrounds(&pids) })
         .await;
-    Ok(ids.into_iter().zip(commands).collect())
+    Ok(ids.into_iter().zip(foregrounds).collect())
 }
 
 /// A dot: hollow when idle, filled with the accent when running, yellow for attention and red

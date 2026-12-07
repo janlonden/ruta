@@ -153,3 +153,28 @@ fn the_end_of_the_session_writes_every_terminal_at_once_and_keeps_the_files() {
     });
     assert!(file.exists());
 }
+
+/// The Claude Code session in the file at `path`, once the end of the session wrote it.
+fn claude_session_in(path: &Path, session_end: &SessionEnd) -> Option<String> {
+    session_end.write_every_terminal();
+    TerminalFile::decode(&std::fs::read(path).unwrap())
+        .unwrap()
+        .claude_session
+}
+
+#[test]
+fn the_file_records_the_claude_code_session_that_the_window_last_named() {
+    let (connection, terminals, session_end) = host_writing_files();
+    let (shell, file) = open_and_print(&connection, &terminals);
+    let id = "83dbcdc2-77e6-4905-acf2-3eb2563223cd";
+    connection.record_claude_session(shell, Some(id));
+    wait_for("the shell host writes the session", || {
+        claude_session_in(&file, &session_end).as_deref() == Some(id)
+    });
+
+    // Claude Code ended, and its session no longer resumes.
+    connection.record_claude_session(shell, None);
+    wait_for("the shell host forgets the session", || {
+        claude_session_in(&file, &session_end).is_none()
+    });
+}

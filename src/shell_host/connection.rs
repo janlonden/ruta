@@ -289,6 +289,15 @@ impl Connection {
         self.send(&ToHost::Detach { shell });
     }
 
+    /// Tells the shell host which Claude Code session runs in the shell, or that none does, for
+    /// the shell's terminal file.
+    pub(crate) fn record_claude_session(&self, shell: ShellId, session: Option<&str>) {
+        self.send(&ToHost::ClaudeSession {
+            shell,
+            session: session.map(str::to_owned),
+        });
+    }
+
     /// Hangs up every shell of the shell host.
     pub(crate) fn end_all(&self) {
         self.feeds.remove_all();

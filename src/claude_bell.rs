@@ -28,7 +28,7 @@ impl Global for ClaudeBell {}
 
 /// Finds Claude Code's settings file from `CLAUDE_CONFIG_DIR` or the home folder and reads it.
 pub(crate) fn start(cx: &mut App) {
-    let config_dir = std::env::var_os("CLAUDE_CONFIG_DIR");
+    let config_dir = std::env::var_os(claude_settings::CONFIG_DIR);
     start_at(
         claude_settings::settings_path(config_dir.as_deref(), &home_folder()),
         cx,

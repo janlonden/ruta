@@ -17,7 +17,7 @@ use crate::pty::Size;
 /// and the hello tells them so (`docs/design.md`, Updates). Change it with every change to the
 /// messages, because a restart after an update keeps the shell host only when the version
 /// stays.
-pub(crate) const VERSION: u32 = 3;
+pub(crate) const VERSION: u32 = 4;
 
 /// Whether a program that printed `printed` for the flag `--protocol-version`, or failed to
 /// (`None`), speaks `VERSION`, so that a restart into it keeps the shells (`docs/design.md`,
@@ -114,6 +114,13 @@ pub(crate) enum ToHost {
     /// Parses the shell's later output only into the shell host's terminal and sends it to no
     /// window, until a window attaches it again. The window closed, and the shell runs on.
     Detach { shell: ShellId },
+    /// The id of the Claude Code session that runs in the shell's foreground, or `None` when
+    /// none runs, which the shell host writes to the shell's terminal file, so that a launch
+    /// after a restart resumes it (`docs/design.md`, Windows and quitting).
+    ClaudeSession {
+        shell: ShellId,
+        session: Option<String>,
+    },
 }
 
 /// A message from the shell host to a window. Each answer to a request names the request.
@@ -197,6 +204,7 @@ const LIST: u8 = 6;
 const ATTACH: u8 = 7;
 const HAND_OVER: u8 = 8;
 const DETACH: u8 = 9;
+const CLAUDE_SESSION: u8 = 10;
 const OPENED: u8 = 1;
 const NOT_OPENED: u8 = 2;
 const SHELLS: u8 = 3;
@@ -242,6 +250,11 @@ impl ToHost {
             ToHost::Attach { request, shell } => frame.kind(ATTACH).request(*request).shell(*shell),
             ToHost::HandOver { request } => frame.kind(HAND_OVER).request(*request),
             ToHost::Detach { shell } => frame.kind(DETACH).shell(*shell),
+            // A session's id is never empty, so an empty string stands for none.
+            ToHost::ClaudeSession { shell, session } => frame
+                .kind(CLAUDE_SESSION)
+                .shell(*shell)
+                .bytes(session.as_deref().unwrap_or_default().as_bytes()),
         }
         .finish()
     }
@@ -305,6 +318,12 @@ impl ToHost {
             DETACH => {
                 let (shell, rest) = fields.shell()?;
                 (ToHost::Detach { shell }, rest)
+            }
+            CLAUDE_SESSION => {
+                let (shell, fields) = fields.shell()?;
+                let (session, rest) = fields.string()?;
+                let session = Some(session).filter(|session| !session.is_empty());
+                (ToHost::ClaudeSession { shell, session }, rest)
             }
             _ => return None,
         };

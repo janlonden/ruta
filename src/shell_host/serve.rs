@@ -184,6 +184,8 @@ struct HostedShell {
     /// When the latest output that the shell's file lacks arrived, or `None` when the file
     /// has all of it.
     last_unwritten_output: Option<Instant>,
+    /// The Claude Code session that the window last named for the shell's foreground.
+    claude_session: Option<String>,
 }
 
 impl HostedShell {
@@ -298,7 +300,14 @@ impl Host {
             .map(|(&id, shell)| {
                 shell.last_unwritten_output = None;
                 let text = shell.parsed.text();
-                (id, TerminalFile { saved, text })
+                (
+                    id,
+                    TerminalFile {
+                        saved,
+                        text,
+                        claude_session: shell.claude_session.clone(),
+                    },
+                )
             })
             .collect();
         for (id, file) in files {
@@ -457,6 +466,7 @@ impl Host {
                     shell.window = None;
                 }
             }
+            ToHost::ClaudeSession { shell, session } => self.record_claude_session(shell, session),
             ToHost::HandOver { request } => {
                 let registry = self.lock();
                 let other = registry
@@ -470,6 +480,23 @@ impl Host {
                 let handed = other.is_some();
                 registry.send(window, &ToWindow::HandedOver { request, handed });
             }
+        }
+    }
+
+    /// Keeps the Claude Code session of the shell `id` for its file. A change is due for a
+    /// write as new output is, so a write that the shell's output had made due keeps its time.
+    fn record_claude_session(&self, id: ShellId, session: Option<String>) {
+        let mut registry = self.lock();
+        let Some(shell) = registry.shells.get_mut(&id) else {
+            return;
+        };
+        if shell.claude_session == session {
+            return;
+        }
+        shell.claude_session = session;
+        if shell.last_unwritten_output.is_none() {
+            shell.last_unwritten_output = Some(Instant::now());
+            self.output_waits.notify_all();
         }
     }
 
@@ -514,6 +541,7 @@ impl Host {
                     scanner: FolderScanner::default(),
                     folder: None,
                     last_unwritten_output: None,
+                    claude_session: None,
                 },
             );
             // The answer goes before the thread starts, so the window knows the shell before

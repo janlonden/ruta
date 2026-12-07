@@ -42,16 +42,22 @@ pub(crate) struct ShellProcess {
 pub(crate) fn newest_live_children<'a>(
     shells: &[ShellProcess],
     processes: &'a [Process],
-) -> Vec<Option<&'a Child>> {
+) -> Vec<Option<&'a Process>> {
     shells
         .iter()
         .map(|shell| {
             // The System Idle Process has the id 0 and calls 0 its parent.
             let children = processes
                 .iter()
-                .filter(|process| process.parent == shell.pid && process.pid != shell.pid)
-                .map(|process| &process.child);
-            newest_live_child(shell.started, children)
+                .filter(|process| process.parent == shell.pid && process.pid != shell.pid);
+            let newest = newest_live_child(
+                shell.started,
+                children.clone().map(|process| &process.child),
+            )?;
+            // The process whose child it is, and not one with an equal child.
+            children
+                .clone()
+                .find(|process| std::ptr::eq(&raw const process.child, newest))
         })
         .collect()
 }

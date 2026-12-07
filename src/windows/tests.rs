@@ -784,6 +784,106 @@ fn a_launch_after_end_all_terminals_and_quit_shows_empty_terminals(
     );
 }
 
+/// The id of the Claude Code session in the session file of the tests.
+#[cfg(unix)]
+const SESSION: &str = "83dbcdc2-77e6-4905-acf2-3eb2563223cd";
+
+/// Whether a terminal file next to the saved windows at `saved_path` records `SESSION`.
+#[cfg(unix)]
+fn a_terminal_file_records_the_session(saved_path: &Path) -> bool {
+    let terminals = saved_path.parent().unwrap().join("terminals");
+    terminal_files(saved_path).iter().any(|name| {
+        std::fs::read(terminals.join(name))
+            .is_ok_and(|bytes| String::from_utf8_lossy(&bytes).contains(SESSION))
+    })
+}
+
+/// Runs a program named `claude` in the focused terminal of `window`, writes its session file
+/// with `SESSION` into `sessions`, and waits until the shell host has written the session to
+/// the terminal's file next to the saved windows at `saved_path`. `log_out` writes the files
+/// at once. Returns the program's process.
+#[cfg(unix)]
+fn run_claude_with_a_session(
+    window: WindowHandle<RutaWindow>,
+    saved_path: &Path,
+    log_out: &impl Fn(),
+    cx: &mut TestAppContext,
+) -> i32 {
+    let scratch = saved_path.parent().unwrap();
+    let sessions = scratch.join("sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    cx.update(|cx| crate::window::set_claude_sessions_folder(sessions.clone(), cx));
+    run_claude(window, scratch, cx);
+    let pid = window
+        .read_with(cx, |this, cx| {
+            let id = this.arrangement().focused().unwrap();
+            let view = this.terminal(id).unwrap().read(cx);
+            view.pty().foreground_process_group().unwrap()
+        })
+        .unwrap();
+    let file = serde_json::json!({ "pid": pid, "sessionId": SESSION, "kind": "interactive" });
+    std::fs::write(sessions.join(format!("{pid}.json")), file.to_string()).unwrap();
+    wait_for_terminal_file(saved_path, log_out, cx, true);
+    pid
+}
+
+/// Runs the window's poll and writes the terminal files until a file records `SESSION`, or
+/// until none does when `recorded` is false.
+#[cfg(unix)]
+fn wait_for_terminal_file(
+    saved_path: &Path,
+    log_out: &impl Fn(),
+    cx: &mut TestAppContext,
+    recorded: bool,
+) {
+    wait_for("the shell host writes the session", cx, |cx| {
+        cx.executor().advance_clock(crate::window::STATUS_INTERVAL);
+        cx.run_until_parked();
+        log_out();
+        a_terminal_file_records_the_session(saved_path) == recorded
+    });
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn a_terminal_whose_claude_code_ended_records_no_session(cx: &mut TestAppContext) {
+    let path = testing::folder("claude-ended").join("windows.json");
+    let (socket, log_out) = shell_host_next_to(&path);
+    let windows = start_on(&socket, &path, cx);
+    let pid = run_claude_with_a_session(windows[0], &path, &log_out, cx);
+    crate::process::terminate_group(pid);
+    wait_for_terminal_file(&path, &log_out, cx, false);
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn a_launch_after_a_restart_types_claude_resume_into_the_new_shell_of_a_terminal_that_ran_it(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("restart-claude").join("windows.json");
+    let (socket, log_out) = shell_host_next_to(&path);
+    let windows = start_on(&socket, &path, cx_a);
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    assert_eq!(focused_terminal(windows[0], cx_a), TerminalId(2));
+    run_claude_with_a_session(windows[0], &path, &log_out, cx_a);
+    quit(windows[0], cx_a);
+
+    // A reboot ended the shell host, and the launch after it starts a new one.
+    let (new_socket, _) = shell_host_next_to(&path);
+    let windows = start_on(&new_socket, &path, cx_b);
+    let resume = format!("claude --resume {SESSION}");
+    wait_for("the new shell gets the line", cx_b, |cx| {
+        let shown = screen(windows[0], TerminalId(2), cx);
+        shown
+            .find(RESTORED)
+            .is_some_and(|restored| shown[restored..].contains(&resume))
+    });
+    // The launch typed into both new shells at once, if it typed into the first.
+    assert!(!screen(windows[0], TerminalId(1), cx_b).contains("--resume"));
+}
+
 /// Makes the FIFO `bell` in `folder` and types a command into the focused terminal that
 /// reads a line from it, then rings the bell and makes the file `rung`.
 #[cfg(unix)]

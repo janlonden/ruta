@@ -35,6 +35,7 @@ pub fn start(cx: &mut App) {
     start_notifications(cx);
     crate::updates::start(cx);
     crate::claude_bell::start(cx);
+    crate::window::find_claude_sessions(cx);
     start_with(saved::default_path(), Shell::login(), cx);
 }
 

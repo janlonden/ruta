@@ -96,6 +96,6 @@ fn the_newest_child_of_each_of_several_shells_comes_from_one_list_of_processes()
     ];
     assert_eq!(
         newest_live_children(&shells, &processes),
-        vec![Some(&processes[2].child), None, Some(&processes[4].child)]
+        vec![Some(&processes[2]), None, Some(&processes[4])]
     );
 }

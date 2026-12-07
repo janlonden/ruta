@@ -75,6 +75,7 @@ pub(crate) fn write_terminal_file(terminals: &Path, host: HostId, shell: ShellId
     let file = terminal_file::TerminalFile {
         saved: std::time::SystemTime::now(),
         text: text.to_vec(),
+        claude_session: None,
     };
     files::write_terminal(terminals, &file_name(host, shell), &file).unwrap();
 }

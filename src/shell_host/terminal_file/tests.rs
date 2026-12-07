@@ -77,8 +77,32 @@ fn a_file_reads_back_with_its_text_and_the_time_it_was_saved() {
     let file = TerminalFile {
         saved: SystemTime::UNIX_EPOCH + Duration::from_secs(1_765_125_721),
         text: b"\x1b[0;31mred\x1b[0m\r\n{\"not\":\"a header\"}\n\xff end".to_vec(),
+        claude_session: None,
     };
     assert_eq!(TerminalFile::decode(&file.encode()), Some(file));
+}
+
+#[test]
+fn a_file_reads_back_with_the_claude_code_session_of_its_terminal() {
+    let file = TerminalFile {
+        claude_session: Some("83dbcdc2-77e6-4905-acf2-3eb2563223cd".into()),
+        ..saved_at(DECEMBER_4, b"text")
+    };
+    assert_eq!(TerminalFile::decode(&file.encode()), Some(file));
+}
+
+#[test]
+fn a_file_without_a_claude_code_session_or_with_one_a_shell_would_misread_resumes_none() {
+    for header in [
+        r#"{"saved":1796398950}"#,
+        r#"{"saved":1796398950,"claude_session":null}"#,
+        r#"{"saved":1796398950,"claude_session":"a; rm -rf ~"}"#,
+    ] {
+        let bytes = format!("{header}\ntext");
+        let file = TerminalFile::decode(bytes.as_bytes()).unwrap();
+        assert_eq!(file.claude_session, None, "{header}");
+        assert_eq!(file.text, b"text");
+    }
 }
 
 #[test]
@@ -112,6 +136,7 @@ fn saved_at(seconds: u64, text: &[u8]) -> TerminalFile {
     TerminalFile {
         saved: SystemTime::UNIX_EPOCH + Duration::from_secs(seconds),
         text: text.to_vec(),
+        claude_session: None,
     }
 }
 
