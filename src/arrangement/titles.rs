@@ -60,12 +60,10 @@ impl Arrangement {
     /// idle shell. Returns `None` when no terminal's command changed. A changed command
     /// returns `Some` even when no title and no mark changed, as `Status::update` says.
     #[must_use]
-    pub(crate) fn poll(&self, commands: &[(TerminalId, Option<String>)]) -> Option<Self> {
+    pub(crate) fn poll(&self, commands: &[(TerminalId, Option<&str>)]) -> Option<Self> {
         let changed: Vec<(TerminalId, Status)> = commands
             .iter()
-            .filter_map(|(id, command)| {
-                Some((*id, self.statuses.get(id)?.update(command.as_deref())?))
-            })
+            .filter_map(|(id, command)| Some((*id, self.statuses.get(id)?.update(*command)?)))
             .collect();
         (!changed.is_empty())
             .then(|| self.with_statuses_changed(|statuses| statuses.extend(changed)))
@@ -75,10 +73,10 @@ impl Arrangement {
     /// one the user just started.
     pub(crate) fn new_commands<'a>(
         &'a self,
-        commands: &'a [(TerminalId, Option<String>)],
+        commands: &'a [(TerminalId, Option<&'a str>)],
     ) -> impl Iterator<Item = (TerminalId, &'a str)> {
         commands.iter().filter_map(|(id, command)| {
-            let command = command.as_deref()?;
+            let command = (*command)?;
             self.statuses.get(id)?.update(Some(command))?;
             Some((*id, command))
         })

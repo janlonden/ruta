@@ -138,12 +138,10 @@ impl RutaWindow {
             let commands: Commands = foregrounds
                 .iter()
                 .map(|(id, foreground)| {
-                    (
-                        *id,
-                        foreground
-                            .as_ref()
-                            .map(|foreground| foreground.name.clone()),
-                    )
+                    let name = foreground
+                        .as_ref()
+                        .map(|foreground| foreground.name.as_str());
+                    (*id, name)
                 })
                 .collect();
             let poll = |arrangement: &Arrangement| arrangement.poll(&commands);
@@ -288,7 +286,7 @@ impl RutaWindow {
 }
 
 /// The command in the foreground of each terminal, or `None` for an idle shell.
-type Commands = Vec<(TerminalId, Option<String>)>;
+type Commands<'a> = Vec<(TerminalId, Option<&'a str>)>;
 
 /// The command in the foreground of each terminal with its process, or `None` for an idle
 /// shell.

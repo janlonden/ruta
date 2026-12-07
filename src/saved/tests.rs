@@ -507,7 +507,7 @@ fn a_restored_terminal_starts_with_its_rename_and_minimized_as_it_was() {
     // A minimized terminal gets the ended mark when its command ends, and one on the grid
     // does not.
     let after_a_command = |id: TerminalId| {
-        let running = started.poll(&[(id, Some("sleep".into()))]).unwrap();
+        let running = started.poll(&[(id, Some("sleep"))]).unwrap();
         let ended = running.poll(&[(id, None)]).unwrap();
         ended.status(id).unwrap().clone()
     };
