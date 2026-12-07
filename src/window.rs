@@ -1041,6 +1041,8 @@ pub(crate) use minimized::STATUS_INTERVAL;
 
 mod saving;
 mod shell_host;
+#[cfg(all(test, unix))]
+pub(crate) use shell_host::keep_restored_shells;
 pub(crate) use shell_host::{
     connect_to_shell_host, disconnect_from_shell_host, end_all_shells,
     end_shell_host_of_other_version, hand_over, other_version_shells, read_terminal_files,
@@ -1048,9 +1050,7 @@ pub(crate) use shell_host::{
     shell_count, shell_host_id, window_requests,
 };
 #[cfg(test)]
-pub(crate) use shell_host::{
-    connect_to_test_shell_host, connect_to_test_shell_host_at, keep_restored_shells,
-};
+pub(crate) use shell_host::{connect_to_test_shell_host, connect_to_test_shell_host_at};
 
 // The window tests type POSIX commands into `/bin/sh`, and the screenshot tests need a text
 // system that GPUI makes public on macOS and Linux only.
