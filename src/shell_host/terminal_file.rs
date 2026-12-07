@@ -112,12 +112,8 @@ impl TerminalFile {
     /// The bytes of the file: the header on its first line, and the text after it.
     #[must_use]
     pub(crate) fn encode(&self) -> Vec<u8> {
-        let saved = self
-            .saved
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map_or(0, |since| since.as_secs());
         let header = serde_json::to_vec(&Header {
-            saved,
+            saved: self.saved_seconds(),
             claude_session: self.claude_session.clone(),
         })
         .expect("a struct of a number and a string is always written as JSON");
@@ -128,6 +124,15 @@ impl TerminalFile {
         bytes
     }
 
+    /// When the shell host wrote the file, in seconds since the Unix epoch, or 0 for a clock
+    /// set before it.
+    #[must_use]
+    pub(crate) fn saved_seconds(&self) -> u64 {
+        self.saved
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs())
+    }
+
     /// What a terminal shows above its new shell after a restart (`docs/design.md`, Windows and
     /// quitting): the saved text, then a dim line that says when the shell host saved it, in
     /// the local time that `utc_offset` gives in seconds east of UTC. The new shell's prompt
@@ -136,7 +141,7 @@ impl TerminalFile {
     #[must_use]
     pub(crate) fn restored_text(&self, utc_offset: i64) -> Vec<u8> {
         let text = last_part(&self.text);
-        let line = restored_line(self.saved, utc_offset);
+        let line = restored_line(self.saved_seconds(), utc_offset);
         let mut bytes = Vec::with_capacity(text.len() + 2 + line.len());
         if !text.is_empty() {
             bytes.extend_from_slice(text);
@@ -176,14 +181,11 @@ fn last_part(text: &[u8]) -> &[u8] {
         .map_or(&[], |at| &text[from + at + 1..])
 }
 
-/// The dim line under the saved text, such as "Restored from 4 Dec 17:42", and the line break
-/// after it. Bright black is the dim gray of both themes, where the faint style darkens the
-/// text of the light theme.
-fn restored_line(saved: SystemTime, utc_offset: i64) -> String {
-    let seconds = saved
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs() as i64)
-        + utc_offset;
+/// The dim line under the saved text, such as "Restored from 4 Dec 17:42", for a save at
+/// `saved` seconds since the Unix epoch, and the line break after it. Bright black is the dim
+/// gray of both themes, where the faint style darkens the text of the light theme.
+fn restored_line(saved: u64, utc_offset: i64) -> String {
+    let seconds = saved as i64 + utc_offset;
     let (day, minute) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400) / 60);
     let (month, day_of_month) = month_and_day(day);
     format!(

@@ -177,7 +177,7 @@ pub(crate) fn restored_shell(terminals: &Path, name: &str) -> RestoredShell {
         .ok()
         .and_then(|bytes| TerminalFile::decode(&bytes))
         .map_or_default(|file| RestoredShell {
-            restored_text: file.restored_text(crate::local_time::utc_offset(file.saved)),
+            restored_text: file.restored_text(crate::local_time::utc_offset(file.saved_seconds())),
             claude_session: file.claude_session,
         })
 }
