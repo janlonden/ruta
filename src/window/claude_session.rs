@@ -66,7 +66,11 @@ impl RutaWindow {
 
     /// Tells the shell host the session of each terminal in `sessions` that differs from the
     /// one it was told last, and forgets the terminals that closed.
-    fn record_claude_sessions(&mut self, sessions: Vec<(TerminalId, Option<String>)>, cx: &App) {
+    fn tell_changed_claude_sessions(
+        &mut self,
+        sessions: Vec<(TerminalId, Option<String>)>,
+        cx: &App,
+    ) {
         for (id, session) in claude_session::changed_sessions(&self.claude_sessions, &sessions) {
             if let Some(view) = self.terminal(id) {
                 view.read(cx).pty().record_claude_session(session);
@@ -101,5 +105,7 @@ pub(super) async fn record_claude_sessions(
     } else {
         claude_codes.into_iter().map(|(id, _)| (id, None)).collect()
     };
-    this.update(cx, |this, cx| this.record_claude_sessions(sessions, cx))
+    this.update(cx, |this, cx| {
+        this.tell_changed_claude_sessions(sessions, cx);
+    })
 }
