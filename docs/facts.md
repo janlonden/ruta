@@ -32,6 +32,7 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, the three platforms and Claude C
 - `get_menus` returns `Some` of an empty list until `set_menus` runs.
 - A prompt of the default builder is queued. `pending_prompt()` returns its message and detail, and `simulate_prompt_answer(label)` answers it. After `confirmation_view::install` the prompt is drawn in the window, and `window.has_active_prompt()` says whether it is open.
 - `cx.executor().advance_clock(..)` followed by `run_until_parked` drives a timer.
+- `App::prompt_for_paths` is queued, so a test needs no fake of the folder dialog. `did_prompt_for_paths()` says whether a dialog waits, and `simulate_path_prompt_response` answers it with the paths, or with `None` for Cancel. The answer reaches the app after `run_until_parked`.
 - `App::quit` does nothing on the test platform, so `on_app_quit` handlers run only from `TestAppContext::quit` and the test's teardown. `VisualTestContext::simulate_close` calls the window's should-close handler and returns its answer, and doesn't remove the window.
 - A `#[gpui::test]` function with two `TestAppContext` arguments gets two apps on one executor, which can stand for a quit and a new launch.
 - On Windows `current_headless_renderer` returns `None` and `DirectWriteTextSystem` is `pub(crate)`, so screenshot tests can't run there.

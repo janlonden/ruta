@@ -22,6 +22,8 @@ pub(crate) enum Choice {
     /// Copies this path, which may differ from the sidebar's selection while a preview is open.
     CopyPath(PathBuf),
     OpenInEditor(PathBuf),
+    /// Opens a terminal in this folder, as "New terminal" opens one in the focused terminal's.
+    NewTerminalIn(PathBuf),
     /// Hands this path to the system.
     Handoff(Handoff, PathBuf),
 }
@@ -98,13 +100,20 @@ impl Menu {
         ])
     }
 
-    /// The menu of a sidebar entry at `path`.
-    pub(crate) fn for_sidebar_entry(path: PathBuf, config: &Config, platform: Platform) -> Menu {
+    /// The menu of a sidebar entry at `path`, whose new terminal starts in `folder`: the
+    /// entry itself for a folder, and the folder of a file.
+    pub(crate) fn for_sidebar_entry(
+        path: PathBuf,
+        folder: PathBuf,
+        config: &Config,
+        platform: Platform,
+    ) -> Menu {
         let item =
             |command: Command, choice| item(config, platform, command.label(), command, choice);
         Menu::new(vec![
             item(Command::CopyPath, Choice::CopyPath(path.clone())),
             item(Command::OpenInEditor, Choice::OpenInEditor(path.clone())),
+            item(Command::NewTerminalHere, Choice::NewTerminalIn(folder)),
             item(
                 Command::ShowInFileManager,
                 Choice::Handoff(Handoff::ShowInFileManager, path.clone()),

@@ -252,7 +252,7 @@ fn the_selection_starts_at_the_first_match_and_wraps_around() {
         "End all terminals and quit"
     );
     let palette = palette.select_next().select_next();
-    assert_eq!(palette.selected().unwrap().label, "Split side by side");
+    assert_eq!(palette.selected().unwrap().label, "New terminal in folder…");
 
     let palette = palette.with_query("focus");
     assert_eq!(palette.selected().unwrap().label, "Focus left");

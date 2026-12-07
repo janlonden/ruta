@@ -76,6 +76,7 @@ impl RutaWindow {
         match command {
             Command::CommandPalette => self.open_palette(window, cx),
             Command::NewTerminal => self.split_focused(Split::LongerSide, window, cx),
+            Command::NewTerminalInFolder => Self::new_terminal_in_chosen_folder(window, cx),
             Command::SplitSideBySide => self.split_focused(Split::SideBySide, window, cx),
             Command::SplitOneAboveTheOther => {
                 self.split_focused(Split::OneAboveTheOther, window, cx);
@@ -127,6 +128,7 @@ impl RutaWindow {
             Command::FindFile => self.find_file(window, cx),
             Command::CopyPath => self.copy_current_path(cx),
             Command::OpenInEditor => self.open_current_in_editor(window, cx),
+            Command::NewTerminalHere => self.new_terminal_here(window, cx),
             Command::ShowInFileManager => self.hand_off_current(Handoff::ShowInFileManager, cx),
             Command::OpenWithDefaultApp => {
                 self.hand_off_current(Handoff::OpenWithDefaultApp, cx);
