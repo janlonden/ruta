@@ -1,7 +1,6 @@
 //! The terminal state of one shell as a window's connection feeds it: the shell's output, the
 //! state that the shell host sends when the window attaches the shell, and the end of a
-//! synchronized update that timed out. This module
-//! is in the edge layer.
+//! synchronized update that timed out. This module is in the edge layer.
 
 use std::path::PathBuf;
 use std::sync::Arc;

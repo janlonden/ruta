@@ -41,9 +41,10 @@ pub(super) fn read(mut stream: Stream, mut frames: Frames, feeds: &Feeds, recipi
 }
 
 /// Feeds output to its terminal, closes the terminal of a shell that ended, rebuilds the
-/// terminal of a shell that a request attaches, and hands answers to the request that waits. A shell that an
-/// answer opens or attaches after its request stopped waiting has no terminal, so the reader
-/// ends a shell that opened and leaves an attached one running for a later window.
+/// terminal of a shell that a request attaches, and hands answers to the request that waits.
+/// A shell that an answer opens or attaches after its request stopped waiting has no terminal,
+/// so the reader ends a shell that opened and leaves an attached one running for a later
+/// window.
 fn handle(message: ToWindow, feeds: &Feeds, recipients: &Recipients) {
     match message {
         ToWindow::Output { shell, bytes } => {
