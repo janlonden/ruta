@@ -12,6 +12,7 @@ use crate::actions::bind_default_keys;
 use crate::claude_bell;
 use crate::grid::tests::rect;
 use crate::grid::{GridSize, TerminalId};
+use crate::preview::DiffForm;
 use crate::saved::tests::terminal;
 use crate::saved::{self, SavedWindow};
 use crate::settings;
@@ -240,6 +241,7 @@ fn saved_windows(windows: Vec<SavedWindow>, font_size_change: i32) -> saved::Sav
         windows,
         font_size_change,
         claude_bell_declined: false,
+        diff_form: DiffForm::Unified,
         shell_host: None,
     }
 }
@@ -365,6 +367,52 @@ fn a_launch_restores_the_font_size_change_and_quitting_saves_it(cx: &mut TestApp
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
     window_cx.run_until_parked();
     assert_eq!(saved::load(&path).font_size_change, 5);
+}
+
+// The preview's other window tests, in `window/tests`, run only on macOS and Linux too.
+#[cfg(unix)]
+#[gpui::test]
+fn a_launch_opens_a_diff_in_the_saved_form_and_a_quit_saves_the_last_switch(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("diff-form-launch", &[("a.txt", "a\n")]);
+    testing::write(&repo, "a.txt", "a\nmore\n");
+    let path = testing::folder("diff-form-launch-state").join("windows.json");
+    let window = SavedWindow {
+        bounds: None,
+        grid: Some(GridSize::new(24, 12).unwrap()),
+        terminals: vec![terminal(rect(0, 0, 24, 12), repo, None)],
+        minimized: vec![],
+        focused: Some(0),
+        sidebar: SidebarState {
+            shown: true,
+            view: View::ChangesList,
+        },
+    };
+    let saved = saved::Saved {
+        diff_form: DiffForm::SideBySide,
+        ..saved_windows(vec![window], 0)
+    };
+    saved::save(&path, &saved).unwrap();
+    let windows = start(&path, cx);
+    let diff_form =
+        |cx: &mut TestAppContext| windows[0].read_with(cx, RutaWindow::diff_form).unwrap();
+    wait_for("the changes list shows the change", cx, |cx| {
+        windows[0].read_with(cx, RutaWindow::changed_files).unwrap() == 1
+    });
+
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-shift-g enter"));
+    wait_for("the diff shows", cx, |cx| diff_form(cx).is_some());
+    assert_eq!(diff_form(cx), Some(DiffForm::SideBySide));
+
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.run_until_parked();
+    let pill = window_cx.debug_bounds("preview-Unified").unwrap().center();
+    window_cx.simulate_click(pill, gpui::Modifiers::default());
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+    window_cx.run_until_parked();
+    assert_eq!(saved::load(&path).diff_form, DiffForm::Unified);
 }
 
 #[gpui::test]

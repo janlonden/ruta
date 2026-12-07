@@ -15,6 +15,7 @@ use crate::command::Platform;
 use crate::config::{self, Config, ConfigError};
 use crate::font_size;
 use crate::look;
+use crate::preview::DiffForm;
 use crate::watch;
 
 /// How long the reload waits after the file changes, because an editor may write it in
@@ -35,6 +36,12 @@ impl Global for Settings {}
 pub(crate) struct FontSizeChange(i32);
 
 impl Global for FontSizeChange {}
+
+/// The form that every diff opens in: the last choice of the switch between side by side and
+/// unified. It belongs to the app and not to a window (`docs/design.md`, Look).
+pub(crate) struct DiffFormChoice(DiffForm);
+
+impl Global for DiffFormChoice {}
 
 /// The path of the config file that the app reads, which "Open the config file" opens.
 struct ConfigPath(PathBuf);
@@ -60,6 +67,19 @@ pub(crate) fn set_font_size_change(change: i32, cx: &mut App) {
     if change != font_size_change(cx) {
         cx.set_global(FontSizeChange(change));
         cx.refresh_windows();
+    }
+}
+
+/// The form that every diff opens in. It is unified until the switch or a launch sets it.
+pub(crate) fn diff_form(cx: &App) -> DiffForm {
+    cx.try_global::<DiffFormChoice>()
+        .map_or_default(|choice| choice.0)
+}
+
+/// Sets the form that every diff opens in.
+pub(crate) fn set_diff_form(form: DiffForm, cx: &mut App) {
+    if form != diff_form(cx) {
+        cx.set_global(DiffFormChoice(form));
     }
 }
 

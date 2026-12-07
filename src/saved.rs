@@ -9,6 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::arrangement::Arrangement;
 use crate::grid::{GridSize, Rect, TerminalId};
+use crate::preview::DiffForm;
 use crate::shell_host::{HostId, RunningShells, ShellId};
 use crate::sidebar::SidebarState;
 
@@ -389,6 +390,11 @@ pub(crate) struct Saved {
     /// from before it was saved have none, which means no answer.
     #[serde(default)]
     pub(crate) claude_bell_declined: bool,
+    /// The form that every diff opens in, from the last switch between side by side and
+    /// unified (`docs/design.md`, Look). Files from before it was saved have none, which means
+    /// unified.
+    #[serde(default)]
+    pub(crate) diff_form: DiffForm,
     /// The shell host that gave the terminals' shells their numbers. A file without shells has
     /// none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -503,7 +509,7 @@ impl Saved {
     }
 
     /// The saved windows that have terminals, the font size change, the answer to the bell's
-    /// offer and the shell host in `text`, or `None` when `text` is not a state file.
+    /// offer, the form of a diff and the shell host in `text`, or `None` when `text` is not a state file.
     fn from_json(text: &str) -> Option<Saved> {
         let saved: Saved = serde_json::from_str(text).ok()?;
         let windows = saved

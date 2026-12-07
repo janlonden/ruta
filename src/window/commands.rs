@@ -159,7 +159,8 @@ impl RutaWindow {
             | Command::PaletteRun
             | Command::PaletteDismiss
             | Command::ClosePreview
-            | Command::ToggleMarkdownSource => {}
+            | Command::ToggleMarkdownSource
+            | Command::ToggleSideBySideDiff => {}
         }
     }
 }

@@ -99,6 +99,8 @@ pub(crate) enum Command {
     ClosePreview,
     /// Switches a Markdown file in the preview between rendered and source.
     ToggleMarkdownSource,
+    /// Switches a diff in the preview between side by side and unified.
+    ToggleSideBySideDiff,
 }
 
 /// Where a command's key works.
@@ -236,7 +238,7 @@ const NO_RESTORE: Description = Description::new("", "", "", "");
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 72] = [
+    pub(crate) const ALL: [Command; 73] = [
         Command::CommandPalette,
         Command::NewTerminal,
         Command::NewTerminalInFolder,
@@ -309,6 +311,7 @@ impl Command {
         Command::SidebarLeave,
         Command::ClosePreview,
         Command::ToggleMarkdownSource,
+        Command::ToggleSideBySideDiff,
     ];
 
     /// The command that the config file names `name`.
@@ -361,6 +364,7 @@ impl Command {
                 | Command::SidebarLeave
                 | Command::ClosePreview
                 | Command::ToggleMarkdownSource
+                | Command::ToggleSideBySideDiff
         )
     }
 
@@ -392,7 +396,9 @@ impl Command {
             | Command::PaletteSelectPrevious
             | Command::PaletteRun
             | Command::PaletteDismiss => Scope::Palette,
-            Command::ClosePreview | Command::ToggleMarkdownSource => Scope::Preview,
+            Command::ClosePreview
+            | Command::ToggleMarkdownSource
+            | Command::ToggleSideBySideDiff => Scope::Preview,
             Command::CommandPalette
             | Command::NewTerminal
             | Command::NewTerminalInFolder
@@ -779,6 +785,12 @@ impl Command {
                 "ctrl-shift-alt-v",
             )
             .on_windows("ctrl-shift-r"),
+            Command::ToggleSideBySideDiff => Description::new(
+                "toggle-side-by-side-diff",
+                "Switch a diff between side by side and unified",
+                "",
+                "",
+            ),
         }
     }
 }

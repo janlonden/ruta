@@ -121,17 +121,24 @@ fn close_is_alone_in_the_title_row_and_the_others_are_under_the_body() {
             label: "Close"
         }
     );
-    let labels = |markdown| {
-        row_of_actions(markdown)
+    let labels = |switch| {
+        row_of_actions(switch)
             .map(|action| action.label)
             .collect::<Vec<_>>()
     };
     let copy = Command::CopyPath.label();
     let open = Command::OpenInEditor.label();
     assert_eq!(labels(None), [copy, open]);
-    assert_eq!(labels(Some(MarkdownForm::Rendered)), [copy, open, "Source"]);
-    assert_eq!(labels(Some(MarkdownForm::Source)), [copy, open, "Rendered"]);
-    let commands: Vec<Command> = row_of_actions(Some(MarkdownForm::Source))
+    let markdown = |form| Some(Switch::Markdown(form));
+    assert_eq!(
+        labels(markdown(MarkdownForm::Rendered)),
+        [copy, open, "Source"]
+    );
+    assert_eq!(
+        labels(markdown(MarkdownForm::Source)),
+        [copy, open, "Rendered"]
+    );
+    let commands: Vec<Command> = row_of_actions(markdown(MarkdownForm::Source))
         .map(|action| action.command)
         .collect();
     assert_eq!(
@@ -153,46 +160,56 @@ const ROOM: SheetRoom = SheetRoom {
     body_padding: 12.,
 };
 
-/// The size of an image `width` by `height` pixels.
-fn image(width: f32, height: f32) -> ImageSize {
-    ImageSize { width, height }
+/// An image of `width` by `height` pixels, which the sheet fits.
+fn image(width: f32, height: f32) -> SheetFit {
+    SheetFit::Image(ImageSize { width, height })
 }
 
 #[test]
 fn an_image_before_its_decode_and_every_other_preview_get_the_usual_sheet() {
-    assert_eq!(ROOM.sheet_width(None), 700.);
+    assert_eq!(ROOM.sheet_width(SheetFit::Usual), 700.);
 }
 
 #[test]
 fn an_image_no_wider_than_the_usual_body_gets_the_usual_sheet() {
     // A sheet of 700 pixels with 12 at each side has a body of 676.
-    assert_eq!(ROOM.sheet_width(Some(image(48., 32.))), 700.);
-    assert_eq!(ROOM.sheet_width(Some(image(676., 40.))), 700.);
+    assert_eq!(ROOM.sheet_width(image(48., 32.)), 700.);
+    assert_eq!(ROOM.sheet_width(image(676., 40.)), 700.);
 }
 
 #[test]
 fn a_wider_image_widens_the_sheet_to_its_width_and_the_bodys_padding() {
-    assert_eq!(ROOM.sheet_width(Some(image(677., 40.))), 701.);
-    assert_eq!(ROOM.sheet_width(Some(image(1000., 40.))), 1024.);
+    assert_eq!(ROOM.sheet_width(image(677., 40.)), 701.);
+    assert_eq!(ROOM.sheet_width(image(1000., 40.)), 1024.);
 }
 
 #[test]
 fn an_image_wider_than_the_widest_body_gets_the_widest_sheet() {
-    assert_eq!(ROOM.sheet_width(Some(image(2400., 40.))), 1500.);
+    assert_eq!(ROOM.sheet_width(image(2400., 40.)), 1500.);
 }
 
 #[test]
 fn a_wide_image_taller_than_the_body_gets_a_sheet_as_wide_as_it_is_drawn() {
     // Scaled down to the body's 600 pixels of height, 2000 by 1000 is drawn 1200 wide.
-    assert_eq!(ROOM.sheet_width(Some(image(2000., 1000.))), 1224.);
+    assert_eq!(ROOM.sheet_width(image(2000., 1000.)), 1224.);
     // 3000 by 1000 is drawn 1800 wide at that height, which the widest body cuts to 1476.
-    assert_eq!(ROOM.sheet_width(Some(image(3000., 1000.))), 1500.);
+    assert_eq!(ROOM.sheet_width(image(3000., 1000.)), 1500.);
 }
 
 #[test]
 fn a_tall_image_drawn_narrower_than_the_usual_body_gets_the_usual_sheet() {
     // 1000 by 2000 is drawn 300 wide at the body's height.
-    assert_eq!(ROOM.sheet_width(Some(image(1000., 2000.))), 700.);
+    assert_eq!(ROOM.sheet_width(image(1000., 2000.)), 700.);
+}
+
+#[test]
+fn a_side_by_side_diff_gets_the_widest_sheet() {
+    assert_eq!(ROOM.sheet_width(SheetFit::Grid), 1500.);
+    let narrow = SheetRoom {
+        widest: 544.,
+        ..ROOM
+    };
+    assert_eq!(narrow.sheet_width(SheetFit::Grid), 544.);
 }
 
 #[test]
@@ -201,16 +218,16 @@ fn a_grid_narrower_than_the_usual_sheet_gets_a_sheet_28_pixels_from_each_side() 
         widest: 544.,
         ..ROOM
     };
-    assert_eq!(room.sheet_width(None), 544.);
-    assert_eq!(room.sheet_width(Some(image(48., 32.))), 544.);
-    assert_eq!(room.sheet_width(Some(image(2400., 40.))), 544.);
+    assert_eq!(room.sheet_width(SheetFit::Usual), 544.);
+    assert_eq!(room.sheet_width(image(48., 32.)), 544.);
+    assert_eq!(room.sheet_width(image(2400., 40.)), 544.);
 }
 
 #[test]
 fn an_image_without_pixels_gets_the_usual_sheet() {
     for (width, height) in [(0., 0.), (900., 0.), (0., 900.)] {
         assert_eq!(
-            ROOM.sheet_width(Some(image(width, height))),
+            ROOM.sheet_width(image(width, height)),
             700.,
             "{width} by {height}"
         );
