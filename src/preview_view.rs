@@ -175,6 +175,15 @@ impl PreviewView {
         });
     }
 
+    /// Reads the diff again when the preview shows a change, because the changes list
+    /// updated (`docs/design.md`, Sidebar).
+    pub(crate) fn refresh_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.target {
+            Target::Change(_) => self.load(Load::Reload, window, cx),
+            Target::File(_) => {}
+        }
+    }
+
     /// Follows a link in the Rendered Markdown of `view` (`docs/design.md`, Rendered
     /// Markdown). Whether the path is a file or a folder is read in the background.
     fn follow_link(
@@ -391,29 +400,32 @@ impl PreviewView {
     /// Shows `preview`, the target read again, in place of what the preview shows. The view
     /// of a text keeps its scroll, and a Markdown file keeps its form.
     fn reshow(&mut self, preview: Preview, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(path) = self.image_path() {
+            forget_image(path, window, cx);
+        }
         if self.preview.as_ref() == Some(&preview) {
+            cx.notify();
             return;
         }
-        match (&self.shown, &preview) {
-            (Some(Shown::Text(editor)), Preview::Text { text, .. })
-            | (Some(Shown::MarkdownSource(editor)), Preview::Markdown { text, .. }) => {
-                editor.update(cx, |editor, cx| {
-                    let scroll = editor.scroll_offset();
-                    editor.set_value(text.clone(), window, cx);
-                    editor.set_scroll_offset(scroll, cx);
-                });
+        // The editor of a text takes the new text itself. Every other view is made again.
+        if let (Some(Shown::Text(editor)), Preview::Text { text, .. })
+        | (Some(Shown::MarkdownSource(editor)), Preview::Markdown { text, .. }) =
+            (&self.shown, &preview)
+        {
+            editor.update(cx, |editor, cx| {
+                let scroll = editor.scroll_offset();
+                editor.set_value(text.clone(), window, cx);
+                editor.set_scroll_offset(scroll, cx);
+            });
+        } else {
+            let form = self.markdown_form().unwrap_or(MarkdownForm::Rendered);
+            let shown = Self::view_of(&preview, form, window, cx);
+            if let (Some(Shown::Markdown(old)), Some(Shown::Markdown(new))) = (&self.shown, &shown)
+            {
+                let top = old.read(cx).scroll_top(cx);
+                new.update(cx, |new, cx| new.keep_scroll(top, cx));
             }
-            _ => {
-                let form = self.markdown_form().unwrap_or(MarkdownForm::Rendered);
-                let shown = Self::view_of(&preview, form, window, cx);
-                if let (Some(Shown::Markdown(old)), Some(Shown::Markdown(new))) =
-                    (&self.shown, &shown)
-                {
-                    let top = old.read(cx).scroll_top(cx);
-                    new.update(cx, |new, cx| new.keep_scroll(top, cx));
-                }
-                self.replace_shown(shown, window, cx);
-            }
+            self.replace_shown(shown, window, cx);
         }
         self.preview = Some(preview);
         cx.notify();
@@ -544,6 +556,18 @@ pub(crate) fn decoded_size(
         pixels.height.0 as u32,
         SMOOTH_SVG_SCALE_FACTOR,
     ))
+}
+
+/// Drops GPUI's decode of the image file at `path`, which GPUI keeps by the path, so `img`
+/// and `decoded_size` read the file again.
+fn forget_image(path: &Path, window: &mut Window, cx: &mut App) {
+    let resource = Resource::Path(path.into());
+    // The decode's texture stays in the window's atlas until it is dropped. A decode that
+    // failed or is still running has no texture.
+    if let Some(Ok(image)) = cx.fetch_asset::<ImgResourceLoader>(&resource) {
+        cx.drop_image(image, Some(window));
+    }
+    cx.remove_asset::<ImgResourceLoader>(&resource);
 }
 
 /// The pill of a preview's `action`, with `key` after its label.

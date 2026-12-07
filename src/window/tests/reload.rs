@@ -114,3 +114,57 @@ fn the_source_of_a_markdown_file_reloads_as_source(cx: &mut TestAppContext) {
         source_text(&window, cx).as_deref() == Some("# B\n")
     });
 }
+
+#[gpui::test]
+fn an_image_reloads_after_a_write(cx: &mut TestAppContext) {
+    let gray = Rgb {
+        r: 128,
+        g: 128,
+        b: 128,
+    };
+    let (_, mut cx, path) = window_with_file(
+        "reload-image",
+        "a.png",
+        &png(600, 40, gray),
+        size(px(1600.), px(800.)),
+        cx,
+    );
+    let image = gpui::Resource::Path(path.clone().into());
+    let decoded_width = |cx: &mut VisualTestContext| {
+        cx.update(
+            |_, cx| match cx.fetch_asset::<gpui::ImgResourceLoader>(&image) {
+                Some(Ok(decoded)) => Some(decoded.size(0).width.0),
+                Some(Err(_)) | None => None,
+            },
+        )
+    };
+    wait_for("the image decodes", &mut cx, |cx| {
+        decoded_width(cx) == Some(600)
+    });
+
+    // An image wider than the usual body widens the sheet (`docs/design.md`, Look).
+    std::fs::write(&path, png(1000, 40, gray)).unwrap();
+    wait_for("the sheet fits the new image", &mut cx, |cx| {
+        bounds("preview-sheet", cx).size.width == px(1024.)
+    });
+}
+
+#[gpui::test]
+fn a_diff_refreshes_after_the_file_changes(cx: &mut TestAppContext) {
+    let repo = testing::repo("reload-diff", &[("a.txt", "a\n")]);
+    testing::write(&repo, "a.txt", "a\nb\n");
+    let (window, mut cx) = open(&repo, cx);
+    wait_for("the sidebar lists the change", &mut cx, |cx| {
+        entries(&window, cx) == ["a.txt"]
+    });
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-g enter"));
+    let shows_line = |line: &str, cx: &mut VisualTestContext| matches!(preview(&window, cx), Some(Preview::Diff(diff)) if diff.contains(line));
+    wait_for("the preview shows the diff", &mut cx, |cx| {
+        shows_line("+b", cx)
+    });
+
+    testing::write(&repo, "a.txt", "a\nb\nc\n");
+    wait_for("the diff shows the new line", &mut cx, |cx| {
+        shows_line("+c", cx)
+    });
+}

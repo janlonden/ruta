@@ -23,7 +23,7 @@ use crate::preview::SheetRoom;
 use crate::preview_view::{self, PreviewEvent, PreviewView};
 use crate::settings;
 use crate::sidebar::{self, Sidebar, SidebarState, View};
-use crate::sidebar_listing::SidebarListing;
+use crate::sidebar_listing::{Listed, SidebarListing};
 use crate::sidebar_view::{SidebarEvent, SidebarView};
 
 /// How often the window asks the focused terminal for its folder. Nothing signals a `cd`, so
@@ -46,6 +46,7 @@ pub(super) struct WindowSidebar {
     _sidebar_events: Subscription,
     /// The toolbar shows the sidebar's view, its number of changes and its folder.
     _sidebar_changes: Subscription,
+    _listings: Subscription,
     _folder_timer: Task<()>,
 }
 
@@ -76,6 +77,11 @@ impl WindowSidebar {
                 SidebarEvent::Leave => this.leave_sidebar(window, cx),
             });
         let sidebar_changes = cx.observe(&view, |_, _, cx| cx.notify());
+        let listings = cx.subscribe_in(&listing, window, |this, _, _: &Listed, window, cx| {
+            if let Some(preview) = this.preview().cloned() {
+                preview.update(cx, |preview, cx| preview.refresh_change(window, cx));
+            }
+        });
         let folder_timer = RutaWindow::every(
             FOLDER_INTERVAL,
             async |this, cx| this.update(cx, RutaWindow::follow_focused_folder),
@@ -87,6 +93,7 @@ impl WindowSidebar {
             view,
             _sidebar_events: sidebar_events,
             _sidebar_changes: sidebar_changes,
+            _listings: listings,
             _folder_timer: folder_timer,
         }
     }
