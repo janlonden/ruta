@@ -119,8 +119,7 @@ fn new_host_id() -> HostId {
 pub(crate) struct SessionEnd(Arc<Host>);
 
 impl SessionEnd {
-    /// Writes the file of every terminal whose output its file lacks, and keeps every file from
-    /// then on, so that the shells that the system ends next come back at the next launch
+    /// Writes the file of every terminal, and keeps every file from then on, so that the shells that the system ends next come back at the next launch
     /// (`docs/design.md`, Windows and quitting).
     pub(crate) fn write_every_terminal(&self) {
         self.0.lock().session_ended = true;

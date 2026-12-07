@@ -33,14 +33,13 @@ pub(crate) enum Occasion {
 }
 
 /// Whether a terminal is due for a write. `last_output` is when the last output that its file
-/// lacks arrived, or `None` when the file has all of it.
+/// lacks arrived, or `None` when the file has all of it. At the signal of a logout or a
+/// shutdown every terminal is due, so that each has a file when the system ends its shell,
+/// even one whose file has gone since its last write.
 #[must_use]
 pub(crate) fn is_due(last_output: Option<Instant>, occasion: Occasion) -> bool {
-    let Some(last_output) = last_output else {
-        return false;
-    };
     match occasion {
-        Occasion::At(now) => now >= last_output + QUIET,
+        Occasion::At(now) => last_output.is_some_and(|last_output| now >= last_output + QUIET),
         Occasion::SessionEnds => true,
     }
 }

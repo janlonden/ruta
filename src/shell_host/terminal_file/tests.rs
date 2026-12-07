@@ -10,10 +10,10 @@ fn seconds(seconds: f64) -> Duration {
 }
 
 #[test]
-fn a_terminal_whose_file_has_all_its_output_is_never_due() {
+fn a_terminal_whose_file_has_all_its_output_is_not_due_on_the_clock() {
     let now = Instant::now();
     assert!(!is_due(None, Occasion::At(now)));
-    assert!(!is_due(None, Occasion::SessionEnds));
+    assert!(!is_due(None, Occasion::At(now + seconds(60.0))));
 }
 
 #[test]
@@ -48,7 +48,7 @@ fn a_terminal_is_due_5_seconds_after_its_output_stops() {
 }
 
 #[test]
-fn the_signal_of_a_logout_makes_every_terminal_with_unwritten_output_due_at_once() {
+fn the_signal_of_a_logout_makes_every_terminal_due_at_once() {
     let start = Instant::now();
     let now = start + seconds(10.0);
     let terminals = [
@@ -61,7 +61,7 @@ fn the_signal_of_a_logout_makes_every_terminal_with_unwritten_output_due_at_once
         .iter()
         .map(|&last_output| is_due(last_output, Occasion::SessionEnds))
         .collect();
-    assert_eq!(due, [true, true, false, true]);
+    assert_eq!(due, [true, true, true, true]);
 }
 
 #[test]

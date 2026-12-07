@@ -154,6 +154,19 @@ fn the_end_of_the_session_writes_every_terminal_at_once_and_keeps_the_files() {
     assert!(file.exists());
 }
 
+#[test]
+fn the_end_of_the_session_writes_a_terminal_whose_file_had_all_its_output() {
+    let (connection, terminals, session_end) = host_writing_files();
+    let (_, file) = open_and_print(&connection, &terminals);
+    wait_for_marker_in(&file);
+    std::fs::remove_file(&file).unwrap();
+    session_end.write_every_terminal();
+    let text = TerminalFile::decode(&std::fs::read(&file).unwrap())
+        .unwrap()
+        .text;
+    assert!(String::from_utf8_lossy(&text).contains("marker-42"));
+}
+
 /// The Claude Code session in the file at `path`, once the end of the session wrote it.
 fn claude_session_in(path: &Path, session_end: &SessionEnd) -> Option<String> {
     session_end.write_every_terminal();
