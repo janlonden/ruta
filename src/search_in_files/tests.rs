@@ -182,6 +182,20 @@ fn the_heading_of_the_top_file_stays_in_the_first_row_while_the_rows_scroll() {
 }
 
 #[test]
+fn the_wheel_never_leaves_the_selected_match_under_the_heading() {
+    // The first match is selected, on the row under the heading. A turn down would put it in
+    // the top row, so the rows step past it.
+    let down = one_file(20).scrolled(1.);
+    assert_eq!(rows(&down)[..2], ["a.rs 20", "   3 x"]);
+    // A turn back up would put it in the top row too, so it shows under the heading.
+    let up = one_file(20).scrolled(2.).scrolled(-1.);
+    assert_eq!(rows(&up)[..2], ["a.rs 20", ">  1 x"]);
+    // Past the selection the wheel moves one row at a time.
+    let further = down.scrolled(1.);
+    assert_eq!(rows(&further)[..2], ["a.rs 20", "   4 x"]);
+}
+
+#[test]
 fn a_selection_that_moves_past_the_last_row_scrolls_it_into_view_under_the_heading() {
     let search = (0..12).fold(one_file(20), |search, _| search.select_next());
     let shown = rows(&search);

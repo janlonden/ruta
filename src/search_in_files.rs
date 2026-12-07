@@ -459,8 +459,15 @@ impl Scroll for SearchInFiles {
         self.selection.shown(self.row_count())
     }
 
+    /// The search after the wheel turned. The heading of the top file covers the top row, so
+    /// the rows never stop where it would hide the selected match (`docs/design.md`, Search in
+    /// files).
     fn scrolled(self, rows: f32) -> SearchInFiles {
-        let selection = self.selection.scrolled(rows, self.row_count());
+        let count = self.row_count();
+        let selection = self
+            .selection
+            .scrolled(rows, count)
+            .uncovered(rows > 0., count, COVERED);
         SearchInFiles { selection, ..self }
     }
 }

@@ -194,6 +194,29 @@ impl Selection {
             ..self
         }
     }
+
+    /// The selection with its rows moved when the first `covered` rows, which a heading
+    /// covers, hide the selected row after a turn of the wheel. After a turn `down` the rows
+    /// step past the selected row, so the next row comes into view. After a turn up, and at the
+    /// end of the list, they move back so the selected row shows under the heading.
+    #[must_use]
+    pub(crate) fn uncovered(self, down: bool, count: usize, covered: usize) -> Selection {
+        let first = self.shown(count).start;
+        if !(first..first + covered).contains(&self.index) {
+            return self;
+        }
+        let past = self.index + 1;
+        let first = if down && past <= first_shown_at_end(count) {
+            past
+        } else {
+            self.index.saturating_sub(covered)
+        };
+        Selection {
+            first,
+            remainder: 0.,
+            ..self
+        }
+    }
 }
 
 /// The first row that shows when a list of `count` rows is scrolled to its end.
