@@ -179,3 +179,6 @@ impl ParsedTerminal {
         &mut self.term
     }
 }
+
+#[cfg(test)]
+mod tests;
