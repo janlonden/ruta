@@ -291,24 +291,28 @@ impl Host {
     fn write(&self, occasion: Occasion) {
         let _disk = crate::locking::lock(&self.disk);
         let saved = SystemTime::now();
-        let files: Vec<(ShellId, TerminalFile)> = self
-            .lock()
-            .shells
-            .iter_mut()
-            .filter(|(_, shell)| terminal_file::is_due(shell.last_unwritten_output, occasion))
-            .map(|(&id, shell)| {
-                shell.last_unwritten_output = None;
-                let text = shell.parsed.text();
-                (
-                    id,
-                    TerminalFile {
+        let files: Vec<(ShellId, TerminalFile)> = {
+            let mut registry = self.lock();
+            let files: Vec<(ShellId, TerminalFile)> = registry
+                .shells
+                .iter_mut()
+                .filter(|(_, shell)| terminal_file::is_due(shell.last_unwritten_output, occasion))
+                .map(|(&id, shell)| {
+                    let file = TerminalFile {
                         saved,
-                        text,
+                        text: shell.parsed.text(),
                         claude_session: shell.claude_session.clone(),
-                    },
-                )
-            })
-            .collect();
+                    };
+                    (id, file)
+                })
+                .collect();
+            for (id, _) in &files {
+                if let Some(shell) = registry.shells.get_mut(id) {
+                    shell.last_unwritten_output = None;
+                }
+            }
+            files
+        };
         for (id, file) in files {
             let name = terminal_file::file_name(self.id, id);
             // A write that fails leaves the file of the write before, and the shell host has
