@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 
@@ -45,6 +46,26 @@ pub(crate) fn file_folder(path: &Path) -> (notify::Result<RecommendedWatcher>, E
         Ok(watcher)
     });
     (watcher, events)
+}
+
+/// Waits for the next of `events` that `wanted` accepts, then for the timer that `settle`
+/// starts, and drops the events that came in the meantime, because an editor, an agent or a
+/// build writes a change in several steps. Returns `false` once the watcher is gone.
+pub(crate) async fn next_change<F: Future<Output = ()>>(
+    events: &mut Events,
+    wanted: impl Fn(&notify::Result<notify::Event>) -> bool,
+    settle: impl FnOnce() -> F,
+) -> bool {
+    loop {
+        match events.next().await {
+            Some(event) if wanted(&event) => break,
+            Some(_) => {}
+            None => return false,
+        }
+    }
+    settle().await;
+    while events.try_recv().is_ok() {}
+    true
 }
 
 /// Whether a watcher event may have changed the file at `path`. A rename carries both paths,

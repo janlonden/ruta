@@ -8,7 +8,6 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use futures::StreamExt;
 use gpui::{Context, EventEmitter, Task, prelude::*};
 
 use crate::file_tree;
@@ -236,12 +235,13 @@ impl SidebarListing {
                     this.locate(cx);
                 }
             };
-            while let Some(event) = events.next().await {
-                if !watch::matters(&event, git_dir.as_deref()) {
-                    continue;
-                }
-                cx.background_executor().timer(SETTLE).await;
-                while events.try_recv().is_ok() {}
+            while watch::next_change(
+                &mut events,
+                |event| watch::matters(event, git_dir.as_deref()),
+                || cx.background_executor().timer(SETTLE),
+            )
+            .await
+            {
                 if this.update(cx, on_change).is_err() {
                     break;
                 }

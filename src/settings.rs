@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use futures::StreamExt;
 use gpui::{App, AppContext, Global};
 
 use crate::actions;
@@ -195,12 +194,13 @@ pub fn watch(path: PathBuf, then: impl FnOnce(&mut App) + 'static, cx: &mut App)
             then(cx);
         });
         let _watcher = watcher;
-        while let Some(event) = events.next().await {
-            if !watch::is_about(&event, &path) {
-                continue;
-            }
-            cx.background_executor().timer(SETTLE).await;
-            while events.try_recv().is_ok() {}
+        while watch::next_change(
+            &mut events,
+            |event| watch::is_about(event, &path),
+            || cx.background_executor().timer(SETTLE),
+        )
+        .await
+        {
             let path = path.clone();
             let result = cx.background_spawn(async move { load(&path) }).await;
             cx.update(|cx| apply(result, cx));

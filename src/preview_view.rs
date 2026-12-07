@@ -7,8 +7,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use futures::StreamExt;
-
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
     ImgResourceLoader, IntoElement, MouseButton, ObjectFit, Render, Resource,
@@ -179,12 +177,13 @@ impl PreviewView {
             let Ok(_watcher) = watcher else {
                 return;
             };
-            while let Some(event) = events.next().await {
-                if !watch::is_about(&event, &path) {
-                    continue;
-                }
-                cx.background_executor().timer(SETTLE).await;
-                while events.try_recv().is_ok() {}
+            while watch::next_change(
+                &mut events,
+                |event| watch::is_about(event, &path),
+                || cx.background_executor().timer(SETTLE),
+            )
+            .await
+            {
                 let reloads =
                     this.update_in(cx, |this, window, cx| this.load(Load::Reload, window, cx));
                 if reloads.is_err() {
