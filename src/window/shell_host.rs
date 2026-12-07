@@ -9,7 +9,7 @@ use futures::channel::mpsc::UnboundedReceiver;
 use gpui::App;
 
 use crate::pty::{Event, Pty};
-use crate::shell_host::{Connection, HostId, OtherVersion, Restored, RunningShells, ShellId};
+use crate::shell_host::{Connection, HostId, OtherVersion, RestoredShell, RunningShells, ShellId};
 use crate::shell_program::Shell;
 use crate::terminal_view::INITIAL_SIZE;
 
@@ -92,11 +92,11 @@ pub(crate) fn set_terminals_folder(saved_path: &Path, cx: &mut App) {
 
 /// What a terminal gets from the file `name` of a shell that a logout or a reboot ended, or
 /// nothing when `name` is `None`.
-pub(crate) fn restored(name: Option<&str>, cx: &App) -> Restored {
+pub(crate) fn restored_shell(name: Option<&str>, cx: &App) -> RestoredShell {
     // The read blocks the main thread, as the launch's read of the saved windows does, because
     // the terminal parses the text before the shell's first output.
     name.zip(cx.try_global::<TerminalsFolder>())
-        .map_or_default(|(name, terminals)| crate::shell_host::restored(&terminals.0, name))
+        .map_or_default(|(name, terminals)| crate::shell_host::restored_shell(&terminals.0, name))
 }
 
 /// Starts `shell` in `folder` in a new PTY, and returns it with the receiver of its events.

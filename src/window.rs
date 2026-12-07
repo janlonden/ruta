@@ -387,23 +387,24 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) -> bool {
         let shell = self.shell_to_run(shell, cx);
-        let restored = shell_host::restored(terminal_file, cx);
-        let (pty, events) = match shell_host::spawn(&shell, folder, &restored.text, cx) {
-            Ok(spawned) => spawned,
-            Err(error) => {
-                let problem = format!(
-                    "{} can't start in {}: {error:#}",
-                    shell.program,
-                    folder.display()
-                );
-                self.set_shell_problem(Some(problem), cx);
-                self.change_arrangement(|arrangement| arrangement.close(id), window, cx);
-                return false;
-            }
-        };
+        let restored_shell = shell_host::restored_shell(terminal_file, cx);
+        let (pty, events) =
+            match shell_host::spawn(&shell, folder, &restored_shell.restored_text, cx) {
+                Ok(spawned) => spawned,
+                Err(error) => {
+                    let problem = format!(
+                        "{} can't start in {}: {error:#}",
+                        shell.program,
+                        folder.display()
+                    );
+                    self.set_shell_problem(Some(problem), cx);
+                    self.change_arrangement(|arrangement| arrangement.close(id), window, cx);
+                    return false;
+                }
+            };
         self.set_shell_problem(None, cx);
         // The shell has started, and it reads the line once it shows its prompt.
-        if let Some(session) = &restored.claude_session {
+        if let Some(session) = &restored_shell.claude_session {
             pty.write(
                 crate::claude_session::resume_line(session, Platform::current()).into_bytes(),
             );

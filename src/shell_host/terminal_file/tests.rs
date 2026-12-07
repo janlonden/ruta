@@ -147,7 +147,7 @@ const DECEMBER_4: u64 = 1_796_398_950;
 fn a_restored_terminal_shows_the_saved_text_then_a_dim_line_with_the_local_time_of_the_save() {
     let file = saved_at(DECEMBER_4, b"\x1b[0;31m$ ls\x1b[0m\r\nsrc");
     assert_eq!(
-        String::from_utf8(file.restored(2 * 3600)).unwrap(),
+        String::from_utf8(file.restored_text(2 * 3600)).unwrap(),
         "\x1b[0;31m$ ls\x1b[0m\r\nsrc\r\n\x1b[90mRestored from 4 Dec 17:42\x1b[0m\r\n"
     );
 }
@@ -157,7 +157,8 @@ fn the_date_of_the_dim_line_follows_the_offset_across_midnight_a_leap_day_and_a_
     // 2024-02-29 23:05 UTC and 1999-12-31 23:59 UTC.
     let leap_day = saved_at(1_709_247_900, b"");
     let new_years_eve = saved_at(946_684_740, b"");
-    let line = |file: &TerminalFile, offset: i64| String::from_utf8(file.restored(offset)).unwrap();
+    let line =
+        |file: &TerminalFile, offset: i64| String::from_utf8(file.restored_text(offset)).unwrap();
     assert_eq!(
         line(&leap_day, 3600),
         "\x1b[90mRestored from 1 Mar 00:05\x1b[0m\r\n"
@@ -182,7 +183,7 @@ fn a_saved_text_too_long_for_one_frame_keeps_its_end_from_the_start_of_a_line() 
     let lines = vec![line.as_str(); 60_000].join("\r\n");
     assert!(lines.len() > RESTORED_TEXT);
     let file = saved_at(DECEMBER_4, lines.as_bytes());
-    let restored = file.restored(0);
+    let restored = file.restored_text(0);
     assert!(restored.len() <= RESTORED_TEXT + 100);
     assert!(restored.starts_with(line.as_bytes()));
     assert!(restored.ends_with(b"\x1b[90mRestored from 4 Dec 15:42\x1b[0m\r\n"));

@@ -134,7 +134,7 @@ impl TerminalFile {
     /// starts on the line below. A text longer than `RESTORED_TEXT` keeps its end, from the
     /// start of a line.
     #[must_use]
-    pub(crate) fn restored(&self, utc_offset: i64) -> Vec<u8> {
+    pub(crate) fn restored_text(&self, utc_offset: i64) -> Vec<u8> {
         let text = last_part(&self.text);
         let line = restored_line(self.saved, utc_offset);
         let mut bytes = Vec::with_capacity(text.len() + 2 + line.len());

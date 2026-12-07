@@ -158,25 +158,26 @@ pub(crate) fn terminals_folder_next_to(saved: &Path) -> Option<PathBuf> {
     Some(saved.parent()?.join(TERMINALS))
 }
 
-/// What a terminal that a launch restores after a restart gets from its terminal file.
+/// What the new shell of a terminal gets from the terminal file of the shell that a logout or a
+/// reboot ended.
 #[derive(Default)]
-pub(crate) struct Restored {
-    /// The text above the new shell: the text that a shell host saved, and the dim line with
-    /// the local time of the write.
-    pub(crate) text: Vec<u8>,
+pub(crate) struct RestoredShell {
+    /// The restored text above the new shell: the text that a shell host saved, and the dim
+    /// line with the local time of the write.
+    pub(crate) restored_text: Vec<u8>,
     /// The Claude Code session that ran in the terminal, which the new shell resumes.
     pub(crate) claude_session: Option<String>,
 }
 
 /// What a terminal gets from the file `name` in the folder `terminals`, which is nothing when
 /// the file is missing or damaged.
-pub(crate) fn restored(terminals: &Path, name: &str) -> Restored {
+pub(crate) fn restored_shell(terminals: &Path, name: &str) -> RestoredShell {
     // Without the file the terminal starts empty, as a new terminal does.
     std::fs::read(terminals.join(name))
         .ok()
         .and_then(|bytes| TerminalFile::decode(&bytes))
-        .map_or_default(|file| Restored {
-            text: file.restored(crate::local_time::utc_offset(file.saved)),
+        .map_or_default(|file| RestoredShell {
+            restored_text: file.restored_text(crate::local_time::utc_offset(file.saved)),
             claude_session: file.claude_session,
         })
 }
