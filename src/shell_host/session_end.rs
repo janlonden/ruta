@@ -92,6 +92,7 @@ pub(crate) fn watch(session_end: SessionEnd) {
 
 #[cfg(windows)]
 mod window {
+    use std::ffi::OsStr;
     use std::sync::OnceLock;
 
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -110,10 +111,7 @@ mod window {
     /// the messages of the end of a session to top-level windows, and not to message-only
     /// ones.
     pub(super) fn run() {
-        let class: Vec<u16> = "ruta-shell-host-session-end"
-            .encode_utf16()
-            .chain(std::iter::once(0))
-            .collect();
+        let class = super::super::pipe::wide(OsStr::new("ruta-shell-host-session-end"));
         // SAFETY: a null name asks for the module of the program, which is loaded while the
         // program runs.
         let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
