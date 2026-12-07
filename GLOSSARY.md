@@ -41,7 +41,7 @@ A terminal whose shell waits at its prompt.
 _Avoid_: Inactive terminal
 
 **Shell host**:
-The `ruta` process that owns the shells and keeps the last 4 MiB of each one's output. A window opens, resizes and ends its shells through it.
+The `ruta` process that owns the shells and keeps a parsed terminal of each one. A window opens, resizes and ends its shells through it, and gets the state of each shell's terminal when it connects.
 _Avoid_: Daemon, server, mux, backend
 
 **Shell integration**:
