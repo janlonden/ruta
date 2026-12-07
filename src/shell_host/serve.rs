@@ -92,7 +92,7 @@ fn make_private_folder(folder: &Path) -> anyhow::Result<()> {
 pub(crate) fn serve(listener: &StreamListener, socket: &Path) {
     let host = Arc::new(Host {
         id: new_host_id(),
-        state: Mutex::new(State::default()),
+        registry: Mutex::new(Registry::default()),
         socket: socket.to_path_buf(),
     });
     for stream in listener.incoming() {
@@ -121,12 +121,13 @@ fn new_host_id() -> HostId {
 /// The shell host's shells and windows, shared by the threads of the windows and the shells.
 struct Host {
     id: HostId,
-    state: Mutex<State>,
+    registry: Mutex<Registry>,
     socket: PathBuf,
 }
 
+/// The shells and the connected windows, which the threads of the windows and the shells share.
 #[derive(Default)]
-struct State {
+struct Registry {
     shells: HashMap<ShellId, HostedShell>,
     /// The frames for each connected window, which its writer thread sends.
     windows: HashMap<WindowId, Sender<Vec<u8>>>,
@@ -169,7 +170,15 @@ impl HostedShell {
     }
 }
 
-impl State {
+/// Whether output that goes to `window` reaches one.
+fn delivery_to(window: Option<WindowId>) -> Delivery {
+    match window {
+        Some(_) => Delivery::Sent,
+        None => Delivery::Kept,
+    }
+}
+
+impl Registry {
     fn send(&self, window: WindowId, message: &ToWindow) {
         self.send_frame(window, message.encode());
     }
@@ -197,16 +206,16 @@ impl State {
 }
 
 impl Host {
-    fn lock(&self) -> MutexGuard<'_, State> {
-        crate::locking::lock(&self.state)
+    fn lock(&self) -> MutexGuard<'_, Registry> {
+        crate::locking::lock(&self.registry)
     }
 
     /// Ends the accept loop once the shell host is idle.
     fn end_when_idle(&self) {
         let ended = {
-            let mut state = self.lock();
-            state.done = state.done || state.is_idle();
-            state.done
+            let mut registry = self.lock();
+            registry.done = registry.done || registry.is_idle();
+            registry.done
         };
         if ended {
             // The accept loop reads `done` after its next accept, which this connection
@@ -223,10 +232,10 @@ impl Host {
         };
         let (frames, outgoing) = mpsc::channel::<Vec<u8>>();
         let window = {
-            let mut state = self.lock();
-            let window = state.next_window;
-            state.next_window = WindowId(window.0 + 1);
-            state.windows.insert(window, frames);
+            let mut registry = self.lock();
+            let window = registry.next_window;
+            registry.next_window = WindowId(window.0 + 1);
+            registry.windows.insert(window, frames);
             window
         };
         let writing = std::thread::Builder::new()
@@ -267,9 +276,9 @@ impl Host {
     /// terminals only.
     fn disconnect(&self, window: WindowId) {
         {
-            let mut state = self.lock();
-            state.windows.remove(&window);
-            for shell in state.shells.values_mut() {
+            let mut registry = self.lock();
+            registry.windows.remove(&window);
+            for shell in registry.shells.values_mut() {
                 if shell.window == Some(window) {
                     shell.window = None;
                 }
@@ -281,9 +290,9 @@ impl Host {
     fn handle(self: &Arc<Host>, window: WindowId, message: ToHost) {
         match message {
             ToHost::Hello { .. } => {
-                let state = self.lock();
-                let shells = state.shells.len() as u32;
-                state.send(
+                let registry = self.lock();
+                let shells = registry.shells.len() as u32;
+                registry.send(
                     window,
                     &ToWindow::Hello {
                         version: VERSION,
@@ -315,8 +324,8 @@ impl Host {
             }
             ToHost::EndAll => self.lock().shells.clear(),
             ToHost::List { request } => {
-                let state = self.lock();
-                let mut shells: Vec<ListedShell> = state
+                let registry = self.lock();
+                let mut shells: Vec<ListedShell> = registry
                     .shells
                     .iter()
                     .map(|(&id, shell)| ListedShell {
@@ -330,7 +339,7 @@ impl Host {
                     host: self.id,
                     shells,
                 };
-                state.send(window, &ToWindow::Shells { request, running });
+                registry.send(window, &ToWindow::Shells { request, running });
             }
             ToHost::Attach { request, shell } => self.attach(window, request, shell),
             ToHost::Detach { shell } => {
@@ -341,13 +350,17 @@ impl Host {
                 }
             }
             ToHost::HandOver { request } => {
-                let state = self.lock();
-                let other = state.windows.keys().copied().find(|&other| other != window);
+                let registry = self.lock();
+                let other = registry
+                    .windows
+                    .keys()
+                    .copied()
+                    .find(|&other| other != window);
                 if let Some(other) = other {
-                    state.send(other, &ToWindow::OpenWindow);
+                    registry.send(other, &ToWindow::OpenWindow);
                 }
                 let handed = other.is_some();
-                state.send(window, &ToWindow::HandedOver { request, handed });
+                registry.send(window, &ToWindow::HandedOver { request, handed });
             }
         }
     }
@@ -372,10 +385,10 @@ impl Host {
         };
         let pid = hosted.pid();
         let id = {
-            let mut state = self.lock();
-            let id = ShellId(state.next_shell);
-            state.next_shell += 1;
-            state.shells.insert(
+            let mut registry = self.lock();
+            let id = ShellId(registry.next_shell);
+            registry.next_shell += 1;
+            registry.shells.insert(
                 id,
                 HostedShell {
                     control,
@@ -390,7 +403,7 @@ impl Host {
             );
             // The answer goes before the thread starts, so the window knows the shell before
             // its first output.
-            state.send(
+            registry.send(
                 window,
                 &ToWindow::Opened {
                     request,
@@ -409,53 +422,13 @@ impl Host {
         }
     }
 
-    /// Parses the shell's output into its terminal, keeps the folder it reports on Windows,
-    /// and sends both to its window when one is connected. Returns when the synchronized
-    /// update in progress times out.
-    fn output(&self, id: ShellId, bytes: &[u8]) -> Option<Instant> {
-        let mut state = self.lock();
-        let window = state.window_of(id);
-        if let Some(window) = window {
-            // The frame goes to the window's writer thread, which owns it until it is written,
-            // so each read gets a frame of its own, with the one copy of its bytes.
-            let frame = protocol::output_frame(id, bytes, Vec::new());
-            state.send_frame(window, frame);
-        }
-        let delivery = match window {
-            Some(_) => Delivery::Sent,
-            None => Delivery::Kept,
-        };
-        let shell = state.shells.get_mut(&id)?;
-        let deadline = shell.parsed.advance(bytes, delivery);
-        #[cfg(any(windows, test))]
-        if let Some(folder) = shell.new_folder(bytes)
-            && let Some(window) = window
-        {
-            state.send(window, &ToWindow::Folder { shell: id, folder });
-        }
-        deadline
-    }
-
-    /// Ends the synchronized update in the shell's terminal that timed out. Returns when the
-    /// next one times out.
-    fn end_sync(&self, id: ShellId) -> Option<Instant> {
-        let mut state = self.lock();
-        let delivery = match state.window_of(id) {
-            Some(_) => Delivery::Sent,
-            None => Delivery::Kept,
-        };
-        let shell = state.shells.get_mut(&id)?;
-        shell.parsed.end_sync(delivery);
-        shell.parsed.sync_deadline()
-    }
-
     /// Forgets a shell that exited, and tells its window.
     fn exited(&self, id: ShellId) {
         {
-            let mut state = self.lock();
-            let window = state.shells.remove(&id).and_then(|shell| shell.window);
+            let mut registry = self.lock();
+            let window = registry.shells.remove(&id).and_then(|shell| shell.window);
             if let Some(window) = window {
-                state.send(window, &ToWindow::Ended { shell: id });
+                registry.send(window, &ToWindow::Ended { shell: id });
             }
         }
         self.end_when_idle();
@@ -464,39 +437,66 @@ impl Host {
     /// Sends the state of the shell's terminal to `window`, which receives its output from now
     /// on.
     fn attach(&self, window: WindowId, request: RequestId, id: ShellId) {
-        let mut state = self.lock();
-        let Some(shell) = state.shells.get_mut(&id) else {
-            state.send(window, &ToWindow::NotAttached { request });
+        let mut registry = self.lock();
+        let Some(shell) = registry.shells.get_mut(&id) else {
+            registry.send(window, &ToWindow::NotAttached { request });
             return;
         };
         shell.window = Some(window);
-        let terminal = shell.parsed.state();
+        let replay = shell.parsed.take_replay();
         let frames = protocol::replay_frames(
             request,
             id,
-            &terminal.bytes,
-            terminal.bell,
+            &replay.state,
+            replay.bell,
             shell.folder.as_deref(),
         );
         for frame in frames {
-            state.send_frame(window, frame);
+            registry.send_frame(window, frame);
         }
     }
 }
 
-/// Hands a shell's output to the shell host.
+/// Hands the output of the shell `id` to the shell host, which holds every shell.
 struct HostedOutput {
     host: Arc<Host>,
     id: ShellId,
 }
 
 impl ShellOutput for HostedOutput {
+    /// Parses the shell's output into its terminal, keeps the folder it reports on Windows,
+    /// and sends both to its window when one is connected.
     fn output(&mut self, bytes: &[u8]) -> Option<Instant> {
-        self.host.output(self.id, bytes)
+        let mut registry = self.host.lock();
+        let window = registry.window_of(self.id);
+        if let Some(window) = window {
+            // The frame goes to the window's writer thread, which owns it until it is written,
+            // so each read gets a frame of its own, with the one copy of its bytes.
+            let frame = protocol::output_frame(self.id, bytes, Vec::new());
+            registry.send_frame(window, frame);
+        }
+        let delivery = delivery_to(window);
+        let shell = registry.shells.get_mut(&self.id)?;
+        let deadline = shell.parsed.advance(bytes, delivery);
+        #[cfg(any(windows, test))]
+        if let Some(folder) = shell.new_folder(bytes)
+            && let Some(window) = window
+        {
+            registry.send(
+                window,
+                &ToWindow::Folder {
+                    shell: self.id,
+                    folder,
+                },
+            );
+        }
+        deadline
     }
 
     fn end_sync(&mut self) -> Option<Instant> {
-        self.host.end_sync(self.id)
+        let mut registry = self.host.lock();
+        let delivery = delivery_to(registry.window_of(self.id));
+        registry.shells.get_mut(&self.id)?.parsed.end_sync(delivery)
     }
 
     fn exited(self) {

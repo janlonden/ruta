@@ -1,8 +1,8 @@
 //! The shell host: the `ruta` process that owns the shells, and a window's connection to it
 //! (`docs/adr/0008-a-shell-host-keeps-the-shells-running-after-ruta-quits.md`). A window talks
-//! to it over a Unix socket on macOS and Linux, and over a named pipe on Windows. `protocol`,
-//! `socket` and `state` are in the pure core, and this file, `connection`, `feed`,
-//! `other_version`, `parsed`, `pipe` and `serve` are in the edge layer.
+//! to it over a Unix socket on macOS and Linux, and over a named pipe on Windows. `parsed`,
+//! `protocol`, `screens` and `socket` are in the pure core, and this file, `connection`,
+//! `feed`, `other_version`, `pipe` and `serve` are in the edge layer.
 
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Read};
@@ -22,9 +22,9 @@ mod parsed;
 #[cfg(windows)]
 mod pipe;
 mod protocol;
+mod screens;
 mod serve;
 mod socket;
-mod state;
 
 #[cfg(windows)]
 use pipe::{Listener as StreamListener, Stream};

@@ -19,9 +19,12 @@ fn a_bell_in_a_synchronized_update_that_a_connect_ends_sets_the_attention_mark()
     for delivery in [Delivery::Sent, Delivery::Kept] {
         let mut terminal = ParsedTerminal::new(SIZE);
         terminal.advance(b"\x1b[?2026hbefore the bell\x07", delivery);
-        assert!(terminal.state().bell, "after output that was {delivery:?}");
         assert!(
-            !terminal.state().bell,
+            terminal.take_replay().bell,
+            "after output that was {delivery:?}"
+        );
+        assert!(
+            !terminal.take_replay().bell,
             "at a second connect after {delivery:?}"
         );
     }

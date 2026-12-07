@@ -73,16 +73,16 @@ fn assert_round_trip(bytes: &str) {
     for size in SIZES {
         let mut original = ParsedTerminal::new(size);
         original.advance(bytes.as_bytes(), Delivery::Sent);
-        let state = original.state();
+        let replay = original.take_replay();
         // A state leaves the terminal as it was.
-        let again = original.state();
+        let again = original.take_replay();
         assert_eq!(
-            String::from_utf8_lossy(&again.bytes),
-            String::from_utf8_lossy(&state.bytes),
+            String::from_utf8_lossy(&again.state),
+            String::from_utf8_lossy(&replay.state),
             "a second state at {size:?}"
         );
         let mut rebuilt = ParsedTerminal::new(size);
-        rebuilt.advance(&state.bytes, Delivery::Sent);
+        rebuilt.advance(&replay.state, Delivery::Sent);
         assert_same(&mut original, &mut rebuilt, size);
     }
 }

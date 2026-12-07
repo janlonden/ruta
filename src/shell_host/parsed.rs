@@ -1,6 +1,7 @@
 //! The parsed terminal that the shell host keeps of each shell: an alacritty `Term` of the
 //! shell's size that every byte of its output goes into, and whether a bell rang in output
-//! that no window received (ADR 0009). This module is in the edge layer.
+//! that no window received (ADR 0009). This module is in the pure core, and its terminal
+//! changes in place, as `docs/rust-standards.md` allows on a hot path.
 
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -9,7 +10,7 @@ use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
-use super::state::{Alternate, Screens, colors_of};
+use super::screens::{self, Alternate, Screens};
 use crate::locking::lock;
 use crate::pty::{Size, term_config};
 
@@ -22,11 +23,11 @@ pub(crate) enum Delivery {
     Kept,
 }
 
-/// What a window that connects gets of a shell.
+/// What a window that attaches a shell gets of it, which the protocol's replay message carries.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct State {
-    /// The escape sequences that rebuild the terminal in a new one.
-    pub(crate) bytes: Vec<u8>,
+pub(crate) struct Replay {
+    /// The state: the escape sequences that rebuild the terminal in a new one.
+    pub(crate) state: Vec<u8>,
     /// Whether a bell rang in output that no window received.
     pub(crate) bell: bool,
 }
@@ -91,14 +92,16 @@ impl ParsedTerminal {
     }
 
     /// When the synchronized update in progress times out.
-    pub(crate) fn sync_deadline(&self) -> Option<Instant> {
+    fn sync_deadline(&self) -> Option<Instant> {
         self.parser.sync_timeout().sync_timeout()
     }
 
-    /// Ends a synchronized update that timed out, as alacritty's `EventLoop` does.
-    pub(crate) fn end_sync(&mut self, delivery: Delivery) {
+    /// Ends a synchronized update that timed out, as alacritty's `EventLoop` does. Returns when
+    /// the next one times out.
+    pub(crate) fn end_sync(&mut self, delivery: Delivery) -> Option<Instant> {
         self.parser.stop_sync(&mut self.term);
         self.note_bell(delivery);
+        self.sync_deadline()
     }
 
     /// Reflows the terminal to the shell's new size, as the window's terminal does.
@@ -112,29 +115,40 @@ impl ParsedTerminal {
         self.unreceived_bell |= rang && delivery == Delivery::Kept;
     }
 
-    /// What a window that connects gets: the escape sequences that rebuild the terminal, and
-    /// whether a bell rang that no window received, which the window then counts as received.
-    /// A synchronized update in progress ends first, so its bytes are part of the state.
-    pub(crate) fn state(&mut self) -> State {
+    /// What a window that attaches the shell gets: the state, and whether a bell rang that no
+    /// window received, which counts as received from then on. A synchronized update in
+    /// progress ends first, so its bytes are part of the state.
+    pub(crate) fn take_replay(&mut self) -> Replay {
         if self.sync_deadline().is_some() {
-            self.end_sync(Delivery::Kept);
+            // The update has ended, so no deadline follows.
+            let _ = self.end_sync(Delivery::Kept);
         }
         let title = lock(&self.listener.0).title.clone();
-        let bytes = if self.term.mode().contains(TermMode::ALT_SCREEN) {
+        let state = if self.term.mode().contains(TermMode::ALT_SCREEN) {
             self.state_on_the_alternate_screen(title.as_deref())
         } else {
-            Screens {
-                primary: self.term.grid(),
-                alternate: None,
-                mode: *self.term.mode(),
-                colors: colors_of(self.term.colors()),
-                cursor_style: self.term.cursor_style(),
-                title: title.as_deref(),
-            }
-            .rebuild()
+            self.screens(None, *self.term.mode(), title.as_deref())
+                .rebuild()
         };
         let bell = std::mem::take(&mut self.unreceived_bell);
-        State { bytes, bell }
+        Replay { state, bell }
+    }
+
+    /// The screens of the terminal under `alternate`, in `mode`, with `title`.
+    fn screens<'a>(
+        &'a self,
+        alternate: Option<Alternate<'a>>,
+        mode: TermMode,
+        title: Option<&'a str>,
+    ) -> Screens<'a> {
+        Screens {
+            primary: self.term.grid(),
+            alternate,
+            mode,
+            colors: screens::colors_of(self.term.colors()),
+            cursor_style: self.term.cursor_style(),
+            title,
+        }
     }
 
     /// The state while a program shows the alternate screen. alacritty's `Term` shows the
@@ -144,28 +158,21 @@ impl ParsedTerminal {
         let mode = *self.term.mode();
         let alternate = self.term.grid().clone();
         self.term.swap_alt();
-        let bytes = Screens {
-            primary: self.term.grid(),
-            alternate: Some(Alternate {
-                grid: &alternate,
-                primary_keyboard: *self.term.mode(),
-            }),
-            mode,
-            colors: colors_of(self.term.colors()),
-            cursor_style: self.term.cursor_style(),
-            title,
-        }
-        .rebuild();
+        let shown = Alternate {
+            grid: &alternate,
+            primary_keyboard: *self.term.mode(),
+        };
+        let state = self.screens(Some(shown), mode, title).rebuild();
         self.term.swap_alt();
         *self.term.grid_mut() = alternate;
         // The swaps set the Kitty keyboard flags from the top of their stack, which a program
         // may have replaced without a push.
         let flags = mode & TermMode::KITTY_KEYBOARD_PROTOCOL;
         if *self.term.mode() & TermMode::KITTY_KEYBOARD_PROTOCOL != flags {
-            let replace = format!("\x1b[={};1u", super::state::keyboard_flags(flags));
+            let replace = format!("\x1b[={};1u", screens::keyboard_flags(flags));
             Processor::<StdSyncHandler>::new().advance(&mut self.term, replace.as_bytes());
         }
-        bytes
+        state
     }
 
     /// The title that a program set.
