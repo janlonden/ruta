@@ -90,8 +90,10 @@ pub(crate) fn back_to(was: Keyboard, sidebar_shown: bool, preview_open: bool) ->
 /// the keyboard. While the sidebar has the keyboard, Focus right, hiding the sidebar and
 /// leaving the sidebar give it to a terminal, so they close the preview too. The focus keys do nothing in the
 /// preview, and the other commands act on the preview's file, open a box that returns to it,
-/// or leave the keyboard where it is (`docs/design.md`, Keyboard). "Open in editor" and "Open
-/// the config file" close the preview once their terminal opens. A restore closes it in
+/// or leave the keyboard where it is (`docs/design.md`, Keyboard). "Open in editor", "New
+/// terminal here", "New terminal in folder…" and "Open the config file" close the preview
+/// once their terminal opens: the first two act on the preview's file, and a cancelled folder
+/// dialog opens nothing. A restore closes it in
 /// `RutaWindow::restore`, which every way of restoring goes through.
 pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
     match command {
@@ -122,6 +124,7 @@ pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::ResetFontSize
         | Command::ToggleFullScreen
         | Command::OpenConfig
+        | Command::NewTerminalInFolder
         | Command::RestoreMinimized(_)
         | Command::Copy
         | Command::Paste
@@ -141,6 +144,7 @@ pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::FindFile
         | Command::CopyPath
         | Command::OpenInEditor
+        | Command::NewTerminalHere
         | Command::ShowInFileManager
         | Command::OpenWithDefaultApp
         | Command::SidebarSelectNext

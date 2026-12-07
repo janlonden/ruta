@@ -75,10 +75,12 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(path) = self.sidebar(cx).selected_path() else {
+        let sidebar = self.sidebar(cx);
+        let (Some(path), Some(folder)) = (sidebar.selected_path(), sidebar.selected_folder_path())
+        else {
             return;
         };
-        let menu = Menu::for_sidebar_entry(path, settings::config(cx), Platform::current());
+        let menu = Menu::for_sidebar_entry(path, folder, settings::config(cx), Platform::current());
         self.show_menu(menu, position, window, cx);
     }
 
@@ -115,6 +117,7 @@ impl RutaWindow {
             Choice::CloseMinimized(id) => self.close_with_confirmation(id, window, cx),
             Choice::CopyPath(path) => Self::copy_path_of(&path, cx),
             Choice::OpenInEditor(path) => self.open_in_editor_at(&path, window, cx),
+            Choice::NewTerminalIn(folder) => self.new_terminal_in(&folder, window, cx),
             Choice::Handoff(kind, path) => sidebar::hand_off(kind, &path, cx),
         }
     }

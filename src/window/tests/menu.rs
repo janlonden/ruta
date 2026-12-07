@@ -151,6 +151,7 @@ fn a_right_click_on_a_sidebar_entry_offers_its_menu_and_copy_path_copies(cx: &mu
         [
             "Copy path",
             "Open in editor",
+            "New terminal here",
             "Show in file manager",
             "Open with default app",
             "Close all folders"
@@ -175,9 +176,9 @@ fn the_menu_of_a_sidebar_entry_hands_its_path_to_the_file_manager_and_the_defaul
     });
     let entry = cx.debug_bounds("sidebar-entry-0").unwrap();
     right_click(entry.center(), &mut cx);
-    cx.simulate_keystrokes("down down enter");
+    run_menu_item("Show in file manager", &window, &mut cx);
     right_click(entry.center(), &mut cx);
-    cx.simulate_keystrokes("down down down enter");
+    run_menu_item("Open with default app", &window, &mut cx);
 
     let path = repo.join("a.txt");
     let handoffs = cx.update(|_, cx| cx.default_global::<Handoffs>().0.clone());
@@ -187,6 +188,87 @@ fn the_menu_of_a_sidebar_entry_hands_its_path_to_the_file_manager_and_the_defaul
             (Handoff::ShowInFileManager, path.clone()),
             (Handoff::OpenWithDefaultApp, path)
         ]
+    );
+}
+
+/// Clicks the item of the open menu that says `label`.
+fn run_menu_item(label: &str, window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) {
+    let labels = menu_labels(window, cx).expect("a menu is open");
+    let index = labels
+        .iter()
+        .position(|item| item == label)
+        .unwrap_or_else(|| panic!("the menu has {label}: {labels:?}"));
+    let item = cx
+        .debug_bounds(format!("menu-item-{index}").leak())
+        .unwrap();
+    cx.simulate_click(item.center(), Modifiers::default());
+}
+
+/// Right-clicks the sidebar entry at `path`, relative to `repo`, once the sidebar lists it.
+fn right_click_entry(
+    repo: &Path,
+    path: &str,
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) {
+    let path = repo.join(path);
+    wait_for("the sidebar lists the entry", cx, |cx| {
+        window
+            .read_with(cx, |this, cx| {
+                let sidebar = this.sidebar(cx);
+                (0..sidebar.entries().len())
+                    .any(|index| sidebar.path_of(index) == Some(path.clone()))
+            })
+            .unwrap()
+    });
+    let index = window
+        .read_with(cx, |this, cx| {
+            let sidebar = this.sidebar(cx);
+            (0..sidebar.entries().len())
+                .position(|index| sidebar.path_of(index) == Some(path.clone()))
+                .unwrap()
+        })
+        .unwrap();
+    let entry = cx
+        .debug_bounds(format!("sidebar-entry-{index}").leak())
+        .unwrap();
+    right_click(entry.center(), cx);
+}
+
+#[gpui::test]
+fn new_terminal_here_on_a_folder_starts_a_terminal_in_that_folder(cx: &mut TestAppContext) {
+    let repo = testing::repo("menu-here-folder", &[("inner/b.txt", "b\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    let first = focused(&window, &mut cx);
+    right_click_entry(&repo, "inner", &window, &mut cx);
+    run_menu_item("New terminal here", &window, &mut cx);
+    let second = focused(&window, &mut cx);
+    assert_ne!(second, first);
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+    assert!(has_keyboard(&window, second, &mut cx));
+    assert_eq!(
+        folder_of(&window, second, &mut cx),
+        Some(repo.join("inner"))
+    );
+}
+
+#[gpui::test]
+fn new_terminal_here_on_a_file_starts_a_terminal_in_the_files_folder(cx: &mut TestAppContext) {
+    let repo = testing::repo("menu-here-file", &[("inner/b.txt", "b\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    let first = focused(&window, &mut cx);
+    right_click_entry(&repo, "inner", &window, &mut cx);
+    cx.simulate_keystrokes("escape");
+    // The right-click selected the folder, and the arrow opens it.
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-e right"));
+    right_click_entry(&repo, "inner/b.txt", &window, &mut cx);
+    run_menu_item("New terminal here", &window, &mut cx);
+    let second = focused(&window, &mut cx);
+    assert_ne!(second, first);
+    assert!(has_keyboard(&window, second, &mut cx));
+    assert_eq!(
+        folder_of(&window, second, &mut cx),
+        Some(repo.join("inner"))
     );
 }
 
