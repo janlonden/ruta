@@ -211,7 +211,9 @@ impl TerminalView {
         };
         match target {
             Target::Url(url) => cx.open_url(&url),
-            Target::File { path, .. } => cx.emit(TerminalEvent::OpenFile(path)),
+            Target::File { path, position } => {
+                cx.emit(TerminalEvent::OpenFile { path, position });
+            }
         }
         true
     }

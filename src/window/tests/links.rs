@@ -19,7 +19,7 @@ pub(super) fn link_modifier() -> Modifiers {
 
 /// Runs `command` after `clear` in the terminal with the keyboard, and waits until the screen
 /// starts with `shown`.
-fn run(
+pub(super) fn run(
     command: &str,
     shown: &str,
     window: &WindowHandle<RutaWindow>,
@@ -194,7 +194,10 @@ fn a_click_with_the_link_modifier_on_an_unfocused_terminal_only_focuses_it(
 }
 
 /// The path of the file in the preview, or `None` while the preview is closed.
-fn preview_path(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<PathBuf> {
+pub(super) fn preview_path(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> Option<PathBuf> {
     window
         .read_with(cx, |this, cx| {
             this.preview()
@@ -205,7 +208,7 @@ fn preview_path(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -
 
 /// Moves the pointer to `position` with the link modifier held, as the user does before a
 /// click, so the terminal checks whether the path under it names a file.
-fn point_with_link_modifier(position: Point<Pixels>, cx: &mut VisualTestContext) {
+pub(super) fn point_with_link_modifier(position: Point<Pixels>, cx: &mut VisualTestContext) {
     cx.simulate_mouse_move(position, None, link_modifier());
     cx.run_until_parked();
 }

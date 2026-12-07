@@ -1,0 +1,214 @@
+//! A path link with a line opens the preview scrolled to that line, with the line marked
+//! (`docs/design.md`, Mouse and Look).
+
+use gpui::TestAppContext;
+
+use super::links::{link_modifier, point_with_link_modifier, preview_path, run};
+use super::mouse::text_point;
+use super::reload::{numbered_lines, source_text, text_scrolled};
+use super::*;
+use crate::preview_view::MarkedLine;
+
+/// The line that the preview marks and where it sits, or `None` without a mark.
+fn marked_line(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> Option<MarkedLine> {
+    window
+        .read_with(cx, |this, cx| {
+            this.preview()
+                .and_then(|view| view.read(cx).marked_line(cx))
+        })
+        .unwrap()
+}
+
+/// Prints `link` in the window's terminal, clicks it with the link modifier and waits until
+/// the preview shows the file's text with a line marked.
+fn open_link(link: &str, window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) {
+    let id = focused(window, cx);
+    run(&format!("echo {link}"), link, window, id, cx);
+    point_with_link_modifier(text_point(1., 0.), cx);
+    cx.simulate_click(text_point(1., 0.), link_modifier());
+    wait_for("the preview marks a line", cx, |cx| {
+        marked_line(window, cx).is_some()
+    });
+}
+
+/// Whether the marked line sits about a third of the way down the body, as Jan picked in the
+/// prototype (`docs/design.md`, Look).
+fn sits_a_third_down(marked: MarkedLine) -> bool {
+    (marked.place - 1. / 3.).abs() < 0.05
+}
+
+#[gpui::test]
+fn a_click_on_a_path_with_a_line_opens_the_preview_with_that_line_in_view_and_marked(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("at-a-line", &[("src/grid.rs", &numbered_lines(""))]);
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+    cx.simulate_resize(size(px(1200.), px(800.)));
+    let id = focused(&window, &mut cx);
+
+    open_link("src/grid.rs:42:7", &window, &mut cx);
+    assert_eq!(
+        preview_path(&window, &mut cx),
+        Some(repo.join("src/grid.rs"))
+    );
+    wait_for("the line sits a third of the way down", &mut cx, |cx| {
+        marked_line(&window, cx).is_some_and(sits_a_third_down)
+    });
+    assert_eq!(marked_line(&window, &mut cx).unwrap().line, 42);
+    assert!(preview_has_keyboard(&window, &mut cx));
+
+    press("escape", &mut cx);
+    assert!(has_keyboard(&window, id, &mut cx));
+}
+
+#[gpui::test]
+fn a_line_past_the_end_opens_the_preview_at_the_last_line(cx: &mut TestAppContext) {
+    let repo = testing::repo("at-a-line-past-the-end", &[("a.txt", &numbered_lines(""))]);
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+    cx.simulate_resize(size(px(1200.), px(800.)));
+
+    open_link("a.txt:900", &window, &mut cx);
+    assert_eq!(marked_line(&window, &mut cx).unwrap().line, 300);
+}
+
+#[gpui::test]
+fn a_markdown_file_with_a_line_opens_as_source(cx: &mut TestAppContext) {
+    let repo = testing::repo(
+        "at-a-line-markdown",
+        &[("guide.md", "# Guide\n\nOne\n\nTwo\n")],
+    );
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+
+    open_link("guide.md:5", &window, &mut cx);
+    assert_eq!(
+        source_text(&window, &mut cx).as_deref(),
+        Some("# Guide\n\nOne\n\nTwo\n")
+    );
+    assert_eq!(marked_line(&window, &mut cx).unwrap().line, 5);
+}
+
+#[gpui::test]
+fn a_preview_opened_at_a_line_keeps_its_mark_on_the_same_line_number_after_a_reload(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("at-a-line-reload", &[("a.txt", &numbered_lines(""))]);
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+    cx.simulate_resize(size(px(1200.), px(800.)));
+    open_link("a.txt:42", &window, &mut cx);
+    wait_for("the line sits a third of the way down", &mut cx, |cx| {
+        marked_line(&window, cx).is_some_and(sits_a_third_down)
+    });
+    let scrolled = text_scrolled(&window, &mut cx);
+
+    // Three lines come in above the marked line, so its text moves down to line 45.
+    let changed = format!("new 1\nnew 2\nnew 3\n{}", numbered_lines(""));
+    std::fs::write(repo.join("a.txt"), &changed).unwrap();
+    wait_for("the preview shows the new text", &mut cx, |cx| {
+        source_text(&window, cx).as_deref() == Some(changed.as_str())
+    });
+    wait_for("the preview marks a line", &mut cx, |cx| {
+        marked_line(&window, cx).is_some()
+    });
+    assert_eq!(marked_line(&window, &mut cx).unwrap().line, 42);
+    assert_eq!(text_scrolled(&window, &mut cx), scrolled);
+    assert!(preview_has_keyboard(&window, &mut cx));
+}
+
+/// Screenshots of a preview opened at a line, in the window of 720 by 360 logical pixels with
+/// the sidebar. The sheet spans x = 288 to 689, its text starts at x = 300, and the line
+/// numbers end before x = 345.
+mod screenshots {
+    use super::*;
+    use crate::colors::Theme;
+    use crate::keyboard::Opener;
+    use crate::links::Position;
+    use crate::sidebar::Target;
+
+    /// Ten short lines, so most of each row is the background.
+    const SHORT_LINES: &str = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n";
+
+    /// The line numbers' column.
+    const NUMBERS: Range<f32> = 300.0..345.0;
+
+    /// Opens `a.txt` at line 3 as a link from the terminal does, in dark or light mode, and
+    /// returns the frame.
+    fn shot(name: &str, dark: bool) -> RgbaImage {
+        let repo = testing::repo(name, &[("a.txt", SHORT_LINES)]);
+        let (mut cx, window) = screenshot_window_with_sidebar(&repo);
+        follow_appearance(&mut cx, window, appearance(dark));
+        wait_until("the sidebar lists the file", &mut cx, window, |this, cx| {
+            this.sidebar(cx).location().is_some()
+        });
+        window
+            .update(&mut cx, |this, window, cx| {
+                let at = Position {
+                    line: 3,
+                    column: Some(1),
+                };
+                let target = Target::File(repo.join("a.txt"));
+                this.open_preview(target, Some(at), Opener::Terminal, window, cx);
+            })
+            .unwrap();
+        wait_until("the preview marks the line", &mut cx, window, |this, cx| {
+            this.preview()
+                .is_some_and(|view| view.read(cx).marked_line(cx).is_some())
+        });
+        let image = screenshot(&mut cx, window);
+        dump(&image, name);
+        image
+    }
+
+    /// The logical rows, between the sheet's title row and its row of actions, whose right part
+    /// has the background of a selected entry on the sheet alone.
+    fn marked_rows(image: &RgbaImage, theme: &Theme) -> Vec<f32> {
+        let selection = rgb(look::selection(theme, theme.terminal_background));
+        (220..580)
+            .map(|half| half as f32 / SCALE)
+            .filter(|&y| area_is(image, 400.0..660.0, row(y), selection))
+            .collect()
+    }
+
+    fn the_marked_line_has_a_selected_entrys_background_and_its_number_the_text_color(
+        name: &str,
+        theme: &Theme,
+        dark: bool,
+    ) {
+        let image = shot(name, dark);
+        let rows = marked_rows(&image, theme);
+        let (Some(&top), Some(&bottom)) = (rows.first(), rows.last()) else {
+            panic!("no row has the background of a selected entry");
+        };
+        // One row of text, with no gap in it.
+        let height = bottom - top + 1. / SCALE;
+        assert!((12.0..=24.0).contains(&height), "{top}..{bottom}");
+        assert_eq!(rows.len() as f32, height * SCALE);
+        let foreground: gpui::Rgba = look::hsla(theme.foreground).into();
+        assert!(area_has(&image, NUMBERS, top..bottom, near(foreground)));
+        // The first line's number is dim, as the cursor isn't on it.
+        let first = 110.0..top - 2. * 18.;
+        assert!(!area_has(&image, NUMBERS, first, near(foreground)));
+    }
+
+    #[test]
+    fn the_marked_line_has_a_selected_entrys_background_and_its_number_the_text_color_in_dark_mode()
+    {
+        the_marked_line_has_a_selected_entrys_background_and_its_number_the_text_color(
+            "shot-at-a-line-dark",
+            &Theme::dark(),
+            true,
+        );
+    }
+
+    #[test]
+    fn the_marked_line_has_a_selected_entrys_background_and_its_number_the_text_color_in_light_mode()
+     {
+        the_marked_line_has_a_selected_entrys_background_and_its_number_the_text_color(
+            "shot-at-a-line-light",
+            &Theme::light(),
+            false,
+        );
+    }
+}

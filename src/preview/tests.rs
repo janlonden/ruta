@@ -278,3 +278,45 @@ fn the_row_of_actions_drops_every_key_when_the_pills_with_their_keys_are_wider_t
     // A pill without a key adds no key, and the other pill's key alone doesn't fit.
     assert!(!row_shows_keys([pill(100., 0.), pill(150., 30.)], 8., 270.));
 }
+
+#[test]
+fn the_preview_marks_the_line_that_a_link_names() {
+    // Rows count from 0 and lines from 1.
+    assert_eq!(marked_row("a\nb\nc\n", 2), 1);
+    assert_eq!(marked_row("a\nb\nc\n", 3), 2);
+}
+
+#[test]
+fn a_line_past_the_end_marks_the_last_line_of_the_file() {
+    // The empty text after the last line break is no line of the file.
+    assert_eq!(marked_row("a\nb\nc\n", 4), 2);
+    assert_eq!(marked_row("a\nb\nc", 99), 2);
+    assert_eq!(marked_row("", 5), 0);
+}
+
+#[test]
+fn line_0_marks_the_first_line() {
+    assert_eq!(marked_row("a\nb\n", 0), 0);
+}
+
+#[test]
+fn the_marked_row_sits_a_third_of_the_way_down_the_body() {
+    // A row 900 pixels down the text, in a body 300 pixels high, sits 100 pixels down.
+    assert_eq!(marked_row_scroll(900., 300.), -800.);
+}
+
+#[test]
+fn a_marked_row_near_the_top_leaves_the_text_at_its_top() {
+    assert_eq!(marked_row_scroll(60., 300.), 0.);
+}
+
+#[test]
+fn markdown_opens_rendered_and_as_source_when_a_link_names_a_line() {
+    use crate::links::Position;
+    assert_eq!(MarkdownForm::opening(None), MarkdownForm::Rendered);
+    let at = Position {
+        line: 3,
+        column: None,
+    };
+    assert_eq!(MarkdownForm::opening(Some(at)), MarkdownForm::Source);
+}

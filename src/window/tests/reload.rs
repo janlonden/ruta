@@ -8,7 +8,7 @@ use gpui::TestAppContext;
 use super::*;
 
 /// A file of 300 numbered lines, each followed by `suffix`.
-fn numbered_lines(suffix: &str) -> String {
+pub(super) fn numbered_lines(suffix: &str) -> String {
     (1..=300).fold(String::new(), |mut text, line| {
         writeln!(text, "line {line}{suffix}").unwrap();
         text
@@ -16,7 +16,10 @@ fn numbered_lines(suffix: &str) -> String {
 }
 
 /// The text that the preview's editor shows, or `None` without it.
-fn source_text(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<String> {
+pub(super) fn source_text(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> Option<String> {
     window
         .read_with(cx, |this, cx| {
             this.preview()
@@ -26,7 +29,7 @@ fn source_text(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) ->
 }
 
 /// How far the preview's editor has scrolled.
-fn text_scrolled(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> f32 {
+pub(super) fn text_scrolled(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> f32 {
     window
         .read_with(cx, |this, cx| {
             this.preview()

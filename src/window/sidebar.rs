@@ -14,6 +14,7 @@ use super::{RutaWindow, SubscribedView};
 use crate::command::{Command, Platform};
 use crate::editor;
 use crate::keyboard::{self, Keyboard, Opener};
+use crate::links::Position;
 use crate::look::{
     self, PADDING, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT, SHEET_MARGIN, SHEET_WIDTH,
     VEIL_OPACITY,
@@ -86,11 +87,11 @@ impl WindowSidebar {
         let sidebar_events =
             cx.subscribe_in(&view, window, |this, _, event, window, cx| match event {
                 SidebarEvent::Open(target) => {
-                    this.open_preview(target.clone(), Opener::Sidebar, window, cx);
+                    this.open_preview(target.clone(), None, Opener::Sidebar, window, cx);
                 }
                 SidebarEvent::Clicked(target) => {
                     if this.preview().is_some() {
-                        this.open_preview(target.clone(), Opener::Sidebar, window, cx);
+                        this.open_preview(target.clone(), None, Opener::Sidebar, window, cx);
                     }
                 }
                 SidebarEvent::Menu(position) => this.open_sidebar_menu(*position, window, cx),
@@ -256,11 +257,12 @@ impl RutaWindow {
             .map(|location| location.root.clone())
     }
 
-    /// Opens the preview of `target` over the grid. `opener` says where the keyboard goes when
-    /// it closes.
+    /// Opens the preview of `target` over the grid, at the line of `at` when a link names one.
+    /// `opener` says where the keyboard goes when it closes.
     pub(super) fn open_preview(
         &mut self,
         target: crate::sidebar::Target,
+        at: Option<Position>,
         opener: Opener,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -268,7 +270,7 @@ impl RutaWindow {
         let Some(root) = self.root(cx) else {
             return;
         };
-        let view = cx.new(|cx| PreviewView::new(target, &root, window, cx));
+        let view = cx.new(|cx| PreviewView::new(target, at, &root, window, cx));
         let subscribed = Self::open_subscribed_view(
             view,
             window,

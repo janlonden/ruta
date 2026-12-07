@@ -38,7 +38,13 @@ impl RutaWindow {
                     // The preview takes the keyboard, and its Esc gives it to the terminal
                     // (`docs/design.md`, Find a file).
                     this.over_grid = None;
-                    this.open_preview(Target::File(path.clone()), Opener::FileSearch, window, cx);
+                    this.open_preview(
+                        Target::File(path.clone()),
+                        None,
+                        Opener::FileSearch,
+                        window,
+                        cx,
+                    );
                 }
                 FileSearchEvent::Dismiss => this.close_box(window, cx),
             },

@@ -22,6 +22,7 @@ use crate::colors::Theme;
 use crate::command::Command;
 use crate::config::KeyLabel;
 use crate::kit;
+use crate::links::Position;
 use crate::look::{
     self, PADDING, PILL_GAP, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_NAME_GAP, PREVIEW_TITLE_ROW_HEIGHT,
 };
@@ -32,6 +33,12 @@ use crate::markdown_view::{ScrollPosition, TopBlock};
 use crate::preview::{self, ImageSize, Load, MarkdownForm, Preview, TitleRow};
 use crate::sidebar::Target;
 use crate::watch;
+
+mod mark;
+
+use mark::Mark;
+#[cfg(all(test, unix))]
+pub(crate) use mark::MarkedLine;
 
 /// How long the preview waits after its file changes before it reads the file again, because
 /// an editor or an agent may write it in several steps.
@@ -60,6 +67,8 @@ pub(crate) struct PreviewView {
     following: gpui::Task<()>,
     /// The watch of the file, which ends when the preview closes or shows another file.
     watching: gpui::Task<()>,
+    /// The line that a link named, which the preview marks until it closes.
+    mark: Option<Mark>,
 }
 
 /// The state of the search in the text preview, as a test reads it. Kit doesn't export the
@@ -89,9 +98,11 @@ enum Shown {
 impl EventEmitter<PreviewEvent> for PreviewView {}
 
 impl PreviewView {
-    /// A preview of `target` that loads in the background.
+    /// A preview of `target` that loads in the background, and marks the line of `at` once it
+    /// shows the text.
     pub(crate) fn new(
         target: Target,
+        at: Option<Position>,
         root: &Path,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -107,6 +118,7 @@ impl PreviewView {
             loading: gpui::Task::ready(()),
             following: gpui::Task::ready(()),
             watching: gpui::Task::ready(()),
+            mark: at.map(Mark::new),
         };
         view.load(Load::Open, window, cx);
         view.watch(window, cx);
@@ -117,6 +129,7 @@ impl PreviewView {
     fn open(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         self.title_row = TitleRow::of(&target, &self.root);
         self.target = target;
+        self.mark = None;
         self.preview = None;
         self.replace_shown(None, window, cx);
         self.load(Load::Open, window, cx);
@@ -311,6 +324,18 @@ impl PreviewView {
             .map(|view| view.read(cx).scroll_position(cx))
     }
 
+    /// The element that scrolls the text to its marked line, or `None` without a mark or a text.
+    fn mark_scroller(&self) -> Option<impl IntoElement + use<>> {
+        Some(self.mark.as_ref()?.scroller(self.text()?))
+    }
+
+    /// The line that the preview marks, when its editor shows the mark. `None` without a mark,
+    /// or while the row isn't laid out.
+    #[cfg(all(test, unix))]
+    pub(crate) fn marked_line(&self, cx: &App) -> Option<MarkedLine> {
+        self.mark.as_ref()?.shown_in(self.text()?.read(cx))
+    }
+
     /// The editor of the text preview or of a Markdown file's source, or `None` for a preview
     /// without text.
     fn text(&self) -> Option<&Entity<EditorState>> {
@@ -374,7 +399,7 @@ impl PreviewView {
         let (Some(form), Some(preview)) = (self.markdown_form(), self.preview.as_ref()) else {
             return;
         };
-        let shown = Self::view_of(preview, form.switched(), window, cx);
+        let shown = Self::view_of(preview, form.switched(), self.mark.as_ref(), window, cx);
         self.replace_shown(shown, window, cx);
     }
 
@@ -392,7 +417,8 @@ impl PreviewView {
     }
 
     fn show(&mut self, preview: Preview, window: &mut Window, cx: &mut Context<Self>) {
-        let shown = Self::view_of(&preview, MarkdownForm::Rendered, window, cx);
+        let form = MarkdownForm::opening(self.mark.as_ref().map(Mark::at));
+        let shown = Self::view_of(&preview, form, self.mark.as_ref(), window, cx);
         self.preview = Some(preview);
         self.replace_shown(shown, window, cx);
     }
@@ -415,11 +441,16 @@ impl PreviewView {
             editor.update(cx, |editor, cx| {
                 let scroll = editor.scroll_offset();
                 editor.set_value(text.clone(), window, cx);
+                // The mark stays on its line number and doesn't follow the text
+                // (`docs/design.md`, Look).
+                if let Some(mark) = &self.mark {
+                    mark.place_cursor(editor, text, cx);
+                }
                 editor.set_scroll_offset(scroll, cx);
             });
         } else {
             let form = self.markdown_form().unwrap_or(MarkdownForm::Rendered);
-            let shown = Self::view_of(&preview, form, window, cx);
+            let shown = Self::view_of(&preview, form, self.mark.as_ref(), window, cx);
             if let (Some(Shown::Markdown(old)), Some(Shown::Markdown(new))) = (&self.shown, &shown)
             {
                 let top = old.read(cx).scroll_top(cx);
@@ -431,10 +462,12 @@ impl PreviewView {
         cx.notify();
     }
 
-    /// The Kit view of `preview`, with a Markdown file in `form`.
+    /// The Kit view of `preview`, with a Markdown file in `form`, and with the line of `mark`
+    /// marked in a text.
     fn view_of(
         preview: &Preview,
         form: MarkdownForm,
+        mark: Option<&Mark>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Shown> {
@@ -447,7 +480,7 @@ impl PreviewView {
                     .default_value(text.to_string())
             })
         };
-        match preview {
+        let shown = match preview {
             Preview::Text { text, language } => Some(Shown::Text(editor(text, language, cx))),
             Preview::Diff(patch) => match DiffFile::parse(patch) {
                 Ok(files) => Some(Shown::Diff(cx.new(|cx| DiffState::new(files, cx)))),
@@ -467,7 +500,16 @@ impl PreviewView {
                 }
             },
             Preview::Image(_) | Preview::Message(_) => None,
+        };
+        if let (
+            Some(mark),
+            Some(Shown::Text(editor) | Shown::MarkdownSource(editor)),
+            Preview::Text { text, .. } | Preview::Markdown { text, .. },
+        ) = (mark, &shown, preview)
+        {
+            editor.update(cx, |editor, cx| mark.show_in(editor, text, cx));
         }
+        shown
     }
 
     /// Shows `shown`, and moves the keyboard into it when the preview had the keyboard.
@@ -693,7 +735,13 @@ impl Render for PreviewView {
                             .min_h_0()
                             .relative()
                             .mx(px(PADDING))
-                            .child(div().absolute().inset_0().child(self.render_body(cx))),
+                            .child(
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .children(self.mark_scroller())
+                                    .child(self.render_body(cx)),
+                            ),
                     )
                     .child(
                         div()

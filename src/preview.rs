@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::command::Command;
 use crate::git;
+use crate::links::Position;
 use crate::markdown::Images;
 use crate::sidebar::Target;
 
@@ -202,8 +203,8 @@ fn has_extension(path: &Path, extensions: &[&str]) -> bool {
     })
 }
 
-/// How the preview shows a Markdown file. Every file opens rendered (`docs/design.md`, Rendered
-/// Markdown).
+/// How the preview shows a Markdown file. A file opens rendered unless a link names a line
+/// (`docs/design.md`, Rendered Markdown).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MarkdownForm {
     Rendered,
@@ -211,6 +212,16 @@ pub(crate) enum MarkdownForm {
 }
 
 impl MarkdownForm {
+    /// The form that a Markdown file opens in: source when a link names a line `at`, because
+    /// a line number counts lines of the source (`docs/design.md`, Rendered Markdown).
+    #[must_use]
+    pub(crate) fn opening(at: Option<Position>) -> MarkdownForm {
+        match at {
+            Some(_) => MarkdownForm::Source,
+            None => MarkdownForm::Rendered,
+        }
+    }
+
     /// The form that the switch between rendered and source shows next.
     #[must_use]
     pub(crate) fn switched(self) -> MarkdownForm {
@@ -219,6 +230,27 @@ impl MarkdownForm {
             MarkdownForm::Source => MarkdownForm::Rendered,
         }
     }
+}
+
+/// The row of `text`, counted from 0, that the preview marks when it opens at `line`, counted
+/// from 1. A line past the end marks the last line (`docs/design.md`, Mouse), and the empty
+/// text after a final line break is no line of the file.
+#[must_use]
+pub(crate) fn marked_row(text: &str, line: u32) -> usize {
+    let last = text.lines().count().saturating_sub(1);
+    (line.saturating_sub(1) as usize).min(last)
+}
+
+/// How far down the body the marked row sits, as a share of the body's height. Jan picked it
+/// in the prototype of the preview opened at a line (`docs/design.md`, Look).
+const MARKED_ROW_PLACE: f32 = 1. / 3.;
+
+/// The editor's scroll offset, zero or less, that puts a row whose top lies `row_top` pixels
+/// down the text `MARKED_ROW_PLACE` of the way down a body `body_height` pixels high. A row
+/// near the top leaves the text at its top.
+#[must_use]
+pub(crate) fn marked_row_scroll(row_top: f32, body_height: f32) -> f32 {
+    -(row_top - body_height * MARKED_ROW_PLACE).max(0.)
 }
 
 /// What the preview's title row shows.

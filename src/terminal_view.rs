@@ -48,8 +48,11 @@ pub(crate) enum TerminalEvent {
     /// The program set its title with OSC 0 or OSC 2, or reset it with `None`.
     Title(Option<String>),
     /// A click with the link modifier on a path in the text asks to open this file in the
-    /// preview.
-    OpenFile(std::path::PathBuf),
+    /// preview, at the line that the link names after the path.
+    OpenFile {
+        path: std::path::PathBuf,
+        position: Option<crate::links::Position>,
+    },
 }
 
 /// One terminal's shell, its text and the selection.

@@ -464,9 +464,9 @@ impl RutaWindow {
                             cx,
                         );
                     }
-                    TerminalEvent::OpenFile(path) => {
+                    TerminalEvent::OpenFile { path, position } => {
                         let target = crate::sidebar::Target::File(path.clone());
-                        this.open_preview(target, Opener::Terminal, window, cx);
+                        this.open_preview(target, *position, Opener::Terminal, window, cx);
                     }
                 },
             ),
