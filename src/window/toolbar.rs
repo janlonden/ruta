@@ -16,35 +16,28 @@ use crate::claude_bell::{self, offer};
 use crate::look::{
     self, BAR_ITEM_GAP, BRANCH_FLOOR, CLAUDE_BELL_PILL_ICON, FOLDER_FLOOR, GAP, MARK_SIZE,
     MINIMIZED_BAR_MAX_WIDTH, MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, PADDING, PART_GAP,
-    SIDEBAR_WIDTH, TOOLBAR_INSET_MACOS, UPDATE_PILL_ICON,
+    TOOLBAR_INSET_MACOS, UPDATE_PILL_ICON,
 };
 use crate::status::MinimizedTerminal;
 use crate::toolbar::{self, Commands, Fit, Pill, PillWidths, Sizes, Wanted};
 use crate::updates;
 
 impl RutaWindow {
-    /// The toolbar at the top of the window: the sidebar's two labels above the sidebar, the
-    /// focused terminal's folder in the middle, and the minimized bar at the right end, with the
-    /// update pill, the bell pill and on Windows the window buttons after it. A drag on it moves
-    /// the window, and a double click does what the system does for a title bar.
+    /// The toolbar at the top of the window: the sidebar's two labels in `labels_width` above the
+    /// sidebar, the focused terminal's folder in the middle, and the minimized bar at the right
+    /// end, with the update pill, the bell pill and on Windows the window buttons after it. A
+    /// drag on it moves the window, and a double click does what the system does for a title
+    /// bar.
     pub(super) fn render_toolbar(
         &self,
+        labels_width: f32,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let dim = look::hsla(look::theme(cx).dim);
         let sidebar_shown = self.sidebar_state(cx).shown;
-        // In full screen macOS hides its three buttons.
-        let inset = if cfg!(target_os = "macos") && !window.is_fullscreen() {
-            TOOLBAR_INSET_MACOS
-        } else {
-            PADDING + GAP
-        };
-        let left_width = if sidebar_shown {
-            look::scaled(SIDEBAR_WIDTH, cx)
-        } else {
-            inset
-        };
+        let inset = inset(window);
+        let left_width = if sidebar_shown { labels_width } else { inset };
         let folder = self.focused_folder_label(cx);
         let branch = self.branch_label(cx).map(Arc::clone);
         let minimized = self.arrangement.minimized_terminals();
@@ -226,6 +219,16 @@ impl RutaWindow {
                 window.dispatch_action(Box::new(CommandPalette), cx);
             }),
         )
+    }
+}
+
+/// Where the toolbar's content starts from the window's left edge: after the window buttons
+/// on macOS, which full screen hides.
+pub(super) fn inset(window: &Window) -> f32 {
+    if cfg!(target_os = "macos") && !window.is_fullscreen() {
+        TOOLBAR_INSET_MACOS
+    } else {
+        PADDING + GAP
     }
 }
 

@@ -36,6 +36,13 @@ pub(crate) struct FontSizeChange(i32);
 
 impl Global for FontSizeChange {}
 
+/// The sidebar's width in every window, in characters, which a drag of its edge sets, or
+/// `None` for the default width (`docs/design.md`, Sidebar). It belongs to the app and not to a
+/// window, and a launch restores it.
+pub(crate) struct SidebarWidth(Option<u16>);
+
+impl Global for SidebarWidth {}
+
 /// The path of the config file that the app reads, which "Open the config file" opens.
 struct ConfigPath(PathBuf);
 
@@ -78,6 +85,19 @@ pub(crate) fn decrease_font_size(cx: &mut App) {
 /// Clears the change, so the font size is `font.size` again.
 pub(crate) fn reset_font_size(cx: &mut App) {
     set_font_size_change(0, cx);
+}
+
+/// The sidebar's width in characters, or `None` for the default width.
+pub(crate) fn sidebar_width(cx: &App) -> Option<u16> {
+    cx.try_global::<SidebarWidth>().and_then(|width| width.0)
+}
+
+/// Sets the sidebar's width and redraws every window.
+pub(crate) fn set_sidebar_width(width: Option<u16>, cx: &mut App) {
+    if width != sidebar_width(cx) {
+        cx.set_global(SidebarWidth(width));
+        cx.refresh_windows();
+    }
 }
 
 /// What is wrong with the config file, if anything.
