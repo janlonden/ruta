@@ -201,7 +201,7 @@ fn a_program_can_turn_on_the_kitty_keyboard_protocol() {
 }
 
 #[test]
-fn a_command_in_the_foreground_gets_a_window_change_after_a_replay() {
+fn a_command_in_the_foreground_gets_no_window_change_when_its_shell_is_shown_again() {
     let folder = testing::folder("winch");
     let connection = shared_connection();
     let (pty, _events) = spawn(&folder, SIZE).unwrap();
@@ -223,8 +223,11 @@ fn a_command_in_the_foreground_gets_a_window_change_after_a_replay() {
         .find(|listed| listed.pid == pty.pid())
         .unwrap();
 
+    // The state of the shell host's terminal is whole, so nothing asks the command to draw
+    // again (ADR 0009).
     let (attached, _events) = Pty::attach(&connection, &listed, &folder).unwrap().unwrap();
-    wait_for("the command repaints", || folder.join("winched").exists());
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert!(!folder.join("winched").exists());
     attached.write(vec![0x03]);
 }
 
@@ -258,14 +261,14 @@ fn a_folder_that_the_shell_reports_reaches_its_terminal_and_the_text_around_it_t
 }
 
 #[test]
-fn a_shown_shell_has_the_folder_it_reported_last_after_its_kept_output_lost_the_report() {
+fn a_shown_shell_has_the_folder_it_reported_last() {
     let folder = testing::folder("report-replay");
     let connection = shared_connection();
     let (pty, _events) = spawn(&folder, SIZE).unwrap();
     report_folder(&pty, "/reported/before");
     wait_for("the report arrives", || pty.reported_folder().is_some());
-    // More than the 4 MiB that the shell host keeps, written while no window shows the shell.
-    pty.write(b"head -c 5000000 /dev/zero | tr '\\0' x; touch done\r".to_vec());
+    // The state of the shell host's terminal holds no report, so the folder comes with it.
+    pty.write(b"printf 'later output'; touch done\r".to_vec());
     pty.detach();
     wait_for("the shell writes", || folder.join("done").exists());
     let listed = connection

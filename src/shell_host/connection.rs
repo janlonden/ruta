@@ -279,7 +279,7 @@ impl Connection {
         self.send(&ToHost::End { shell });
     }
 
-    /// Leaves the shell running in the shell host, which keeps its later output for the next
+    /// Leaves the shell running in the shell host, which parses its later output for the next
     /// window that attaches it.
     pub(crate) fn detach(&self, shell: ShellId) {
         self.feeds.remove(shell);
@@ -314,10 +314,10 @@ impl Connection {
         }
     }
 
-    /// Replays the kept output of `shell` into `feed` and feeds its later output there too.
-    /// The replay drops the replies to terminal queries, and the bells in the bytes that a
-    /// window received before. The last folder the shell reported, and the later ones, go into
-    /// `feed` too. Says whether the shell still runs.
+    /// Rebuilds the shell host's terminal of `shell` in `feed` and feeds its later output
+    /// there too. A bell that rang in output that no window received rings in `feed`. The last
+    /// folder the shell reported, and the later ones, go into `feed` too. Says whether the
+    /// shell still runs.
     ///
     /// # Errors
     ///

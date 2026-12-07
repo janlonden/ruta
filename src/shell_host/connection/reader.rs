@@ -1,6 +1,6 @@
 //! The thread of a window's connection that reads the shell host's messages: it feeds each
-//! shell's output into its terminal, replays a shell that a request attaches, and hands the
-//! answers to the request that waits. This module is in the edge layer.
+//! shell's output into its terminal, rebuilds the terminal of a shell that a request attaches,
+//! and hands the answers to the request that waits. This module is in the edge layer.
 
 use std::io::ErrorKind;
 use std::time::{Duration, Instant};
@@ -40,8 +40,8 @@ pub(super) fn read(mut stream: Stream, mut frames: Frames, feeds: &Feeds, recipi
     }
 }
 
-/// Feeds output to its terminal, closes the terminal of a shell that ended, replays a shell
-/// that a request attaches, and hands answers to the request that waits. A shell that an
+/// Feeds output to its terminal, closes the terminal of a shell that ended, rebuilds the
+/// terminal of a shell that a request attaches, and hands answers to the request that waits. A shell that an
 /// answer opens or attaches after its request stopped waiting has no terminal, so the reader
 /// ends a shell that opened and leaves an attached one running for a later window.
 fn handle(message: ToWindow, feeds: &Feeds, recipients: &Recipients) {
@@ -65,18 +65,18 @@ fn handle(message: ToWindow, feeds: &Feeds, recipients: &Recipients) {
         ToWindow::Folder { shell, folder } => {
             feeds.set_folder(shell, folder);
         }
-        // The replay goes into the terminal before the feed takes the shell's later output,
-        // which the shell host sends after it.
+        // The state goes into the terminal before the feed takes the rest of a long state and
+        // the shell's later output, which the shell host sends after it.
         ToWindow::Replay {
             request,
             shell,
             ref bytes,
-            unreceived,
+            bell,
             ref folder,
         } => {
             match feeds.waiting_for(request) {
                 Some(mut feed) => {
-                    feed.replay(bytes, unreceived);
+                    feed.replay(bytes, bell);
                     if let Some(folder) = folder {
                         feed.set_folder(folder.clone());
                     }

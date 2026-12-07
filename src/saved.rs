@@ -342,8 +342,8 @@ pub(crate) struct SavedTerminal {
     pub(crate) rect: Rect,
     /// The folder its shell was in.
     pub(crate) folder: PathBuf,
-    /// The title given by a rename. The automatic title is not saved, because a program's
-    /// title is gone from a replay that starts after it was set.
+    /// The title given by a rename. The automatic title is not saved, because the state of a
+    /// shell that runs brings back the title its program set, and a new shell has none.
     pub(crate) name: Option<String>,
     /// The number of the shell in the shell host that the terminal shows. Files from before
     /// it was saved, and Windows, have none, and the terminal starts a new shell.

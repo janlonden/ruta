@@ -17,7 +17,7 @@ use crate::pty::Size;
 /// and the hello tells them so (`docs/design.md`, Updates). Change it with every change to the
 /// messages, because a restart after an update keeps the shell host only when the version
 /// stays.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// Whether a program that printed `printed` for the flag `--protocol-version`, or failed to
 /// (`None`), speaks `VERSION`, so that a restart into it keeps the shells (`docs/design.md`,
@@ -29,9 +29,13 @@ pub(crate) fn speaks_this_version(printed: Option<&[u8]>) -> bool {
         == Some(VERSION)
 }
 
-/// The longest frame either side accepts: a replay of 4 MiB with room to spare. A longer
-/// length means the bytes on the socket aren't frames.
+/// The longest frame either side accepts. A longer length means the bytes on the socket aren't
+/// frames.
 const MAX_FRAME: usize = 8 * 1024 * 1024;
+
+/// The most bytes of a shell's state in one frame (`replay_frames`), which leaves room in
+/// `MAX_FRAME` for the other fields.
+const STATE_PART: usize = 4 * 1024 * 1024;
 
 /// The bytes of a frame's length.
 const LENGTH_BYTES: usize = 4;
@@ -97,14 +101,14 @@ pub(crate) enum ToHost {
     EndAll,
     /// Asks for `ToWindow::Shells`.
     List { request: RequestId },
-    /// Asks for the shell's kept output as `ToWindow::Replay`, and for its later output. A
-    /// shell that is gone gets `ToWindow::NotAttached` instead.
+    /// Asks for the state of the shell's terminal as `ToWindow::Replay`, and for its later
+    /// output. A shell that is gone gets `ToWindow::NotAttached` instead.
     Attach { request: RequestId, shell: ShellId },
     /// Asks another connected window to open a new window, for a second launch of the same
     /// program (`docs/design.md`, Windows and quitting). The answer is `ToWindow::HandedOver`.
     HandOver { request: RequestId },
-    /// Keeps the shell's later output in its buffer and sends it to no window, until a window
-    /// attaches it again. The window closed, and the shell runs on.
+    /// Parses the shell's later output only into the shell host's terminal and sends it to no
+    /// window, until a window attaches it again. The window closed, and the shell runs on.
     Detach { shell: ShellId },
 }
 
@@ -133,14 +137,16 @@ pub(crate) enum ToWindow {
     Ended { shell: ShellId },
     /// The answer to `ToHost::Attach` for a shell that has ended.
     NotAttached { request: RequestId },
-    /// The kept output of a shell, the answer to `ToHost::Attach`. The bytes from
-    /// `unreceived` on reached no window before. `folder` is the last folder that the shell
-    /// reported through shell integration, which the kept bytes may no longer hold.
+    /// The state of a shell's terminal, the answer to `ToHost::Attach`: the escape sequences
+    /// that rebuild it in a new terminal (ADR 0009). A long state goes on in `ToWindow::Output`
+    /// messages right after this one. `bell` says whether a bell rang in output that no window
+    /// received. `folder` is the last folder that the shell reported through shell integration,
+    /// which the state doesn't hold.
     Replay {
         request: RequestId,
         shell: ShellId,
         bytes: Vec<u8>,
-        unreceived: usize,
+        bell: bool,
         folder: Option<PathBuf>,
     },
     /// The shell reported a folder through shell integration (ADR 0005) that differs from the
@@ -320,6 +326,31 @@ pub(crate) fn output_frame(shell: ShellId, bytes: &[u8], buffer: Vec<u8>) -> Vec
         .finish()
 }
 
+/// The frames that send a window the state of a shell's terminal, the answer to
+/// `ToHost::Attach`: `ToWindow::Replay` with the first part of `state`, and `ToWindow::Output`
+/// with each later part, so that no frame is longer than `MAX_FRAME`. A state of 10,000 lines
+/// of scrollback can be longer than that. The window parses the parts in a row, so a part may
+/// end within an escape sequence.
+pub(crate) fn replay_frames(
+    request: RequestId,
+    shell: ShellId,
+    state: &[u8],
+    bell: bool,
+    folder: Option<&Path>,
+) -> Vec<Vec<u8>> {
+    let mut parts = state.chunks(STATE_PART);
+    let replay = ToWindow::Replay {
+        request,
+        shell,
+        bytes: parts.next().unwrap_or_default().to_vec(),
+        bell,
+        folder: folder.map(Path::to_path_buf),
+    };
+    std::iter::once(replay.encode())
+        .chain(parts.map(|part| output_frame(shell, part, Vec::new())))
+        .collect()
+}
+
 impl ToWindow {
     /// The request that the message answers, or `None` when it answers none.
     pub(crate) fn request(&self) -> Option<RequestId> {
@@ -378,14 +409,14 @@ impl ToWindow {
                 request,
                 shell,
                 bytes,
-                unreceived,
+                bell,
                 folder,
             } => frame
                 .kind(REPLAY)
                 .request(*request)
                 .shell(*shell)
                 .bytes(bytes)
-                .number(*unreceived as u32)
+                .number(u32::from(*bell))
                 .path(folder.as_deref().unwrap_or(Path::new(""))),
             ToWindow::Folder { shell, folder } => frame.kind(FOLDER).shell(*shell).path(folder),
             ToWindow::HandedOver { request, handed } => frame
@@ -451,13 +482,13 @@ impl ToWindow {
                 let (request, fields) = fields.request()?;
                 let (shell, fields) = fields.shell()?;
                 let (bytes, fields) = fields.bytes()?;
-                let (unreceived, fields) = fields.number()?;
+                let (bell, fields) = fields.flag()?;
                 let (folder, rest) = fields.path()?;
                 let replay = ToWindow::Replay {
                     request,
                     shell,
                     bytes: bytes.to_vec(),
-                    unreceived: unreceived as usize,
+                    bell,
                     folder: Some(folder).filter(|folder| !folder.as_os_str().is_empty()),
                 };
                 (replay, rest)
@@ -469,12 +500,7 @@ impl ToWindow {
             }
             HANDED_OVER => {
                 let (request, fields) = fields.request()?;
-                let (handed, rest) = fields.number()?;
-                let handed = match handed {
-                    0 => false,
-                    1 => true,
-                    _ => return None,
-                };
+                let (handed, rest) = fields.flag()?;
                 (ToWindow::HandedOver { request, handed }, rest)
             }
             OPEN_WINDOW => (ToWindow::OpenWindow, fields),
@@ -631,6 +657,17 @@ impl<'a> Fields<'a> {
     fn number(self) -> Option<(u32, Fields<'a>)> {
         let (bytes, rest) = self.take()?;
         Some((u32::from_le_bytes(bytes), rest))
+    }
+
+    /// A `bool`, written as the number 0 or 1.
+    fn flag(self) -> Option<(bool, Fields<'a>)> {
+        let (number, rest) = self.number()?;
+        let flag = match number {
+            0 => false,
+            1 => true,
+            _ => return None,
+        };
+        Some((flag, rest))
     }
 
     fn short(self) -> Option<(u16, Fields<'a>)> {

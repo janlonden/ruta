@@ -267,76 +267,171 @@ fn type_and_disconnect(socket: &Path, folder: &Path, command: &[u8], shown: &str
     shell
 }
 
-#[test]
+/// Attaches `shell` through a new connection to the shell host on `socket`, and returns the
+/// connection, the terminal and the receiver of its events.
 #[cfg(unix)]
-fn a_replay_shows_the_kept_output_and_rings_only_the_bells_that_no_window_received() {
-    let socket = new_socket();
-    serve_in_thread(&socket);
-    let folder = testing::folder("replay");
-    let shell = type_and_disconnect(
-        &socket,
-        &folder,
-        b"printf 'before-%s\\a' $((6*7)); sleep 0.5; printf 'after-%s\\a' $((6*7)); touch done\r",
-        "before-42",
-    );
-    wait_for("the shell writes while no window is connected", || {
-        folder.join("done").exists()
-    });
-    // The shell host reads the output before the shell runs `touch`, and a moment more lets
-    // its thread keep it.
-    std::thread::sleep(std::time::Duration::from_millis(100));
-
-    let second = Connection::connect(&socket).unwrap();
-    let (feed, mut events) = Feed::new(SIZE);
+fn attach(
+    socket: &Path,
+    shell: ShellId,
+) -> (
+    Arc<Connection>,
+    Arc<FairMutex<Term<Listener>>>,
+    UnboundedReceiver<Event>,
+) {
+    let connection = Connection::connect(socket).unwrap();
+    let (feed, events) = Feed::new(SIZE);
     let term = feed.term();
-    assert!(second.attach(shell, feed).unwrap());
-    let text = screen(&term.lock());
-    assert!(
-        text.contains("before-42") && text.contains("after-42"),
-        "{text}"
-    );
-    let bells = arrived(&mut events)
+    assert!(connection.attach(shell, feed).unwrap());
+    (connection, term, events)
+}
+
+/// The bells that arrived so far.
+#[cfg(unix)]
+fn bells(events: &mut UnboundedReceiver<Event>) -> usize {
+    arrived(events)
         .into_iter()
         .filter(|event| matches!(event, Event::Bell))
-        .count();
-    assert_eq!(bells, 1);
+        .count()
+}
+
+/// Waits until the shell has made `file` in `folder`, and a moment more, in which the shell
+/// host's thread takes the output that the shell wrote before.
+#[cfg(unix)]
+fn wait_for_file(folder: &Path, file: &str) {
+    wait_for("the shell makes the file", || folder.join(file).exists());
+    std::thread::sleep(std::time::Duration::from_millis(100));
 }
 
 #[test]
 #[cfg(unix)]
-fn a_replay_drops_the_replies_to_the_queries_in_its_bytes() {
+fn a_connect_after_more_than_4_mib_of_output_shows_the_oldest_lines_of_the_scrollback() {
     let socket = new_socket();
     serve_in_thread(&socket);
-    let folder = testing::folder("replay-queries");
+    let folder = testing::folder("oldest");
     let shell = type_and_disconnect(
         &socket,
         &folder,
-        b"printf '\\033[6n\\033[c\\033]11;?\\007asked-%s' $((6*7))\r",
-        "asked-42",
+        b"printf 'oldest-%s\\n' $((6*7)); sleep 0.5; head -c 5000000 /dev/zero; seq 1 100; touch done\r",
+        "oldest-42",
+    );
+    wait_for_file(&folder, "done");
+
+    let (_second, term, _) = attach(&socket, shell);
+    let text = scrollback_and_screen(&term.lock());
+    assert!(text.contains("oldest-42"), "{text}");
+    assert!(text.contains("\n100"), "{text}");
+}
+
+#[test]
+#[cfg(unix)]
+fn a_connect_while_a_program_is_on_the_alternate_screen_shows_its_whole_screen() {
+    let socket = new_socket();
+    serve_in_thread(&socket);
+    let folder = testing::folder("alternate");
+    let shell = type_and_disconnect(
+        &socket,
+        &folder,
+        b"printf '\\033[?1049h\\033[2;1Htop-%s\\033[23;1Hbottom-%s' 42 42; sleep 0.5; head -c 5000000 /dev/zero; touch done\r",
+        "top-42",
+    );
+    wait_for_file(&folder, "done");
+
+    let (_second, term, _) = attach(&socket, shell);
+    let term = term.lock();
+    assert!(
+        term.mode()
+            .contains(alacritty_terminal::term::TermMode::ALT_SCREEN)
+    );
+    let text = screen(&term);
+    assert!(
+        text.contains("top-42") && text.contains("bottom-42"),
+        "{text}"
+    );
+}
+
+#[test]
+#[cfg(unix)]
+fn a_bell_that_no_window_received_rings_once_at_the_next_connect() {
+    let socket = new_socket();
+    serve_in_thread(&socket);
+    let folder = testing::folder("unreceived-bell");
+    let shell = type_and_disconnect(
+        &socket,
+        &folder,
+        b"printf 'before-%s' $((6*7)); sleep 0.5; printf 'after-%s\\a' $((6*7)); touch done\r",
+        "before-42",
+    );
+    wait_for_file(&folder, "done");
+
+    let (second, term, mut events) = attach(&socket, shell);
+    assert!(screen(&term.lock()).contains("after-42"));
+    assert_eq!(bells(&mut events), 1);
+    drop(second);
+    let (_third, _, mut events) = attach(&socket, shell);
+    assert_eq!(bells(&mut events), 0);
+}
+
+#[test]
+#[cfg(unix)]
+fn a_bell_that_a_window_received_rings_no_more_at_the_next_connect() {
+    let socket = new_socket();
+    serve_in_thread(&socket);
+    let folder = testing::folder("received-bell");
+    let shell = type_and_disconnect(
+        &socket,
+        &folder,
+        b"printf 'rang-%s\\a' $((6*7))\r",
+        "rang-42",
     );
 
-    let second = Connection::connect(&socket).unwrap();
-    let (feed, mut events) = Feed::new(SIZE);
-    let term = feed.term();
-    assert!(second.attach(shell, feed).unwrap());
-    assert!(screen(&term.lock()).contains("asked-42"));
-    let replies: Vec<Event> = arrived(&mut events)
-        .into_iter()
-        .filter(|event| {
-            matches!(
-                event,
-                Event::PtyWrite(_) | Event::ColorRequest(..) | Event::TextAreaSizeRequest(_)
-            )
-        })
-        .collect();
-    assert!(replies.is_empty(), "{replies:?}");
+    let (_second, term, mut events) = attach(&socket, shell);
+    assert!(screen(&term.lock()).contains("rang-42"));
+    assert_eq!(bells(&mut events), 0);
+}
 
-    second.input(shell, b"printf '\\033[6n'\r");
-    wait_for("a live query gets its reply", || {
+#[test]
+#[cfg(unix)]
+fn a_query_while_no_window_is_connected_gets_no_answer_and_one_while_a_window_is_gets_one() {
+    let socket = new_socket();
+    serve_in_thread(&socket);
+    let folder = testing::folder("queries");
+    // With these settings `head` reads what comes within a second, and then ends.
+    let shell = type_and_disconnect(
+        &socket,
+        &folder,
+        b"stty -icanon -echo min 0 time 10; printf 'asking-%s' $((6*7)); sleep 0.5; printf '\\033[c'; head -c 64 > unanswered; touch asked\r",
+        "asking-42",
+    );
+    wait_for_file(&folder, "asked");
+    assert_eq!(std::fs::read(folder.join("unanswered")).unwrap(), b"");
+
+    let (second, _, mut events) = attach(&socket, shell);
+    assert!(
         arrived(&mut events)
             .iter()
-            .any(|event| matches!(event, Event::PtyWrite(_)))
+            .all(|event| !matches!(event, Event::PtyWrite(_)))
+    );
+    second.input(
+        shell,
+        b"printf '\\033[c'; head -c 64 > answered; touch done\r",
+    );
+    let mut replies = Vec::new();
+    wait_for("the window's terminal answers the query", || {
+        replies.extend(
+            arrived(&mut events)
+                .into_iter()
+                .filter_map(|event| match event {
+                    Event::PtyWrite(reply) => Some(reply),
+                    _ => None,
+                }),
+        );
+        !replies.is_empty()
     });
+    // The view writes the reply of the window's terminal to the shell.
+    second.input(shell, replies[0].as_bytes());
+    wait_for_file(&folder, "done");
+    assert_eq!(replies, ["\x1b[?6c"]);
+    assert_eq!(std::fs::read(folder.join("answered")).unwrap(), b"\x1b[?6c");
 }
 
 #[test]
@@ -449,6 +544,22 @@ fn the_shell_host_keeps_running_while_a_shell_runs_without_a_window() {
     assert!(!host.is_finished());
     Connection::connect(&socket).unwrap().end_all();
     wait_for("the shell host ends", || host.is_finished());
+}
+
+/// The text of the scrollback and the screen of `term`, one line per row.
+#[cfg(unix)]
+fn scrollback_and_screen(term: &Term<Listener>) -> String {
+    use alacritty_terminal::grid::Dimensions;
+    use alacritty_terminal::index::{Column, Line};
+    let grid = term.grid();
+    (grid.topmost_line().0..=grid.bottommost_line().0)
+        .map(|line| {
+            (0..grid.columns())
+                .map(|column| grid[Line(line)][Column(column)].c)
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The text on the screen of `term`, one line per row.

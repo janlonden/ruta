@@ -130,16 +130,6 @@ pub(crate) fn foreground_group(pid: u32) -> Option<i32> {
     (group > 0).then_some(group)
 }
 
-/// Sends SIGWINCH to the process group `group`, which makes a program draw its whole screen
-/// again. A group that is gone or of another user ignores it.
-#[cfg(unix)]
-pub(crate) fn signal_window_change(group: i32) {
-    // SAFETY: kill takes plain numbers and touches no memory of this process. A negative pid
-    // names the group. It fails only for a group that is gone or not this user's, and then
-    // nothing waits for the repaint.
-    let _ = unsafe { libc::kill(-group, libc::SIGWINCH) };
-}
-
 /// Takes this process out of the session and the process group it started in, so that
 /// neither a Ctrl+C in the terminal that ran `cargo run` nor the close of that terminal reaches
 /// the shell host.

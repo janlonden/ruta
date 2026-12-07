@@ -118,14 +118,14 @@ fn every_message_to_the_window() -> Vec<ToWindow> {
             request: RequestId(8),
             shell: ShellId(2),
             bytes: b"kept\n".to_vec(),
-            unreceived: 3,
+            bell: true,
             folder: None,
         },
         ToWindow::Replay {
             request: RequestId(9),
             shell: ShellId(2),
             bytes: vec![],
-            unreceived: 0,
+            bell: false,
             folder: Some(PathBuf::from("/Users/jan/code")),
         },
         ToWindow::Folder {
@@ -331,4 +331,61 @@ fn the_frames_of_borrowed_input_and_output_are_those_of_their_messages() {
         bytes: bytes.to_vec(),
     };
     assert_eq!(output, message.encode());
+}
+
+#[test]
+fn a_state_longer_than_a_frame_follows_its_replay_in_output_frames() {
+    let state: Vec<u8> = (0..MAX_FRAME * 2)
+        .map(|index| (index % 251) as u8)
+        .collect();
+    let folder = PathBuf::from("/Users/jan");
+    let frames = replay_frames(RequestId(3), ShellId(5), &state, true, Some(&folder));
+    let messages: Vec<ToWindow> = frames
+        .iter()
+        .map(|frame| {
+            assert!(frame.len() <= LENGTH_BYTES + MAX_FRAME);
+            ToWindow::decode(body(frame)).unwrap()
+        })
+        .collect();
+    let (first, rest) = messages.split_first().unwrap();
+    let ToWindow::Replay {
+        request,
+        shell,
+        bytes,
+        bell,
+        folder: replayed_folder,
+    } = first
+    else {
+        panic!("the first frame is the replay: {first:?}");
+    };
+    assert_eq!(
+        (*request, *shell, *bell, replayed_folder.as_ref()),
+        (RequestId(3), ShellId(5), true, Some(&folder))
+    );
+    assert_ne!(rest, []);
+    let joined = rest.iter().fold(bytes.clone(), |mut joined, message| {
+        let ToWindow::Output { shell, bytes } = message else {
+            panic!("a later frame is output: {message:?}");
+        };
+        assert_eq!(*shell, ShellId(5));
+        joined.extend(bytes);
+        joined
+    });
+    assert!(joined == state);
+}
+
+#[test]
+fn a_short_state_is_one_replay() {
+    let frames = replay_frames(RequestId(1), ShellId(2), b"state", false, None);
+    assert_eq!(frames.len(), 1);
+    assert_eq!(
+        ToWindow::decode(body(&frames[0])),
+        Some(ToWindow::Replay {
+            request: RequestId(1),
+            shell: ShellId(2),
+            bytes: b"state".to_vec(),
+            bell: false,
+            folder: None,
+        })
+    );
 }

@@ -1,7 +1,8 @@
 //! A shell on a PTY in the shell host: its start with the variables and the PATH that Ruta
-//! gives every shell, and the thread that reads its output, writes its input and resizes it. The shell host keeps no terminal state, so the raw bytes go to
-//! the caller instead of to alacritty's `EventLoop`, which parses them into a `Term`. This
-//! module is in the edge layer.
+//! gives every shell, and the thread that reads its output, writes its input and resizes it. The
+//! shell host parses the output into a terminal of its own and sends it on to the window, so the
+//! bytes go to the caller instead of to alacritty's `EventLoop`. This module is in the edge
+//! layer.
 
 use std::collections::{HashMap, VecDeque};
 #[cfg(unix)]
@@ -10,6 +11,7 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::time::Instant;
 
 use alacritty_terminal::event::OnResize;
 use alacritty_terminal::tty::{self, ChildEvent, EventedPty, EventedReadWrite};
@@ -52,6 +54,23 @@ pub(crate) struct HostedPty {
     pid: u32,
     poller: Arc<Poller>,
     commands: Receiver<Command>,
+    /// When the synchronized update in the shell's output times out, which the output's parser
+    /// says.
+    sync_deadline: Option<Instant>,
+}
+
+/// What the thread of a shell hands the shell's output to.
+pub(crate) trait ShellOutput: Send + 'static {
+    /// Takes one read of the shell's output. Returns when the synchronized update in progress
+    /// times out.
+    fn output(&mut self, bytes: &[u8]) -> Option<Instant>;
+
+    /// Ends the synchronized update that timed out, as alacritty's `EventLoop` does. Returns
+    /// when the next one times out.
+    fn end_sync(&mut self) -> Option<Instant>;
+
+    /// The shell exited by itself, after its last output.
+    fn exited(self);
 }
 
 /// What the shell host tells the thread of a shell. Dropping it ends the shell.
@@ -108,6 +127,7 @@ pub(crate) fn spawn(
         pid,
         poller: Arc::clone(&poller),
         commands,
+        sync_deadline: None,
     };
     let control = PtyControl {
         poller,
@@ -122,22 +142,18 @@ impl HostedPty {
         self.pid
     }
 
-    /// Starts the thread that hands each read of the shell's output to `output`, and calls
-    /// `exited` after the last one once the shell exited by itself.
+    /// Starts the thread that hands each read of the shell's output to `output`, and tells it
+    /// when the shell exited by itself.
     ///
     /// # Errors
     ///
     /// Returns the system's error when the thread can't start. The shell then ends.
-    pub(crate) fn run(
-        self,
-        output: impl FnMut(&[u8]) + Send + 'static,
-        exited: impl FnOnce() + Send + 'static,
-    ) -> anyhow::Result<()> {
+    pub(crate) fn run(self, mut output: impl ShellOutput) -> anyhow::Result<()> {
         std::thread::Builder::new()
             .name("shell".into())
             .spawn(move || {
-                if let Finish::Exited = self.serve(output) {
-                    exited();
+                if let Finish::Exited = self.serve(&mut output) {
+                    output.exited();
                 }
             })
             .context("starting the thread of the shell")?;
@@ -146,7 +162,7 @@ impl HostedPty {
 
     /// Reads, writes and resizes until the shell exits or the shell host ends it. Dropping
     /// the PTY at the end hangs up the shell.
-    fn serve(mut self, mut output: impl FnMut(&[u8])) -> Finish {
+    fn serve(mut self, output: &mut impl ShellOutput) -> Finish {
         let mut interest = Event::readable(0);
         // SAFETY: the PTY's sources live in `self.pty`, which stays alive until after the
         // `deregister` at the end of this function.
@@ -158,10 +174,19 @@ impl HostedPty {
         let mut unwritten = VecDeque::new();
         let finish = loop {
             events.clear();
-            match self.poller.wait(&mut events, None) {
+            let wait = self
+                .sync_deadline
+                .map(|deadline| deadline.saturating_duration_since(Instant::now()));
+            match self.poller.wait(&mut events, wait) {
                 Ok(_) => {}
                 Err(error) if error.kind() == ErrorKind::Interrupted => continue,
                 Err(_) => break Finish::Exited,
+            }
+            if self
+                .sync_deadline
+                .is_some_and(|deadline| deadline <= Instant::now())
+            {
+                self.sync_deadline = output.end_sync();
             }
             if let Some(finish) = self.take_commands(&mut unwritten) {
                 break finish;
@@ -173,7 +198,7 @@ impl HostedPty {
                         exited = matches!(self.pty.next_child_event(), Some(ChildEvent::Exited(_)));
                     }
                     PTY_READ_WRITE_TOKEN
-                        if event.readable && self.read(&mut buffer, &mut output).is_err() =>
+                        if event.readable && self.read(&mut buffer, output).is_err() =>
                     {
                         exited = true;
                     }
@@ -183,7 +208,7 @@ impl HostedPty {
             if exited {
                 // The last output may still wait in the PTY after the shell exited, and a
                 // read error leaves nothing to read.
-                let _ = self.read(&mut buffer, &mut output);
+                let _ = self.read(&mut buffer, output);
                 break Finish::Exited;
             }
             self.write(&mut unwritten);
@@ -220,13 +245,13 @@ impl HostedPty {
     }
 
     /// Reads what the PTY has, up to `READS_PER_WAKEUP` reads.
-    fn read(&mut self, buffer: &mut [u8], output: &mut impl FnMut(&[u8])) -> io::Result<()> {
+    fn read(&mut self, buffer: &mut [u8], output: &mut impl ShellOutput) -> io::Result<()> {
         for _ in 0..READS_PER_WAKEUP {
             match self.pty.reader().read(buffer) {
                 // macOS reads nothing once the shell's side is closed, and Windows reads
                 // nothing while the pseudo console has no output.
                 Ok(0) => return Ok(()),
-                Ok(read) => output(&buffer[..read]),
+                Ok(read) => self.sync_deadline = output.output(&buffer[..read]),
                 Err(error) => match error.kind() {
                     ErrorKind::WouldBlock => return Ok(()),
                     ErrorKind::Interrupted => {}

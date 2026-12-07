@@ -25,71 +25,25 @@ use crate::shell_program::program_name;
 
 pub(crate) mod hosted;
 
-/// Forwards events from the PTY reader thread to whoever holds the receiver, and holds back
-/// the events of a replay that the view must not act on.
+/// Forwards events from the connection's reader thread to whoever holds the receiver.
 #[derive(Clone)]
 pub(crate) struct Listener {
     sender: UnboundedSender<Event>,
-    replaying: Arc<Mutex<Replaying>>,
 }
 
 impl Listener {
     /// A listener and the receiver of the events it forwards.
     pub(crate) fn new() -> (Listener, UnboundedReceiver<Event>) {
         let (sender, receiver) = unbounded();
-        let listener = Listener {
-            sender,
-            replaying: Arc::default(),
-        };
-        (listener, receiver)
-    }
-
-    /// Says which part of a replay the `Term` parses from now on, or `Replaying::No`.
-    pub(crate) fn set_replaying(&self, replaying: Replaying) {
-        *lock(&self.replaying) = replaying;
+        (Listener { sender }, receiver)
     }
 }
 
 impl EventListener for Listener {
     fn send_event(&self, event: Event) {
-        let replaying = *lock(&self.replaying);
-        if !replaying.passes(&event) {
-            return;
-        }
         // The send fails only once the view that holds the receiver is gone, and then no one
         // is left to tell.
         let _ = self.sender.unbounded_send(event);
-    }
-}
-
-/// Which bytes the `Term` of a terminal parses: live output, or the kept output that a window
-/// replays when it connects (`docs/design.md`, Windows and quitting).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Replaying {
-    #[default]
-    No,
-    /// The kept bytes that a window received before.
-    Received,
-    /// The kept bytes that no window received.
-    Unreceived,
-}
-
-impl Replaying {
-    /// Whether `event` reaches the view. A replay's replies to terminal queries would reach a
-    /// program that asked long ago, and a bell that a window already received was seen then.
-    fn passes(self, event: &Event) -> bool {
-        let reply = matches!(
-            event,
-            Event::PtyWrite(_)
-                | Event::ColorRequest(..)
-                | Event::TextAreaSizeRequest(_)
-                | Event::ClipboardLoad(..)
-        );
-        match self {
-            Replaying::No => true,
-            Replaying::Received => !reply && !matches!(event, Event::Bell),
-            Replaying::Unreceived => !reply,
-        }
     }
 }
 
@@ -215,12 +169,11 @@ impl Pty {
         Ok((shown.into_pty(connection, &listed, folder), events))
     }
 
-    /// Shows a shell that runs in the shell host of `connection`: its kept output replays into
-    /// a new terminal state of the shell's size, and its later output follows. On macOS and
-    /// Linux a command in the foreground then gets SIGWINCH, so it draws its whole screen and
-    /// sets its modes again, which a replay that starts midway lacks (`docs/facts.md`, Claude
-    /// Code). `saved_folder` is the terminal's folder on Windows until the shell reports one.
-    /// Returns `None` when the shell has ended.
+    /// Shows a shell that runs in the shell host of `connection`: the state of the shell
+    /// host's terminal rebuilds it in a new terminal state of the shell's size, with its
+    /// screen, scrollback and modes, and its later output follows (ADR 0009). `saved_folder`
+    /// is the terminal's folder on Windows until the shell reports one. Returns `None` when the
+    /// shell has ended.
     ///
     /// # Errors
     ///
@@ -235,16 +188,10 @@ impl Pty {
         if !connection.attach(listed.shell, feed)? {
             return Ok(None);
         }
-        let pty = shown.into_pty(connection, listed, saved_folder);
-        // Windows has no SIGWINCH, and whether ConPTY repaints after a resize needs a real
-        // machine (`.scratch/checks-by-hand`).
-        #[cfg(unix)]
-        if let Some(group) = pty.foreground_process_group()
-            && group != pty.pid as i32
-        {
-            process::signal_window_change(group);
-        }
-        Ok(Some((pty, events)))
+        Ok(Some((
+            shown.into_pty(connection, listed, saved_folder),
+            events,
+        )))
     }
 
     /// The shell's number in the shell host, which the saved windows record.
@@ -464,13 +411,18 @@ impl Shown {
 
 /// The terminal state of a new shell of `size`.
 pub(crate) fn new_term(size: Size, listener: Listener) -> Term<Listener> {
+    Term::new(term_config(), &size, listener)
+}
+
+/// The settings of every terminal state, the window's and the shell host's alike, so that both
+/// parse a shell's output the same way.
+pub(crate) fn term_config() -> Config {
     // Programs such as Claude Code ask for the Kitty keyboard protocol to tell Shift+Enter
     // from Enter, and alacritty_terminal ignores the request unless this is on.
-    let config = Config {
+    Config {
         kitty_keyboard: true,
         ..Config::default()
-    };
-    Term::new(config, &size, listener)
+    }
 }
 
 #[cfg(unix)]

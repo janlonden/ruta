@@ -1,6 +1,6 @@
-//! The shell host's process: it listens on the socket, owns the shells, keeps their output and
-//! answers the windows that connect. It knows no grid, no arrangement and no terminal state
-//! (ADR 0008). This module is in the edge layer.
+//! The shell host's process: it listens on the socket, owns the shells, keeps a parsed terminal
+//! of each and answers the windows that connect. It knows no grid and no arrangement (ADR 0008,
+//! ADR 0009). This module is in the edge layer.
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -9,16 +9,17 @@ use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Instant;
 
 use anyhow::Context;
 
-use super::output::{Delivery, Output};
+use super::parsed::{Delivery, ParsedTerminal};
 use super::protocol::{
     self, HostId, ListedShell, RequestId, RunningShells, ShellId, ToHost, ToWindow, VERSION,
 };
 use super::{Frames, Stream, StreamListener};
 use crate::pty::Size;
-use crate::pty::hosted::{self, PtyControl};
+use crate::pty::hosted::{self, PtyControl, ShellOutput};
 #[cfg(any(windows, test))]
 use crate::shell_integration::FolderScanner;
 use crate::shell_program::Shell;
@@ -141,7 +142,7 @@ struct HostedShell {
     control: PtyControl,
     pid: u32,
     size: Size,
-    output: Output,
+    parsed: ParsedTerminal,
     /// The window that receives the shell's output.
     window: Option<WindowId>,
     /// Finds the folders that the shell reports through shell integration (ADR 0005). Only
@@ -150,7 +151,7 @@ struct HostedShell {
     /// every platform.
     #[cfg(any(windows, test))]
     scanner: FolderScanner,
-    /// The last folder the shell reported, which a replay may no longer hold.
+    /// The last folder the shell reported, which the terminal doesn't keep.
     folder: Option<PathBuf>,
 }
 
@@ -179,6 +180,14 @@ impl State {
             // has gone and its reader removes it.
             let _ = frames.send(frame);
         }
+    }
+
+    /// The connected window that receives the output of the shell `id`.
+    fn window_of(&self, id: ShellId) -> Option<WindowId> {
+        self.shells
+            .get(&id)
+            .and_then(|shell| shell.window)
+            .filter(|window| self.windows.contains_key(window))
     }
 
     /// Whether the shell host has nothing left to do (`docs/design.md`, Windows and quitting).
@@ -254,7 +263,8 @@ impl Host {
         self.disconnect(window);
     }
 
-    /// Forgets the window. Its shells keep running, and their output stays in their buffers.
+    /// Forgets the window. Its shells keep running, and their output goes into their parsed
+    /// terminals only.
     fn disconnect(&self, window: WindowId) {
         {
             let mut state = self.lock();
@@ -296,6 +306,7 @@ impl Host {
             ToHost::Resize { shell, size } => {
                 if let Some(shell) = self.lock().shells.get_mut(&shell) {
                     shell.size = size;
+                    shell.parsed.resize(size);
                     shell.control.resize(size);
                 }
             }
@@ -370,7 +381,7 @@ impl Host {
                     control,
                     pid,
                     size,
-                    output: Output::default(),
+                    parsed: ParsedTerminal::new(size),
                     window: Some(window),
                     #[cfg(any(windows, test))]
                     scanner: FolderScanner::default(),
@@ -389,26 +400,21 @@ impl Host {
             );
             id
         };
-        let output = Arc::clone(self);
-        let exited = Arc::clone(self);
-        let run = hosted.run(
-            move |bytes| output.output(id, bytes),
-            move || exited.exited(id),
-        );
+        let run = hosted.run(HostedOutput {
+            host: Arc::clone(self),
+            id,
+        });
         if run.is_err() {
             self.exited(id);
         }
     }
 
-    /// Keeps the shell's output, and on Windows the folder it reports, and sends both to its
-    /// window when one is connected.
-    fn output(&self, id: ShellId, bytes: &[u8]) {
+    /// Parses the shell's output into its terminal, keeps the folder it reports on Windows,
+    /// and sends both to its window when one is connected. Returns when the synchronized
+    /// update in progress times out.
+    fn output(&self, id: ShellId, bytes: &[u8]) -> Option<Instant> {
         let mut state = self.lock();
-        let window = state
-            .shells
-            .get(&id)
-            .and_then(|shell| shell.window)
-            .filter(|window| state.windows.contains_key(window));
+        let window = state.window_of(id);
         if let Some(window) = window {
             // The frame goes to the window's writer thread, which owns it until it is written,
             // so each read gets a frame of its own, with the one copy of its bytes.
@@ -419,16 +425,28 @@ impl Host {
             Some(_) => Delivery::Sent,
             None => Delivery::Kept,
         };
-        let Some(shell) = state.shells.get_mut(&id) else {
-            return;
-        };
-        shell.output = std::mem::take(&mut shell.output).push(bytes, delivery);
+        let shell = state.shells.get_mut(&id)?;
+        let deadline = shell.parsed.advance(bytes, delivery);
         #[cfg(any(windows, test))]
         if let Some(folder) = shell.new_folder(bytes)
             && let Some(window) = window
         {
             state.send(window, &ToWindow::Folder { shell: id, folder });
         }
+        deadline
+    }
+
+    /// Ends the synchronized update in the shell's terminal that timed out. Returns when the
+    /// next one times out.
+    fn end_sync(&self, id: ShellId) -> Option<Instant> {
+        let mut state = self.lock();
+        let delivery = match state.window_of(id) {
+            Some(_) => Delivery::Sent,
+            None => Delivery::Kept,
+        };
+        let shell = state.shells.get_mut(&id)?;
+        shell.parsed.end_sync(delivery);
+        shell.parsed.sync_deadline()
     }
 
     /// Forgets a shell that exited, and tells its window.
@@ -443,7 +461,8 @@ impl Host {
         self.end_when_idle();
     }
 
-    /// Sends the shell's kept output to `window`, which receives its output from now on.
+    /// Sends the state of the shell's terminal to `window`, which receives its output from now
+    /// on.
     fn attach(&self, window: WindowId, request: RequestId, id: ShellId) {
         let mut state = self.lock();
         let Some(shell) = state.shells.get_mut(&id) else {
@@ -451,18 +470,36 @@ impl Host {
             return;
         };
         shell.window = Some(window);
-        let (output, replay) = std::mem::take(&mut shell.output).replay();
-        shell.output = output;
-        let folder = shell.folder.clone();
-        state.send(
-            window,
-            &ToWindow::Replay {
-                request,
-                shell: id,
-                bytes: replay.bytes,
-                unreceived: replay.unreceived,
-                folder,
-            },
+        let terminal = shell.parsed.state();
+        let frames = protocol::replay_frames(
+            request,
+            id,
+            &terminal.bytes,
+            terminal.bell,
+            shell.folder.as_deref(),
         );
+        for frame in frames {
+            state.send_frame(window, frame);
+        }
+    }
+}
+
+/// Hands a shell's output to the shell host.
+struct HostedOutput {
+    host: Arc<Host>,
+    id: ShellId,
+}
+
+impl ShellOutput for HostedOutput {
+    fn output(&mut self, bytes: &[u8]) -> Option<Instant> {
+        self.host.output(self.id, bytes)
+    }
+
+    fn end_sync(&mut self) -> Option<Instant> {
+        self.host.end_sync(self.id)
+    }
+
+    fn exited(self) {
+        self.host.exited(self.id);
     }
 }
