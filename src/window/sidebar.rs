@@ -354,20 +354,10 @@ impl RutaWindow {
         }
     }
 
-    /// Opens a terminal in the folder of the file in the preview, or of the selected entry of
-    /// the sidebar.
+    /// Opens a terminal in the folder of the selected entry of the sidebar, as
+    /// `Sidebar::selected_folder_path` gives it.
     pub(super) fn new_terminal_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let folder = match &self.preview {
-            Some(open) => open
-                .subscribed
-                .view
-                .read(cx)
-                .path()
-                .parent()
-                .map(std::path::Path::to_path_buf),
-            None => self.sidebar(cx).selected_folder_path(),
-        };
-        if let Some(folder) = folder {
+        if let Some(folder) = self.sidebar(cx).selected_folder_path() {
             self.new_terminal_in(&folder, window, cx);
         }
     }

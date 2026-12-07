@@ -424,3 +424,12 @@ fn switching_markdown_between_rendered_and_source_works_in_the_preview_and_not_t
     assert!(!command.in_palette());
     assert!(!command.runs_in_window());
 }
+
+#[test]
+fn new_terminal_here_belongs_to_the_sidebars_context_menu_and_not_the_palette() {
+    let command = Command::from_name("new-terminal-here").unwrap();
+    assert_eq!(command.default_keys(Platform::MacOs), "");
+    assert_eq!(command.scope(), Scope::Sidebar);
+    assert!(!command.in_palette());
+    assert!(Command::NewTerminalInFolder.in_palette());
+}

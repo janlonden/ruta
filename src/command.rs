@@ -349,12 +349,15 @@ impl Command {
     /// position runs the same and shows its key. It leaves out the commands that work only
     /// inside the palette, the sidebar or the preview. The palette closes before an entry runs,
     /// and the entry runs from where the keyboard returns, so these would do nothing unless the
-    /// palette opened from that place, where their keys already work.
+    /// palette opened from that place, where their keys already work. It leaves out "New
+    /// terminal here", which the context menu of a sidebar entry offers (`docs/design.md`,
+    /// Mouse).
     pub(crate) fn in_palette(self) -> bool {
         !matches!(
             self,
             Command::CommandPalette
                 | Command::RestoreMinimized(_)
+                | Command::NewTerminalHere
                 | Command::PaletteSelectNext
                 | Command::PaletteSelectPrevious
                 | Command::PaletteRun
