@@ -311,7 +311,10 @@ impl Pty {
     /// shell has no child.
     #[cfg(windows)]
     pub(crate) fn foreground_command(&self) -> Option<String> {
-        newest_commands(&[self.pid]).pop().flatten()
+        newest_foregrounds(&[self.pid])
+            .pop()
+            .flatten()
+            .map(|foreground| foreground.name)
     }
 
     /// The working directory of the command in the foreground, or of the shell when it is
@@ -380,17 +383,7 @@ pub(crate) fn running_commands(pids: &[u32]) -> usize {
 /// How many of the shells `pids` have a child process (`GLOSSARY.md`, Running terminal).
 #[cfg(windows)]
 pub(crate) fn running_commands(pids: &[u32]) -> usize {
-    newest_commands(pids).iter().flatten().count()
-}
-
-/// The name of the newest child process without `.exe` of each of the shells `pids`, in their
-/// order, or `None` for a shell without a child.
-#[cfg(windows)]
-pub(crate) fn newest_commands(pids: &[u32]) -> Vec<Option<String>> {
-    newest_foregrounds(pids)
-        .into_iter()
-        .map(|foreground| foreground.map(|foreground| foreground.name))
-        .collect()
+    newest_foregrounds(pids).iter().flatten().count()
 }
 
 /// The newest child process of each of the shells `pids`, in their order, with its name
