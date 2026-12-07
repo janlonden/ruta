@@ -165,3 +165,6 @@ impl RutaWindow {
         }
     }
 }
+
+#[cfg(test)]
+pub(super) mod tests;

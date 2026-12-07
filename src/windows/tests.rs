@@ -1131,14 +1131,7 @@ fn a_change_to_the_font_size_is_saved_once_the_pause_ends(cx: &mut TestAppContex
 #[gpui::test]
 fn a_drag_of_the_sidebars_edge_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
     let (path, mut window_cx) = launched("save-sidebar-width", cx);
-    let edge = window_cx.debug_bounds("sidebar").unwrap().top_right()
-        + gpui::point(gpui::px(0.), gpui::px(100.));
-    let to = edge + gpui::point(gpui::px(80.), gpui::px(0.));
-    let none = gpui::Modifiers::default();
-    window_cx.simulate_mouse_move(edge, None, none);
-    window_cx.simulate_mouse_down(edge, gpui::MouseButton::Left, none);
-    window_cx.simulate_mouse_move(to, gpui::MouseButton::Left, none);
-    window_cx.simulate_mouse_up(to, gpui::MouseButton::Left, none);
+    crate::window::drag_sidebar_edge(80., &mut window_cx);
     let dragged = window_cx.update(|_, cx| settings::sidebar_width(cx));
     assert!(dragged.is_some());
     assert_eq!(saved::load(&path).sidebar_width, None);

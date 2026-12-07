@@ -1081,6 +1081,8 @@ mod window_buttons;
 pub(crate) use attention::start_notifications;
 #[cfg(all(test, unix))]
 pub(crate) use minimized::STATUS_INTERVAL;
+#[cfg(test)]
+pub(crate) use sidebar_edge::tests::drag_sidebar_edge;
 
 mod saving;
 mod shell_host;
