@@ -48,6 +48,10 @@ _Avoid_: Daemon, server, mux, backend
 The file in which the **Shell host** keeps a terminal's scrollback and screen on disk, so that a launch after a logout or a reboot can show them again.
 _Avoid_: Snapshot, dump, restore file
 
+**Restored text**:
+What a terminal shows above its new shell after a logout or a reboot: the saved text of its **Terminal file** with its colors, then a dim line "Restored from" with the date and time of the save.
+_Avoid_: Old output, history, snapshot
+
 **Shell integration**:
 What Ruta adds to a shell's prompt so that each prompt tells Ruta the shell's folder.
 _Avoid_: Prompt hook, OSC 7, folder report
@@ -85,7 +89,7 @@ The **Focused terminal** while the window draws it over the whole **Grid**. The 
 _Avoid_: Maximized terminal, full screen terminal, solo
 
 **Arrangement**:
-The **Terminals** of one window: their rectangles on the **Grid**, the **Minimized terminals**, which one is the **Focused terminal**, whether it is the **Zoomed terminal**, and each one's **Title**, **Ended mark** and **Attention mark**. A launch restores the saved arrangement of each window with the renames and the shells that still run in the **Shell host**, and without the zoom. The saved file holds no marks. A bell in output that no window received sets the **Attention mark** when a window shows the terminal again.
+The **Terminals** of one window: their rectangles on the **Grid**, the **Minimized terminals**, which one is the **Focused terminal**, whether it is the **Zoomed terminal**, and each one's **Title**, **Ended mark** and **Attention mark**. A launch restores the saved arrangement of each window with the renames and the shells that still run in the **Shell host**, and without the zoom. After a logout or a reboot each terminal gets a new shell below its **Restored text**. The saved file holds no marks. A bell in output that no window received sets the **Attention mark** when a window shows the terminal again.
 _Avoid_: Layout, workspace
 
 **Command palette**:
