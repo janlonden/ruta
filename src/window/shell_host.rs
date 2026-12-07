@@ -1,12 +1,13 @@
 //! The app's connection to the shell host, which every window opens its shells through. This
 //! module is in the shell.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use futures::channel::mpsc::UnboundedReceiver;
-use gpui::App;
+use gpui::{App, AsyncApp};
 
 use crate::pty::{Event, Pty};
 use crate::shell_host::{Connection, HostId, OtherVersion, RestoredShell, RunningShells, ShellId};
@@ -90,13 +91,54 @@ pub(crate) fn set_terminals_folder(saved_path: &Path, cx: &mut App) {
     }
 }
 
-/// What a terminal gets from the file `name` of a shell that a logout or a reboot ended, or
-/// nothing when `name` is `None`.
-pub(crate) fn restored_shell(name: Option<&str>, cx: &App) -> RestoredShell {
-    // The read blocks the main thread, as the launch's read of the saved windows does, because
-    // the terminal parses the text before the shell's first output.
-    name.zip(cx.try_global::<TerminalsFolder>())
-        .map_or_default(|(name, terminals)| crate::shell_host::restored_shell(&terminals.0, name))
+/// What the new shells of a launch's restored terminals get from their terminal files, by the
+/// name of the file, until each new shell takes its own.
+struct RestoredShells(HashMap<String, RestoredShell>);
+
+impl gpui::Global for RestoredShells {}
+
+/// Reads the terminal files `names` on the background executor, for the new shells that
+/// `take_restored_shell` gives them to. A launch opens its windows after it, because a terminal
+/// parses its restored text before its shell's first output.
+pub(crate) async fn read_terminal_files(names: Vec<String>, cx: &mut AsyncApp) {
+    let terminals = cx.update(|cx| {
+        cx.try_global::<TerminalsFolder>()
+            .map(|terminals| terminals.0.clone())
+    });
+    let Some(terminals) = terminals else {
+        return;
+    };
+    let shells = cx
+        .background_executor()
+        .spawn(async move {
+            names
+                .into_iter()
+                .map(|name| {
+                    let shell = crate::shell_host::restored_shell(&terminals, &name);
+                    (name, shell)
+                })
+                .collect()
+        })
+        .await;
+    cx.update(|cx| keep_restored_shells(shells, cx));
+}
+
+/// Keeps `shells`, what the new shells get from the terminal files of their names, for
+/// `take_restored_shell`.
+pub(crate) fn keep_restored_shells(shells: HashMap<String, RestoredShell>, cx: &mut App) {
+    cx.set_global(RestoredShells(shells));
+}
+
+/// What a new shell gets from the terminal file `name`, which `read_terminal_files` read, or
+/// nothing when `name` is `None` or the launch read no such file.
+pub(crate) fn take_restored_shell(name: Option<&str>, cx: &mut App) -> RestoredShell {
+    let Some(name) = name.filter(|_| cx.has_global::<RestoredShells>()) else {
+        return RestoredShell::default();
+    };
+    cx.global_mut::<RestoredShells>()
+        .0
+        .remove(name)
+        .unwrap_or_default()
 }
 
 /// Starts `shell` in `folder` in a new PTY, and returns it with the receiver of its events.

@@ -387,7 +387,7 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) -> bool {
         let shell = self.shell_to_run(shell, cx);
-        let restored_shell = shell_host::restored_shell(terminal_file, cx);
+        let restored_shell = shell_host::take_restored_shell(terminal_file, cx);
         let (pty, events) =
             match shell_host::spawn(&shell, folder, &restored_shell.restored_text, cx) {
                 Ok(spawned) => spawned,
@@ -1043,12 +1043,14 @@ mod saving;
 mod shell_host;
 pub(crate) use shell_host::{
     connect_to_shell_host, disconnect_from_shell_host, end_all_shells,
-    end_shell_host_of_other_version, hand_over, other_version_shells,
+    end_shell_host_of_other_version, hand_over, other_version_shells, read_terminal_files,
     remove_left_over_terminal_files, running_commands, running_shells, set_terminals_folder,
     shell_count, shell_host_id, window_requests,
 };
 #[cfg(test)]
-pub(crate) use shell_host::{connect_to_test_shell_host, connect_to_test_shell_host_at};
+pub(crate) use shell_host::{
+    connect_to_test_shell_host, connect_to_test_shell_host_at, keep_restored_shells,
+};
 
 // The window tests type POSIX commands into `/bin/sh`, and the screenshot tests need a text
 // system that GPUI makes public on macOS and Linux only.

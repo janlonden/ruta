@@ -7,20 +7,15 @@ use crate::grid::GridSize;
 use crate::look::{TITLE_ROW_HEIGHT, TOOLBAR_HEIGHT};
 use crate::saved::tests::hosted;
 use crate::saved::{Saved, SavedWindow};
-use crate::shell_host::{HostId, ShellId};
+use crate::shell_host::{HostId, ShellId, file_name};
 use crate::sidebar::SidebarState;
 
 /// A screenshot window whose one terminal was restored from a terminal file in `folder` that
 /// holds `text`, as a launch after a reboot restores it.
 fn restored_window(folder: &Path, text: &[u8]) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
-    let saved_path = folder.join("windows.json");
+    let terminals = folder.join("terminals");
     let host = HostId(1);
-    crate::shell_host::tests::write_terminal_file(
-        &folder.join("terminals"),
-        host,
-        ShellId(1),
-        text,
-    );
+    crate::shell_host::tests::write_terminal_file(&terminals, host, ShellId(1), text);
     let saved = Saved {
         windows: vec![SavedWindow {
             bounds: None,
@@ -48,7 +43,12 @@ fn restored_window(folder: &Path, text: &[u8]) -> (HeadlessAppContext, WindowHan
         .remove(0);
     open_headless_with(
         size(px(480.), px(240.)),
-        |cx| set_terminals_folder(&saved_path, cx),
+        |cx| {
+            // The launch reads the file before it opens the window.
+            let name = file_name(host, ShellId(1));
+            let shell = crate::shell_host::restored_shell(&terminals, &name);
+            keep_restored_shells(HashMap::from([(name, shell)]), cx);
+        },
         move |window_cx, cx| {
             RutaWindow::from_saved(sh(), window.restored, window.sidebar, window_cx, cx)
         },
