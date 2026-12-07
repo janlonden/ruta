@@ -25,12 +25,13 @@ static SIGNALED: AtomicI32 = AtomicI32::new(-1);
 /// it was, which the shells inherit, and `exec` gives a shell the default handlers.
 #[cfg(unix)]
 pub(crate) fn watch(session_end: SessionEnd) {
+    // Each failure below returns before the handlers are set, so a signal ends the shell host
+    // at once, and each file keeps its terminal's last timed write, as after a power loss. The
+    // shell host has no window to tell.
     let Ok((mut reader, writer)) = UnixStream::pair() else {
         return;
     };
     SIGNALED.store(writer.into_raw_fd(), Ordering::Relaxed);
-    // Without the thread a logout ends the shell host before it writes, and the files lose
-    // what arrived in the last 5 seconds.
     let started = std::thread::Builder::new()
         .name("session end".into())
         .spawn(move || {
@@ -77,11 +78,13 @@ extern "C" fn on_signal(_: libc::c_int) {
 /// seconds after `WM_ENDSESSION` (`docs/facts.md`, "The end of a session").
 #[cfg(windows)]
 pub(crate) fn watch(session_end: SessionEnd) {
+    // The shell host calls `watch` once, so the cell is empty and the set can't fail.
     if window::SESSION_END.set(session_end).is_err() {
         return;
     }
-    // Without the thread a logout ends the shell host before it writes, and the files lose
-    // what arrived in the last 5 seconds.
+    // Without the thread, or without its window below, Windows tells the shell host nothing
+    // before it ends, and each file keeps its terminal's last timed write, as after a power
+    // loss. The shell host has no window to tell.
     let _ = std::thread::Builder::new()
         .name("session end".into())
         .spawn(window::run);
@@ -123,6 +126,7 @@ mod window {
         // SAFETY: the description and the class name that it points to live until the end of
         // this function, which outlives the window.
         if unsafe { RegisterClassW(&raw const description) } == 0 {
+            // See the failed spawn in `watch`.
             return;
         }
         // SAFETY: the class is registered above, and the other arguments are plain values or
@@ -144,6 +148,7 @@ mod window {
             )
         };
         if window.is_null() {
+            // See the failed spawn in `watch`.
             return;
         }
         let mut message = MSG::default();
