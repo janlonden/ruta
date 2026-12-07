@@ -1,4 +1,5 @@
-//! Tests of the read of Claude Code's session file, from files in a scratch folder.
+//! Tests of the read of Claude Code's session file, from files in a scratch folder, and of the
+//! sessions that the shell host must hear of.
 
 use std::ffi::OsStr;
 use std::path::Path;
@@ -85,5 +86,28 @@ fn the_resume_line_ends_with_the_enter_of_the_platform() {
     assert_eq!(
         resume_line("83dbcdc2", Platform::Windows),
         "claude --resume 83dbcdc2\r"
+    );
+}
+
+#[test]
+fn the_shell_host_hears_of_a_session_that_changed_or_that_it_was_never_told() {
+    let told = HashMap::from([
+        (TerminalId(1), Some("a".to_string())),
+        (TerminalId(2), Some("b".to_string())),
+        (TerminalId(3), None),
+    ]);
+    let sessions = [
+        (TerminalId(1), Some("a".to_string())),
+        (TerminalId(2), None),
+        (TerminalId(3), Some("c".to_string())),
+        (TerminalId(4), None),
+    ];
+    assert_eq!(
+        changed_sessions(&told, &sessions),
+        [
+            (TerminalId(2), None),
+            (TerminalId(3), Some("c")),
+            (TerminalId(4), None)
+        ]
     );
 }
