@@ -16,13 +16,22 @@ pub(crate) struct Screens<'a> {
     /// The normal screen and its scrollback.
     pub(crate) primary: &'a Grid<Cell>,
     /// The alternate screen, while a program shows it.
-    pub(crate) alternate: Option<&'a Grid<Cell>>,
+    pub(crate) alternate: Option<Alternate<'a>>,
+    /// The modes of the screen that shows.
     pub(crate) mode: TermMode,
     /// The colors that programs set.
     pub(crate) colors: &'a Colors,
     pub(crate) cursor_style: CursorStyle,
     /// The title that a program set.
     pub(crate) title: Option<&'a str>,
+}
+
+/// The alternate screen that a program shows, and the Kitty keyboard flags of the normal screen
+/// under it, which alacritty keeps apart from the alternate screen's and sets again at the swap
+/// back.
+pub(crate) struct Alternate<'a> {
+    pub(crate) grid: &'a Grid<Cell>,
+    pub(crate) primary_keyboard: TermMode,
 }
 
 /// The modes that a private mode sequence (`CSI ? <number> h`) sets, with their numbers.
@@ -78,13 +87,17 @@ impl Screens<'_> {
         let writer = Writer::default().title(self.title).colors(self.colors);
         let writer = writer.lines(self.primary);
         let writer = match self.alternate {
-            Some(alternate) => writer
+            Some(Alternate {
+                grid,
+                primary_keyboard,
+            }) => writer
                 .cursor(&self.primary.cursor, self.primary)
+                .keyboard(primary_keyboard)
                 .text("\x1b[?1049h\x1b[H")
-                .lines(alternate)
+                .lines(grid)
                 .modes(self.mode)
-                .saved_cursor(&alternate.saved_cursor)
-                .cursor(&alternate.cursor, alternate),
+                .saved_cursor(&grid.saved_cursor)
+                .cursor(&grid.cursor, grid),
             None => writer
                 .modes(self.mode)
                 .saved_cursor(&self.primary.saved_cursor)
@@ -352,9 +365,15 @@ impl Writer {
         } else {
             writer
         };
+        writer.keyboard(mode)
+    }
+
+    /// Pushes the Kitty keyboard flags of `mode` on the stack of the screen that shows, unless
+    /// there are none.
+    fn keyboard(self, mode: TermMode) -> Writer {
         match keyboard_flags(mode) {
-            0 => writer,
-            flags => writer.text("\x1b[>").number(flags).text("u"),
+            0 => self,
+            flags => self.text("\x1b[>").number(flags).text("u"),
         }
     }
 

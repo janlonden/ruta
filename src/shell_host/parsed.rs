@@ -9,7 +9,7 @@ use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
-use super::state::Screens;
+use super::state::{Alternate, Screens};
 use crate::locking::lock;
 use crate::pty::{Size, term_config};
 
@@ -146,7 +146,10 @@ impl ParsedTerminal {
         self.term.swap_alt();
         let bytes = Screens {
             primary: self.term.grid(),
-            alternate: Some(&alternate),
+            alternate: Some(Alternate {
+                grid: &alternate,
+                primary_keyboard: *self.term.mode(),
+            }),
             mode,
             colors: self.term.colors(),
             cursor_style: self.term.cursor_style(),

@@ -106,6 +106,11 @@ fn assert_same(original: &mut ParsedTerminal, rebuilt: &mut ParsedTerminal, size
     if original.mode().contains(TermMode::ALT_SCREEN) {
         original.swap_alt();
         rebuilt.swap_alt();
+        assert_eq!(
+            original.mode(),
+            rebuilt.mode(),
+            "the modes of the normal screen at {size:?}"
+        );
         assert_same_grid(original.grid(), rebuilt.grid(), size);
     }
 }
@@ -150,7 +155,9 @@ fn a_screen_with_scrollback_colors_and_modes_comes_back_whole() {
 #[test]
 fn an_alternate_screen_comes_back_with_the_screen_and_scrollback_under_it() {
     let mut bytes = scrollback();
-    bytes.push_str("\x1b[2;4H\x1b[1;31m");
+    // The normal screen's Kitty keyboard flags, which alacritty keeps apart from the
+    // alternate screen's.
+    bytes.push_str("\x1b[2;4H\x1b[1;31m\x1b[>3u");
     bytes.push_str("\x1b[?1049h\x1b[H\x1b[2J\x1b[44mtop of the program\x1b[0m");
     bytes.push_str("\x1b[10;20H\x1b[7mmiddle\x1b[0m\x1b[>1u\x1b[?1003h\x1b[?1006h\x1b[6;2H");
     assert_round_trip(&bytes);
