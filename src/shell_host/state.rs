@@ -8,10 +8,11 @@ use alacritty_terminal::grid::{Cursor, Dimensions, Grid, Row};
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::TermMode;
 use alacritty_terminal::term::cell::{Cell, Flags, Hyperlink};
-use alacritty_terminal::term::color::Colors;
-use alacritty_terminal::vte::ansi::{Color, CursorShape, CursorStyle, NamedColor};
+use alacritty_terminal::term::color::{COUNT, Colors};
+use alacritty_terminal::vte::ansi::{Color, CursorShape, CursorStyle, NamedColor, Rgb};
 
 /// What a window that connects rebuilds of the shell host's terminal.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Screens<'a> {
     /// The normal screen and its scrollback.
     pub(crate) primary: &'a Grid<Cell>,
@@ -19,8 +20,8 @@ pub(crate) struct Screens<'a> {
     pub(crate) alternate: Option<Alternate<'a>>,
     /// The modes of the screen that shows.
     pub(crate) mode: TermMode,
-    /// The colors that programs set.
-    pub(crate) colors: &'a Colors,
+    /// The colors that programs set, as `colors_of` gives them.
+    pub(crate) colors: [Option<Rgb>; COUNT],
     pub(crate) cursor_style: CursorStyle,
     /// The title that a program set.
     pub(crate) title: Option<&'a str>,
@@ -29,6 +30,7 @@ pub(crate) struct Screens<'a> {
 /// The alternate screen that a program shows, and the Kitty keyboard flags of the normal screen
 /// under it, which alacritty keeps apart from the alternate screen's and sets again at the swap
 /// back.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Alternate<'a> {
     pub(crate) grid: &'a Grid<Cell>,
     pub(crate) primary_keyboard: TermMode,
@@ -75,16 +77,25 @@ const LAYOUT: Flags = Flags::WRAPLINE
     .union(Flags::LEADING_WIDE_CHAR_SPACER);
 
 /// The Kitty keyboard flags of `mode` as the protocol numbers them.
+#[must_use]
 pub(crate) fn keyboard_flags(mode: TermMode) -> u32 {
     (mode & TermMode::KITTY_KEYBOARD_PROTOCOL).bits()
         >> TermMode::DISAMBIGUATE_ESC_CODES.bits().trailing_zeros()
 }
 
+/// The colors of `colors`, which alacritty's `Colors` keeps in a type that can't be compared
+/// or printed.
+#[must_use]
+pub(crate) fn colors_of(colors: &Colors) -> [Option<Rgb>; COUNT] {
+    std::array::from_fn(|index| colors[index])
+}
+
 impl Screens<'_> {
     /// The escape sequences that make a new terminal of the same size show what these screens
     /// show, in the same modes, and write later output as these would.
+    #[must_use]
     pub(crate) fn rebuild(&self) -> Vec<u8> {
-        let writer = Writer::default().title(self.title).colors(self.colors);
+        let writer = Writer::default().title(self.title).colors(&self.colors);
         let writer = writer.lines(self.primary);
         let writer = match self.alternate {
             Some(Alternate {
@@ -148,24 +159,27 @@ impl Default for Pen {
 /// The escape sequences written so far, and the attributes that the new terminal writes with
 /// after them.
 // The methods take and return the writer so that the parts of a state read as one chain.
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 struct Writer {
     out: String,
     pen: Pen,
 }
 
 impl Writer {
+    #[must_use]
     fn text(mut self, text: &str) -> Writer {
         self.out.push_str(text);
         self
     }
 
+    #[must_use]
     fn number(mut self, number: impl Display) -> Writer {
         // Writing into a `String` can't fail.
         let _ = write!(self.out, "{number}");
         self
     }
 
+    #[must_use]
     fn title(self, title: Option<&str>) -> Writer {
         match title {
             Some(title) => self.text("\x1b]2;").text(title).text("\x1b\\"),
@@ -175,7 +189,8 @@ impl Writer {
 
     /// The colors that programs set: the 256 of the palette with OSC 4, and the foreground,
     /// the background and the cursor with OSC 10, 11 and 12. Programs can set no other.
-    fn colors(self, colors: &Colors) -> Writer {
+    #[must_use]
+    fn colors(self, colors: &[Option<Rgb>; COUNT]) -> Writer {
         let palette = (0..256).map(|index| (4, Some(index), colors[index]));
         let dynamic = [
             NamedColor::Foreground,
@@ -184,7 +199,7 @@ impl Writer {
         ]
         .into_iter()
         .zip(10..)
-        .map(|(named, code)| (code, None, colors[named]));
+        .map(|(named, code)| (code, None, colors[named as usize]));
         palette
             .chain(dynamic)
             .fold(self, |writer, (code, index, rgb)| {
@@ -206,6 +221,7 @@ impl Writer {
     /// Writes every line of `grid`, oldest first, from the top left corner of the screen. A
     /// line that wrapped gets no line break, so the new terminal wraps it too, and its reflow
     /// after a resize matches.
+    #[must_use]
     fn lines(self, grid: &Grid<Cell>) -> Writer {
         let bottom = grid.bottommost_line().0;
         let (writer, _) =
@@ -228,6 +244,7 @@ impl Writer {
 
     /// Writes the cells of `row` up to its last one that differs from an empty cell, and all
     /// of them when it wraps. `continues` says whether the line before wrapped into it.
+    #[must_use]
     fn line(self, row: &Row<Cell>, continues: bool) -> Writer {
         let columns = row.len();
         let wraps = row[Column(columns - 1)].flags.contains(Flags::WRAPLINE);
@@ -251,6 +268,7 @@ impl Writer {
     }
 
     /// Makes the new terminal write with the theme's background from now on.
+    #[must_use]
     fn background_of_the_theme(self) -> Writer {
         if self.pen.bg == Pen::default().bg {
             self
@@ -261,6 +279,7 @@ impl Writer {
 
     /// Writes `cell` at the cursor. The new terminal makes the spacers of a wide character
     /// itself when it writes the character.
+    #[must_use]
     fn cell(self, cell: &Cell) -> Writer {
         if cell
             .flags
@@ -275,6 +294,7 @@ impl Writer {
     }
 
     /// Makes the new terminal write with `pen` from now on.
+    #[must_use]
     fn pen(self, pen: Pen) -> Writer {
         let writer = if pen.has_other_style(&self.pen) {
             self.style(&pen)
@@ -299,6 +319,7 @@ impl Writer {
     }
 
     /// The select graphic rendition sequence of `pen`, from a reset.
+    #[must_use]
     fn style(self, pen: &Pen) -> Writer {
         let writer = STYLES
             .iter()
@@ -319,6 +340,7 @@ impl Writer {
     /// `bright` plus the number of one of the next 8, else `extended` with the index or the
     /// red, green and blue. The foreground and background of the theme need no code after the
     /// reset.
+    #[must_use]
     fn color(self, color: Color, normal: u16, bright: u16, extended: u16) -> Writer {
         match color {
             Color::Named(named) if (named as usize) < 8 => {
@@ -344,6 +366,7 @@ impl Writer {
 
     /// The modes that change neither where the cursor is nor how a character is written, and
     /// the line wrap, which the lines above needed on.
+    #[must_use]
     fn modes(self, mode: TermMode) -> Writer {
         let default = TermMode::default();
         let writer = PRIVATE_MODES
@@ -370,6 +393,7 @@ impl Writer {
 
     /// Pushes the Kitty keyboard flags of `mode` on the stack of the screen that shows, unless
     /// there are none.
+    #[must_use]
     fn keyboard(self, mode: TermMode) -> Writer {
         match keyboard_flags(mode) {
             0 => self,
@@ -378,6 +402,7 @@ impl Writer {
     }
 
     /// The insert mode, which would move the cells that the cursor writes again.
+    #[must_use]
     fn last_modes(self, mode: TermMode) -> Writer {
         if mode.contains(TermMode::INSERT) {
             self.text("\x1b[4h")
@@ -387,6 +412,7 @@ impl Writer {
     }
 
     /// Saves the cursor `saved`, as `ESC 7` did, unless nothing saved one.
+    #[must_use]
     fn saved_cursor(self, saved: &Cursor<Cell>) -> Writer {
         if *saved == Cursor::default() {
             return self;
@@ -398,6 +424,7 @@ impl Writer {
 
     /// Puts the cursor of `grid` where `cursor` is, waiting to wrap when it waits, and with
     /// its attributes.
+    #[must_use]
     fn cursor(self, cursor: &Cursor<Cell>, grid: &Grid<Cell>) -> Writer {
         let line = cursor.point.line.0;
         let writer = if cursor.input_needs_wrap {
@@ -416,6 +443,7 @@ impl Writer {
         writer.pen(Pen::of(&cursor.template))
     }
 
+    #[must_use]
     fn goto(self, line: i32, column: usize) -> Writer {
         self.text("\x1b[")
             .number(line + 1)
@@ -425,6 +453,7 @@ impl Writer {
     }
 
     /// The cursor's shape, unless it is the shape of a new terminal.
+    #[must_use]
     fn cursor_style(self, style: CursorStyle) -> Writer {
         if style == CursorStyle::default() {
             return self;

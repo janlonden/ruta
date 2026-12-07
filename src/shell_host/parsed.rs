@@ -9,7 +9,7 @@ use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
-use super::state::{Alternate, Screens};
+use super::state::{Alternate, Screens, colors_of};
 use crate::locking::lock;
 use crate::pty::{Size, term_config};
 
@@ -127,7 +127,7 @@ impl ParsedTerminal {
                 primary: self.term.grid(),
                 alternate: None,
                 mode: *self.term.mode(),
-                colors: self.term.colors(),
+                colors: colors_of(self.term.colors()),
                 cursor_style: self.term.cursor_style(),
                 title: title.as_deref(),
             }
@@ -151,7 +151,7 @@ impl ParsedTerminal {
                 primary_keyboard: *self.term.mode(),
             }),
             mode,
-            colors: self.term.colors(),
+            colors: colors_of(self.term.colors()),
             cursor_style: self.term.cursor_style(),
             title,
         }
