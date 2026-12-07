@@ -12,7 +12,7 @@ use gpui::{
 
 use super::RutaWindow;
 use crate::grid::{Direction, TerminalId};
-use crate::look::{self, DROP_TARGET_OPACITY};
+use crate::look::{self, DROP_TARGET_OPACITY, EDGE_REACH};
 use crate::pointer::{self, Area, Drag, Moved, Position};
 use crate::shell_quoting;
 use crate::sidebar_view::DraggedEntry;
@@ -22,10 +22,6 @@ use crate::sidebar_view::DraggedEntry;
 fn drop_target_tint(cx: &App) -> Hsla {
     look::hsla(look::theme(cx).accent).opacity(DROP_TARGET_OPACITY)
 }
-
-/// How far from an edge, in pixels, a press grabs it. It covers the gap between two
-/// terminals and the outermost 2 pixels of each, and stops short of the text.
-const EDGE_REACH: f32 = 5.;
 
 impl RutaWindow {
     /// Whether an edge or a title is being dragged.

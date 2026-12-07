@@ -22,6 +22,10 @@ pub(crate) const LINE_HEIGHT: f32 = 1.5;
 
 /// The space around each terminal. Two terminals side by side are twice this far apart.
 pub(crate) const GAP: f32 = 3.;
+/// How far from an edge, in pixels, a press grabs it: the edge between two terminals and the
+/// sidebar's right edge. It covers the gap between two terminals and the outermost 2 pixels of
+/// each, and stops short of the text.
+pub(crate) const EDGE_REACH: f32 = 5.;
 /// The corner of a box: a terminal, the preview's sheet, the palette, the file search, the
 /// context menu, a confirmation and the problems with the config file.
 pub(crate) const CORNER_RADIUS: f32 = 8.;

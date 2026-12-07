@@ -9,13 +9,9 @@ use gpui::{
 };
 
 use super::{RutaWindow, toolbar};
-use crate::look::{self, BAR_ITEM_GAP, SIDEBAR_WIDTH};
+use crate::look::{self, BAR_ITEM_GAP, EDGE_REACH, SIDEBAR_WIDTH};
 use crate::settings;
 use crate::sidebar_width::{self, Room};
-
-/// How far on each side of the sidebar's edge a press grabs it, as for the edge between two
-/// terminals.
-const EDGE_REACH: f32 = 5.;
 
 /// A drag of the sidebar's edge while the button is down.
 #[derive(Clone, Copy)]
