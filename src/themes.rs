@@ -75,8 +75,7 @@ impl Appearance {
 
 /// Which appearance shows, from `theme-mode` in the config file: the system's, or light or
 /// dark whatever the system shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ThemeMode {
     System,
     Light,
@@ -84,6 +83,14 @@ pub(crate) enum ThemeMode {
 }
 
 impl ThemeMode {
+    /// Every mode, in the order that the settings sheet's row moves through them.
+    pub(crate) const ALL: [ThemeMode; 3] = [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark];
+
+    /// The mode that the config file writes as `name`.
+    pub(crate) fn from_name(name: &str) -> Option<ThemeMode> {
+        ThemeMode::ALL.into_iter().find(|mode| mode.name() == name)
+    }
+
     /// The appearance that forces the opposite of `shown`, which "Switch light and dark"
     /// writes.
     pub(crate) fn opposite_of(shown: Appearance) -> ThemeMode {

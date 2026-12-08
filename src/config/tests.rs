@@ -511,13 +511,28 @@ fn theme_mode_follows_the_system_by_default_and_the_file_can_force_light_or_dark
         parse("theme-mode = \"dark\"\n").unwrap().theme_mode,
         ThemeMode::Dark
     );
-    let problems = problems("theme-mode = \"night\"\n");
-    assert_eq!(problems.len(), 1);
-    assert!(
-        problems[0].starts_with(
-            "line 1: unknown variant `night`, expected one of `system`, `light`, `dark`"
-        ),
-        "{problems:?}"
+}
+
+#[test]
+fn a_theme_mode_or_a_font_size_of_the_wrong_type_is_a_problem_that_names_its_key() {
+    assert_eq!(
+        problems("theme-mode = \"night\"\n"),
+        vec!["theme-mode must be system, light or dark, not night"]
+    );
+    assert_eq!(
+        problems("theme-mode = 1\n"),
+        vec!["theme-mode must be system, light or dark, not 1"]
+    );
+    assert_eq!(
+        problems("[font]\nsize = \"big\"\n"),
+        vec!["font.size must be a number, not big"]
+    );
+    assert_eq!(
+        problems("theme-mode = true\n[font]\nsize = [12]\n"),
+        vec![
+            "font.size must be a number, not [12]",
+            "theme-mode must be system, light or dark, not true"
+        ]
     );
 }
 

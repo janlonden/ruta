@@ -247,12 +247,20 @@ impl Config {
         if let Some(fallbacks) = font.fallbacks {
             config.font_fallbacks = Arc::new(fallbacks);
         }
-        if let Some(size) = font.size {
-            let (min, max) = (font_size::MIN, font_size::MAX);
-            if !(f64::from(min)..=f64::from(max)).contains(&size) {
-                problems.push(format!("font.size must be from {min} to {max}, not {size}"));
+        if let Some(value) = font.size {
+            match number(&value) {
+                Some(size) => {
+                    let (min, max) = (font_size::MIN, font_size::MAX);
+                    if !(f64::from(min)..=f64::from(max)).contains(&size) {
+                        problems.push(format!("font.size must be from {min} to {max}, not {size}"));
+                    }
+                    config.font_size = size as f32;
+                }
+                None => problems.push(format!(
+                    "font.size must be a number, not {}",
+                    as_written(&value)
+                )),
             }
-            config.font_size = size as f32;
         }
 
         let theme = file.theme.unwrap_or_default();
@@ -272,8 +280,15 @@ impl Config {
         config.dark = dark.unwrap_or(config.dark);
         config.light_name = theme.light.unwrap_or(config.light_name);
         config.dark_name = theme.dark.unwrap_or(config.dark_name);
-        if let Some(mode) = file.theme_mode {
-            config.theme_mode = mode;
+        if let Some(value) = file.theme_mode {
+            match value.as_str().and_then(ThemeMode::from_name) {
+                Some(mode) => config.theme_mode = mode,
+                None => problems.push(format!(
+                    "{THEME_MODE} must be {}, not {}",
+                    spoken_list(&ThemeMode::ALL.map(ThemeMode::name), "or"),
+                    as_written(&value)
+                )),
+            }
         }
 
         let colors = file.colors.unwrap_or_default();
@@ -823,13 +838,34 @@ fn capitalized(key: &str) -> String {
 /// `appearance`, with the names that are.
 fn theme_problem(name: &str, appearance: Appearance, user_themes: &[ThemeFile]) -> String {
     let word = appearance.name();
-    let names = themes::names(appearance, user_themes);
-    let list = match names.split_last() {
-        Some((last, [])) => (*last).to_string(),
-        Some((last, earlier)) => format!("{} and {last}", earlier.join(", ")),
-        None => String::new(),
-    };
+    let list = spoken_list(&themes::names(appearance, user_themes), "and");
     format!("theme.{word}: {name} is not a theme for {word}. The themes for {word} are {list}.")
+}
+
+/// `names` as a sentence lists them, as in "a, b and c" with `conjunction` "and".
+fn spoken_list(names: &[&str], conjunction: &str) -> String {
+    match names.split_last() {
+        Some((last, [])) => (*last).to_string(),
+        Some((last, earlier)) => format!("{} {conjunction} {last}", earlier.join(", ")),
+        None => String::new(),
+    }
+}
+
+/// The number that `value` holds, an integer or a float.
+fn number(value: &toml::Value) -> Option<f64> {
+    match value {
+        toml::Value::Integer(whole) => Some(*whole as f64),
+        toml::Value::Float(number) => Some(*number),
+        _ => None,
+    }
+}
+
+/// `value` as a problem quotes it: a string's text, and anything else as TOML writes it.
+fn as_written(value: &toml::Value) -> String {
+    match value {
+        toml::Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
 }
 
 /// The problem with `value` for the grid's `name`, which must lie in `range`.
@@ -859,8 +895,10 @@ struct File {
     grid: Option<GridTable>,
     font: Option<FontTable>,
     theme: Option<ThemeTable>,
+    // `toml::Value`, so a value of another type is a problem that names the key, as a value
+    // that the check refuses is.
     #[serde(rename = "theme-mode")]
-    theme_mode: Option<ThemeMode>,
+    theme_mode: Option<toml::Value>,
     colors: Option<ColorsTable>,
     keys: Option<BTreeMap<String, String>>,
     editor: Option<String>,
@@ -889,7 +927,8 @@ struct ThemeTable {
 #[serde(deny_unknown_fields)]
 struct FontTable {
     family: Option<String>,
-    size: Option<f64>,
+    // `toml::Value` for the reason of `File::theme_mode`.
+    size: Option<toml::Value>,
     fallbacks: Option<Vec<String>>,
 }
 

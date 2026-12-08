@@ -474,8 +474,8 @@ pub(crate) enum Commit {
 
 /// What `typed` asks of the sheet when the field of `setting`, which started with `shown`,
 /// closes. A text is written as typed, and the config check judges it after the reload, as it
-/// judges an edit by hand. Only a font size that is no number is refused here, because the file
-/// would then hold a value of the wrong type, whose problem names no key.
+/// judges an edit by hand. Only a font size that is no number is refused here, because the
+/// sheet writes a font size as a number (`docs/design.md`, Settings sheet).
 pub(crate) fn commit(setting: Setting, typed: &str, shown: &str) -> Commit {
     let typed = typed.trim();
     if typed == shown {

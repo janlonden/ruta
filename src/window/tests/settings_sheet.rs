@@ -170,6 +170,24 @@ fn a_value_that_the_config_check_refuses_shows_its_problem_next_to_its_field(
 }
 
 #[gpui::test]
+fn a_value_of_the_wrong_type_in_the_file_shows_its_problem_next_to_its_field(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("settings-wrong-type");
+    let text = "theme-mode = \"night\"\n[font]\nsize = \"big\"\n";
+    let (window, mut cx, _) = open_with_config(&folder, text, cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
+    assert_eq!(
+        problem_of(Setting::ThemeMode, &window, &mut cx).as_deref(),
+        Some("theme-mode must be system, light or dark, not night")
+    );
+    assert_eq!(
+        problem_of(Setting::FontSize, &window, &mut cx).as_deref(),
+        Some("font.size must be a number, not big")
+    );
+}
+
+#[gpui::test]
 fn a_font_size_that_is_no_number_shows_why_and_writes_nothing(cx: &mut TestAppContext) {
     let folder = testing::folder("settings-no-number");
     let (window, mut cx, path) = open_with_config(&folder, "", cx);
