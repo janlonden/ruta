@@ -2,6 +2,7 @@
 //! and put `~/.local/bin` on a POSIX PATH.
 
 use super::*;
+use alacritty_terminal::event::Event;
 use alacritty_terminal::term::TermMode;
 use std::collections::BTreeMap;
 use std::ffi::OsStr;

@@ -10,8 +10,9 @@ use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{App, AsyncApp};
 
 use crate::process_probe::{self, ProbedShell};
-use crate::pty::{FeedEvent, Pty};
+use crate::pty::Pty;
 use crate::settings;
+use crate::shell_host::FeedEvent;
 use crate::shell_host::{
     Connection, HostId, OtherVersion, RestoredShell, RunningShells, ShellId, ShellStart,
 };

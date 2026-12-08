@@ -10,7 +10,6 @@ use std::ops::DerefMut;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, MutexGuard};
 
-pub(crate) use alacritty_terminal::event::Event;
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::Term;
 use futures::channel::mpsc::UnboundedReceiver;
@@ -18,7 +17,7 @@ use futures::channel::mpsc::UnboundedReceiver;
 use crate::images::Images;
 use crate::process_probe::{self, Answer, ProbedShell};
 use crate::shell_host::{Connection, ListedShell, ShellId, ShellStart, WindowTerminal};
-pub(crate) use crate::shell_host::{FeedEvent, Listener};
+use crate::shell_host::{FeedEvent, Listener};
 use crate::shell_integration::CommandReport;
 use crate::shell_program::Shell;
 use crate::terminal_size::Size;

@@ -3,6 +3,7 @@
 //! This module is in the shell. Its children are `paint`, `blink`, `input`, `links`,
 //! `mouse_events`, `search_row` and `selection`.
 
+use alacritty_terminal::event::Event;
 use alacritty_terminal::grid::Scroll;
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
@@ -16,7 +17,8 @@ use crate::character_cells::{self, CharacterCellSize, Side};
 use crate::keys;
 use crate::look;
 use crate::notification_sequence::NotificationText;
-use crate::pty::{Event, FeedEvent, Pty};
+use crate::pty::Pty;
+use crate::shell_host::FeedEvent;
 use crate::shell_program::ShellKind;
 use crate::terminal_size::Size;
 

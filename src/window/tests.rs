@@ -24,7 +24,7 @@ use crate::grid::Rect;
 use crate::grid::tests::rect;
 use crate::preview::Preview;
 use crate::preview_view::Search;
-use crate::pty::Listener;
+use crate::shell_host::Listener;
 use crate::sidebar::Entry;
 use crate::status::MinimizedTerminal;
 use crate::testing::{self, png, sh};
