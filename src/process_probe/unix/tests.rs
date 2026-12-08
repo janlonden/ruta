@@ -165,3 +165,15 @@ fn the_folder_alone_is_the_folder_of_the_whole_answer() {
         );
     }
 }
+
+/// The question before a close asks whenever a command runs, so a command whose name the
+/// system won't tell, such as one that just exited while its group still leads the terminal,
+/// counts too.
+#[test]
+fn another_process_group_in_the_foreground_runs_a_command_even_when_its_name_is_unknown() {
+    let snapshot = Snapshot(vec![shell_process(20)]);
+    assert_eq!(snapshot.group_command_name(20), None);
+    assert!(is_running(&snapshot, &shell()));
+    assert!(!is_running(&Snapshot(vec![shell_process(10)]), &shell()));
+    assert!(!is_running(&Snapshot(Vec::new()), &shell()));
+}

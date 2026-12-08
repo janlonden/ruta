@@ -296,10 +296,7 @@ pub(crate) fn running_commands(cx: &App) -> usize {
                     told_folder: None,
                 })
                 .collect();
-            process_probe::probe(&shells)
-                .iter()
-                .filter(|answer| answer.is_running())
-                .count()
+            process_probe::running_commands(&shells)
         })
 }
 

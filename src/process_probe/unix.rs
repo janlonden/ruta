@@ -23,9 +23,7 @@ pub(super) trait Processes {
 /// What `processes` tell of `shell`.
 pub(super) fn answer(processes: &impl Processes, shell: &ProbedShell) -> Answer {
     let group = processes.foreground_group(shell.pid);
-    // The shell's own process group in the foreground means the shell waits at its prompt.
-    // A shell that replaced itself with `exec` counts as idle too.
-    let foreground = group.filter(|&group| group != shell.pid).and_then(|group| {
+    let foreground = command_group(group, shell).and_then(|group| {
         Some(Foreground {
             name: processes.group_command_name(group)?,
             pid: group,
@@ -36,6 +34,19 @@ pub(super) fn answer(processes: &impl Processes, shell: &ProbedShell) -> Answer 
         foreground,
         folder: folder_with(processes, shell, group),
     }
+}
+
+/// Whether `shell` has a command in the foreground (`GLOSSARY.md`, Running terminal), with one
+/// question to the system. A command whose name the system won't tell counts too.
+pub(super) fn is_running(processes: &impl Processes, shell: &ProbedShell) -> bool {
+    command_group(processes.foreground_group(shell.pid), shell).is_some()
+}
+
+/// The process group of the command in `shell`'s foreground, where `group` is the group in the
+/// foreground of its terminal. The shell's own process group in the foreground means the shell
+/// waits at its prompt. A shell that replaced itself with `exec` counts as idle too.
+fn command_group(group: Option<u32>, shell: &ProbedShell) -> Option<u32> {
+    group.filter(|&group| group != shell.pid)
 }
 
 /// The folder of `answer`, with fewer questions to the system.

@@ -77,6 +77,26 @@ pub(crate) fn probe(shells: &[ProbedShell]) -> Vec<Answer> {
     windows::answers(shells, processes.as_deref(), crate::process::started)
 }
 
+/// How many of `shells` have a command in the foreground (`GLOSSARY.md`, Running terminal),
+/// with one question to the system for each shell.
+#[cfg(unix)]
+pub(crate) fn running_commands(shells: &[ProbedShell]) -> usize {
+    shells
+        .iter()
+        .filter(|shell| unix::is_running(&System, shell))
+        .count()
+}
+
+/// How many of `shells` have a command in the foreground (`GLOSSARY.md`, Running terminal),
+/// from one snapshot of the system's processes.
+#[cfg(windows)]
+pub(crate) fn running_commands(shells: &[ProbedShell]) -> usize {
+    probe(shells)
+        .iter()
+        .filter(|answer| answer.is_running())
+        .count()
+}
+
 /// The folder of `shell`'s answer, without the questions that the rest of the answer needs.
 /// The sidebar asks it often.
 #[cfg(unix)]

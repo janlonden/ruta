@@ -422,10 +422,7 @@ impl RutaWindow {
             .values()
             .map(|terminal| terminal.view.read(cx).pty().probed_shell())
             .collect();
-        crate::process_probe::probe(&shells)
-            .iter()
-            .filter(|answer| answer.is_running())
-            .count()
+        crate::process_probe::running_commands(&shells)
     }
 
     /// Leaves the shells of every terminal running in the shell host, so the window can close
