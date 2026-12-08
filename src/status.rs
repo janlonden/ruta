@@ -1,8 +1,12 @@
 //! A terminal's title and its mark, from `docs/design.md`, section "Titles and marks". This
 //! module is in the pure core. The arrangement keeps one status per terminal, and the window
-//! asks each PTY for the command in the foreground and passes it to `Arrangement::poll`.
+//! asks each PTY for the command in the foreground and the last command its shell reported,
+//! and passes them to `Arrangement::poll`.
+
+use std::time::{Duration, Instant};
 
 use crate::grid::TerminalId;
+use crate::shell_integration::{EndedCommand, ExitStatus};
 
 /// What a terminal shows next to its title.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,11 +18,21 @@ pub(crate) enum Mark {
     /// The program rang the bell, and the terminal hasn't been the focused terminal of the
     /// active window since.
     Attention,
-    /// The terminal is minimized and its command ended while it was.
-    Ended,
+    /// A command ended while the terminal wasn't the focused terminal of the active window.
+    Ended(Ending),
 }
 
-/// Where a terminal is when its program rings the bell.
+/// How the command of an ended mark ended. Red always means a known failure, so a command
+/// whose exit status is unknown counts as finished (`docs/design.md`, "Titles and marks").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ending {
+    /// The shell reported a nonzero exit code.
+    Failed,
+    /// The shell reported a clean exit, or no exit status.
+    Finished,
+}
+
+/// Where a terminal is when its program rings the bell or its command ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Place {
     /// The focused terminal of the active window.
@@ -37,6 +51,51 @@ pub(crate) struct Bell {
     /// Whether the terminal posts a notification, because its window isn't the active
     /// window (`docs/design.md`, "Notifications").
     pub(crate) notifies: bool,
+}
+
+/// What the window's status poll found in one terminal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Polled<'a> {
+    /// The name of the command in the foreground, or `None` while the shell is idle.
+    pub(crate) command: Option<&'a str>,
+    /// The last command whose end the shell reported with an OSC 133 `D` mark.
+    pub(crate) last_ended: Option<EndedCommand>,
+}
+
+/// When a status poll ran, and the run time from which a command that ends in a terminal on
+/// the grid gets the ended mark, from `notify-after-seconds`. Zero gives no mark on the grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Poll {
+    pub(crate) now: Instant,
+    pub(crate) notify_after: Duration,
+}
+
+/// The notification of an ended mark (`docs/design.md`, "Notifications").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Notice {
+    /// The terminal's title while the command ran.
+    pub(crate) title: String,
+    /// "Finished" or "Failed with exit code <n>".
+    pub(crate) body: String,
+    /// When the command ended, so the notice of a later command differs from this one even
+    /// when its text is the same.
+    at: Instant,
+}
+
+/// The command of an ended mark.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Ended {
+    /// The command's name, which titles the terminal while the mark is on. `None` for a
+    /// command that ended between two polls, which only its shell's marks tell of.
+    command: Option<String>,
+    /// The terminal's title while the command ran, which titles the notification.
+    title: String,
+    exit_status: ExitStatus,
+    /// When the poll saw the command end.
+    at: Instant,
+    /// Whether the command ran at least `notify-after-seconds`, so the mark has a
+    /// notification.
+    notifies: bool,
 }
 
 /// A minimized terminal as the minimized bar and the command palette list it.
@@ -59,12 +118,20 @@ pub(crate) struct Status {
     shell: String,
     /// The name of the command in the foreground, while there is one.
     command: Option<String>,
+    /// When a poll first saw the command in the foreground. `None` until a poll sees the
+    /// command that a minimize took.
+    running_since: Option<Instant>,
     name: Option<String>,
     /// The title the program set with OSC 0 or OSC 2, until it resets it.
     program_title: Option<String>,
     minimized: bool,
-    /// The name of the command that ended while the terminal was minimized.
-    ended: Option<String>,
+    /// The command of the ended mark.
+    ended: Option<Ended>,
+    /// When the `D` mark that the last poll found arrived, so the next poll knows a new one.
+    seen_report: Option<Instant>,
+    /// When the poll saw the last command end before its shell's `D` mark arrived. The `D`
+    /// mark that arrives next tells that command's exit status.
+    awaits_report: Option<Instant>,
     /// Whether the program rang the bell, and the terminal hasn't been the focused terminal
     /// of the active window since.
     attention: bool,
@@ -76,10 +143,13 @@ impl Status {
         Status {
             shell: shell.to_string(),
             command: None,
+            running_since: None,
             name: None,
             program_title: None,
             minimized: false,
             ended: None,
+            seen_report: None,
+            awaits_report: None,
             attention: false,
         }
     }
@@ -106,24 +176,128 @@ impl Status {
         })
     }
 
-    /// Takes the name of the command in the foreground, or `None` when the shell is idle.
-    /// Returns the new status, or `None` when the command stayed the same. A new command
-    /// returns `Some` even when the title and the mark stay the same, as behind a rename while
-    /// one command follows another.
+    /// Takes what a poll found in a terminal at `place`. Returns `None` when nothing changed.
+    ///
+    /// A command ends when the poll sees the foreground go idle, or when its shell reports
+    /// its end with `C` and `D` marks between two polls. A `D` mark that arrives while a
+    /// command runs belongs to a shell inside it, such as one behind ssh, and doesn't count
+    /// (`docs/design.md`, "Titles and marks").
     #[must_use]
-    pub(crate) fn update(&self, command: Option<&str>) -> Option<Status> {
-        if self.command.as_deref() == command {
-            return None;
-        }
-        let ended = if self.minimized && command.is_none() {
-            &self.command
-        } else {
-            &self.ended
+    pub(crate) fn poll(&self, polled: Polled, place: Place, poll: Poll) -> Option<Status> {
+        let report = polled
+            .last_ended
+            .filter(|report| Some(report.at) != self.seen_report);
+        let status = match (self.command.as_deref(), polled.command) {
+            (_, Some(command)) => self.running(command, poll.now),
+            (Some(_), None) => self.end(report, place, poll),
+            (None, None) => {
+                report.map_or_else(|| self.clone(), |report| self.reported(report, place, poll))
+            }
         };
-        Some(Status {
-            command: command.map(str::to_string),
-            ended: ended.clone(),
+        let status = Status {
+            seen_report: polled.last_ended.map(|report| report.at),
+            ..status
+        };
+        (status != *self).then_some(status)
+    }
+
+    /// Whether `command` in the foreground is a command the terminal didn't have at the last
+    /// poll, such as one the user just started.
+    pub(crate) fn is_new_command(&self, command: &str) -> bool {
+        self.command.as_deref() != Some(command)
+    }
+
+    /// The status with `command` in the foreground at `now`. A new command clears the ended
+    /// mark, and one command that follows another keeps the run time going.
+    fn running(&self, command: &str, now: Instant) -> Status {
+        let running_since = match self.command {
+            Some(_) => self.running_since.unwrap_or(now),
+            None => now,
+        };
+        let ended = if self.is_new_command(command) {
+            None
+        } else {
+            self.ended.clone()
+        };
+        Status {
+            command: Some(command.to_string()),
+            running_since: Some(running_since),
+            ended,
+            awaits_report: None,
             ..self.clone()
+        }
+    }
+
+    /// The status once the poll saw the command end, with the shell's report of its end if
+    /// one arrived since the last poll.
+    fn end(&self, report: Option<EndedCommand>, place: Place, poll: Poll) -> Status {
+        let polled_run_time = poll
+            .now
+            .duration_since(self.running_since.unwrap_or(poll.now));
+        let run_time = report
+            .and_then(|report| report.run_time)
+            .unwrap_or(polled_run_time);
+        let exit_status = report.map_or(ExitStatus::Unknown, |report| report.exit_status);
+        Status {
+            ended: self.ending(self.command.clone(), exit_status, run_time, place, poll),
+            command: None,
+            running_since: None,
+            awaits_report: report.is_none().then_some(poll.now),
+            ..self.clone()
+        }
+    }
+
+    /// The status once the shell reported the end of a command while the poll saw no command
+    /// in the foreground.
+    fn reported(&self, report: EndedCommand, place: Place, poll: Poll) -> Status {
+        let started = report
+            .run_time
+            .and_then(|run_time| report.at.checked_sub(run_time));
+        let of_ended_command = self
+            .awaits_report
+            .is_some_and(|ended| started.is_none_or(|started| started <= ended));
+        if of_ended_command {
+            let ended = self.ended.clone().map(|ended| Ended {
+                exit_status: report.exit_status,
+                ..ended
+            });
+            return Status {
+                ended,
+                awaits_report: None,
+                ..self.clone()
+            };
+        }
+        // A `D` mark without a `C` mark comes from a prompt that prints one at every prompt.
+        let Some(run_time) = report.run_time else {
+            return self.clone();
+        };
+        Status {
+            ended: self.ending(None, report.exit_status, run_time, place, poll),
+            awaits_report: None,
+            ..self.clone()
+        }
+    }
+
+    /// The ended mark of a command that ran for `run_time` and ended in a terminal at
+    /// `place`, or `None` when it gets none. A minimized terminal gets the mark for every
+    /// command, and one on the grid for a command that ran at least the threshold. The
+    /// focused terminal of the active window gets none (`docs/design.md`, "Titles and marks").
+    fn ending(
+        &self,
+        command: Option<String>,
+        exit_status: ExitStatus,
+        run_time: Duration,
+        place: Place,
+        poll: Poll,
+    ) -> Option<Ended> {
+        let long = !poll.notify_after.is_zero() && run_time >= poll.notify_after;
+        let marked = self.minimized || (long && place != Place::Focused);
+        marked.then(|| Ended {
+            command,
+            title: self.title().to_string(),
+            exit_status,
+            at: poll.now,
+            notifies: long,
         })
     }
 
@@ -137,12 +311,18 @@ impl Status {
     }
 
     /// Minimizes the terminal with `command` in the foreground, which a command typed just
-    /// before minimizing makes newer than the last poll.
+    /// before minimizing makes newer than the last poll. The next poll takes the start of
+    /// such a command.
     #[must_use]
     pub(crate) fn minimize_with(&self, command: Option<&str>) -> Status {
-        self.update(command)
-            .unwrap_or_else(|| self.clone())
-            .minimize()
+        if self.command.as_deref() == command {
+            return self.minimize();
+        }
+        Status {
+            command: command.map(str::to_string),
+            running_since: None,
+            ..self.minimize()
+        }
     }
 
     /// Removes the ended mark.
@@ -184,12 +364,13 @@ impl Status {
         })
     }
 
-    /// The status once the terminal is the focused terminal of the active window. Returns
-    /// `None` when it had no attention mark to clear.
+    /// The status once the terminal is the focused terminal of the active window, without
+    /// the attention mark and the ended mark. Returns `None` when it had neither.
     #[must_use]
     pub(crate) fn see(&self) -> Option<Status> {
-        self.attention.then(|| Status {
+        (self.attention || self.ended.is_some()).then(|| Status {
             attention: false,
+            ended: None,
             ..self.clone()
         })
     }
@@ -199,19 +380,37 @@ impl Status {
         self.attention
     }
 
+    /// The notification of the ended mark, while the terminal has a mark of a command that
+    /// ran at least `notify-after-seconds`.
+    pub(crate) fn ended_notice(&self) -> Option<Notice> {
+        let ended = self.ended.as_ref().filter(|ended| ended.notifies)?;
+        let body = match ended.exit_status {
+            ExitStatus::Failed(code) => format!("Failed with exit code {code}"),
+            ExitStatus::Clean | ExitStatus::Unknown => "Finished".to_string(),
+        };
+        Some(Notice {
+            title: ended.title.clone(),
+            body,
+            at: ended.at,
+        })
+    }
+
     /// The title given by a rename, if any.
     pub(crate) fn name(&self) -> Option<&str> {
         self.name.as_deref()
     }
 
     /// The rename, else the title the program set, else the command in the foreground, else
-    /// the command that ended while minimized, else the shell's name.
+    /// the command of the ended mark, else the shell's name.
     pub(crate) fn title(&self) -> &str {
         self.name
             .as_deref()
             .or(self.program_title.as_deref())
             .or(self.command.as_deref())
-            .or(self.ended.as_deref())
+            .or(self
+                .ended
+                .as_ref()
+                .and_then(|ended| ended.command.as_deref()))
             .unwrap_or(&self.shell)
     }
 
@@ -219,8 +418,11 @@ impl Status {
     /// outranks running because a program that waits for the user keeps running, and ended
     /// outranks attention because the command that rang is gone.
     pub(crate) fn mark(&self) -> Mark {
-        if self.ended.is_some() {
-            Mark::Ended
+        if let Some(ended) = &self.ended {
+            Mark::Ended(match ended.exit_status {
+                ExitStatus::Failed(_) => Ending::Failed,
+                ExitStatus::Clean | ExitStatus::Unknown => Ending::Finished,
+            })
         } else if self.attention {
             Mark::Attention
         } else if self.command.is_some() {

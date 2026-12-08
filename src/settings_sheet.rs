@@ -32,6 +32,7 @@ pub(crate) enum Setting {
     OptionAsMeta,
     Editor,
     CheckForUpdates,
+    NotifyAfterSeconds,
 }
 
 /// A setting's key in the config file, its label in the sheet, and the line that explains it
@@ -44,7 +45,7 @@ struct Description {
 
 impl Setting {
     /// Every setting, in the order of the sheet's rows.
-    pub(crate) const ALL: [Setting; 9] = [
+    pub(crate) const ALL: [Setting; 10] = [
         Setting::FontFamily,
         Setting::FontSize,
         Setting::ThemeMode,
@@ -54,6 +55,7 @@ impl Setting {
         Setting::OptionAsMeta,
         Setting::Editor,
         Setting::CheckForUpdates,
+        Setting::NotifyAfterSeconds,
     ];
 
     /// The dotted key in the config file, such as `font.size`.
@@ -82,7 +84,8 @@ impl Setting {
             | Setting::ThemeDark
             | Setting::Shell
             | Setting::Editor
-            | Setting::CheckForUpdates => true,
+            | Setting::CheckForUpdates
+            | Setting::NotifyAfterSeconds => true,
         }
     }
 
@@ -136,6 +139,11 @@ impl Setting {
                 label: "Check for updates",
                 about: "Whether an installed Ruta looks for a new release.",
             },
+            Setting::NotifyAfterSeconds => Description {
+                key: config::NOTIFY_AFTER_SECONDS,
+                label: "Notify after seconds",
+                about: &NOTIFY_AFTER_ABOUT,
+            },
         }
     }
 }
@@ -146,6 +154,15 @@ static FONT_SIZE_ABOUT: LazyLock<String> = LazyLock::new(|| {
         "In pixels, from {} to {}. The font size keys change it on top of this.",
         font_size::MIN,
         font_size::MAX
+    )
+});
+
+/// The line under the list while the row of `notify-after-seconds` is selected.
+static NOTIFY_AFTER_ABOUT: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "Whole seconds up to {}. A command that ran this long and ends in a terminal without \
+         the focus posts a notification and gets the ended mark on the grid. 0 turns both off.",
+        config::NOTIFY_AFTER_MAX_SECONDS
     )
 });
 

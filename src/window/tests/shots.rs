@@ -807,7 +807,7 @@ fn stills() {
         .unwrap();
     crate::process::terminate_group(group);
     shots.wait("the ended mark", |this, _| {
-        this.status(server).unwrap().mark() == Mark::Ended
+        matches!(this.status(server).unwrap().mark(), Mark::Ended(_))
     });
     shots.shoot("ended-mark");
 

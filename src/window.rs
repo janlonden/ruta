@@ -286,6 +286,12 @@ impl RutaWindow {
         for id in effects.dismissed {
             attention::dismiss(window_id, id, cx);
         }
+        for id in effects.ended_dismissed {
+            attention::dismiss_ended(window_id, id, cx);
+        }
+        for (id, notice) in effects.ended_posts {
+            attention::post_ended(window_id, id, notice, cx);
+        }
         // A drag saves once, when it ends.
         if effects.saves && self.drag.is_none() {
             crate::windows::save_soon(cx);

@@ -1,6 +1,25 @@
 //! Tests of a terminal's title and mark.
 
+use std::time::{Duration, Instant};
+
 use super::*;
+use crate::shell_integration::{EndedCommand, ExitStatus};
+
+/// A poll that finds only the command in the foreground, as from a shell that prints no
+/// OSC 133 marks, in a terminal without the focus.
+trait Update {
+    fn update(&self, command: Option<&str>) -> Option<Status>;
+}
+
+impl Update for Status {
+    fn update(&self, command: Option<&str>) -> Option<Status> {
+        let poll = Poll {
+            now: Instant::now(),
+            notify_after: Duration::from_secs(10),
+        };
+        self.poll(found(command, None), Place::InActiveWindow, poll)
+    }
+}
 
 #[test]
 fn an_idle_terminal_is_titled_with_the_shells_name() {
@@ -96,7 +115,7 @@ fn a_command_that_ends_while_minimized_gets_the_ended_mark_until_restored() {
     assert_eq!(status.mark(), Mark::Running);
 
     let status = status.update(None).unwrap();
-    assert_eq!(status.mark(), Mark::Ended);
+    assert_eq!(status.mark(), Mark::Ended(Ending::Finished));
     // The title keeps naming the command that ended, so the bar says what stopped.
     assert_eq!(status.title(), "bun");
 
@@ -121,7 +140,7 @@ fn a_command_that_starts_and_ends_while_minimized_gets_the_ended_mark() {
     let status = status.minimize();
     let status = status.update(Some("make")).unwrap();
     let status = status.update(None).unwrap();
-    assert_eq!(status.mark(), Mark::Ended);
+    assert_eq!(status.mark(), Mark::Ended(Ending::Finished));
     assert_eq!(status.title(), "make");
 }
 
@@ -131,7 +150,7 @@ fn minimizing_takes_the_command_that_started_after_the_last_poll() {
     assert_eq!(status.title(), "vim");
     assert_eq!(status.mark(), Mark::Running);
     let status = status.update(None).unwrap();
-    assert_eq!(status.mark(), Mark::Ended);
+    assert_eq!(status.mark(), Mark::Ended(Ending::Finished));
 }
 
 #[test]
@@ -188,7 +207,7 @@ fn the_mark_is_the_first_of_ended_attention_running_and_idle() {
     assert_eq!(waiting.mark(), Mark::Attention);
 
     let ended = waiting.minimize().update(None).unwrap();
-    assert_eq!(ended.mark(), Mark::Ended);
+    assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
 
     let restored = ended.restore();
     assert_eq!(restored.mark(), Mark::Attention);
@@ -206,4 +225,373 @@ fn a_bell_in_a_minimized_terminal_keeps_the_mark_until_it_is_restored_and_seen()
     assert_eq!(status.mark(), Mark::Attention);
 
     assert_eq!(status.see().unwrap().mark(), Mark::Running);
+}
+
+/// The instants of a test's polls, counted in seconds from its start.
+struct Clock(Instant);
+
+impl Clock {
+    fn new() -> Clock {
+        Clock(Instant::now())
+    }
+
+    fn at(&self, seconds: f32) -> Instant {
+        self.0 + Duration::from_secs_f32(seconds)
+    }
+
+    /// A poll at `seconds` with the default threshold of 10 seconds.
+    fn poll(&self, seconds: f32) -> Poll {
+        self.poll_with(seconds, 10)
+    }
+
+    fn poll_with(&self, seconds: f32, notify_after_seconds: u64) -> Poll {
+        Poll {
+            now: self.at(seconds),
+            notify_after: Duration::from_secs(notify_after_seconds),
+        }
+    }
+
+    /// A `D` mark with `exit_status` that arrived at `seconds`, after a `C` mark that arrived
+    /// at `started`, if any.
+    fn reported(
+        &self,
+        started: Option<f32>,
+        seconds: f32,
+        exit_status: ExitStatus,
+    ) -> EndedCommand {
+        EndedCommand {
+            at: self.at(seconds),
+            run_time: started.map(|started| Duration::from_secs_f32(seconds - started)),
+            exit_status,
+        }
+    }
+}
+
+/// What a poll found: the command in the foreground and the last `D` mark.
+fn found(command: Option<&str>, last_ended: Option<EndedCommand>) -> Polled<'_> {
+    Polled {
+        command,
+        last_ended,
+    }
+}
+
+/// The status after a poll at `poll` that finds `polled` in a terminal at `place`, also when
+/// nothing changed.
+fn polled(status: &Status, polled: Polled, place: Place, poll: Poll) -> Status {
+    status
+        .poll(polled, place, poll)
+        .unwrap_or_else(|| status.clone())
+}
+
+/// The status of a terminal at `place` after `command` ran from 0 seconds to `seconds` and
+/// its shell reported `exit_status` with `C` and `D` marks.
+fn after_command(
+    status: &Status,
+    command: &str,
+    seconds: f32,
+    exit_status: ExitStatus,
+    place: Place,
+    clock: &Clock,
+) -> Status {
+    let running = polled(status, found(Some(command), None), place, clock.poll(0.));
+    let report = clock.reported(Some(0.), seconds, exit_status);
+    polled(
+        &running,
+        found(None, Some(report)),
+        place,
+        clock.poll(seconds),
+    )
+}
+
+#[test]
+fn a_command_that_ran_the_threshold_ends_in_the_grid_with_the_mark_and_a_notification() {
+    let clock = Clock::new();
+    let status = Status::new("zsh");
+    let failed = after_command(
+        &status,
+        "cargo",
+        10.,
+        ExitStatus::Failed(101),
+        Place::InActiveWindow,
+        &clock,
+    );
+    assert_eq!(failed.mark(), Mark::Ended(Ending::Failed));
+    // The title names the command that ended while the mark is on.
+    assert_eq!(failed.title(), "cargo");
+    let notice = failed.ended_notice().unwrap();
+    assert_eq!(notice.title, "cargo");
+    assert_eq!(notice.body, "Failed with exit code 101");
+
+    let clean = after_command(
+        &status,
+        "make",
+        12.,
+        ExitStatus::Clean,
+        Place::InActiveWindow,
+        &clock,
+    );
+    assert_eq!(clean.mark(), Mark::Ended(Ending::Finished));
+    assert_eq!(clean.ended_notice().unwrap().body, "Finished");
+}
+
+#[test]
+fn a_command_shorter_than_the_threshold_ends_in_the_grid_without_a_mark() {
+    let clock = Clock::new();
+    let status = after_command(
+        &Status::new("zsh"),
+        "make",
+        9.,
+        ExitStatus::Failed(2),
+        Place::InActiveWindow,
+        &clock,
+    );
+    assert_eq!(status.mark(), Mark::Idle);
+    assert_eq!(status.title(), "zsh");
+    assert_eq!(status.ended_notice(), None);
+}
+
+#[test]
+fn a_long_command_in_the_focused_terminal_of_the_active_window_gets_no_mark() {
+    let clock = Clock::new();
+    let status = after_command(
+        &Status::new("zsh"),
+        "make",
+        60.,
+        ExitStatus::Failed(2),
+        Place::Focused,
+        &clock,
+    );
+    assert_eq!(status.mark(), Mark::Idle);
+    assert_eq!(status.ended_notice(), None);
+}
+
+#[test]
+fn a_long_command_in_the_focused_terminal_of_a_window_that_isnt_active_gets_the_mark() {
+    let clock = Clock::new();
+    let status = after_command(
+        &Status::new("zsh"),
+        "make",
+        60.,
+        ExitStatus::Clean,
+        Place::InInactiveWindow,
+        &clock,
+    );
+    assert_eq!(status.mark(), Mark::Ended(Ending::Finished));
+    assert!(status.ended_notice().is_some());
+}
+
+#[test]
+fn a_minimized_terminal_gets_the_mark_for_every_command_and_notifies_for_a_long_one() {
+    let clock = Clock::new();
+    let minimized = Status::new("zsh").minimize();
+    let short = after_command(
+        &minimized,
+        "ls",
+        1.,
+        ExitStatus::Failed(1),
+        Place::InActiveWindow,
+        &clock,
+    );
+    assert_eq!(short.mark(), Mark::Ended(Ending::Failed));
+    assert_eq!(short.ended_notice(), None);
+
+    let long = after_command(
+        &minimized,
+        "make",
+        10.,
+        ExitStatus::Clean,
+        Place::InActiveWindow,
+        &clock,
+    );
+    assert_eq!(long.mark(), Mark::Ended(Ending::Finished));
+    assert!(long.ended_notice().is_some());
+}
+
+#[test]
+fn a_threshold_of_0_gives_no_mark_in_the_grid_and_no_notification() {
+    let clock = Clock::new();
+    let after = |status: &Status| {
+        let running = polled(
+            status,
+            found(Some("make"), None),
+            Place::InActiveWindow,
+            clock.poll_with(0., 0),
+        );
+        let report = clock.reported(Some(0.), 600., ExitStatus::Failed(2));
+        polled(
+            &running,
+            found(None, Some(report)),
+            Place::InActiveWindow,
+            clock.poll_with(600., 0),
+        )
+    };
+    let in_grid = after(&Status::new("zsh"));
+    assert_eq!(in_grid.mark(), Mark::Idle);
+
+    let minimized = after(&Status::new("zsh").minimize());
+    assert_eq!(minimized.mark(), Mark::Ended(Ending::Failed));
+    assert_eq!(minimized.ended_notice(), None);
+}
+
+#[test]
+fn without_marks_the_run_time_counts_between_the_polls_and_the_exit_status_is_unknown() {
+    let clock = Clock::new();
+    let place = Place::InActiveWindow;
+    let status = Status::new("sh");
+    let running = polled(&status, found(Some("sleep"), None), place, clock.poll(0.));
+    let still = polled(&running, found(Some("sleep"), None), place, clock.poll(5.));
+    let ended = polled(&still, found(None, None), place, clock.poll(10.));
+    assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
+    assert_eq!(ended.ended_notice().unwrap().body, "Finished");
+
+    let short = polled(&running, found(None, None), place, clock.poll(9.5));
+    assert_eq!(short.mark(), Mark::Idle);
+}
+
+#[test]
+fn a_d_mark_that_arrives_after_the_poll_saw_the_command_end_gives_its_exit_status() {
+    let clock = Clock::new();
+    let place = Place::InActiveWindow;
+    let running = polled(
+        &Status::new("zsh"),
+        found(Some("make"), None),
+        place,
+        clock.poll(0.),
+    );
+    let ended = polled(&running, found(None, None), place, clock.poll(20.));
+    assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
+    let first = ended.ended_notice().unwrap();
+
+    let report = clock.reported(Some(0.1), 20.1, ExitStatus::Failed(2));
+    let reported = polled(&ended, found(None, Some(report)), place, clock.poll(20.5));
+    assert_eq!(reported.mark(), Mark::Ended(Ending::Failed));
+    let second = reported.ended_notice().unwrap();
+    assert_eq!(second.body, "Failed with exit code 2");
+    assert_ne!(first, second);
+
+    // The same report at the next poll changes nothing.
+    assert_eq!(
+        reported.poll(found(None, Some(report)), place, clock.poll(21.)),
+        None
+    );
+}
+
+#[test]
+fn a_d_mark_that_arrives_while_a_command_runs_doesnt_end_it() {
+    // A shell inside ssh prints its own marks, and the terminal runs ssh the whole time.
+    let clock = Clock::new();
+    let place = Place::InActiveWindow;
+    let ssh = polled(
+        &Status::new("zsh"),
+        found(Some("ssh"), None),
+        place,
+        clock.poll(0.),
+    );
+    let remote = clock.reported(Some(5.), 20., ExitStatus::Failed(1));
+    let still = polled(
+        &ssh,
+        found(Some("ssh"), Some(remote)),
+        place,
+        clock.poll(20.),
+    );
+    assert_eq!(still.mark(), Mark::Running);
+
+    // The local shell's mark at ssh's end carries ssh's exit code.
+    let local = clock.reported(Some(0.), 30., ExitStatus::Clean);
+    let ended = polled(&still, found(None, Some(local)), place, clock.poll(30.));
+    assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
+    assert_eq!(ended.title(), "ssh");
+}
+
+#[test]
+fn a_d_mark_without_a_command_that_ran_changes_no_mark() {
+    // Some prompts print a D mark at every prompt, also after an empty line.
+    let clock = Clock::new();
+    let minimized = Status::new("zsh").minimize();
+    let report = clock.reported(None, 3., ExitStatus::Failed(1));
+    let status = polled(
+        &minimized,
+        found(None, Some(report)),
+        Place::InActiveWindow,
+        clock.poll(3.),
+    );
+    assert_eq!(status.mark(), Mark::Idle);
+}
+
+#[test]
+fn a_command_between_two_polls_that_its_shell_reported_marks_a_minimized_terminal() {
+    let clock = Clock::new();
+    let place = Place::InActiveWindow;
+    let report = clock.reported(Some(0.1), 0.2, ExitStatus::Failed(1));
+    let minimized = polled(
+        &Status::new("zsh").minimize(),
+        found(None, Some(report)),
+        place,
+        clock.poll(0.5),
+    );
+    assert_eq!(minimized.mark(), Mark::Ended(Ending::Failed));
+    assert_eq!(minimized.ended_notice(), None);
+
+    let in_grid = polled(
+        &Status::new("zsh"),
+        found(None, Some(report)),
+        place,
+        clock.poll(0.5),
+    );
+    assert_eq!(in_grid.mark(), Mark::Idle);
+}
+
+#[test]
+fn the_ended_mark_clears_when_the_terminal_is_seen_and_when_a_new_command_starts() {
+    let clock = Clock::new();
+    let place = Place::InActiveWindow;
+    let ended = after_command(
+        &Status::new("zsh"),
+        "make",
+        30.,
+        ExitStatus::Failed(2),
+        place,
+        &clock,
+    );
+    let seen = ended.see().unwrap();
+    assert_eq!(seen.mark(), Mark::Idle);
+    assert_eq!(seen.ended_notice(), None);
+    assert_eq!(seen.title(), "zsh");
+
+    let started = polled(&ended, found(Some("vim"), None), place, clock.poll(31.));
+    assert_eq!(started.mark(), Mark::Running);
+    assert_eq!(started.ended_notice(), None);
+}
+
+#[test]
+fn the_notification_takes_the_title_the_terminal_showed_while_the_command_ran() {
+    let clock = Clock::new();
+    let status = Status::new("zsh").rename("api");
+    let ended = after_command(
+        &status,
+        "node",
+        30.,
+        ExitStatus::Failed(1),
+        Place::InInactiveWindow,
+        &clock,
+    );
+    assert_eq!(ended.ended_notice().unwrap().title, "api");
+}
+
+#[test]
+fn the_ended_mark_of_a_failed_command_outranks_attention_too() {
+    let clock = Clock::new();
+    let waiting = rung(&Status::new("zsh"), Place::InActiveWindow);
+    let ended = after_command(
+        &waiting,
+        "make",
+        30.,
+        ExitStatus::Failed(2),
+        Place::InActiveWindow,
+        &clock,
+    );
+    assert_eq!(ended.mark(), Mark::Ended(Ending::Failed));
+    let seen = ended.see().unwrap();
+    assert_eq!(seen.mark(), Mark::Idle);
+    assert!(!seen.has_attention());
 }

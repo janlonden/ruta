@@ -1,7 +1,7 @@
-//! The bell, the attention mark and the OS notification, from `docs/design.md`, sections
-//! "Titles and marks" and "Notifications". This module is in the shell. The arrangement decides
-//! the mark, and this module reads the window's activation and posts the notification. A
-//! change of the arrangement removes it.
+//! The bell, the attention mark and the OS notifications of the attention mark and the ended
+//! mark, from `docs/design.md`, sections "Titles and marks" and "Notifications". This module is
+//! in the shell. The arrangement decides the marks, and this module reads the window's
+//! activation and posts the notifications. A change of the arrangement removes them.
 
 use std::path::Path;
 
@@ -12,6 +12,7 @@ use crate::arrangement::Arrangement;
 use crate::command::Platform;
 use crate::grid::TerminalId;
 use crate::sidebar;
+use crate::status::Notice;
 
 /// The bundle identifier of `Ruta.app`, from `macos/Info.plist`. macOS ties the permission to
 /// post notifications to it.
@@ -41,14 +42,28 @@ fn runs_from_app_bundle() -> bool {
     })
 }
 
-/// The tag of the notification of terminal `id` in the window `window_id`. A terminal's id is
-/// unique only within its window, so the tag names both.
+/// The tag of the attention mark's notification of terminal `id` in the window `window_id`.
+/// A terminal's id is unique only within its window, so the tag names both.
 fn tag(window_id: WindowId, id: TerminalId) -> String {
     format!("{}-{}", window_id.as_u64(), id.0)
 }
 
-/// The window and the terminal that `tag` names, if it is a tag that `tag` wrote.
+/// The tag of the ended mark's notification of terminal `id` in the window `window_id`. The
+/// ended mark and the attention mark clear at different times, so each has its own tag.
+fn ended_tag(window_id: WindowId, id: TerminalId) -> String {
+    format!("{}-{}-{ENDED_TAG_END}", window_id.as_u64(), id.0)
+}
+
+/// The end of the tag of an ended mark's notification.
+const ENDED_TAG_END: &str = "ended";
+
+/// The window and the terminal that `tag` names, if it is a tag that `tag` or `ended_tag`
+/// wrote.
 fn parse_tag(tag: &str) -> Option<(WindowId, TerminalId)> {
+    let tag = tag
+        .strip_suffix(ENDED_TAG_END)
+        .and_then(|tag| tag.strip_suffix('-'))
+        .unwrap_or(tag);
     let (window_id, id) = tag.split_once('-')?;
     Some((
         WindowId::from(window_id.parse::<u64>().ok()?),
@@ -114,10 +129,14 @@ impl RutaWindow {
         }
     }
 
-    /// Removes the notifications of the terminals that have the attention mark.
+    /// Removes the notifications of the terminals that have the attention mark or the ended
+    /// mark.
     pub(super) fn dismiss_all(&self, window_id: WindowId, cx: &App) {
         for id in self.arrangement.with_attention() {
             dismiss(window_id, id, cx);
+        }
+        for (id, _) in self.arrangement.ended_notices() {
+            dismiss_ended(window_id, id, cx);
         }
     }
 
@@ -138,6 +157,25 @@ impl RutaWindow {
             self.focus_terminal(window, cx);
         }
     }
+}
+
+/// Posts the notification of the ended mark of terminal `id` in the window `window_id`. It
+/// replaces the terminal's last one, such as one posted before its shell told the exit status
+/// (`docs/design.md`, "Notifications").
+pub(super) fn post_ended(window_id: WindowId, id: TerminalId, notice: Notice, cx: &App) {
+    cx.show_system_notification(SystemNotification {
+        tag: ended_tag(window_id, id).into(),
+        title: notice.title.into(),
+        body: notice.body.into(),
+        actions: Vec::new(),
+    });
+}
+
+/// Removes the notification of the ended mark of terminal `id` in the window `window_id`.
+pub(super) fn dismiss_ended(window_id: WindowId, id: TerminalId, cx: &App) {
+    // The task only says when the platform call returned, and nothing waits for that.
+    cx.dismiss_system_notification(&ended_tag(window_id, id))
+        .detach();
 }
 
 /// Removes the notification of terminal `id` in the window `window_id`. The terminal may have

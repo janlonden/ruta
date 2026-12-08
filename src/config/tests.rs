@@ -755,3 +755,34 @@ fn the_file_lives_in_the_ruta_folder_of_the_config_folder() {
         PathBuf::from("/home/jan/.config/ruta/config.toml")
     );
 }
+
+#[test]
+fn notify_after_seconds_is_10_by_default_and_takes_whole_seconds_from_0_to_86400() {
+    let seconds = |text: &str| parse(text).unwrap().notify_after.as_secs();
+    assert_eq!(seconds(""), 10);
+    assert_eq!(seconds("notify-after-seconds = 0\n"), 0);
+    assert_eq!(seconds("notify-after-seconds = 86400\n"), 86_400);
+    assert!(
+        parse("notify-after-seconds = 30\n")
+            .unwrap()
+            .sets(NOTIFY_AFTER_SECONDS)
+    );
+
+    let refused = "notify-after-seconds must be a whole number from 0 to 86400";
+    assert_eq!(
+        problems("notify-after-seconds = 86401\n"),
+        vec![format!("{refused}, not 86401")]
+    );
+    assert_eq!(
+        problems("notify-after-seconds = -1\n"),
+        vec![format!("{refused}, not -1")]
+    );
+    assert_eq!(
+        problems("notify-after-seconds = 1.5\n"),
+        vec![format!("{refused}, not 1.5")]
+    );
+    assert_eq!(
+        problems("notify-after-seconds = \"ten\"\n"),
+        vec![format!("{refused}, not ten")]
+    );
+}

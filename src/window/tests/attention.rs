@@ -41,20 +41,24 @@ fn ring(
     cx.run_until_parked();
 }
 
-fn mark(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestContext) -> Mark {
+pub(super) fn mark(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> Mark {
     window
         .read_with(cx, |this, _| this.status(id).unwrap().mark())
         .unwrap()
 }
 
-fn activate(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) {
+pub(super) fn activate(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) {
     window
         .update(cx, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
 }
 
-fn notifications(cx: &VisualTestContext) -> Vec<SystemNotification> {
+pub(super) fn notifications(cx: &VisualTestContext) -> Vec<SystemNotification> {
     cx.delivered_system_notifications()
 }
 

@@ -72,13 +72,6 @@ impl ReportedFolder {
 pub(crate) struct ReportedCommands(Arc<Mutex<CommandReport>>);
 
 impl ReportedCommands {
-    #[cfg_attr(
-        not(all(test, unix)),
-        expect(
-            dead_code,
-            reason = "only the window tests, which need a POSIX shell, read the report until the ended mark uses it"
-        )
-    )]
     pub(crate) fn get(&self) -> CommandReport {
         *lock(&self.0)
     }
@@ -185,13 +178,6 @@ pub(crate) struct Pty {
     /// tests.
     #[cfg(any(windows, test))]
     reported_folder: ReportedFolder,
-    #[cfg_attr(
-        not(all(test, unix)),
-        expect(
-            dead_code,
-            reason = "only the window tests, which need a POSIX shell, read the report until the ended mark uses it"
-        )
-    )]
     reported_commands: ReportedCommands,
 }
 
@@ -276,13 +262,6 @@ impl Pty {
 
     /// What the shell reported last in OSC 133 marks: its running command and the exit status
     /// of its last command.
-    #[cfg_attr(
-        not(all(test, unix)),
-        expect(
-            dead_code,
-            reason = "only the window tests, which need a POSIX shell, read the report until the ended mark uses it"
-        )
-    )]
     pub(crate) fn command_report(&self) -> CommandReport {
         self.reported_commands.get()
     }

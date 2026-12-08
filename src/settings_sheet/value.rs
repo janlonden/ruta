@@ -115,6 +115,9 @@ pub(crate) fn value(setting: Setting, config: &Config, defaults: &Defaults) -> V
             is_default,
         ),
         Setting::CheckForUpdates => Value::switch(config.check_for_updates, is_default),
+        Setting::NotifyAfterSeconds => {
+            Value::text(&config.notify_after.as_secs().to_string(), is_default)
+        }
     }
 }
 

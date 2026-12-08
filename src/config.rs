@@ -8,6 +8,7 @@ use std::fmt;
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::Deserialize;
 
@@ -38,6 +39,12 @@ pub(crate) const SHELL: &str = "shell";
 pub(crate) const OPTION_AS_META: &str = "option-as-meta";
 pub(crate) const EDITOR: &str = "editor";
 pub(crate) const CHECK_FOR_UPDATES: &str = "check-for-updates";
+pub(crate) const NOTIFY_AFTER_SECONDS: &str = "notify-after-seconds";
+/// The run time from which a command that ends in a terminal without the focus notifies,
+/// when the config file sets none.
+const NOTIFY_AFTER: Duration = Duration::from_secs(10);
+/// The most seconds that `notify-after-seconds` takes, one day.
+pub(crate) const NOTIFY_AFTER_MAX_SECONDS: u64 = 86_400;
 /// The name of the folder of the user's theme files, next to the config file.
 pub(crate) const THEMES_FOLDER: &str = "themes";
 /// The columns of the grid when the config file sets none.
@@ -125,6 +132,10 @@ pub(crate) struct Config {
     /// Whether an Installed Ruta looks for an Update, from `check-for-updates`
     /// (`docs/design.md`, Updates).
     pub(crate) check_for_updates: bool,
+    /// The run time from which a command that ends in a terminal without the focus gets the
+    /// ended mark on the grid and a notification, from `notify-after-seconds`. Zero turns
+    /// both off (`docs/design.md`, Notifications).
+    pub(crate) notify_after: Duration,
     /// The commands that have a key, and the key as the file writes it.
     keys: BTreeMap<Command, String>,
     /// The keys of the settings that the file sets, which the settings sheet draws in the text
@@ -169,6 +180,7 @@ impl Config {
             option_key: OptionKey::Character,
             shell: None,
             check_for_updates: true,
+            notify_after: NOTIFY_AFTER,
             keys: Command::ALL
                 .into_iter()
                 .map(|command| (command, command.default_keys(platform).to_string()))
@@ -344,6 +356,16 @@ impl Config {
         }
         if let Some(check_for_updates) = file.check_for_updates {
             config.check_for_updates = check_for_updates;
+        }
+        if let Some(value) = file.notify_after_seconds {
+            match notify_after(&value) {
+                Some(notify_after) => config.notify_after = notify_after,
+                None => problems.push(format!(
+                    "{NOTIFY_AFTER_SECONDS} must be a whole number from 0 to \
+                     {NOTIFY_AFTER_MAX_SECONDS}, not {}",
+                    as_written(&value)
+                )),
+            }
         }
 
         let (keys, key_problems) = file.keys.unwrap_or_default().into_iter().fold(
@@ -883,6 +905,13 @@ fn number(value: &toml::Value) -> Option<f64> {
     }
 }
 
+/// The run time that `notify-after-seconds` sets with `value`, or `None` when it isn't a
+/// whole number of seconds from 0 to `NOTIFY_AFTER_MAX_SECONDS`.
+fn notify_after(value: &toml::Value) -> Option<Duration> {
+    let seconds = u64::try_from(value.as_integer()?).ok()?;
+    (seconds <= NOTIFY_AFTER_MAX_SECONDS).then(|| Duration::from_secs(seconds))
+}
+
 /// `value` as a problem quotes it: a string's text, and anything else as TOML writes it.
 fn as_written(value: &toml::Value) -> String {
     match value {
@@ -930,6 +959,9 @@ struct File {
     option_as_meta: Option<bool>,
     #[serde(rename = "check-for-updates")]
     check_for_updates: Option<bool>,
+    // `toml::Value` for the reason of `File::theme_mode`.
+    #[serde(rename = "notify-after-seconds")]
+    notify_after_seconds: Option<toml::Value>,
 }
 
 impl File {
@@ -953,6 +985,7 @@ impl File {
             (OPTION_AS_META, self.option_as_meta.is_some()),
             (EDITOR, self.editor.is_some()),
             (CHECK_FOR_UPDATES, self.check_for_updates.is_some()),
+            (NOTIFY_AFTER_SECONDS, self.notify_after_seconds.is_some()),
         ]
         .into_iter()
         .filter_map(|(key, is_set)| is_set.then_some(key))

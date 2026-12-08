@@ -1,9 +1,12 @@
 //! Tests of each terminal's title and mark in the arrangement, and of what a change asks of
 //! the window.
 
+use std::time::{Duration, Instant};
+
 use super::*;
 use crate::arrangement::titles::Effects;
-use crate::status::Mark;
+use crate::shell_integration::{EndedCommand, ExitStatus};
+use crate::status::{Ending, Mark, Poll, Polled};
 
 /// Two started terminals side by side, the second one focused.
 fn two_started() -> (Arrangement, TerminalId, TerminalId) {
@@ -40,12 +43,14 @@ fn a_terminal_that_starts_in_the_minimized_bar_gets_the_ended_mark_when_its_comm
         .unwrap()
         .started(second, "zsh", None)
         .unwrap();
-    let running = started
-        .poll(&[(first, Some("sleep")), (second, Some("sleep"))])
-        .unwrap();
-    let ended = running.poll(&[(first, None), (second, None)]).unwrap();
+    let running =
+        poll_commands(&started, &[(first, Some("sleep")), (second, Some("sleep"))]).unwrap();
+    let ended = poll_commands(&running, &[(first, None), (second, None)]).unwrap();
     assert_eq!(ended.status(first).unwrap().mark(), Mark::Idle);
-    assert_eq!(ended.status(second).unwrap().mark(), Mark::Ended);
+    assert_eq!(
+        ended.status(second).unwrap().mark(),
+        Mark::Ended(Ending::Finished)
+    );
 }
 
 #[test]
@@ -53,8 +58,11 @@ fn minimizing_takes_the_command_typed_after_the_last_poll() {
     let (arrangement, _, second) = two_started();
     let minimized = arrangement.minimize(second, Some("vim")).unwrap();
     assert_eq!(minimized.minimized_terminals()[0].title, "vim");
-    let ended = minimized.poll(&[(second, None)]).unwrap();
-    assert_eq!(ended.minimized_terminals()[0].mark, Mark::Ended);
+    let ended = poll_commands(&minimized, &[(second, None)]).unwrap();
+    assert_eq!(
+        ended.minimized_terminals()[0].mark,
+        Mark::Ended(Ending::Finished)
+    );
     let restored = ended.restore(second).unwrap();
     assert_eq!(restored.status(second).unwrap().mark(), Mark::Idle);
 }
@@ -62,8 +70,11 @@ fn minimizing_takes_the_command_typed_after_the_last_poll() {
 #[test]
 fn a_poll_that_changes_no_title_or_mark_changes_nothing() {
     let (arrangement, first, _) = two_started();
-    assert_eq!(arrangement.poll(&[(first, None)]), None);
-    assert_eq!(arrangement.poll(&[(TerminalId(9), Some("vim"))]), None);
+    assert_eq!(poll_commands(&arrangement, &[(first, None)]), None);
+    assert_eq!(
+        poll_commands(&arrangement, &[(TerminalId(9), Some("vim"))]),
+        None
+    );
 }
 
 #[test]
@@ -181,4 +192,82 @@ fn a_change_saves_only_when_a_launch_would_restore_something_else() {
     assert!(saves(&minimized, &arrangement));
     let (split, _) = arrangement.open().unwrap();
     assert!(saves(&split, &arrangement));
+}
+
+/// The arrangement after `command` ran in terminal `id` for `seconds` and ended with
+/// `exit_status`, which its shell reported, in a window that is active when `window_active`.
+fn after_command(
+    arrangement: &Arrangement,
+    id: TerminalId,
+    seconds: u64,
+    exit_status: ExitStatus,
+    window_active: bool,
+) -> Arrangement {
+    let start = Instant::now();
+    let poll = |seconds: u64| Poll {
+        now: start + Duration::from_secs(seconds),
+        notify_after: Duration::from_secs(10),
+    };
+    let running = Polled {
+        command: Some("make"),
+        last_ended: None,
+    };
+    let ended = Polled {
+        command: None,
+        last_ended: Some(EndedCommand {
+            at: start + Duration::from_secs(seconds),
+            run_time: Some(Duration::from_secs(seconds)),
+            exit_status,
+        }),
+    };
+    let started = arrangement
+        .poll(&[(id, running)], window_active, poll(0))
+        .unwrap_or_else(|| arrangement.clone());
+    started
+        .poll(&[(id, ended)], window_active, poll(seconds))
+        .unwrap_or(started)
+}
+
+#[test]
+fn a_long_command_that_ends_in_a_terminal_without_the_focus_posts_a_notification() {
+    let (arrangement, first, second) = two_started();
+    let ended = after_command(&arrangement, first, 30, ExitStatus::Failed(1), true);
+    assert_eq!(
+        ended.status(first).unwrap().mark(),
+        Mark::Ended(Ending::Failed)
+    );
+    let effects = ended.effects_since(&arrangement);
+    assert_eq!(effects.ended_posts.len(), 1);
+    assert_eq!(effects.ended_posts[0].0, first);
+    assert_eq!(effects.ended_posts[0].1.body, "Failed with exit code 1");
+
+    // The focused terminal of the active window gets nothing.
+    let focused = after_command(&arrangement, second, 30, ExitStatus::Failed(1), true);
+    assert_eq!(focused.status(second).unwrap().mark(), Mark::Idle);
+    assert_eq!(focused.effects_since(&arrangement).ended_posts, []);
+
+    // In a window that isn't active, the focused terminal gets the mark too.
+    let inactive = after_command(&arrangement, second, 30, ExitStatus::Clean, false);
+    assert_eq!(
+        inactive.status(second).unwrap().mark(),
+        Mark::Ended(Ending::Finished)
+    );
+    assert_eq!(inactive.effects_since(&arrangement).ended_posts.len(), 1);
+}
+
+#[test]
+fn the_notification_of_the_ended_mark_goes_when_the_terminal_is_seen_or_closes() {
+    let (arrangement, first, second) = two_started();
+    let ended = after_command(&arrangement, second, 30, ExitStatus::Failed(1), false);
+    let seen = ended.see_focused().unwrap();
+    assert_eq!(seen.status(second).unwrap().mark(), Mark::Idle);
+    let effects = seen.effects_since(&ended);
+    assert_eq!(effects.ended_dismissed, [second]);
+    assert_eq!(effects.ended_posts, []);
+    assert_eq!(effects.dismissed, []);
+
+    let ended = after_command(&arrangement, first, 30, ExitStatus::Failed(1), true);
+    let closed = ended.close(first).unwrap();
+    assert_eq!(closed.effects_since(&ended).ended_dismissed, [first]);
+    assert_eq!(closed.ended_notices().count(), 0);
 }

@@ -65,7 +65,7 @@ The name a **Terminal** shows on its title row: its rename, else the title its p
 _Avoid_: Label, caption, tab name
 
 **Ended mark**:
-The mark on a minimized terminal whose command ended while it was minimized.
+The mark on a **Terminal** whose command ended while it wasn't the **Focused terminal** of the active window. It is red when the command failed.
 _Avoid_: Exited state, dead terminal
 
 **Attention mark**:

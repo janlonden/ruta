@@ -12,6 +12,12 @@ editor = "code -g {file}:{line}:{column}"  # VS Code
 
 Another word in braces, such as `{path}`, is a problem of the config file. Without `editor` the shell runs `${EDITOR:-vi}` on macOS and Linux, which gives `vi` when `EDITOR` is unset or empty. On Windows Ruta runs `EDITOR`, or `edit` when `EDITOR` is unset or empty.
 
+`notify-after-seconds` is the run time in whole seconds, from 0 to 86400, from which a command that ends in a terminal without the focus posts a notification and gets the ended mark on the grid. A minimized terminal gets the mark for every command that ends. It is 10 by default, and 0 turns off the notification and the mark on the grid. The settings sheet shows it too.
+
+```toml
+notify-after-seconds = 30
+```
+
 ## Themes
 
 `theme.light` and `theme.dark` name the theme for each appearance. Both are `"Ruta"`, Ruta's own colors, by default:

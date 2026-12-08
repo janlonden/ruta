@@ -33,7 +33,11 @@ pub(crate) fn enter(row: Row, config: &Config) -> Step {
         Setting::CheckForUpdates => Written::Bool(!config.check_for_updates),
         Setting::ThemeLight => return Step::ChooseTheme(Appearance::Light),
         Setting::ThemeDark => return Step::ChooseTheme(Appearance::Dark),
-        Setting::FontFamily | Setting::FontSize | Setting::Shell | Setting::Editor => {
+        Setting::FontFamily
+        | Setting::FontSize
+        | Setting::Shell
+        | Setting::Editor
+        | Setting::NotifyAfterSeconds => {
             return Step::Edit(setting);
         }
     };
@@ -61,6 +65,7 @@ pub(crate) fn commit(setting: Setting, typed: &str, shown: &str) -> Commit {
     }
     match setting {
         Setting::FontSize => font_size(typed),
+        Setting::NotifyAfterSeconds => whole_seconds(typed),
         Setting::Shell => Commit::Write(Written::Words(words(typed))),
         Setting::FontFamily | Setting::Editor => Commit::Write(Written::Text(typed.into())),
         Setting::ThemeMode
@@ -82,6 +87,20 @@ fn font_size(typed: &str) -> Commit {
         (Err(_), Ok(size)) if size.is_finite() => Commit::Write(Written::Float(size)),
         (Err(_), _) => Commit::Refused(format!("{key} must be a number, not {typed}")),
     }
+}
+
+/// A whole number of seconds as an integer. The config check judges its range after the
+/// reload, as it judges an edit by hand.
+fn whole_seconds(typed: &str) -> Commit {
+    typed.parse::<i64>().map_or_else(
+        |_| {
+            Commit::Refused(format!(
+                "{} must be a whole number, not {typed}",
+                Setting::NotifyAfterSeconds.key()
+            ))
+        },
+        |seconds| Commit::Write(Written::Integer(seconds)),
+    )
 }
 
 /// The words of `text`, apart by white space. Text in double quotes is one word, spaces
