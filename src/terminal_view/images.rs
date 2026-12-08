@@ -44,6 +44,7 @@ pub(super) struct Part {
     placement_key: PlacementKey,
     key: ImageKey,
     placement: images::Placement,
+    /// The image's width and height in pixels.
     size: (u32, u32),
     /// The cell's column and row in the placement.
     at: (u32, u32),
@@ -214,7 +215,7 @@ impl Decodes {
             first.at,
             cell_origin,
             run.len() as u32,
-            (cell.width, cell.height),
+            cell,
         )?;
         Some(Drawn {
             z: first.placement.z,

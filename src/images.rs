@@ -19,6 +19,7 @@ use self::iterm::{Command, InlineFile, Room};
 use self::kitty::{CellSize, Controls, Data, Error};
 use self::scanner::{Kind, Piece, Scanner};
 use self::store::{Drawn, Format, Screen, Source, Store, Stored};
+use crate::character_cells::CharacterCellSize;
 use crate::pty::Size;
 
 mod base64;
@@ -339,17 +340,17 @@ pub(crate) fn drawing(
     (column, row): (u32, u32),
     origin: (f32, f32),
     cells: u32,
-    (cell_width, cell_height): (f32, f32),
+    cell: CharacterCellSize,
 ) -> Option<Drawing> {
     let corner = (
-        origin.0 - column as f32 * cell_width,
-        origin.1 - row as f32 * cell_height,
+        origin.0 - column as f32 * cell.width,
+        origin.1 - row as f32 * cell.height,
     );
     let drawn = Area {
-        left: corner.0 + placement.drawn.left * cell_width,
-        top: corner.1 + placement.drawn.top * cell_height,
-        width: placement.drawn.width * cell_width,
-        height: placement.drawn.height * cell_height,
+        left: corner.0 + placement.drawn.left * cell.width,
+        top: corner.1 + placement.drawn.top * cell.height,
+        width: placement.drawn.width * cell.width,
+        height: placement.drawn.height * cell.height,
     };
     let source = placement.source;
     let scale = (
@@ -359,8 +360,8 @@ pub(crate) fn drawing(
     let run = Area {
         left: origin.0,
         top: origin.1,
-        width: cells as f32 * cell_width,
-        height: cell_height,
+        width: cells as f32 * cell.width,
+        height: cell.height,
     };
     Some(Drawing {
         shown: run.intersect(&drawn)?,
