@@ -1,7 +1,7 @@
 //! The view of one terminal: it paints the character cells, sends keys and pasted text to the
 //! shell, selects and copies text, scrolls back, opens links and finds text in the scrollback.
-//! This module is in the shell. Its children are `paint`, `input`, `links`, `mouse_events`,
-//! `search_row` and `selection`.
+//! This module is in the shell. Its children are `paint`, `blink`, `input`, `links`,
+//! `mouse_events`, `search_row` and `selection`.
 
 use alacritty_terminal::grid::Scroll;
 use futures::StreamExt;
@@ -18,6 +18,7 @@ use crate::look;
 use crate::pty::{Event, Pty, Size};
 use crate::shell_program::ShellKind;
 
+mod blink;
 mod input;
 mod links;
 mod mouse_events;
@@ -94,6 +95,8 @@ pub(crate) struct TerminalView {
     cursor_bounds: Option<Bounds<Pixels>>,
     /// Present while the search row is open.
     search_row: Option<SearchRow>,
+    /// Present while the terminal has the keyboard and its cursor blinks.
+    blink: Option<blink::Blink>,
     _events: Task<()>,
     _focus: [Subscription; 2],
 }
@@ -160,6 +163,7 @@ impl TerminalView {
             marked_text: String::new(),
             cursor_bounds: None,
             search_row: None,
+            blink: None,
             edge_scroll: None,
             _events: events,
             _focus: focus,
@@ -176,6 +180,13 @@ impl TerminalView {
         self.shell_kind
     }
 
+    /// The cursor's character cell in window coordinates from the last paint, or `None` while
+    /// the cursor is scrolled out of view.
+    #[cfg(all(test, unix))]
+    pub(crate) fn cursor_bounds(&self) -> Option<Bounds<Pixels>> {
+        self.cursor_bounds
+    }
+
     /// Holds the shell's size while `held`. Once it isn't, the next paint gives the shell the
     /// size of the terminal's box.
     pub(crate) fn hold_size(&mut self, held: bool, cx: &mut Context<Self>) {
@@ -187,9 +198,11 @@ impl TerminalView {
         match event {
             Event::Wakeup => {
                 self.find_after_output(cx);
+                self.restart_blink_after_output();
                 cx.notify();
             }
-            Event::ChildExit(_) => cx.notify(),
+            // The next render starts or stops the blink for the program's cursor.
+            Event::ChildExit(_) | Event::CursorBlinkingChange => cx.notify(),
             // Only the reader thread sends this, after the shell exited and its last output
             // was read.
             Event::Exit => cx.emit(TerminalEvent::Exited),
@@ -209,9 +222,6 @@ impl TerminalView {
             // OSC 52 would let any program in a terminal read what the user copied, so it
             // gets no reply.
             | Event::ClipboardLoad(..)
-            // The cursor doesn't blink, so a program that turns blinking on or off changes
-            // nothing.
-            | Event::CursorBlinkingChange
             // The pointer over a terminal's text is always the I-beam, also when a program
             // turns on mouse reporting, so it needs no update.
             | Event::MouseCursorDirty => {}
@@ -235,6 +245,7 @@ impl TerminalView {
             term.scroll_display(Scroll::Bottom);
         }
         self.pty.write(bytes);
+        self.restart_blink();
         cx.notify();
     }
 }
@@ -247,6 +258,7 @@ impl Focusable for TerminalView {
 
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.follow_blink(window, cx);
         // The search row is inside the terminal's focus handle, so the window sees the
         // terminal take the keyboard when the row's field takes it. Its field's own keys are
         // deeper than the terminal's, so they win while it has the keyboard.

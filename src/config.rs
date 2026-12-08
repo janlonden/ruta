@@ -13,6 +13,7 @@ use serde::Deserialize;
 
 use crate::colors::Theme;
 use crate::command::{Command, Platform};
+use crate::cursor::{self, Cursor};
 use crate::editor;
 use crate::font_size;
 use crate::grid::GridSize;
@@ -45,6 +46,8 @@ const SCROLLBACK: &str = "scrollback";
 pub(crate) const SCROLLBACK_LINES: usize = 10_000;
 /// The lines of scrollback that the config file may set.
 const SCROLLBACK_RANGE: RangeInclusive<usize> = 0..=100_000;
+const CURSOR_SHAPE: &str = "cursor.shape";
+const CURSOR_BLINK: &str = "cursor.blink";
 /// The name of the folder of the user's theme files, next to the config file.
 pub(crate) const THEMES_FOLDER: &str = "themes";
 /// The columns of the grid when the config file sets none.
@@ -135,6 +138,9 @@ pub(crate) struct Config {
     /// The lines of scrollback that a new terminal keeps, from `scrollback`. A running
     /// terminal keeps the size it started with (`docs/design.md`, Terminal features).
     pub(crate) scrollback: usize,
+    /// The cursor of a terminal whose program sets none, from `cursor.shape` and
+    /// `cursor.blink`.
+    pub(crate) cursor: Cursor,
     /// The commands that have a key, and the key as the file writes it.
     keys: BTreeMap<Command, String>,
     /// The keys of the settings that the file sets, which the settings sheet draws in the text
@@ -180,6 +186,7 @@ impl Config {
             shell: None,
             check_for_updates: true,
             scrollback: SCROLLBACK_LINES,
+            cursor: Cursor::default(),
             keys: Command::ALL
                 .into_iter()
                 .map(|command| (command, command.default_keys(platform).to_string()))
@@ -363,6 +370,26 @@ impl Config {
             {
                 Some(lines) => config.scrollback = lines,
                 None => problems.push(range_problem(SCROLLBACK, lines, SCROLLBACK_RANGE)),
+            }
+        }
+        let cursor = file.cursor.unwrap_or_default();
+        if let Some(value) = cursor.shape {
+            match value.as_str().and_then(cursor::Shape::from_name) {
+                Some(shape) => config.cursor.shape = shape,
+                None => problems.push(format!(
+                    "{CURSOR_SHAPE} must be {}, not {}",
+                    spoken_list(&cursor::Shape::ALL.map(cursor::Shape::name), "or"),
+                    as_written(&value)
+                )),
+            }
+        }
+        if let Some(value) = cursor.blink {
+            match value.as_bool() {
+                Some(blink) => config.cursor.blink = blink,
+                None => problems.push(format!(
+                    "{CURSOR_BLINK} must be true or false, not {}",
+                    as_written(&value)
+                )),
             }
         }
 
@@ -951,6 +978,7 @@ struct File {
     #[serde(rename = "check-for-updates")]
     check_for_updates: Option<bool>,
     scrollback: Option<i64>,
+    cursor: Option<CursorTable>,
 }
 
 impl File {
@@ -993,6 +1021,14 @@ struct GridTable {
 struct ThemeTable {
     light: Option<String>,
     dark: Option<String>,
+}
+
+// `toml::Value` for the reason of `File::theme_mode`.
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct CursorTable {
+    shape: Option<toml::Value>,
+    blink: Option<toml::Value>,
 }
 
 #[derive(Deserialize, Default)]

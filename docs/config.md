@@ -1,6 +1,6 @@
 # Config
 
-All settings live in `~/.config/ruta/config.toml`, in `$XDG_CONFIG_HOME/ruta/config.toml` when `XDG_CONFIG_HOME` is set and not empty, or in `%APPDATA%\ruta\config.toml` on Windows: the grid size, the keys, the font, the themes, the colors, the editor command, the shell, `option-as-meta`, `check-for-updates` and `scrollback`. Ruta reloads the file when it changes. The settings sheet, which "Settings" opens with `⌘,` (`Ctrl+Alt+,` on Linux, `Ctrl+,` on Windows), writes the keys it changes into the file and keeps your comments and the order of the keys. It covers the font family, the font size, `theme-mode`, `theme.light`, `theme.dark`, the shell, the editor, `option-as-meta` and `check-for-updates`. "Open the config file" in the palette or the sheet opens the file in the editor.
+All settings live in `~/.config/ruta/config.toml`, in `$XDG_CONFIG_HOME/ruta/config.toml` when `XDG_CONFIG_HOME` is set and not empty, or in `%APPDATA%\ruta\config.toml` on Windows: the grid size, the keys, the font, the themes, the colors, the editor command, the shell, the cursor, `option-as-meta`, `check-for-updates` and `scrollback`. Ruta reloads the file when it changes. The settings sheet, which "Settings" opens with `⌘,` (`Ctrl+Alt+,` on Linux, `Ctrl+,` on Windows), writes the keys it changes into the file and keeps your comments and the order of the keys. It covers the font family, the font size, `theme-mode`, `theme.light`, `theme.dark`, the shell, the editor, `option-as-meta` and `check-for-updates`. "Open the config file" in the palette or the sheet opens the file in the editor.
 
 `shell` is a program and its arguments, as in `shell = ["C:\\Program Files\\Git\\bin\\bash.exe", "-l"]`. Without it a terminal runs `$SHELL` with `-l` on macOS and Linux, and `pwsh` or else `powershell` on Windows. A change applies to the next new terminal. `editor` is the command that "Open in editor" runs. It may hold `{file}`, `{line}` and `{column}`. Ruta puts the path, quoted for the terminal's shell, in place of `{file}`. It puts the line and the column that the preview marks in place of the other two, or `1` when the preview marks none. A command without `{file}` gets the path appended. Examples:
 
@@ -17,6 +17,18 @@ Another word in braces, such as `{path}`, is a problem of the config file. Witho
 ```toml
 scrollback = 50000
 ```
+
+## Cursor
+
+`cursor.shape` is `"block"`, `"bar"` or `"underline"`, and `cursor.blink` is `true` or `false`. The cursor is a steady block by default:
+
+```toml
+[cursor]
+shape = "bar"
+blink = true
+```
+
+A change applies at once to every terminal. A program that sets its own cursor, as Neovim does in insert mode, keeps it until the program resets it. A blinking cursor shows for 530 milliseconds and hides for 530, and starts over at each key. Only the terminal with the keyboard blinks.
 
 ## Themes
 
