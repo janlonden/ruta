@@ -118,7 +118,7 @@ enum OpenBox {
     FileSearch(SubscribedView<FileSearchView>),
     SearchInFiles(SubscribedView<SearchInFilesView>),
     Menu(menu::OpenMenu),
-    Rename(minimized::Renaming),
+    Rename(titles::Renaming),
     Settings(SubscribedView<SettingsView>),
     ThemePicker(SubscribedView<ThemePickerView>),
     Welcome(SubscribedView<WelcomeView>),
@@ -1309,6 +1309,7 @@ mod sidebar;
 mod sidebar_edge;
 mod status_poll;
 mod theme_picker;
+mod titles;
 mod toolbar;
 mod updates;
 mod welcome;
