@@ -17,6 +17,7 @@ use crate::character_cells::{self, Column, Line};
 use crate::command::Platform;
 use crate::keys::Modifiers;
 use crate::links::{self, Character, Hover, Places, Target, TextLink};
+use crate::menu::TextMenuLink;
 use crate::preview;
 use crate::pty::Pty;
 
@@ -183,39 +184,58 @@ impl TerminalView {
         if !links::is_link_modifier(modifiers, Platform::current()) {
             return false;
         }
+        let Some(link) = self.link_at(position) else {
+            return false;
+        };
+        Self::open_target(link.target, cx);
+        true
+    }
+
+    /// The link at `position`, relative to the top left corner of the text. A URL is a link at
+    /// once, and a path once the check has found its file and the paint shows it.
+    fn link_at(&mut self, position: Point<Pixels>) -> Option<TextLink> {
         let pointer = self.point_at(position).0;
-        // A path opens once the check has found its file and the paint shows it.
-        let target = match &self.held_modifier {
-            Some(held) if held.hover.is_at(pointer) => {
-                held.hover.shown().map(|link| link.target.clone())
-            }
+        let hover = match &self.held_modifier {
+            Some(held) if held.hover.is_at(pointer) => return held.hover.shown().cloned(),
             Some(held) => hover_at(
                 &self.pty,
                 &mut self.link_line,
                 pointer,
                 &held.folders.places(),
-            )
-            .shown()
-            .map(|link| link.target.clone()),
+            ),
             None => hover_at(
                 &self.pty,
                 &mut self.link_line,
                 pointer,
                 &Folders::read(&self.pty).places(),
-            )
-            .shown()
-            .map(|link| link.target.clone()),
+            ),
         };
-        let Some(target) = target else {
-            return false;
-        };
+        hover.shown().cloned()
+    }
+
+    /// The link at `position`, relative to the top left corner of the text, for the context
+    /// menu, with its characters as the text shows them.
+    pub(super) fn menu_link_at(&mut self, position: Point<Pixels>) -> Option<TextMenuLink> {
+        let link = self.link_at(position)?;
+        let text = self
+            .pty
+            .term()
+            .lock()
+            .bounds_to_string(link.start, link.end);
+        Some(TextMenuLink {
+            target: link.target,
+            text,
+        })
+    }
+
+    /// Opens `target`: a URL goes to the system, and a file opens in the preview.
+    pub(crate) fn open_target(target: Target, cx: &mut Context<Self>) {
         match target {
             Target::Url(url) => cx.open_url(&url),
             Target::File { path, position } => {
                 cx.emit(TerminalEvent::OpenFile { path, position });
             }
         }
-        true
     }
 }
 
