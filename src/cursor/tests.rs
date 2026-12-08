@@ -7,7 +7,7 @@ use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
 use super::*;
 use crate::config::SCROLLBACK_LINES;
-use crate::pty::term_config;
+use crate::output_reader::new_term;
 use crate::terminal_size::Size;
 
 const BLINKING_BAR: Cursor = Cursor {
@@ -23,7 +23,7 @@ fn term_after(bytes: &str) -> Term<VoidListener> {
         cell_width: 8,
         cell_height: 16,
     };
-    let mut term = Term::new(term_config(SCROLLBACK_LINES), &size, VoidListener);
+    let mut term = new_term(size, SCROLLBACK_LINES, VoidListener);
     let mut processor: Processor<StdSyncHandler> = Processor::new();
     processor.advance(&mut term, bytes.as_bytes());
     term

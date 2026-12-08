@@ -9,29 +9,22 @@ use std::time::Instant;
 use alacritty_terminal::event::EventListener;
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::Term;
-use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 use futures::channel::mpsc::UnboundedReceiver;
 
-use crate::images::{self, Forwarding, Images};
+use crate::images::Images;
 use crate::locking::lock;
-use crate::notification_sequence::NotificationScanner;
-use crate::pty::{Event, FeedEvent, Listener, ReportedCommands, ReportedFolder, new_term};
-use crate::shell_integration::CommandMarkScanner;
+use crate::output_reader::{self, Notification, OutputReader, Pass, Role};
+use crate::pty::{Event, FeedEvent, Listener, ReportedCommands, ReportedFolder};
 use crate::terminal_size::Size;
 
-/// The terminal state of one shell, its images, the parsers that read its output, the last
-/// folder the shell reported and what its OSC 133 marks reported.
+/// The terminal state of one shell, its images, the window's output reader, the last folder
+/// the shell reported and what its OSC 133 marks reported.
 pub(crate) struct Feed {
     term: Arc<FairMutex<Term<Listener>>>,
     images: Arc<Mutex<Images>>,
     listener: Listener,
-    parser: Processor<StdSyncHandler>,
-    /// Finds the notification sequences, which alacritty's parser ignores. The shell host's
-    /// `ParsedTerminal` scans the same bytes in its own process, for the ones that no window
-    /// receives, and sends no text, so this scan finds the text that the window posts.
-    notifications: NotificationScanner,
+    reader: OutputReader,
     folder: ReportedFolder,
-    command_marks: CommandMarkScanner,
     commands: ReportedCommands,
 }
 
@@ -41,14 +34,15 @@ impl Feed {
     pub(crate) fn new(size: Size, scrollback: usize) -> (Feed, UnboundedReceiver<FeedEvent>) {
         let (listener, events) = Listener::new();
         let feed = Feed {
-            term: Arc::new(FairMutex::new(new_term(size, scrollback, listener.clone()))),
-            // The shell host reads the files that programs name, and sends their data.
-            images: Arc::new(Mutex::new(Images::new(size, images::no_files))),
+            term: Arc::new(FairMutex::new(output_reader::new_term(
+                size,
+                scrollback,
+                listener.clone(),
+            ))),
+            images: Arc::new(Mutex::new(Role::Window.images(size))),
             listener,
-            parser: Processor::new(),
-            notifications: NotificationScanner::default(),
+            reader: OutputReader::new(Role::Window),
             folder: ReportedFolder::default(),
-            command_marks: CommandMarkScanner::default(),
             commands: ReportedCommands::default(),
         };
         (feed, events)
@@ -87,27 +81,25 @@ impl Feed {
     /// draw, unless every byte waits in a synchronized update. A notification sequence in them
     /// counts as a bell (`docs/design.md`, Notifications).
     pub(crate) fn advance(&mut self, bytes: &[u8]) {
-        // The image scanner hands OSC 133 to vte unchanged, so the marks are scanned in the
-        // whole output (`docs/facts.md`, alacritty_terminal).
-        let marks = self.command_marks.scan(bytes);
-        if !marks.is_empty() {
-            self.commands.add(&marks, Instant::now());
+        let pass = self.read(bytes);
+        if !pass.marks.is_empty() {
+            self.commands.add(&pass.marks, Instant::now());
         }
-        let replies = self.parse(bytes);
-        for reply in replies {
+        for reply in pass.replies {
             self.listener.send_event(Event::PtyWrite(reply));
         }
-        if let Some(text) = self.notifications.scan(bytes) {
-            self.listener.notify(text);
+        match pass.notification {
+            Some(Notification::Text(text)) => self.listener.notify(text),
+            Some(Notification::AsBell) | None => {}
         }
-        if self.parser.sync_bytes_count() < bytes.len() {
+        if pass.shown {
             self.listener.send_event(Event::Wakeup);
         }
     }
 
     /// When the synchronized update in progress times out.
     pub(crate) fn sync_deadline(&self) -> Option<Instant> {
-        self.parser.sync_timeout().sync_timeout()
+        self.reader.sync_deadline()
     }
 
     /// Parses the state of the shell host's terminal, the escape sequences that rebuild it,
@@ -115,25 +107,24 @@ impl Feed {
     /// no window received (`docs/design.md`, Windows and quitting). The state asks no query,
     /// so no reply goes to the program.
     pub(crate) fn replay(&mut self, state: &[u8], bell: bool) {
-        self.parse(state);
+        // The state holds no sequence that the window's reader finds, and its replies go
+        // nowhere.
+        let _ = self.read(state);
         if bell {
             self.listener.send_event(Event::Bell);
         }
         self.listener.send_event(Event::Wakeup);
     }
 
-    /// Parses `bytes` into the terminal state and its images, and returns the replies to the
-    /// image commands.
-    fn parse(&mut self, bytes: &[u8]) -> Vec<String> {
+    /// Reads `bytes` into the terminal state and its images, which it locks in that order.
+    fn read<'a>(&mut self, bytes: &'a [u8]) -> Pass<'a> {
         let mut term = self.term.lock();
-        lock(&self.images)
-            .advance(&mut self.parser, &mut term, bytes, Forwarding::Off)
-            .replies
+        self.reader.read(&mut term, &mut lock(&self.images), bytes)
     }
 
     /// Ends a synchronized update that timed out, as alacritty's `EventLoop` does.
     pub(crate) fn end_sync(&mut self) {
-        self.parser.stop_sync(&mut *self.term.lock());
+        self.reader.end_sync(&mut *self.term.lock());
         self.listener.send_event(Event::Wakeup);
     }
 

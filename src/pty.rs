@@ -13,10 +13,9 @@ use std::time::Instant;
 pub(crate) use alacritty_terminal::event::Event;
 use alacritty_terminal::event::EventListener;
 use alacritty_terminal::sync::FairMutex;
-use alacritty_terminal::term::{Config, Term};
+use alacritty_terminal::term::Term;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
-use crate::cursor;
 use crate::images::Images;
 use crate::locking::lock;
 use crate::notification_sequence::NotificationText;
@@ -482,26 +481,6 @@ impl Shown {
             reported_folder: self.reported_folder,
             reported_commands: self.reported_commands,
         }
-    }
-}
-
-/// The terminal state of a new shell of `size` that keeps `scrollback` lines above its screen.
-pub(crate) fn new_term(size: Size, scrollback: usize, listener: Listener) -> Term<Listener> {
-    Term::new(term_config(scrollback), &size, listener)
-}
-
-/// The settings of every terminal state, the window's and the shell host's alike, so that both
-/// parse a shell's output the same way and keep the same `scrollback` lines.
-pub(crate) fn term_config(scrollback: usize) -> Config {
-    // Programs such as Claude Code ask for the Kitty keyboard protocol to tell Shift+Enter
-    // from Enter, and alacritty_terminal ignores the request unless this is on.
-    Config {
-        kitty_keyboard: true,
-        scrolling_history: scrollback,
-        // The window draws the config file's cursor for this style, so a change of the file
-        // reaches every terminal whose program set no cursor.
-        default_cursor_style: cursor::UNSET,
-        ..Config::default()
     }
 }
 

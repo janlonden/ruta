@@ -6,7 +6,7 @@
 //!   `colors`, `command`, `config`, `confirmation`, `cursor`, `editor`, `ending`,
 //!   `file_search`, `file_tree`, `font_size`, `git/parse.rs`, `grid`, `images` except
 //!   `images/file.rs`, `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`,
-//!   `menu`, `mouse`, `notification_sequence`, `osc`, `palette`, `percent_decoding`, `pointer`,
+//!   `menu`, `mouse`, `notification_sequence`, `osc`, `output_reader`, `palette`, `percent_decoding`, `pointer`,
 //!   `position`, `preview`, `process/children.rs`, `saved`, `search`, `search_in_files`,
 //!   `settings_sheet`, `shell_host/parsed.rs`, `shell_host/protocol.rs`,
 //!   `shell_host/protocol/shell_start.rs`, `shell_host/screens.rs`, `shell_host/socket.rs`, `shell_host/terminal_file.rs`, `shell_integration`, `shell_program`,
@@ -61,6 +61,7 @@ mod mouse;
 mod notification_sequence;
 pub mod old_program;
 mod osc;
+mod output_reader;
 mod palette;
 mod palette_view;
 mod percent_decoding;

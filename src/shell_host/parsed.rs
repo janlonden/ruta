@@ -5,6 +5,8 @@
 //! a hot path.
 
 use std::borrow::Cow;
+#[cfg(any(windows, test))]
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -13,10 +15,9 @@ use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
 use super::screens::{self, Alternate, Screens};
-use crate::images::{self, Forwarding, Images};
+use crate::images::Images;
 use crate::locking::lock;
-use crate::notification_sequence::{AnyText, NotificationScanner};
-use crate::pty::term_config;
+use crate::output_reader::{self, OutputReader, Role};
 use crate::terminal_size::Size;
 
 /// Whether a window received the bytes of an output.
@@ -78,22 +79,20 @@ pub(crate) struct Parsed<'a> {
     /// When the synchronized update in progress times out, which `end_sync` then acts on.
     pub(crate) deadline: Option<Instant>,
     /// The output for the window, with the data of each image file that a program named in
-    /// place of the file's name (`Images::advance`).
+    /// place of the file's name (`output_reader::Pass`).
     pub(crate) forward: Cow<'a, [u8]>,
+    /// The last folder that the read reports. Only Windows needs it, because macOS and Linux
+    /// read a shell's folder from its process (ADR 0005).
+    #[cfg(any(windows, test))]
+    pub(crate) folder: Option<PathBuf>,
 }
 
 /// The parsed terminal of one shell.
 pub(crate) struct ParsedTerminal {
     term: Term<Listener>,
-    parser: Processor<StdSyncHandler>,
-    listener: Listener,
-    /// Finds the notification sequences, which count as a bell for the attention mark
-    /// (`docs/design.md`, Notifications) and which alacritty's parser ignores. The window's
-    /// `Feed` scans the bytes it receives too, in its own process, because only it posts the
-    /// notification's text. This scan sees the bytes that no window receives, and the replay
-    /// carries only whether a notification arrived, so this one keeps no text.
-    notifications: NotificationScanner<AnyText>,
     images: Images,
+    reader: OutputReader,
+    listener: Listener,
     /// Whether a bell rang in output that no window received since the last connect.
     unreceived_bell: bool,
 }
@@ -104,49 +103,48 @@ impl ParsedTerminal {
     pub(crate) fn new(size: Size, scrollback: usize) -> ParsedTerminal {
         let listener = Listener::default();
         ParsedTerminal {
-            term: Term::new(term_config(scrollback), &size, listener.clone()),
-            parser: Processor::new(),
+            term: output_reader::new_term(size, scrollback, listener.clone()),
+            images: Role::ShellHost.images(size),
+            reader: OutputReader::new(Role::ShellHost),
             listener,
-            notifications: NotificationScanner::default(),
-            images: Images::new(size, images::file::read),
             unreceived_bell: false,
         }
     }
 
-    /// Parses `bytes` that the shell wrote, with the images that they hold. The replies to
-    /// the image commands go nowhere, as the other replies do.
+    /// Parses `bytes` that the shell wrote, with the images that they hold, in the shell
+    /// host's role of the output reader. A notification sequence counts as a bell for the
+    /// attention mark (`docs/design.md`, Notifications).
     // Every byte that a shell writes passes through here, so the terminal changes in place.
     pub(crate) fn advance<'a>(&mut self, bytes: &'a [u8], delivery: Delivery) -> Parsed<'a> {
-        let advanced = self
-            .images
-            .advance(&mut self.parser, &mut self.term, bytes, Forwarding::On);
-        if self.notifications.scan(bytes).is_some() {
+        let pass = self.reader.read(&mut self.term, &mut self.images, bytes);
+        if pass.notification.is_some() {
             self.listener.ring();
         }
         self.note_bell(delivery);
         Parsed {
             deadline: self.sync_deadline(),
-            forward: advanced.forward.unwrap_or(Cow::Borrowed(bytes)),
+            forward: pass.forward.unwrap_or(Cow::Borrowed(bytes)),
+            #[cfg(any(windows, test))]
+            folder: pass.folder,
         }
     }
 
     /// When the synchronized update in progress times out.
     fn sync_deadline(&self) -> Option<Instant> {
-        self.parser.sync_timeout().sync_timeout()
+        self.reader.sync_deadline()
     }
 
     /// Ends a synchronized update that timed out, as alacritty's `EventLoop` does. Returns when
     /// the next one times out.
     pub(crate) fn end_sync(&mut self, delivery: Delivery) -> Option<Instant> {
-        self.parser.stop_sync(&mut self.term);
+        self.reader.end_sync(&mut self.term);
         self.note_bell(delivery);
         self.sync_deadline()
     }
 
     /// Reflows the terminal to the shell's new size, as the window's terminal does.
     pub(crate) fn resize(&mut self, size: Size) {
-        self.term.resize(size);
-        self.images.resize(size);
+        output_reader::resize(&mut self.term, &mut self.images, size);
     }
 
     /// Keeps a bell that rang in output that no window received.
@@ -186,12 +184,6 @@ impl ParsedTerminal {
     #[cfg(test)]
     pub(crate) fn title(&self) -> Option<String> {
         lock(&self.listener.0).title.clone()
-    }
-
-    /// How many images the terminal holds.
-    #[cfg(test)]
-    pub(crate) fn image_count(&self) -> usize {
-        self.images.count()
     }
 
     #[cfg(test)]

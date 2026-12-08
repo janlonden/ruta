@@ -715,5 +715,4 @@ fn ending_a_shell_host_of_another_version_waits_until_it_is_gone() {
     wait_for("the shell host ends", || host.is_finished());
 }
 
-mod reading;
 mod terminal_files;

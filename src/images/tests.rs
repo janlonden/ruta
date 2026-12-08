@@ -8,7 +8,7 @@ use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
 use super::store::Format;
 use super::*;
-use crate::pty::term_config;
+use crate::output_reader::new_term;
 use crate::terminal_size::Size;
 
 /// The lines of scrollback of the terminals of these tests.
@@ -31,7 +31,7 @@ struct Terminal {
 impl Terminal {
     fn new() -> Terminal {
         Terminal {
-            term: Term::new(term_config(SCROLLBACK), &SIZE, VoidListener),
+            term: new_term(SIZE, SCROLLBACK, VoidListener),
             parser: Processor::new(),
             images: Images::new(SIZE, no_files),
         }
