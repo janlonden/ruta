@@ -20,7 +20,8 @@ pub(crate) struct Integration {
 }
 
 /// The startup files of zsh, bash and fish, each with its path in the folder of the startup
-/// files that `Integration::for_shell` takes.
+/// files that `Integration::for_shell` takes. Windows shells need none.
+#[cfg(unix)]
 pub(crate) const STARTUP_FILES: [(&str, &str); 3] = [
     (ZSH_STARTUP_FILE, include_str!("start/ruta.zsh")),
     (BASH_STARTUP_FILE, include_str!("start/ruta.bash")),
@@ -30,10 +31,12 @@ pub(crate) const STARTUP_FILES: [(&str, &str); 3] = [
 /// The folder of the startup files that zsh gets as `ZDOTDIR`.
 const ZSH_FOLDER: &str = "zsh";
 /// The file in `ZSH_FOLDER` that zsh reads first.
+#[cfg(unix)]
 const ZSH_STARTUP_FILE: &str = "zsh/.zshenv";
 /// The file that bash in POSIX mode gets as `ENV`.
 const BASH_STARTUP_FILE: &str = "bash/ruta.bash";
 /// The file that fish reads with the vendor configuration of each folder in `XDG_DATA_DIRS`.
+#[cfg(unix)]
 const FISH_STARTUP_FILE: &str = "fish/vendor_conf.d/ruta.fish";
 /// The folders that `XDG_DATA_DIRS` stands for when it is unset or empty (the XDG Base
 /// Directory Specification).

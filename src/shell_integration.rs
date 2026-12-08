@@ -18,7 +18,9 @@ mod start;
 #[cfg(any(windows, test))]
 pub(crate) use folder::FolderScanner;
 
-pub(crate) use start::{Integration, STARTUP_FILES};
+pub(crate) use start::Integration;
+#[cfg(unix)]
+pub(crate) use start::STARTUP_FILES;
 
 /// A mark that a shell prints in OSC 133 around its prompt and each command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
