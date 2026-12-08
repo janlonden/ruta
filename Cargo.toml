@@ -51,6 +51,8 @@ serde_json = "1"
 toml = "1"
 # Writing one setting into the config file while the user's comments and the order of the keys stay.
 toml_edit = "0.25"
+# Inflating the zlib data of an image that a program sends compressed (`o=z` of Kitty's graphics protocol). GPUI's PNG decoder already builds it.
+miniz_oxide = "0.8"
 
 [dev-dependencies]
 gpui = { package = "gpui-pre", version = "=0.3.15", features = ["test-support"] }

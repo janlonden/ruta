@@ -1,0 +1,232 @@
+//! Tests of the images that Kitty's graphics protocol puts in a terminal, driven through the
+//! output that a program writes.
+
+use alacritty_terminal::event::VoidListener;
+use alacritty_terminal::index::{Column, Line};
+use alacritty_terminal::term::Term;
+use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
+
+use super::*;
+use crate::pty::{Size, term_config};
+
+/// The lines of scrollback of the terminals of these tests.
+const SCROLLBACK: usize = 100;
+
+const SIZE: Size = Size {
+    columns: 20,
+    lines: 5,
+    cell_width: 8,
+    cell_height: 16,
+};
+
+/// A terminal of `SIZE` with its images, as a window or the shell host keeps them.
+struct Terminal {
+    term: Term<VoidListener>,
+    parser: Processor<StdSyncHandler>,
+    images: Images,
+}
+
+impl Terminal {
+    fn new() -> Terminal {
+        Terminal {
+            term: Term::new(term_config(SCROLLBACK), &SIZE, VoidListener),
+            parser: Processor::new(),
+            images: Images::new(SIZE, no_files),
+        }
+    }
+
+    /// Parses `output` as a program's, and returns the replies to the program.
+    fn print(&mut self, output: &[u8]) -> Vec<String> {
+        self.images
+            .advance(&mut self.parser, &mut self.term, output, Forwarding::Off)
+            .replies
+    }
+
+    /// What the character cell at `line` and `column` of the screen shows of an image.
+    fn shown_at(&self, line: i32, column: usize) -> Option<Shown<'_>> {
+        self.images
+            .shown(&self.term.grid()[Line(line)][Column(column)])
+    }
+
+    fn cursor(&self) -> (i32, usize) {
+        let point = self.term.grid().cursor.point;
+        (point.line.0, point.column.0)
+    }
+}
+
+/// A PNG file of `width` by `height` pixels, all red.
+fn png(width: u32, height: u32) -> Vec<u8> {
+    let image = image::RgbaImage::from_pixel(width, height, image::Rgba([255, 0, 0, 255]));
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    bytes.into_inner()
+}
+
+/// The header of a PNG file of `width` by `height` pixels, which is all that the terminal
+/// reads of one. The window decodes the rest.
+fn png_header(width: u32, height: u32) -> Vec<u8> {
+    let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    bytes.extend_from_slice(&width.to_be_bytes());
+    bytes.extend_from_slice(&height.to_be_bytes());
+    bytes.extend_from_slice(&[8, 6, 0, 0, 0]);
+    bytes
+}
+
+/// The Kitty graphics command with the control data `controls` and the data `data`.
+fn command(controls: &str, data: &[u8]) -> Vec<u8> {
+    let mut command = format!("\x1b_G{controls};").into_bytes();
+    command.extend_from_slice(base64::encode(data).as_bytes());
+    command.extend_from_slice(b"\x1b\\");
+    command
+}
+
+#[test]
+fn a_transmit_and_display_of_a_png_places_it_at_the_cursor_and_moves_the_cursor_past_it() {
+    let mut terminal = Terminal::new();
+    terminal.print(b"ab");
+    let replies = terminal.print(&command("a=T,f=100,i=7", &png(2, 2)));
+
+    assert_eq!(replies, vec!["\x1b_Gi=7;OK\x1b\\".to_string()]);
+    let shown = terminal
+        .shown_at(0, 2)
+        .expect("the cell at the cursor shows the image");
+    assert_eq!((shown.column, shown.row), (0, 0));
+    assert_eq!(shown.image.format, Format::Png);
+    assert_eq!((shown.image.width, shown.image.height), (2, 2));
+    assert_eq!(shown.placement.columns, 1);
+    assert_eq!(shown.placement.rows, 1);
+    assert_eq!(terminal.shown_at(0, 1), None);
+    assert_eq!(terminal.shown_at(0, 3), None);
+    assert_eq!(terminal.cursor(), (0, 3));
+}
+
+#[test]
+fn a_transmission_in_chunks_shows_the_image_once_the_last_chunk_comes() {
+    let mut terminal = Terminal::new();
+    let text = base64::encode(&png(2, 2));
+    let chunks: Vec<&str> = text
+        .as_bytes()
+        .chunks(16)
+        .map(|chunk| std::str::from_utf8(chunk).unwrap())
+        .collect();
+    let (first, rest) = chunks.split_first().unwrap();
+    let (last, middle) = rest.split_last().unwrap();
+
+    let mut replies = terminal.print(format!("\x1b_Ga=T,f=100,i=3,m=1;{first}\x1b\\").as_bytes());
+    for chunk in middle {
+        replies.extend(terminal.print(format!("\x1b_Gm=1;{chunk}\x1b\\").as_bytes()));
+    }
+    assert_eq!(replies, Vec::<String>::new());
+    assert_eq!(terminal.shown_at(0, 0), None);
+
+    let replies = terminal.print(format!("\x1b_Gm=0;{last}\x1b\\").as_bytes());
+    assert_eq!(replies, vec!["\x1b_Gi=3;OK\x1b\\".to_string()]);
+    assert_eq!(
+        terminal.shown_at(0, 0).unwrap().image.bytes[..],
+        png(2, 2)[..]
+    );
+}
+
+#[test]
+fn a_delete_by_id_takes_the_placement_away_and_keeps_the_image_until_an_uppercase_delete() {
+    let mut terminal = Terminal::new();
+    terminal.print(&command("a=T,f=100,i=5,q=1", &png(2, 2)));
+    assert!(terminal.shown_at(0, 0).is_some());
+
+    terminal.print(b"\x1b_Ga=d,d=i,i=5\x1b\\");
+    assert_eq!(terminal.shown_at(0, 0), None);
+    assert_eq!(terminal.images.count(), 1);
+
+    terminal.print(b"\r\n");
+    assert_eq!(
+        terminal.print(b"\x1b_Ga=p,i=5\x1b\\"),
+        vec!["\x1b_Gi=5;OK\x1b\\".to_string()]
+    );
+    assert!(terminal.shown_at(1, 0).is_some());
+
+    terminal.print(b"\x1b_Ga=d,d=I,i=5\x1b\\");
+    assert_eq!(terminal.shown_at(1, 0), None);
+    assert_eq!(terminal.images.count(), 0);
+    assert_eq!(
+        terminal.print(b"\x1b_Ga=p,i=5\x1b\\"),
+        vec!["\x1b_Gi=5;ENOENT:no image with this id or number\x1b\\".to_string()]
+    );
+}
+
+#[test]
+fn a_query_replies_whether_the_image_loads_and_keeps_nothing() {
+    let mut terminal = Terminal::new();
+    let replies = terminal.print(&command("a=q,i=31,s=1,v=1,f=24", &[0, 0, 0]));
+    assert_eq!(replies, vec!["\x1b_Gi=31;OK\x1b\\".to_string()]);
+    assert_eq!(terminal.images.count(), 0);
+
+    let replies = terminal.print(&command("a=q,i=32,s=2,v=2,f=24", &[0, 0, 0]));
+    assert_eq!(
+        replies,
+        vec!["\x1b_Gi=32;ENODATA:Insufficient image data\x1b\\".to_string()]
+    );
+}
+
+#[test]
+fn a_transmission_without_an_id_or_a_number_gets_no_reply_and_q_keeps_replies_back() {
+    let mut terminal = Terminal::new();
+    assert_eq!(
+        terminal.print(&command("a=T,f=100", &png(2, 2))),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        terminal.print(&command("a=T,f=100,i=1,q=1", &png(2, 2))),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        terminal.print(&command("a=T,f=100,i=2,q=2", b"no png")),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        terminal.print(&command("a=T,f=100,i=2,q=1", b"no png")),
+        vec!["\x1b_Gi=2;EBADPNG:the data is not a PNG file\x1b\\".to_string()]
+    );
+}
+
+#[test]
+fn an_image_past_the_limit_of_64_mib_drops_the_oldest_images_first() {
+    let mut terminal = Terminal::new();
+    // Each image takes 16 MiB decoded.
+    for id in 1..=4 {
+        terminal.print(&command(
+            &format!("a=t,f=100,i={id}"),
+            &png_header(2048, 2048),
+        ));
+    }
+    assert_eq!(terminal.images.count(), 4);
+
+    terminal.print(&command("a=t,f=100,i=5", &png_header(2048, 2048)));
+    let put = |terminal: &mut Terminal, id: u32| {
+        terminal.print(format!("\x1b_Ga=p,i={id}\x1b\\").as_bytes())[0].contains(";OK")
+    };
+    assert_eq!(terminal.images.count(), 4);
+    assert!(!put(&mut terminal, 1), "the oldest image is gone");
+    assert!((2..=5).all(|id| put(&mut terminal, id)));
+}
+
+#[test]
+fn an_image_whose_lines_leave_the_scrollback_is_dropped_with_them() {
+    let mut terminal = Terminal::new();
+    terminal.print(&command("a=T,f=100,i=1", &png(2, 2)));
+    terminal.print(&"\r\n".repeat(100).into_bytes());
+    terminal.print(&command("a=t,f=100,i=2", &png(2, 2)));
+    assert_eq!(
+        terminal.images.count(),
+        2,
+        "the image is still in the scrollback"
+    );
+
+    terminal.print(&"\r\n".repeat(10_000).into_bytes());
+    terminal.print(&command("a=t,f=100,i=3", &png(2, 2)));
+    assert_eq!(
+        terminal.images.count(),
+        2,
+        "only the images never placed stay"
+    );
+    assert!(terminal.print(b"\x1b_Ga=p,i=1\x1b\\")[0].contains("ENOENT"));
+}

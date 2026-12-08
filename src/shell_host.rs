@@ -36,9 +36,10 @@ use pipe::{Listener as StreamListener, Stream};
 pub(crate) use connection::Connection;
 pub(crate) use feed::Feed;
 pub(crate) use other_version::{OtherVersion, end_shell_host};
+pub(crate) use parsed::text_of;
 pub(crate) use protocol::{HostId, ListedShell, RunningShells, ShellId};
 use terminal_file::TerminalFile;
-pub(crate) use terminal_file::file_name;
+pub(crate) use terminal_file::{above_new_shell, dim_line, file_name, local_day_and_minute};
 
 /// The flag that makes `ruta` the shell host, followed by the socket's path, or the named
 /// pipe's name on Windows.

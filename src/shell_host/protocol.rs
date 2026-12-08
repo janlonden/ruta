@@ -7,6 +7,7 @@
 //! Linux, and each UTF-16 unit as two little-endian bytes on Windows. An empty path stands for
 //! no folder.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -18,7 +19,7 @@ use crate::pty::Size;
 /// and the hello tells them so (`docs/design.md`, Updates). Change it with every change to the
 /// messages, because a restart after an update keeps the shell host only when the version
 /// stays.
-pub(crate) const VERSION: u32 = 4;
+pub(crate) const VERSION: u32 = 6;
 
 /// Whether a program that printed `printed` for the flag `--protocol-version`, or failed to
 /// (`None`), speaks `VERSION`, so that a restart into it keeps the shells (`docs/design.md`,
@@ -75,6 +76,9 @@ pub(crate) struct ListedShell {
     pub(crate) pid: u32,
     /// The size the shell's PTY has, which the output was written for.
     pub(crate) size: Size,
+    /// The lines of scrollback that the shell host's terminal keeps, which the window's
+    /// terminal keeps too.
+    pub(crate) scrollback: usize,
 }
 
 /// A message from a window to the shell host.
@@ -82,17 +86,21 @@ pub(crate) struct ListedShell {
 pub(crate) enum ToHost {
     /// The first message on a connection. The shell host answers with its own version.
     Hello { version: u32 },
-    /// Starts `program` with `args` in `folder` on a new PTY of `size`. The answer is
-    /// `ToWindow::Opened` or `ToWindow::NotOpened`, and the shell's output goes to this window.
-    /// The shell host's terminal parses `restored_text` before the shell's output: the text
-    /// that a terminal shows above its new shell after a restart, which the window's terminal
-    /// shows too. It is empty for every other new shell.
+    /// Starts `program` with `args` and the variables of `env` on top of Ruta's own in
+    /// `folder` on a new PTY of `size`. The answer is `ToWindow::Opened` or
+    /// `ToWindow::NotOpened`, and the shell's output goes to this window. The shell host's
+    /// terminal keeps `scrollback` lines, as the window's terminal does (`docs/design.md`,
+    /// Terminal features). It parses `restored_text` before the shell's output: the text that a
+    /// terminal shows above its new shell after a restart, which the window's terminal shows
+    /// too. It is empty for every other new shell.
     Open {
         request: RequestId,
         program: String,
         args: Vec<String>,
+        env: BTreeMap<String, String>,
         folder: PathBuf,
         size: Size,
+        scrollback: usize,
         restored_text: Vec<u8>,
     },
     /// Bytes for the shell, as if typed.
@@ -227,22 +235,29 @@ impl ToHost {
                 request,
                 program,
                 args,
+                env,
                 folder,
                 size,
+                scrollback,
                 restored_text,
-            } => args
-                .iter()
-                .fold(
+            } => {
+                let frame = args.iter().fold(
                     frame
                         .kind(OPEN)
                         .request(*request)
                         .bytes(program.as_bytes())
                         .number(args.len() as u32),
                     |frame, arg| frame.bytes(arg.as_bytes()),
-                )
-                .path(folder)
-                .size(*size)
-                .bytes(restored_text),
+                );
+                env.iter()
+                    .fold(frame.number(env.len() as u32), |frame, (name, value)| {
+                        frame.bytes(name.as_bytes()).bytes(value.as_bytes())
+                    })
+                    .path(folder)
+                    .size(*size)
+                    .number(*scrollback as u32)
+                    .bytes(restored_text)
+            }
             ToHost::Input { shell, bytes } => frame.input(*shell, bytes),
             ToHost::Resize { shell, size } => frame.kind(RESIZE).shell(*shell).size(*size),
             ToHost::End { shell } => frame.kind(END).shell(*shell),
@@ -274,15 +289,20 @@ impl ToHost {
                 let (program, fields) = fields.string()?;
                 let (count, fields) = fields.number()?;
                 let (args, fields) = fields.list(count, Fields::string)?;
+                let (count, fields) = fields.number()?;
+                let (env, fields) = fields.list(count, Fields::variable)?;
                 let (folder, fields) = fields.path()?;
                 let (size, fields) = fields.size()?;
+                let (scrollback, fields) = fields.number()?;
                 let (restored_text, rest) = fields.bytes()?;
                 let open = ToHost::Open {
                     request,
                     program,
                     args,
+                    env: env.into_iter().collect(),
                     folder,
                     size,
+                    scrollback: scrollback as usize,
                     restored_text: restored_text.to_vec(),
                 };
                 (open, rest)
@@ -428,6 +448,7 @@ impl ToWindow {
                         .shell(listed.shell)
                         .number(listed.pid)
                         .size(listed.size)
+                        .number(listed.scrollback as u32)
                 },
             ),
             ToWindow::Output { shell, bytes } => frame.output(*shell, bytes),
@@ -729,6 +750,13 @@ impl<'a> Fields<'a> {
         Some((String::from_utf8(bytes.to_vec()).ok()?, rest))
     }
 
+    /// An environment variable, its name and then its value.
+    fn variable(self) -> Option<((String, String), Fields<'a>)> {
+        let (name, rest) = self.string()?;
+        let (value, rest) = rest.string()?;
+        Some(((name, value), rest))
+    }
+
     fn path(self) -> Option<(PathBuf, Fields<'a>)> {
         let (bytes, rest) = self.bytes()?;
         Some((path_from(bytes)?, rest))
@@ -752,7 +780,14 @@ impl<'a> Fields<'a> {
         let (shell, rest) = self.shell()?;
         let (pid, rest) = rest.number()?;
         let (size, rest) = rest.size()?;
-        Some((ListedShell { shell, pid, size }, rest))
+        let (scrollback, rest) = rest.number()?;
+        let listed = ListedShell {
+            shell,
+            pid,
+            size,
+            scrollback: scrollback as usize,
+        };
+        Some((listed, rest))
     }
 
     /// `count` fields that `field` reads one after the other.

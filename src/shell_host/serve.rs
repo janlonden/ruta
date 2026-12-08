@@ -2,7 +2,7 @@
 //! of each and answers the windows that connect. It knows no grid and no arrangement (ADR 0008,
 //! ADR 0009). This module is in the edge layer.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
@@ -170,6 +170,9 @@ struct HostedShell {
     control: PtyControl,
     pid: u32,
     size: Size,
+    /// The lines of scrollback that `parsed` keeps, which a window that attaches the shell
+    /// keeps too.
+    scrollback: usize,
     parsed: ParsedTerminal,
     /// The window that receives the shell's output.
     window: Option<WindowId>,
@@ -417,12 +420,23 @@ impl Host {
                 request,
                 program,
                 args,
+                env,
                 folder,
                 size,
+                scrollback,
                 restored_text,
             } => {
                 let shell = Shell { program, args };
-                self.open(window, request, &shell, &folder, size, &restored_text);
+                self.open(
+                    window,
+                    request,
+                    &shell,
+                    &env,
+                    &folder,
+                    size,
+                    scrollback,
+                    &restored_text,
+                );
             }
             ToHost::Input { shell, bytes } => {
                 if let Some(shell) = self.lock().shells.get(&shell) {
@@ -453,6 +467,7 @@ impl Host {
                         shell: id,
                         pid: shell.pid,
                         size: shell.size,
+                        scrollback: shell.scrollback,
                     })
                     .collect();
                 shells.sort_by_key(|listed| listed.shell);
@@ -504,18 +519,24 @@ impl Host {
         }
     }
 
-    /// Starts a shell whose output goes to `window`, below `restored_text`, and tells the
-    /// window.
+    /// Starts a shell with the variables of `env` whose output goes to `window`, below
+    /// `restored_text`, and tells the window. Its parsed terminal keeps `scrollback` lines.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the fields of `ToHost::Open` come on top of the window that sent it"
+    )]
     fn open(
         self: &Arc<Host>,
         window: WindowId,
         request: RequestId,
         shell: &Shell,
+        env: &BTreeMap<String, String>,
         folder: &Path,
         size: Size,
+        scrollback: usize,
         restored_text: &[u8],
     ) {
-        let (hosted, control) = match hosted::spawn(shell, folder, size) {
+        let (hosted, control) = match hosted::spawn(shell, env, folder, size) {
             Ok(spawned) => spawned,
             Err(error) => {
                 let problem = format!("{error:#}");
@@ -525,7 +546,7 @@ impl Host {
             }
         };
         let pid = hosted.pid();
-        let mut parsed = ParsedTerminal::new(size);
+        let mut parsed = ParsedTerminal::new(size, scrollback);
         // The window shows the text too, and the shell's first output starts the write of the
         // terminal's file with it.
         parsed.advance(restored_text, Delivery::Sent);
@@ -539,6 +560,7 @@ impl Host {
                     control,
                     pid,
                     size,
+                    scrollback,
                     parsed,
                     window: Some(window),
                     #[cfg(any(windows, test))]
@@ -617,15 +639,17 @@ impl ShellOutput for HostedOutput {
     fn output(&mut self, bytes: &[u8]) -> Option<Instant> {
         let mut registry = self.host.lock();
         let window = registry.window_of(self.id);
-        if let Some(window) = window {
-            // The frame goes to the window's writer thread, which owns it until it is written,
-            // so each read gets a frame of its own, with the one copy of its bytes.
-            let frame = protocol::output_frame(self.id, bytes, Vec::new());
-            registry.send_frame(window, frame);
-        }
         let delivery = delivery_to(window);
         let shell = registry.shells.get_mut(&self.id)?;
-        let deadline = shell.parsed.advance(bytes, delivery);
+        let parsed = shell.parsed.advance(bytes, delivery);
+        let deadline = parsed.deadline;
+        // The frame goes to the window's writer thread, which owns it until it is written, so
+        // each read gets a frame of its own, with the one copy of its bytes.
+        let frame = window.map(|_| protocol::output_frame(self.id, &parsed.forward, Vec::new()));
+        if let (Some(window), Some(frame)) = (window, frame) {
+            registry.send_frame(window, frame);
+        }
+        let shell = registry.shells.get_mut(&self.id)?;
         if shell
             .last_unwritten_output
             .replace(Instant::now())

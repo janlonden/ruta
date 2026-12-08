@@ -10,6 +10,7 @@ use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{App, AsyncApp};
 
 use crate::pty::{Event, Pty};
+use crate::settings;
 use crate::shell_host::{Connection, HostId, OtherVersion, RestoredShell, RunningShells, ShellId};
 use crate::shell_program::Shell;
 use crate::terminal_view::INITIAL_SIZE;
@@ -142,7 +143,9 @@ pub(crate) fn take_restored_shell(name: Option<&str>, cx: &mut App) -> RestoredS
 }
 
 /// Starts `shell` in `folder` in a new PTY, and returns it with the receiver of its events.
-/// The terminal shows `restored_text` above the new shell.
+/// The terminal shows `restored_text` above the new shell, and keeps the lines of scrollback
+/// that the config file sets now. The shell gets the `[env]` table that the config file sets
+/// now (`docs/design.md`, Terminal features).
 ///
 /// # Errors
 ///
@@ -157,7 +160,15 @@ pub(crate) fn spawn(
         Some(ShellHost {
             connection: Ok(connection),
             ..
-        }) => Pty::spawn(connection, shell, folder, INITIAL_SIZE, restored_text),
+        }) => Pty::spawn(
+            connection,
+            shell,
+            folder,
+            INITIAL_SIZE,
+            settings::config(cx).scrollback,
+            &settings::config(cx).env,
+            restored_text,
+        ),
         Some(ShellHost {
             connection: Err(problem),
             ..
