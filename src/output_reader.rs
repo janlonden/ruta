@@ -28,7 +28,7 @@ use alacritty_terminal::term::{Config, Term};
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
 use crate::cursor;
-use crate::images::{self, Forwarding, Images};
+use crate::images::{Forwarding, Images};
 use crate::notification_sequence::{
     AnyText, NOTIFICATION_NUMBERS, NotificationText, Notifications,
 };
@@ -45,17 +45,6 @@ pub(crate) enum Role {
     Window,
     /// The shell host, which keeps the shell's terminal for the next window (ADR 0009).
     ShellHost,
-}
-
-impl Role {
-    /// No images yet, for a terminal of `size` that this role keeps. Only the shell host reads
-    /// the files that programs name.
-    pub(crate) fn images(self, size: Size) -> Images {
-        match self {
-            Role::Window => Images::new(size, images::no_files),
-            Role::ShellHost => Images::new(size, images::file::read),
-        }
-    }
 }
 
 /// The parser of one shell's output and the OSC sequences that the role looks for, which keep

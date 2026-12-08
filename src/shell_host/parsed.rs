@@ -15,7 +15,7 @@ use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
 use super::screens::{self, Alternate, Screens};
-use crate::images::Images;
+use crate::images::{self, Images};
 use crate::locking::lock;
 use crate::output_reader::{self, OutputReader, Role};
 use crate::terminal_size::Size;
@@ -104,7 +104,7 @@ impl ParsedTerminal {
         let listener = Listener::default();
         ParsedTerminal {
             term: output_reader::new_term(size, scrollback, listener.clone()),
-            images: Role::ShellHost.images(size),
+            images: Images::new(size, images::file::read),
             reader: OutputReader::new(Role::ShellHost),
             listener,
             unreceived_bell: false,

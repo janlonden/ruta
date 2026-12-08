@@ -14,7 +14,7 @@ use alacritty_terminal::term::Term;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use super::parsed::text_of;
-use crate::images::Images;
+use crate::images::{self, Images};
 use crate::locking::lock;
 use crate::notification_sequence::NotificationText;
 use crate::output_reader::{self, Notification, OutputReader, Pass, Role};
@@ -83,7 +83,8 @@ impl WindowTerminal {
                 scrollback,
                 listener.clone(),
             ))),
-            images: Arc::new(Mutex::new(Role::Window.images(size))),
+            // The shell host reads the files that programs name, and sends their data.
+            images: Arc::new(Mutex::new(Images::new(size, images::no_files))),
             reported: Arc::default(),
             listener,
         };

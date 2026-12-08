@@ -7,6 +7,7 @@ use std::rc::Rc;
 use alacritty_terminal::event::Event;
 
 use super::*;
+use crate::images;
 use crate::shell_integration::{CommandReport, ExitStatus};
 use crate::testing;
 
@@ -85,7 +86,11 @@ fn read_in<T>(
 ) -> T {
     let bells = Bells::default();
     let mut term = new_term(SIZE, SCROLLBACK, bells.clone());
-    let mut images = role.images(SIZE);
+    let read_file = match role {
+        Role::Window => images::no_files,
+        Role::ShellHost => images::file::read,
+    };
+    let mut images = Images::new(SIZE, read_file);
     let mut reader = OutputReader::new(role);
     let pass = reader.read(&mut term, &mut images, bytes);
     summary(pass, &images, &reader, bells.0.get())
