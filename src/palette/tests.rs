@@ -35,9 +35,9 @@ fn labeled<'a>(entries: &'a [Entry], label: &str) -> &'a Entry {
 }
 
 /// The palette leaves out itself, the nine restore commands, whose keys the entries of the
-/// minimized terminals show, the thirteen commands that move inside the palette, files and
+/// minimized terminals show, the fourteen commands that move inside the palette, files and
 /// changes, or the preview, and "New terminal here", which the sidebar's context menu offers.
-const LEFT_OUT: usize = 24;
+const LEFT_OUT: usize = 25;
 
 #[test]
 fn the_palette_lists_every_command_but_itself_and_restore_with_its_key() {

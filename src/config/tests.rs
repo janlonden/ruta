@@ -462,6 +462,33 @@ fn a_theme_file_of_the_user_is_a_theme_and_its_problems_are_problems_of_the_conf
 }
 
 #[test]
+fn the_config_names_the_themes_in_use_and_gives_any_theme_with_the_colors_table_on_top() {
+    let paper = ("paper", "[light]\nterminal-background = \"#ff0000\"\n");
+    let text = "[theme]\ndark = \"Nord\"\n[colors.light]\naccent = \"#ff0000\"\n";
+    let config = parse_with_themes(text, &[paper]).unwrap();
+    assert_eq!(config.theme_name(Appearance::Light), "Ruta");
+    assert_eq!(config.theme_name(Appearance::Dark), "Nord");
+
+    let alucard = config.theme("Dracula", Appearance::Light).unwrap();
+    assert_eq!(alucard.terminal_background, rgb(0xfffbeb));
+    assert_eq!(alucard.accent, RED);
+    let dracula = config.theme("Dracula", Appearance::Dark).unwrap();
+    assert_eq!(dracula.accent, rgb(0xbd93f9));
+    assert_eq!(
+        config
+            .theme("paper", Appearance::Light)
+            .unwrap()
+            .terminal_background,
+        RED
+    );
+    assert_eq!(config.theme("Nord", Appearance::Light), None);
+
+    assert_eq!(config.theme_names(Appearance::Light).last(), Some(&"paper"));
+    assert!(config.is_own_theme("paper", Appearance::Light));
+    assert!(!config.is_own_theme("Dracula", Appearance::Light));
+}
+
+#[test]
 fn theme_mode_follows_the_system_by_default_and_the_file_can_force_light_or_dark() {
     assert_eq!(parse("").unwrap().theme_mode, ThemeMode::System);
     assert_eq!(

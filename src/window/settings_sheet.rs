@@ -20,7 +20,8 @@ impl RutaWindow {
             | OpenBox::FileSearch(_)
             | OpenBox::SearchInFiles(_)
             | OpenBox::Menu(_)
-            | OpenBox::Rename(_) => None,
+            | OpenBox::Rename(_)
+            | OpenBox::ThemePicker(_) => None,
         }
     }
 
@@ -38,8 +39,12 @@ impl RutaWindow {
             cx,
             |this, event: &SettingsEvent, window, cx| {
                 this.close_box(window, cx);
-                if let SettingsEvent::OpenConfig = event {
-                    Self::open_config(window, cx);
+                match event {
+                    SettingsEvent::OpenConfig => Self::open_config(window, cx),
+                    SettingsEvent::ChooseTheme(appearance) => {
+                        this.open_theme_picker(*appearance, window, cx);
+                    }
+                    SettingsEvent::Dismiss => {}
                 }
             },
         );

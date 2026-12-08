@@ -133,6 +133,7 @@ pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::FollowSystemAppearance
         | Command::ToggleFullScreen
         | Command::Settings
+        | Command::ChooseTheme
         | Command::OpenConfig
         | Command::NewTerminalInFolder
         | Command::RestoreMinimized(_)
@@ -167,6 +168,7 @@ pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::PaletteSelectPrevious
         | Command::PaletteRun
         | Command::PaletteDismiss
+        | Command::PaletteOtherAppearance
         | Command::ClosePreview
         | Command::ToggleMarkdownSource
         | Command::ToggleSideBySideDiff => false,

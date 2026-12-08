@@ -37,6 +37,8 @@ pub(crate) enum Command {
     ToggleFullScreen,
     /// Opens the settings sheet over the grid.
     Settings,
+    /// Opens "Choose theme" over the grid, which shows each theme as it is selected.
+    ChooseTheme,
     /// Opens the config file with the editor command in a new terminal.
     OpenConfig,
     MinimizeTerminal,
@@ -95,6 +97,8 @@ pub(crate) enum Command {
     /// Runs the selected entry of the palette.
     PaletteRun,
     PaletteDismiss,
+    /// Shows the list of the other appearance in "Choose theme".
+    PaletteOtherAppearance,
     SidebarSelectNext,
     SidebarSelectPrevious,
     /// Opens the selected folder, or moves into it.
@@ -247,7 +251,7 @@ const NO_RESTORE: Description = Description::new("", "", "", "");
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 77] = [
+    pub(crate) const ALL: [Command; 79] = [
         Command::CommandPalette,
         Command::NewTerminal,
         Command::NewTerminalInFolder,
@@ -274,6 +278,7 @@ impl Command {
         Command::FollowSystemAppearance,
         Command::ToggleFullScreen,
         Command::Settings,
+        Command::ChooseTheme,
         Command::OpenConfig,
         Command::MinimizeTerminal,
         Command::ZoomTerminal,
@@ -316,6 +321,7 @@ impl Command {
         Command::PaletteSelectPrevious,
         Command::PaletteRun,
         Command::PaletteDismiss,
+        Command::PaletteOtherAppearance,
         Command::SidebarSelectNext,
         Command::SidebarSelectPrevious,
         Command::SidebarOpenFolder,
@@ -372,6 +378,7 @@ impl Command {
                 | Command::PaletteSelectPrevious
                 | Command::PaletteRun
                 | Command::PaletteDismiss
+                | Command::PaletteOtherAppearance
                 | Command::SidebarSelectNext
                 | Command::SidebarSelectPrevious
                 | Command::SidebarOpenFolder
@@ -411,7 +418,8 @@ impl Command {
             Command::PaletteSelectNext
             | Command::PaletteSelectPrevious
             | Command::PaletteRun
-            | Command::PaletteDismiss => Scope::Palette,
+            | Command::PaletteDismiss
+            | Command::PaletteOtherAppearance => Scope::Palette,
             Command::ClosePreview
             | Command::ToggleMarkdownSource
             | Command::ToggleSideBySideDiff => Scope::Preview,
@@ -432,6 +440,7 @@ impl Command {
             | Command::FollowSystemAppearance
             | Command::ToggleFullScreen
             | Command::Settings
+            | Command::ChooseTheme
             | Command::OpenConfig
             | Command::MinimizeTerminal
             | Command::ZoomTerminal
@@ -628,6 +637,7 @@ impl Command {
             Command::Settings => {
                 Description::new("settings", "Settings", "cmd-,", "ctrl-alt-,").on_windows("ctrl-,")
             }
+            Command::ChooseTheme => Description::new("choose-theme", "Choose theme", "", ""),
             Command::OpenConfig => Description::new("open-config", "Open the config file", "", ""),
             Command::MinimizeTerminal => Description::new(
                 "minimize-terminal",
@@ -781,6 +791,12 @@ impl Command {
             Command::PaletteDismiss => {
                 Description::new("palette-dismiss", "Close the palette", "escape", "escape")
             }
+            Command::PaletteOtherAppearance => Description::new(
+                "palette-other-appearance",
+                "Show the themes of the other appearance",
+                "tab",
+                "tab",
+            ),
             Command::SidebarSelectNext => Description::new(
                 "sidebar-select-next",
                 "Select the next entry",

@@ -172,6 +172,7 @@ pub(crate) fn apply(result: Result<Config, ConfigError>, cx: &mut App) {
     }
     cx.set_global(settings);
     set_write_problem(None, cx);
+    look::end_kept_preview(cx);
     cx.refresh_windows();
 }
 
@@ -202,7 +203,14 @@ pub(crate) fn write(key: &str, value: impl Into<toml_edit::Value>, cx: &mut App)
         let problem = result
             .err()
             .map(|error| format!("Ruta didn't write {key}: {error:#}"));
-        cx.update(|cx| set_write_problem(problem, cx));
+        cx.update(|cx| {
+            // A theme that Enter in "Choose theme" kept shows until the file is read, which
+            // a failed write doesn't start.
+            if problem.is_some() {
+                look::end_kept_preview(cx);
+            }
+            set_write_problem(problem, cx);
+        });
     });
     cx.set_global(LastWrite(write.shared()));
 }

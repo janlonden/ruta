@@ -260,7 +260,7 @@ fn the_palette_lists_the_commands_that_it_can_run(cx: &mut TestAppContext) {
     // Left out: the palette itself, the nine restore commands, the thirteen commands that move
     // inside the palette, the sidebar or the preview, and "New terminal here", which the
     // sidebar's context menu offers.
-    assert_eq!(labels.len(), Command::ALL.len() - 24);
+    assert_eq!(labels.len(), Command::ALL.len() - 25);
     assert!(!labels.iter().any(|(label, _)| label == "New terminal here"));
     assert!(labels.contains(&("Increase font size".into(), Some(label("⌘=", "Ctrl+Alt+=")))));
     assert!(labels.contains(&("Decrease font size".into(), Some(label("⌘-", "Ctrl+Alt+-")))));

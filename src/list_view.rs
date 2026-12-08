@@ -6,9 +6,9 @@
 //! again for it.
 
 use gpui::{
-    App, Context, Div, ElementId, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
-    MouseButton, ScrollDelta, ScrollEvent, SharedString, Stateful, Subscription, Window, div,
-    prelude::*, px,
+    AnyElement, App, Context, Div, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
+    IntoElement, MouseButton, ScrollDelta, ScrollEvent, SharedString, Stateful, Subscription,
+    Window, div, prelude::*, px,
 };
 use gpui_kit::component::input::{InputEvent, InputState};
 
@@ -35,6 +35,10 @@ pub(crate) trait ListView: EventEmitter<Self::Event> + Sized + 'static {
 
     /// The event that closes the list without a choice.
     fn dismissed(&self) -> Self::Event;
+
+    /// Acts on a change of the list's query or selection, as "Choose theme" shows the selected
+    /// theme.
+    fn list_changed(&mut self, _cx: &mut Context<Self>) {}
 }
 
 /// Hands `key` to the view's list, keeps the list it returns, and carries out the reply.
@@ -49,6 +53,7 @@ pub(crate) fn take_key<V: ListView>(view: &mut V, key: Key, cx: &mut Context<V>)
         Reply::Changed => {
             // The key would otherwise also reach the view under the list.
             cx.stop_propagation();
+            view.list_changed(cx);
             cx.notify();
         }
         Reply::Chosen(choice) => {
@@ -121,6 +126,7 @@ impl QueryField {
                 // The list lends itself out for this one call, as in `take_key`.
                 let list = std::mem::take(view.list_mut()).with_query(query);
                 *view.list_mut() = list;
+                view.list_changed(cx);
                 cx.notify();
             },
             window,
@@ -158,6 +164,15 @@ impl QueryField {
     /// The element that draws the field.
     pub(crate) fn field(&self, cx: &mut App) -> gpui_kit::component::input::Input {
         text_field::input(&self.input, cx)
+    }
+
+    /// Empties the field without handing the change to the list, and shows `placeholder` in
+    /// it.
+    pub(crate) fn reset(&self, placeholder: &'static str, window: &mut Window, cx: &mut App) {
+        self.input.update(cx, |input, cx| {
+            input.set_value("", window, cx);
+            input.set_placeholder(placeholder, window, cx);
+        });
     }
 
     /// Kit's field, which holds the text.
@@ -234,6 +249,25 @@ pub(crate) fn frame(
     theme: &Theme,
     cx: &mut App,
 ) -> Div {
+    let count = count.map(|count| {
+        div()
+            .text_color(look::hsla(theme.dim))
+            .child(count)
+            .into_any_element()
+    });
+    frame_with(query, count, rows, notes, theme, cx)
+}
+
+/// `frame` with `beside` at the right of the query field, as "Choose theme" puts its labels
+/// "Light" and "Dark" there.
+pub(crate) fn frame_with(
+    query: &QueryField,
+    beside: Option<AnyElement>,
+    rows: Vec<Stateful<Div>>,
+    notes: impl IntoIterator<Item = SharedString>,
+    theme: &Theme,
+    cx: &mut App,
+) -> Div {
     let query_line = query.field(cx);
     let dim = |text: SharedString| div().text_color(look::hsla(theme.dim)).child(text);
     look::box_over_grid(cx)
@@ -252,7 +286,7 @@ pub(crate) fn frame(
                 .pt(px(QUERY_PADDING_TOP))
                 .pb(px(QUERY_PADDING_BOTTOM))
                 .child(div().flex_1().min_w_0().child(query_line))
-                .children(count.map(|count| dim(count).flex_none().whitespace_nowrap())),
+                .children(beside.map(|beside| div().flex_none().whitespace_nowrap().child(beside))),
         )
         .child(
             div()

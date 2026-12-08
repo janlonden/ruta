@@ -328,8 +328,76 @@ struct Dark(bool);
 
 impl Global for Dark {}
 
-/// The colors of the appearance that shows, from the config file.
+/// The theme that "Choose theme" shows in every window in place of the config file's, and the
+/// appearance it belongs to (`docs/design.md`, Choose theme).
+struct ThemePreview(Option<Preview>);
+
+impl Global for ThemePreview {}
+
+struct Preview {
+    appearance: Appearance,
+    theme: Theme,
+    /// Whether Enter kept the theme. It then shows until the config file that names it is
+    /// read, so the window doesn't show the old theme while the file is written.
+    kept: bool,
+}
+
+fn preview(cx: &App) -> Option<&Preview> {
+    cx.try_global::<ThemePreview>()?.0.as_ref()
+}
+
+/// Shows `theme` for `appearance` in every window until `end_preview`.
+pub(crate) fn preview_theme(appearance: Appearance, theme: Theme, cx: &mut App) {
+    let kept = false;
+    set_preview(
+        Some(Preview {
+            appearance,
+            theme,
+            kept,
+        }),
+        cx,
+    );
+}
+
+/// Shows `theme` for `appearance` in every window until `end_kept_preview`, when the config
+/// file that names it has been read or its write failed.
+pub(crate) fn keep_preview(appearance: Appearance, theme: Theme, cx: &mut App) {
+    let kept = true;
+    set_preview(
+        Some(Preview {
+            appearance,
+            theme,
+            kept,
+        }),
+        cx,
+    );
+}
+
+/// Shows the config file's theme again, unless Enter kept the theme that shows.
+pub(crate) fn end_preview(cx: &mut App) {
+    if preview(cx).is_some_and(|preview| !preview.kept) {
+        set_preview(None, cx);
+    }
+}
+
+/// Shows the config file's theme again after Enter kept one.
+pub(crate) fn end_kept_preview(cx: &mut App) {
+    if preview(cx).is_some_and(|preview| preview.kept) {
+        set_preview(None, cx);
+    }
+}
+
+fn set_preview(preview: Option<Preview>, cx: &mut App) {
+    cx.set_global(ThemePreview(preview));
+    cx.refresh_windows();
+}
+
+/// The colors of the appearance that shows, from the config file, or the theme that "Choose
+/// theme" shows.
 pub(crate) fn theme(cx: &App) -> &Theme {
+    if let Some(preview) = preview(cx) {
+        return &preview.theme;
+    }
     let config = settings::config(cx);
     if is_dark(cx) {
         &config.dark
@@ -360,8 +428,12 @@ pub(crate) fn has_window_button_font(cx: &App) -> bool {
     )
 }
 
-/// The appearance that shows: the system's, unless `theme-mode` forces one.
+/// The appearance that shows: the system's, unless `theme-mode` forces one or "Choose theme"
+/// shows a theme of the other appearance.
 pub(crate) fn appearance(cx: &App) -> Appearance {
+    if let Some(preview) = preview(cx) {
+        return preview.appearance;
+    }
     let system = match cx.try_global::<Dark>() {
         Some(Dark(true)) => Appearance::Dark,
         Some(Dark(false)) | None => Appearance::Light,

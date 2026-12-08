@@ -8,7 +8,7 @@ use crate::config::{self, Config};
 use crate::keys::OptionKey;
 use crate::list::List;
 use crate::shell_program::Shell;
-use crate::themes::ThemeMode;
+use crate::themes::{Appearance, ThemeMode};
 
 /// A key of the config file that the sheet shows as a row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +16,8 @@ pub(crate) enum Setting {
     FontFamily,
     FontSize,
     ThemeMode,
+    ThemeLight,
+    ThemeDark,
     Shell,
     OptionAsMeta,
     Editor,
@@ -32,10 +34,12 @@ struct Description {
 
 impl Setting {
     /// Every setting, in the order of the sheet's rows.
-    const ALL: [Setting; 7] = [
+    const ALL: [Setting; 9] = [
         Setting::FontFamily,
         Setting::FontSize,
         Setting::ThemeMode,
+        Setting::ThemeLight,
+        Setting::ThemeDark,
         Setting::Shell,
         Setting::OptionAsMeta,
         Setting::Editor,
@@ -64,6 +68,8 @@ impl Setting {
             Setting::FontFamily
             | Setting::FontSize
             | Setting::ThemeMode
+            | Setting::ThemeLight
+            | Setting::ThemeDark
             | Setting::Shell
             | Setting::Editor
             | Setting::CheckForUpdates => true,
@@ -86,6 +92,18 @@ impl Setting {
                 key: config::THEME_MODE,
                 label: "Appearance",
                 about: "system follows the system's light or dark, and light and dark force one.",
+            },
+            Setting::ThemeLight => Description {
+                key: Appearance::Light.theme_key(),
+                label: "Theme for light",
+                about: "The colors while light shows. Enter opens the list of themes, and the \
+                        window shows each one as it is selected.",
+            },
+            Setting::ThemeDark => Description {
+                key: Appearance::Dark.theme_key(),
+                label: "Theme for dark",
+                about: "The colors while dark shows. Enter opens the list of themes, and the \
+                        window shows each one as it is selected.",
             },
             Setting::Shell => Description {
                 key: "shell",
@@ -320,6 +338,8 @@ pub(crate) fn value(setting: Setting, config: &Config, defaults: &Defaults) -> V
                 .unwrap_or_default(),
             config.theme_mode == default.theme_mode,
         ),
+        Setting::ThemeLight => theme_value(Appearance::Light, config, default),
+        Setting::ThemeDark => theme_value(Appearance::Dark, config, default),
         Setting::Shell => Value::text(
             &shell_text(config.shell.as_ref().unwrap_or(&defaults.shell)),
             config.shell.is_none(),
@@ -337,6 +357,12 @@ pub(crate) fn value(setting: Setting, config: &Config, defaults: &Defaults) -> V
             config.check_for_updates == default.check_for_updates,
         ),
     }
+}
+
+/// The name of the theme for `appearance`, which is the default while it is Ruta's own.
+fn theme_value(appearance: Appearance, config: &Config, default: &Config) -> Value {
+    let name = config.theme_name(appearance);
+    Value::text(name, name == default.theme_name(appearance))
 }
 
 /// A shell's program and arguments apart by spaces, with a word that holds a space in double
@@ -405,6 +431,8 @@ pub(crate) enum Step {
     Write(Setting, Written),
     /// A text field takes the row's place, with the row's value.
     Edit(Setting),
+    /// "Choose theme" opens on the list of the appearance.
+    ChooseTheme(Appearance),
     OpenConfig,
 }
 
@@ -425,6 +453,8 @@ pub(crate) fn enter(row: Row, config: &Config) -> Step {
         }
         Setting::OptionAsMeta => Written::Bool(config.option_key != OptionKey::Meta),
         Setting::CheckForUpdates => Written::Bool(!config.check_for_updates),
+        Setting::ThemeLight => return Step::ChooseTheme(Appearance::Light),
+        Setting::ThemeDark => return Step::ChooseTheme(Appearance::Dark),
         Setting::FontFamily | Setting::FontSize | Setting::Shell | Setting::Editor => {
             return Step::Edit(setting);
         }
@@ -455,7 +485,11 @@ pub(crate) fn commit(setting: Setting, typed: &str, shown: &str) -> Commit {
         Setting::FontSize => font_size(typed),
         Setting::Shell => Commit::Write(Written::Words(words(typed))),
         Setting::FontFamily | Setting::Editor => Commit::Write(Written::Text(typed.into())),
-        Setting::ThemeMode | Setting::OptionAsMeta | Setting::CheckForUpdates => Commit::Unchanged,
+        Setting::ThemeMode
+        | Setting::ThemeLight
+        | Setting::ThemeDark
+        | Setting::OptionAsMeta
+        | Setting::CheckForUpdates => Commit::Unchanged,
     }
 }
 

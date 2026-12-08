@@ -34,6 +34,8 @@ fn the_sheet_lists_each_setting_then_the_config_file() {
             "Font",
             "Font size",
             "Appearance",
+            "Theme for light",
+            "Theme for dark",
             "Shell",
             "Option as Meta",
             "Editor",
@@ -120,6 +122,34 @@ fn enter_on_the_appearance_writes_the_next_mode_and_wraps_around() {
     assert_eq!(step(""), write("light"));
     assert_eq!(step("theme-mode = \"light\""), write("dark"));
     assert_eq!(step("theme-mode = \"dark\""), write("system"));
+}
+
+#[test]
+fn enter_on_a_theme_opens_choose_theme_on_its_appearance() {
+    let config = Config::defaults(Platform::MacOs);
+    assert_eq!(
+        enter(Row::Setting(Setting::ThemeLight), &config),
+        Step::ChooseTheme(Appearance::Light)
+    );
+    assert_eq!(
+        enter(Row::Setting(Setting::ThemeDark), &config),
+        Step::ChooseTheme(Appearance::Dark)
+    );
+}
+
+#[test]
+fn a_theme_shows_its_name_dim_while_it_is_ruta() {
+    let defaults = defaults(Platform::MacOs);
+    let config = Config::parse("[theme]\ndark = \"Nord\"\n", Platform::MacOs).unwrap();
+    assert_eq!(
+        value(Setting::ThemeLight, &config, &defaults),
+        Value::text("Ruta", true)
+    );
+    assert_eq!(
+        value(Setting::ThemeDark, &config, &defaults),
+        Value::text("Nord", false)
+    );
+    assert_eq!(Setting::ThemeDark.key(), "theme.dark");
 }
 
 #[test]

@@ -38,6 +38,8 @@ actions!(
         ToggleFullScreen,
         /// Opens the settings sheet over the grid.
         Settings,
+        /// Opens "Choose theme" over the grid.
+        ChooseTheme,
         /// Opens the config file with the editor command in a new terminal.
         OpenConfig,
         Quit,
@@ -166,7 +168,17 @@ actions!(
     ]
 );
 
-actions!(palette, [SelectNext, SelectPrevious, Confirm, Dismiss]);
+actions!(
+    palette,
+    [
+        SelectNext,
+        SelectPrevious,
+        Confirm,
+        Dismiss,
+        /// Shows the list of the other appearance in "Choose theme".
+        OtherAppearance,
+    ]
+);
 
 /// The key context of a window, where the commands on the grid apply.
 pub(crate) const WINDOW_CONTEXT: &str = "Ruta";
@@ -200,6 +212,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::FollowSystemAppearance => Box::new(FollowSystemAppearance),
         Command::ToggleFullScreen => Box::new(ToggleFullScreen),
         Command::Settings => Box::new(Settings),
+        Command::ChooseTheme => Box::new(ChooseTheme),
         Command::OpenConfig => Box::new(OpenConfig),
         Command::MinimizeTerminal => Box::new(MinimizeTerminal),
         Command::ZoomTerminal => Box::new(ZoomTerminal),
@@ -234,6 +247,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::PaletteSelectPrevious => Box::new(SelectPrevious),
         Command::PaletteRun => Box::new(Confirm),
         Command::PaletteDismiss => Box::new(Dismiss),
+        Command::PaletteOtherAppearance => Box::new(OtherAppearance),
         Command::SidebarSelectNext => Box::new(SelectNextEntry),
         Command::SidebarSelectPrevious => Box::new(SelectPreviousEntry),
         Command::SidebarOpenFolder => Box::new(OpenFolder),

@@ -25,11 +25,14 @@ use crate::settings_sheet::{
 };
 use crate::shell_program::Shell;
 use crate::text_field;
+use crate::themes::Appearance;
 
 /// What the settings sheet asks of the window.
 pub(crate) enum SettingsEvent {
     Dismiss,
     OpenConfig,
+    /// Opens "Choose theme" on the list of the appearance.
+    ChooseTheme(Appearance),
 }
 
 /// The settings sheet over the grid.
@@ -142,6 +145,7 @@ impl SettingsView {
                 settings::write(setting.key(), written, cx);
             }
             Step::Edit(setting) => self.open_field(setting, window, cx),
+            Step::ChooseTheme(appearance) => cx.emit(SettingsEvent::ChooseTheme(appearance)),
             Step::OpenConfig => cx.emit(SettingsEvent::OpenConfig),
         }
         cx.notify();

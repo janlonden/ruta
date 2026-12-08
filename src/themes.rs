@@ -12,7 +12,7 @@ use crate::colors::{Theme, rgb};
 use crate::config::toml_problem;
 
 /// The name of Ruta's own theme, the default for light and for dark.
-const RUTA: &str = "Ruta";
+pub(crate) const RUTA: &str = "Ruta";
 
 /// The built-in theme files other than Ruta's own, with their names.
 const BUILT_IN_FILES: [(&str, &str); 7] = [
@@ -44,6 +44,33 @@ static BUILT_IN: LazyLock<Vec<ThemeFile>> = LazyLock::new(|| {
 pub(crate) enum Appearance {
     Light,
     Dark,
+}
+
+impl Appearance {
+    /// The other appearance.
+    #[must_use]
+    pub(crate) fn other(self) -> Appearance {
+        match self {
+            Appearance::Light => Appearance::Dark,
+            Appearance::Dark => Appearance::Light,
+        }
+    }
+
+    /// The appearance as the config file's keys write it, as in `theme.light`.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Appearance::Light => "light",
+            Appearance::Dark => "dark",
+        }
+    }
+
+    /// The key of the config file that names the theme for the appearance.
+    pub(crate) fn theme_key(self) -> &'static str {
+        match self {
+            Appearance::Light => "theme.light",
+            Appearance::Dark => "theme.dark",
+        }
+    }
 }
 
 /// Which appearance shows, from `theme-mode` in the config file: the system's, or light or
@@ -153,6 +180,12 @@ pub(crate) fn find(name: &str, appearance: Appearance, user: &[ThemeFile]) -> Op
         .cloned()
 }
 
+/// Whether `user`, the user's theme files, has a theme named `name` for `appearance`.
+pub(crate) fn is_own(name: &str, appearance: Appearance, user: &[ThemeFile]) -> bool {
+    user.iter()
+        .any(|file| file.name == name && file.theme(appearance).is_some())
+}
+
 /// The names of the themes for `appearance`: Ruta's own, the other built-in themes, and then
 /// the rest of `user`, the user's theme files, in their order. Each name shows once.
 pub(crate) fn names(appearance: Appearance, user: &[ThemeFile]) -> Vec<&str> {
@@ -172,7 +205,7 @@ pub(crate) fn names(appearance: Appearance, user: &[ThemeFile]) -> Vec<&str> {
 
 /// The keys of the `[colors]` table of the config file, which a theme file holds too: a table
 /// of colors for light and one for dark.
-#[derive(Deserialize, Default)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ColorsTable {
     light: Option<ColorTable>,
@@ -200,9 +233,23 @@ impl ColorsTable {
         });
         (light, dark, problems)
     }
+
+    /// `theme` with the colors of the table for `appearance` on top. The config check has
+    /// reported the colors that the table refuses, and each keeps its value in `theme`.
+    #[must_use]
+    pub(crate) fn over(&self, appearance: Appearance, theme: Theme) -> Theme {
+        let table = match appearance {
+            Appearance::Light => &self.light,
+            Appearance::Dark => &self.dark,
+        };
+        match table {
+            Some(table) => table.clone().apply("", &theme).0,
+            None => theme,
+        }
+    }
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Default)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 struct ColorTable {
     window_background: Option<String>,

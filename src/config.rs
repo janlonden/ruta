@@ -85,6 +85,14 @@ pub(crate) struct Config {
     pub(crate) light: Theme,
     /// The colors in dark mode.
     pub(crate) dark: Theme,
+    /// The name of the theme for light, from `theme.light`.
+    light_name: String,
+    /// The name of the theme for dark, from `theme.dark`.
+    dark_name: String,
+    /// The user's theme files and the `[colors]` table, which "Choose theme" needs to list
+    /// the themes and to show one (`docs/design.md`, Choose theme).
+    user_themes: Vec<ThemeFile>,
+    colors: ColorsTable,
     /// Whether the system's appearance shows, or light or dark is forced, from `theme-mode`.
     pub(crate) theme_mode: ThemeMode,
     /// The command that opens a file. `None` means the platform's default, which
@@ -130,6 +138,10 @@ impl Config {
             font_size: font_size::DEFAULT,
             light: Theme::light(),
             dark: Theme::dark(),
+            light_name: themes::RUTA.into(),
+            dark_name: themes::RUTA.into(),
+            user_themes: Vec::new(),
+            colors: ColorsTable::default(),
             theme_mode: ThemeMode::System,
             editor: None,
             option_key: OptionKey::Character,
@@ -233,28 +245,32 @@ impl Config {
         }
 
         let theme = file.theme.unwrap_or_default();
-        let mut named = |name: Option<String>, appearance| {
-            let name = name?;
-            let found = themes::find(&name, appearance, &user_themes);
+        let mut named = |name: &Option<String>, appearance| {
+            let name = name.as_deref()?;
+            let found = themes::find(name, appearance, &user_themes);
             if found.is_none() {
-                problems.push(theme_problem(&name, appearance, &user_themes));
+                problems.push(theme_problem(name, appearance, &user_themes));
             }
             found
         };
         let (light, dark) = (
-            named(theme.light, Appearance::Light),
-            named(theme.dark, Appearance::Dark),
+            named(&theme.light, Appearance::Light),
+            named(&theme.dark, Appearance::Dark),
         );
         config.light = light.unwrap_or(config.light);
         config.dark = dark.unwrap_or(config.dark);
+        config.light_name = theme.light.unwrap_or(config.light_name);
+        config.dark_name = theme.dark.unwrap_or(config.dark_name);
         if let Some(mode) = file.theme_mode {
             config.theme_mode = mode;
         }
 
         let colors = file.colors.unwrap_or_default();
-        let (light, dark, found) = colors.apply("colors.", &config.light, &config.dark);
+        let (light, dark, found) = colors.clone().apply("colors.", &config.light, &config.dark);
         config.light = light.unwrap_or(config.light);
         config.dark = dark.unwrap_or(config.dark);
+        config.colors = colors;
+        config.user_themes = user_themes;
         problems.extend(found);
 
         if let Some(editor) = file.editor {
@@ -334,6 +350,31 @@ impl Config {
             }),
             Some(_) | None => Ok(self),
         }
+    }
+
+    /// The name of the theme in use for `appearance`.
+    pub(crate) fn theme_name(&self, appearance: Appearance) -> &str {
+        match appearance {
+            Appearance::Light => &self.light_name,
+            Appearance::Dark => &self.dark_name,
+        }
+    }
+
+    /// The names of the themes for `appearance`: the built-in ones, then the user's own.
+    pub(crate) fn theme_names(&self, appearance: Appearance) -> Vec<&str> {
+        themes::names(appearance, &self.user_themes)
+    }
+
+    /// Whether the theme named `name` for `appearance` is one of the user's theme files.
+    pub(crate) fn is_own_theme(&self, name: &str, appearance: Appearance) -> bool {
+        themes::is_own(name, appearance, &self.user_themes)
+    }
+
+    /// The colors of the theme named `name` for `appearance`, with the `[colors]` table on
+    /// top, as they would show with that theme in use, or `None` when there is no such theme.
+    pub(crate) fn theme(&self, name: &str, appearance: Appearance) -> Option<Theme> {
+        themes::find(name, appearance, &self.user_themes)
+            .map(|theme| self.colors.over(appearance, theme))
     }
 
     /// The key bound to `command`, as the file writes it, or `None` when it has none.
@@ -759,10 +800,7 @@ fn capitalized(key: &str) -> String {
 /// The problem with `theme.light` or `theme.dark` when `name` is not a theme for
 /// `appearance`, with the names that are.
 fn theme_problem(name: &str, appearance: Appearance, user_themes: &[ThemeFile]) -> String {
-    let word = match appearance {
-        Appearance::Light => "light",
-        Appearance::Dark => "dark",
-    };
+    let word = appearance.name();
     let names = themes::names(appearance, user_themes);
     let list = match names.split_last() {
         Some((last, [])) => (*last).to_string(),

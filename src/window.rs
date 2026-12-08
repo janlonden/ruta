@@ -35,6 +35,7 @@ use crate::settings_view::SettingsView;
 use crate::shell_host::ShellId;
 use crate::shell_program::{Shell, ShellKind};
 use crate::terminal_view::{TerminalEvent, TerminalView};
+use crate::theme_picker_view::ThemePickerView;
 
 /// How a terminal that the app opens splits the focused terminal, such as the terminal of
 /// "Open in editor".
@@ -119,6 +120,7 @@ enum OpenBox {
     Menu(menu::OpenMenu),
     Rename(minimized::Renaming),
     Settings(SubscribedView<SettingsView>),
+    ThemePicker(SubscribedView<ThemePickerView>),
 }
 
 /// The view of the palette, the file search, the context menu or the preview while it is
@@ -304,7 +306,8 @@ impl RutaWindow {
             | OpenBox::SearchInFiles(_)
             | OpenBox::Menu(_)
             | OpenBox::Rename(_)
-            | OpenBox::Settings(_) => None,
+            | OpenBox::Settings(_)
+            | OpenBox::ThemePicker(_) => None,
         }
     }
 
@@ -716,8 +719,18 @@ impl RutaWindow {
 
     /// Shows `open` over the grid in place of the box that was open.
     fn open_box(&mut self, open: OpenBox, returns_to: Keyboard, cx: &mut Context<Self>) {
-        self.over_grid = Some(BoxOverGrid { open, returns_to });
+        if let Some(closed) = self.over_grid.replace(BoxOverGrid { open, returns_to }) {
+            Self::closed(&closed.open, cx);
+        }
         cx.notify();
+    }
+
+    /// Undoes what `open` showed outside its box: "Choose theme" shows the theme that is
+    /// selected in it.
+    fn closed(open: &OpenBox, cx: &mut Context<Self>) {
+        if let OpenBox::ThemePicker(_) = open {
+            look::end_preview(cx);
+        }
     }
 
     /// Closes the box over the grid and gives the keyboard back to where it was when the box
@@ -726,6 +739,7 @@ impl RutaWindow {
         let Some(closed) = self.over_grid.take() else {
             return;
         };
+        Self::closed(&closed.open, cx);
         let shown = self.sidebar_state(cx).shown;
         match keyboard::back_to(closed.returns_to, shown, self.preview.is_some()) {
             Keyboard::Grid => self.focus_terminal(window, cx),
@@ -913,6 +927,7 @@ impl RutaWindow {
             OpenBox::Palette(subscribed) => subscribed.view.clone().into(),
             OpenBox::FileSearch(subscribed) => subscribed.view.clone().into(),
             OpenBox::SearchInFiles(subscribed) => subscribed.view.clone().into(),
+            OpenBox::ThemePicker(subscribed) => subscribed.view.clone().into(),
             OpenBox::Menu(_) | OpenBox::Rename(_) | OpenBox::Settings(_) => return None,
         };
         Some(deferred(
@@ -1109,6 +1124,7 @@ mod search_in_files;
 mod settings_sheet;
 mod sidebar;
 mod sidebar_edge;
+mod theme_picker;
 mod toolbar;
 mod updates;
 mod window_buttons;

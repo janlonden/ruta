@@ -120,6 +120,9 @@ impl RutaWindow {
             }
             Command::ToggleFullScreen => window.toggle_fullscreen(),
             Command::Settings => self.open_settings(window, cx),
+            Command::ChooseTheme => {
+                self.open_theme_picker(look::appearance(cx), window, cx);
+            }
             Command::OpenConfig => Self::open_config(window, cx),
             Command::MinimizeTerminal => self.minimize_focused(window, cx),
             Command::ZoomTerminal => self.toggle_zoom(window, cx),
@@ -170,6 +173,7 @@ impl RutaWindow {
             | Command::PaletteSelectPrevious
             | Command::PaletteRun
             | Command::PaletteDismiss
+            | Command::PaletteOtherAppearance
             | Command::ClosePreview
             | Command::ToggleMarkdownSource
             | Command::ToggleSideBySideDiff => {}

@@ -1,0 +1,193 @@
+//! "Choose theme" over the grid: the window shows the selected theme, Enter writes it into the
+//! config file, and Esc goes back to the theme in use.
+
+// A color reads as the six digits of `#rrggbb`, as in the theme files.
+#![allow(clippy::unreadable_literal)]
+
+use gpui::TestAppContext;
+
+use super::*;
+use crate::colors::{Theme, rgb};
+use crate::themes::Appearance;
+
+/// The terminal background of Catppuccin Latte, its theme for light.
+const LATTE: Rgb = rgb(0xeff1f5);
+/// The terminal background of Catppuccin Mocha, its theme for dark.
+const MOCHA: Rgb = rgb(0x1e1e2e);
+
+/// A window whose config file is `text` at `folder/ruta/config.toml`, which the app watches as
+/// it watches the real one, so a write reloads it.
+fn open_with_config(
+    folder: &Path,
+    text: &str,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext, PathBuf) {
+    let path = folder.join("ruta").join("config.toml");
+    testing::write(folder, "ruta/config.toml", text);
+    let (window, mut cx) = open(folder, cx);
+    cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
+    cx.run_until_parked();
+    (window, cx, path)
+}
+
+/// The terminal background of the colors that show.
+fn terminal_background(cx: &mut VisualTestContext) -> Rgb {
+    cx.update(|_, cx| look::theme(cx).terminal_background)
+}
+
+/// The appearance whose list "Choose theme" shows, or `None` while it is closed.
+fn picker_appearance(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> Option<Appearance> {
+    window
+        .read_with(cx, |this, cx| {
+            this.theme_picker()
+                .map(|view| view.read(cx).picker().appearance())
+        })
+        .unwrap()
+}
+
+fn choose_theme(cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("choose theme", cx);
+}
+
+#[gpui::test]
+fn the_window_shows_the_selected_theme_and_enter_writes_the_theme_of_each_appearance(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("choose-theme-enter");
+    let (window, mut cx, path) = open_with_config(&folder, "# mine\neditor = \"vim\"\n", cx);
+    choose_theme(&mut cx);
+    assert_eq!(picker_appearance(&window, &mut cx), Some(Appearance::Light));
+    assert_eq!(
+        terminal_background(&mut cx),
+        Theme::light().terminal_background
+    );
+
+    // Ruta is in use, and Catppuccin comes after it.
+    press("down", &mut cx);
+    assert_eq!(terminal_background(&mut cx), LATTE);
+    // The other appearance's key shows the list for dark, and the window shows dark.
+    press("tab", &mut cx);
+    assert_eq!(picker_appearance(&window, &mut cx), Some(Appearance::Dark));
+    assert_eq!(
+        terminal_background(&mut cx),
+        Theme::dark().terminal_background
+    );
+    press("down", &mut cx);
+    assert_eq!(terminal_background(&mut cx), MOCHA);
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "# mine\neditor = \"vim\"\n"
+    );
+
+    // Enter keeps both and gives the window its own appearance back, light.
+    press("enter", &mut cx);
+    assert_eq!(picker_appearance(&window, &mut cx), None);
+    assert_eq!(terminal_background(&mut cx), LATTE);
+    wait_for("both themes are written", &mut cx, |cx| {
+        settings_theme_name(Appearance::Dark, cx) == "Catppuccin"
+            && settings_theme_name(Appearance::Light, cx) == "Catppuccin"
+    });
+    assert_eq!(terminal_background(&mut cx), LATTE);
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "# mine\neditor = \"vim\"\n\n[theme]\nlight = \"Catppuccin\"\ndark = \"Catppuccin\"\n"
+    );
+}
+
+/// The name of the theme in use for `appearance`, from the config file the app last read.
+fn settings_theme_name(appearance: Appearance, cx: &mut VisualTestContext) -> String {
+    cx.update(|_, cx| settings::config(cx).theme_name(appearance).to_string())
+}
+
+#[gpui::test]
+fn escape_goes_back_to_the_theme_in_use_and_leaves_the_file_as_it_was(cx: &mut TestAppContext) {
+    let folder = testing::folder("choose-theme-escape");
+    let text = "[theme]\nlight = \"Catppuccin\" # soft\n";
+    let (window, mut cx, path) = open_with_config(&folder, text, cx);
+    assert_eq!(terminal_background(&mut cx), LATTE);
+    choose_theme(&mut cx);
+    press("down", &mut cx);
+    assert_ne!(terminal_background(&mut cx), LATTE);
+
+    press("escape", &mut cx);
+    assert_eq!(picker_appearance(&window, &mut cx), None);
+    assert_eq!(terminal_background(&mut cx), LATTE);
+    cx.executor().advance_clock(FOLDER_INTERVAL);
+    cx.run_until_parked();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+}
+
+#[gpui::test]
+fn a_click_beside_choose_theme_goes_back_to_the_theme_in_use(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("choose-theme-click"), cx);
+    choose_theme(&mut cx);
+    press("down", &mut cx);
+    assert_eq!(terminal_background(&mut cx), LATTE);
+    let grid = bounds("grid", &mut cx);
+    click_at(
+        gpui::point(grid.left() + px(10.), grid.bottom() - px(10.)),
+        1,
+        &mut cx,
+    );
+    assert_eq!(picker_appearance(&window, &mut cx), None);
+    assert_eq!(
+        terminal_background(&mut cx),
+        Theme::light().terminal_background
+    );
+}
+
+#[gpui::test]
+fn the_theme_rows_of_the_settings_sheet_open_choose_theme_on_their_appearance(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open(&testing::folder("choose-theme-sheet"), cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
+    type_line("theme for dark", &mut cx);
+    assert!(
+        window
+            .read_with(&cx, |this, _| this.settings_sheet().is_none())
+            .unwrap()
+    );
+    assert_eq!(picker_appearance(&window, &mut cx), Some(Appearance::Dark));
+    assert_eq!(
+        terminal_background(&mut cx),
+        Theme::dark().terminal_background
+    );
+    press("escape", &mut cx);
+    assert_eq!(
+        terminal_background(&mut cx),
+        Theme::light().terminal_background
+    );
+}
+
+/// The screenshot window has the light theme.
+mod screenshots {
+    use super::*;
+
+    #[test]
+    fn the_whole_window_is_painted_in_the_selected_theme() {
+        let (mut cx, window) = open_headless(
+            &testing::folder("shot-choose-theme"),
+            size(px(900.), px(480.)),
+            RutaWindow::without_sidebar,
+        );
+        dispatch(&mut cx, window, crate::actions::ChooseTheme);
+        dispatch(&mut cx, window, crate::actions::SelectNext);
+        let image = screenshot(&mut cx, window);
+        dump(&image, "choose-theme");
+        // The toolbar has Catppuccin Latte's window background, and the terminal under the
+        // bottom of the grid its focused terminal background.
+        assert!(area_is(&image, 300.0..340.0, 2.0..8.0, rgb(0xdce0e8)));
+        assert!(area_has(&image, 100.0..800.0, 440.0..470.0, is(LATTE)));
+        assert!(!area_has(
+            &image,
+            0.0..900.0,
+            0.0..480.0,
+            is(Theme::light().terminal_background)
+        ));
+    }
+}

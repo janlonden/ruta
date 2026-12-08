@@ -1,6 +1,6 @@
 # Config
 
-All settings live in `~/.config/ruta/config.toml`, in `$XDG_CONFIG_HOME/ruta/config.toml` when `XDG_CONFIG_HOME` is set and not empty, or in `%APPDATA%\ruta\config.toml` on Windows: the grid size, the keys, the font, the themes, the colors, the editor command, the shell, `option-as-meta` and `check-for-updates`. Ruta reloads the file when it changes. The settings sheet, which "Settings" opens with `⌘,` (`Ctrl+Alt+,` on Linux, `Ctrl+,` on Windows), writes the keys it changes into the file and keeps your comments and the order of the keys. It covers the font family, the font size, `theme-mode`, the shell, the editor, `option-as-meta` and `check-for-updates`. "Open the config file" in the palette or the sheet opens the file in the editor.
+All settings live in `~/.config/ruta/config.toml`, in `$XDG_CONFIG_HOME/ruta/config.toml` when `XDG_CONFIG_HOME` is set and not empty, or in `%APPDATA%\ruta\config.toml` on Windows: the grid size, the keys, the font, the themes, the colors, the editor command, the shell, `option-as-meta` and `check-for-updates`. Ruta reloads the file when it changes. The settings sheet, which "Settings" opens with `⌘,` (`Ctrl+Alt+,` on Linux, `Ctrl+,` on Windows), writes the keys it changes into the file and keeps your comments and the order of the keys. It covers the font family, the font size, `theme-mode`, `theme.light`, `theme.dark`, the shell, the editor, `option-as-meta` and `check-for-updates`. "Open the config file" in the palette or the sheet opens the file in the editor.
 
 `shell` is a program and its arguments, as in `shell = ["C:\\Program Files\\Git\\bin\\bash.exe", "-l"]`. Without it a terminal runs `$SHELL` with `-l` on macOS and Linux, and `pwsh` or else `powershell` on Windows. A change applies to the next new terminal. `editor` is the command that "Open in editor" runs. It may hold `{file}`, `{line}` and `{column}`. Ruta puts the path, quoted for the terminal's shell, in place of `{file}`. It puts the line and the column that the preview marks in place of the other two, or `1` when the preview marks none. A command without `{file}` gets the path appended. Examples:
 
@@ -29,6 +29,8 @@ theme-mode = "dark"
 ```
 
 "Switch light and dark" in the command palette writes `theme-mode` with the opposite of the appearance that shows, and "Follow the system's appearance" writes `"system"`. Ruta changes only that line of the file.
+
+"Choose theme" in the command palette, or the rows "Theme for light" and "Theme for dark" of the settings sheet, list the themes. The window shows each theme as it is selected, Enter writes `theme.light` and `theme.dark`, and Esc writes nothing. Tab switches between the list for light and the list for dark. It is the command `palette-other-appearance` in the `[keys]` table.
 
 The built-in themes are Ruta, Catppuccin, Dracula, Gruvbox, Nord, Rosé Pine, Solarized and Tokyo Night. Nord has a theme for dark only. A name that is no theme for its appearance is a problem of the config file, and the problem lists the names that are.
 

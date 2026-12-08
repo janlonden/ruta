@@ -1,0 +1,224 @@
+//! "Choose theme" over the grid, from `docs/design.md`, section "Choose theme". This module is
+//! in the shell. The view shows the list of one appearance in the palette's box, shows the
+//! selected theme in every window through `look::preview_theme`, and writes the themes that
+//! Enter keeps through `settings::write`. The window closes it on its events.
+
+use gpui::{
+    App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement, MouseButton,
+    Render, SharedString, Window, div, prelude::*, px,
+};
+
+use crate::actions::OtherAppearance;
+use crate::colors::Theme;
+use crate::command::{Command, Platform};
+use crate::list::{List, Scroll, shown_rows};
+use crate::list_view::{ListView, QueryField, frame_with, row, with_list_keys, with_wheel};
+use crate::look::{self, ROW_GAP};
+use crate::settings;
+use crate::theme_picker::{Kept, ThemePicker};
+use crate::themes::Appearance;
+
+/// What "Choose theme" asks of the window, which closes it on either.
+pub(crate) enum ThemePickerEvent {
+    /// Enter keeps these themes, in a window that showed `window_appearance` when the picker
+    /// opened.
+    Keep {
+        kept: Kept,
+        window_appearance: Appearance,
+    },
+    Dismiss,
+}
+
+/// Writes the themes in `kept`. The theme of `window_appearance`, which shows once the picker
+/// closes, stays shown until the reload of the config file shows it.
+pub(crate) fn keep(kept: &Kept, window_appearance: Appearance, cx: &mut App) {
+    for (appearance, name) in kept {
+        settings::write(appearance.theme_key(), name.as_str(), cx);
+    }
+    let theme = kept
+        .first()
+        .filter(|(appearance, _)| *appearance == window_appearance)
+        .and_then(|(appearance, name)| settings::config(cx).theme(name, *appearance));
+    if let Some(theme) = theme {
+        look::keep_preview(window_appearance, theme, cx);
+    }
+}
+
+/// "Choose theme" over the grid.
+pub(crate) struct ThemePickerView {
+    picker: ThemePicker,
+    query: QueryField,
+}
+
+impl EventEmitter<ThemePickerEvent> for ThemePickerView {}
+
+/// The placeholder of the query field for the list of `appearance`.
+fn placeholder(appearance: Appearance) -> &'static str {
+    match appearance {
+        Appearance::Light => "Choose the theme for light mode",
+        Appearance::Dark => "Choose the theme for dark mode",
+    }
+}
+
+impl ThemePickerView {
+    /// The list of `appearance`, with the theme in use selected and shown.
+    pub(crate) fn new(appearance: Appearance, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let picker = ThemePicker::new(settings::config(cx), appearance, look::appearance(cx));
+        let query = QueryField::new(placeholder(appearance), window, cx);
+        let mut view = ThemePickerView { picker, query };
+        view.list_changed(cx);
+        view
+    }
+
+    /// The lists, the query and the selection.
+    #[cfg(all(test, unix))]
+    pub(crate) fn picker(&self) -> &ThemePicker {
+        &self.picker
+    }
+
+    /// Shows the list of `appearance` with an empty query.
+    fn show_appearance(
+        &mut self,
+        appearance: Appearance,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.picker = std::mem::take(&mut self.picker).with_appearance(appearance);
+        self.query.reset(placeholder(appearance), window, cx);
+        self.list_changed(cx);
+        cx.notify();
+    }
+
+    /// Selects the row at `index`, as the pointer over it does.
+    fn select(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.picker = std::mem::take(&mut self.picker).select(index);
+        self.list_changed(cx);
+        cx.notify();
+    }
+
+    /// The labels "Light" and "Dark" beside the query, the one that shows in the text color,
+    /// and the key that switches between them.
+    fn render_appearances(&self, theme: &Theme, cx: &Context<Self>) -> gpui::Div {
+        let shown = self.picker.appearance();
+        let labels = [Appearance::Light, Appearance::Dark].map(|appearance| {
+            let label = match appearance {
+                Appearance::Light => "Light",
+                Appearance::Dark => "Dark",
+            };
+            let is_shown = appearance == shown;
+            div()
+                .id(label)
+                .debug_selector(move || format!("theme-appearance-{}", appearance.name()))
+                .cursor_pointer()
+                .text_color(look::hsla(if is_shown {
+                    theme.foreground
+                } else {
+                    theme.dim
+                }))
+                .when(is_shown, |label| label.font_weight(FontWeight::MEDIUM))
+                .child(label)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |view, _, window, cx| {
+                        view.show_appearance(appearance, window, cx);
+                    }),
+                )
+        });
+        let key =
+            settings::config(cx).key_label(Command::PaletteOtherAppearance, Platform::current());
+        div()
+            .flex()
+            .items_center()
+            .gap(px(ROW_GAP))
+            .children(labels)
+            .children(key.map(|key| look::key_label(&key, theme, cx)))
+    }
+}
+
+impl ListView for ThemePickerView {
+    type List = ThemePicker;
+    type Event = ThemePickerEvent;
+
+    fn list_mut(&mut self) -> &mut ThemePicker {
+        &mut self.picker
+    }
+
+    fn chosen(&self, kept: Kept) -> ThemePickerEvent {
+        ThemePickerEvent::Keep {
+            kept,
+            window_appearance: self.picker.window_appearance(),
+        }
+    }
+
+    fn dismissed(&self) -> ThemePickerEvent {
+        ThemePickerEvent::Dismiss
+    }
+
+    /// Every window shows the selected theme of the list that shows.
+    fn list_changed(&mut self, cx: &mut Context<Self>) {
+        let (appearance, name) = self.picker.previewed();
+        if let Some(theme) = settings::config(cx).theme(name, appearance) {
+            look::preview_theme(appearance, theme, cx);
+        }
+    }
+}
+
+/// The picker's keyboard is its query field.
+impl Focusable for ThemePickerView {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.query.focus_handle(cx)
+    }
+}
+
+impl Render for ThemePickerView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = look::theme(cx).clone();
+        let matches = self.picker.matches();
+        let selected = self.picker.selected_index();
+        let rows = shown_rows(&matches, self.picker.shown())
+            .map(|(index, entry)| {
+                let note = entry.note().map(|note| {
+                    div()
+                        .flex_none()
+                        .text_color(look::hsla(theme.dim))
+                        .child(SharedString::from(note))
+                });
+                row(index, index == selected, &theme, cx)
+                    .debug_selector(move || format!("theme-row-{index}"))
+                    .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
+                        if *hovered && view.picker.selected_index() != index {
+                            view.select(index, cx);
+                        }
+                    }))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |view, _, _, cx| {
+                            view.select(index, cx);
+                            if let Some(kept) = view.picker.chosen() {
+                                let event = view.chosen(kept);
+                                cx.emit(event);
+                            }
+                        }),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(SharedString::from(entry.name.clone())),
+                    )
+                    .children(note)
+            })
+            .collect::<Vec<_>>();
+        let note = matches
+            .is_empty()
+            .then_some(SharedString::new_static("No theme matches"));
+        let appearances = self.render_appearances(&theme, cx).into_any_element();
+        frame_with(&self.query, Some(appearances), rows, note, &theme, cx)
+            .map(|picker| with_list_keys(picker, cx))
+            .map(|picker| with_wheel(picker, cx))
+            .on_action(cx.listener(|view, _: &OtherAppearance, window, cx| {
+                let other = view.picker.appearance().other();
+                view.show_appearance(other, window, cx);
+            }))
+    }
+}
