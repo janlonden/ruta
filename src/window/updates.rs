@@ -6,6 +6,7 @@ use gpui::{App, Context, IntoElement, MouseButton, SharedString, Window, prelude
 use super::{OPENED_SPLIT, RutaWindow, home_folder};
 use crate::command::Platform;
 use crate::look::UPDATE_PILL_ICON;
+use crate::over_grid::Transition;
 use crate::shell_program::Shell;
 use crate::toolbar::Pill;
 use crate::update;
@@ -45,9 +46,8 @@ impl RutaWindow {
             .filter(|id| self.terminals.contains_key(id));
         if let Some(id) = open {
             if let Some(shown) = self.arrangement.show(id) {
-                self.close_preview(window, cx);
                 self.set_arrangement(shown, window, cx);
-                self.focus_terminal(window, cx);
+                self.change_over_grid(Transition::TerminalTakesKeyboard, window, cx);
             }
             return;
         }
@@ -55,7 +55,6 @@ impl RutaWindow {
         if !self.has_room_to_open_terminal() {
             return;
         }
-        self.close_preview(window, cx);
         let shell = update::install_runs_powershell(Platform::current()).then(Shell::login);
         let Some(id) =
             self.split_terminal(OPENED_SPLIT, &home_folder(), shell.as_ref(), window, cx)

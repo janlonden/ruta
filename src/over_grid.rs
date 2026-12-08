@@ -177,7 +177,7 @@ impl<B, P> OverGrid<B, P> {
             },
             Transition::ClickOutside => self.close_boxes(at),
             Transition::OpenPreview(preview, opener) => {
-                let closed = self.boxes.map(Boxes::into_closed).unwrap_or_default();
+                let closed = self.boxes.map_or_default(Boxes::into_closed);
                 let state = OverGrid {
                     boxes: None,
                     preview: Some(Preview { preview, opener }),
@@ -209,7 +209,7 @@ impl<B, P> OverGrid<B, P> {
                 (self, Outcome::new(keyboard, Vec::new()))
             }
             Transition::TerminalTakesKeyboard => {
-                let closed = self.boxes.map(Boxes::into_closed).unwrap_or_default();
+                let closed = self.boxes.map_or_default(Boxes::into_closed);
                 (
                     OverGrid::default(),
                     Outcome::new(KeyboardTo::Terminal, closed),
@@ -222,7 +222,7 @@ impl<B, P> OverGrid<B, P> {
     /// box of the run opened from.
     fn open_new_box(self, open: B, at: Where) -> (Self, Outcome<B>) {
         let returns_to = self.keyboard(at.keyboard);
-        let closed = self.boxes.map(Boxes::into_closed).unwrap_or_default();
+        let closed = self.boxes.map_or_default(Boxes::into_closed);
         let state = OverGrid {
             boxes: Some(Boxes {
                 open,
@@ -278,6 +278,12 @@ impl<B, P> OverGrid<B, P> {
         self.boxes.as_ref().map(|boxes| &boxes.open)
     }
 
+    /// The open box and the box it took the place of, for a window that goes away.
+    #[must_use]
+    pub(crate) fn into_boxes(self) -> Vec<B> {
+        self.boxes.map_or_default(Boxes::into_closed)
+    }
+
     /// Whether the open box took the place of another, which comes back when it closes.
     pub(crate) fn is_in_place(&self) -> bool {
         self.boxes
@@ -323,13 +329,13 @@ fn returns_to_sidebar(at: Where, opener: Opener) -> bool {
 /// keyboard is. A command that changes the arrangement or moves the keyboard to a terminal or
 /// the sidebar closes it, because the preview covers the grid and would stay drawn without
 /// the keyboard. While the sidebar has the keyboard, Focus right, hiding the sidebar and
-/// leaving the sidebar give it to a terminal, so they close the preview too. The focus keys do nothing in the
-/// preview, and the other commands act on the preview's file, open a box that returns to it,
-/// or leave the keyboard where it is (`docs/design.md`, Keyboard). "Open in editor", "New
-/// terminal here", "New terminal in folder…" and "Open the config file" close the preview
-/// once their terminal opens: the first two act on the preview's file, and a cancelled folder
-/// dialog opens nothing. A restore closes it in
-/// `RutaWindow::restore`, which every way of restoring goes through.
+/// leaving the sidebar give it to a terminal, so they close the preview too. The focus keys do
+/// nothing in the preview, and the other commands act on the preview's file, open a box that
+/// returns to it, or leave the keyboard where it is (`docs/design.md`, Keyboard). "Open in
+/// editor", "New terminal here", "New terminal in folder…", "Open the config file" and a
+/// restore close the preview once their terminal takes the keyboard
+/// (`Transition::TerminalTakesKeyboard`): the first two act on the preview's file, a cancelled
+/// folder dialog opens nothing, and every way of restoring ends there.
 fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
     match command {
         Command::Focus(direction) => match keyboard {

@@ -2,8 +2,8 @@
 //! shell.
 
 use gpui::{
-    AppContext, ClipboardItem, Context, IntoElement, MouseButton, Pixels, Point, Window, deferred,
-    div, prelude::*, px,
+    App, AppContext, ClipboardItem, Context, FocusHandle, Focusable, IntoElement, MouseButton,
+    Pixels, Point, Window, deferred, div, prelude::*, px,
 };
 
 use super::{OpenBox, RutaWindow, SubscribedView, sidebar};
@@ -14,6 +14,7 @@ use crate::grid::TerminalId;
 use crate::look::MENU_MARGIN;
 use crate::menu::{self, Choice, Menu};
 use crate::menu_view::{self, MenuEvent, MenuView};
+use crate::over_grid::Transition;
 use crate::pointer::{Area, Position};
 use crate::settings;
 use crate::terminal_view::TerminalView;
@@ -25,6 +26,13 @@ pub(super) struct OpenMenu {
     position: Position,
 }
 
+impl OpenMenu {
+    /// The focus handle that gives the menu the keyboard.
+    pub(super) fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.subscribed.view.read(cx).focus_handle(cx)
+    }
+}
+
 impl RutaWindow {
     /// The context menu, while it is open.
     #[cfg(all(test, unix))]
@@ -33,16 +41,10 @@ impl RutaWindow {
     }
 
     fn open_menu(&self) -> Option<&OpenMenu> {
-        match &self.over_grid.as_ref()?.open {
-            OpenBox::Menu(open) => Some(open),
-            OpenBox::Palette(_)
-            | OpenBox::FileSearch(_)
-            | OpenBox::SearchInFiles(_)
-            | OpenBox::Rename(_)
-            | OpenBox::Settings(_)
-            | OpenBox::ThemePicker(_)
-            | OpenBox::Welcome(_) => None,
-        }
+        let OpenBox::Menu(open) = self.over_grid.open_box()? else {
+            return None;
+        };
+        Some(open)
     }
 
     /// Opens `menu` for a right-click on a terminal's title row or text: the terminal gets the
@@ -97,23 +99,27 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let returns_to = self.keyboard(window, cx);
-        let view = cx.new(|cx| MenuView::new(menu, cx));
-        let subscribed =
-            Self::open_subscribed_view(view, window, cx, |this, event: &MenuEvent, window, cx| {
-                this.close_box(window, cx);
-                if let MenuEvent::Run(choice) = event {
-                    this.run_choice(choice.clone(), window, cx);
-                }
-            });
-        let open = OpenMenu {
-            subscribed,
-            position: Position {
-                x: f32::from(position.x),
-                y: f32::from(position.y),
-            },
-        };
-        self.open_box(OpenBox::Menu(open), returns_to, cx);
+        self.open_box(Transition::OpenBox, window, cx, |window, cx| {
+            let view = cx.new(|cx| MenuView::new(menu, cx));
+            let subscribed = Self::open_subscribed_view(
+                view,
+                window,
+                cx,
+                |this, event: &MenuEvent, window, cx| {
+                    this.close_box(window, cx);
+                    if let MenuEvent::Run(choice) = event {
+                        this.run_choice(choice.clone(), window, cx);
+                    }
+                },
+            );
+            OpenBox::Menu(OpenMenu {
+                subscribed,
+                position: Position {
+                    x: f32::from(position.x),
+                    y: f32::from(position.y),
+                },
+            })
+        });
     }
 
     fn run_choice(&mut self, choice: Choice, window: &mut Window, cx: &mut Context<Self>) {
@@ -194,7 +200,7 @@ impl RutaWindow {
         Some(deferred(Self::backdrop(
             menu,
             &[MouseButton::Left, MouseButton::Right],
-            Self::close_box,
+            Self::click_outside_box,
             cx,
         )))
     }

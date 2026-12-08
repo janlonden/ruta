@@ -143,7 +143,7 @@ fn open_in_editor_from_a_preview_opened_at_a_line_passes_the_line_and_the_column
 mod screenshots {
     use super::*;
     use crate::colors::Theme;
-    use crate::keyboard::Opener;
+    use crate::over_grid::Opener;
     use crate::position::Position;
     use crate::sidebar::Target;
 

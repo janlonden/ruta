@@ -6,9 +6,10 @@ use std::time::{Duration, Instant};
 
 use alacritty_terminal::vte::ansi::Rgb;
 use gpui::{
-    AnyElement, App, AsyncWindowContext, Bounds, Context, Div, Entity, FontWeight, IntoElement,
-    LineCap, LineJoin, MouseButton, MouseDownEvent, PathBuilder, PathStyle, Pixels, SharedString,
-    StrokeOptions, Subscription, Task, WeakEntity, Window, canvas, div, point, prelude::*, px,
+    AnyElement, App, AsyncWindowContext, Bounds, Context, Div, Entity, Focusable, FontWeight,
+    IntoElement, LineCap, LineJoin, MouseButton, MouseDownEvent, PathBuilder, PathStyle, Pixels,
+    SharedString, StrokeOptions, Subscription, Task, WeakEntity, Window, canvas, div, point,
+    prelude::*, px,
 };
 
 use super::{OpenBox, RutaWindow, claude_session};
@@ -21,6 +22,7 @@ use crate::look::{
     MARK_SIZE, MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, PADDING, PART_GAP,
     TITLE_ROW_HEIGHT,
 };
+use crate::over_grid::Transition;
 use crate::pty::Foreground;
 use crate::rename_field::{RenameEvent, RenameField};
 use crate::settings;
@@ -36,6 +38,13 @@ pub(super) struct Renaming {
     id: TerminalId,
     field: Entity<RenameField>,
     _done: Subscription,
+}
+
+impl Renaming {
+    /// The focus handle that gives the field the keyboard.
+    pub(super) fn focus_handle(&self, cx: &App) -> gpui::FocusHandle {
+        self.field.read(cx).focus_handle(cx)
+    }
 }
 
 impl RutaWindow {
@@ -56,17 +65,14 @@ impl RutaWindow {
     }
 
     /// Puts a minimized terminal back on the grid and gives it the keyboard. Every way of
-    /// restoring comes here, and an open preview closes, because the sheet covers the grid
-    /// and would stay drawn without the keyboard.
+    /// restoring comes here, and a box over the grid and the preview close, because they cover
+    /// the grid and would stay drawn without the keyboard.
     pub(super) fn restore(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
         let Ok(restored) = self.arrangement.restore(id) else {
             return;
         };
-        // The preview closes before the arrangement changes, as the restore key closes it
-        // before its command runs (`keyboard::closes_preview`).
-        self.close_preview(window, cx);
         self.set_arrangement(restored, window, cx);
-        self.focus_terminal(window, cx);
+        self.change_over_grid(Transition::TerminalTakesKeyboard, window, cx);
     }
 
     /// Kit's field in the open rename field, or `None` while it is closed.
@@ -108,34 +114,28 @@ impl RutaWindow {
             return;
         };
         let name = status.name().unwrap_or_default().to_string();
-        let returns_to = self.keyboard(window, cx);
-        let field = cx.new(|cx| RenameField::new(&name, window, cx));
-        let done = cx.subscribe_in(&field, window, move |this, _, event, window, cx| {
-            if let RenameEvent::Confirm(name) = event {
-                this.change_arrangement(|arrangement| arrangement.rename(id, name), window, cx);
-            }
-            this.close_box(window, cx);
+        self.open_box(Transition::OpenBox, window, cx, |window, cx| {
+            let field = cx.new(|cx| RenameField::new(&name, window, cx));
+            let done = cx.subscribe_in(&field, window, move |this, _, event, window, cx| {
+                if let RenameEvent::Confirm(name) = event {
+                    this.change_arrangement(|arrangement| arrangement.rename(id, name), window, cx);
+                }
+                this.close_box(window, cx);
+            });
+            OpenBox::Rename(Renaming {
+                id,
+                field,
+                _done: done,
+            })
         });
-        let renaming = Renaming {
-            id,
-            field,
-            _done: done,
-        };
-        self.open_box(OpenBox::Rename(renaming), returns_to, cx);
     }
 
     /// The field that edits a terminal's title, while it is open.
     fn renaming(&self) -> Option<&Renaming> {
-        match &self.over_grid.as_ref()?.open {
-            OpenBox::Rename(renaming) => Some(renaming),
-            OpenBox::Palette(_)
-            | OpenBox::FileSearch(_)
-            | OpenBox::SearchInFiles(_)
-            | OpenBox::Menu(_)
-            | OpenBox::Settings(_)
-            | OpenBox::ThemePicker(_)
-            | OpenBox::Welcome(_) => None,
-        }
+        let OpenBox::Rename(renaming) = self.over_grid.open_box()? else {
+            return None;
+        };
+        Some(renaming)
     }
 
     /// Asks each terminal for its command in the foreground and the last command its shell

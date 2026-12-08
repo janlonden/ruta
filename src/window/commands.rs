@@ -10,6 +10,7 @@ use crate::command::Command;
 use crate::config::THEME_MODE;
 use crate::grid::Split;
 use crate::menu::Handoff;
+use crate::over_grid::Transition;
 use crate::sidebar::{Sidebar, View};
 use crate::themes::ThemeMode;
 use crate::{look, settings};
@@ -69,12 +70,9 @@ impl RutaWindow {
     }
 
     /// Runs a command that `Command::runs_in_window` gives the window. A box over the grid
-    /// closes first, so the command runs from where the keyboard was when the box opened, as
-    /// it does from the palette, and no box stays drawn without the keyboard. The preview
-    /// closes next when `keyboard::closes_preview` says so, for the same reason.
+    /// and the preview close first when `Transition::Command` says so.
     fn run_command(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_box(window, cx);
-        self.close_preview_before(command, window, cx);
+        self.change_over_grid(Transition::Command(command), window, cx);
         match command {
             Command::CommandPalette => self.open_palette(window, cx),
             Command::NewTerminal => self.split_focused(Split::LongerSide, window, cx),

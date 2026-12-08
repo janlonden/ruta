@@ -9,6 +9,7 @@ use gpui::{App, Context, SystemNotification, SystemNotificationResponse, Window,
 
 use super::RutaWindow;
 use crate::grid::TerminalId;
+use crate::over_grid::Transition;
 
 /// The bundle identifier of `Ruta.app`, from `macos/Info.plist`. macOS ties the permission to
 /// post notifications to it.
@@ -136,14 +137,11 @@ impl RutaWindow {
             return;
         }
         window.activate_window();
-        // The terminal takes the keyboard, so a box over the grid and the preview close first
-        // and leave nothing drawn over the grid without it.
-        self.close_box(window, cx);
-        self.close_preview(window, cx);
         if self.arrangement.minimized().contains(&id) {
             self.restore(id, window, cx);
-        } else if self.change_arrangement(|arrangement| arrangement.focus(id), window, cx) {
-            self.focus_terminal(window, cx);
+        } else {
+            self.change_arrangement(|arrangement| arrangement.focus(id), window, cx);
+            self.change_over_grid(Transition::TerminalTakesKeyboard, window, cx);
         }
     }
 }
