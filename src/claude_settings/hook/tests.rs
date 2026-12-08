@@ -98,6 +98,47 @@ fn quotes_backslashes_escapes_and_letters_outside_ascii_reach_the_sequence() {
 }
 
 #[test]
+fn a_semicolon_in_the_title_becomes_a_comma_so_the_body_keeps_its_place() {
+    let input = r#"{"message":"Done; all tests pass","title":"Claude; Code"}"#;
+    assert_eq!(
+        sequence(input),
+        "\u{1b}]777;notify;Claude, Code;Done; all tests pass\u{7}"
+    );
+}
+
+/// Claude Code drops a `terminalSequence` over 4096 bytes (`docs/facts.md`, Claude Code in
+/// Ruta and in tests), so the hook cuts the title and the message. The cut never splits a
+/// letter or a JSON escape, wherever it falls.
+#[test]
+fn a_long_title_and_message_are_cut_so_the_sequence_stays_within_4096_bytes() {
+    let long = [
+        "é".repeat(5000),
+        "\"".repeat(5000),
+        "\\".repeat(5000),
+        "\u{1}".repeat(5000),
+        "🦀".repeat(5000),
+    ];
+    for prefix in ["", "a", "ab", "abc", "abcd", "abcde"] {
+        for text in &long {
+            let text = format!("{prefix}{text}");
+            let input = serde_json::json!({"title": text, "message": text}).to_string();
+            let sequence = sequence(&input);
+            assert!(sequence.len() <= 4096, "{} bytes", sequence.len());
+            let (title, message) = sequence
+                .strip_prefix("\u{1b}]777;notify;")
+                .and_then(|rest| rest.strip_suffix('\u{7}'))
+                .and_then(|rest| rest.split_once(';'))
+                .unwrap();
+            assert!(!title.is_empty() && text.starts_with(title), "{title:?}");
+            assert!(
+                message.len() > title.len() && text.starts_with(message),
+                "{message:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn spaces_and_line_breaks_between_the_input_s_fields_count_for_nothing() {
     let input = "{\n  \"title\" : \"Claude Code\",\n  \"message\":  \"Done\"\n}\n";
     assert_eq!(sequence(input), "\u{1b}]777;notify;Claude Code;Done\u{7}");
