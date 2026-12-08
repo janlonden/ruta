@@ -3,6 +3,7 @@
 //! that no window received (ADR 0009). This module is in the pure core, and its terminal
 //! changes in place, as `docs/rust-standards.md` allows on a hot path.
 
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -11,6 +12,7 @@ use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
 use super::screens::{self, Alternate, Screens};
+use crate::images::{self, Forwarding, Images};
 use crate::locking::lock;
 use crate::pty::{Size, term_config};
 
@@ -61,11 +63,21 @@ impl EventListener for Listener {
     }
 }
 
+/// What the parsed terminal made of a read of the shell's output.
+pub(crate) struct Parsed<'a> {
+    /// When the synchronized update in progress times out, which `end_sync` then acts on.
+    pub(crate) deadline: Option<Instant>,
+    /// The output for the window, with the data of each image file that a program named in
+    /// place of the file's name (`Images::advance`).
+    pub(crate) forward: Cow<'a, [u8]>,
+}
+
 /// The parsed terminal of one shell.
 pub(crate) struct ParsedTerminal {
     term: Term<Listener>,
     parser: Processor<StdSyncHandler>,
     listener: Listener,
+    images: Images,
     /// Whether a bell rang in output that no window received since the last connect.
     unreceived_bell: bool,
 }
@@ -79,17 +91,23 @@ impl ParsedTerminal {
             term: Term::new(term_config(scrollback), &size, listener.clone()),
             parser: Processor::new(),
             listener,
+            images: Images::new(size, images::file::read),
             unreceived_bell: false,
         }
     }
 
-    /// Parses `bytes` that the shell wrote. Returns when the synchronized update in progress
-    /// times out, which `end_sync` then acts on.
+    /// Parses `bytes` that the shell wrote, with the images that they hold. The replies to
+    /// the image commands go nowhere, as the other replies do.
     // Every byte that a shell writes passes through here, so the terminal changes in place.
-    pub(crate) fn advance(&mut self, bytes: &[u8], delivery: Delivery) -> Option<Instant> {
-        self.parser.advance(&mut self.term, bytes);
+    pub(crate) fn advance<'a>(&mut self, bytes: &'a [u8], delivery: Delivery) -> Parsed<'a> {
+        let advanced = self
+            .images
+            .advance(&mut self.parser, &mut self.term, bytes, Forwarding::On);
         self.note_bell(delivery);
-        self.sync_deadline()
+        Parsed {
+            deadline: self.sync_deadline(),
+            forward: advanced.forward.unwrap_or(Cow::Borrowed(bytes)),
+        }
     }
 
     /// When the synchronized update in progress times out.
@@ -108,6 +126,7 @@ impl ParsedTerminal {
     /// Reflows the terminal to the shell's new size, as the window's terminal does.
     pub(crate) fn resize(&mut self, size: Size) {
         self.term.resize(size);
+        self.images.resize(size);
     }
 
     /// Keeps a bell that rang in output that no window received.
@@ -116,9 +135,9 @@ impl ParsedTerminal {
         self.unreceived_bell |= rang && delivery == Delivery::Kept;
     }
 
-    /// What a window that attaches the shell gets: the state, and whether a bell rang that no
-    /// window received, which counts as received from then on. A synchronized update in
-    /// progress ends first, so its bytes are part of the state.
+    /// What a window that attaches the shell gets: the state, with the images first, and
+    /// whether a bell rang that no window received, which counts as received from then on. A
+    /// synchronized update in progress ends first, so its bytes are part of the state.
     pub(crate) fn take_replay(&mut self) -> Replay {
         if self.sync_deadline().is_some() {
             // The update has ended, so no deadline follows.
@@ -127,9 +146,12 @@ impl ParsedTerminal {
         let title = lock(&self.listener.0).title.clone();
         // `Screens::rebuild` names one lifetime of the screens, and `build` makes its own.
         #[allow(clippy::redundant_closure_for_method_calls)]
-        let state = build(&mut self.term, title.as_deref(), |screens| {
+        let screens = build(&mut self.term, title.as_deref(), |screens| {
             screens.rebuild()
         });
+        self.images.drop_unshown(&self.term);
+        let mut state = self.images.state();
+        state.extend_from_slice(&screens);
         let bell = std::mem::take(&mut self.unreceived_bell);
         Replay { state, bell }
     }

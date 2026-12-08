@@ -16,10 +16,12 @@ use gpui::{
 use std::sync::Arc;
 
 use super::TerminalView;
+use super::images::{self, Layers, Part, Wanted};
 use crate::character_cells::CharacterCellSize;
 use crate::colors::{CharacterCellColors, Highlight, Theme};
 use crate::cursor;
 use crate::joining_characters::{self, Pen, Rect, Shape};
+use crate::locking::lock;
 use crate::look::{
     self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, HIGHLIGHT_SHARE, LINE_HEIGHT, TEXT_LINE_THICKNESS,
 };
@@ -34,6 +36,7 @@ pub(super) struct TerminalElement {
 
 /// What one paint draws, laid out before it is drawn.
 pub(super) struct Frame {
+    images: Layers,
     backgrounds: Vec<PaintQuad>,
     cursor: Option<PaintQuad>,
     /// The joining characters, which Ruta draws itself instead of taking them from the font.
@@ -238,6 +241,9 @@ impl Element for TerminalElement {
         let shown_link = view.shown_link();
         let term = view.pty.term().clone();
         let term = term.lock();
+        let held_images = view.pty.images().clone();
+        let held_images = lock(&held_images);
+        let mut parts: Vec<Part> = Vec::new();
         let content = term.renderable_content();
         let cursor_shape = cursor::drawn_shape(
             content.cursor.shape,
@@ -259,7 +265,13 @@ impl Element for TerminalElement {
             let cell = &indexed.cell;
             let row = (indexed.point.line.0 + display_offset) as usize;
             let column = indexed.point.column.0;
-            if row >= rows as usize || cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+            if row >= rows as usize {
+                continue;
+            }
+            if let Some(shown) = held_images.shown(cell) {
+                parts.push(Part::new(row, column, &shown));
+            }
+            if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
                 continue;
             }
 
@@ -356,6 +368,8 @@ impl Element for TerminalElement {
                     )
                 })
                 .flatten();
+        let wanted = Wanted::of(&held_images, &parts, &view.decodes);
+        drop(held_images);
         drop(term);
 
         let mut shaped = Vec::new();
@@ -403,13 +417,17 @@ impl Element for TerminalElement {
                 size(character_cell_width, character_cell_height),
             )
         });
-        self.view
-            .update(cx, |view, _| view.cursor_bounds = cursor_bounds);
+        let images = self.view.update(cx, |view, cx| {
+            view.cursor_bounds = cursor_bounds;
+            view.decodes.update(wanted, window, cx);
+            view.decodes.layers(&parts, bounds.origin, character_cell)
+        });
 
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         self.view
             .update(cx, |view, _| view.text_hitbox = Some(hitbox.clone()));
         Frame {
+            images,
             backgrounds,
             cursor,
             joining,
@@ -431,9 +449,11 @@ impl Element for TerminalElement {
         cx: &mut App,
     ) {
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            images::paint(&mut frame.images.under_backgrounds, window);
             for quad in frame.backgrounds.drain(..) {
                 window.paint_quad(quad);
             }
+            images::paint(&mut frame.images.under_text, window);
             if let Some(cursor) = frame.cursor.take() {
                 window.paint_quad(cursor);
             }
@@ -478,6 +498,7 @@ impl Element for TerminalElement {
                     cx,
                 );
             }
+            images::paint(&mut frame.images.over_text, window);
         });
 
         let focus_handle = self.view.read(cx).focus_handle.clone();

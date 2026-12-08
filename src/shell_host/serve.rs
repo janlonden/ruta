@@ -639,15 +639,17 @@ impl ShellOutput for HostedOutput {
     fn output(&mut self, bytes: &[u8]) -> Option<Instant> {
         let mut registry = self.host.lock();
         let window = registry.window_of(self.id);
-        if let Some(window) = window {
-            // The frame goes to the window's writer thread, which owns it until it is written,
-            // so each read gets a frame of its own, with the one copy of its bytes.
-            let frame = protocol::output_frame(self.id, bytes, Vec::new());
-            registry.send_frame(window, frame);
-        }
         let delivery = delivery_to(window);
         let shell = registry.shells.get_mut(&self.id)?;
-        let deadline = shell.parsed.advance(bytes, delivery);
+        let parsed = shell.parsed.advance(bytes, delivery);
+        let deadline = parsed.deadline;
+        // The frame goes to the window's writer thread, which owns it until it is written, so
+        // each read gets a frame of its own, with the one copy of its bytes.
+        let frame = window.map(|_| protocol::output_frame(self.id, &parsed.forward, Vec::new()));
+        if let (Some(window), Some(frame)) = (window, frame) {
+            registry.send_frame(window, frame);
+        }
+        let shell = registry.shells.get_mut(&self.id)?;
         if shell
             .last_unwritten_output
             .replace(Instant::now())

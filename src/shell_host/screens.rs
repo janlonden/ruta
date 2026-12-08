@@ -12,6 +12,7 @@ use alacritty_terminal::term::color::{COUNT, Colors};
 use alacritty_terminal::vte::ansi::{Color, CursorShape, CursorStyle, NamedColor, Rgb};
 
 use crate::cursor;
+use crate::images;
 
 /// What a window that connects rebuilds of the shell host's terminal.
 #[derive(Clone, Debug, PartialEq)]
@@ -97,7 +98,11 @@ impl Screens<'_> {
     /// show, in the same modes, and write later output as these would.
     #[must_use]
     pub(crate) fn rebuild(&self) -> Vec<u8> {
-        let writer = Writer::default().title(self.title).colors(&self.colors);
+        let writer = Writer {
+            marks: Marks::Kept,
+            ..Writer::default()
+        };
+        let writer = writer.title(self.title).colors(&self.colors);
         let writer = writer.lines(self.primary);
         let writer = match self.alternate {
             Some(Alternate {
@@ -128,8 +133,8 @@ impl Screens<'_> {
     /// The lines of the scrollback and the screen with their colors and styles, and after them
     /// those of the alternate screen while a program shows it, as a launch after a restart
     /// shows them above a new shell (`docs/design.md`, Windows and quitting). They hold no
-    /// modes, no cursor and no title, end on the last line that isn't empty, and leave the
-    /// theme's style and no link for what follows.
+    /// modes, no cursor, no title and no image, end on the last line that isn't empty, and
+    /// leave the theme's style and no link for what follows.
     #[must_use]
     pub(crate) fn text(&self) -> Vec<u8> {
         let primary = last_filled_line(self.primary);
@@ -198,6 +203,15 @@ impl Default for Pen {
     }
 }
 
+/// Whether the cells keep the marks that tie them to the placements of images
+/// (`images/cells.rs`). Only a window that gets the images with the state can show them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Marks {
+    Kept,
+    #[default]
+    Dropped,
+}
+
 /// The escape sequences written so far, and the attributes that the new terminal writes with
 /// after them.
 // The methods take and return the writer so that the parts of a state read as one chain.
@@ -205,6 +219,7 @@ impl Default for Pen {
 struct Writer {
     out: String,
     pen: Pen,
+    marks: Marks,
 }
 
 impl Writer {
@@ -333,7 +348,15 @@ impl Writer {
         {
             return self;
         }
-        let mut writer = self.pen(Pen::of(cell));
+        let pen = Pen::of(cell);
+        let pen = match (self.marks, &pen.hyperlink) {
+            (Marks::Dropped, Some(link)) if images::is_mark(link) => Pen {
+                hyperlink: None,
+                ..pen
+            },
+            _ => pen,
+        };
+        let mut writer = self.pen(pen);
         writer.out.push(cell.c);
         writer.out.extend(cell.zerowidth().into_iter().flatten());
         writer

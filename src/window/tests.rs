@@ -39,6 +39,7 @@ mod config;
 mod cursor;
 mod fields;
 mod font_size;
+mod images;
 mod joining_characters;
 mod ligatures;
 mod links;

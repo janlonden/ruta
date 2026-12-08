@@ -18,6 +18,7 @@ use alacritty_terminal::term::{Config, Term};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::cursor;
+use crate::images::Images;
 use crate::locking::lock;
 use crate::process;
 use crate::shell_host::{Connection, Feed, ListedShell, ShellId};
@@ -145,6 +146,9 @@ pub(crate) struct Foreground {
 /// left it running in the shell host.
 pub(crate) struct Pty {
     term: Arc<FairMutex<Term<Listener>>>,
+    /// The images of the terminal, which the reader thread updates with the terminal state.
+    /// Lock the terminal state first, as the reader thread does.
+    images: Arc<Mutex<Images>>,
     size: Size,
     pid: u32,
     shell: ShellId,
@@ -236,6 +240,11 @@ impl Pty {
     /// The terminal state, which the reader thread updates.
     pub(crate) fn term(&self) -> &Arc<FairMutex<Term<Listener>>> {
         &self.term
+    }
+
+    /// The images of the terminal. Lock the terminal state before them.
+    pub(crate) fn images(&self) -> &Arc<Mutex<Images>> {
+        &self.images
     }
 
     /// The scrollback and the screen with their colors and styles, as the shell host writes
@@ -378,7 +387,10 @@ impl Pty {
             return;
         }
         self.size = size;
-        self.term.lock().resize(size);
+        let mut term = self.term.lock();
+        term.resize(size);
+        lock(&self.images).resize(size);
+        drop(term);
         self.connection.resize(self.shell, size);
     }
 }
@@ -431,6 +443,7 @@ impl Drop for Pty {
 /// What a `Pty` reads of the feed that its shell's output goes into.
 struct Shown {
     term: Arc<FairMutex<Term<Listener>>>,
+    images: Arc<Mutex<Images>>,
     #[cfg(any(windows, test))]
     reported_folder: ReportedFolder,
 }
@@ -439,6 +452,7 @@ impl Shown {
     fn of(feed: &Feed) -> Shown {
         Shown {
             term: feed.term(),
+            images: feed.images(),
             #[cfg(any(windows, test))]
             reported_folder: feed.reported_folder(),
         }
@@ -453,6 +467,7 @@ impl Shown {
     fn into_pty(self, connection: &Arc<Connection>, listed: &ListedShell, folder: &Path) -> Pty {
         Pty {
             term: self.term,
+            images: self.images,
             size: listed.size,
             pid: listed.pid,
             shell: listed.shell,

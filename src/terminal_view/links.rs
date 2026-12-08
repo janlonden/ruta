@@ -15,6 +15,7 @@ use super::mouse_events::modifiers;
 use super::{TerminalEvent, TerminalView};
 use crate::character_cells::{self, Column, Line};
 use crate::command::Platform;
+use crate::images;
 use crate::keys::Modifiers;
 use crate::links::{self, Character, Hover, Places, Target, TextLink};
 use crate::menu::TextMenuLink;
@@ -281,7 +282,8 @@ fn hover_at(
             line.points.push(point);
             line.characters.push(Character {
                 symbol: cell.c,
-                hyperlink: cell.hyperlink(),
+                // A placement's mark is a hyperlink to alacritty, and no link to the user.
+                hyperlink: cell.hyperlink().filter(|link| !images::is_mark(link)),
             });
         }
     }

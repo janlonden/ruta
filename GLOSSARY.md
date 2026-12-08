@@ -24,6 +24,10 @@ _Avoid_: Cell, when it means this
 A character made to meet its neighbours on every side of a **Character cell**: a block element, a box-drawing line, corner or arc, or a Powerline separator. Braille is not one, because its dots never touch a neighbour.
 _Avoid_: Box character, special glyph, sprite
 
+**Placement**:
+An image that a program shows in a rectangle of **Character cells** of a terminal, through Kitty's graphics protocol. One image can have several placements.
+_Avoid_: Sprite, inline image
+
 **Font size**:
 The one size, in pixels, that draws all text in every window. It is the size in the config file plus a saved change that the font size commands make.
 _Avoid_: Zoom, text size, scale
