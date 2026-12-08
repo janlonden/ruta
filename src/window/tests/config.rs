@@ -738,7 +738,7 @@ fn terminal_background(cx: &mut VisualTestContext) -> Rgb {
 }
 
 #[gpui::test]
-fn switch_light_and_dark_forces_the_other_appearance_and_keeps_the_files_comments(
+fn switch_light_and_dark_forces_the_other_appearance_in_every_window_and_keeps_the_files_comments(
     cx: &mut TestAppContext,
 ) {
     let folder = testing::folder("switch-appearance");
@@ -748,6 +748,7 @@ fn switch_light_and_dark_forces_the_other_appearance_and_keeps_the_files_comment
         "ruta/config.toml",
         "# Mine\neditor = \"vim\" # the one\n\n[grid]\ncolumns = 30\n",
     );
+    let (_, mut other) = open(&folder, cx);
     let (_, mut cx) = open(&folder, cx);
     cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
     cx.run_until_parked();
@@ -756,12 +757,15 @@ fn switch_light_and_dark_forces_the_other_appearance_and_keeps_the_files_comment
         crate::colors::Theme::dark().terminal_background,
     );
     assert_eq!(terminal_background(&mut cx), light);
+    assert_eq!(terminal_background(&mut other), light);
 
     cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
     type_line("switch light and dark", &mut cx);
     wait_for("the dark colors", &mut cx, |cx| {
         terminal_background(cx) == dark
     });
+    other.run_until_parked();
+    assert_eq!(terminal_background(&mut other), dark);
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         "# Mine\neditor = \"vim\" # the one\ntheme-mode = \"dark\"\n\n[grid]\ncolumns = 30\n"
