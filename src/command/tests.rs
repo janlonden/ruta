@@ -48,10 +48,11 @@ fn the_linux_defaults_use_ctrl_shift_where_macos_uses_cmd() {
     assert_eq!(key(Command::Quit), "ctrl-shift-q");
 }
 
-/// The keys that Jan approved on 2026-12-02 for the commands whose Linux keys use Super, or
-/// Ctrl+Alt with a key that types a character.
-const WINDOWS_KEYS: [(&str, &str); 14] = [
+/// The keys that Jan approved on 2026-12-02 and 2026-12-08 for the commands whose Linux keys
+/// use Super, or Ctrl+Alt with a key that types a character.
+const WINDOWS_KEYS: [(&str, &str); 15] = [
     ("split-one-above-the-other", "ctrl-shift-s"),
+    ("reopen-closed-terminal", "ctrl-shift-u"),
     ("show-file-tree", "ctrl-shift-l"),
     ("find-file", "ctrl-shift-j"),
     ("copy-path", "ctrl-shift-y"),
@@ -386,6 +387,19 @@ fn the_scroll_commands_work_in_the_terminal_and_page_with_shift() {
 #[test]
 fn the_settings_sheet_opens_in_a_window_with_cmd_comma_and_ctrl_alt_comma() {
     assert_command("settings", "Settings", "cmd-,", "ctrl-alt-,", Scope::Window);
+}
+
+#[test]
+fn reopening_a_closed_terminal_works_in_a_window_with_cmd_shift_t_or_ctrl_shift_alt_t() {
+    assert_command(
+        "reopen-closed-terminal",
+        "Reopen closed terminal",
+        "cmd-shift-t",
+        "ctrl-shift-alt-t",
+        Scope::Window,
+    );
+    let command = Command::ReopenClosedTerminal;
+    assert_eq!(command.default_keys(Platform::Windows), "ctrl-shift-u");
 }
 
 #[test]
