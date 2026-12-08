@@ -2,7 +2,9 @@
 //! ask of it.
 
 use super::*;
+use crate::config::Config;
 use crate::list::{Key, Reply};
+use crate::shell_program::Shell;
 
 fn defaults() -> Defaults {
     Defaults::new(
