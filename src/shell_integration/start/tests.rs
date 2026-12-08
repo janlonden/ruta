@@ -313,3 +313,42 @@ fn the_bash_of_macos_gets_no_integration_and_another_bash_on_macos_does() {
         bash_in_posix_mode(&[("RUTA_BASH_INJECT", "histfile")])
     );
 }
+
+#[test]
+fn fish_finds_ruta_s_file_through_the_first_data_folder_and_gets_the_users_folders_back() {
+    assert_eq!(
+        with_startup_files(
+            "/usr/bin/fish",
+            &["-l"],
+            &[("XDG_DATA_DIRS", "/usr/share:/opt/share")]
+        ),
+        variables(&[
+            (
+                "XDG_DATA_DIRS",
+                "/state/shell-hosts/0f.shell-integration:/usr/share:/opt/share"
+            ),
+            ("RUTA_FISH_XDG_DATA_DIRS", "/usr/share:/opt/share"),
+        ])
+    );
+}
+
+#[test]
+fn fish_without_data_folders_of_the_users_keeps_the_default_ones_after_ruta_s() {
+    assert_eq!(
+        with_startup_files("fish", &[], &[]),
+        variables(&[(
+            "XDG_DATA_DIRS",
+            "/state/shell-hosts/0f.shell-integration:/usr/local/share:/usr/share"
+        )])
+    );
+    assert_eq!(
+        with_startup_files("fish", &[], &[("XDG_DATA_DIRS", "")]),
+        variables(&[
+            (
+                "XDG_DATA_DIRS",
+                "/state/shell-hosts/0f.shell-integration:/usr/local/share:/usr/share"
+            ),
+            ("RUTA_FISH_XDG_DATA_DIRS", ""),
+        ])
+    );
+}

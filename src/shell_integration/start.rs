@@ -21,9 +21,10 @@ pub(crate) struct Integration {
 
 /// The startup files of zsh, bash and fish, each with its path in the folder of the startup
 /// files that `Integration::for_shell` takes.
-pub(crate) const STARTUP_FILES: [(&str, &str); 2] = [
+pub(crate) const STARTUP_FILES: [(&str, &str); 3] = [
     (ZSH_STARTUP_FILE, include_str!("start/ruta.zsh")),
     (BASH_STARTUP_FILE, include_str!("start/ruta.bash")),
+    (FISH_STARTUP_FILE, include_str!("start/ruta.fish")),
 ];
 
 /// The folder of the startup files that zsh gets as `ZDOTDIR`.
@@ -32,6 +33,11 @@ const ZSH_FOLDER: &str = "zsh";
 const ZSH_STARTUP_FILE: &str = "zsh/.zshenv";
 /// The file that bash in POSIX mode gets as `ENV`.
 const BASH_STARTUP_FILE: &str = "bash/ruta.bash";
+/// The file that fish reads with the vendor configuration of each folder in `XDG_DATA_DIRS`.
+const FISH_STARTUP_FILE: &str = "fish/vendor_conf.d/ruta.fish";
+/// The folders that `XDG_DATA_DIRS` stands for when it is unset or empty (the XDG Base
+/// Directory Specification).
+const XDG_DATA_DIRS_DEFAULT: &str = "/usr/local/share:/usr/share";
 
 impl Integration {
     /// The script that PowerShell runs after the profile, with `-NoExit` so that it stays open.
@@ -107,6 +113,18 @@ impl Integration {
             ),
             "bash" if !is_bash_of_macos(program, platform) => {
                 BashStart::of(arguments).map_or_default(|start| start.integration(folder, variable))
+            }
+            "fish" => {
+                let user_folders = variable("XDG_DATA_DIRS");
+                let rest = user_folders
+                    .as_deref()
+                    .filter(|folders| !folders.is_empty())
+                    .unwrap_or(XDG_DATA_DIRS_DEFAULT);
+                Integration::with_variables(
+                    std::iter::once(("XDG_DATA_DIRS".into(), format!("{folder}:{rest}"))).chain(
+                        user_folders.map(|folders| ("RUTA_FISH_XDG_DATA_DIRS".into(), folders)),
+                    ),
+                )
             }
             _ => Integration::default(),
         }

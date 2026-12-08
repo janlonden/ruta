@@ -165,3 +165,13 @@ fn a_login_bash_reports_a_failed_and_a_clean_command_and_reads_the_users_bash_pr
     let (window, mut cx, id) = open_shell(bash, "", "from-bash-profile", cx);
     assert_failed_then_clean(&window, id, &mut cx);
 }
+
+#[gpui::test]
+fn fish_reports_a_failed_and_a_clean_command_and_reads_the_users_config(cx: &mut TestAppContext) {
+    let files = [(".config/fish/config.fish", "set -g ruta_test from-config\n")];
+    let Some(fish) = shell_in_scratch_home("fish", &["-l"], &files) else {
+        return;
+    };
+    let (window, mut cx, id) = open_shell(fish, "", "from-config", cx);
+    assert_failed_then_clean(&window, id, &mut cx);
+}
