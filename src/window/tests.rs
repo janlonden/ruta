@@ -38,6 +38,7 @@ mod click;
 mod config;
 mod fields;
 mod font_size;
+mod images;
 mod joining_characters;
 mod links;
 mod list_wheel;

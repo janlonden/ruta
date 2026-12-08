@@ -36,7 +36,13 @@ The restored terminal was tried in a prototype of three variants. Jan chose its 
 
 ## Terminal features
 
-Version 1 has scrollback, search in the scrollback, selection with copy and paste, select all, true color, and reflow on resize. It leaves out ligatures and inline images.
+Version 1 has scrollback, search in the scrollback, selection with copy and paste, select all, true color, reflow on resize, and images through Kitty's graphics protocol. It leaves out ligatures.
+
+A program draws images with Kitty's graphics protocol, as `kitten icat`, `chafa -f kitty`, yazi, image.nvim and timg do. Ruta takes transmissions by direct data, by file and by temporary file (`t=d`, `t=f`, `t=t`), in the formats 24 and 32 bit raw and PNG (`f=24`, `f=32`, `f=100`), also compressed with zlib (`o=z`) and in chunks (`m=1`). It runs the actions transmit, transmit and display, put, delete and query, and replies as Kitty does unless `q` keeps the reply back. Shared memory (`t=s`), animation, Unicode placeholders and relative placements draw nothing and get an `EINVAL` reply. A placement sits at the cursor's character cell. Its size is `c` columns and `r` rows, or the image's own size in the pixels of a character cell that the PTY reports. With both `c` and `r`, the image is as large as fits in them, in their middle. The offsets `X` and `Y` move the image inside its first character cell, and `x`, `y`, `w` and `h` pick the part of the image that shows. After a placement the cursor moves to the column after the image on its last row, unless the command has `C=1`. An image with a z-index below 0 is drawn under the text, and from 0 on over it. Below `-1073741824` it is drawn under the backgrounds of the character cells too. An image command inside a synchronized update (`CSI ? 2026 h`) ends the update, so the image lands where the output before it left the cursor.
+
+Each character cell of a placement carries the placement, so the image scrolls with the text, reflows with it on a resize, and leaves the scrollback with its lines. Text that a program writes into a character cell of an image, and an erase of the cell, take that cell's part of the image away. In Kitty the image stays under or over the new text. The alternate screen keeps its own placements, and they go when the program leaves it. Each terminal holds at most 64 MiB of decoded images, counted as 4 bytes a pixel. A new image that passes the limit drops the oldest images first. An image that a program placed goes once its last placement has left the terminal. An image that the program only transmitted, or whose placements a lowercase delete took away, stays for a later put until the limit or an uppercase delete drops it.
+
+The shell host's parsed terminal keeps the images too, so a relaunch, a second window and a restart that keeps the shells show them again. The shell host reads the file of a transmission by file, and the window gets the file's data in the transmission's place. The shell host refuses a file that isn't a regular file or lies in `/proc`, `/sys` or `/dev`, and deletes a temporary file once it has read it when the file lies in a temporary folder and its path holds `tty-graphics-protocol`. The window replies to the program while it is connected, and a command that no window saw gets no reply, as other queries do. A terminal file holds no images, so a launch after a reboot shows the text without them.
 
 When the button comes up after a selection with the mouse in a terminal, Ruta copies the selected text to the clipboard as plain text. That holds for a drag, a double click that selects a word, a triple click that selects a line, and a Shift-click that extends the selection. A plain click clears the selection and leaves the clipboard as it was, and so does a selection with no text in it. Select all doesn't copy, so `⌘A` and then `⌘C` on macOS, or `Ctrl+Shift+A` and then `Ctrl+Shift+C` on Linux and Windows, copy everything. The preview doesn't copy a selection when the button comes up.
 
@@ -486,7 +492,7 @@ ADR 0007 has the reasons for this section.
 - Agent features. A Claude Code session is a terminal like any other.
 - Workspaces and tabs
 - Staging, committing and editing
-- Ligatures, inline images
+- Ligatures
 - Exit status on the ended mark
 - Notification sequences (OSC 9, 777 and 99), and the message text they carry
 - A notification when a command ends in a terminal that isn't focused

@@ -18,6 +18,7 @@ use crate::look;
 use crate::pty::{Event, Pty, Size};
 use crate::shell_program::ShellKind;
 
+mod images;
 mod input;
 mod links;
 mod mouse_events;
@@ -86,8 +87,11 @@ pub(crate) struct TerminalView {
     cursor_bounds: Option<Bounds<Pixels>>,
     /// Present while the search row is open.
     search_row: Option<SearchRow>,
+    /// GPUI's decodes of the terminal's images.
+    decodes: images::Decodes,
     _events: Task<()>,
     _focus: [Subscription; 2],
+    _release: Subscription,
 }
 
 impl EventEmitter<TerminalEvent> for TerminalView {}
@@ -152,10 +156,19 @@ impl TerminalView {
             marked_text: String::new(),
             cursor_bounds: None,
             search_row: None,
+            decodes: images::Decodes::default(),
             edge_scroll: None,
             _events: events,
             _focus: focus,
+            // A window keeps an image's texture until it is dropped.
+            _release: cx.on_release(|this: &mut TerminalView, cx| this.decodes.drop_all(cx)),
         }
+    }
+
+    /// The width of a character cell in logical pixels, from the last paint.
+    #[cfg(test)]
+    pub(crate) fn character_cell_width(&self) -> f32 {
+        self.character_cell.width
     }
 
     /// The shell's PTY, with its child pid and master file.
