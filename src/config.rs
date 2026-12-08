@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
 use std::ops::RangeInclusive;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -607,7 +607,9 @@ fn windows_file_path(app_data: Option<OsString>) -> PathBuf {
 
 /// The config file's path from the values of `HOME` and `XDG_CONFIG_HOME`.
 fn file_path(home: Option<OsString>, config_home: Option<OsString>) -> PathBuf {
-    let folder = match config_home.filter(|folder| !folder.is_empty()) {
+    // The XDG spec says to ignore a relative path. On Linux a path with a root is absolute.
+    // `is_absolute` also wants a drive on Windows, and the rule is tested there too.
+    let folder = match config_home.filter(|folder| Path::new(folder).has_root()) {
         Some(folder) => PathBuf::from(folder),
         None => PathBuf::from(home.unwrap_or_else(|| "/".into())).join(".config"),
     };

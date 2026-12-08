@@ -894,7 +894,7 @@ fn on_windows_the_file_lives_in_the_ruta_folder_of_app_data() {
 }
 
 #[test]
-fn the_file_lives_in_the_ruta_folder_of_the_config_folder() {
+fn the_file_lives_in_the_ruta_folder_of_the_config_folder_when_it_is_an_absolute_path() {
     assert_eq!(
         file_path(Some("/home/jan".into()), None),
         PathBuf::from("/home/jan/.config/ruta/config.toml")
@@ -905,6 +905,11 @@ fn the_file_lives_in_the_ruta_folder_of_the_config_folder() {
     );
     assert_eq!(
         file_path(Some("/home/jan".into()), Some("".into())),
+        PathBuf::from("/home/jan/.config/ruta/config.toml")
+    );
+    // The XDG spec says to ignore a relative path.
+    assert_eq!(
+        file_path(Some("/home/jan".into()), Some("cfg".into())),
         PathBuf::from("/home/jan/.config/ruta/config.toml")
     );
 }
