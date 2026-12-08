@@ -1,9 +1,9 @@
 //! The shell host: the `ruta` process that owns the shells, and a window's connection to it
 //! (`docs/adr/0008-a-shell-host-keeps-the-shells-running-after-ruta-quits.md`). A window talks
 //! to it over a Unix socket on macOS and Linux, and over a named pipe on Windows. `parsed`,
-//! `protocol`, `screens`, `socket` and `terminal_file` are in the pure core, and this file,
-//! `connection`, `feed`, `files`, `other_version`, `pipe`, `serve` and `session_end` are in the
-//! edge layer.
+//! `protocol` with its `shell_start`, `screens`, `socket` and `terminal_file` are in the pure
+//! core, and this file, `connection`, `feed`, `files`, `other_version`, `pipe`, `serve` and
+//! `session_end` are in the edge layer.
 
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Read};
@@ -37,7 +37,7 @@ pub(crate) use connection::Connection;
 pub(crate) use feed::Feed;
 pub(crate) use other_version::{OtherVersion, end_shell_host};
 pub(crate) use parsed::text_of;
-pub(crate) use protocol::{HostId, ListedShell, RunningShells, ShellId};
+pub(crate) use protocol::{HostId, ListedShell, RunningShells, ShellId, ShellStart};
 use terminal_file::TerminalFile;
 pub(crate) use terminal_file::{above_new_shell, dim_line, file_name, local_day_and_minute};
 

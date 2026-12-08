@@ -2,6 +2,7 @@
 //! the wait for something that a shell, git or a file watcher makes true. This module is
 //! compiled only for tests.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -9,6 +10,9 @@ use std::time::{Duration, Instant};
 #[cfg(unix)]
 use alacritty_terminal::vte::ansi::Rgb;
 
+use crate::pty::Size;
+use crate::shell_host::ShellStart;
+use crate::shell_integration::ShellIntegration;
 use crate::shell_program::Shell;
 
 /// How long a test waits for a shell, git or a file watcher. A full run of the suite starts
@@ -61,6 +65,21 @@ pub(crate) fn sh() -> Shell {
     Shell {
         program: "cmd.exe".into(),
         args: vec!["/d".into()],
+    }
+}
+
+/// The start of `shell` in `folder` on a PTY of `size`, as the config file's defaults give it:
+/// no `[env]` table, the default lines of scrollback and shell integration, and no restored
+/// text.
+pub(crate) fn shell_start(shell: Shell, folder: &Path, size: Size) -> ShellStart {
+    ShellStart {
+        shell,
+        env: BTreeMap::new(),
+        folder: folder.to_path_buf(),
+        size,
+        scrollback: crate::config::SCROLLBACK_LINES,
+        restored_text: Vec::new(),
+        shell_integration: ShellIntegration::On,
     }
 }
 

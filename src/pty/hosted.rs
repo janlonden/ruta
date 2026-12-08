@@ -20,6 +20,7 @@ use anyhow::Context;
 use polling::{Event, Events, PollMode, Poller};
 
 use super::Size;
+use crate::shell_host::ShellStart;
 #[cfg(unix)]
 use crate::shell_integration::STARTUP_FILES;
 use crate::shell_integration::{IntegrationStart, ShellIntegration};
@@ -95,31 +96,33 @@ enum Finish {
     Ended,
 }
 
-/// Starts `shell` with the variables of `env` on top of Ruta's own in `folder` on a new PTY of
-/// `size`, with `integration`. zsh, bash and fish read the startup files of shell integration
-/// in the folder `startup_files`, and get none without it: on Windows, and when the shell host
-/// couldn't write them.
+/// Starts a new shell on a new PTY as `start` says, with Ruta's own variables under those of
+/// its `env`. zsh, bash and fish read the startup files of shell integration in the folder
+/// `startup_files`, and get none without it: on Windows, and when the shell host couldn't
+/// write them.
 ///
 /// # Errors
 ///
 /// Returns the error of the system call that failed when the PTY, the shell or the poller
 /// can't be made.
 pub(crate) fn spawn(
-    shell: &Shell,
-    env: &BTreeMap<String, String>,
-    folder: &Path,
-    size: Size,
-    integration: ShellIntegration,
+    start: &ShellStart,
     startup_files: Option<&Path>,
 ) -> anyhow::Result<(HostedPty, PtyControl)> {
     // The shell host may have started in a new process group, whose processes ignore Ctrl+C.
     #[cfg(windows)]
     crate::process::pass_ctrl_c_to_children();
-    let options = tty_options(shell, env, folder, integration, startup_files);
-    let pty = open_again_when_redriven(|| tty::new(&options, size.into(), 0))
+    let options = tty_options(
+        &start.shell,
+        &start.env,
+        &start.folder,
+        start.shell_integration,
+        startup_files,
+    );
+    let pty = open_again_when_redriven(|| tty::new(&options, start.size.into(), 0))
         // alacritty's error names the program on macOS and Linux, and not on Windows, where
         // ConPTY gives only the system's error.
-        .with_context(|| format!("opening a PTY for the shell {}", shell.program))?;
+        .with_context(|| format!("opening a PTY for the shell {}", start.shell.program))?;
     #[cfg(unix)]
     let pid = pty.child().id();
     #[cfg(windows)]

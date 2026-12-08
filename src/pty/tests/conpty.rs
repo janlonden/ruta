@@ -1,8 +1,5 @@
 //! These tests start `cmd.exe` on real Windows pseudo consoles. A terminal on Windows is
 //! running while its shell has a child process.
-
-use std::collections::BTreeMap;
-
 use super::*;
 use crate::shell_host::tests::shared_connection;
 use crate::testing::{self, wait_for, wait_for_showing};
@@ -18,17 +15,8 @@ fn cmd() -> Shell {
 
 #[test]
 fn a_child_of_the_shell_runs_and_names_the_terminal_until_ctrl_c_stops_it() {
-    let (pty, _events) = Pty::spawn(
-        &shared_connection(),
-        &cmd(),
-        &testing::folder("running"),
-        SIZE,
-        crate::config::SCROLLBACK_LINES,
-        &BTreeMap::new(),
-        &[],
-        ShellIntegration::On,
-    )
-    .unwrap();
+    let start = testing::shell_start(cmd(), &testing::folder("running"), SIZE);
+    let (pty, _events) = Pty::spawn(&shared_connection(), start).unwrap();
     assert!(!pty.has_running_command());
     assert_eq!(pty.foreground_command(), None);
     pty.write(b"ping -n 30 127.0.0.1\r".to_vec());

@@ -7,14 +7,16 @@
 //! Linux, and each UTF-16 unit as two little-endian bytes on Windows. An empty path stands for
 //! no folder.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::claude_session::SessionId;
 use crate::pty::Size;
-use crate::shell_integration::ShellIntegration;
+
+mod shell_start;
+
+pub(crate) use shell_start::ShellStart;
 
 /// The version of these messages. A window and a shell host of different versions can't talk,
 /// and the hello tells them so (`docs/design.md`, Updates). Change it with every change to the
@@ -87,23 +89,11 @@ pub(crate) struct ListedShell {
 pub(crate) enum ToHost {
     /// The first message on a connection. The shell host answers with its own version.
     Hello { version: u32 },
-    /// Starts `program` with `args` and the variables of `env` on top of Ruta's own in
-    /// `folder` on a new PTY of `size`. The answer is `ToWindow::Opened` or
-    /// `ToWindow::NotOpened`, and the shell's output goes to this window. The shell host's
-    /// terminal keeps `scrollback` lines, as the window's terminal does (`docs/design.md`,
-    /// Terminal features). It parses `restored_text` before the shell's output: the text that a
-    /// terminal shows above its new shell after a restart, which the window's terminal shows
-    /// too. It is empty for every other new shell.
+    /// Starts a new shell as `start` says. The answer is `ToWindow::Opened` or
+    /// `ToWindow::NotOpened`, and the shell's output goes to this window.
     Open {
         request: RequestId,
-        program: String,
-        args: Vec<String>,
-        env: BTreeMap<String, String>,
-        folder: PathBuf,
-        size: Size,
-        scrollback: usize,
-        restored_text: Vec<u8>,
-        shell_integration: ShellIntegration,
+        start: ShellStart,
     },
     /// Bytes for the shell, as if typed.
     Input { shell: ShellId, bytes: Vec<u8> },
@@ -233,35 +223,7 @@ impl ToHost {
         let frame = Frame::default();
         match self {
             ToHost::Hello { version } => frame.kind(HELLO).number(*version),
-            ToHost::Open {
-                request,
-                program,
-                args,
-                env,
-                folder,
-                size,
-                scrollback,
-                restored_text,
-                shell_integration,
-            } => {
-                let frame = args.iter().fold(
-                    frame
-                        .kind(OPEN)
-                        .request(*request)
-                        .bytes(program.as_bytes())
-                        .number(args.len() as u32),
-                    |frame, arg| frame.bytes(arg.as_bytes()),
-                );
-                env.iter()
-                    .fold(frame.number(env.len() as u32), |frame, (name, value)| {
-                        frame.bytes(name.as_bytes()).bytes(value.as_bytes())
-                    })
-                    .path(folder)
-                    .size(*size)
-                    .number(*scrollback as u32)
-                    .bytes(restored_text)
-                    .number(u32::from(*shell_integration == ShellIntegration::On))
-            }
+            ToHost::Open { request, start } => start.encode(frame.kind(OPEN).request(*request)),
             ToHost::Input { shell, bytes } => frame.input(*shell, bytes),
             ToHost::Resize { shell, size } => frame.kind(RESIZE).shell(*shell).size(*size),
             ToHost::End { shell } => frame.kind(END).shell(*shell),
@@ -290,33 +252,8 @@ impl ToHost {
             }
             OPEN => {
                 let (request, fields) = fields.request()?;
-                let (program, fields) = fields.string()?;
-                let (count, fields) = fields.number()?;
-                let (args, fields) = fields.list(count, Fields::string)?;
-                let (count, fields) = fields.number()?;
-                let (env, fields) = fields.list(count, Fields::variable)?;
-                let (folder, fields) = fields.path()?;
-                let (size, fields) = fields.size()?;
-                let (scrollback, fields) = fields.number()?;
-                let (restored_text, fields) = fields.bytes()?;
-                let (on, rest) = fields.flag()?;
-                let shell_integration = if on {
-                    ShellIntegration::On
-                } else {
-                    ShellIntegration::Off
-                };
-                let open = ToHost::Open {
-                    request,
-                    program,
-                    args,
-                    env: env.into_iter().collect(),
-                    folder,
-                    size,
-                    scrollback: scrollback as usize,
-                    restored_text: restored_text.to_vec(),
-                    shell_integration,
-                };
-                (open, rest)
+                let (start, rest) = ShellStart::decode(fields)?;
+                (ToHost::Open { request, start }, rest)
             }
             INPUT => {
                 let (shell, fields) = fields.shell()?;

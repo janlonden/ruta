@@ -4,7 +4,6 @@
 
 use std::borrow::Cow;
 use std::cell::Cell;
-use std::collections::BTreeMap;
 #[cfg(unix)]
 use std::ffi::CStr;
 use std::path::{Path, PathBuf};
@@ -23,8 +22,8 @@ use crate::images::Images;
 use crate::locking::lock;
 use crate::notification_sequence::NotificationText;
 use crate::process;
-use crate::shell_host::{Connection, Feed, ListedShell, ShellId};
-use crate::shell_integration::{CommandMark, CommandReport, ShellIntegration};
+use crate::shell_host::{Connection, Feed, ListedShell, ShellId, ShellStart};
+use crate::shell_integration::{CommandMark, CommandReport};
 use crate::shell_program::Shell;
 #[cfg(windows)]
 use crate::shell_program::program_name;
@@ -206,50 +205,31 @@ pub(crate) struct Pty {
 }
 
 impl Pty {
-    /// Opens `shell` with the variables of `env` in `folder` on a new PTY of `size` in the
-    /// shell host of `connection`, with `shell_integration`, and returns the PTY with the
-    /// receiver of its events. The terminal keeps `scrollback` lines above its screen and shows
-    /// `restored_text` above the shell's output, and so does the shell host's terminal, so a
-    /// later launch that attaches the shell shows it too.
+    /// Opens a new shell as `start` says in the shell host of `connection`, and returns the PTY
+    /// with the receiver of its events. The terminal keeps the start's scrollback lines above
+    /// its screen and shows its restored text above the shell's output, and so does the shell
+    /// host's terminal, so a later launch that attaches the shell shows it too.
     ///
     /// # Errors
     ///
     /// Returns the shell host's reason when the shell can't start, and the error of the
     /// connection when the shell host doesn't answer.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the fields of `ToHost::Open` come on top of the connection that sends it"
-    )]
     pub(crate) fn spawn(
         connection: &Arc<Connection>,
-        shell: &Shell,
-        folder: &Path,
-        size: Size,
-        scrollback: usize,
-        env: &BTreeMap<String, String>,
-        restored_text: &[u8],
-        shell_integration: ShellIntegration,
+        start: ShellStart,
     ) -> anyhow::Result<(Pty, UnboundedReceiver<FeedEvent>)> {
-        let (mut feed, events) = Feed::new(size, scrollback);
-        feed.advance(restored_text);
+        let (mut feed, events) = Feed::new(start.size, start.scrollback);
+        feed.advance(&start.restored_text);
         let shown = Shown::of(&feed);
-        let (shell, pid) = connection.open(
-            shell,
-            folder,
-            size,
-            scrollback,
-            env,
-            restored_text,
-            shell_integration,
-            feed,
-        )?;
+        let (size, scrollback, folder) = (start.size, start.scrollback, start.folder.clone());
+        let (shell, pid) = connection.open(start, feed)?;
         let listed = ListedShell {
             shell,
             pid,
             size,
             scrollback,
         };
-        Ok((shown.into_pty(connection, &listed, folder), events))
+        Ok((shown.into_pty(connection, &listed, &folder), events))
     }
 
     /// Shows a shell that runs in the shell host of `connection`: the state of the shell
