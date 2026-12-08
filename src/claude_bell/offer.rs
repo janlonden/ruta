@@ -92,7 +92,7 @@ impl Offer {
             return self;
         };
         let problem = match &reading {
-            Reading::Offer | Reading::Chosen => None,
+            Reading::Offer | Reading::Chosen | Reading::Hooked => None,
             Reading::Problem(problem) => Some(problem.line()),
         };
         Offer {
@@ -109,7 +109,7 @@ impl Offer {
     pub(crate) fn written(self, written: Result<Reading, String>) -> Offer {
         let problem = match written {
             // The file now says `terminal_bell`, or a value that the user chose.
-            Ok(Reading::Offer | Reading::Chosen) => {
+            Ok(Reading::Offer | Reading::Chosen | Reading::Hooked) => {
                 return Offer {
                     reading: Some(Reading::Chosen),
                     problem: None,

@@ -1,7 +1,29 @@
 //! Tests of what Ruta decides about its offer to turn on Claude Code's bell.
 
 use super::*;
-use crate::claude_settings::Problem;
+use crate::claude_settings::{self, Problem};
+
+/// Whether the palette makes its offer for the settings file `text`, where `None` is a
+/// missing file.
+fn offered(text: Option<&str>) -> bool {
+    Offer::default()
+        .read(Some(claude_settings::read(text)))
+        .is_offered()
+}
+
+#[test]
+fn the_offer_stands_while_the_key_is_missing_or_auto_and_ruta_s_hook_isn_t_there() {
+    assert!(offered(None));
+    assert!(offered(Some(r#"{"theme": "dark"}"#)));
+    assert!(offered(Some(r#"{"preferredNotifChannel": "auto"}"#)));
+    for channel in ["terminal_bell", "iterm2", "notifications_disabled"] {
+        let text = format!(r#"{{"preferredNotifChannel": "{channel}"}}"#);
+        assert!(!offered(Some(&text)), "{channel}");
+    }
+    let hooked = claude_settings::hooked(Some(r#"{"preferredNotifChannel": "auto"}"#)).unwrap();
+    assert!(!offered(Some(&hooked)));
+    assert!(!offered(claude_settings::hooked(None).as_deref()));
+}
 
 /// An offer whose settings file lacks the key, with Claude Code seen in a terminal.
 fn seen_offer() -> Offer {

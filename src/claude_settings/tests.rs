@@ -174,3 +174,5 @@ fn the_file_is_in_claude_config_dir_when_it_is_set_and_in_the_home_folder_otherw
         Path::new("/home/jan/.claude/settings.json")
     );
 }
+
+mod hook;
