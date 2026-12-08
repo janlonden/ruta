@@ -177,3 +177,28 @@ fn another_process_group_in_the_foreground_runs_a_command_even_when_its_name_is_
     assert!(!is_running(&Snapshot(vec![shell_process(10)]), &shell()));
     assert!(!is_running(&Snapshot(Vec::new()), &shell()));
 }
+
+#[test]
+fn the_command_name_alone_is_the_name_of_the_whole_answer() {
+    let make = Process {
+        pid: 20,
+        group: 20,
+        name: "make",
+        folder: "/home/jan/ruta",
+        terminal_group: 20,
+    };
+    let snapshots = [
+        Snapshot(vec![shell_process(10)]),
+        Snapshot(vec![shell_process(20), make]),
+        Snapshot(vec![shell_process(20)]),
+        Snapshot(Vec::new()),
+    ];
+    for snapshot in &snapshots {
+        assert_eq!(
+            command_name(snapshot, &shell()),
+            answer(snapshot, &shell())
+                .foreground
+                .map(|foreground| foreground.name)
+        );
+    }
+}

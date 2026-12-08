@@ -15,7 +15,7 @@ use alacritty_terminal::term::Term;
 use futures::channel::mpsc::UnboundedReceiver;
 
 use crate::images::Images;
-use crate::process_probe::{self, Answer, ProbedShell};
+use crate::process_probe::{self, ProbedShell};
 use crate::shell_host::{Connection, ListedShell, OutputState, ShellId, ShellStart};
 use crate::shell_host::{FeedEvent, Listener};
 use crate::shell_integration::CommandReport;
@@ -205,12 +205,23 @@ impl Pty {
         }
     }
 
-    /// What the process probe finds of the shell. A caller with many shells asks
-    /// `process_probe::probe` once for all of them.
-    pub(crate) fn probe(&self) -> Answer {
+    /// What the process probe finds of the shell. The app asks `process_probe::probe` once for
+    /// all the shells of a window, off the main thread.
+    #[cfg(test)]
+    pub(crate) fn probe(&self) -> crate::process_probe::Answer {
         process_probe::probe(&[self.probed_shell()])
             .pop()
             .unwrap_or_default()
+    }
+
+    /// Whether the shell has a command in the foreground (`GLOSSARY.md`, Running terminal).
+    pub(crate) fn has_running_command(&self) -> bool {
+        process_probe::running_commands(&[self.probed_shell()]) > 0
+    }
+
+    /// The name of the command in the foreground, or `None` while the shell is idle.
+    pub(crate) fn command_name(&self) -> Option<String> {
+        process_probe::command_name(&self.probed_shell())
     }
 
     /// The working directory of the command in the foreground, or of the shell when it is

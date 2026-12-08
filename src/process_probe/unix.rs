@@ -42,6 +42,13 @@ pub(super) fn is_running(processes: &impl Processes, shell: &ProbedShell) -> boo
     command_group(processes.foreground_group(shell.pid), shell).is_some()
 }
 
+/// The name of the command in `shell`'s foreground, without the questions that the rest of
+/// the answer needs.
+pub(super) fn command_name(processes: &impl Processes, shell: &ProbedShell) -> Option<String> {
+    command_group(processes.foreground_group(shell.pid), shell)
+        .and_then(|group| processes.group_command_name(group))
+}
+
 /// The process group of the command in `shell`'s foreground, where `group` is the group in the
 /// foreground of its terminal. The shell's own process group in the foreground means the shell
 /// waits at its prompt. A shell that replaced itself with `exec` counts as idle too.

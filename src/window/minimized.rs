@@ -20,8 +20,7 @@ impl RutaWindow {
     pub(super) fn minimize(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
         let command = self
             .terminal(id)
-            .and_then(|view| view.read(cx).pty().probe().foreground)
-            .map(|foreground| foreground.name);
+            .and_then(|view| view.read(cx).pty().command_name());
         let minimize = |arrangement: &Arrangement| arrangement.minimize(id, command.as_deref());
         if self.change_arrangement(minimize, window, cx) {
             self.focus_terminal(window, cx);

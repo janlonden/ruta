@@ -149,7 +149,7 @@ impl RutaWindow {
     ) {
         let running = self
             .terminal(id)
-            .is_some_and(|view| view.read(cx).pty().probe().is_running());
+            .is_some_and(|view| view.read(cx).pty().has_running_command());
         if !running {
             self.close_terminal(id, window, cx);
             return;

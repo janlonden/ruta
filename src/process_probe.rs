@@ -35,6 +35,8 @@ pub(crate) struct Answer {
 
 impl Answer {
     /// Whether the shell has a command in the foreground (`GLOSSARY.md`, Running terminal).
+    /// macOS and Linux ask `unix::is_running`, which counts a command whose name is unknown.
+    #[cfg(any(windows, test))]
     pub(crate) fn is_running(&self) -> bool {
         self.foreground.is_some()
     }
@@ -95,6 +97,23 @@ pub(crate) fn running_commands(shells: &[ProbedShell]) -> usize {
         .iter()
         .filter(|answer| answer.is_running())
         .count()
+}
+
+/// The name of the command in `shell`'s foreground, without the questions that the rest of
+/// the answer needs, so the main thread can ask it.
+#[cfg(unix)]
+pub(crate) fn command_name(shell: &ProbedShell) -> Option<String> {
+    unix::command_name(&System, shell)
+}
+
+/// The name of the command in `shell`'s foreground, from one snapshot of the system's
+/// processes.
+#[cfg(windows)]
+pub(crate) fn command_name(shell: &ProbedShell) -> Option<String> {
+    probe(std::slice::from_ref(shell))
+        .pop()?
+        .foreground
+        .map(|foreground| foreground.name)
 }
 
 /// The folder of `shell`'s answer, without the questions that the rest of the answer needs.
