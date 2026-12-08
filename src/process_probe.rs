@@ -9,7 +9,7 @@ use std::path::PathBuf;
 #[cfg(any(unix, test))]
 mod unix;
 #[cfg(any(windows, test))]
-pub(crate) mod windows;
+mod windows;
 
 /// A shell that the probe asks about.
 #[derive(Clone, Debug, PartialEq, Eq)]

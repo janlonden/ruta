@@ -1,45 +1,10 @@
 //! The process probe's rules on Windows, over one snapshot of the system's processes: a
 //! shell's command is its newest live child. This module is in the pure core, and `process.rs`
-//! in the edge takes the snapshot.
+//! in the edge takes the snapshot of `process/snapshot.rs`.
 
 use super::{Answer, Foreground, ProbedShell};
+use crate::process::snapshot::{Child, Process};
 use crate::shell_program::program_name;
-
-/// A child process of a shell, as a snapshot of the system's processes lists it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Child {
-    /// The number of threads. It is zero once the process has exited and an open handle
-    /// keeps it in the snapshot.
-    pub(crate) threads: u32,
-    /// When the process started, in the system's ticks of 100 nanoseconds, or `None` when the
-    /// system won't say.
-    pub(crate) started: Option<u64>,
-    /// The file name of its program, such as `PING.EXE`.
-    pub(crate) name: String,
-}
-
-/// A process in a snapshot of the system's processes.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Process {
-    /// The process id.
-    pub(crate) pid: u32,
-    /// The process id of its parent.
-    pub(crate) parent: u32,
-    /// What the choice of a shell's command reads of the process.
-    pub(crate) child: Child,
-}
-
-impl AsRef<Child> for Child {
-    fn as_ref(&self) -> &Child {
-        self
-    }
-}
-
-impl AsRef<Child> for Process {
-    fn as_ref(&self) -> &Child {
-        &self.child
-    }
-}
 
 /// The answer for each of `shells` from `processes`, one snapshot of the system's processes,
 /// in their order. `started` tells when a shell started. Without a snapshot every shell is

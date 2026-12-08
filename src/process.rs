@@ -1,12 +1,16 @@
 //! Questions about other processes, asked of the operating system, and the start of the
-//! programs Ruta runs in the background. This module is in the edge layer.
+//! programs Ruta runs in the background. This module is in the edge layer, and its child
+//! `snapshot` in the pure core.
 
 #[cfg(unix)]
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
+#[cfg(any(windows, test))]
+pub(crate) mod snapshot;
+
 #[cfg(windows)]
-use crate::process_probe::windows::{Child, Process};
+use snapshot::{Child, Process};
 
 /// `program` as a child process with no input and its errors dropped, such as `git` and
 /// `curl`. Its output is the caller's to take.
