@@ -904,33 +904,64 @@ fn quit(window: WindowHandle<RutaWindow>, cx: &mut TestAppContext) {
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
 }
 
-/// The text colors of the character cells of the first `text` on the screen of terminal `id`.
+/// The characters and text colors of every cell of terminal `id`, from the top of its
+/// scrollback to the bottom of its screen. On Windows a new shell's pseudoconsole clears the
+/// screen when it starts, which moves the restored text into the scrollback (`docs/facts.md`,
+/// "Windows"), so the restart tests read both.
+fn cells_of(
+    window: WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut TestAppContext,
+) -> Vec<(char, alacritty_terminal::vte::ansi::Color)> {
+    use alacritty_terminal::grid::Dimensions;
+    use alacritty_terminal::index::{Column, Line};
+    window
+        .read_with(cx, |this, cx| {
+            let view = this.terminal(id).unwrap().read(cx);
+            let term = view.pty().term().lock();
+            let grid = term.grid();
+            (grid.topmost_line().0..=grid.bottommost_line().0)
+                .flat_map(|line| {
+                    (0..grid.columns()).map(move |column| {
+                        let cell = &grid[Line(line)][Column(column)];
+                        (cell.c, cell.fg)
+                    })
+                })
+                .collect()
+        })
+        .unwrap()
+}
+
+/// The text of the scrollback and the screen of terminal `id`, as `cells_of` reads them.
+fn scrollback_and_screen(
+    window: WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut TestAppContext,
+) -> String {
+    cells_of(window, id, cx)
+        .into_iter()
+        .map(|(c, _)| c)
+        .collect()
+}
+
+/// The text colors of the character cells of the first `text` in the scrollback and on the
+/// screen of terminal `id`.
 fn colors_of(
     window: WindowHandle<RutaWindow>,
     id: TerminalId,
     text: &str,
     cx: &mut TestAppContext,
 ) -> Vec<alacritty_terminal::vte::ansi::Color> {
-    window
-        .read_with(cx, |this, cx| {
-            let view = this.terminal(id).unwrap().read(cx);
-            let term = view.pty().term().lock();
-            let cells: Vec<_> = term
-                .renderable_content()
-                .display_iter
-                .map(|cell| (cell.c, cell.fg))
-                .collect();
-            let wanted: Vec<char> = text.chars().collect();
-            let start = cells
-                .windows(wanted.len())
-                .position(|run| run.iter().map(|(c, _)| *c).eq(wanted.iter().copied()))
-                .unwrap();
-            cells[start..start + wanted.len()]
-                .iter()
-                .map(|(_, fg)| *fg)
-                .collect()
-        })
-        .unwrap()
+    let cells = cells_of(window, id, cx);
+    let wanted: Vec<char> = text.chars().collect();
+    let start = cells
+        .windows(wanted.len())
+        .position(|run| run.iter().map(|(c, _)| *c).eq(wanted.iter().copied()))
+        .unwrap();
+    cells[start..start + wanted.len()]
+        .iter()
+        .map(|(_, fg)| *fg)
+        .collect()
 }
 
 #[gpui::test]
@@ -950,7 +981,7 @@ fn a_launch_after_a_restart_shows_the_saved_text_and_a_dim_line_above_a_new_prom
     let (new_socket, _) = shell_host_next_to(&path);
     let windows = start_on(&new_socket, &path, cx_b);
     let after = print(windows[0], "after", cx_b);
-    let shown = screen(windows[0], TerminalId(1), cx_b);
+    let shown = scrollback_and_screen(windows[0], TerminalId(1), cx_b);
     let (saved_at, restored_at, after_at) = (
         shown.find(&saved).unwrap(),
         shown.find(RESTORED).unwrap(),
@@ -1017,7 +1048,7 @@ fn a_quit_after_a_restart_keeps_the_saved_text_in_the_shell_host(
 
     let windows = start_on(&new_socket, &path, cx_c);
     wait_for("the replay shows the saved text", cx_c, |cx| {
-        let shown = screen(windows[0], TerminalId(1), cx);
+        let shown = scrollback_and_screen(windows[0], TerminalId(1), cx);
         shown.contains(&saved) && shown.contains(RESTORED)
     });
 }
