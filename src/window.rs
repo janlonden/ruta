@@ -28,7 +28,7 @@ use crate::look::{
 };
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
-use crate::pty::{Event, Pty};
+use crate::pty::{FeedEvent, Pty};
 use crate::search_in_files_view::SearchInFilesView;
 use crate::settings;
 use crate::shell_host::ShellId;
@@ -461,7 +461,7 @@ impl RutaWindow {
         &mut self,
         id: TerminalId,
         pty: Pty,
-        events: UnboundedReceiver<Event>,
+        events: UnboundedReceiver<FeedEvent>,
         shell: &Shell,
         name: Option<&str>,
         window: &mut Window,
@@ -479,7 +479,7 @@ impl RutaWindow {
                     TerminalEvent::Exited => {
                         this.remove_terminal(id, Arrangement::exit, window, cx);
                     }
-                    TerminalEvent::Bell => this.ring(id, window, cx),
+                    TerminalEvent::Bell(message) => this.ring(id, message.as_ref(), window, cx),
                     TerminalEvent::Title(title) => {
                         this.change_arrangement(
                             |arrangement| arrangement.set_program_title(id, title.as_deref()),

@@ -29,3 +29,21 @@ fn a_bell_in_a_synchronized_update_that_a_connect_ends_sets_the_attention_mark()
         );
     }
 }
+
+/// A notification sequence counts as a bell for the attention mark (`docs/design.md`,
+/// Notifications), so one in output that no window received sets the mark at the next
+/// connect. The replay carries no text, and the window posts what a bell posts.
+#[test]
+fn a_notification_sequence_that_no_window_received_sets_the_attention_mark_at_the_next_connect() {
+    let mut terminal = ParsedTerminal::new(SIZE);
+    terminal.advance(b"\x1b]777;notify;Claude", Delivery::Kept);
+    terminal.advance(b" Code;Waiting\x07", Delivery::Kept);
+    assert!(terminal.take_replay().bell);
+    assert!(!terminal.take_replay().bell, "at a second connect");
+
+    terminal.advance(b"\x1b]9;Done\x1b\\", Delivery::Sent);
+    assert!(
+        !terminal.take_replay().bell,
+        "after output that a window received"
+    );
+}

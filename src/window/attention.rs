@@ -11,6 +11,7 @@ use super::{RutaWindow, home_folder};
 use crate::arrangement::Arrangement;
 use crate::command::Platform;
 use crate::grid::TerminalId;
+use crate::shell_integration::Message;
 use crate::sidebar;
 
 /// The bundle identifier of `Ruta.app`, from `macos/Info.plist`. macOS ties the permission to
@@ -78,10 +79,16 @@ fn answer_click(response: &SystemNotificationResponse, cx: &mut App) {
 }
 
 impl RutaWindow {
-    /// Takes a bell from terminal `id`. `Arrangement::ring` decides whether it gets the
-    /// attention mark and posts a notification, and a notification also asks for the window's
-    /// attention.
-    pub(super) fn ring(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
+    /// Takes a bell from terminal `id`, or a notification sequence with its `message`.
+    /// `Arrangement::ring` decides whether it gets the attention mark and posts a
+    /// notification, and a notification also asks for the window's attention.
+    pub(super) fn ring(
+        &mut self,
+        id: TerminalId,
+        message: Option<&Message>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(rung) = self.arrangement.ring(id, window.is_window_active()) else {
             return;
         };
@@ -92,15 +99,18 @@ impl RutaWindow {
         let title = self.status(id).map(|status| status.title().to_string());
         let folder = self
             .terminal(id)
-            .and_then(|view| view.read(cx).pty().folder());
+            .and_then(|view| view.read(cx).pty().folder())
+            .map_or_default(|folder| {
+                sidebar::folder_label(&folder, &home_folder(), Platform::current())
+            });
+        let shown = message
+            .cloned()
+            .unwrap_or_default()
+            .or_terminal(&title.unwrap_or_default(), &folder);
         cx.show_system_notification(SystemNotification {
             tag: tag(window.window_handle().window_id(), id).into(),
-            title: title.unwrap_or_default().into(),
-            body: folder
-                .map_or_default(|folder| {
-                    sidebar::folder_label(&folder, &home_folder(), Platform::current())
-                })
-                .into(),
+            title: shown.title.into(),
+            body: shown.body.into(),
             actions: Vec::new(),
         });
         window.request_attention();

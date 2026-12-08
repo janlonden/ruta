@@ -500,6 +500,21 @@ fn a_first_launch_opens_one_window_with_one_terminal(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_terminals_shell_finds_ruta_named_in_its_environment(cx: &mut TestAppContext) {
+    let path = testing::folder("named").join("windows.json");
+    let windows = start(&path, cx);
+    let line = if cfg!(windows) {
+        "echo [%RUTA%-%TERM_PROGRAM%]"
+    } else {
+        "echo \"[$RUTA-$TERM_PROGRAM]\""
+    };
+    type_line(windows[0], line, cx);
+    wait_for("the shell prints the variables", cx, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains("[1-ruta]")
+    });
+}
+
+#[gpui::test]
 fn the_new_window_key_opens_a_window_with_one_terminal(cx: &mut TestAppContext) {
     let path = testing::folder("new-window").join("windows.json");
     let windows = start(&path, cx);

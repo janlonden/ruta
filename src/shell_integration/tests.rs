@@ -81,3 +81,5 @@ fn a_sequence_longer_than_any_path_reports_nothing_and_the_next_one_still_report
         Some(PathBuf::from(r"C:\short"))
     );
 }
+
+mod notifications;
