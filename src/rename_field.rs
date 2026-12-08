@@ -3,8 +3,8 @@
 //! elsewhere cancels.
 
 use gpui::{
-    Context, Entity, EventEmitter, Focusable, IntoElement, Render, Subscription, Window, div,
-    prelude::*,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render, Subscription,
+    Window, div, prelude::*,
 };
 use gpui_kit::component::input::{Enter, Escape, InputState};
 
@@ -45,6 +45,13 @@ impl RenameField {
     #[cfg(all(test, unix))]
     pub(crate) fn input(&self) -> &Entity<InputState> {
         &self.input
+    }
+}
+
+/// The field's focus is its text input's, which takes the keys.
+impl Focusable for RenameField {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.input.read(cx).focus_handle(cx)
     }
 }
 

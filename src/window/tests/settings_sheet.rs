@@ -97,6 +97,24 @@ fn a_click_on_the_veil_closes_the_settings_sheet(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_click_on_a_minimized_terminal_closes_the_settings_sheet_and_gives_the_terminal_the_keyboard(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open(&testing::folder("settings-restore"), cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    let restored = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-m cmd-,"));
+    assert!(sheet_is_open(&window, &mut cx));
+
+    let entry = cx.debug_bounds("minimized-0").unwrap();
+    cx.simulate_click(entry.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+    assert!(!sheet_is_open(&window, &mut cx));
+    assert_eq!(focused(&window, &mut cx), restored);
+    assert!(has_keyboard(&window, restored, &mut cx));
+}
+
+#[gpui::test]
 fn a_font_size_typed_in_the_sheet_is_written_and_resizes_the_text(cx: &mut TestAppContext) {
     let folder = testing::folder("settings-font-size");
     let (window, mut cx, path) = open_with_config(&folder, "", cx);

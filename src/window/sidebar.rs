@@ -9,14 +9,15 @@ use gpui::{
     SharedString, Subscription, Task, Window, container_query, div, prelude::*, px,
 };
 
-use super::{RutaWindow, SubscribedView};
+use super::RutaWindow;
 use crate::command::{Command, Platform};
 use crate::editor;
-use crate::keyboard::{self, Keyboard, Opener};
+use crate::keyboard;
 use crate::look::{
     self, PADDING, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT, SHEET_WIDTH,
 };
 use crate::menu::Handoff;
+use crate::over_grid::{Opener, Transition};
 use crate::position::Position;
 use crate::preview::SheetRoom;
 use crate::preview_view::{PreviewEvent, PreviewView};
@@ -67,14 +68,6 @@ impl SidebarLabel {
             FontWeight::NORMAL
         }
     }
-}
-
-/// The preview while it is open.
-pub(super) struct OpenPreview {
-    pub(super) subscribed: SubscribedView<PreviewView>,
-    /// What opened the preview: a list or a path in a terminal's text. It decides where the
-    /// keyboard goes when the preview closes.
-    opener: Opener,
 }
 
 impl WindowSidebar {
@@ -172,7 +165,7 @@ impl RutaWindow {
 
     /// The preview, while it is open.
     pub(super) fn preview(&self) -> Option<&Entity<PreviewView>> {
-        self.preview.as_ref().map(|open| &open.subscribed.view)
+        self.over_grid.preview().map(|open| &open.view)
     }
 
     /// Moves the sidebar to the focused terminal's folder: its foreground process's, or on
@@ -193,20 +186,6 @@ impl RutaWindow {
             .read(cx)
             .focus_handle(cx)
             .is_focused(window)
-    }
-
-    /// The part of the window that has the keyboard. While a box over the grid has it, this is
-    /// the part the box opened from, where the keyboard goes back when the box closes.
-    pub(super) fn keyboard(&self, window: &Window, cx: &Context<Self>) -> Keyboard {
-        if let Some(open) = &self.over_grid {
-            open.returns_to
-        } else if self.preview_has_keyboard(window, cx) {
-            Keyboard::Preview
-        } else if self.sidebar_has_keyboard(window, cx) {
-            Keyboard::Sidebar
-        } else {
-            Keyboard::Grid
-        }
     }
 
     /// Whether the preview or its read-only editor has the keyboard.
@@ -245,7 +224,7 @@ impl RutaWindow {
     /// Gives the keyboard from the sidebar to the focused terminal. An open preview closes
     /// first, because it would stay drawn over the grid without the keyboard.
     fn leave_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_preview_before(Command::SidebarLeave, window, cx);
+        self.change_over_grid(Transition::Command(Command::SidebarLeave), window, cx);
         self.focus_terminal(window, cx);
     }
 
@@ -292,43 +271,18 @@ impl RutaWindow {
                 }
             },
         );
-        self.preview = Some(OpenPreview { subscribed, opener });
-        cx.notify();
+        self.change_over_grid(Transition::OpenPreview(subscribed, opener), window, cx);
     }
 
     /// Closes the preview and gives the keyboard back to where the preview opened from.
     pub(super) fn close_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let keyboard = self.keyboard(window, cx);
-        let Some(open) = self.preview.take() else {
-            return;
-        };
-        let shown = self.sidebar_state(cx).shown;
-        if keyboard::preview_returns_to_sidebar(keyboard, shown, open.opener) {
-            self.sidebar
-                .view
-                .update(cx, |view, cx| view.take_keyboard(window, cx));
-        } else {
-            self.focus_terminal(window, cx);
-        }
-        cx.notify();
-    }
-
-    /// Closes the preview before `command` runs, when `keyboard::closes_preview` says so.
-    pub(super) fn close_preview_before(
-        &mut self,
-        command: Command,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if keyboard::closes_preview(command, self.keyboard(window, cx)) {
-            self.close_preview(window, cx);
-        }
+        self.change_over_grid(Transition::ClosePreview, window, cx);
     }
 
     /// The file in the preview, or the selected entry of the sidebar.
     fn current_path(&self, cx: &Context<Self>) -> Option<std::path::PathBuf> {
-        match &self.preview {
-            Some(open) => Some(open.subscribed.view.read(cx).path().to_path_buf()),
+        match self.preview() {
+            Some(preview) => Some(preview.read(cx).path().to_path_buf()),
             None => self.sidebar(cx).selected_path(),
         }
     }
@@ -368,9 +322,8 @@ impl RutaWindow {
             return;
         };
         let at = self
-            .preview
-            .as_ref()
-            .and_then(|open| open.subscribed.view.read(cx).marked_at());
+            .preview()
+            .and_then(|preview| preview.read(cx).marked_at());
         let root = self.root(cx);
         self.open_in_editor_from(root.as_deref(), &path, at, window, cx);
     }
@@ -400,7 +353,6 @@ impl RutaWindow {
         if !self.has_room_to_open_terminal() {
             return;
         }
-        self.preview = None;
         let Some(id) = self.open_terminal(&editor::folder(root, path), window, cx) else {
             return;
         };
@@ -502,7 +454,7 @@ impl RutaWindow {
     /// preview, as Esc does. The sheet's width depends on the room inside the veil's margins,
     /// so the sheet is laid out once GPUI knows that room.
     pub(super) fn render_preview(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
-        let view = self.preview.as_ref()?.subscribed.view.clone();
+        let view = self.preview()?.clone();
         let buttons = [MouseButton::Left];
         let room = container_query(move |room, window, cx| {
             // An update and not a read, because the decode of an image needs the app mutably.
