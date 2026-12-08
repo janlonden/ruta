@@ -480,7 +480,9 @@ impl RutaWindow {
                     TerminalEvent::Exited => {
                         this.remove_terminal(id, Arrangement::exit, window, cx);
                     }
-                    TerminalEvent::Bell(message) => this.ring(id, message.as_ref(), window, cx),
+                    TerminalEvent::AskedForAttention(text) => {
+                        this.ring(id, text.as_ref(), window, cx);
+                    }
                     TerminalEvent::Title(title) => {
                         this.change_arrangement(
                             |arrangement| arrangement.set_program_title(id, title.as_deref()),

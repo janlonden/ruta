@@ -12,8 +12,8 @@ use alacritty_terminal::term::Term;
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 use futures::channel::mpsc::UnboundedReceiver;
 
+use crate::notification_sequence::NotificationScanner;
 use crate::pty::{Event, FeedEvent, Listener, ReportedFolder, Size, new_term};
-use crate::shell_integration::NotificationScanner;
 
 /// The terminal state of one shell, the parsers that read its output, and the last folder the
 /// shell reported.
@@ -63,8 +63,8 @@ impl Feed {
     /// (`docs/design.md`, Notifications).
     pub(crate) fn advance(&mut self, bytes: &[u8]) {
         self.parser.advance(&mut *self.term.lock(), bytes);
-        if let Some(message) = self.notifications.scan(bytes) {
-            self.listener.notify(message);
+        if let Some(text) = self.notifications.scan(bytes) {
+            self.listener.notify(text);
         }
         if self.parser.sync_bytes_count() < bytes.len() {
             self.listener.send_event(Event::Wakeup);

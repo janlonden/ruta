@@ -13,8 +13,8 @@ use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
 use super::screens::{self, Alternate, Screens};
 use crate::locking::lock;
+use crate::notification_sequence::NotificationScanner;
 use crate::pty::{Size, term_config};
-use crate::shell_integration::NotificationScanner;
 
 /// Whether a window received the bytes of an output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

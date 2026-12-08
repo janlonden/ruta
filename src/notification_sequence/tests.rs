@@ -2,14 +2,14 @@
 
 use super::*;
 
-/// The messages that the reads finish, one per read at most.
-fn messages(reads: &[&[u8]]) -> Vec<Message> {
+/// The notification texts that the reads finish, one per read at most.
+fn texts(reads: &[&[u8]]) -> Vec<NotificationText> {
     let mut scanner = NotificationScanner::default();
     reads.iter().filter_map(|read| scanner.scan(read)).collect()
 }
 
-fn message(title: &str, body: &str) -> Message {
-    Message {
+fn text(title: &str, body: &str) -> NotificationText {
+    NotificationText {
         title: title.to_string(),
         body: body.to_string(),
     }
@@ -18,21 +18,21 @@ fn message(title: &str, body: &str) -> Message {
 #[test]
 fn osc_9_gives_the_body_with_either_end() {
     assert_eq!(
-        messages(&[b"\x1b]9;Claude: waiting\x07", b"\x1b]9;build done\x1b\\"]),
-        [message("", "Claude: waiting"), message("", "build done")]
+        texts(&[b"\x1b]9;Claude: waiting\x07", b"\x1b]9;build done\x1b\\"]),
+        [text("", "Claude: waiting"), text("", "build done")]
     );
 }
 
 #[test]
 fn osc_777_gives_the_title_and_the_body_with_either_end() {
     assert_eq!(
-        messages(&[
+        texts(&[
             b"\x1b]777;notify;Claude Code;Waiting for you\x07",
             b"\x1b]777;notify;Gemini;Done; all tests pass\x1b\\",
         ]),
         [
-            message("Claude Code", "Waiting for you"),
-            message("Gemini", "Done; all tests pass"),
+            text("Claude Code", "Waiting for you"),
+            text("Gemini", "Done; all tests pass"),
         ]
     );
 }
@@ -40,45 +40,42 @@ fn osc_777_gives_the_title_and_the_body_with_either_end() {
 #[test]
 fn osc_99_without_parts_gives_the_title_with_either_end() {
     assert_eq!(
-        messages(&[b"\x1b]99;;Hello\x07", b"\x1b]99;i=7:p=body;Waiting\x1b\\"]),
-        [message("Hello", ""), message("", "Waiting")]
+        texts(&[b"\x1b]99;;Hello\x07", b"\x1b]99;i=7:p=body;Waiting\x1b\\"]),
+        [text("Hello", ""), text("", "Waiting")]
     );
 }
 
 #[test]
-fn the_osc_99_parts_of_one_id_make_one_message_once_a_part_without_d_0_arrives() {
+fn the_osc_99_parts_of_one_id_make_one_notification_once_a_part_without_d_0_arrives() {
     // Claude Code's kitty channel writes these three parts.
     let parts: [&[u8]; 3] = [
         b"\x1b]99;i=1:d=0:p=title;Claude Code\x1b\\",
         b"\x1b]99;i=1:p=body;Waiting for you\x1b\\",
         b"\x1b]99;i=1:d=1:a=focus;\x1b\\",
     ];
-    assert_eq!(
-        messages(&parts),
-        [message("Claude Code", "Waiting for you")]
-    );
+    assert_eq!(texts(&parts), [text("Claude Code", "Waiting for you")]);
 }
 
 #[test]
 fn osc_99_parts_of_one_kind_join_and_other_ids_wait_apart() {
     assert_eq!(
-        messages(&[
+        texts(&[
             b"\x1b]99;i=a:d=0;Build \x07\x1b]99;i=b:d=0;Other\x07",
             b"\x1b]99;i=a:d=0;done\x07\x1b]99;i=a:p=body;in 3 s\x07",
             b"\x1b]99;i=b:p=body;second\x07",
         ]),
-        [message("Build done", "in 3 s"), message("Other", "second")]
+        [text("Build done", "in 3 s"), text("Other", "second")]
     );
 }
 
 #[test]
-fn a_sequence_split_across_two_reads_gives_its_message_wherever_the_split_falls() {
+fn a_sequence_split_across_two_reads_gives_its_notification_wherever_the_split_falls() {
     let output: &[u8] = b"text\x1b]777;notify;Title;Body\x1b\\$ ";
     for split in 0..=output.len() {
         let (first, second) = output.split_at(split);
         assert_eq!(
-            messages(&[first, second]),
-            [message("Title", "Body")],
+            texts(&[first, second]),
+            [text("Title", "Body")],
             "split at {split}"
         );
     }
@@ -87,7 +84,7 @@ fn a_sequence_split_across_two_reads_gives_its_message_wherever_the_split_falls(
 #[test]
 fn osc_9_with_a_number_and_a_semicolon_is_a_conemu_command_and_gives_nothing() {
     assert_eq!(
-        messages(&[
+        texts(&[
             b"\x1b]9;4;1;50\x07",
             b"\x1b]9;9;\"C:\\Users\\jan\"\x1b\\",
             b"\x1b]9;12;x\x07",
@@ -99,7 +96,7 @@ fn osc_9_with_a_number_and_a_semicolon_is_a_conemu_command_and_gives_nothing() {
 #[test]
 fn other_sequences_and_plain_text_give_nothing() {
     assert_eq!(
-        messages(&[
+        texts(&[
             b"\x1b]0;vim\x07\x1b]7;file:///tmp\x07",
             b"\x1b]777;precmd\x07\x1b]99;i=1:d=1:a=focus;\x1b\\ ] 9;text",
         ]),
@@ -110,36 +107,36 @@ fn other_sequences_and_plain_text_give_nothing() {
 #[test]
 fn an_empty_title_or_body_stays_empty_for_the_window_to_fill() {
     assert_eq!(
-        messages(&[
+        texts(&[
             b"\x1b]777;notify;;Body\x07",
             b"\x1b]777;notify;Title\x07",
             b"\x1b]9;\x07"
         ]),
-        [message("", "Body"), message("Title", ""), message("", "")]
+        [text("", "Body"), text("Title", ""), text("", "")]
     );
 }
 
 #[test]
 fn an_empty_title_falls_back_to_the_terminals_title_and_an_empty_body_to_its_folder() {
     assert_eq!(
-        message("", "Body").or_terminal("zsh", "~/code"),
-        message("zsh", "Body")
+        text("", "Body").or_terminal("zsh", "~/code"),
+        text("zsh", "Body")
     );
     assert_eq!(
-        message("Title", "").or_terminal("zsh", "~/code"),
-        message("Title", "~/code")
+        text("Title", "").or_terminal("zsh", "~/code"),
+        text("Title", "~/code")
     );
     assert_eq!(
-        message("Title", "Body").or_terminal("zsh", "~/code"),
-        message("Title", "Body")
+        text("Title", "Body").or_terminal("zsh", "~/code"),
+        text("Title", "Body")
     );
 }
 
 #[test]
 fn control_characters_drop_from_the_title_and_the_body() {
     assert_eq!(
-        messages(&[b"\x1b]777;notify;Ti\x08tle\x7f;Bo\x05dy\x01\n\x07"]),
-        [message("Title", "Body")]
+        texts(&[b"\x1b]777;notify;Ti\x08tle\x7f;Bo\x05dy\x01\n\x07"]),
+        [text("Title", "Body")]
     );
 }
 
@@ -151,23 +148,20 @@ fn the_title_stops_at_200_characters_and_the_body_at_1000() {
         "b".repeat(2000)
     );
     assert_eq!(
-        messages(&[sequence.as_bytes()]),
-        [message(&"å".repeat(200), &"b".repeat(1000))]
+        texts(&[sequence.as_bytes()]),
+        [text(&"å".repeat(200), &"b".repeat(1000))]
     );
     let parts = format!(
         "\x1b]99;i=1:d=0;{0}\x07\x1b]99;i=1;{0}\x07",
         "t".repeat(150)
     );
-    assert_eq!(
-        messages(&[parts.as_bytes()]),
-        [message(&"t".repeat(200), "")]
-    );
+    assert_eq!(texts(&[parts.as_bytes()]), [text(&"t".repeat(200), "")]);
 }
 
 #[test]
 fn a_read_with_two_sequences_gives_the_first() {
     assert_eq!(
-        messages(&[b"\x1b]9;first\x07\x1b]9;second\x07"]),
-        [message("", "first")]
+        texts(&[b"\x1b]9;first\x07\x1b]9;second\x07"]),
+        [text("", "first")]
     );
 }

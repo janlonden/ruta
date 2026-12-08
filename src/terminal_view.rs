@@ -15,8 +15,8 @@ use crate::actions::{ScrollPageDown, ScrollPageUp, ScrollToBottom, ScrollToTop, 
 use crate::character_cells::{self, CharacterCellSize, Side};
 use crate::keys;
 use crate::look;
+use crate::notification_sequence::NotificationText;
 use crate::pty::{Event, FeedEvent, Pty, Size};
-use crate::shell_integration::Message;
 use crate::shell_program::ShellKind;
 
 mod input;
@@ -43,10 +43,10 @@ pub(crate) const INITIAL_SIZE: Size = Size {
 pub(crate) enum TerminalEvent {
     /// The shell exited, so the terminal closes.
     Exited,
-    /// The program rang the bell, or sent a notification sequence with its message, which
-    /// counts as a bell. A bell makes no sound and flashes nothing, and the window decides
-    /// whether it gives the attention mark.
-    Bell(Option<Message>),
+    /// The program asked for attention: it rang the bell, which carries no text, or sent a
+    /// notification sequence with its text. A bell makes no sound and flashes nothing, and the
+    /// window decides whether either gives the attention mark.
+    AskedForAttention(Option<NotificationText>),
     /// The program set its title with OSC 0 or OSC 2, or reset it with `None`.
     Title(Option<String>),
     /// A click with the link modifier on a path in the text asks to open this file in the
@@ -180,7 +180,7 @@ impl TerminalView {
     fn handle_event(&mut self, event: FeedEvent, cx: &mut Context<Self>) {
         match event {
             FeedEvent::Terminal(event) => self.handle_terminal_event(event, cx),
-            FeedEvent::Notification(message) => cx.emit(TerminalEvent::Bell(Some(message))),
+            FeedEvent::Notification(text) => cx.emit(TerminalEvent::AskedForAttention(Some(text))),
         }
     }
 
@@ -194,7 +194,7 @@ impl TerminalView {
             // Only the reader thread sends this, after the shell exited and its last output
             // was read.
             Event::Exit => cx.emit(TerminalEvent::Exited),
-            Event::Bell => cx.emit(TerminalEvent::Bell(None)),
+            Event::Bell => cx.emit(TerminalEvent::AskedForAttention(None)),
             Event::Title(title) => cx.emit(TerminalEvent::Title(Some(title))),
             Event::ResetTitle => cx.emit(TerminalEvent::Title(None)),
             Event::PtyWrite(text) => self.pty.write(text.into_bytes()),

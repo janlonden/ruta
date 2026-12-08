@@ -17,9 +17,9 @@ use alacritty_terminal::term::{Config, Term};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::locking::lock;
+use crate::notification_sequence::NotificationText;
 use crate::process;
 use crate::shell_host::{Connection, Feed, ListedShell, ShellId};
-use crate::shell_integration::Message;
 use crate::shell_program::Shell;
 #[cfg(windows)]
 use crate::shell_program::program_name;
@@ -31,7 +31,7 @@ pub(crate) enum FeedEvent {
     /// An event of alacritty's terminal state.
     Terminal(Event),
     /// A program sent a notification sequence, which alacritty's parser ignores.
-    Notification(Message),
+    Notification(NotificationText),
 }
 
 /// Forwards events from the connection's reader thread to whoever holds the receiver.
@@ -48,8 +48,8 @@ impl Listener {
     }
 
     /// Forwards the notification that a program sent.
-    pub(crate) fn notify(&self, message: Message) {
-        self.send(FeedEvent::Notification(message));
+    pub(crate) fn notify(&self, text: NotificationText) {
+        self.send(FeedEvent::Notification(text));
     }
 
     fn send(&self, event: FeedEvent) {
