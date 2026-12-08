@@ -199,8 +199,8 @@ impl ThemePicker {
         }
     }
 
-    /// The picker with the theme at `index` of `matches()` selected, as the pointer selects
-    /// the row under it.
+    /// The picker with the theme at `index` of `matches()` selected, as a click on its row
+    /// selects it.
     #[must_use]
     pub(crate) fn select(self, index: usize) -> ThemePicker {
         let count = self.matches().len();

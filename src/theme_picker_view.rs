@@ -89,7 +89,7 @@ impl ThemePickerView {
         cx.notify();
     }
 
-    /// Selects the row at `index`, as the pointer over it does.
+    /// Selects the row at `index`, as a click on it does.
     fn select(&mut self, index: usize, cx: &mut Context<Self>) {
         self.picker = std::mem::take(&mut self.picker).select(index);
         self.list_changed(cx);
@@ -185,11 +185,6 @@ impl Render for ThemePickerView {
                 });
                 row(index, index == selected, &theme, cx)
                     .debug_selector(move || format!("theme-row-{index}"))
-                    .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
-                        if *hovered && view.picker.selected_index() != index {
-                            view.select(index, cx);
-                        }
-                    }))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |view, _, _, cx| {

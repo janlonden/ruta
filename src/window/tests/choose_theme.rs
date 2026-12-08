@@ -141,6 +141,36 @@ fn a_click_beside_choose_theme_goes_back_to_the_theme_in_use(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn the_pointer_over_a_row_leaves_the_selection_and_a_click_keeps_the_row(cx: &mut TestAppContext) {
+    let folder = testing::folder("choose-theme-pointer");
+    let (window, mut cx, _) = open_with_config(&folder, "", cx);
+    choose_theme(&mut cx);
+    let row = bounds("theme-row-1", &mut cx).center();
+    cx.simulate_mouse_move(row, None, gpui::Modifiers::default());
+    cx.run_until_parked();
+    let selected = window
+        .read_with(&cx, |this, cx| {
+            this.theme_picker()
+                .unwrap()
+                .read(cx)
+                .picker()
+                .selected_index()
+        })
+        .unwrap();
+    assert_eq!(selected, 0);
+    assert_eq!(
+        terminal_background(&mut cx),
+        Theme::light().terminal_background
+    );
+
+    click_at(row, 1, &mut cx);
+    assert_eq!(picker_appearance(&window, &mut cx), None);
+    wait_for("the theme is written", &mut cx, |cx| {
+        settings_theme_name(Appearance::Light, cx) == "Catppuccin"
+    });
+}
+
+#[gpui::test]
 fn the_theme_rows_of_the_settings_sheet_open_choose_theme_on_their_appearance(
     cx: &mut TestAppContext,
 ) {
