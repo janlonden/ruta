@@ -77,6 +77,18 @@ fn an_event_may_change_the_config_file_when_a_path_has_its_name_or_it_is_an_erro
 }
 
 #[test]
+fn an_event_about_a_theme_file_or_the_themes_folder_may_change_the_config() {
+    let config = Path::new("/home/jan/.config/ruta/config.toml");
+    let may_change = |path: &str| may_change_config(&event(&[path]), config);
+    assert!(may_change(
+        "/private/home/jan/.config/ruta/themes/paper.toml"
+    ));
+    assert!(may_change("/home/jan/.config/ruta/themes"));
+    assert!(!may_change("/home/jan/.config/ruta/themes/.paper.toml.swp"));
+    assert!(!may_change("/home/jan/.config/ruta/backup/paper.toml"));
+}
+
+#[test]
 fn an_error_is_not_about_the_file_in_the_preview() {
     let file = Path::new("/repo/notes.md");
     assert!(!is_about(&Err(notify::Error::generic("lost")), file));

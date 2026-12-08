@@ -9,16 +9,16 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use alacritty_terminal::vte::ansi::Rgb;
 use serde::Deserialize;
 
-use crate::colors::{Theme, rgb};
+use crate::colors::Theme;
 use crate::command::{Command, Platform};
 use crate::editor;
 use crate::font_size;
 use crate::grid::GridSize;
 use crate::keys::OptionKey;
 use crate::shell_program::Shell;
+use crate::themes::{self, Appearance, ColorsTable, ThemeFile};
 
 mod file;
 
@@ -27,6 +27,8 @@ pub(crate) use file::is_program;
 pub use file::path;
 pub(crate) use file::{load, make_folder};
 
+/// The name of the folder of the user's theme files, next to the config file.
+pub(crate) const THEMES_FOLDER: &str = "themes";
 /// The columns of the grid when the config file sets none.
 pub(crate) const COLUMNS: u16 = 24;
 /// The rows of the grid when the config file sets none.
@@ -139,18 +141,42 @@ impl Config {
         }
     }
 
-    /// The config in `text`, with the defaults for `platform` where the text sets nothing.
+    /// The config in `text` without theme files of the user.
     ///
     /// # Errors
     ///
-    /// Returns every problem in the text: TOML that doesn't parse, and values or keys that
-    /// the app refuses.
+    /// Returns the problems that `parse_with_themes` finds.
+    #[cfg(test)]
     pub(crate) fn parse(text: &str, platform: Platform) -> Result<Config, ConfigError> {
+        Config::parse_with_themes(text, &BTreeMap::new(), platform)
+    }
+
+    /// The config in `text`, with the defaults for `platform` where the text sets nothing.
+    /// `theme_files` holds the text of each theme file of the user by its name.
+    ///
+    /// # Errors
+    ///
+    /// Returns every problem in the text and in the theme files: TOML that doesn't parse,
+    /// values or keys that the app refuses, and a theme that doesn't exist.
+    pub(crate) fn parse_with_themes(
+        text: &str,
+        theme_files: &BTreeMap<String, String>,
+        platform: Platform,
+    ) -> Result<Config, ConfigError> {
         let file: File = toml::from_str(text).map_err(|error| ConfigError {
             problems: vec![toml_problem(text, &error)],
         })?;
         let mut config = Config::defaults(platform);
-        let mut problems = Vec::new();
+        let (user_themes, mut problems) = theme_files.iter().fold(
+            (Vec::new(), Vec::new()),
+            |(mut themes, mut problems), (name, text)| {
+                match ThemeFile::parse(name, text) {
+                    Ok(theme) => themes.push(theme),
+                    Err(found) => problems.extend(found),
+                }
+                (themes, problems)
+            },
+        );
 
         let grid = file.grid.unwrap_or_default();
         if let Some(columns) = grid.columns {
@@ -190,17 +216,27 @@ impl Config {
             config.font_size = size as f32;
         }
 
+        let theme = file.theme.unwrap_or_default();
+        let mut named = |name: Option<String>, appearance| {
+            let name = name?;
+            let found = themes::find(&name, appearance, &user_themes);
+            if found.is_none() {
+                problems.push(theme_problem(&name, appearance, &user_themes));
+            }
+            found
+        };
+        let (light, dark) = (
+            named(theme.light, Appearance::Light),
+            named(theme.dark, Appearance::Dark),
+        );
+        config.light = light.unwrap_or(config.light);
+        config.dark = dark.unwrap_or(config.dark);
+
         let colors = file.colors.unwrap_or_default();
-        if let Some(light) = colors.light {
-            let (theme, found) = light.apply("colors.light", &config.light);
-            config.light = theme;
-            problems.extend(found);
-        }
-        if let Some(dark) = colors.dark {
-            let (theme, found) = dark.apply("colors.dark", &config.dark);
-            config.dark = theme;
-            problems.extend(found);
-        }
+        let (light, dark, found) = colors.apply("colors.", &config.light, &config.dark);
+        config.light = light.unwrap_or(config.light);
+        config.dark = dark.unwrap_or(config.dark);
+        problems.extend(found);
 
         if let Some(editor) = file.editor {
             if editor.trim().is_empty() {
@@ -701,6 +737,22 @@ fn capitalized(key: &str) -> String {
     }
 }
 
+/// The problem with `theme.light` or `theme.dark` when `name` is not a theme for
+/// `appearance`, with the names that are.
+fn theme_problem(name: &str, appearance: Appearance, user_themes: &[ThemeFile]) -> String {
+    let word = match appearance {
+        Appearance::Light => "light",
+        Appearance::Dark => "dark",
+    };
+    let names = themes::names(appearance, user_themes);
+    let list = match names.split_last() {
+        Some((last, [])) => (*last).to_string(),
+        Some((last, earlier)) => format!("{} and {last}", earlier.join(", ")),
+        None => String::new(),
+    };
+    format!("theme.{word}: {name} is not a theme for {word}. The themes for {word} are {list}.")
+}
+
 /// The problem with `value` for the grid's `name`, which must lie in `range`.
 fn grid_problem(name: &str, value: i64, range: RangeInclusive<u16>) -> String {
     format!(
@@ -710,7 +762,8 @@ fn grid_problem(name: &str, value: i64, range: RangeInclusive<u16>) -> String {
     )
 }
 
-fn toml_problem(text: &str, error: &toml::de::Error) -> String {
+/// The problem with `text` that `error` names, with its line when it has one.
+pub(crate) fn toml_problem(text: &str, error: &toml::de::Error) -> String {
     let message = error.message().trim_end();
     match error.span() {
         Some(span) => {
@@ -726,6 +779,7 @@ fn toml_problem(text: &str, error: &toml::de::Error) -> String {
 struct File {
     grid: Option<GridTable>,
     font: Option<FontTable>,
+    theme: Option<ThemeTable>,
     colors: Option<ColorsTable>,
     keys: Option<BTreeMap<String, String>>,
     editor: Option<String>,
@@ -745,96 +799,17 @@ struct GridTable {
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
-struct FontTable {
-    family: Option<String>,
-    size: Option<f64>,
-    fallbacks: Option<Vec<String>>,
+struct ThemeTable {
+    light: Option<String>,
+    dark: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
-struct ColorsTable {
-    light: Option<ColorTable>,
-    dark: Option<ColorTable>,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
-struct ColorTable {
-    window_background: Option<String>,
-    unfocused_terminal_background: Option<String>,
-    terminal_background: Option<String>,
-    box_background: Option<String>,
-    foreground: Option<String>,
-    dim: Option<String>,
-    accent: Option<String>,
-    cursor: Option<String>,
-    ansi: Option<Vec<String>>,
-}
-
-impl ColorTable {
-    /// `theme` with the colors of this table, and the problems with the colors that it
-    /// refuses. A refused color keeps its value in `theme`.
-    fn apply(self, table: &str, theme: &Theme) -> (Theme, Vec<String>) {
-        let mut problems = Vec::new();
-        let mut color = |name: &str, value: Option<&str>, old: Rgb| {
-            let Some(value) = value else {
-                return old;
-            };
-            parse_color(&format!("{table}.{name}"), value).unwrap_or_else(|problem| {
-                problems.push(problem);
-                old
-            })
-        };
-        let ansi = self.ansi.as_deref();
-        let ansi_length = ansi
-            .filter(|ansi| ansi.len() != 16)
-            .map(|ansi| format!("{table}.ansi must have 16 colors, not {}", ansi.len()));
-        let theme = Theme {
-            window_background: color(
-                "window-background",
-                self.window_background.as_deref(),
-                theme.window_background,
-            ),
-            unfocused_terminal_background: color(
-                "unfocused-terminal-background",
-                self.unfocused_terminal_background.as_deref(),
-                theme.unfocused_terminal_background,
-            ),
-            terminal_background: color(
-                "terminal-background",
-                self.terminal_background.as_deref(),
-                theme.terminal_background,
-            ),
-            box_background: color(
-                "box-background",
-                self.box_background.as_deref(),
-                theme.box_background,
-            ),
-            foreground: color("foreground", self.foreground.as_deref(), theme.foreground),
-            dim: color("dim", self.dim.as_deref(), theme.dim),
-            accent: color("accent", self.accent.as_deref(), theme.accent),
-            cursor: color("cursor", self.cursor.as_deref(), theme.cursor),
-            ansi: match ansi.filter(|ansi| ansi.len() == 16) {
-                Some(ansi) => std::array::from_fn(|i| {
-                    color(&format!("ansi[{i}]"), Some(&ansi[i]), theme.ansi[i])
-                }),
-                None => theme.ansi,
-            },
-        };
-        problems.extend(ansi_length);
-        (theme, problems)
-    }
-}
-
-/// The color in `value`, written as `#rrggbb`, or the problem with it.
-fn parse_color(name: &str, value: &str) -> Result<Rgb, String> {
-    value
-        .strip_prefix('#')
-        .filter(|hex| hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .and_then(|hex| u32::from_str_radix(hex, 16).ok())
-        .map(rgb)
-        .ok_or_else(|| format!("{name}: {value} is not a color like #4271ae"))
+struct FontTable {
+    family: Option<String>,
+    size: Option<f64>,
+    fallbacks: Option<Vec<String>>,
 }
 
 #[cfg(test)]

@@ -81,3 +81,30 @@ fn a_shell_program_without_the_execute_bit_is_a_problem_of_the_file() {
         )])
     );
 }
+
+#[test]
+fn the_theme_files_are_read_from_the_themes_folder_next_to_the_file() {
+    let folder = testing::folder("theme-files");
+    let path = folder.join("config.toml");
+    testing::write(&folder, "config.toml", "[theme]\nlight = \"paper\"\n");
+    testing::write(
+        &folder,
+        "themes/paper.toml",
+        "[light]\naccent = \"#ff0000\"\n",
+    );
+    testing::write(&folder, "themes/notes.txt", "not a theme");
+    let accent = load(&path, Platform::MacOs).unwrap().light.accent;
+    assert_eq!((accent.r, accent.g, accent.b), (255, 0, 0));
+}
+
+#[test]
+fn a_theme_file_with_a_problem_is_a_problem_without_a_config_file() {
+    let folder = testing::folder("theme-file-problem");
+    testing::write(&folder, "themes/ember.toml", "[dark]\naccent = \"red\"\n");
+    assert_eq!(
+        load(&folder.join("config.toml"), Platform::MacOs).map_err(|error| error.problems),
+        Err(vec![
+            "themes/ember.toml: dark.accent: red is not a color like #4271ae".to_string()
+        ])
+    );
+}

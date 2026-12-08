@@ -28,6 +28,10 @@ _Avoid_: Box character, special glyph, sprite
 The one size, in pixels, that draws all text in every window. It is the size in the config file plus a saved change that the font size commands make.
 _Avoid_: Zoom, text size, scale
 
+**Theme**:
+The colors of one appearance, light or dark, under a name: the window, the backgrounds of the terminals and of the boxes over the grid, the text, the dim text, the accent, the cursor and the 16 colors. A name can have a theme for light, one for dark, or both, as Catppuccin has Latte and Mocha. The config file names one theme for light and one for dark. Ruta ships its own theme "Ruta" and seven others, and the user adds theme files. The code's `Theme` is one appearance's colors, and a `ThemeFile` holds the themes of one name.
+_Avoid_: Color scheme, palette
+
 **Minimized terminal**:
 A terminal that is taken out of the grid while its process keeps running.
 _Avoid_: Parked terminal, hidden terminal, background terminal

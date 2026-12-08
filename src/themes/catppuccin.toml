@@ -1,0 +1,83 @@
+# Catppuccin, from palette.json 1.8.0 of https://github.com/catppuccin/palette.
+# The project is https://github.com/catppuccin/catppuccin. Latte is the theme for light and
+# Mocha the theme for dark. The 16 colors are the palette's ansiColors.
+#
+# MIT License
+#
+# Copyright (c) 2021 Catppuccin
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+# Catppuccin Latte
+[light]
+window-background = "#dce0e8" # crust
+unfocused-terminal-background = "#e6e9ef" # mantle
+terminal-background = "#eff1f5" # base
+box-background = "#eff1f5" # base
+foreground = "#4c4f69" # text
+dim = "#7c7f93" # overlay2
+accent = "#8839ef" # mauve
+cursor = "#dc8a78" # rosewater
+ansi = [
+    "#5c5f77", # black
+    "#d20f39", # red
+    "#40a02b", # green
+    "#df8e1d", # yellow
+    "#1e66f5", # blue
+    "#ea76cb", # magenta
+    "#179299", # cyan
+    "#acb0be", # white
+    "#6c6f85", # bright black
+    "#de293e", # bright red
+    "#49af3d", # bright green
+    "#eea02d", # bright yellow
+    "#456eff", # bright blue
+    "#fe85d8", # bright magenta
+    "#2d9fa8", # bright cyan
+    "#bcc0cc", # bright white
+]
+
+# Catppuccin Mocha
+[dark]
+window-background = "#11111b" # crust
+unfocused-terminal-background = "#181825" # mantle
+terminal-background = "#1e1e2e" # base
+box-background = "#313244" # surface0
+foreground = "#cdd6f4" # text
+dim = "#9399b2" # overlay2
+accent = "#cba6f7" # mauve
+cursor = "#f5e0dc" # rosewater
+ansi = [
+    "#45475a", # black
+    "#f38ba8", # red
+    "#a6e3a1", # green
+    "#f9e2af", # yellow
+    "#89b4fa", # blue
+    "#f5c2e7", # magenta
+    "#94e2d5", # cyan
+    "#a6adc8", # white
+    "#585b70", # bright black
+    "#f37799", # bright red
+    "#89d88b", # bright green
+    "#ebd391", # bright yellow
+    "#74a8fc", # bright blue
+    "#f2aede", # bright magenta
+    "#6bd7ca", # bright cyan
+    "#bac2de", # bright white
+]

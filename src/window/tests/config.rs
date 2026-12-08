@@ -152,6 +152,39 @@ fn editing_the_file_reloads_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn editing_a_theme_file_applies_its_colors_at_once(cx: &mut TestAppContext) {
+    let folder = testing::folder("watch-theme");
+    let path = folder.join("ruta").join("config.toml");
+    let (_, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
+    cx.run_until_parked();
+    let terminal_background =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| look::theme(cx).terminal_background);
+
+    // The folder of the theme files doesn't exist when the watch starts.
+    testing::write(
+        &folder,
+        "ruta/themes/paper.toml",
+        "[light]\nterminal-background = \"#ff0000\"\n",
+    );
+    std::fs::write(&path, "[theme]\nlight = \"paper\"\n").unwrap();
+    let red = Rgb { r: 255, g: 0, b: 0 };
+    wait_for("the theme of the theme file", &mut cx, |cx| {
+        terminal_background(cx) == red
+    });
+
+    testing::write(
+        &folder,
+        "ruta/themes/paper.toml",
+        "[light]\nterminal-background = \"#00ff00\"\n",
+    );
+    let green = Rgb { r: 0, g: 255, b: 0 };
+    wait_for("the edited theme file", &mut cx, |cx| {
+        terminal_background(cx) == green
+    });
+}
+
+#[gpui::test]
 fn cmd_comma_opens_the_config_file_in_the_editor_and_makes_its_folder(cx: &mut TestAppContext) {
     let scratch = testing::folder("open-config");
     let folder = scratch.join("ruta");
@@ -491,6 +524,24 @@ mod screenshots {
         change_config(&mut cx, window, colors);
         let after = screenshot(&mut cx, window);
         assert!(count(&after, 100.0..200.0, 200.0..220.0, is(RED)) > 0);
+    }
+
+    #[test]
+    fn a_built_in_theme_for_dark_is_painted_in_dark_mode() {
+        let (mut cx, window) = screenshot_window(&testing::folder("shot-theme"));
+        follow_appearance(&mut cx, window, gpui::WindowAppearance::Dark);
+        // Dracula's background, in the empty bottom rows of the focused terminal.
+        let dracula = Rgb {
+            r: 0x28,
+            g: 0x2a,
+            b: 0x36,
+        };
+        let before = screenshot(&mut cx, window);
+        assert_eq!(count(&before, 100.0..200.0, 200.0..220.0, is(dracula)), 0);
+
+        change_config(&mut cx, window, "[theme]\ndark = \"Dracula\"\n");
+        let after = screenshot(&mut cx, window);
+        assert!(area_is(&after, 100.0..200.0, 200.0..220.0, dracula));
     }
 
     #[test]
