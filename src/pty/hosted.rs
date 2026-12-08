@@ -19,8 +19,9 @@ use anyhow::Context;
 use polling::{Event, Events, PollMode, Poller};
 
 use super::Size;
-#[cfg(windows)]
 use crate::shell_integration::Integration;
+#[cfg(unix)]
+use crate::shell_integration::STARTUP_FILES;
 use crate::shell_program::Shell;
 
 /// The keys that alacritty's `register` gives the PTY's file and the pipe of its child's
@@ -93,7 +94,8 @@ enum Finish {
     Ended,
 }
 
-/// Starts `shell` in `folder` on a new PTY of `size`.
+/// Starts `shell` in `folder` on a new PTY of `size`, with the shell integration of its
+/// program, for which zsh, bash and fish read the startup files in `startup_files`.
 ///
 /// # Errors
 ///
@@ -103,11 +105,12 @@ pub(crate) fn spawn(
     shell: &Shell,
     folder: &Path,
     size: Size,
+    startup_files: Option<&Path>,
 ) -> anyhow::Result<(HostedPty, PtyControl)> {
     // The shell host may have started in a new process group, whose processes ignore Ctrl+C.
     #[cfg(windows)]
     crate::process::pass_ctrl_c_to_children();
-    let options = tty_options(shell, folder);
+    let options = tty_options(shell, folder, startup_files);
     let pty = open_again_when_redriven(|| tty::new(&options, size.into(), 0))
         // alacritty's error names the program on macOS and Linux, and not on Windows, where
         // ConPTY gives only the system's error.
@@ -345,8 +348,9 @@ pub(super) fn open_again_when_redriven<T>(
     }
 }
 
-/// How alacritty starts `shell` in `folder`, with the variables that Ruta gives every shell.
-fn tty_options(shell: &Shell, folder: &Path) -> tty::Options {
+/// How alacritty starts `shell` in `folder`, with the variables that Ruta gives every shell and
+/// the shell integration of its program.
+fn tty_options(shell: &Shell, folder: &Path, startup_files: Option<&Path>) -> tty::Options {
     let mut env = HashMap::from([
         ("TERM".into(), "xterm-256color".into()),
         ("COLORTERM".into(), "truecolor".into()),
@@ -355,8 +359,7 @@ fn tty_options(shell: &Shell, folder: &Path) -> tty::Options {
     if let Some(path) = path_for_shells() {
         env.insert("PATH".into(), path);
     }
-    #[cfg(windows)]
-    let shell = &with_integration(shell, &mut env);
+    let shell = &with_integration(shell, startup_files, &mut env);
     tty::Options {
         // On macOS, alacritty_terminal starts a shell of `None` through `/usr/bin/login`,
         // and the child pid would then be login's, not the shell's.
@@ -371,22 +374,47 @@ fn tty_options(shell: &Shell, folder: &Path) -> tty::Options {
     }
 }
 
-/// `shell` with the shell integration of its program: arguments for PowerShell, or cmd's
-/// `PROMPT` in `env`.
-#[cfg(windows)]
-fn with_integration(shell: &Shell, env: &mut HashMap<String, String>) -> Shell {
-    let user_prompt = std::env::var("PROMPT").ok();
-    match Integration::for_shell(&shell.program, &shell.args, user_prompt.as_deref()) {
-        Integration::Arguments(arguments) => Shell {
-            program: shell.program.clone(),
-            args: shell.args.iter().cloned().chain(arguments).collect(),
-        },
-        Integration::Prompt(prompt) => {
-            env.insert("PROMPT".into(), prompt);
-            shell.clone()
-        }
-        Integration::None => shell.clone(),
+/// `shell` with the shell integration of its program: its arguments, and its variables in
+/// `env`.
+fn with_integration(
+    shell: &Shell,
+    startup_files: Option<&Path>,
+    env: &mut HashMap<String, String>,
+) -> Shell {
+    let integration = Integration::for_shell(
+        &shell.program,
+        &shell.args,
+        startup_files,
+        crate::command::Platform::current(),
+        |name| std::env::var(name).ok(),
+    );
+    env.extend(integration.variables);
+    Shell {
+        program: shell.program.clone(),
+        args: integration
+            .leading
+            .into_iter()
+            .chain(shell.args.iter().cloned())
+            .chain(integration.trailing)
+            .collect(),
     }
+}
+
+/// Writes `STARTUP_FILES` into the folder `startup_files`, which it makes when it is missing.
+///
+/// # Errors
+///
+/// Returns the error of the file system when the folder or a file can't be made.
+#[cfg(unix)]
+pub(crate) fn write_startup_files(startup_files: &Path) -> anyhow::Result<()> {
+    STARTUP_FILES.iter().try_for_each(|(path, text)| {
+        let file = startup_files.join(path);
+        if let Some(folder) = file.parent() {
+            std::fs::create_dir_all(folder)
+                .with_context(|| format!("making the folder {}", folder.display()))?;
+        }
+        std::fs::write(&file, text).with_context(|| format!("writing {}", file.display()))
+    })
 }
 
 /// The PATH for the shells, or `None` to leave the app's PATH as it is. An app started from

@@ -82,6 +82,7 @@ pub(crate) fn serve(
         id: new_host_id(),
         registry: Mutex::new(Registry::default()),
         socket: socket.to_path_buf(),
+        startup_files: write_startup_files(socket),
         terminals: terminals.to_path_buf(),
         disk: Mutex::new(()),
         output_waits: Condvar::new(),
@@ -105,6 +106,23 @@ pub(crate) fn serve(
     // between binds its own socket and loses nothing.
     #[cfg(unix)]
     let _ = std::fs::remove_file(socket);
+}
+
+/// Writes the startup files of shell integration next to `socket`, and returns their folder,
+/// or `None` when they can't be written. zsh, bash and fish then start without shell
+/// integration, as with `shell-integration = false`, which leaves their exit status unknown
+/// and changes nothing else. Windows shells need no files.
+fn write_startup_files(socket: &Path) -> Option<PathBuf> {
+    #[cfg(unix)]
+    {
+        let folder = super::socket::startup_files(socket);
+        hosted::write_startup_files(&folder).ok().map(|()| folder)
+    }
+    #[cfg(windows)]
+    {
+        let _ = socket;
+        None
+    }
 }
 
 /// A number that no other shell host of this program path is likely to have had: a hash of
@@ -140,6 +158,8 @@ struct Host {
     id: HostId,
     registry: Mutex<Registry>,
     socket: PathBuf,
+    /// The folder of the startup files that zsh, bash and fish read for shell integration.
+    startup_files: Option<PathBuf>,
     /// The folder of the terminal files.
     terminals: PathBuf,
     /// Held while the terminal files are written or removed, so that a write that took a
@@ -515,15 +535,16 @@ impl Host {
         size: Size,
         restored_text: &[u8],
     ) {
-        let (hosted, control) = match hosted::spawn(shell, folder, size) {
-            Ok(spawned) => spawned,
-            Err(error) => {
-                let problem = format!("{error:#}");
-                self.lock()
-                    .send(window, &ToWindow::NotOpened { request, problem });
-                return;
-            }
-        };
+        let (hosted, control) =
+            match hosted::spawn(shell, folder, size, self.startup_files.as_deref()) {
+                Ok(spawned) => spawned,
+                Err(error) => {
+                    let problem = format!("{error:#}");
+                    self.lock()
+                        .send(window, &ToWindow::NotOpened { request, problem });
+                    return;
+                }
+            };
         let pid = hosted.pid();
         let mut parsed = ParsedTerminal::new(size);
         // The window shows the text too, and the shell's first output starts the write of the

@@ -20,6 +20,17 @@ pub(crate) fn path(saved_folder: &Path, program: &Path) -> PathBuf {
         .join(format!("{:016x}", hash(program)))
 }
 
+/// The folder of the startup files that zsh, bash and fish read for shell integration (ADR
+/// 0013), next to the shell host's socket `socket`, in the folder that only its owner can
+/// open. Each program path has its own, so a build and the installed Ruta don't write over
+/// each other's files.
+#[cfg(unix)]
+pub(crate) fn startup_files(socket: &Path) -> PathBuf {
+    let mut folder = socket.as_os_str().to_owned();
+    folder.push(".shell-integration");
+    PathBuf::from(folder)
+}
+
 /// The named pipe of the shell host of `program`, the path of the running program, for the
 /// user `sid` on Windows. Every user of the machine shares the namespace of pipes, so the name
 /// has the user's SID as well as the hash that `path` gives the socket.

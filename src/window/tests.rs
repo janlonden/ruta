@@ -83,9 +83,21 @@ fn open_with(
     finish: impl FnOnce(RutaWindow, &mut Context<RutaWindow>) -> RutaWindow + 'static,
     cx: &mut TestAppContext,
 ) -> (WindowHandle<RutaWindow>, VisualTestContext) {
+    open_running(folder, sh(), "", finish, cx)
+}
+
+/// Opens a window in `folder` with the settings of the config file `config`, whose first
+/// terminal runs `shell`.
+fn open_running(
+    folder: &Path,
+    shell: Shell,
+    config: &str,
+    finish: impl FnOnce(RutaWindow, &mut Context<RutaWindow>) -> RutaWindow + 'static,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext) {
     cx.executor().allow_parking();
     cx.update(|cx| {
-        settings::apply(Ok(Config::defaults(Platform::current())), cx);
+        settings::apply(Config::parse(config, Platform::current()), cx);
         start_notifications(cx);
         connect_to_test_shell_host(cx);
     });
@@ -93,7 +105,7 @@ fn open_with(
         .update(|cx| {
             cx.open_window(gpui::WindowOptions::default(), |window, cx| {
                 cx.new(|cx| {
-                    let this = RutaWindow::new(sh(), folder, window, cx);
+                    let this = RutaWindow::new(shell, folder, window, cx);
                     finish(this, cx)
                 })
             })

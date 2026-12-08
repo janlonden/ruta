@@ -1,6 +1,7 @@
-//! Shell integration (ADR 0005): the folders that a shell's prompt prints in OSC 7 and OSC
-//! 9;9 sequences, and the OSC 133 marks around its prompt and each command, with the exit
-//! status of each command. This module is in the pure core.
+//! Shell integration (ADR 0005 and ADR 0013): what Ruta adds to a shell's start, the folders
+//! that a shell's prompt prints in OSC 7 and OSC 9;9 sequences, and the OSC 133 marks around
+//! its prompt and each command, with the exit status of each command. This module is in the
+//! pure core.
 
 use std::time::{Duration, Instant};
 
@@ -12,14 +13,12 @@ const LONGEST_SEQUENCE: usize = 16 * 1024;
 
 #[cfg(any(windows, test))]
 mod folder;
-#[cfg(any(windows, test))]
 mod start;
 
 #[cfg(any(windows, test))]
 pub(crate) use folder::FolderScanner;
 
-#[cfg(windows)]
-pub(crate) use start::Integration;
+pub(crate) use start::{Integration, STARTUP_FILES};
 
 /// A mark that a shell prints in OSC 133 around its prompt and each command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

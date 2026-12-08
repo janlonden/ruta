@@ -1,19 +1,37 @@
-//! What Ruta adds to a shell to start it with shell integration (ADR 0005). This module is in
-//! the pure core. Only Windows shells get it, so the app builds it on Windows and the tests
-//! check it everywhere.
+//! What Ruta adds to a shell to start it with shell integration: arguments and variables for
+//! pwsh, powershell and cmd on Windows (ADR 0005), and for zsh, bash and fish on macOS and
+//! Linux, which read startup files of Ruta's (ADR 0013). This module is in the pure core. The
+//! shell host writes the startup files and starts the shell.
 
-use crate::shell_program::ShellKind;
+use std::path::Path;
 
-/// What Ruta adds to a shell to start it with shell integration (ADR 0005).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Integration {
+use crate::command::Platform;
+use crate::shell_program::{ShellKind, program_name};
+
+/// What Ruta adds to a shell to start it with shell integration. The default adds nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Integration {
+    /// Arguments before the shell's own.
+    pub(crate) leading: Vec<String>,
     /// Arguments after the shell's own.
-    Arguments(Vec<String>),
-    /// The value of cmd's `PROMPT` variable.
-    Prompt(String),
-    /// The shell gets no integration.
-    None,
+    pub(crate) trailing: Vec<String>,
+    /// Variables that the shell gets on top of the environment it inherits.
+    pub(crate) variables: Vec<(String, String)>,
 }
+
+/// The startup files of zsh, bash and fish, each with its path in the folder of the startup
+/// files that `Integration::for_shell` takes.
+pub(crate) const STARTUP_FILES: [(&str, &str); 2] = [
+    (ZSH_STARTUP_FILE, include_str!("start/ruta.zsh")),
+    (BASH_STARTUP_FILE, include_str!("start/ruta.bash")),
+];
+
+/// The folder of the startup files that zsh gets as `ZDOTDIR`.
+const ZSH_FOLDER: &str = "zsh";
+/// The file in `ZSH_FOLDER` that zsh reads first.
+const ZSH_STARTUP_FILE: &str = "zsh/.zshenv";
+/// The file that bash in POSIX mode gets as `ENV`.
+const BASH_STARTUP_FILE: &str = "bash/ruta.bash";
 
 impl Integration {
     /// The script that PowerShell runs after the profile, with `-NoExit` so that it stays open.
@@ -31,31 +49,155 @@ impl Integration {
     /// The prompt that cmd shows when the `PROMPT` variable is unset.
     const CMD_DEFAULT_PROMPT: &str = "$P$G";
 
-    /// The integration of the shell that `program` starts with `arguments`, picked from the
-    /// program's file name as its quoting is. `user_prompt` is the `PROMPT` variable that cmd
-    /// would otherwise get. PowerShell whose arguments run a command or a file of the user's
-    /// gets none, because those parameters take the rest of the command line.
+    /// The integration of the shell that `program` starts with `arguments` on `platform`,
+    /// picked from the program's file name as its quoting is. `variable` gives a variable of the environment
+    /// that the shell would otherwise get, such as cmd's `PROMPT` or zsh's `ZDOTDIR`.
+    /// `startup_files` is the folder that holds `STARTUP_FILES`, and zsh, bash and fish get
+    /// no integration without it. PowerShell whose arguments run a command or a file of the
+    /// user's gets none, because those parameters take the rest of the command line.
     pub(crate) fn for_shell(
         program: &str,
         arguments: &[String],
-        user_prompt: Option<&str>,
+        startup_files: Option<&Path>,
+        platform: Platform,
+        variable: impl Fn(&str) -> Option<String>,
     ) -> Integration {
         match ShellKind::of_program(program) {
             ShellKind::PowerShell if arguments.iter().any(|argument| runs_users_own(argument)) => {
-                Integration::None
+                Integration::default()
             }
-            ShellKind::PowerShell => Integration::Arguments(vec![
-                "-NoExit".into(),
-                "-Command".into(),
-                Integration::POWERSHELL_SCRIPT.into(),
-            ]),
+            ShellKind::PowerShell => Integration {
+                trailing: vec![
+                    "-NoExit".into(),
+                    "-Command".into(),
+                    Integration::POWERSHELL_SCRIPT.into(),
+                ],
+                ..Integration::default()
+            },
             ShellKind::Cmd => {
-                let user_prompt = user_prompt
+                let user_prompt = variable("PROMPT")
                     .filter(|prompt| !prompt.is_empty())
-                    .unwrap_or(Integration::CMD_DEFAULT_PROMPT);
-                Integration::Prompt(format!("$e]9;9;$P$e\\{user_prompt}"))
+                    .unwrap_or_else(|| Integration::CMD_DEFAULT_PROMPT.into());
+                Integration::with_variables([(
+                    "PROMPT".into(),
+                    format!("$e]9;9;$P$e\\{user_prompt}"),
+                )])
             }
-            ShellKind::Posix => Integration::None,
+            ShellKind::Posix => startup_files
+                .and_then(Path::to_str)
+                .map_or_default(|folder| {
+                    Integration::for_posix_shell(program, arguments, folder, platform, &variable)
+                }),
+        }
+    }
+
+    /// The integration of zsh, bash or fish started with `arguments` on `platform`, which
+    /// read the startup files in `folder`.
+    fn for_posix_shell(
+        program: &str,
+        arguments: &[String],
+        folder: &str,
+        platform: Platform,
+        variable: &impl Fn(&str) -> Option<String>,
+    ) -> Integration {
+        match program_name(program).to_ascii_lowercase().as_str() {
+            "zsh" => Integration::with_variables(
+                std::iter::once(("ZDOTDIR".into(), format!("{folder}/{ZSH_FOLDER}")))
+                    .chain(variable("ZDOTDIR").map(|zdotdir| ("RUTA_ZSH_ZDOTDIR".into(), zdotdir))),
+            ),
+            "bash" if !is_bash_of_macos(program, platform) => {
+                BashStart::of(arguments).map_or_default(|start| start.integration(folder, variable))
+            }
+            _ => Integration::default(),
+        }
+    }
+
+    /// An integration that only sets `variables`.
+    fn with_variables(variables: impl IntoIterator<Item = (String, String)>) -> Integration {
+        Integration {
+            variables: variables.into_iter().collect(),
+            ..Integration::default()
+        }
+    }
+}
+
+/// Whether `program` on `platform` may be macOS's own bash, which is bash 3.2. bash 3.2 in
+/// POSIX mode reads its usual startup files and not the file that `ENV` names, so it would
+/// stay in POSIX mode without integration. A bash named without a folder may be that one.
+fn is_bash_of_macos(program: &str, platform: Platform) -> bool {
+    platform == Platform::MacOs && (program == "/bin/bash" || !program.contains('/'))
+}
+
+/// What the bash startup file must know of bash's arguments to read the startup files that
+/// bash would have read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct BashStart<'a> {
+    /// `--norc`: no bashrc.
+    norc: bool,
+    /// `--noprofile`: no profile at a login.
+    noprofile: bool,
+    /// The file of `--rcfile` or `--init-file`, which bash reads in place of `~/.bashrc`.
+    rcfile: Option<&'a str>,
+}
+
+impl<'a> BashStart<'a> {
+    /// What bash started with `arguments` reads, or `None` when it gets no integration: when
+    /// it runs a command (`-c`) or a script, which leaves it without a prompt, or is in POSIX
+    /// mode already (`--posix`).
+    fn of(arguments: &'a [String]) -> Option<BashStart<'a>> {
+        match arguments {
+            [] => Some(BashStart::default()),
+            [option, file, rest @ ..] if option == "--rcfile" || option == "--init-file" => {
+                BashStart::of(rest).map(|start| BashStart {
+                    rcfile: Some(file),
+                    ..start
+                })
+            }
+            // `-o` and `-O` take the name of an option.
+            [option, _, rest @ ..] if matches!(option.as_str(), "-o" | "+o" | "-O" | "+O") => {
+                BashStart::of(rest)
+            }
+            [argument, rest @ ..] => match argument.as_str() {
+                "--posix" | "--" => None,
+                "--norc" => BashStart::of(rest).map(|start| BashStart {
+                    norc: true,
+                    ..start
+                }),
+                "--noprofile" => BashStart::of(rest).map(|start| BashStart {
+                    noprofile: true,
+                    ..start
+                }),
+                long if long.starts_with("--") => BashStart::of(rest),
+                short if short.starts_with(['-', '+']) && !short.contains('c') => {
+                    BashStart::of(rest)
+                }
+                _ => None,
+            },
+        }
+    }
+
+    /// The integration of bash that reads the startup file in `folder`, where `variable`
+    /// gives a variable of bash's environment.
+    fn integration(&self, folder: &str, variable: &impl Fn(&str) -> Option<String>) -> Integration {
+        let flags: Vec<&str> = [
+            (variable("HISTFILE").is_none(), "histfile"),
+            (self.norc, "norc"),
+            (self.noprofile, "noprofile"),
+        ]
+        .into_iter()
+        .filter_map(|(is_set, flag)| is_set.then_some(flag))
+        .collect();
+        let variables = [
+            Some(("ENV".into(), format!("{folder}/{BASH_STARTUP_FILE}"))),
+            Some(("RUTA_BASH_INJECT".into(), flags.join(" "))),
+            variable("ENV").map(|env| ("RUTA_BASH_ENV".into(), env)),
+            self.rcfile
+                .map(|rcfile| ("RUTA_BASH_RCFILE".into(), rcfile.into())),
+        ];
+        Integration {
+            leading: vec!["--posix".into()],
+            variables: variables.into_iter().flatten().collect(),
+            ..Integration::default()
         }
     }
 }
