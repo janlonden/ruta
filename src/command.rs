@@ -520,9 +520,14 @@ impl Command {
             Command::CloseTerminal => {
                 Description::new("close-terminal", "Close terminal", "cmd-w", "ctrl-shift-w")
             }
-            Command::ReopenClosedTerminal => {
-                Description::new("reopen-closed-terminal", "Reopen closed terminal", "", "")
-            }
+            // On Linux, ctrl-shift-t opens a new terminal.
+            Command::ReopenClosedTerminal => Description::new(
+                "reopen-closed-terminal",
+                "Reopen closed terminal",
+                "cmd-shift-t",
+                "ctrl-shift-alt-t",
+            )
+            .on_windows("ctrl-shift-u"),
             Command::Focus(direction) => match direction {
                 Direction::Left => Description::new(
                     "focus-left",
