@@ -9,8 +9,8 @@
 # script wraps that binary and builds nothing.
 set -eu
 
-# The path is made absolute before the script changes folder, so a relative one still names
-# the same file.
+# The script makes the path absolute before it changes folder, because after the `cd` a
+# relative path would name a file in the repo's folder, not in the caller's.
 binary=''
 if [ $# -gt 0 ]; then
     binary="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
