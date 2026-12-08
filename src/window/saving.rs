@@ -26,6 +26,11 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        // A restore is the one place where the arrangement holds terminals without views: the
+        // saved arrangement places them all at once, with their rectangles, the minimized ones
+        // and the focus, and no step of `Arrangement` adds a terminal at a saved place. The
+        // loop below gives each one its view or takes it out before this function returns,
+        // so nothing draws or saves the window while the two records differ.
         let mut this = RutaWindow::with_arrangement(shell, restored.arrangement, window, cx);
         for terminal in restored.terminals {
             let folder = &terminal.folder;
