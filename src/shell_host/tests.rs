@@ -3,6 +3,7 @@
 //! Windows. This module also holds the helpers that start such a shell host for the tests of
 //! the PTY and the windows.
 
+use std::collections::BTreeMap;
 use std::io::Write;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
@@ -194,6 +195,7 @@ fn open(connection: &Connection) -> (ShellId, u32) {
             &testing::folder("shell"),
             SIZE,
             SCROLLBACK,
+            &BTreeMap::new(),
             &[],
             feed,
         )
@@ -273,6 +275,7 @@ fn a_shell_that_cant_start_says_why() {
             &testing::folder("missing"),
             SIZE,
             SCROLLBACK,
+            &BTreeMap::new(),
             &[],
             feed,
         )
@@ -304,7 +307,7 @@ fn type_and_disconnect(socket: &Path, folder: &Path, command: &[u8], shown: &str
     let first = Connection::connect(socket).unwrap();
     let (feed, term) = feed();
     let (shell, _) = first
-        .open(&sh(), folder, SIZE, SCROLLBACK, &[], feed)
+        .open(&sh(), folder, SIZE, SCROLLBACK, &BTreeMap::new(), &[], feed)
         .unwrap();
     first.input(shell, command);
     wait_for("the first window shows the output", || {
@@ -378,7 +381,9 @@ fn the_shell_host_keeps_the_scrollback_size_that_the_open_asked_for() {
     let folder = testing::folder("scrollback-size");
     let first = Connection::connect(&socket).unwrap();
     let (feed, _) = feed();
-    let (shell, _) = first.open(&sh(), &folder, SIZE, 50, &[], feed).unwrap();
+    let (shell, _) = first
+        .open(&sh(), &folder, SIZE, 50, &BTreeMap::new(), &[], feed)
+        .unwrap();
     first.input(shell, b"seq 1 200; touch done\r");
     wait_for_file(&folder, "done");
     drop(first);

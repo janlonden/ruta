@@ -1,5 +1,7 @@
 //! Tests of the messages between the window and the shell host.
 
+use std::collections::BTreeMap;
+
 use super::*;
 
 const SIZE: Size = Size {
@@ -16,6 +18,10 @@ fn every_message_to_the_host() -> Vec<ToHost> {
             request: RequestId(1),
             program: "/bin/zsh".into(),
             args: vec!["-l".into(), "ä b".into()],
+            env: BTreeMap::from([
+                ("EDITOR".into(), "hx".into()),
+                ("TERM".into(), String::new()),
+            ]),
             folder: PathBuf::from("/Users/jan/code/ruta"),
             size: SIZE,
             scrollback: 10_000,
@@ -26,6 +32,7 @@ fn every_message_to_the_host() -> Vec<ToHost> {
             request: RequestId(u32::MAX),
             program: "sh".into(),
             args: vec![],
+            env: BTreeMap::new(),
             folder: PathBuf::from("/"),
             size: SIZE,
             scrollback: 0,
@@ -182,6 +189,7 @@ fn a_folder_that_is_not_utf8_round_trips() {
         request: RequestId(1),
         program: "sh".into(),
         args: vec![],
+        env: BTreeMap::new(),
         folder,
         size: SIZE,
         scrollback: 10_000,

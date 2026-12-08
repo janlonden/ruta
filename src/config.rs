@@ -48,6 +48,8 @@ pub(crate) const SCROLLBACK_LINES: usize = 10_000;
 const SCROLLBACK_RANGE: RangeInclusive<usize> = 0..=100_000;
 const CURSOR_SHAPE: &str = "cursor.shape";
 const CURSOR_BLINK: &str = "cursor.blink";
+/// The table of the variables that every new shell gets.
+const ENV: &str = "env";
 /// The name of the folder of the user's theme files, next to the config file.
 pub(crate) const THEMES_FOLDER: &str = "themes";
 /// The columns of the grid when the config file sets none.
@@ -141,6 +143,9 @@ pub(crate) struct Config {
     /// The cursor of a terminal whose program sets none, from `cursor.shape` and
     /// `cursor.blink`.
     pub(crate) cursor: Cursor,
+    /// The variables that every new shell gets on top of Ruta's own, from the `[env]` table
+    /// (`docs/design.md`, Terminal features).
+    pub(crate) env: BTreeMap<String, String>,
     /// The commands that have a key, and the key as the file writes it.
     keys: BTreeMap<Command, String>,
     /// The keys of the settings that the file sets, which the settings sheet draws in the text
@@ -187,6 +192,7 @@ impl Config {
             check_for_updates: true,
             scrollback: SCROLLBACK_LINES,
             cursor: Cursor::default(),
+            env: BTreeMap::new(),
             keys: Command::ALL
                 .into_iter()
                 .map(|command| (command, command.default_keys(platform).to_string()))
@@ -392,6 +398,9 @@ impl Config {
                 )),
             }
         }
+        let (env, env_problems) = env(file.env.unwrap_or_default());
+        config.env = env;
+        problems.extend(env_problems);
 
         let (keys, key_problems) = file.keys.unwrap_or_default().into_iter().fold(
             (config.keys, Vec::new()),
@@ -938,6 +947,34 @@ fn as_written(value: &toml::Value) -> String {
     }
 }
 
+/// The variables of the `[env]` table that are a name and a string, and the problem with each
+/// variable that isn't.
+fn env(table: BTreeMap<String, toml::Value>) -> (BTreeMap<String, String>, Vec<String>) {
+    table.into_iter().fold(
+        (BTreeMap::new(), Vec::new()),
+        |(mut env, mut problems), (name, value)| {
+            match value {
+                _ if name.is_empty() => {
+                    problems.push(format!(
+                        r#"{ENV}: a variable needs a name, as in EDITOR = "hx""#
+                    ));
+                }
+                _ if name.contains('=') => problems.push(format!(
+                    "{ENV}: {name} is not a variable's name, because a name holds no ="
+                )),
+                toml::Value::String(text) => {
+                    env.insert(name, text);
+                }
+                other => problems.push(format!(
+                    "{ENV}.{name} must be a string, not {}",
+                    as_written(&other)
+                )),
+            }
+            (env, problems)
+        },
+    )
+}
+
 /// The problem with `value` for the key `name`, which must lie in `range`.
 fn range_problem(name: &str, value: i64, range: RangeInclusive<impl fmt::Display>) -> String {
     format!(
@@ -979,6 +1016,8 @@ struct File {
     check_for_updates: Option<bool>,
     scrollback: Option<i64>,
     cursor: Option<CursorTable>,
+    // `toml::Value` for the reason of `theme_mode`.
+    env: Option<BTreeMap<String, toml::Value>>,
 }
 
 impl File {

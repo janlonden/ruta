@@ -144,7 +144,8 @@ pub(crate) fn take_restored_shell(name: Option<&str>, cx: &mut App) -> RestoredS
 
 /// Starts `shell` in `folder` in a new PTY, and returns it with the receiver of its events.
 /// The terminal shows `restored_text` above the new shell, and keeps the lines of scrollback
-/// that the config file sets now (`docs/design.md`, Terminal features).
+/// that the config file sets now. The shell gets the `[env]` table that the config file sets
+/// now (`docs/design.md`, Terminal features).
 ///
 /// # Errors
 ///
@@ -165,6 +166,7 @@ pub(crate) fn spawn(
             folder,
             INITIAL_SIZE,
             settings::config(cx).scrollback,
+            &settings::config(cx).env,
             restored_text,
         ),
         Some(ShellHost {

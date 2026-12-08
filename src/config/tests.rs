@@ -724,6 +724,38 @@ fn check_for_updates_is_on_by_default_and_the_file_can_turn_it_off() {
 }
 
 #[test]
+fn the_env_table_holds_the_variables_of_every_new_shell_and_is_empty_by_default() {
+    assert!(parse("").unwrap().env.is_empty());
+    let config = parse("[env]\nEDITOR = \"hx\"\nLANG = \"sv_SE.UTF-8\"\n").unwrap();
+    assert_eq!(
+        config.env,
+        BTreeMap::from([
+            ("EDITOR".to_string(), "hx".to_string()),
+            ("LANG".to_string(), "sv_SE.UTF-8".to_string()),
+        ])
+    );
+}
+
+#[test]
+fn a_variable_of_the_env_table_that_is_not_a_string_is_refused() {
+    assert_eq!(
+        problems("[env]\nLINES = 40\n"),
+        ["env.LINES must be a string, not 40"]
+    );
+}
+
+#[test]
+fn a_variable_of_the_env_table_without_a_name_or_with_an_equals_sign_in_it_is_refused() {
+    assert_eq!(
+        problems("[env]\n\"\" = \"yes\"\n\"A=B\" = \"yes\"\n"),
+        [
+            "env: a variable needs a name, as in EDITOR = \"hx\"",
+            "env: A=B is not a variable's name, because a name holds no =",
+        ]
+    );
+}
+
+#[test]
 fn an_unknown_setting_names_its_line() {
     let problems = problems("[grid]\ncolums = 30\n");
     assert_eq!(problems.len(), 1);

@@ -2,7 +2,7 @@
 //! of each and answers the windows that connect. It knows no grid and no arrangement (ADR 0008,
 //! ADR 0009). This module is in the edge layer.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
@@ -420,6 +420,7 @@ impl Host {
                 request,
                 program,
                 args,
+                env,
                 folder,
                 size,
                 scrollback,
@@ -430,6 +431,7 @@ impl Host {
                     window,
                     request,
                     &shell,
+                    &env,
                     &folder,
                     size,
                     scrollback,
@@ -517,8 +519,8 @@ impl Host {
         }
     }
 
-    /// Starts a shell whose output goes to `window`, below `restored_text`, and tells the
-    /// window. Its parsed terminal keeps `scrollback` lines.
+    /// Starts a shell with the variables of `env` whose output goes to `window`, below
+    /// `restored_text`, and tells the window. Its parsed terminal keeps `scrollback` lines.
     #[expect(
         clippy::too_many_arguments,
         reason = "the fields of `ToHost::Open` come on top of the window that sent it"
@@ -528,12 +530,13 @@ impl Host {
         window: WindowId,
         request: RequestId,
         shell: &Shell,
+        env: &BTreeMap<String, String>,
         folder: &Path,
         size: Size,
         scrollback: usize,
         restored_text: &[u8],
     ) {
-        let (hosted, control) = match hosted::spawn(shell, folder, size) {
+        let (hosted, control) = match hosted::spawn(shell, env, folder, size) {
             Ok(spawned) => spawned,
             Err(error) => {
                 let problem = format!("{error:#}");
