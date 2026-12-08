@@ -7,7 +7,8 @@ use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
 use super::*;
 use crate::config::SCROLLBACK_LINES;
-use crate::pty::{Size, term_config};
+use crate::pty::term_config;
+use crate::terminal_size::Size;
 
 const BLINKING_BAR: Cursor = Cursor {
     shape: Shape::Bar,

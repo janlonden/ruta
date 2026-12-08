@@ -11,8 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 pub(crate) use alacritty_terminal::event::Event;
-use alacritty_terminal::event::{EventListener, WindowSize};
-use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::event::EventListener;
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::{Config, Term};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
@@ -27,6 +26,7 @@ use crate::shell_integration::{CommandMark, CommandReport};
 use crate::shell_program::Shell;
 #[cfg(windows)]
 use crate::shell_program::program_name;
+use crate::terminal_size::Size;
 
 pub(crate) mod hosted;
 
@@ -102,44 +102,6 @@ impl ReportedCommands {
         *report = marks
             .iter()
             .fold(*report, |report, &mark| report.after(mark, now));
-    }
-}
-
-/// The size of a terminal in characters, and of one character cell in pixels.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Size {
-    /// The columns of text.
-    pub(crate) columns: u16,
-    /// The lines of text.
-    pub(crate) lines: u16,
-    /// The width of a character cell in pixels.
-    pub(crate) cell_width: u16,
-    /// The height of a character cell in pixels.
-    pub(crate) cell_height: u16,
-}
-
-impl Dimensions for Size {
-    fn total_lines(&self) -> usize {
-        self.lines as usize
-    }
-
-    fn screen_lines(&self) -> usize {
-        self.lines as usize
-    }
-
-    fn columns(&self) -> usize {
-        self.columns as usize
-    }
-}
-
-impl From<Size> for WindowSize {
-    fn from(size: Size) -> Self {
-        WindowSize {
-            num_lines: size.lines,
-            num_cols: size.columns,
-            cell_width: size.cell_width,
-            cell_height: size.cell_height,
-        }
     }
 }
 

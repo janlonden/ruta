@@ -22,7 +22,7 @@ use super::protocol::{
 use super::{CONNECT_INTERVAL, FLAG, Frames, PATIENCE, Stream};
 use crate::claude_session::SessionId;
 use crate::locking::lock;
-use crate::pty::Size;
+use crate::terminal_size::Size;
 
 mod reader;
 

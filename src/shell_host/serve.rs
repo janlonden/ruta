@@ -20,10 +20,10 @@ use super::protocol::{
 use super::terminal_file::{self, Occasion, TerminalFile};
 use super::{Frames, Stream, StreamListener};
 use crate::claude_session::SessionId;
-use crate::pty::Size;
 use crate::pty::hosted::{self, PtyControl, ShellOutput};
 #[cfg(any(windows, test))]
 use crate::shell_integration::FolderScanner;
+use crate::terminal_size::Size;
 
 /// The number the shell host gives a window's connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]

@@ -16,7 +16,8 @@ use super::screens::{self, Alternate, Screens};
 use crate::images::{self, Forwarding, Images};
 use crate::locking::lock;
 use crate::notification_sequence::{AnyText, NotificationScanner};
-use crate::pty::{Size, term_config};
+use crate::pty::term_config;
+use crate::terminal_size::Size;
 
 /// Whether a window received the bytes of an output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

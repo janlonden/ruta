@@ -17,9 +17,10 @@ use futures::channel::mpsc::UnboundedReceiver;
 
 use super::protocol::{ToHost, ToWindow};
 use super::*;
+use crate::pty::Listener;
 #[cfg(unix)]
 use crate::pty::{Event, FeedEvent};
-use crate::pty::{Listener, Size};
+use crate::terminal_size::Size;
 use crate::testing::{self, sh, wait_for};
 
 const SIZE: Size = Size {

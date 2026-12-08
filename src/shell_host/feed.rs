@@ -15,8 +15,9 @@ use futures::channel::mpsc::UnboundedReceiver;
 use crate::images::{self, Forwarding, Images};
 use crate::locking::lock;
 use crate::notification_sequence::NotificationScanner;
-use crate::pty::{Event, FeedEvent, Listener, ReportedCommands, ReportedFolder, Size, new_term};
+use crate::pty::{Event, FeedEvent, Listener, ReportedCommands, ReportedFolder, new_term};
 use crate::shell_integration::CommandMarkScanner;
+use crate::terminal_size::Size;
 
 /// The terminal state of one shell, its images, the parsers that read its output, the last
 /// folder the shell reported and what its OSC 133 marks reported.

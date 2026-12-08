@@ -26,8 +26,8 @@ use crate::look::{
     self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, GLYPH_PLACE_TOLERANCE, HIGHLIGHT_SHARE,
     LINE_HEIGHT, TEXT_LINE_THICKNESS,
 };
-use crate::pty::Size;
 use crate::settings;
+use crate::terminal_size::Size;
 
 /// Paints the visible character cells of one terminal and resizes the PTY to fit.
 pub(super) struct TerminalElement {

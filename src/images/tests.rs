@@ -8,7 +8,8 @@ use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
 use super::store::Format;
 use super::*;
-use crate::pty::{Size, term_config};
+use crate::pty::term_config;
+use crate::terminal_size::Size;
 
 /// The lines of scrollback of the terminals of these tests.
 const SCROLLBACK: usize = 100;
