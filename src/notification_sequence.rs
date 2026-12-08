@@ -219,13 +219,12 @@ impl Part<'_> {
     }
 }
 
-/// The notification that a complete OSC sequence finishes.
+/// The notification that a complete OSC sequence finishes. A cut sequence still posts, because
+/// its first bytes hold the title and the body up to their limits, unless control characters
+/// or a title far over its limit fill them.
 // A step of the scanner's hot path, so the waiting OSC 99 parts change in place.
 fn notification<T: KeptText>(sequence: Sequence, waiting: &mut Waiting<T>) -> Option<T> {
-    let sequence = match sequence {
-        Sequence::Whole(sequence) => sequence,
-        Sequence::Cut(_) => return None,
-    };
+    let (Sequence::Whole(sequence) | Sequence::Cut(sequence)) = sequence;
     match sequence {
         [b'9', b';', text @ ..] if !is_conemu_command(text) => Some(kept(b"", text)),
         [b'7', b'7', b'7', b';', rest @ ..] => {

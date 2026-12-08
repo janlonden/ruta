@@ -95,7 +95,7 @@ The file name of the shell program, in any case and without `.exe`, picks how a 
   - OSC 777 (`ESC ] 777 ; notify ; <title> ; <body> ST`): its title and its body.
   - OSC 99 (Kitty): the parts with one `i=` id make one notification. `p=title`, the default, gives the title and `p=body` the body, and the parts of one kind join. A part with `d=0` waits for more parts, and the notification posts when a part without `d=0` arrives. A part with no text, such as `a=focus`, adds nothing, and one whose parts had no text posts nothing. Ruta doesn't decode a base64 payload (`e=1`), so it adds nothing either.
   - An empty title falls back to the terminal's title, and an empty body to the terminal's folder as the toolbar shows it.
-  - Control characters in the text are dropped. The title stops at 200 characters, as a program's title does, and the body at 1,000.
+  - Control characters in the text are dropped. The title stops at 200 characters, as a program's title does, and the body at 1,000. Ruta keeps the first 16 KiB of a sequence, so a longer one still posts, with its title and body cut. A folder report longer than that reports no folder.
 - A terminal posts one notification per attention mark. More bells and notification sequences post nothing until the mark clears.
 - The app also asks for the window's attention. The Dock icon bounces once on macOS, X11 gets the urgency hint, and Wayland gets nothing.
 - A click on the notification activates the terminal's window and makes the terminal the focused terminal. A minimized terminal is restored first. On Wayland the window may stay behind, marked as demanding attention. When the terminal is gone, the click only activates the app.

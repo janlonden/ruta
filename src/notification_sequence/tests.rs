@@ -158,6 +158,23 @@ fn the_title_stops_at_200_characters_and_the_body_at_1000() {
     assert_eq!(texts(&[parts.as_bytes()]), [text(&"t".repeat(200), "")]);
 }
 
+/// The scanner keeps the first 16 KiB of a sequence, which holds a title and a body at their
+/// limits.
+#[test]
+fn a_sequence_longer_than_the_scanner_keeps_gives_its_title_and_body_cut_to_their_limits() {
+    let body = "b".repeat(100_000);
+    let osc_777 = format!("\x1b]777;notify;{};{body}\x07", "å".repeat(300));
+    let osc_9 = format!("\x1b]9;{body}\x1b\\");
+    assert_eq!(
+        texts(&[osc_777.as_bytes(), osc_9.as_bytes(), b"\x1b]9;next\x07"]),
+        [
+            text(&"å".repeat(200), &"b".repeat(1000)),
+            text("", &"b".repeat(1000)),
+            text("", "next"),
+        ]
+    );
+}
+
 #[test]
 fn a_read_with_two_sequences_gives_the_first() {
     assert_eq!(

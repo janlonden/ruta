@@ -79,3 +79,6 @@ impl Sequences {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;
