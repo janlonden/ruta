@@ -93,7 +93,7 @@ What a window has made of a shell's output so far: alacritty's terminal state wi
 _Avoid_: Window terminal, the window's terminal, feed
 
 **Title**:
-The name a **Terminal** shows on its title row: its rename, else the title its program set, else the command in the foreground or the shell's name. The window takes the **Focused terminal**'s title.
+The name a **Terminal** shows on its title row: its rename, else the title its program set, else the command in the foreground, else the command of the **Ended mark**, else the shell's name. The window takes the **Focused terminal**'s title.
 _Avoid_: Label, caption, tab name
 
 **Ended mark**:

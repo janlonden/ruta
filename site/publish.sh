@@ -23,8 +23,9 @@ done
 
 # The page names the version in its text, so a release that forgets the page stops here.
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml" | head -n 1)
-if ! grep -q "Ruta $version," "$root/site/index.html" || ! grep -q "releases/tag/v$version\"" "$root/site/index.html"; then
-    echo "publish.sh: site/index.html doesn't name version $version of Cargo.toml in its footer and its release link." >&2
+if ! grep -q "Ruta $version," "$root/site/index.html" || ! grep -q "releases/tag/v$version\"" "$root/site/index.html" ||
+    ! grep -q ">Version $version<" "$root/site/index.html"; then
+    echo "publish.sh: site/index.html doesn't name version $version of Cargo.toml in its footer, its release link and the link's text." >&2
     exit 1
 fi
 

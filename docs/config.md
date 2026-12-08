@@ -1,6 +1,6 @@
 # Config
 
-All settings live in `~/.config/ruta/config.toml`, in `$XDG_CONFIG_HOME/ruta/config.toml` when `XDG_CONFIG_HOME` is set and not empty, or in `%APPDATA%\ruta\config.toml` on Windows: the grid size, the keys, the font, the themes, the colors, the editor command, the shell, `shell-integration`, the `[env]` table, the cursor, `option-as-meta`, `check-for-updates`, `notify-after-seconds` and `scrollback`. Ruta reloads the file when it changes. The settings sheet, which "Settings" opens with `⌘,` (`Ctrl+Alt+,` on Linux, `Ctrl+,` on Windows), writes the keys it changes into the file and keeps your comments and the order of the keys. It covers the font family, the font size, `theme-mode`, `theme.light`, `theme.dark`, the shell, `shell-integration`, the editor, `option-as-meta`, `check-for-updates` and `notify-after-seconds`. "Open the config file" in the palette or the sheet opens the file in the editor.
+All settings live in `~/.config/ruta/config.toml`, in `$XDG_CONFIG_HOME/ruta/config.toml` when `XDG_CONFIG_HOME` is an absolute path, or in `%APPDATA%\ruta\config.toml` on Windows: the grid size, the keys, the font, the themes, the colors, the editor command, the shell, `shell-integration`, the `[env]` table, the cursor, `option-as-meta`, `check-for-updates`, `notify-after-seconds` and `scrollback`. Ruta reloads the file when it changes. The settings sheet, which "Settings" opens with `⌘,` (`Ctrl+Alt+,` on Linux, `Ctrl+,` on Windows), writes the keys it changes into the file and keeps your comments and the order of the keys. It covers the font family, the font size, `theme-mode`, `theme.light`, `theme.dark`, the shell, `shell-integration`, the editor, `option-as-meta`, `check-for-updates` and `notify-after-seconds`. "Open the config file" in the palette or the sheet opens the file in the editor.
 
 `shell` is a program and its arguments, as in `shell = ["C:\\Program Files\\Git\\bin\\bash.exe", "-l"]`. Without it a terminal runs `$SHELL` with `-l` on macOS and Linux, and `pwsh` or else `powershell` on Windows. A change applies to the next new terminal. `editor` is the command that "Open in editor" runs. It may hold `{file}`, `{line}` and `{column}`. Ruta puts the path, quoted for the terminal's shell, in place of `{file}`. It puts the line and the column that the preview marks in place of the other two, or `1` when the preview marks none. A command without `{file}` gets the path appended. Examples:
 
@@ -30,6 +30,47 @@ shell-integration = false
 scrollback = 50000
 ```
 
+`check-for-updates` is `true` by default. A release build of Ruta then asks GitHub at launch and every 24 hours whether a newer release exists, and shows an update pill when one does. A build from source never asks. `false` turns the checks off, and Ruta then makes no request at all. A change applies when Ruta reloads the file. The settings sheet shows it too.
+
+```toml
+check-for-updates = false
+```
+
+## Grid
+
+The `[grid]` table sets the number of columns and rows of the grid. `columns` is from 4 to 200 and `rows` from 2 to 200. The grid has 24 columns and 12 rows by default:
+
+```toml
+[grid]
+columns = 36
+rows = 18
+```
+
+A change applies at once to every window. Each terminal keeps its share of the grid, rounded to whole cells, and no terminal gets smaller than 4 columns by 2 rows. When the terminals of a window don't fit at that size, the window keeps its grid and shows why.
+
+## Keys
+
+The `[keys]` table binds a key to a command. The table names the command and gives the key as a string:
+
+```toml
+[keys]
+rename-terminal = "cmd-r"
+find-file = "cmd-shift-o"
+focus-left = ""
+```
+
+A key is written as its modifiers and the key, apart by `-`, as in `cmd-shift-p` or `ctrl-shift-alt-t`. The modifiers are `ctrl`, `alt`, `shift`, `fn` and `cmd`. `super` and `win` are other names for `cmd`, which is Cmd on macOS, Super on Linux and Win on Windows. `secondary` is Cmd on macOS and Ctrl on Linux and Windows. The key is one character, such as `p`, `1` or `,`, a function key from `f1` to `f35`, or one of `left`, `right`, `up`, `down`, `home`, `end`, `pageup`, `pagedown`, `enter`, `escape`, `tab`, `space`, `backspace`, `delete` and `insert`. A minus is the key `-` after the last `-`, as in `cmd--`. Keys apart by a space are pressed one after the other, as in `"ctrl-k ctrl-t"`.
+
+A key in the table replaces the command's default key, and an empty string, as in `focus-left = ""`, leaves the command with no key. The other commands keep their defaults. The config check refuses a name that is no command, a key it can't read, and two commands with the same key where both would work at once. On Linux it refuses Shift with a digit, such as `ctrl-shift-1`, because Linux reports the symbol that Shift and the digit type, so use `ctrl-alt-1`. On Windows it refuses Ctrl+Alt with a key that types a character, such as `ctrl-alt-2`, because Windows reports AltGr as Ctrl+Alt. A change applies at once.
+
+A command's name is a few words in lower case apart by `-`, close to its label in the palette, as in `close-terminal` for "Close terminal" and `find-file` for "Find a file". Some names are shorter than the label: `swap-left` is "Swap with the terminal to the left", `toggle-sidebar` is "Show or hide the sidebar", `toggle-full-screen` is "Enter or leave full screen" and `open-config` is "Open the config file". `restore-minimized-1` to `restore-minimized-9` restore the terminal at that place in the minimized bar. A few commands work only in one place and are not in the palette, such as `palette-select-next` and `palette-run` in the palette, `sidebar-select-next` and `sidebar-open-entry` in the sidebar, and `toggle-markdown-source` and `toggle-side-by-side-diff` in the preview. `src/command.rs` in Ruta's repository has every command with its name, its label and its default keys on macOS and on Linux, and on Windows where it differs.
+
+`option-as-meta` is for macOS and is `false` by default. Option and a key then type the character of the layout, such as `å`. `true` makes Option and a key send ESC and the character the key types without Option, as Alt does on Linux and Windows, which shells and editors read as Meta. `⌥←`, `⌥→` and `⌥⌫` send their line-editing bytes either way. While an input method such as a Chinese or Japanese input source is active, it takes Option and a letter first. The settings sheet shows it on macOS.
+
+```toml
+option-as-meta = true
+```
+
 ## Cursor
 
 `cursor.shape` is `"block"`, `"bar"` or `"underline"`, and `cursor.blink` is `true` or `false`. The cursor is a steady block by default:
@@ -43,6 +84,17 @@ blink = true
 A change applies at once to every terminal. A program that sets its own cursor, as Neovim does in insert mode, keeps it until the program resets it. A blinking cursor shows for 530 milliseconds and hides for 530, and starts over at each key. Only the terminal with the keyboard blinks.
 
 ## Font
+
+`font.family` is the one monospace font of all text, and `font.size` its size in pixels, from 6 to 72. The default is SF Mono on macOS, DejaVu Sans Mono on Linux and Cascadia Mono on Windows, at 12 pixels. A Windows without Cascadia Mono gets Consolas. A family that isn't installed draws as a proportional font. The font size commands, such as "Increase font size", change the size on top of `font.size` and don't write the file. The settings sheet shows both.
+
+`font.fallbacks` lists families that draw a character the font lacks, such as an emoji or a Nerd Font icon, tried in order before the platform's own fallback. It is empty by default. A family in it that isn't installed is skipped, and the config check doesn't call it a problem, so the same file works on machines with different fonts.
+
+```toml
+[font]
+family = "JetBrains Mono"
+size = 14
+fallbacks = ["Symbols Nerd Font Mono", "Noto Color Emoji"]
+```
 
 `font.ligatures` turns the font's ligatures on or off, and is `true` by default. It covers all text in the font: the terminals, the sidebar, the palette and the preview. With `false`, Ruta turns off the font features `liga` and `calt`, so `->` draws as two characters in Fira Code or JetBrains Mono. A font without ligatures looks the same either way.
 

@@ -35,7 +35,7 @@ alacritty_terminal = "=0.26.0"
 gpui-kit = { version = "=0.12.0", features = ["syntect"] }
 # The Markdown parser that GPUI Kit's text view uses, so a `#heading` link finds the headings that Rendered Markdown draws. Pinned to Kit's version.
 markdown = "=1.0.0"
-# The poller types in the trait of a PTY that alacritty's event loop reads, which `pty/scanning.rs` implements. Kept at alacritty's major version.
+# The poller types in the trait of a PTY that alacritty's event loop reads, which `pty/hosted.rs` implements. Kept at alacritty's major version.
 polling = "3"
 # The errors of the edge layer, with the context of what the app was doing.
 anyhow = "1"

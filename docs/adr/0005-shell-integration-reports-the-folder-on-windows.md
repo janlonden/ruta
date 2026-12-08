@@ -1,5 +1,7 @@
 # Shell integration reports the folder on Windows
 
+On 2026-12-08 the PowerShell script gained the exit status, which replaces the consequence that the integration reports only the folder. Each prompt now prints `OSC 133 ; D ; <code>` with the exit code of the last command and `OSC 133 ; A` before the folder. Where PSReadLine reads the command line, the script also wraps `PSConsoleHostReadLine`, which prints `OSC 133 ; C` after each line that isn't blank. A terminal on Windows still counts as running while its shell has a child process. cmd still reports only the folder. `docs/design.md` ("Terminal features") has the details.
+
 On Windows, the sidebar learns a terminal's folder from shell integration. Ruta wraps the prompt function of pwsh and powershell and sets cmd's `PROMPT` variable, so that each prompt prints its folder in an escape sequence (OSC 7 or OSC 9;9). Ruta parses the sequence itself, because vte 0.15 handles neither. Jan decided this on 2026-12-02.
 
 Windows has no `/proc/<pid>/cwd` and no `proc_pidinfo`. The process's working folder exists, but PowerShell's `cd` (`Set-Location`) doesn't change it. Asking the OS would give the folder where pwsh started, for the shell that Ruta starts by default.

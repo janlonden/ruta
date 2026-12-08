@@ -147,10 +147,7 @@ impl Screens<'_> {
             .as_ref()
             .and_then(|alternate| Some((alternate.grid, last_filled_line(alternate.grid)?)));
         let writer = match (alternate, primary) {
-            (Some((grid, last)), Some(_)) => writer
-                .background_of_the_theme()
-                .text("\r\n")
-                .lines_through(grid, last),
+            (Some((grid, last)), Some(_)) => writer.line_break().lines_through(grid, last),
             (Some((grid, last)), None) => writer.lines_through(grid, last),
             (None, _) => writer,
         };
@@ -295,8 +292,7 @@ impl Writer {
                 let writer = if wraps || line == bottom {
                     writer
                 } else {
-                    // A line that scrolls in takes the background of the cursor.
-                    writer.background_of_the_theme().text("\r\n")
+                    writer.line_break()
                 };
                 (writer, wraps)
             });
@@ -328,14 +324,13 @@ impl Writer {
         }
     }
 
-    /// Makes the new terminal write with the theme's background from now on.
+    /// Ends the line with the theme's style and no link. A line that scrolls in takes the
+    /// background of the cursor. A restored text that is too long keeps its end from a line
+    /// break, so each line after one must not rely on the style and link of the line before
+    /// (`terminal_file::above_new_shell`).
     #[must_use]
-    fn background_of_the_theme(self) -> Writer {
-        if self.pen.bg == Pen::default().bg {
-            self
-        } else {
-            self.pen(Pen::default())
-        }
+    fn line_break(self) -> Writer {
+        self.pen(Pen::default()).text("\r\n")
     }
 
     /// Writes `cell` at the cursor. The new terminal makes the spacers of a wide character
