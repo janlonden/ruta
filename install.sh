@@ -20,14 +20,12 @@ fail() {
     exit 1
 }
 
-# The archive of this machine's platform. A shell under Rosetta reports x86_64 on an Apple
-# Silicon Mac, so macOS asks the hardware instead of uname.
+# The archive of this machine's platform. The macOS archive holds an app for Apple Silicon
+# and Intel.
 archive_name() {
     case "$(uname -s)" in
     Darwin)
-        [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] ||
-            fail "releases exist only for Apple Silicon Macs. https://github.com/janlonden/ruta/blob/main/docs/install.md says how to build Ruta from source."
-        echo ruta-macos-aarch64.tar.gz
+        echo ruta-macos.tar.gz
         ;;
     Linux)
         case "$(uname -m)" in

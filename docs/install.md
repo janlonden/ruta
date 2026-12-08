@@ -1,12 +1,14 @@
 # Install Ruta
 
-On an Apple Silicon Mac, or on x86_64 or aarch64 Linux with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later):
+On a Mac, or on x86_64 or aarch64 Linux with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later):
 
     curl -fsSL https://github.com/janlonden/ruta/releases/latest/download/install.sh | sh
 
 On macOS the script puts `Ruta.app` in `/Applications`, or in `~/Applications` when your account can't write to `/Applications`. On Linux it puts the binary in `~/.local/bin` and the launcher entry in `~/.local/share/applications`, or in `$XDG_BIN_HOME` and `$XDG_DATA_HOME/applications` when those are set. Linux needs a Vulkan driver, which desktop distributions install by default.
 
 The app has an ad-hoc signature and Apple hasn't notarized it. The script downloads it with curl, which doesn't mark the file as downloaded, so macOS opens it without a warning. `docs/adr/0004-releases-with-an-install-script.md` has the reasons for this setup.
+
+The app needs macOS 12 or newer. It holds one binary for Apple Silicon and one for Intel, and macOS starts the one for its processor. Jan tests Ruta only on Apple Silicon, so the Intel build is built and untested.
 
 On Windows 11, in PowerShell:
 

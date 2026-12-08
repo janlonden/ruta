@@ -1,77 +1,83 @@
 #!/bin/sh
-# Tests which archive install.sh asks for on each platform, or how it refuses one. It runs
-# install.sh with fake uname, sysctl and curl first on PATH. The fake curl records the URL
-# it was asked for and fails, so install.sh stops before it installs anything.
+# Tests which archive install.sh asks for on each machine, or the error it stops with. The
+# script runs with fake `uname`, `sysctl` and `curl` first on PATH. The fake curl writes the URL
+# it was asked for to a file and fails, so the script stops before it installs anything.
 #
-# Usage: ./install-test.sh
+# Usage: ./install-test.sh   (check.sh's mac part and check.yml's macOS and Linux jobs run it)
 set -u
 
 cd "$(dirname "$0")"
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-mkdir "$work/bin" "$work/home"
+fakes=$(mktemp -d)
+trap 'rm -rf "$fakes"' EXIT
+failed=0
 
-cat >"$work/bin/uname" <<'EOF'
+# `uname -s` prints $FAKE_KERNEL and `uname -m` prints $FAKE_MACHINE.
+cat >"$fakes/uname" <<'EOF'
 #!/bin/sh
 case ${1:-} in
 -m) echo "$FAKE_MACHINE" ;;
-*) echo "$FAKE_SYSTEM" ;;
+*) echo "$FAKE_KERNEL" ;;
 esac
 EOF
-cat >"$work/bin/sysctl" <<'EOF'
+# An empty $FAKE_ARM64 is a Mac without the key hw.optional.arm64, where sysctl fails.
+cat >"$fakes/sysctl" <<'EOF'
 #!/bin/sh
-echo "${FAKE_ARM64:-0}"
+[ -n "$FAKE_ARM64" ] || { echo "sysctl: unknown oid 'hw.optional.arm64'" >&2; exit 1; }
+echo "$FAKE_ARM64"
 EOF
-cat >"$work/bin/curl" <<'EOF'
+cat >"$fakes/curl" <<'EOF'
 #!/bin/sh
 for arg; do url=$arg; done
-echo "$url" >"$FAKE_CURL_LOG"
+echo "$url" >>"$FAKES/urls"
 exit 22
 EOF
-chmod +x "$work/bin/uname" "$work/bin/sysctl" "$work/bin/curl"
+chmod +x "$fakes/uname" "$fakes/sysctl" "$fakes/curl"
 
-failed=0
-
-# Runs install.sh as on a machine whose `uname -s` prints $1 and `uname -m` prints $2.
+# Runs install.sh as on a machine with this `uname -s`, `uname -m` and hw.optional.arm64, and
+# sets $asked to the first archive it asked curl for and $error to what it printed on stderr.
 run_install() {
-    rm -f "$work/url" "$work/err"
-    FAKE_SYSTEM=$1 FAKE_MACHINE=$2 FAKE_CURL_LOG="$work/url" HOME="$work/home" \
-        PATH="$work/bin:$PATH" sh install.sh >/dev/null 2>"$work/err"
+    rm -f "$fakes/urls"
+    error=$(FAKES=$fakes FAKE_KERNEL=$1 FAKE_MACHINE=$2 FAKE_ARM64=$3 HOME=$fakes \
+        PATH="$fakes:$PATH" sh install.sh 2>&1 >/dev/null)
+    asked=$(head -n 1 "$fakes/urls" 2>/dev/null)
+    asked=${asked##*/}
 }
 
-# expect_archive <uname -s> <uname -m> <archive>
+# expect_archive <case> <uname -s> <uname -m> <hw.optional.arm64> <archive>
 expect_archive() {
-    run_install "$1" "$2"
-    url=$(cat "$work/url" 2>/dev/null)
-    case $url in
-    */"$3") echo "ok: $1 $2 asks for $3" ;;
+    run_install "$2" "$3" "$4"
+    if [ "$asked" != "$5" ]; then
+        echo "install-test: $1: asked for '$asked', expected '$5'. stderr: $error" >&2
+        failed=1
+    fi
+}
+
+# expect_error <case> <uname -s> <uname -m> <hw.optional.arm64> <part of the error>
+expect_error() {
+    run_install "$2" "$3" "$4"
+    case $error in
+    *"$5"*) [ -z "$asked" ] || {
+        echo "install-test: $1: asked for '$asked', expected no download" >&2
+        failed=1
+    } ;;
     *)
-        echo "FAILED: $1 $2 should ask for $3, asked for '${url}', said: $(cat "$work/err")"
+        echo "install-test: $1: printed '$error', expected '$5'" >&2
         failed=1
         ;;
     esac
 }
 
-# expect_refusal <uname -s> <uname -m> <text of the error>
-expect_refusal() {
-    if run_install "$1" "$2"; then
-        echo "FAILED: $1 $2 should fail, and install.sh exited with 0"
-        failed=1
-    elif [ -e "$work/url" ]; then
-        echo "FAILED: $1 $2 should download nothing, and asked for $(cat "$work/url")"
-        failed=1
-    elif ! grep -qF "$3" "$work/err"; then
-        echo "FAILED: $1 $2 should say '$3', and said: $(cat "$work/err")"
-        failed=1
-    else
-        echo "ok: $1 $2 is refused"
-    fi
-}
+expect_archive "macOS on Apple Silicon" Darwin arm64 1 ruta-macos.tar.gz
+expect_archive "macOS under Rosetta" Darwin x86_64 1 ruta-macos.tar.gz
+expect_archive "macOS on Intel" Darwin x86_64 0 ruta-macos.tar.gz
+expect_archive "macOS without hw.optional.arm64" Darwin x86_64 '' ruta-macos.tar.gz
+expect_error "FreeBSD" FreeBSD amd64 '' "releases exist only for macOS and Linux."
+expect_archive "Linux on x86_64" Linux x86_64 '' ruta-linux-x86_64.tar.gz
+expect_archive "Linux on aarch64" Linux aarch64 '' ruta-linux-aarch64.tar.gz
+expect_archive "Linux on arm64" Linux arm64 '' ruta-linux-aarch64.tar.gz
+expect_error "Linux on riscv64" Linux riscv64 '' "docs/install.md says how to build Ruta from source."
 
-expect_archive Linux x86_64 ruta-linux-x86_64.tar.gz
-expect_archive Linux aarch64 ruta-linux-aarch64.tar.gz
-expect_archive Linux arm64 ruta-linux-aarch64.tar.gz
-expect_refusal Linux riscv64 "docs/install.md says how to build Ruta from source"
-
-[ "$failed" = 0 ] || exit 1
-echo "install-test: ok"
+if [ "$failed" = 0 ]; then
+    echo "install-test: ok"
+fi
+exit "$failed"

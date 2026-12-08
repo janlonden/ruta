@@ -17,9 +17,8 @@ env:
   GH_TOKEN: ${{ github.token }}
   TAG: ${{ github.ref_name }}
   # Makes every build of this workflow an Installed Ruta, which checks GitHub for an Update
-  # (`update::Build` in src/update.rs). It is set for the whole workflow, because
-  # macos/bundle.sh runs `cargo build --release` again, and without it that build would lack
-  # the flag.
+  # (`update::Build` in src/update.rs). It is set for the whole workflow, so no build job can
+  # lack it.
   RUTA_INSTALLED: "1"
 
 jobs:
@@ -45,14 +44,27 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
-      - run: rustup update stable --no-self-update && rustup default stable
+      - run: |
+          rustup update stable --no-self-update && rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
       # `--locked` stops the build when Cargo.lock doesn't match Cargo.toml, so the release
-      # has the dependencies that the gate tested. bundle.sh then finds the build done.
-      - run: cargo build --release --locked
-      - run: macos/bundle.sh
+      # has the dependencies that the gate tested. The runner has Apple Silicon and builds the
+      # Intel binary as a cross build, which needs no other toolchain on macOS.
+      - run: cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+      # One universal binary in the app runs on both kinds of Mac, so the release has one
+      # macOS archive and install.sh needs no check of the hardware.
+      - run: |
+          mkdir -p target/universal
+          lipo -create -output target/universal/ruta \
+            target/aarch64-apple-darwin/release/ruta target/x86_64-apple-darwin/release/ruta
+      - run: macos/bundle.sh target/universal/ruta
+      - name: Check that the app holds both architectures
+        run: |
+          archs=$(lipo -archs target/release/Ruta.app/Contents/MacOS/ruta)
+          [ "$archs" = "x86_64 arm64" ] || { echo "The app's binary has the architectures '$archs', not 'x86_64 arm64'."; exit 1; }
       - name: Upload Ruta.app
         run: |
-          archive=ruta-macos-aarch64.tar.gz
+          archive=ruta-macos.tar.gz
           tar -czf "$archive" -C target/release Ruta.app
           shasum -a 256 "$archive" >"$archive.sha256"
           gh release upload "$TAG" "$archive" "$archive.sha256"

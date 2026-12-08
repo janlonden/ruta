@@ -14,10 +14,10 @@ parts=${*:-mac linux windows}
 failed=''
 
 mac() {
-    ./install-test.sh &&
-        cargo fmt --check &&
+    cargo fmt --check &&
         cargo clippy --locked --all-targets -- -D warnings &&
-        cargo test --locked
+        cargo test --locked &&
+        ./install-test.sh
 }
 
 linux() {
