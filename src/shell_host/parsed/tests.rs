@@ -117,3 +117,18 @@ fn a_temporary_file_that_the_protocol_names_is_deleted_after_the_read() {
     assert!(window_shows_image(&forward, 0, 0));
     assert!(!path.exists());
 }
+
+#[test]
+fn an_inline_file_of_iterm2_reaches_the_window_and_the_state_keeps_it() {
+    let mut command = b"\x1b]1337;File=inline=1:".to_vec();
+    command.extend_from_slice(images::base64_of(&png()).as_bytes());
+    command.push(0x07);
+    let mut terminal = ParsedTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
+
+    let forward = terminal
+        .advance(&command, Delivery::Sent)
+        .forward
+        .into_owned();
+    assert!(window_shows_image(&forward, 0, 0));
+    assert!(window_shows_image(&terminal.take_replay().state, 0, 0));
+}

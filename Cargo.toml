@@ -57,8 +57,8 @@ miniz_oxide = "0.8"
 [dev-dependencies]
 gpui = { package = "gpui-pre", version = "=0.3.15", features = ["test-support"] }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["font-kit", "runtime_shaders", "test-support"] }
-# The frame type that `render_to_image` returns, and the PNG files of the image tests.
-image = { version = "0.25", default-features = false, features = ["png"] }
+# The frame type that `render_to_image` returns, and the PNG, JPEG and GIF files of the image tests.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
 
 [build-dependencies]
 # Compiles the icon and the version into `ruta.exe` when the target is Windows, and does nothing for other targets. A `cfg(windows)` table would match the machine that builds, not the target. GPUI builds this crate on every machine already.

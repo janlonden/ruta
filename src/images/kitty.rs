@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use super::base64;
 use super::cells::Cursor;
+use super::headers;
 use super::store::{Drawn, Format, Image, LIMIT, Placement, Screen, Source};
 
 /// The control data of a command, `G<key>=<value>,…` before the `;` of its data, with the
@@ -336,7 +337,7 @@ pub(crate) fn image(controls: &Controls, bytes: Vec<u8>) -> Result<Image, Error>
     };
     let (format, width, height, bytes) = match controls.format {
         100 => {
-            let (width, height) = png_size(&bytes).ok_or(BAD_PNG)?;
+            let (width, height) = headers::png_size(&bytes).ok_or(BAD_PNG)?;
             (Format::Png, width, height, bytes)
         }
         24 | 32 => {
@@ -371,19 +372,6 @@ pub(crate) fn image(controls: &Controls, bytes: Vec<u8>) -> Result<Image, Error>
         return Err(TOO_BIG);
     }
     Ok(image)
-}
-
-/// The width and height in a PNG file's header.
-fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
-    let header = bytes.strip_prefix(SIGNATURE)?.get(4..16)?;
-    let (kind, size) = header.split_at(4);
-    if kind != b"IHDR" {
-        return None;
-    }
-    let width = u32::from_be_bytes(size[..4].try_into().ok()?);
-    let height = u32::from_be_bytes(size[4..].try_into().ok()?);
-    (width > 0 && height > 0).then_some((width, height))
 }
 
 /// The size of a character cell in pixels.

@@ -231,4 +231,5 @@ fn an_image_whose_lines_leave_the_scrollback_is_dropped_with_them() {
     assert!(terminal.print(b"\x1b_Ga=p,i=1\x1b\\")[0].contains("ENOENT"));
 }
 
+mod iterm;
 mod sixel;

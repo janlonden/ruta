@@ -1,0 +1,212 @@
+//! iTerm2's inline files, `ESC ] 1337 ; File = <arguments> : <base64> BEL`: their arguments,
+//! the image that a file holds, and where it draws (`docs/design.md`, Terminal features). The
+//! sizes follow iTerm2's `VT100InlineImageHelper`. This module is in the pure core.
+
+use std::sync::Arc;
+
+use super::headers;
+use super::kitty::CellSize;
+use super::store::{Drawn, Format, Image, ImageKey, Placement, Screen, Source};
+
+/// A width or a height that an inline file asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Length {
+    /// The image's own size, or the size that keeps its shape next to the other length.
+    Auto,
+    Cells(u32),
+    Pixels(u32),
+    /// A percent of the terminal's width or height.
+    Percent(u32),
+}
+
+impl Length {
+    /// The length of `value`: `N`, `Npx`, `N%` or `auto`. A value that is none of them is
+    /// `Auto`.
+    fn parse(value: &[u8]) -> Length {
+        let number =
+            |digits: &[u8]| -> Option<u32> { std::str::from_utf8(digits).ok()?.parse().ok() };
+        let length = if let Some(digits) = value.strip_suffix(b"px") {
+            number(digits).map(Length::Pixels)
+        } else if let Some(digits) = value.strip_suffix(b"%") {
+            number(digits).map(Length::Percent)
+        } else {
+            number(value).map(Length::Cells)
+        };
+        length.unwrap_or(Length::Auto)
+    }
+}
+
+/// The arguments of an inline file and its contents in base64.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct InlineFile<'a> {
+    /// `inline=1` shows the file. Without it, the file is a download, which draws nothing.
+    pub(crate) inline: bool,
+    pub(crate) width: Length,
+    pub(crate) height: Length,
+    /// `preserveAspectRatio=0` stretches the image to the width and the height.
+    pub(crate) preserve_aspect_ratio: bool,
+    pub(crate) contents: &'a [u8],
+}
+
+impl InlineFile<'_> {
+    /// The inline file of `command`, the bytes after `File=`: arguments `key=value` split by
+    /// semicolons, a colon, and the contents. `None` without the colon.
+    pub(crate) fn parse(command: &[u8]) -> Option<InlineFile<'_>> {
+        let colon = command.iter().position(|&byte| byte == b':')?;
+        let (arguments, contents) = (&command[..colon], &command[colon + 1..]);
+        let file = InlineFile {
+            inline: false,
+            width: Length::Auto,
+            height: Length::Auto,
+            preserve_aspect_ratio: true,
+            contents,
+        };
+        Some(
+            arguments
+                .split(|&byte| byte == b';')
+                .filter_map(|pair| {
+                    let at = pair.iter().position(|&byte| byte == b'=')?;
+                    Some((&pair[..at], &pair[at + 1..]))
+                })
+                .fold(file, |file, (key, value)| match key {
+                    b"inline" => InlineFile {
+                        inline: value == b"1",
+                        ..file
+                    },
+                    b"width" => InlineFile {
+                        width: Length::parse(value),
+                        ..file
+                    },
+                    b"height" => InlineFile {
+                        height: Length::parse(value),
+                        ..file
+                    },
+                    b"preserveAspectRatio" => InlineFile {
+                        preserve_aspect_ratio: value != b"0",
+                        ..file
+                    },
+                    _ => file,
+                }),
+        )
+    }
+}
+
+/// The image that the bytes of a file hold: a PNG, JPEG or GIF file, the GIF cut to its first
+/// frame. `None` for any other file.
+pub(crate) fn image(bytes: Vec<u8>) -> Option<Image> {
+    let (format, (width, height), bytes) = if let Some(size) = headers::png_size(&bytes) {
+        (Format::Png, size, bytes)
+    } else if let Some(size) = headers::jpeg_size(&bytes) {
+        (Format::Jpeg, size, bytes)
+    } else {
+        let size = headers::gif_size(&bytes)?;
+        (Format::Gif, size, headers::first_gif_frame(&bytes)?)
+    };
+    Some(Image {
+        format,
+        width,
+        height,
+        bytes: Arc::from(bytes),
+    })
+}
+
+/// The room on the terminal's screen for a placement at the cursor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Room {
+    /// The terminal's columns and lines, which percents count from.
+    pub(crate) columns: u32,
+    pub(crate) lines: u32,
+    /// The cursor's column.
+    pub(crate) column: u32,
+}
+
+/// Where `file` draws `image`, the image `key`, on character cells of `cell`. A placement
+/// wider than the columns from the cursor to the right edge shrinks to them, with its height
+/// in proportion. The image sits in the placement's top left corner: as large as fits with its
+/// shape kept, or stretched to the width and the height with `preserveAspectRatio=0`.
+pub(crate) fn placement(
+    file: &InlineFile,
+    image: &Image,
+    key: ImageKey,
+    cell: CellSize,
+    room: Room,
+    screen: Screen,
+) -> Placement {
+    let cell_width = f32::from(cell.width.max(1));
+    let cell_height = f32::from(cell.height.max(1));
+    let (image_width, image_height) = (image.width as f32, image.height as f32);
+    let cells = |pixels: f32, cell: f32| (pixels / cell).ceil() as u32;
+    let fraction = |percent: u32| percent.min(100) as f32 / 100.;
+    let both_auto = file.width == Length::Auto && file.height == Length::Auto;
+    // The size asked for, in character cells and in pixels. An `Auto` next to another length
+    // waits for it.
+    let width = match file.width {
+        Length::Cells(columns) => Some((columns, columns as f32 * cell_width)),
+        Length::Pixels(pixels) => Some((cells(pixels as f32, cell_width), pixels as f32)),
+        Length::Percent(percent) => {
+            let pixels = room.columns as f32 * cell_width * fraction(percent);
+            Some((
+                (room.columns as f32 * fraction(percent)).ceil() as u32,
+                pixels,
+            ))
+        }
+        Length::Auto if both_auto => Some((cells(image_width, cell_width), image_width)),
+        Length::Auto => None,
+    };
+    let (mut rows, mut height) = match (file.height, width) {
+        (Length::Cells(rows), _) => (rows, rows as f32 * cell_height),
+        (Length::Pixels(pixels), _) => (cells(pixels as f32, cell_height), pixels as f32),
+        (Length::Percent(percent), _) => {
+            let pixels = room.lines as f32 * cell_height * fraction(percent);
+            (
+                (room.lines as f32 * fraction(percent)).ceil() as u32,
+                pixels,
+            )
+        }
+        (Length::Auto, Some((_, width))) if !both_auto => {
+            let pixels = width * image_height / image_width;
+            (cells(pixels, cell_height), pixels)
+        }
+        (Length::Auto, _) => (cells(image_height, cell_height), image_height),
+    };
+    let (mut columns, mut width) = width.unwrap_or_else(|| {
+        let pixels = height * image_width / image_height;
+        ((pixels / cell_width).round() as u32, pixels)
+    });
+    columns = columns.max(1);
+    rows = rows.max(1);
+    let room_width = room.columns.saturating_sub(room.column).max(1);
+    if columns > room_width {
+        let scale = room_width as f32 / columns as f32;
+        columns = room_width;
+        rows = ((rows as f32 * scale) as u32).max(1);
+        width = columns as f32 * cell_width;
+        height = rows as f32 * cell_height;
+    }
+    let (drawn_width, drawn_height) = if file.preserve_aspect_ratio {
+        let scale = (width / image_width).min(height / image_height);
+        (image_width * scale, image_height * scale)
+    } else {
+        (width, height)
+    };
+    Placement {
+        image: key,
+        id: None,
+        z: 0,
+        columns,
+        rows,
+        source: Source {
+            x: 0,
+            y: 0,
+            width: image.width,
+            height: image.height,
+        },
+        drawn: Drawn {
+            left: 0.,
+            top: 0.,
+            width: drawn_width / cell_width,
+            height: drawn_height / cell_height,
+        },
+        screen,
+    }
+}

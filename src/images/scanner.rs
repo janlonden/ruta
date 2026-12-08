@@ -4,6 +4,8 @@
 //! pure core.
 
 const ESCAPE: u8 = 0x1b;
+/// The bell, which ends an operating system command as `ESC \\` does.
+const BELL: u8 = 0x07;
 /// Cancel and substitute end a control string unfinished, as vte ends it.
 const CANCEL: u8 = 0x18;
 const SUBSTITUTE: u8 = 0x1a;
@@ -18,6 +20,9 @@ pub(crate) enum Kind {
     Apc,
     /// A device control string, `ESC P … ESC \`, which sixel images use.
     Dcs,
+    /// An operating system command, `ESC ] … BEL` or `ESC ] … ESC \`, which iTerm2's inline
+    /// files use.
+    Osc,
 }
 
 impl Kind {
@@ -26,6 +31,7 @@ impl Kind {
         match byte {
             b'_' => Some(Kind::Apc),
             b'P' => Some(Kind::Dcs),
+            b']' => Some(Kind::Osc),
             _ => None,
         }
     }
@@ -35,17 +41,45 @@ impl Kind {
         match self {
             Kind::Apc => b"\x1b_",
             Kind::Dcs => b"\x1bP",
+            Kind::Osc => b"\x1b]",
         }
     }
 
-    /// Whether a string of this kind whose first byte is `first` can carry an image: `G` for
-    /// Kitty's graphics protocol, `r` for the images in the state of a shell host's
-    /// terminal, and a parameter or the `q` of sixel. Other strings go on to vte.
-    fn carries_images(self, first: u8) -> bool {
+    /// The starts of the strings of this kind that can carry an image: `G` for Kitty's
+    /// graphics protocol, `r` for the images in the state of a shell host's terminal, a
+    /// parameter or the `q` of sixel, and `1337;File=` for iTerm2's inline files. Other
+    /// strings go on to vte.
+    fn heads(self) -> &'static [&'static [u8]] {
         match self {
-            Kind::Apc => matches!(first, b'G' | b'r'),
-            Kind::Dcs => first.is_ascii_digit() || matches!(first, b';' | b'q'),
+            Kind::Apc => &[b"G", b"r"],
+            Kind::Dcs => &[
+                b"0", b"1", b"2", b"3", b"4", b"5", b"6", b"7", b"8", b"9", b";", b"q",
+            ],
+            Kind::Osc => &[b"1337;File="],
         }
+    }
+
+    /// The head that `start`, the first bytes of a string, can still become, or `None` when
+    /// the string can't carry an image.
+    fn head_of(self, start: &[u8]) -> Option<&'static [u8]> {
+        self.heads().iter().copied().find(|head| {
+            let length = start.len().min(head.len());
+            start[..length] == head[..length]
+        })
+    }
+
+    /// Whether the bell ends a string of this kind.
+    fn ends_at_bell(self) -> bool {
+        match self {
+            Kind::Apc | Kind::Dcs => false,
+            Kind::Osc => true,
+        }
+    }
+
+    /// Whether `byte` ends a string of this kind: `ESC` starts its end or a new sequence, and
+    /// cancel and substitute end it unfinished.
+    fn ends_at(self, byte: u8) -> bool {
+        matches!(byte, ESCAPE | CANCEL | SUBSTITUTE) || (byte == BELL && self.ends_at_bell())
     }
 }
 
@@ -64,14 +98,15 @@ enum State {
     Text,
     /// After an `ESC` that ended the last read.
     Escape,
-    /// After `ESC` and an introducer, before the string's first byte.
+    /// After `ESC` and an introducer, while the string's first bytes, which the scanner holds,
+    /// still match a head of `Kind::heads`.
     Introduced(Kind),
     /// Inside a string that carries images.
     Collecting(Kind),
     /// After an `ESC` inside a string, which `\` makes the string's end.
     CollectingEscape(Kind),
     /// Inside a string longer than `LONGEST_STRING`, which is dropped.
-    Discarding,
+    Discarding(Kind),
     /// After an `ESC` inside a dropped string.
     DiscardingEscape,
 }
@@ -81,19 +116,21 @@ enum State {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Scanner {
     state: State,
-    /// The bytes of the string so far.
+    /// The bytes of the string so far, its head included.
     string: Vec<u8>,
 }
 
 impl Scanner {
     /// Whether `output` goes to vte whole: no string is open from an earlier read and none
-    /// starts in it.
+    /// that can carry an image starts in it.
     pub(crate) fn passes(&self, output: &[u8]) -> bool {
         self.state == State::Text
             && output.last() != Some(&ESCAPE)
-            && !output
-                .windows(2)
-                .any(|pair| pair[0] == ESCAPE && Kind::introduced_by(pair[1]).is_some())
+            && !output.windows(2).enumerate().any(|(at, pair)| {
+                pair[0] == ESCAPE
+                    && Kind::introduced_by(pair[1])
+                        .is_some_and(|kind| kind.head_of(&output[at + 2..]).is_some())
+            })
     }
 
     /// Hands each piece of `output` to `each`, in order. An `ESC` that ends `output`, and an
@@ -151,23 +188,33 @@ impl Scanner {
                 }
             }
             State::Introduced(kind) => {
-                if kind.carries_images(rest[0]) {
-                    self.string.clear();
-                    self.state = State::Collecting(kind);
-                } else {
-                    each(Piece::Bytes(kind.introducer()));
-                    self.state = State::Text;
+                self.string.push(rest[0]);
+                match kind.head_of(&self.string) {
+                    Some(head) if head.len() == self.string.len() => {
+                        self.state = State::Collecting(kind);
+                        at + 1
+                    }
+                    Some(_) => at + 1,
+                    None => {
+                        // The bytes held before this one are the start of a head, which gives
+                        // them back to vte from the head's own bytes.
+                        self.string.pop();
+                        let matched = self.string.len();
+                        let start = kind.head_of(&self.string).unwrap_or_default();
+                        each(Piece::Bytes(kind.introducer()));
+                        emit(each, &start[..matched.min(start.len())]);
+                        self.string.clear();
+                        self.state = State::Text;
+                        at
+                    }
                 }
-                at
             }
             State::Collecting(kind) => {
-                let end = rest
-                    .iter()
-                    .position(|&byte| matches!(byte, ESCAPE | CANCEL | SUBSTITUTE));
+                let end = rest.iter().position(|&byte| kind.ends_at(byte));
                 let taken = &rest[..end.unwrap_or(rest.len())];
                 if self.string.len() + taken.len() > LONGEST_STRING {
                     self.string = Vec::new();
-                    self.state = State::Discarding;
+                    self.state = State::Discarding(kind);
                     return at;
                 }
                 self.string.extend_from_slice(taken);
@@ -175,6 +222,11 @@ impl Scanner {
                     None => output.len(),
                     Some((end, ESCAPE)) => {
                         self.state = State::CollectingEscape(kind);
+                        at + end + 1
+                    }
+                    Some((end, BELL)) => {
+                        each(Piece::String(kind, std::mem::take(&mut self.string)));
+                        self.state = State::Text;
                         at + end + 1
                     }
                     // vte runs the cancel or the substitute after it drops the string.
@@ -197,22 +249,21 @@ impl Scanner {
                     at
                 }
             }
-            State::Discarding => {
-                match rest
-                    .iter()
-                    .position(|&byte| matches!(byte, ESCAPE | CANCEL | SUBSTITUTE))
-                {
-                    None => output.len(),
-                    Some(end) if rest[end] == ESCAPE => {
-                        self.state = State::DiscardingEscape;
-                        at + end + 1
-                    }
-                    Some(end) => {
-                        self.state = State::Text;
-                        at + end
-                    }
+            State::Discarding(kind) => match rest.iter().position(|&byte| kind.ends_at(byte)) {
+                None => output.len(),
+                Some(end) if rest[end] == ESCAPE => {
+                    self.state = State::DiscardingEscape;
+                    at + end + 1
                 }
-            }
+                Some(end) if rest[end] == BELL => {
+                    self.state = State::Text;
+                    at + end + 1
+                }
+                Some(end) => {
+                    self.state = State::Text;
+                    at + end
+                }
+            },
             State::DiscardingEscape => {
                 if rest[0] == b'\\' {
                     self.state = State::Text;

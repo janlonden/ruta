@@ -218,6 +218,8 @@ fn decode(image: &Image, cx: &App) -> Option<Arc<RenderImage>> {
     let (format, bytes) = image.to_file();
     let format = match format {
         FileFormat::Png => gpui::ImageFormat::Png,
+        FileFormat::Jpeg => gpui::ImageFormat::Jpeg,
+        FileFormat::Gif => gpui::ImageFormat::Gif,
         FileFormat::Pam => gpui::ImageFormat::Pnm,
     };
     gpui::Image::from_bytes(format, bytes)
