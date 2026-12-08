@@ -18,4 +18,4 @@ Windows 11 is the supported version. Windows 10 may work and is untested. Releas
 - Before the first Windows release, a run on a real Windows machine confirms that SmartScreen stays quiet for the downloaded exe.
 - `build.rs` embeds the checked-in `windows/icon.ico` in the exe through `embed-resource`. `windows/README.md` says how to make the icon by hand from `macos/icon.png`. `embed-resource` is a plain build dependency, and it does nothing when the target isn't Windows.
 - A release build on Windows needs `fxc.exe` from the Windows SDK, because GPUI compiles its shaders at build time there. The `windows-latest` runner has it.
-- Uninstalling means deleting the folder, the shortcut, the config and state folders, and the AppUserModelID key that GPUI writes under `HKCU\Software\Classes\AppUserModelId`. The README lists them.
+- Uninstalling means deleting the folder, the shortcut, the config and state folders, and the AppUserModelID key that GPUI writes under `HKCU\Software\Classes\AppUserModelId`. `docs/install.md` lists them.

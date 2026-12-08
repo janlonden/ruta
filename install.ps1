@@ -20,7 +20,7 @@
 
     $releases = 'https://github.com/janlonden/ruta/releases/latest/download'
     $archive = 'ruta-windows-x86_64.zip'
-    # The ID that Ruta gives its process and its notifications (src/window/attention.rs).
+    # The ID that Ruta gives its process and its notifications (src/window/notifications.rs).
     # Windows shows a notification with the name and icon of the Start menu shortcut that
     # carries the same ID.
     $appUserModelId = 'io.github.janlonden.ruta'
