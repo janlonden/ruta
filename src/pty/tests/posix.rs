@@ -22,16 +22,11 @@ fn spawn_with_env(
     size: Size,
     env: &BTreeMap<String, String>,
 ) -> anyhow::Result<(Pty, UnboundedReceiver<FeedEvent>)> {
-    Pty::spawn(
-        &shared_connection(),
-        &sh(),
-        folder,
-        size,
-        crate::config::SCROLLBACK_LINES,
-        env,
-        &[],
-        ShellIntegration::On,
-    )
+    let start = ShellStart {
+        env: env.clone(),
+        ..testing::shell_start(sh(), folder, size)
+    };
+    Pty::spawn(&shared_connection(), start)
 }
 
 #[test]

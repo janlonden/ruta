@@ -68,6 +68,10 @@ _Avoid_: Old output, history, snapshot
 What Ruta adds to a shell's start so that the shell tells Ruta its folder and the exit status of each command.
 _Avoid_: Prompt hook, OSC 7, folder report
 
+**Shell start**:
+What a new shell starts with: its program and arguments, the `[env]` table, its folder, its size, the lines of scrollback, its **Restored text** and whether it gets **Shell integration**. The window builds it from the config file and the **Terminal file**, and the **Shell host** starts the shell from it. The code's `ShellStart` is one.
+_Avoid_: Spawn options, open request, launch config
+
 **Title**:
 The name a **Terminal** shows on its title row: its rename, else the title its program set, else the command in the foreground or the shell's name. The window takes the **Focused terminal**'s title.
 _Avoid_: Label, caption, tab name

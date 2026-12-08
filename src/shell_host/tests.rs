@@ -3,7 +3,6 @@
 //! Windows. This module also holds the helpers that start such a shell host for the tests of
 //! the PTY and the windows.
 
-use std::collections::BTreeMap;
 use std::io::Write;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
@@ -21,7 +20,6 @@ use super::*;
 #[cfg(unix)]
 use crate::pty::{Event, FeedEvent};
 use crate::pty::{Listener, Size};
-use crate::shell_integration::ShellIntegration;
 use crate::testing::{self, sh, wait_for};
 
 const SIZE: Size = Size {
@@ -201,13 +199,7 @@ fn open(connection: &Connection) -> (ShellId, u32) {
     let (feed, _) = feed();
     connection
         .open(
-            &sh(),
-            &testing::folder("shell"),
-            SIZE,
-            SCROLLBACK,
-            &BTreeMap::new(),
-            &[],
-            ShellIntegration::On,
+            testing::shell_start(sh(), &testing::folder("shell"), SIZE),
             feed,
         )
         .unwrap()
@@ -282,13 +274,7 @@ fn a_shell_that_cant_start_says_why() {
     };
     let error = connection()
         .open(
-            &shell,
-            &testing::folder("missing"),
-            SIZE,
-            SCROLLBACK,
-            &BTreeMap::new(),
-            &[],
-            ShellIntegration::On,
+            testing::shell_start(shell, &testing::folder("missing"), SIZE),
             feed,
         )
         .unwrap_err();
@@ -319,16 +305,7 @@ fn type_and_disconnect(socket: &Path, folder: &Path, command: &[u8], shown: &str
     let first = Connection::connect(socket).unwrap();
     let (feed, term) = feed();
     let (shell, _) = first
-        .open(
-            &sh(),
-            folder,
-            SIZE,
-            SCROLLBACK,
-            &BTreeMap::new(),
-            &[],
-            ShellIntegration::On,
-            feed,
-        )
+        .open(testing::shell_start(sh(), folder, SIZE), feed)
         .unwrap();
     first.input(shell, command);
     wait_for("the first window shows the output", || {
@@ -404,13 +381,10 @@ fn the_shell_host_keeps_the_scrollback_size_that_the_open_asked_for() {
     let (feed, _) = feed();
     let (shell, _) = first
         .open(
-            &sh(),
-            &folder,
-            SIZE,
-            50,
-            &BTreeMap::new(),
-            &[],
-            ShellIntegration::On,
+            ShellStart {
+                scrollback: 50,
+                ..testing::shell_start(sh(), &folder, SIZE)
+            },
             feed,
         )
         .unwrap();

@@ -28,17 +28,11 @@ fn assert_folder_follows_cd_with_env(
 ) -> Pty {
     let start = testing::folder("integration-start");
     let target = testing::folder("integration-target");
-    let (pty, _events) = Pty::spawn(
-        &shared_connection(),
-        shell,
-        &start,
-        SIZE,
-        crate::config::SCROLLBACK_LINES,
-        env,
-        &[],
-        ShellIntegration::On,
-    )
-    .unwrap();
+    let shell_start = ShellStart {
+        env: env.clone(),
+        ..testing::shell_start(shell.clone(), &start, SIZE)
+    };
+    let (pty, _events) = Pty::spawn(&shared_connection(), shell_start).unwrap();
     assert_eq!(pty.folder(), Some(start));
     pty.write(format!("{}\r", cd(&target)).into_bytes());
     testing::wait_up_to(

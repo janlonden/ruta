@@ -19,6 +19,7 @@ use std::rc::Rc;
 use alacritty_terminal::tty;
 
 use super::hosted::{open_again_when_redriven, tty_options};
+use crate::shell_integration::ShellIntegration;
 use crate::testing;
 
 /// An open that fails with `errors` in turn, and then gives its number of tries, and how many

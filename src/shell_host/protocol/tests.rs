@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 
 use super::*;
+use crate::shell_integration::ShellIntegration;
+use crate::shell_program::Shell;
 
 const SIZE: Size = Size {
     columns: 120,
@@ -16,29 +18,37 @@ fn every_message_to_the_host() -> Vec<ToHost> {
         ToHost::Hello { version: VERSION },
         ToHost::Open {
             request: RequestId(1),
-            program: "/bin/zsh".into(),
-            args: vec!["-l".into(), "ä b".into()],
-            env: BTreeMap::from([
-                ("EDITOR".into(), "hx".into()),
-                ("TERM".into(), String::new()),
-            ]),
-            folder: PathBuf::from("/Users/jan/code/ruta"),
-            size: SIZE,
-            scrollback: 10_000,
-            restored_text: b"\x1b[31m$ ls\x1b[0m\r\n\x1b[90mRestored from 4 Dec 17:42\x1b[0m\r\n"
-                .to_vec(),
-            shell_integration: ShellIntegration::On,
+            start: ShellStart {
+                shell: Shell {
+                    program: "/bin/zsh".into(),
+                    args: vec!["-l".into(), "ä b".into()],
+                },
+                env: BTreeMap::from([
+                    ("EDITOR".into(), "hx".into()),
+                    ("TERM".into(), String::new()),
+                ]),
+                folder: PathBuf::from("/Users/jan/code/ruta"),
+                size: SIZE,
+                scrollback: 10_000,
+                restored_text:
+                    b"\x1b[31m$ ls\x1b[0m\r\n\x1b[90mRestored from 4 Dec 17:42\x1b[0m\r\n".to_vec(),
+                shell_integration: ShellIntegration::On,
+            },
         },
         ToHost::Open {
             request: RequestId(u32::MAX),
-            program: "sh".into(),
-            args: vec![],
-            env: BTreeMap::new(),
-            folder: PathBuf::from("/"),
-            size: SIZE,
-            scrollback: 0,
-            restored_text: Vec::new(),
-            shell_integration: ShellIntegration::Off,
+            start: ShellStart {
+                shell: Shell {
+                    program: "sh".into(),
+                    args: vec![],
+                },
+                env: BTreeMap::new(),
+                folder: PathBuf::from("/"),
+                size: SIZE,
+                scrollback: 0,
+                restored_text: Vec::new(),
+                shell_integration: ShellIntegration::Off,
+            },
         },
         ToHost::Input {
             shell: ShellId(7),
@@ -182,6 +192,47 @@ fn every_message_to_the_window_round_trips() {
     }
 }
 
+// A change to these bytes changes `VERSION` too, because a shell host of the old version would
+// read them wrong.
+#[test]
+#[cfg(unix)]
+fn an_open_keeps_its_bytes() {
+    let number = |number: u32| number.to_le_bytes().to_vec();
+    let field = |bytes: &[u8]| [number(bytes.len() as u32), bytes.to_vec()].concat();
+    let message = ToHost::Open {
+        request: RequestId(3),
+        start: ShellStart {
+            shell: Shell {
+                program: "sh".into(),
+                args: vec!["-l".into()],
+            },
+            env: BTreeMap::from([("A".into(), "b".into())]),
+            folder: PathBuf::from("/"),
+            size: SIZE,
+            scrollback: 500,
+            restored_text: b"old".to_vec(),
+            shell_integration: ShellIntegration::On,
+        },
+    };
+    let fields = [
+        vec![OPEN],
+        number(3),
+        field(b"sh"),
+        number(1),
+        field(b"-l"),
+        number(1),
+        field(b"A"),
+        field(b"b"),
+        field(b"/"),
+        vec![120, 0, 36, 0, 8, 0, 17, 0],
+        number(500),
+        field(b"old"),
+        number(1),
+    ]
+    .concat();
+    assert_eq!(body(&message.encode()), fields);
+}
+
 #[test]
 #[cfg(unix)]
 fn a_folder_that_is_not_utf8_round_trips() {
@@ -189,14 +240,18 @@ fn a_folder_that_is_not_utf8_round_trips() {
     let folder = PathBuf::from(std::ffi::OsStr::from_bytes(b"/tmp/caf\xe9"));
     let message = ToHost::Open {
         request: RequestId(1),
-        program: "sh".into(),
-        args: vec![],
-        env: BTreeMap::new(),
-        folder,
-        size: SIZE,
-        scrollback: 10_000,
-        restored_text: Vec::new(),
-        shell_integration: ShellIntegration::On,
+        start: ShellStart {
+            shell: Shell {
+                program: "sh".into(),
+                args: vec![],
+            },
+            env: BTreeMap::new(),
+            folder,
+            size: SIZE,
+            scrollback: 10_000,
+            restored_text: Vec::new(),
+            shell_integration: ShellIntegration::On,
+        },
     };
     assert_eq!(ToHost::decode(body(&message.encode())), Some(message));
 }

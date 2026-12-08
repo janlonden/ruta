@@ -11,7 +11,9 @@ use gpui::{App, AsyncApp};
 
 use crate::pty::{FeedEvent, Pty};
 use crate::settings;
-use crate::shell_host::{Connection, HostId, OtherVersion, RestoredShell, RunningShells, ShellId};
+use crate::shell_host::{
+    Connection, HostId, OtherVersion, RestoredShell, RunningShells, ShellId, ShellStart,
+};
 use crate::shell_program::Shell;
 use crate::terminal_view::INITIAL_SIZE;
 
@@ -161,16 +163,19 @@ pub(crate) fn spawn(
         Some(ShellHost {
             connection: Ok(connection),
             ..
-        }) => Pty::spawn(
-            connection,
-            shell,
-            folder,
-            INITIAL_SIZE,
-            settings::config(cx).scrollback,
-            &settings::config(cx).env,
-            restored_text,
-            settings::config(cx).shell_integration,
-        ),
+        }) => {
+            let config = settings::config(cx);
+            let start = ShellStart {
+                shell: shell.clone(),
+                env: config.env.clone(),
+                folder: folder.to_path_buf(),
+                size: INITIAL_SIZE,
+                scrollback: config.scrollback,
+                restored_text: restored_text.to_vec(),
+                shell_integration: config.shell_integration,
+            };
+            Pty::spawn(connection, start)
+        }
         Some(ShellHost {
             connection: Err(problem),
             ..

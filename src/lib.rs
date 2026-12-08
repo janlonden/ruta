@@ -8,8 +8,9 @@
 //!   `images/file.rs`, `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`,
 //!   `menu`, `mouse`, `notification_sequence`, `osc`, `over_grid`, `palette`, `percent_decoding`,
 //!   `pointer`, `position`, `preview`, `process/children.rs`, `saved`, `search`, `search_in_files`,
-//!   `settings_sheet`, `shell_host/parsed.rs`, `shell_host/protocol.rs`, `shell_host/screens.rs`,
-//!   `shell_host/socket.rs`, `shell_host/terminal_file.rs`, `shell_integration`, `shell_program`,
+//!   `settings_sheet`, `shell_host/parsed.rs`, `shell_host/protocol.rs`,
+//!   `shell_host/protocol/shell_start.rs`, `shell_host/screens.rs`, `shell_host/socket.rs`,
+//!   `shell_host/terminal_file.rs`, `shell_integration`, `shell_program`,
 //!   `shell_quoting`, `sidebar`, `sidebar_width`, `status`, `theme_picker`, `themes`, `toolbar`,
 //!   `update` and `welcome`.
 //! - The edge does I/O without GPUI: `cancel`, `git`, `local_time`, `locking`, `old_program`,

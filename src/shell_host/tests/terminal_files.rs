@@ -35,13 +35,7 @@ fn open_and_print(connection: &Connection, terminals: &Path) -> (ShellId, PathBu
     let (feed, term) = feed();
     let (shell, _) = connection
         .open(
-            &sh(),
-            &testing::folder("shell"),
-            SIZE,
-            SCROLLBACK,
-            &BTreeMap::new(),
-            &[],
-            ShellIntegration::On,
+            testing::shell_start(sh(), &testing::folder("shell"), SIZE),
             feed,
         )
         .unwrap();

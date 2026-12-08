@@ -2,7 +2,7 @@
 //! of each and answers the windows that connect. It knows no grid and no arrangement (ADR 0008,
 //! ADR 0009). This module is in the edge layer.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
@@ -14,7 +14,8 @@ use anyhow::Context;
 use super::files;
 use super::parsed::{Delivery, ParsedTerminal};
 use super::protocol::{
-    self, HostId, ListedShell, RequestId, RunningShells, ShellId, ToHost, ToWindow, VERSION,
+    self, HostId, ListedShell, RequestId, RunningShells, ShellId, ShellStart, ToHost, ToWindow,
+    VERSION,
 };
 use super::terminal_file::{self, Occasion, TerminalFile};
 use super::{Frames, Stream, StreamListener};
@@ -23,8 +24,6 @@ use crate::pty::Size;
 use crate::pty::hosted::{self, PtyControl, ShellOutput};
 #[cfg(any(windows, test))]
 use crate::shell_integration::FolderScanner;
-use crate::shell_integration::ShellIntegration;
-use crate::shell_program::Shell;
 
 /// The number the shell host gives a window's connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
@@ -437,30 +436,7 @@ impl Host {
                     },
                 );
             }
-            ToHost::Open {
-                request,
-                program,
-                args,
-                env,
-                folder,
-                size,
-                scrollback,
-                restored_text,
-                shell_integration,
-            } => {
-                let shell = Shell { program, args };
-                self.open(
-                    window,
-                    request,
-                    &shell,
-                    &env,
-                    &folder,
-                    size,
-                    scrollback,
-                    &restored_text,
-                    shell_integration,
-                );
-            }
+            ToHost::Open { request, start } => self.open(window, request, &start),
             ToHost::Input { shell, bytes } => {
                 if let Some(shell) = self.lock().shells.get(&shell) {
                     shell.control.write(bytes);
@@ -542,41 +518,23 @@ impl Host {
         }
     }
 
-    /// Starts a shell with the variables of `env` whose output goes to `window`, below
-    /// `restored_text`, with `shell_integration`, and tells the window. Its parsed terminal
-    /// keeps `scrollback` lines.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the fields of `ToHost::Open` come on top of the window that sent it"
-    )]
-    fn open(
-        self: &Arc<Host>,
-        window: WindowId,
-        request: RequestId,
-        shell: &Shell,
-        env: &BTreeMap<String, String>,
-        folder: &Path,
-        size: Size,
-        scrollback: usize,
-        restored_text: &[u8],
-        shell_integration: ShellIntegration,
-    ) {
-        let startup_files = self.startup_files.as_deref();
-        let (hosted, control) =
-            match hosted::spawn(shell, env, folder, size, shell_integration, startup_files) {
-                Ok(spawned) => spawned,
-                Err(error) => {
-                    let problem = format!("{error:#}");
-                    self.lock()
-                        .send(window, &ToWindow::NotOpened { request, problem });
-                    return;
-                }
-            };
+    /// Starts a shell as `start` says, whose output goes to `window`, and tells the window.
+    fn open(self: &Arc<Host>, window: WindowId, request: RequestId, start: &ShellStart) {
+        let (hosted, control) = match hosted::spawn(start, self.startup_files.as_deref()) {
+            Ok(spawned) => spawned,
+            Err(error) => {
+                let problem = format!("{error:#}");
+                self.lock()
+                    .send(window, &ToWindow::NotOpened { request, problem });
+                return;
+            }
+        };
         let pid = hosted.pid();
+        let (size, scrollback) = (start.size, start.scrollback);
         let mut parsed = ParsedTerminal::new(size, scrollback);
         // The window shows the text too, and the shell's first output starts the write of the
         // terminal's file with it.
-        parsed.advance(restored_text, Delivery::Sent);
+        parsed.advance(&start.restored_text, Delivery::Sent);
         let id = {
             let mut registry = self.lock();
             let id = ShellId(registry.next_shell);

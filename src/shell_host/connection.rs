@@ -2,7 +2,7 @@
 //! it to open, resize and end shells, and feeds each shell's output into the terminal state
 //! of its terminal. This module is in the edge layer.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::io::Write;
 use std::net::Shutdown;
 use std::path::{Path, PathBuf};
@@ -16,13 +16,13 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use super::feed::Feed;
 use super::other_version::OtherVersion;
-use super::protocol::{self, RequestId, RunningShells, ShellId, ToHost, ToWindow, VERSION};
+use super::protocol::{
+    self, RequestId, RunningShells, ShellId, ShellStart, ToHost, ToWindow, VERSION,
+};
 use super::{CONNECT_INTERVAL, FLAG, Frames, PATIENCE, Stream};
 use crate::claude_session::SessionId;
 use crate::locking::lock;
 use crate::pty::Size;
-use crate::shell_integration::ShellIntegration;
-use crate::shell_program::Shell;
 
 mod reader;
 
@@ -235,41 +235,15 @@ impl Connection {
         }))
     }
 
-    /// Opens `shell` with the variables of `env` and `shell_integration` in `folder` on a PTY of
-    /// `size` below `restored_text`, which the shell host's terminal of `scrollback` lines parses first, and
-    /// feeds the shell's output and the folders it reports into `feed`. Returns the shell's
-    /// number and process id.
+    /// Opens a new shell as `start` says, and feeds the shell's output and the folders it
+    /// reports into `feed`. Returns the shell's number and process id.
     ///
     /// # Errors
     ///
     /// Returns the shell host's reason when the shell can't start, and the error of the
     /// connection when the shell host doesn't answer.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the fields of `ToHost::Open` come on top of the feed of the shell's output"
-    )]
-    pub(crate) fn open(
-        &self,
-        shell: &Shell,
-        folder: &Path,
-        size: Size,
-        scrollback: usize,
-        env: &BTreeMap<String, String>,
-        restored_text: &[u8],
-        shell_integration: ShellIntegration,
-        feed: Feed,
-    ) -> anyhow::Result<(ShellId, u32)> {
-        let message = |request| ToHost::Open {
-            request,
-            program: shell.program.clone(),
-            args: shell.args.clone(),
-            env: env.clone(),
-            folder: folder.to_path_buf(),
-            size,
-            scrollback,
-            restored_text: restored_text.to_vec(),
-            shell_integration,
-        };
+    pub(crate) fn open(&self, start: ShellStart, feed: Feed) -> anyhow::Result<(ShellId, u32)> {
+        let message = |request| ToHost::Open { request, start };
         match self.request(message, Some(feed))? {
             ToWindow::Opened { shell, pid, .. } => Ok((shell, pid)),
             ToWindow::NotOpened { problem, .. } => bail!(problem),
