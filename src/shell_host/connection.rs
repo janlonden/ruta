@@ -1,6 +1,5 @@
 //! A window's connection to the shell host: it starts the shell host when none listens, asks
-//! it to open, resize and end shells, and feeds each shell's output into the window's
-//! terminal of the shell. This module is in the edge layer.
+//! it to open, resize and end shells, and writes each shell's output into its output state. This module is in the edge layer.
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -15,10 +14,10 @@ use anyhow::{Context, bail};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use super::other_version::OtherVersion;
+use super::output_state::{OutputState, StateWriter};
 use super::protocol::{
     self, RequestId, RunningShells, ShellId, ShellStart, ToHost, ToWindow, VERSION,
 };
-use super::window_terminal::{Feed, WindowTerminal};
 use super::{CONNECT_INTERVAL, FLAG, Frames, PATIENCE, Stream};
 use crate::claude_session::SessionId;
 use crate::locking::lock;
@@ -36,7 +35,7 @@ pub(crate) struct Connection {
     input: Mutex<Vec<u8>>,
     /// The answers to requests, held for the whole of a request so that requests can't cross.
     requests: Mutex<Requests>,
-    feeds: Arc<Feeds>,
+    state_writers: Arc<StateWriters>,
     /// The asks of a second launch to open a new window, until the app takes them.
     window_requests: Mutex<Option<UnboundedReceiver<()>>>,
 }
@@ -47,41 +46,44 @@ struct Requests {
     next: RequestId,
 }
 
-/// The terminal states that the reader thread feeds.
+/// The output states that the reader thread writes.
 #[derive(Default)]
-struct Feeds {
-    by_shell: Mutex<HashMap<ShellId, Feed>>,
-    /// The feed of the shell that a request opens or attaches, until its answer comes.
-    waiting: Mutex<Option<(RequestId, Feed)>>,
+struct StateWriters {
+    by_shell: Mutex<HashMap<ShellId, StateWriter>>,
+    /// The state writer of the shell that a request opens or attaches, until its answer comes.
+    waiting: Mutex<Option<(RequestId, StateWriter)>>,
 }
 
-impl Feeds {
-    /// Feeds `bytes` that `shell` wrote into its terminal.
-    fn advance(&self, shell: ShellId, bytes: &[u8]) {
-        if let Some(feed) = lock(&self.by_shell).get_mut(&shell) {
-            feed.advance(bytes);
+impl StateWriters {
+    /// Writes `bytes` that `shell` wrote into its output state.
+    fn write(&self, shell: ShellId, bytes: &[u8]) {
+        if let Some(state_writer) = lock(&self.by_shell).get_mut(&shell) {
+            state_writer.write(bytes);
         }
     }
 
-    /// Feeds the later output of `shell` into `feed`.
-    fn insert(&self, shell: ShellId, feed: Feed) {
-        lock(&self.by_shell).insert(shell, feed);
+    /// Writes the later output of `shell` through `state_writer`.
+    fn insert(&self, shell: ShellId, state_writer: StateWriter) {
+        lock(&self.by_shell).insert(shell, state_writer);
     }
 
-    /// Stops feeding `shell`, and gives back its feed.
-    fn remove(&self, shell: ShellId) -> Option<Feed> {
+    /// Stops writing the output of `shell`, and gives back its state writer.
+    fn remove(&self, shell: ShellId) -> Option<StateWriter> {
         lock(&self.by_shell).remove(&shell)
     }
 
-    /// Stops feeding every shell, and gives back their feeds.
-    fn remove_all(&self) -> Vec<Feed> {
-        lock(&self.by_shell).drain().map(|(_, feed)| feed).collect()
+    /// Stops writing the output of every shell, and gives back their state writers.
+    fn remove_all(&self) -> Vec<StateWriter> {
+        lock(&self.by_shell)
+            .drain()
+            .map(|(_, state_writer)| state_writer)
+            .collect()
     }
 
     /// Keeps `folder`, which `shell` reported.
     fn set_folder(&self, shell: ShellId, folder: PathBuf) {
-        if let Some(feed) = lock(&self.by_shell).get(&shell) {
-            feed.set_folder(folder);
+        if let Some(state_writer) = lock(&self.by_shell).get(&shell) {
+            state_writer.set_folder(folder);
         }
     }
 
@@ -89,7 +91,7 @@ impl Feeds {
     fn sync_deadline(&self) -> Option<Instant> {
         lock(&self.by_shell)
             .values()
-            .filter_map(Feed::sync_deadline)
+            .filter_map(StateWriter::sync_deadline)
             .min()
     }
 
@@ -97,26 +99,30 @@ impl Feeds {
     fn end_syncs_due(&self, now: Instant) {
         lock(&self.by_shell)
             .values_mut()
-            .filter(|feed| feed.sync_deadline().is_some_and(|deadline| deadline <= now))
-            .for_each(Feed::end_sync);
+            .filter(|state_writer| {
+                state_writer
+                    .sync_deadline()
+                    .is_some_and(|deadline| deadline <= now)
+            })
+            .for_each(StateWriter::end_sync);
     }
 
-    /// Keeps `feed` for the answer to `request`, or nothing.
-    fn wait(&self, request: RequestId, feed: Option<Feed>) {
-        *lock(&self.waiting) = feed.map(|feed| (request, feed));
+    /// Keeps `state_writer` for the answer to `request`, or nothing.
+    fn wait(&self, request: RequestId, state_writer: Option<StateWriter>) {
+        *lock(&self.waiting) = state_writer.map(|state_writer| (request, state_writer));
     }
 
-    /// Drops the feed that no answer took.
+    /// Drops the state writer that no answer took.
     fn stop_waiting(&self) {
         lock(&self.waiting).take();
     }
 
-    /// The feed that waits for the answer to `request`, or `None` when the request stopped
+    /// The state writer that waits for the answer to `request`, or `None` when the request stopped
     /// waiting before the answer came.
-    fn waiting_for(&self, request: RequestId) -> Option<Feed> {
+    fn waiting_for(&self, request: RequestId) -> Option<StateWriter> {
         let mut waiting = lock(&self.waiting);
         match waiting.take() {
-            Some((waits, feed)) if waits == request => Some(feed),
+            Some((waits, state_writer)) if waits == request => Some(state_writer),
             other => {
                 *waiting = other;
                 None
@@ -209,10 +215,10 @@ impl Connection {
         }
         stream.set_read_timeout(None)?;
         let reader = stream.try_clone()?;
-        let feeds = Arc::new(Feeds::default());
+        let state_writers = Arc::new(StateWriters::default());
         let (answers, answer) = mpsc::channel();
         let (window_requests, window_requested) = unbounded();
-        let reading = Arc::clone(&feeds);
+        let reading = Arc::clone(&state_writers);
         let writer = Arc::new(Mutex::new(Some(stream)));
         let handing = Recipients {
             answers,
@@ -230,14 +236,14 @@ impl Connection {
                 answers: answer,
                 next: RequestId(0),
             }),
-            feeds,
+            state_writers,
             window_requests: Mutex::new(Some(window_requested)),
         }))
     }
 
-    /// Opens a new shell as `start` says, and feeds the start's restored text, the shell's
-    /// output and the folders it reports into `terminal`, which a new terminal of the start's
-    /// size and scrollback is. Returns the shell's number and process id.
+    /// Opens a new shell as `start` says, and writes the start's restored text, the shell's
+    /// output and the folders it reports into `state`, a new output state of the start's size
+    /// and scrollback. Returns the shell's number and process id.
     ///
     /// # Errors
     ///
@@ -246,13 +252,13 @@ impl Connection {
     pub(crate) fn open(
         &self,
         start: ShellStart,
-        terminal: &WindowTerminal,
+        state: &OutputState,
     ) -> anyhow::Result<(ShellId, u32)> {
-        let mut feed = terminal.feed();
+        let mut state_writer = state.state_writer();
         // The shell host's terminal shows the text above the shell's output too.
-        feed.advance(&start.restored_text);
+        state_writer.write(&start.restored_text);
         let message = |request| ToHost::Open { request, start };
-        match self.request(message, Some(feed))? {
+        match self.request(message, Some(state_writer))? {
             ToWindow::Opened { shell, pid, .. } => Ok((shell, pid)),
             ToWindow::NotOpened { problem, .. } => bail!(problem),
             other => bail!("the shell host answered the open with {other:?}"),
@@ -273,14 +279,14 @@ impl Connection {
 
     /// Hangs up the shell. Its later output is lost.
     pub(crate) fn end(&self, shell: ShellId) {
-        self.feeds.remove(shell);
+        self.state_writers.remove(shell);
         self.send(&ToHost::End { shell });
     }
 
     /// Leaves the shell running in the shell host, which parses its later output for the next
     /// window that attaches it.
     pub(crate) fn detach(&self, shell: ShellId) {
-        self.feeds.remove(shell);
+        self.state_writers.remove(shell);
         self.send(&ToHost::Detach { shell });
     }
 
@@ -295,14 +301,14 @@ impl Connection {
 
     /// Hangs up every shell of the shell host.
     pub(crate) fn end_all(&self) {
-        self.feeds.remove_all();
+        self.state_writers.remove_all();
         self.send(&ToHost::EndAll);
     }
 
     /// Closes the connection and leaves every shell running in the shell host, for a quit.
     /// The terminals get no exit, and later messages go nowhere.
     pub(crate) fn close(&self) {
-        self.feeds.remove_all();
+        self.state_writers.remove_all();
         if let Some(writer) = lock(&self.writer).take() {
             // A socket that is already closed has nothing to shut down.
             let _ = writer.shutdown(Shutdown::Both);
@@ -321,17 +327,17 @@ impl Connection {
         }
     }
 
-    /// Rebuilds the shell host's terminal of `shell` in `terminal`, a new terminal of the
-    /// shell's size and scrollback, and feeds its later output there too. A bell that rang in
-    /// output that no window received rings in `terminal`. The last folder the shell
-    /// reported, and the later ones, go into `terminal` too. Says whether the shell still runs.
+    /// Rebuilds the shell host's terminal of `shell` in `state`, a new output state of the
+    /// shell's size and scrollback, and writes its later output there too. A bell that rang in
+    /// output that no window received rings in `state`. The last folder the shell reported,
+    /// and the later ones, go into `state` too. Says whether the shell still runs.
     ///
     /// # Errors
     ///
     /// Returns the error of the connection when the shell host doesn't answer.
-    pub(crate) fn attach(&self, shell: ShellId, terminal: &WindowTerminal) -> anyhow::Result<bool> {
+    pub(crate) fn attach(&self, shell: ShellId, state: &OutputState) -> anyhow::Result<bool> {
         let message = |request| ToHost::Attach { request, shell };
-        match self.request(message, Some(terminal.feed()))? {
+        match self.request(message, Some(state.state_writer()))? {
             ToWindow::Replay { .. } => Ok(true),
             ToWindow::NotAttached { .. } => Ok(false),
             other => bail!("the shell host answered the attach with {other:?}"),
@@ -357,22 +363,22 @@ impl Connection {
     }
 
     /// Sends the message that `message` makes with the request's number, and waits up to
-    /// `PATIENCE` for its answer. `feed` is the terminal state of the shell that the answer
+    /// `PATIENCE` for its answer. `state_writer` writes the output state of the shell that the answer
     /// names. An answer to an earlier request that stopped waiting is dropped. The callers
     /// match the kinds of answer that their request gets and name the rest `other`, because
     /// listing every kind of message there would bury the two that can come.
     fn request(
         &self,
         message: impl FnOnce(RequestId) -> ToHost,
-        feed: Option<Feed>,
+        state_writer: Option<StateWriter>,
     ) -> anyhow::Result<ToWindow> {
         let mut requests = lock(&self.requests);
         let request = requests.next;
         requests.next = RequestId(request.0.wrapping_add(1));
-        self.feeds.wait(request, feed);
+        self.state_writers.wait(request, state_writer);
         let answer = self.write_and_wait(&requests.answers, &message(request), request);
-        // The answer took the feed when it came, and a late one finds none to take.
-        self.feeds.stop_waiting();
+        // The answer took the state writer when it came, and a late one finds none to take.
+        self.state_writers.stop_waiting();
         answer
     }
 

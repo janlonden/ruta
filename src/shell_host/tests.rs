@@ -186,12 +186,12 @@ pub(crate) fn program_of_another_version() -> PathBuf {
     program_that_prints(protocol::VERSION + 1, 0)
 }
 
-/// A window's terminal whose events nothing reads.
-fn terminal() -> WindowTerminal {
-    let (terminal, events) = WindowTerminal::new(SIZE, SCROLLBACK);
+/// An output state whose events nothing reads.
+fn output_state() -> OutputState {
+    let (state, events) = OutputState::new(SIZE, SCROLLBACK);
     // The events matter to no test here, and the receiver would close the channel.
     std::mem::forget(events);
-    terminal
+    state
 }
 
 /// Opens the test shell in a new folder through `connection`.
@@ -199,7 +199,7 @@ fn open(connection: &Connection) -> (ShellId, u32) {
     connection
         .open(
             testing::shell_start(sh(), &testing::folder("shell"), SIZE),
-            &terminal(),
+            &output_state(),
         )
         .unwrap()
 }
@@ -273,7 +273,7 @@ fn a_shell_that_cant_start_says_why() {
     let error = connection()
         .open(
             testing::shell_start(shell, &testing::folder("missing"), SIZE),
-            &terminal(),
+            &output_state(),
         )
         .unwrap_err();
     assert!(format!("{error:#}").contains("/no/such/shell"), "{error:#}");
@@ -301,13 +301,13 @@ fn arrived(events: &mut UnboundedReceiver<FeedEvent>) -> Vec<FeedEvent> {
 #[cfg(unix)]
 fn type_and_disconnect(socket: &Path, folder: &Path, command: &[u8], shown: &str) -> ShellId {
     let first = Connection::connect(socket).unwrap();
-    let terminal = terminal();
+    let state = output_state();
     let (shell, _) = first
-        .open(testing::shell_start(sh(), folder, SIZE), &terminal)
+        .open(testing::shell_start(sh(), folder, SIZE), &state)
         .unwrap();
     first.input(shell, command);
     wait_for("the first window shows the output", || {
-        screen(&terminal.term().lock()).contains(shown)
+        screen(&state.term().lock()).contains(shown)
     });
     shell
 }
@@ -324,9 +324,9 @@ fn attach(
     UnboundedReceiver<FeedEvent>,
 ) {
     let connection = Connection::connect(socket).unwrap();
-    let (terminal, events) = WindowTerminal::new(SIZE, SCROLLBACK);
-    assert!(connection.attach(shell, &terminal).unwrap());
-    let term = Arc::clone(terminal.term());
+    let (state, events) = OutputState::new(SIZE, SCROLLBACK);
+    assert!(connection.attach(shell, &state).unwrap());
+    let term = Arc::clone(state.term());
     (connection, term, events)
 }
 
@@ -382,7 +382,7 @@ fn the_shell_host_keeps_the_scrollback_size_that_the_open_asked_for() {
                 scrollback: 50,
                 ..testing::shell_start(sh(), &folder, SIZE)
             },
-            &terminal(),
+            &output_state(),
         )
         .unwrap();
     first.input(shell, b"seq 1 200; touch done\r");
@@ -392,7 +392,7 @@ fn the_shell_host_keeps_the_scrollback_size_that_the_open_asked_for() {
     let (second, term, _) = attach(&socket, shell);
     let listed = second.list().unwrap().shells;
     assert_eq!(listed[0].scrollback, 50);
-    // The window's terminal has room for 10,000 lines, so only the shell host's size limits it.
+    // The window's output state has room for 10,000 lines, so only the shell host's size limits it.
     assert_eq!(term.lock().history_size(), 50);
 }
 
@@ -490,7 +490,7 @@ fn a_query_while_no_window_is_connected_gets_no_answer_and_one_while_a_window_is
         b"printf '\\033[c'; head -c 64 > answered; touch done\r",
     );
     let mut replies = Vec::new();
-    wait_for("the window's terminal answers the query", || {
+    wait_for("the window's output state answers the query", || {
         replies.extend(
             arrived(&mut events)
                 .into_iter()
@@ -501,7 +501,7 @@ fn a_query_while_no_window_is_connected_gets_no_answer_and_one_while_a_window_is
         );
         !replies.is_empty()
     });
-    // The view writes the reply of the window's terminal to the shell.
+    // The view writes the reply of the window's output state to the shell.
     second.input(shell, replies[0].as_bytes());
     wait_for_file(&folder, "done");
     assert_eq!(replies, ["\x1b[?6c"]);
@@ -531,7 +531,7 @@ fn a_launch_with_no_other_window_connected_doesnt_hand_over() {
 
 #[test]
 fn a_window_that_attaches_to_a_shell_that_is_gone_gets_nothing() {
-    assert!(!connection().attach(ShellId(99), &terminal()).unwrap());
+    assert!(!connection().attach(ShellId(99), &output_state()).unwrap());
 }
 
 /// A stand-in shell host on `socket` that answers the first `ToHost::List` only once the

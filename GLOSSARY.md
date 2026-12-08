@@ -88,6 +88,10 @@ _Avoid_: Spawn options, open request, launch config
 The one pass over each read of a shell's output that parses it into a terminal state and its images and finds the sequences that alacritty's parser ignores: the folder reports, the OSC 133 marks and the notification sequences. The window and the **Shell host** each read a shell's output in their own role. The shell host reads what must survive a reconnect, and the window reads what only the live view needs. The code's `OutputReader` is one.
 _Avoid_: Scanner, parser, feed (for the whole pass)
 
+**Output state**:
+What a window has made of a shell's output so far: alacritty's terminal state with its screen, scrollback and modes, the images, what the OSC 133 marks reported last, and on Windows the folder that the shell reported last. The **Output reader** writes it in the window's role, and the view of the **Terminal** draws it. The **Shell host** keeps a parsed terminal of the same shell for the next window. The code's `OutputState` is one.
+_Avoid_: Window terminal, the window's terminal, feed
+
 **Title**:
 The name a **Terminal** shows on its title row: its rename, else the title its program set, else the command in the foreground or the shell's name. The window takes the **Focused terminal**'s title.
 _Avoid_: Label, caption, tab name

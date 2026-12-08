@@ -1,8 +1,8 @@
-//! The window's terminal of a shell that runs in the shell host: the terminal state and the
-//! images that the view draws, the folder and the OSC 133 report that the shell sent, the
-//! events to the view, and the feed through which the connection's reader thread parses the
-//! shell's output into them in the window's role of the output reader. This module is in the
-//! edge layer.
+//! The output state of a shell that runs in the shell host (`GLOSSARY.md`): the terminal
+//! state and the images that the view draws, the folder and the OSC 133 report that the shell
+//! sent, the events to the view, and the state writer through which the connection's reader
+//! thread parses the shell's output into them in the window's role of the output reader. This
+//! module is in the edge layer.
 
 use std::ops::DerefMut;
 use std::path::PathBuf;
@@ -30,7 +30,7 @@ pub(crate) enum FeedEvent {
     Notification(NotificationText),
 }
 
-/// Forwards the events of the terminal state and the feed to whoever holds the receiver.
+/// Forwards the events of the terminal state and the state writer to whoever holds the receiver.
 #[derive(Clone)]
 pub(crate) struct Listener {
     sender: UnboundedSender<FeedEvent>,
@@ -60,26 +60,27 @@ struct Reported {
     commands: CommandReport,
 }
 
-/// The window's terminal of one shell, which the view reads while the connection's reader
-/// thread writes it. Only `locked` locks the images, after the terminal state, so no two
+/// The output state of one shell, which the view reads while the connection's reader thread
+/// writes it. Only `locked` locks the images, after the terminal state, so no two
 /// threads wait on each other.
-pub(crate) struct WindowTerminal {
+pub(crate) struct OutputState {
     term: Arc<FairMutex<Term<Listener>>>,
     images: Arc<Mutex<Images>>,
     reported: Arc<Mutex<Reported>>,
     listener: Listener,
 }
 
-impl WindowTerminal {
-    /// A new terminal state of `size` that keeps `scrollback` lines above its screen, and the
+impl OutputState {
+    /// A new output state whose terminal state of `size` keeps `scrollback` lines above its
+    /// screen, and the
     /// receiver of its events.
     pub(crate) fn new(
         size: Size,
         scrollback: usize,
-    ) -> (WindowTerminal, UnboundedReceiver<FeedEvent>) {
+    ) -> (OutputState, UnboundedReceiver<FeedEvent>) {
         let (sender, events) = unbounded();
         let listener = Listener { sender };
-        let terminal = WindowTerminal {
+        let state = OutputState {
             term: Arc::new(FairMutex::new(output_reader::new_term(
                 size,
                 scrollback,
@@ -90,7 +91,7 @@ impl WindowTerminal {
             reported: Arc::default(),
             listener,
         };
-        (terminal, events)
+        (state, events)
     }
 
     /// The terminal state, which the reader thread updates.
@@ -133,11 +134,11 @@ impl WindowTerminal {
         text_of(&mut self.term.lock())
     }
 
-    /// What the connection's reader thread parses the shell's output through. A terminal has
-    /// one feed, because the reader keeps the state of a sequence that a later read ends.
-    pub(super) fn feed(&self) -> Feed {
-        Feed {
-            terminal: WindowTerminal {
+    /// What the connection's reader thread parses the shell's output through. An output state
+    /// has one state writer, because the reader keeps the state of a sequence that a later read ends.
+    pub(super) fn state_writer(&self) -> StateWriter {
+        StateWriter {
+            state: OutputState {
                 term: Arc::clone(&self.term),
                 images: Arc::clone(&self.images),
                 reported: Arc::clone(&self.reported),
@@ -148,24 +149,24 @@ impl WindowTerminal {
     }
 }
 
-/// The window's terminal of one shell as the connection's reader thread writes it.
-pub(super) struct Feed {
-    terminal: WindowTerminal,
+/// The output state of one shell as the connection's reader thread writes it.
+pub(super) struct StateWriter {
+    state: OutputState,
     reader: OutputReader,
 }
 
-impl Feed {
+impl StateWriter {
     /// Parses `bytes` into the terminal state and its images, keeps what their OSC 133 marks
     /// report, writes the replies to the image commands to the shell, posts a notification,
     /// and asks the view to draw, unless every byte waits in a synchronized update.
-    pub(super) fn advance(&mut self, bytes: &[u8]) {
+    pub(super) fn write(&mut self, bytes: &[u8]) {
         // The framing runs before the terminal's locks, which the view's paint waits for.
         let framed = self.reader.frame(bytes);
         let parsed = self.parse(bytes);
-        let listener = &self.terminal.listener;
+        let listener = &self.state.listener;
         if !framed.marks.is_empty() {
             let now = Instant::now();
-            let mut reported = lock(&self.terminal.reported);
+            let mut reported = lock(&self.state.reported);
             reported.commands = framed
                 .marks
                 .iter()
@@ -185,7 +186,7 @@ impl Feed {
 
     /// Keeps `folder`, which the shell reported through shell integration.
     pub(super) fn set_folder(&self, folder: PathBuf) {
-        lock(&self.terminal.reported).folder = Some(folder);
+        lock(&self.state.reported).folder = Some(folder);
     }
 
     /// When the synchronized update in progress times out.
@@ -202,26 +203,26 @@ impl Feed {
         // its replies go nowhere.
         let _ = self.parse(state);
         if bell {
-            self.terminal.listener.send_event(Event::Bell);
+            self.state.listener.send_event(Event::Bell);
         }
-        self.terminal.listener.send_event(Event::Wakeup);
+        self.state.listener.send_event(Event::Wakeup);
     }
 
     /// Parses `bytes` into the terminal state and its images.
     fn parse<'a>(&mut self, bytes: &'a [u8]) -> ParsedRead<'a> {
-        let (mut term, mut images) = self.terminal.locked();
+        let (mut term, mut images) = self.state.locked();
         self.reader.parse(&mut term, &mut images, bytes)
     }
 
     /// Ends a synchronized update that timed out, as alacritty's `EventLoop` does.
     pub(super) fn end_sync(&mut self) {
-        self.reader.end_sync(&mut *self.terminal.term.lock());
-        self.terminal.listener.send_event(Event::Wakeup);
+        self.reader.end_sync(&mut *self.state.term.lock());
+        self.state.listener.send_event(Event::Wakeup);
     }
 
     /// Tells the view that the shell exited after its last output, as alacritty's `EventLoop`
     /// does.
     pub(super) fn exit(&self) {
-        self.terminal.listener.send_event(Event::Exit);
+        self.state.listener.send_event(Event::Exit);
     }
 }

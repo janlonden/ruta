@@ -3,7 +3,7 @@
 
 use alacritty_terminal::index::{Column, Line};
 
-use super::super::window_terminal::WindowTerminal;
+use super::super::output_state::OutputState;
 use super::*;
 use crate::images;
 use crate::testing;
@@ -75,12 +75,12 @@ fn png() -> Vec<u8> {
     bytes.into_inner()
 }
 
-/// Whether a window's terminal that reads `bytes` shows an image in its character cell at
+/// Whether a window's output state that reads `bytes` shows an image in its character cell at
 /// `line` and `column`.
 fn window_shows_image(bytes: &[u8], line: i32, column: usize) -> bool {
-    let (terminal, _events) = WindowTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
-    terminal.feed().advance(bytes);
-    let (term, images) = terminal.locked();
+    let (state, _events) = OutputState::new(SIZE, crate::config::SCROLLBACK_LINES);
+    state.state_writer().write(bytes);
+    let (term, images) = state.locked();
     images
         .shown(&term.grid()[Line(line)][Column(column)])
         .is_some()

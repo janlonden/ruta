@@ -1,5 +1,5 @@
-//! A shell that a terminal shows: the shell runs in the shell host, the window's terminal of it
-//! holds its terminal state, and the process probe tells what runs in its foreground. This
+//! A shell that a terminal shows: the shell runs in the shell host, its output state holds its
+//! terminal state, and the process probe tells what runs in its foreground. This
 //! module is in the edge layer.
 
 use std::borrow::Cow;
@@ -16,7 +16,7 @@ use futures::channel::mpsc::UnboundedReceiver;
 
 use crate::images::Images;
 use crate::process_probe::{self, Answer, ProbedShell};
-use crate::shell_host::{Connection, ListedShell, ShellId, ShellStart, WindowTerminal};
+use crate::shell_host::{Connection, ListedShell, OutputState, ShellId, ShellStart};
 use crate::shell_host::{FeedEvent, Listener};
 use crate::shell_integration::CommandReport;
 use crate::shell_program::Shell;
@@ -53,7 +53,7 @@ impl Shell {
 /// A running shell and its terminal state. Dropping it hangs up the shell, unless `detach`
 /// left it running in the shell host.
 pub(crate) struct Pty {
-    terminal: WindowTerminal,
+    output: OutputState,
     size: Size,
     pid: u32,
     shell: ShellId,
@@ -79,16 +79,16 @@ impl Pty {
         connection: &Arc<Connection>,
         start: ShellStart,
     ) -> anyhow::Result<(Pty, UnboundedReceiver<FeedEvent>)> {
-        let (terminal, events) = WindowTerminal::new(start.size, start.scrollback);
+        let (output, events) = OutputState::new(start.size, start.scrollback);
         let (size, scrollback, folder) = (start.size, start.scrollback, start.folder.clone());
-        let (shell, pid) = connection.open(start, &terminal)?;
+        let (shell, pid) = connection.open(start, &output)?;
         let listed = ListedShell {
             shell,
             pid,
             size,
             scrollback,
         };
-        Ok((Pty::showing(terminal, connection, &listed, &folder), events))
+        Ok((Pty::showing(output, connection, &listed, &folder), events))
     }
 
     /// Shows a shell that runs in the shell host of `connection`: the state of the shell
@@ -106,27 +106,27 @@ impl Pty {
         listed: &ListedShell,
         saved_folder: &Path,
     ) -> anyhow::Result<Option<(Pty, UnboundedReceiver<FeedEvent>)>> {
-        let (terminal, events) = WindowTerminal::new(listed.size, listed.scrollback);
-        if !connection.attach(listed.shell, &terminal)? {
+        let (output, events) = OutputState::new(listed.size, listed.scrollback);
+        if !connection.attach(listed.shell, &output)? {
             return Ok(None);
         }
         Ok(Some((
-            Pty::showing(terminal, connection, listed, saved_folder),
+            Pty::showing(output, connection, listed, saved_folder),
             events,
         )))
     }
 
     /// The PTY of the shell `listed` in the shell host of `connection`, whose output goes
-    /// into `terminal`, and which started in `folder` or, for a shell that a launch shows
+    /// into `output`, and which started in `folder` or, for a shell that a launch shows
     /// again, whose terminal was saved there.
     fn showing(
-        terminal: WindowTerminal,
+        output: OutputState,
         connection: &Arc<Connection>,
         listed: &ListedShell,
         folder: &Path,
     ) -> Pty {
         Pty {
-            terminal,
+            output,
             size: listed.size,
             pid: listed.pid,
             shell: listed.shell,
@@ -151,7 +151,7 @@ impl Pty {
 
     /// The terminal state, which the reader thread updates.
     pub(crate) fn term(&self) -> &Arc<FairMutex<Term<Listener>>> {
-        self.terminal.term()
+        self.output.term()
     }
 
     /// The terminal state and its images, locked in that order.
@@ -161,13 +161,13 @@ impl Pty {
         impl DerefMut<Target = Term<Listener>> + '_,
         MutexGuard<'_, Images>,
     ) {
-        self.terminal.locked()
+        self.output.locked()
     }
 
     /// The scrollback and the screen with their colors and styles, as the shell host writes
     /// them to the terminal's file, which a window keeps of a terminal that it closes.
     pub(crate) fn text(&self) -> Vec<u8> {
-        self.terminal.text()
+        self.output.text()
     }
 
     /// The size the PTY has, which the view's last paint set.
@@ -178,13 +178,13 @@ impl Pty {
     /// The last folder that the shell reported through shell integration.
     #[cfg(all(test, unix))]
     pub(crate) fn reported_folder(&self) -> Option<PathBuf> {
-        self.terminal.reported_folder()
+        self.output.reported_folder()
     }
 
     /// What the shell reported last in OSC 133 marks: its running command and the exit status
     /// of its last command.
     pub(crate) fn command_report(&self) -> CommandReport {
-        self.terminal.command_report()
+        self.output.command_report()
     }
 
     /// The process id of the shell.
@@ -198,7 +198,7 @@ impl Pty {
         ProbedShell {
             pid: self.pid,
             told_folder: Some(
-                self.terminal
+                self.output
                     .reported_folder()
                     .unwrap_or_else(|| self.folder.clone()),
             ),
@@ -242,7 +242,7 @@ impl Pty {
             return;
         }
         self.size = size;
-        self.terminal.resize(size);
+        self.output.resize(size);
         self.connection.resize(self.shell, size);
     }
 }

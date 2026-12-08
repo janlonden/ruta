@@ -48,7 +48,7 @@ struct Heard {
 }
 
 /// Keeps the title and the bells of the shell host's `Term`, and drops its replies to the
-/// terminal queries: the window's terminal answers them while a window is connected, and a
+/// terminal queries: the window's output state answers them while a window is connected, and a
 /// query that no window saw gets no answer (`docs/design.md`, Windows and quitting).
 #[derive(Clone, Default)]
 pub(crate) struct Listener(Arc<Mutex<Heard>>);
@@ -142,7 +142,7 @@ impl ParsedTerminal {
         self.sync_deadline()
     }
 
-    /// Reflows the terminal to the shell's new size, as the window's terminal does.
+    /// Reflows the terminal to the shell's new size, as the window's output state does.
     pub(crate) fn resize(&mut self, size: Size) {
         output_reader::resize(&mut self.term, &mut self.images, size);
     }
