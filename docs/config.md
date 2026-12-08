@@ -32,7 +32,7 @@ A change applies at once to every terminal. A program that sets its own cursor, 
 
 ## Font
 
-`font.ligatures` turns the font's ligatures on or off, and is `true` by default. With `false`, Ruta turns off the font features `liga` and `calt`, so `->` draws as two characters in Fira Code or JetBrains Mono. A font without ligatures looks the same either way.
+`font.ligatures` turns the font's ligatures on or off, and is `true` by default. It covers all text in the font: the terminals, the sidebar, the palette and the preview. With `false`, Ruta turns off the font features `liga` and `calt`, so `->` draws as two characters in Fira Code or JetBrains Mono. A font without ligatures looks the same either way.
 
 ```toml
 [font]

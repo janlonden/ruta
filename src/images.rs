@@ -170,8 +170,9 @@ impl Images {
                 }
             }
             Piece::String(kind, string) => {
-                // A command acts on the cursor as the output before it left it, so a
-                // synchronized update in progress ends first.
+                // vte holds back the bytes of a synchronized update until it ends, and the
+                // command runs at once, so the update ends first. The command then acts on
+                // the cursor where the output before it left it (`docs/facts.md`).
                 if parser.sync_timeout().sync_timeout().is_some() {
                     parser.stop_sync(term);
                 }
