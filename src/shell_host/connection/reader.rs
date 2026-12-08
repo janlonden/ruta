@@ -1,6 +1,7 @@
 //! The thread of a window's connection that reads the shell host's messages: it feeds each
-//! shell's output into its terminal, rebuilds the terminal of a shell that a request attaches,
-//! and hands the answers to the request that waits. This module is in the edge layer.
+//! shell's output into the window's terminal of the shell, rebuilds the terminal of a shell
+//! that a request attaches, and hands the answers to the request that waits. This module is in
+//! the edge layer.
 
 use std::io::ErrorKind;
 use std::time::{Duration, Instant};
