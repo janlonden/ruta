@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use super::Arrangement;
 use crate::grid::TerminalId;
-use crate::status::{Found, MinimizedTerminal, Notice, Place, Round, Status};
+use crate::status::{EndedNotification, Found, MinimizedTerminal, Place, Round, Status};
 
 /// A bell that gave a terminal the attention mark.
 #[derive(Clone, Debug, PartialEq)]
@@ -30,10 +30,10 @@ pub(crate) struct Effects {
     /// The terminals whose ended mark got a notification or a new one, such as one with the
     /// exit status that arrived after the poll saw the command end. A post replaces the
     /// terminal's last one.
-    pub(crate) ended_posts: Vec<(TerminalId, Notice)>,
+    pub(crate) posted_ended_notifications: Vec<(TerminalId, EndedNotification)>,
     /// The terminals whose ended mark with a notification went away, because the user saw
     /// them, a new command started or they closed.
-    pub(crate) ended_dismissed: Vec<TerminalId>,
+    pub(crate) dismissed_ended_notifications: Vec<TerminalId>,
     /// What a launch restores changed: the grid, the minimized bar, the focus or a rename.
     /// A title that a program set and the zoom aren't saved.
     pub(crate) saves: bool,
@@ -177,10 +177,11 @@ impl Arrangement {
     }
 
     /// The terminals whose ended mark has a notification, which may still be on screen.
-    pub(crate) fn ended_notices(&self) -> impl Iterator<Item = (TerminalId, Notice)> + '_ {
+    pub(crate) fn with_ended_notification(&self) -> impl Iterator<Item = TerminalId> + '_ {
         self.statuses
             .iter()
-            .filter_map(|(id, status)| Some((*id, status.ended_notice()?)))
+            .filter(|(_, status)| status.has_ended_notification())
+            .map(|(id, _)| *id)
     }
 
     /// Whether a launch would restore this arrangement differently from `before`
@@ -214,22 +215,22 @@ impl Arrangement {
             .with_attention()
             .filter(|id| !self.status(*id).is_some_and(Status::has_attention))
             .collect();
-        let notice =
-            |arrangement: &Arrangement, id| arrangement.status(id).and_then(Status::ended_notice);
-        let ended_posts = self
-            .ended_notices()
-            .filter(|(id, after)| notice(before, *id).as_ref() != Some(after))
+        // The text is made only for a notification that the window posts.
+        let posted_ended_notifications = self
+            .statuses
+            .iter()
+            .filter(|(id, status)| status.has_new_ended_notification(before.status(**id)))
+            .filter_map(|(id, status)| Some((*id, status.ended_notification()?)))
             .collect();
-        let ended_dismissed = before
-            .ended_notices()
-            .filter(|(id, _)| notice(self, *id).is_none())
-            .map(|(id, _)| id)
+        let dismissed_ended_notifications = before
+            .with_ended_notification()
+            .filter(|id| !self.status(*id).is_some_and(Status::has_ended_notification))
             .collect();
         Effects {
             minimized_titles_changed: titles(before) != titles(self),
             dismissed,
-            ended_posts,
-            ended_dismissed,
+            posted_ended_notifications,
+            dismissed_ended_notifications,
             saves: self.restores_differently_from(before),
         }
     }

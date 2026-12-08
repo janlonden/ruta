@@ -34,8 +34,10 @@ use crate::settings;
 use crate::settings_view::SettingsView;
 use crate::shell_host::ShellId;
 use crate::shell_program::{Shell, ShellKind};
+use crate::status::EndedNotification;
 use crate::terminal_view::{TerminalEvent, TerminalView};
 use crate::welcome_view::WelcomeView;
+use notifications::NotifyingMark;
 
 /// How a terminal that the app opens splits the focused terminal, such as the terminal of
 /// "Open in editor".
@@ -284,13 +286,14 @@ impl RutaWindow {
         }
         let window_id = window.window_handle().window_id();
         for id in effects.dismissed {
-            attention::dismiss(window_id, id, cx);
+            notifications::dismiss(window_id, id, NotifyingMark::Attention, cx);
         }
-        for id in effects.ended_dismissed {
-            attention::dismiss_ended(window_id, id, cx);
+        for id in effects.dismissed_ended_notifications {
+            notifications::dismiss(window_id, id, NotifyingMark::Ended, cx);
         }
-        for (id, notice) in effects.ended_posts {
-            attention::post_ended(window_id, id, notice, cx);
+        for (id, notification) in effects.posted_ended_notifications {
+            let EndedNotification { title, body } = notification;
+            notifications::post(window_id, id, NotifyingMark::Ended, title, body, cx);
         }
         // A drag saves once, when it ends.
         if effects.saves && self.drag.is_none() {
@@ -1149,6 +1152,7 @@ mod file_search;
 mod menu;
 mod minimized;
 mod mouse;
+mod notifications;
 mod search_in_files;
 mod settings_sheet;
 mod sidebar;
@@ -1158,12 +1162,12 @@ mod toolbar;
 mod updates;
 mod welcome;
 mod window_buttons;
-pub(crate) use attention::start_notifications;
 pub(crate) use claude_session::find_claude_sessions;
 #[cfg(all(test, unix))]
 pub(crate) use claude_session::set_claude_sessions_folder;
 #[cfg(all(test, unix))]
 pub(crate) use minimized::STATUS_INTERVAL;
+pub(crate) use notifications::start_notifications;
 #[cfg(test)]
 pub(crate) use sidebar_edge::tests::drag_sidebar_edge;
 

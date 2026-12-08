@@ -79,16 +79,13 @@ struct Moment {
     round: Round,
 }
 
-/// The notification of an ended mark (`docs/design.md`, "Notifications").
+/// The text of the notification of an ended mark (`docs/design.md`, "Notifications").
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Notice {
+pub(crate) struct EndedNotification {
     /// The terminal's title while the command ran.
     pub(crate) title: String,
     /// "Finished" or "Failed with exit code <n>".
     pub(crate) body: String,
-    /// When the command ended, so the notice of a later command differs from this one even
-    /// when its text is the same.
-    at: Instant,
 }
 
 /// The command of an ended mark.
@@ -398,18 +395,41 @@ impl Status {
         self.attention
     }
 
-    /// The notification of the ended mark, while the terminal has a mark of a command that
+    /// The command of the ended mark, while the mark has a notification because the command
     /// ran at least `notify-after-seconds`.
-    pub(crate) fn ended_notice(&self) -> Option<Notice> {
-        let ended = self.ended.as_ref().filter(|ended| ended.notifies)?;
+    fn notifying_ended(&self) -> Option<&Ended> {
+        self.ended.as_ref().filter(|ended| ended.notifies)
+    }
+
+    /// Whether the ended mark has a notification, which may be on screen.
+    pub(crate) fn has_ended_notification(&self) -> bool {
+        self.notifying_ended().is_some()
+    }
+
+    /// Whether the ended mark has a notification that `before`, the terminal's status before
+    /// a change, didn't have, such as one with the exit status that arrived after the poll
+    /// saw the command end. Every change of the arrangement asks, a step of an edge drag
+    /// too, so this compares without making the text.
+    pub(crate) fn has_new_ended_notification(&self, before: Option<&Status>) -> bool {
+        let shown = |status: &Status| {
+            status
+                .notifying_ended()
+                .map(|ended| (ended.at, ended.exit_status))
+        };
+        let after = shown(self);
+        after.is_some() && before.and_then(shown) != after
+    }
+
+    /// The text of the notification of the ended mark, while the mark has one.
+    pub(crate) fn ended_notification(&self) -> Option<EndedNotification> {
+        let ended = self.notifying_ended()?;
         let body = failure_code(ended.exit_status).map_or_else(
             || "Finished".to_string(),
             |code| format!("Failed with exit code {code}"),
         );
-        Some(Notice {
+        Some(EndedNotification {
             title: ended.title.clone(),
             body,
-            at: ended.at,
         })
     }
 

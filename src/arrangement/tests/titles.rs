@@ -238,14 +238,22 @@ fn a_long_command_that_ends_in_a_terminal_without_the_focus_posts_a_notification
         Mark::Ended(Ending::Failed)
     );
     let effects = ended.effects_since(&arrangement);
-    assert_eq!(effects.ended_posts.len(), 1);
-    assert_eq!(effects.ended_posts[0].0, first);
-    assert_eq!(effects.ended_posts[0].1.body, "Failed with exit code 1");
+    assert_eq!(effects.posted_ended_notifications.len(), 1);
+    assert_eq!(effects.posted_ended_notifications[0].0, first);
+    assert_eq!(
+        effects.posted_ended_notifications[0].1.body,
+        "Failed with exit code 1"
+    );
 
     // The focused terminal of the active window gets nothing.
     let focused = after_command(&arrangement, second, 30, ExitStatus::Failed(1), true);
     assert_eq!(focused.status(second).unwrap().mark(), Mark::Idle);
-    assert_eq!(focused.effects_since(&arrangement).ended_posts, []);
+    assert_eq!(
+        focused
+            .effects_since(&arrangement)
+            .posted_ended_notifications,
+        []
+    );
 
     // In a window that isn't active, the focused terminal gets the mark too.
     let inactive = after_command(&arrangement, second, 30, ExitStatus::Clean, false);
@@ -253,7 +261,13 @@ fn a_long_command_that_ends_in_a_terminal_without_the_focus_posts_a_notification
         inactive.status(second).unwrap().mark(),
         Mark::Ended(Ending::Finished)
     );
-    assert_eq!(inactive.effects_since(&arrangement).ended_posts.len(), 1);
+    assert_eq!(
+        inactive
+            .effects_since(&arrangement)
+            .posted_ended_notifications
+            .len(),
+        1
+    );
 }
 
 #[test]
@@ -263,12 +277,15 @@ fn the_notification_of_the_ended_mark_goes_when_the_terminal_is_seen_or_closes()
     let seen = ended.see_focused().unwrap();
     assert_eq!(seen.status(second).unwrap().mark(), Mark::Idle);
     let effects = seen.effects_since(&ended);
-    assert_eq!(effects.ended_dismissed, [second]);
-    assert_eq!(effects.ended_posts, []);
+    assert_eq!(effects.dismissed_ended_notifications, [second]);
+    assert_eq!(effects.posted_ended_notifications, []);
     assert_eq!(effects.dismissed, []);
 
     let ended = after_command(&arrangement, first, 30, ExitStatus::Failed(1), true);
     let closed = ended.close(first).unwrap();
-    assert_eq!(closed.effects_since(&ended).ended_dismissed, [first]);
-    assert_eq!(closed.ended_notices().count(), 0);
+    assert_eq!(
+        closed.effects_since(&ended).dismissed_ended_notifications,
+        [first]
+    );
+    assert_eq!(closed.with_ended_notification().count(), 0);
 }

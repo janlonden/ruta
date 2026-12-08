@@ -319,9 +319,9 @@ fn a_command_that_ran_the_threshold_ends_in_the_grid_with_the_mark_and_a_notific
     assert_eq!(failed.mark(), Mark::Ended(Ending::Failed));
     // The title names the command that ended while the mark is on.
     assert_eq!(failed.title(), "cargo");
-    let notice = failed.ended_notice().unwrap();
-    assert_eq!(notice.title, "cargo");
-    assert_eq!(notice.body, "Failed with exit code 101");
+    let notification = failed.ended_notification().unwrap();
+    assert_eq!(notification.title, "cargo");
+    assert_eq!(notification.body, "Failed with exit code 101");
 
     let clean = after_command(
         &status,
@@ -332,7 +332,7 @@ fn a_command_that_ran_the_threshold_ends_in_the_grid_with_the_mark_and_a_notific
         &clock,
     );
     assert_eq!(clean.mark(), Mark::Ended(Ending::Finished));
-    assert_eq!(clean.ended_notice().unwrap().body, "Finished");
+    assert_eq!(clean.ended_notification().unwrap().body, "Finished");
 }
 
 #[test]
@@ -348,7 +348,7 @@ fn a_command_shorter_than_the_threshold_ends_in_the_grid_without_a_mark() {
     );
     assert_eq!(status.mark(), Mark::Idle);
     assert_eq!(status.title(), "zsh");
-    assert_eq!(status.ended_notice(), None);
+    assert_eq!(status.ended_notification(), None);
 }
 
 #[test]
@@ -363,7 +363,7 @@ fn a_long_command_in_the_focused_terminal_of_the_active_window_gets_no_mark() {
         &clock,
     );
     assert_eq!(status.mark(), Mark::Idle);
-    assert_eq!(status.ended_notice(), None);
+    assert_eq!(status.ended_notification(), None);
 }
 
 #[test]
@@ -378,7 +378,7 @@ fn a_long_command_in_the_focused_terminal_of_a_window_that_isnt_active_gets_the_
         &clock,
     );
     assert_eq!(status.mark(), Mark::Ended(Ending::Finished));
-    assert!(status.ended_notice().is_some());
+    assert!(status.ended_notification().is_some());
 }
 
 #[test]
@@ -394,7 +394,7 @@ fn a_minimized_terminal_gets_the_mark_for_every_command_and_notifies_for_a_long_
         &clock,
     );
     assert_eq!(short.mark(), Mark::Ended(Ending::Failed));
-    assert_eq!(short.ended_notice(), None);
+    assert_eq!(short.ended_notification(), None);
 
     let long = after_command(
         &minimized,
@@ -405,7 +405,7 @@ fn a_minimized_terminal_gets_the_mark_for_every_command_and_notifies_for_a_long_
         &clock,
     );
     assert_eq!(long.mark(), Mark::Ended(Ending::Finished));
-    assert!(long.ended_notice().is_some());
+    assert!(long.ended_notification().is_some());
 }
 
 #[test]
@@ -431,7 +431,7 @@ fn a_threshold_of_0_gives_no_mark_in_the_grid_and_no_notification() {
 
     let minimized = after(&Status::new("zsh").minimize());
     assert_eq!(minimized.mark(), Mark::Ended(Ending::Failed));
-    assert_eq!(minimized.ended_notice(), None);
+    assert_eq!(minimized.ended_notification(), None);
 }
 
 #[test]
@@ -443,7 +443,7 @@ fn without_marks_the_run_time_counts_between_the_polls_and_the_exit_status_is_un
     let still = polled(&running, found(Some("sleep"), None), place, clock.round(5.));
     let ended = polled(&still, found(None, None), place, clock.round(10.));
     assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
-    assert_eq!(ended.ended_notice().unwrap().body, "Finished");
+    assert_eq!(ended.ended_notification().unwrap().body, "Finished");
 
     let short = polled(&running, found(None, None), place, clock.round(9.5));
     assert_eq!(short.mark(), Mark::Idle);
@@ -461,12 +461,12 @@ fn a_d_mark_that_arrives_after_the_poll_saw_the_command_end_gives_its_exit_statu
     );
     let ended = polled(&running, found(None, None), place, clock.round(20.));
     assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
-    let first = ended.ended_notice().unwrap();
+    let first = ended.ended_notification().unwrap();
 
     let report = clock.reported(Some(0.1), 20.1, ExitStatus::Failed(2));
     let reported = polled(&ended, found(None, Some(report)), place, clock.round(20.5));
     assert_eq!(reported.mark(), Mark::Ended(Ending::Failed));
-    let second = reported.ended_notice().unwrap();
+    let second = reported.ended_notification().unwrap();
     assert_eq!(second.body, "Failed with exit code 2");
     assert_ne!(first, second);
 
@@ -531,7 +531,7 @@ fn a_command_between_two_polls_that_its_shell_reported_marks_a_minimized_termina
         clock.round(0.5),
     );
     assert_eq!(minimized.mark(), Mark::Ended(Ending::Failed));
-    assert_eq!(minimized.ended_notice(), None);
+    assert_eq!(minimized.ended_notification(), None);
 
     let in_grid = polled(
         &Status::new("zsh"),
@@ -556,12 +556,12 @@ fn the_ended_mark_clears_when_the_terminal_is_seen_and_when_a_new_command_starts
     );
     let seen = ended.see().unwrap();
     assert_eq!(seen.mark(), Mark::Idle);
-    assert_eq!(seen.ended_notice(), None);
+    assert_eq!(seen.ended_notification(), None);
     assert_eq!(seen.title(), "zsh");
 
     let started = polled(&ended, found(Some("vim"), None), place, clock.round(31.));
     assert_eq!(started.mark(), Mark::Running);
-    assert_eq!(started.ended_notice(), None);
+    assert_eq!(started.ended_notification(), None);
 }
 
 #[test]
@@ -576,7 +576,7 @@ fn the_notification_takes_the_title_the_terminal_showed_while_the_command_ran() 
         Place::InInactiveWindow,
         &clock,
     );
-    assert_eq!(ended.ended_notice().unwrap().title, "api");
+    assert_eq!(ended.ended_notification().unwrap().title, "api");
 }
 
 #[test]
