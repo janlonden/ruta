@@ -113,6 +113,103 @@ fn a_sidebar_entry_offers_its_path_commands_a_terminal_in_its_folder_and_closing
 }
 
 #[test]
+fn a_right_click_in_the_text_without_a_selection_offers_paste_select_all_find_and_clear_scrollback()
+{
+    let menu = Menu::for_text(false, None, &defaults(), Platform::MacOs);
+    assert_eq!(
+        labels(&menu),
+        ["Paste", "Select all", "Find", "Clear scrollback"]
+    );
+    let keys: Vec<_> = menu.items().iter().map(key).collect();
+    assert_eq!(keys, [Some("⌘V"), Some("⌘A"), Some("⌘F"), Some("⌘K")]);
+    assert_eq!(menu.items()[0].choice, Choice::Command(Command::Paste));
+    assert_eq!(
+        menu.items()[3].choice,
+        Choice::Command(Command::ClearScrollback)
+    );
+}
+
+#[test]
+fn a_selection_puts_copy_first() {
+    let menu = Menu::for_text(
+        true,
+        None,
+        &Config::defaults(Platform::Linux),
+        Platform::Linux,
+    );
+    assert_eq!(
+        labels(&menu),
+        ["Copy", "Paste", "Select all", "Find", "Clear scrollback"]
+    );
+    assert_eq!(key(&menu.items()[0]), Some("Ctrl+Shift+C"));
+    assert_eq!(menu.items()[0].choice, Choice::Command(Command::Copy));
+}
+
+#[test]
+fn a_url_adds_open_link_and_copy_link_which_copies_the_url() {
+    let url = "https://example.com/42".to_string();
+    let link = TextMenuLink {
+        target: Target::Url(url.clone()),
+        text: url.clone(),
+    };
+    let menu = Menu::for_text(true, Some(link), &defaults(), Platform::MacOs);
+    assert_eq!(
+        labels(&menu),
+        [
+            "Open link",
+            "Copy link",
+            "Copy",
+            "Paste",
+            "Select all",
+            "Find",
+            "Clear scrollback"
+        ]
+    );
+    assert_eq!(menu.items()[0].key, None);
+    assert_eq!(menu.items()[1].key, None);
+    assert_eq!(
+        menu.items()[0].choice,
+        Choice::OpenLink(Target::Url(url.clone()))
+    );
+    assert_eq!(menu.items()[1].choice, Choice::CopyLink(url));
+}
+
+#[test]
+fn an_osc_8_link_copies_its_uri_and_not_the_text_it_shows() {
+    let link = TextMenuLink {
+        target: Target::Url("mailto:jan@example.com".to_string()),
+        text: "mail".to_string(),
+    };
+    let menu = Menu::for_text(false, Some(link), &defaults(), Platform::MacOs);
+    assert_eq!(
+        menu.items()[1].choice,
+        Choice::CopyLink("mailto:jan@example.com".to_string())
+    );
+}
+
+#[test]
+fn a_checked_path_opens_its_file_and_copies_as_the_text_shows_it() {
+    let target = Target::File {
+        path: PathBuf::from("/repo/src/grid.rs"),
+        position: Some(crate::position::Position {
+            line: 42,
+            column: Some(7),
+        }),
+    };
+    let link = TextMenuLink {
+        target: target.clone(),
+        text: "src/grid.rs:42:7".to_string(),
+    };
+    let menu = Menu::for_text(false, Some(link), &defaults(), Platform::MacOs);
+    assert_eq!(labels(&menu)[..2], ["Open link", "Copy link"]);
+    assert_eq!(menu.items()[0].choice, Choice::OpenLink(target));
+    assert_eq!(
+        menu.items()[1].choice,
+        Choice::CopyLink("src/grid.rs:42:7".to_string())
+    );
+}
+
+#[test]
 fn the_arrows_move_the_selection_and_wrap() {
     let menu = Menu::for_minimized(TerminalId(1), 0, &defaults(), Platform::MacOs);
     assert_eq!(menu.selected_index(), 0);

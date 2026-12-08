@@ -57,6 +57,7 @@ mod sidebar;
 mod sidebar_width;
 mod terminals;
 mod text_lines;
+mod text_menu;
 mod text_preview;
 mod toolbar;
 mod updates;

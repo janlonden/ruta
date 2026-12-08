@@ -389,18 +389,22 @@ impl Element for TerminalElement {
                 if !phase.bubble() || !hitbox.is_hovered(window) {
                     return;
                 }
-                // The first click on a terminal that doesn't have the keyboard, with any
-                // button, only gives it the keyboard. It selects nothing and reaches no
-                // program.
+                // The first click on a terminal that doesn't have the keyboard only gives it the
+                // keyboard, except a right-click that opens the context menu. It selects
+                // nothing and reaches no program.
                 let had_focus = focus_handle.is_focused(window);
                 focus_handle.focus(window, cx);
-                if !had_focus {
+                if !had_focus && !view.read(cx).opens_menu(event) {
                     cx.stop_propagation();
                     return;
                 }
                 let position = event.position - bounds.origin;
                 if view.update(cx, |view, cx| view.mouse_down(position, event, cx)) {
-                    window.capture_pointer(hitbox.id);
+                    // Only a press that holds a button follows the pointer out of the text. The
+                    // context menu takes the pointer at once.
+                    if view.read(cx).mouse.is_pressed() {
+                        window.capture_pointer(hitbox.id);
+                    }
                     cx.stop_propagation();
                 }
             }
