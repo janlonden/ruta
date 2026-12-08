@@ -136,34 +136,43 @@ pub(crate) fn shared_connection() -> Arc<Connection> {
 /// `status`, as a newly installed Ruta answers the flag `--protocol-version`. On Windows it is
 /// a `.cmd` file.
 fn program_that_prints(version: u32, status: u8) -> PathBuf {
+    #[cfg(unix)]
+    let script = format!("#!/bin/sh\nprintf '{version}\\n'\nexit {status}\n");
+    #[cfg(windows)]
+    let script = format!("@echo off\r\necho {version}\r\nexit /b {status}\r\n");
+    program_file(&script)
+}
+
+/// A program file of a new install that runs `script`, a `/bin/sh` script on macOS and Linux
+/// and a batch file on Windows.
+fn program_file(script: &str) -> PathBuf {
     let bundle = testing::folder("program").join("Ruta.app/Contents/MacOS");
     std::fs::create_dir_all(&bundle).unwrap();
     #[cfg(unix)]
     let program = {
         let program = bundle.join("ruta");
-        std::fs::write(
-            &program,
-            format!("#!/bin/sh\nprintf '{version}\\n'\nexit {status}\n"),
-        )
-        .unwrap();
+        std::fs::write(&program, script).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         program
     };
     #[cfg(windows)]
     let program = {
         let program = bundle.join("ruta.cmd");
-        std::fs::write(
-            &program,
-            format!("@echo off\r\necho {version}\r\nexit /b {status}\r\n"),
-        )
-        .unwrap();
+        std::fs::write(&program, script).unwrap();
         program
     };
     // On Linux a shell that another test thread forks while the file is open for writing
     // keeps it open until its exec, and running the program fails with "Text file busy"
-    // until then.
+    // until then. The output goes nowhere, because on macOS such a shell can also keep the
+    // write end of an output pipe, and a read of the pipe would wait for that shell to end
+    // (`docs/facts.md`, "macOS").
     wait_for("the program file can run", || {
-        Command::new(&program).output().is_ok()
+        Command::new(&program)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok()
     });
     program
 }
@@ -692,6 +701,21 @@ fn a_program_that_fails_does_not_speak_this_version() {
     let program = program_that_prints(protocol::VERSION, 1);
     assert!(!program_speaks_this_version(&program));
     assert!(!program_speaks_this_version(Path::new("/no/such/program")));
+}
+
+/// A shell that another thread starts while the check makes its pipe can hold the pipe open
+/// after the program exits (`docs/facts.md`, "macOS"). Here the program's own `sleep` in the
+/// background holds it.
+#[cfg(unix)]
+#[test]
+fn a_program_whose_output_stays_open_speaks_its_version_within_the_patience() {
+    let program = program_file(&format!(
+        "#!/bin/sh\nprintf '{}\\n'\nsleep 30 &\nexit 0\n",
+        protocol::VERSION
+    ));
+    let start = Instant::now();
+    assert!(program_speaks_this_version(&program));
+    assert!(start.elapsed() < VERSION_PATIENCE + Duration::from_secs(2));
 }
 
 #[test]

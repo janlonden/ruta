@@ -105,6 +105,21 @@ fn printed_version(program: &Path) -> Option<Vec<u8>> {
         .spawn()
         .ok()?;
     let start = Instant::now();
+    // A process that another thread of Ruta starts while std makes the pipe can hold its
+    // write end after the program exits (`docs/facts.md`, "macOS"), so the read could wait for
+    // that process to end. A thread reads, and the check takes what it read by the patience.
+    // Once the program has exited, all it printed is in the pipe. A thread that still waits
+    // ends with the process that holds the pipe.
+    let mut stdout = child.stdout.take()?;
+    let (sender, read) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut buffer = [0; 64];
+        while let Ok(length @ 1..) = stdout.read(&mut buffer) {
+            if sender.send(buffer[..length].to_vec()).is_err() {
+                break;
+            }
+        }
+    });
     loop {
         match child.try_wait() {
             Ok(None) if start.elapsed() < VERSION_PATIENCE => {
@@ -121,7 +136,10 @@ fn printed_version(program: &Path) -> Option<Vec<u8>> {
         }
     }
     let mut printed = Vec::new();
-    child.stdout?.read_to_end(&mut printed).ok()?;
+    // The reader ends the channel at the end of the output.
+    while let Ok(bytes) = read.recv_timeout(VERSION_PATIENCE.saturating_sub(start.elapsed())) {
+        printed.extend(bytes);
+    }
     Some(printed)
 }
 
