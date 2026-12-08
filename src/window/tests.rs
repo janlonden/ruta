@@ -36,6 +36,7 @@ mod choose_theme;
 mod claude_bell;
 mod click;
 mod config;
+mod cursor;
 mod fields;
 mod font_size;
 mod joining_characters;

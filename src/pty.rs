@@ -16,6 +16,7 @@ use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::{Config, Term};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
+use crate::cursor;
 use crate::locking::lock;
 use crate::process;
 use crate::shell_host::{Connection, Feed, ListedShell, ShellId};
@@ -461,6 +462,9 @@ pub(crate) fn term_config() -> Config {
     // from Enter, and alacritty_terminal ignores the request unless this is on.
     Config {
         kitty_keyboard: true,
+        // The window draws the config file's cursor for this style, so a change of the file
+        // reaches every terminal whose program set no cursor.
+        default_cursor_style: cursor::UNSET,
         ..Config::default()
     }
 }

@@ -164,6 +164,14 @@ fn an_alternate_screen_comes_back_with_the_screen_and_scrollback_under_it() {
 }
 
 #[test]
+fn a_steady_block_that_a_program_set_comes_back_and_so_does_a_cursor_that_none_set() {
+    // A steady block is also the cursor of a config file that sets none, and it still wins
+    // over a later change of the file.
+    assert_round_trip("plain\x1b[2 q");
+    assert_round_trip("plain\x1b[2 q\x1b[0 q");
+}
+
+#[test]
 fn a_cursor_after_the_last_column_still_waits_to_wrap() {
     let bytes = format!("{}\x1b[1;{}H\x1b[33mX", scrollback(), 200);
     assert_round_trip(&bytes);

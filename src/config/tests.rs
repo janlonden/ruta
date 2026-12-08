@@ -9,6 +9,7 @@ use alacritty_terminal::vte::ansi::Rgb;
 
 use super::*;
 use crate::colors::rgb;
+use crate::cursor::{Cursor, Shape};
 use crate::shell_program::Shell;
 
 const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
@@ -630,6 +631,61 @@ fn option_as_meta_sets_the_option_key_and_is_off_by_default() {
     assert_eq!(config.option_key, OptionKey::Meta);
     let config = parse("option-as-meta = false\n").unwrap();
     assert_eq!(config.option_key, OptionKey::Character);
+}
+
+#[test]
+fn the_cursor_is_a_steady_block_until_the_file_sets_its_shape_or_blink() {
+    let steady_block = Cursor {
+        shape: Shape::Block,
+        blink: false,
+    };
+    assert_eq!(parse("").unwrap().cursor, steady_block);
+    assert_eq!(
+        parse("[cursor]\nshape = \"bar\"\nblink = true\n")
+            .unwrap()
+            .cursor,
+        Cursor {
+            shape: Shape::Bar,
+            blink: true,
+        }
+    );
+    assert_eq!(
+        parse("[cursor]\nshape = \"underline\"\n").unwrap().cursor,
+        Cursor {
+            shape: Shape::Underline,
+            blink: false,
+        }
+    );
+    assert_eq!(
+        parse("[cursor]\nblink = true\n").unwrap().cursor,
+        Cursor {
+            shape: Shape::Block,
+            blink: true,
+        }
+    );
+    assert_eq!(
+        parse("[cursor]\nblink = false\n").unwrap().cursor,
+        steady_block
+    );
+}
+
+#[test]
+fn a_cursor_shape_or_blink_of_the_wrong_value_is_a_problem_that_names_its_key() {
+    assert_eq!(
+        problems("[cursor]\nshape = \"beam\"\n"),
+        vec!["cursor.shape must be block, bar or underline, not beam"]
+    );
+    assert_eq!(
+        problems("[cursor]\nblink = \"yes\"\n"),
+        vec!["cursor.blink must be true or false, not yes"]
+    );
+    assert_eq!(
+        problems("[cursor]\nshape = 1\nblink = 0\n"),
+        vec![
+            "cursor.shape must be block, bar or underline, not 1",
+            "cursor.blink must be true or false, not 0",
+        ]
+    );
 }
 
 #[test]

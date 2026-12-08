@@ -13,6 +13,7 @@ use serde::Deserialize;
 
 use crate::colors::Theme;
 use crate::command::{Command, Platform};
+use crate::cursor::{self, Cursor};
 use crate::editor;
 use crate::font_size;
 use crate::grid::GridSize;
@@ -38,6 +39,8 @@ pub(crate) const SHELL: &str = "shell";
 pub(crate) const OPTION_AS_META: &str = "option-as-meta";
 pub(crate) const EDITOR: &str = "editor";
 pub(crate) const CHECK_FOR_UPDATES: &str = "check-for-updates";
+const CURSOR_SHAPE: &str = "cursor.shape";
+const CURSOR_BLINK: &str = "cursor.blink";
 /// The name of the folder of the user's theme files, next to the config file.
 pub(crate) const THEMES_FOLDER: &str = "themes";
 /// The columns of the grid when the config file sets none.
@@ -125,6 +128,9 @@ pub(crate) struct Config {
     /// Whether an Installed Ruta looks for an Update, from `check-for-updates`
     /// (`docs/design.md`, Updates).
     pub(crate) check_for_updates: bool,
+    /// The cursor of a terminal whose program sets none, from `cursor.shape` and
+    /// `cursor.blink`.
+    pub(crate) cursor: Cursor,
     /// The commands that have a key, and the key as the file writes it.
     keys: BTreeMap<Command, String>,
     /// The keys of the settings that the file sets, which the settings sheet draws in the text
@@ -169,6 +175,7 @@ impl Config {
             option_key: OptionKey::Character,
             shell: None,
             check_for_updates: true,
+            cursor: Cursor::default(),
             keys: Command::ALL
                 .into_iter()
                 .map(|command| (command, command.default_keys(platform).to_string()))
@@ -344,6 +351,26 @@ impl Config {
         }
         if let Some(check_for_updates) = file.check_for_updates {
             config.check_for_updates = check_for_updates;
+        }
+        let cursor = file.cursor.unwrap_or_default();
+        if let Some(value) = cursor.shape {
+            match value.as_str().and_then(cursor::Shape::from_name) {
+                Some(shape) => config.cursor.shape = shape,
+                None => problems.push(format!(
+                    "{CURSOR_SHAPE} must be {}, not {}",
+                    spoken_list(&cursor::Shape::ALL.map(cursor::Shape::name), "or"),
+                    as_written(&value)
+                )),
+            }
+        }
+        if let Some(value) = cursor.blink {
+            match value.as_bool() {
+                Some(blink) => config.cursor.blink = blink,
+                None => problems.push(format!(
+                    "{CURSOR_BLINK} must be true or false, not {}",
+                    as_written(&value)
+                )),
+            }
         }
 
         let (keys, key_problems) = file.keys.unwrap_or_default().into_iter().fold(
@@ -930,6 +957,7 @@ struct File {
     option_as_meta: Option<bool>,
     #[serde(rename = "check-for-updates")]
     check_for_updates: Option<bool>,
+    cursor: Option<CursorTable>,
 }
 
 impl File {
@@ -972,6 +1000,14 @@ struct GridTable {
 struct ThemeTable {
     light: Option<String>,
     dark: Option<String>,
+}
+
+// `toml::Value` for the reason of `File::theme_mode`.
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct CursorTable {
+    shape: Option<toml::Value>,
+    blink: Option<toml::Value>,
 }
 
 #[derive(Deserialize, Default)]
