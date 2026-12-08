@@ -100,6 +100,8 @@ pub(crate) struct Config {
     pub(crate) font_fallbacks: Arc<Vec<String>>,
     /// `font.size`, in pixels, before the change that the font size commands make.
     pub(crate) font_size: f32,
+    /// Whether the font draws its ligatures, from `font.ligatures` (`docs/design.md`, Look).
+    pub(crate) ligatures: bool,
     /// The colors in light mode.
     pub(crate) light: Theme,
     /// The colors in dark mode.
@@ -158,6 +160,7 @@ impl Config {
             .into(),
             font_fallbacks: Arc::default(),
             font_size: font_size::DEFAULT,
+            ligatures: true,
             light: Theme::light(),
             dark: Theme::dark(),
             light_name: themes::RUTA.into(),
@@ -261,6 +264,9 @@ impl Config {
         }
         if let Some(fallbacks) = font.fallbacks {
             config.font_fallbacks = Arc::new(fallbacks);
+        }
+        if let Some(ligatures) = font.ligatures {
+            config.ligatures = ligatures;
         }
         if let Some(value) = font.size {
             match number(&value) {
@@ -981,6 +987,7 @@ struct FontTable {
     // `toml::Value` for the reason of `File::theme_mode`.
     size: Option<toml::Value>,
     fallbacks: Option<Vec<String>>,
+    ligatures: Option<bool>,
 }
 
 #[cfg(test)]

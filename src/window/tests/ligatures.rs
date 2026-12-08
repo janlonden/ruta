@@ -64,6 +64,22 @@ fn print_at(
     );
 }
 
+/// Prints `text` in red at `column` of `ROW`, with the cursor shown on `ROW` at `cursor`.
+fn print_with_cursor_at(
+    cx: &mut HeadlessAppContext,
+    window: WindowHandle<RutaWindow>,
+    column: usize,
+    text: &str,
+    cursor: usize,
+) {
+    let (line, column, cursor) = (ROW + 1, column + 1, cursor + 1);
+    print(
+        cx,
+        window,
+        &format!("\x1b[2J\x1b[{line};{column}H\x1b[31m{text}\x1b[0m\x1b[{line};{cursor}H\x1b[?25h"),
+    );
+}
+
 /// The left edge of `column` in logical pixels.
 fn column_x(column: usize) -> f32 {
     TEXT_LEFT + CELL * column as f32
@@ -118,4 +134,68 @@ fn an_arrow_and_an_unequal_sign_draw_as_ligatures_by_default() {
             "the x after a ligature left its character cell at column {column}"
         );
     }
+}
+
+#[test]
+fn an_arrow_and_an_unequal_sign_draw_as_two_glyphs_with_ligatures_off() {
+    let (mut cx, window) = window_with_config(
+        "shot-ligatures-off",
+        &format!("{TEST_FONT}ligatures = false\n"),
+    );
+    print_at(&mut cx, window, 2, "->x  !=x");
+    let image = screenshot(&mut cx, window);
+    dump(&image, "ligatures-off");
+
+    assert!(!joined(&image, 2), "`->` draws as a ligature");
+    assert!(!joined(&image, 7), "`!=` draws as a ligature");
+    for column in [2, 3, 4, 7, 8, 9] {
+        assert!(
+            inked(&image, column),
+            "no glyph on its character cell at column {column}"
+        );
+    }
+}
+
+#[test]
+fn the_cursor_on_a_ligature_splits_it() {
+    let (mut cx, window) = window_with_config("shot-ligatures-cursor", TEST_FONT);
+    for (text, cursor, joins) in [
+        ("->", 2, false),
+        ("->", 3, false),
+        ("->", 4, true),
+        ("!=", 2, false),
+        ("!=", 3, false),
+        ("!=", 4, true),
+    ] {
+        print_with_cursor_at(&mut cx, window, 2, text, cursor);
+        let image = screenshot(&mut cx, window);
+        dump(&image, "ligatures-cursor");
+        assert_eq!(
+            joined(&image, 2),
+            joins,
+            "`{text}` with the cursor at column {cursor}"
+        );
+    }
+}
+
+#[test]
+fn a_font_without_ligatures_paints_the_same_with_ligatures_on_and_off() {
+    // The platform's default font, which has no ligatures.
+    let (mut cx, window) = window_with_config("shot-ligatures-none", "");
+    print_at(&mut cx, window, 2, "-> != == => <= >= www fi ffl");
+    let on = screenshot(&mut cx, window);
+    cx.update(|cx| {
+        settings::apply(
+            Config::parse("[font]\nligatures = false\n", Platform::current()),
+            cx,
+        );
+    });
+    repaint(&mut cx, window);
+    let off = screenshot(&mut cx, window);
+    dump(&off, "ligatures-none");
+
+    assert!(
+        on == off,
+        "the window paints differently with ligatures off"
+    );
 }

@@ -242,6 +242,10 @@ impl Element for TerminalElement {
         let mut backgrounds = Vec::new();
         let mut joining = Vec::new();
         let mut segments: Vec<Vec<Segment>> = (0..rows).map(|_| Vec::new()).collect();
+        let cursor_point = content
+            .mode
+            .contains(TermMode::SHOW_CURSOR)
+            .then_some(content.cursor.point);
 
         for indexed in content.display_iter {
             let cell = &indexed.cell;
@@ -288,10 +292,13 @@ impl Element for TerminalElement {
                 Flags::empty()
             };
             let style = style_flags(cell.flags) | underline;
+            // The character under the cursor gets a segment of its own, so a ligature over it
+            // breaks apart (`docs/design.md`, Look).
+            let alone = wide || cursor_point == Some(indexed.point);
             let row_segments = &mut segments[row];
             match row_segments.last_mut() {
                 Some(last)
-                    if !wide
+                    if !alone
                         && last.end == column
                         && last.color == color
                         && last.style == style =>
@@ -309,8 +316,8 @@ impl Element for TerminalElement {
                     };
                     segment.push(cell);
                     // A wide character fills two columns, but the forced glyph width counts
-                    // it as one, so it gets a segment of its own.
-                    if wide {
+                    // it as one, so it gets a segment of its own too.
+                    if alone {
                         segment.end = usize::MAX;
                     }
                     row_segments.push(segment);

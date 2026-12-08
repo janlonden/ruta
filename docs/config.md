@@ -12,6 +12,16 @@ editor = "code -g {file}:{line}:{column}"  # VS Code
 
 Another word in braces, such as `{path}`, is a problem of the config file. Without `editor` the shell runs `${EDITOR:-vi}` on macOS and Linux, which gives `vi` when `EDITOR` is unset or empty. On Windows Ruta runs `EDITOR`, or `edit` when `EDITOR` is unset or empty.
 
+## Font
+
+`font.ligatures` turns the font's ligatures on or off, and is `true` by default. With `false`, Ruta turns off the font features `liga` and `calt`, so `->` draws as two characters in Fira Code or JetBrains Mono. A font without ligatures looks the same either way.
+
+```toml
+[font]
+family = "JetBrains Mono"
+ligatures = false
+```
+
 ## Themes
 
 `theme.light` and `theme.dark` name the theme for each appearance. Both are `"Ruta"`, Ruta's own colors, by default:
