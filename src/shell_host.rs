@@ -2,8 +2,8 @@
 //! (`docs/adr/0008-a-shell-host-keeps-the-shells-running-after-ruta-quits.md`). A window talks
 //! to it over a Unix socket on macOS and Linux, and over a named pipe on Windows. `parsed`,
 //! `protocol` with its `shell_start`, `screens`, `socket` and `terminal_file` are in the pure
-//! core, and this file, `connection`, `feed`, `files`, `other_version`, `pipe`, `serve` and
-//! `session_end` are in the edge layer.
+//! core, and this file, `connection`, `files`, `other_version`, `pipe`, `serve`,
+//! `session_end` and `window_terminal` are in the edge layer.
 
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Read};
@@ -17,7 +17,6 @@ use std::time::{Duration, Instant};
 use anyhow::Context;
 
 mod connection;
-mod feed;
 mod files;
 mod other_version;
 mod parsed;
@@ -29,17 +28,17 @@ mod serve;
 mod session_end;
 mod socket;
 mod terminal_file;
+mod window_terminal;
 
 #[cfg(windows)]
 use pipe::{Listener as StreamListener, Stream};
 
 pub(crate) use connection::Connection;
-pub(crate) use feed::Feed;
 pub(crate) use other_version::{OtherVersion, end_shell_host};
-pub(crate) use parsed::text_of;
 pub(crate) use protocol::{HostId, ListedShell, RunningShells, ShellId, ShellStart};
 use terminal_file::TerminalFile;
 pub(crate) use terminal_file::{above_new_shell, dim_line, file_name, local_day_and_minute};
+pub(crate) use window_terminal::{FeedEvent, Listener, WindowTerminal};
 
 /// The flag that makes `ruta` the shell host, followed by the socket's path, or the named
 /// pipe's name on Windows.

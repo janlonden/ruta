@@ -20,10 +20,8 @@ use super::protocol::{
 use super::terminal_file::{self, Occasion, TerminalFile};
 use super::{Frames, Stream, StreamListener};
 use crate::claude_session::SessionId;
-use crate::pty::Size;
 use crate::pty::hosted::{self, PtyControl, ShellOutput};
-#[cfg(any(windows, test))]
-use crate::shell_integration::FolderScanner;
+use crate::terminal_size::Size;
 
 /// The number the shell host gives a window's connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
@@ -196,13 +194,8 @@ struct HostedShell {
     parsed: ParsedTerminal,
     /// The window that receives the shell's output.
     window: Option<WindowId>,
-    /// Finds the folders that the shell reports through shell integration (ADR 0005). Only
-    /// Windows needs them, because macOS and Linux read a shell's folder from its process, and
-    /// the shell host does no more than it must (ADR 0008). The tests of the reports run on
-    /// every platform.
-    #[cfg(any(windows, test))]
-    scanner: FolderScanner,
-    /// The last folder the shell reported, which the terminal doesn't keep.
+    /// The last folder the shell reported through shell integration (ADR 0005), which the
+    /// terminal doesn't keep. Only Windows reads the reports (`output_reader`).
     folder: Option<PathBuf>,
     /// When the latest output that the shell's file lacks arrived, or `None` when the file
     /// has all of it.
@@ -212,14 +205,11 @@ struct HostedShell {
 }
 
 impl HostedShell {
-    /// The folder that the shell reports in `bytes`, when it differs from the one it reported
-    /// before, which it then keeps.
+    /// `reported`, the folder that the shell reported in a read, when it differs from the one
+    /// it reported before, which it then keeps.
     #[cfg(any(windows, test))]
-    fn new_folder(&mut self, bytes: &[u8]) -> Option<PathBuf> {
-        let folder = self
-            .scanner
-            .scan(bytes)
-            .filter(|folder| self.folder.as_ref() != Some(folder))?;
+    fn new_folder(&mut self, reported: Option<PathBuf>) -> Option<PathBuf> {
+        let folder = reported.filter(|folder| self.folder.as_ref() != Some(folder))?;
         self.folder = Some(folder.clone());
         Some(folder)
     }
@@ -548,8 +538,6 @@ impl Host {
                     scrollback,
                     parsed,
                     window: Some(window),
-                    #[cfg(any(windows, test))]
-                    scanner: FolderScanner::default(),
                     folder: None,
                     last_unwritten_output: None,
                     claude_session: None,
@@ -628,6 +616,8 @@ impl ShellOutput for HostedOutput {
         let shell = registry.shells.get_mut(&self.id)?;
         let parsed = shell.parsed.advance(bytes, delivery);
         let deadline = parsed.deadline;
+        #[cfg(any(windows, test))]
+        let reported = parsed.folder;
         // The frame goes to the window's writer thread, which owns it until it is written, so
         // each read gets a frame of its own, with the one copy of its bytes.
         let frame = window.map(|_| protocol::output_frame(self.id, &parsed.forward, Vec::new()));
@@ -644,7 +634,7 @@ impl ShellOutput for HostedOutput {
             self.host.output_waits.notify_all();
         }
         #[cfg(any(windows, test))]
-        if let Some(folder) = shell.new_folder(bytes)
+        if let Some(folder) = shell.new_folder(reported)
             && let Some(window) = window
         {
             registry.send(

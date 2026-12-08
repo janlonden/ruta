@@ -32,16 +32,16 @@ fn host_writing_files() -> (Arc<Connection>, PathBuf, SessionEnd) {
 /// Opens a shell through `connection`, has it print `marker-42`, and waits until the window's
 /// terminal shows it. Returns the shell and its file, which may not exist yet.
 fn open_and_print(connection: &Connection, terminals: &Path) -> (ShellId, PathBuf) {
-    let (feed, term) = feed();
+    let terminal = terminal();
     let (shell, _) = connection
         .open(
             testing::shell_start(sh(), &testing::folder("shell"), SIZE),
-            feed,
+            &terminal,
         )
         .unwrap();
     connection.input(shell, PRINT_MARKER);
     wait_for("the window shows the output", || {
-        screen(&term.lock()).contains("marker-42")
+        screen(&terminal.term().lock()).contains("marker-42")
     });
     let host = connection.list().unwrap().host;
     (shell, terminals.join(file_name(host, shell)))

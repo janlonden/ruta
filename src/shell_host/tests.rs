@@ -10,6 +10,9 @@ use std::process::Command;
 use std::sync::OnceLock;
 use std::thread::JoinHandle;
 
+#[cfg(unix)]
+use alacritty_terminal::event::Event;
+#[cfg(unix)]
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::Term;
 #[cfg(unix)]
@@ -17,9 +20,7 @@ use futures::channel::mpsc::UnboundedReceiver;
 
 use super::protocol::{ToHost, ToWindow};
 use super::*;
-#[cfg(unix)]
-use crate::pty::{Event, FeedEvent};
-use crate::pty::{Listener, Size};
+use crate::terminal_size::Size;
 use crate::testing::{self, sh, wait_for};
 
 const SIZE: Size = Size {
@@ -185,22 +186,20 @@ pub(crate) fn program_of_another_version() -> PathBuf {
     program_that_prints(protocol::VERSION + 1, 0)
 }
 
-/// A terminal state whose events nothing reads but the test, and its feed.
-fn feed() -> (Feed, Arc<FairMutex<Term<Listener>>>) {
-    let (feed, events) = Feed::new(SIZE, SCROLLBACK);
+/// A window's terminal whose events nothing reads.
+fn terminal() -> WindowTerminal {
+    let (terminal, events) = WindowTerminal::new(SIZE, SCROLLBACK);
     // The events matter to no test here, and the receiver would close the channel.
     std::mem::forget(events);
-    let term = feed.term();
-    (feed, term)
+    terminal
 }
 
 /// Opens the test shell in a new folder through `connection`.
 fn open(connection: &Connection) -> (ShellId, u32) {
-    let (feed, _) = feed();
     connection
         .open(
             testing::shell_start(sh(), &testing::folder("shell"), SIZE),
-            feed,
+            &terminal(),
         )
         .unwrap()
 }
@@ -267,7 +266,6 @@ fn the_list_has_each_shell_with_its_pid_and_size() {
 
 #[test]
 fn a_shell_that_cant_start_says_why() {
-    let (feed, _) = feed();
     let shell = crate::shell_program::Shell {
         program: "/no/such/shell".into(),
         args: vec![],
@@ -275,7 +273,7 @@ fn a_shell_that_cant_start_says_why() {
     let error = connection()
         .open(
             testing::shell_start(shell, &testing::folder("missing"), SIZE),
-            feed,
+            &terminal(),
         )
         .unwrap_err();
     assert!(format!("{error:#}").contains("/no/such/shell"), "{error:#}");
@@ -303,13 +301,13 @@ fn arrived(events: &mut UnboundedReceiver<FeedEvent>) -> Vec<FeedEvent> {
 #[cfg(unix)]
 fn type_and_disconnect(socket: &Path, folder: &Path, command: &[u8], shown: &str) -> ShellId {
     let first = Connection::connect(socket).unwrap();
-    let (feed, term) = feed();
+    let terminal = terminal();
     let (shell, _) = first
-        .open(testing::shell_start(sh(), folder, SIZE), feed)
+        .open(testing::shell_start(sh(), folder, SIZE), &terminal)
         .unwrap();
     first.input(shell, command);
     wait_for("the first window shows the output", || {
-        screen(&term.lock()).contains(shown)
+        screen(&terminal.term().lock()).contains(shown)
     });
     shell
 }
@@ -326,9 +324,9 @@ fn attach(
     UnboundedReceiver<FeedEvent>,
 ) {
     let connection = Connection::connect(socket).unwrap();
-    let (feed, events) = Feed::new(SIZE, SCROLLBACK);
-    let term = feed.term();
-    assert!(connection.attach(shell, feed).unwrap());
+    let (terminal, events) = WindowTerminal::new(SIZE, SCROLLBACK);
+    assert!(connection.attach(shell, &terminal).unwrap());
+    let term = Arc::clone(terminal.term());
     (connection, term, events)
 }
 
@@ -378,14 +376,13 @@ fn the_shell_host_keeps_the_scrollback_size_that_the_open_asked_for() {
     serve_in_thread(&socket);
     let folder = testing::folder("scrollback-size");
     let first = Connection::connect(&socket).unwrap();
-    let (feed, _) = feed();
     let (shell, _) = first
         .open(
             ShellStart {
                 scrollback: 50,
                 ..testing::shell_start(sh(), &folder, SIZE)
             },
-            feed,
+            &terminal(),
         )
         .unwrap();
     first.input(shell, b"seq 1 200; touch done\r");
@@ -534,8 +531,7 @@ fn a_launch_with_no_other_window_connected_doesnt_hand_over() {
 
 #[test]
 fn a_window_that_attaches_to_a_shell_that_is_gone_gets_nothing() {
-    let (feed, _) = feed();
-    assert!(!connection().attach(ShellId(99), feed).unwrap());
+    assert!(!connection().attach(ShellId(99), &terminal()).unwrap());
 }
 
 /// A stand-in shell host on `socket` that answers the first `ToHost::List` only once the

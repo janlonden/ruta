@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::claude_session::SessionId;
-use crate::pty::Size;
+use crate::terminal_size::Size;
 
 mod shell_start;
 

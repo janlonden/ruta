@@ -6,13 +6,13 @@
 //!   `colors`, `command`, `config`, `confirmation`, `cursor`, `editor`, `ending`,
 //!   `file_search`, `file_tree`, `font_size`, `git/parse.rs`, `grid`, `images` except
 //!   `images/file.rs`, `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`,
-//!   `menu`, `mouse`, `notification_sequence`, `osc`, `over_grid`, `palette`, `percent_decoding`,
-//!   `pointer`, `position`, `preview`, `process/children.rs`, `saved`, `search`, `search_in_files`,
-//!   `settings_sheet`, `shell_host/parsed.rs`, `shell_host/protocol.rs`,
-//!   `shell_host/protocol/shell_start.rs`, `shell_host/screens.rs`, `shell_host/socket.rs`,
-//!   `shell_host/terminal_file.rs`, `shell_integration`, `shell_program`,
-//!   `shell_quoting`, `sidebar`, `sidebar_width`, `status`, `theme_picker`,
-//!   `theme_trial/rules.rs`, `themes`, `toolbar`, `update` and `welcome`.
+//!   `menu`, `mouse`, `notification_sequence`, `osc`, `output_reader`, `over_grid`, `palette`,
+//!   `percent_decoding`, `pointer`, `position`, `preview`, `process/children.rs`, `saved`,
+//!   `search`, `search_in_files`, `settings_sheet`, `shell_host/parsed.rs`,
+//!   `shell_host/protocol.rs`, `shell_host/protocol/shell_start.rs`, `shell_host/screens.rs`,
+//!   `shell_host/socket.rs`, `shell_host/terminal_file.rs`, `shell_integration`,
+//!   `shell_program`, `shell_quoting`, `sidebar`, `sidebar_width`, `status`, `terminal_size`,
+//!   `theme_picker`, `theme_trial/rules.rs`, `themes`, `toolbar`, `update` and `welcome`.
 //! - The edge does I/O without GPUI: `cancel`, `git`, `local_time`, `locking`, `old_program`,
 //!   `process`, `pty`, `shell_host`, `watch`, and the files `claude_session/file.rs`,
 //!   `claude_settings/file.rs`, `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`,
@@ -62,6 +62,7 @@ mod mouse;
 mod notification_sequence;
 pub mod old_program;
 mod osc;
+mod output_reader;
 mod over_grid;
 mod palette;
 mod palette_view;
@@ -89,6 +90,7 @@ mod sidebar_listing;
 mod sidebar_view;
 mod sidebar_width;
 mod status;
+mod terminal_size;
 mod terminal_view;
 mod text_field;
 mod theme_picker;

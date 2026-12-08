@@ -1,6 +1,6 @@
 //! A window's connection to the shell host: it starts the shell host when none listens, asks
-//! it to open, resize and end shells, and feeds each shell's output into the terminal state
-//! of its terminal. This module is in the edge layer.
+//! it to open, resize and end shells, and feeds each shell's output into the window's
+//! terminal of the shell. This module is in the edge layer.
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -14,15 +14,15 @@ use std::time::Instant;
 use anyhow::{Context, bail};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
-use super::feed::Feed;
 use super::other_version::OtherVersion;
 use super::protocol::{
     self, RequestId, RunningShells, ShellId, ShellStart, ToHost, ToWindow, VERSION,
 };
+use super::window_terminal::{Feed, WindowTerminal};
 use super::{CONNECT_INTERVAL, FLAG, Frames, PATIENCE, Stream};
 use crate::claude_session::SessionId;
 use crate::locking::lock;
-use crate::pty::Size;
+use crate::terminal_size::Size;
 
 mod reader;
 
@@ -235,14 +235,22 @@ impl Connection {
         }))
     }
 
-    /// Opens a new shell as `start` says, and feeds the shell's output and the folders it
-    /// reports into `feed`. Returns the shell's number and process id.
+    /// Opens a new shell as `start` says, and feeds the start's restored text, the shell's
+    /// output and the folders it reports into `terminal`, which a new terminal of the start's
+    /// size and scrollback is. Returns the shell's number and process id.
     ///
     /// # Errors
     ///
     /// Returns the shell host's reason when the shell can't start, and the error of the
     /// connection when the shell host doesn't answer.
-    pub(crate) fn open(&self, start: ShellStart, feed: Feed) -> anyhow::Result<(ShellId, u32)> {
+    pub(crate) fn open(
+        &self,
+        start: ShellStart,
+        terminal: &WindowTerminal,
+    ) -> anyhow::Result<(ShellId, u32)> {
+        let mut feed = terminal.feed();
+        // The shell host's terminal shows the text above the shell's output too.
+        feed.advance(&start.restored_text);
         let message = |request| ToHost::Open { request, start };
         match self.request(message, Some(feed))? {
             ToWindow::Opened { shell, pid, .. } => Ok((shell, pid)),
@@ -313,17 +321,17 @@ impl Connection {
         }
     }
 
-    /// Rebuilds the shell host's terminal of `shell` in `feed` and feeds its later output
-    /// there too. A bell that rang in output that no window received rings in `feed`. The last
-    /// folder the shell reported, and the later ones, go into `feed` too. Says whether the
-    /// shell still runs.
+    /// Rebuilds the shell host's terminal of `shell` in `terminal`, a new terminal of the
+    /// shell's size and scrollback, and feeds its later output there too. A bell that rang in
+    /// output that no window received rings in `terminal`. The last folder the shell
+    /// reported, and the later ones, go into `terminal` too. Says whether the shell still runs.
     ///
     /// # Errors
     ///
     /// Returns the error of the connection when the shell host doesn't answer.
-    pub(crate) fn attach(&self, shell: ShellId, feed: Feed) -> anyhow::Result<bool> {
+    pub(crate) fn attach(&self, shell: ShellId, terminal: &WindowTerminal) -> anyhow::Result<bool> {
         let message = |request| ToHost::Attach { request, shell };
-        match self.request(message, Some(feed))? {
+        match self.request(message, Some(terminal.feed()))? {
             ToWindow::Replay { .. } => Ok(true),
             ToWindow::NotAttached { .. } => Ok(false),
             other => bail!("the shell host answered the attach with {other:?}"),

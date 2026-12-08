@@ -3,7 +3,9 @@
 
 use alacritty_terminal::index::{Column, Line};
 
+use super::super::window_terminal::WindowTerminal;
 use super::*;
+use crate::images;
 use crate::testing;
 
 const SIZE: Size = Size {
@@ -73,17 +75,13 @@ fn png() -> Vec<u8> {
     bytes.into_inner()
 }
 
-/// The terminal of a window that parses `bytes`, as the window's feed does, and whether its
-/// character cell at `line` and `column` shows an image.
+/// Whether a window's terminal that reads `bytes` shows an image in its character cell at
+/// `line` and `column`.
 fn window_shows_image(bytes: &[u8], line: i32, column: usize) -> bool {
-    let mut term = alacritty_terminal::term::Term::new(
-        crate::pty::term_config(crate::config::SCROLLBACK_LINES),
-        &SIZE,
-        alacritty_terminal::event::VoidListener,
-    );
-    let mut images = Images::new(SIZE, images::no_files);
-    images.advance(&mut Processor::new(), &mut term, bytes, Forwarding::Off);
-    images
+    let (terminal, _events) = WindowTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
+    terminal.feed().advance(bytes);
+    let term = terminal.term().lock();
+    lock(terminal.images())
         .shown(&term.grid()[Line(line)][Column(column)])
         .is_some()
 }

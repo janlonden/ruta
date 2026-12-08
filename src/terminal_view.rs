@@ -16,8 +16,9 @@ use crate::character_cells::{self, CharacterCellSize, Side};
 use crate::keys;
 use crate::look;
 use crate::notification_sequence::NotificationText;
-use crate::pty::{Event, FeedEvent, Pty, Size};
+use crate::pty::{Event, FeedEvent, Pty};
 use crate::shell_program::ShellKind;
+use crate::terminal_size::Size;
 
 mod blink;
 mod images;

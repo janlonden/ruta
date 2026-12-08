@@ -1,11 +1,44 @@
 //! The notification sequences OSC 9, OSC 777 and OSC 99 (`docs/design.md`, Notifications).
 
 use super::*;
+use crate::osc::Sequences;
 
 /// The notification texts that the reads finish, one per read at most.
 fn texts(reads: &[&[u8]]) -> Vec<NotificationText> {
-    let mut scanner = NotificationScanner::default();
-    reads.iter().filter_map(|read| scanner.scan(read)).collect()
+    let mut scanner = Scanner::default();
+    reads
+        .iter()
+        .filter_map(|read| scanner.first(read))
+        .collect()
+}
+
+/// The framing of the OSC sequences in reads of output and the notifications whose parts
+/// wait, as the output reader keeps them.
+struct Scanner<T> {
+    sequences: Sequences,
+    notifications: Notifications<T>,
+}
+
+impl<T> Default for Scanner<T> {
+    fn default() -> Scanner<T> {
+        Scanner {
+            sequences: Sequences::keeping(NOTIFICATION_NUMBERS),
+            notifications: Notifications::default(),
+        }
+    }
+}
+
+impl<T: KeptText> Scanner<T> {
+    /// The first notification that `read` finishes.
+    fn first(&mut self, read: &[u8]) -> Option<T> {
+        read.iter().fold(None, |first, &byte| {
+            let finished = self
+                .sequences
+                .step(byte)
+                .and_then(|sequence| self.notifications.take(sequence));
+            first.or(finished)
+        })
+    }
 }
 
 fn text(title: &str, body: &str) -> NotificationText {
@@ -201,16 +234,16 @@ fn the_shell_host_finds_a_notification_in_the_reads_where_the_window_finds_one()
         (b"\x1b]99;i=5;\xff\x07", true),
         (b"plain text ] 9;x", false),
     ];
-    let mut window = NotificationScanner::<NotificationText>::default();
-    let mut shell_host = NotificationScanner::<AnyText>::default();
+    let mut window = Scanner::<NotificationText>::default();
+    let mut shell_host = Scanner::<AnyText>::default();
     for (read, finishes) in reads {
         assert_eq!(
-            window.scan(read).is_some(),
+            window.first(read).is_some(),
             finishes,
             "the window, {read:?}"
         );
         assert_eq!(
-            shell_host.scan(read).is_some(),
+            shell_host.first(read).is_some(),
             finishes,
             "the shell host, {read:?}"
         );

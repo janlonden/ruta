@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use super::{Fields, Frame};
-use crate::pty::Size;
 use crate::shell_integration::ShellIntegration;
 use crate::shell_program::Shell;
+use crate::terminal_size::Size;
 
 /// The start of a new shell: `shell` with the variables of `env` on top of Ruta's own in
 /// `folder` on a new PTY of `size`, with `shell_integration`. The shell host's terminal and the

@@ -10,7 +10,7 @@ use alacritty_terminal::term::cell::Cell;
 use alacritty_terminal::term::color::COUNT;
 
 use super::super::parsed::{Delivery, ParsedTerminal};
-use crate::pty::Size;
+use crate::terminal_size::Size;
 
 /// The two sizes that each round trip runs at.
 const SIZES: [Size; 2] = [

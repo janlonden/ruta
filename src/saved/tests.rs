@@ -230,7 +230,7 @@ fn restored_shells_of(saved: &Saved, host: HostId, running: &[u64]) -> Vec<Vec<O
         .map(|&shell| ListedShell {
             shell: ShellId(shell),
             pid: 1,
-            size: crate::pty::Size {
+            size: crate::terminal_size::Size {
                 columns: 80,
                 lines: 24,
                 cell_width: 8,

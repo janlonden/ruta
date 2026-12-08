@@ -3,8 +3,12 @@ use super::*;
 use std::time::{Duration, Instant};
 
 fn marks(reads: &[&[u8]]) -> Vec<CommandMark> {
-    let mut scanner = CommandMarkScanner::default();
-    reads.iter().flat_map(|read| scanner.scan(read)).collect()
+    let mut sequences = Sequences::keeping(COMMAND_MARK_NUMBERS);
+    reads
+        .iter()
+        .flat_map(|read| read.iter())
+        .filter_map(|&byte| sequences.step(byte).and_then(command_mark))
+        .collect()
 }
 
 #[test]

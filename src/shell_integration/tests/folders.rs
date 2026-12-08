@@ -3,10 +3,13 @@ use std::path::PathBuf;
 use super::*;
 
 fn scanned(reads: &[&[u8]]) -> Option<PathBuf> {
-    let mut scanner = FolderScanner::default();
+    let mut sequences = Sequences::keeping(FOLDER_NUMBERS);
     reads
         .iter()
-        .fold(None, |last, read| scanner.scan(read).or(last))
+        .flat_map(|read| read.iter())
+        .fold(None, |last, &byte| {
+            sequences.step(byte).and_then(folder).or(last)
+        })
 }
 
 #[test]

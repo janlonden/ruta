@@ -5,14 +5,14 @@
 
 use std::time::{Duration, Instant};
 
-use crate::osc::{Sequence, Sequences};
+use crate::osc::Sequence;
 
 #[cfg(any(windows, test))]
 mod folder;
 mod start;
 
 #[cfg(any(windows, test))]
-pub(crate) use folder::FolderScanner;
+pub(crate) use folder::{FOLDER_NUMBERS, folder};
 
 pub(crate) use start::IntegrationStart;
 #[cfg(unix)]
@@ -106,37 +106,12 @@ impl CommandReport {
     }
 }
 
-/// Finds the OSC 133 marks that shell integration prints in a terminal's output, which
-/// arrives in reads of any length.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct CommandMarkScanner {
-    sequences: Sequences,
-}
+/// The numbers of the OSC sequences that hold the marks that shell integration prints.
+pub(crate) const COMMAND_MARK_NUMBERS: &[&[u8]] = &[b"133"];
 
-impl Default for CommandMarkScanner {
-    fn default() -> CommandMarkScanner {
-        CommandMarkScanner {
-            sequences: Sequences::keeping(&[b"133"]),
-        }
-    }
-}
-
-impl CommandMarkScanner {
-    /// The marks that `output` holds, in their order.
-    // Every byte of a terminal's output passes through here, so the scanner keeps its buffer
-    // from read to read instead of returning a new scanner. The vector allocates only for a
-    // read with a mark.
-    pub(crate) fn scan(&mut self, output: &[u8]) -> Vec<CommandMark> {
-        output
-            .iter()
-            .filter_map(|&byte| self.sequences.step(byte).and_then(command_mark))
-            .collect()
-    }
-}
-
-/// The mark of a complete OSC 133 sequence, which may end in options after a `;`. A cut
-/// sequence reports none, because no mark is that long.
-fn command_mark(sequence: Sequence) -> Option<CommandMark> {
+/// The mark of a complete OSC sequence, which is an OSC 133 sequence that may end in options
+/// after a `;`. A cut sequence reports none, because no mark is that long.
+pub(crate) fn command_mark(sequence: Sequence) -> Option<CommandMark> {
     let Sequence::Whole(sequence) = sequence else {
         return None;
     };

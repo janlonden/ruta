@@ -1,6 +1,6 @@
-//! The OSC sequences in a terminal's output, for the scanners of the folder reports and the
-//! OSC 133 marks of shell integration and of the notification sequences, which alacritty's
-//! parser ignores. This module is in the pure core.
+//! The OSC sequences in a terminal's output, which the output reader frames once for the
+//! folder reports and the OSC 133 marks of shell integration and for the notification
+//! sequences, which alacritty's parser ignores. This module is in the pure core.
 
 const ESCAPE: u8 = 0x1b;
 const BELL: u8 = 0x07;
@@ -15,7 +15,7 @@ const LONGEST_SEQUENCE: usize = 16 * 1024;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Sequences {
     /// The numbers of the sequences that the scanner returns, such as `b"9"`.
-    numbers: &'static [&'static [u8]],
+    numbers: Vec<&'static [u8]>,
     state: State,
     /// The bytes of the OSC sequence so far, between `ESC ]` and its end, up to
     /// `LONGEST_SEQUENCE`.
@@ -52,9 +52,9 @@ enum State {
 
 impl Sequences {
     /// A scanner that returns the sequences of `numbers` and drops the others.
-    pub(crate) fn keeping(numbers: &'static [&'static [u8]]) -> Sequences {
+    pub(crate) fn keeping(numbers: &[&'static [u8]]) -> Sequences {
         Sequences {
-            numbers,
+            numbers: numbers.to_vec(),
             state: State::default(),
             sequence: Vec::new(),
             cut: false,

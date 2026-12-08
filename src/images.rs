@@ -17,7 +17,7 @@ use self::kitty::{CellSize, Controls};
 use self::scanner::{Kind, Piece, Scanner};
 use self::store::{Screen, Store, Stored};
 use crate::character_cells::CharacterCellSize;
-use crate::pty::Size;
+use crate::terminal_size::Size;
 
 mod base64;
 mod cells;

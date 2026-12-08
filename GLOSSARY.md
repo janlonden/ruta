@@ -76,6 +76,10 @@ _Avoid_: Prompt hook, OSC 7, folder report
 What a new shell starts with: its program and arguments, the `[env]` table, its folder, its size, the lines of scrollback, its **Restored text** and whether it gets **Shell integration**. The window builds it from the config file and the **Terminal file**, and the **Shell host** starts the shell from it. The code's `ShellStart` is one.
 _Avoid_: Spawn options, open request, launch config
 
+**Output reader**:
+The one pass over each read of a shell's output that parses it into a terminal state and its images and finds the sequences that alacritty's parser ignores: the folder reports, the OSC 133 marks and the notification sequences. The window and the **Shell host** each read a shell's output in their own role. The shell host reads what must survive a reconnect, and the window reads what only the live view needs. The code's `OutputReader` is one.
+_Avoid_: Scanner, parser, feed (for the whole pass)
+
 **Title**:
 The name a **Terminal** shows on its title row: its rename, else the title its program set, else the command in the foreground or the shell's name. The window takes the **Focused terminal**'s title.
 _Avoid_: Label, caption, tab name
