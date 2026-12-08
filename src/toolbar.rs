@@ -1,6 +1,7 @@
 //! The layout of the toolbar from `docs/design.md`, sections "Toolbar", "Minimized terminals",
-//! "Updates" and "Claude Code's notifications": which items show and how wide each one is, from the widths
-//! the items want and the room the window gives. This module is in the pure core.
+//! "Updates" and "Claude Code's notifications": which items show and how wide each one is,
+//! from the widths the items want and the room the window gives. This module is in the pure
+//! core.
 
 use crate::status::{Mark, MinimizedTerminal};
 

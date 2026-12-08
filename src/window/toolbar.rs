@@ -25,9 +25,9 @@ use crate::updates;
 impl RutaWindow {
     /// The toolbar at the top of the window: the sidebar's two labels in `labels_width` above the
     /// sidebar, the focused terminal's folder in the middle, and the minimized bar at the right
-    /// end, with the update pill, the notifications pill and on Windows the window buttons after it. A
-    /// drag on it moves the window, and a double click does what the system does for a title
-    /// bar.
+    /// end, with the update pill, the notifications pill and on Windows the window buttons
+    /// after it. A drag on it moves the window, and a double click does what the system does
+    /// for a title bar.
     pub(super) fn render_toolbar(
         &self,
         labels_width: f32,

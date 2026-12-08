@@ -1,7 +1,8 @@
 //! Ruta's offer to turn on Claude Code's notifications in Ruta: where Claude Code's settings
 //! file is, the reads and the write after "Turn on" off the main thread, and the question
-//! (`docs/design.md`, Claude Code's notifications). This module is in the shell, and its child `offer` decides. The state
-//! is a GPUI global, because the file belongs to the app and not to a window.
+//! (`docs/design.md`, Claude Code's notifications). This module is in the shell, and its
+//! child `offer` decides. The state is a GPUI global, because the file belongs to the app and
+//! not to a window.
 
 use std::path::PathBuf;
 
