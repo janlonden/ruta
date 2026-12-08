@@ -11,7 +11,7 @@ use alacritty_terminal::vte::ansi::{Color, NamedColor};
 
 use super::super::parsed::{Delivery, ParsedTerminal};
 use super::*;
-use crate::pty::Size;
+use crate::terminal_size::Size;
 
 fn seconds(seconds: f64) -> Duration {
     Duration::from_secs_f64(seconds)
