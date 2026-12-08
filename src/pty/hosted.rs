@@ -1,5 +1,6 @@
 //! A shell on a PTY in the shell host: its start with the variables and the PATH that Ruta
-//! gives every shell, and the thread that reads its output, writes its input and resizes it. The
+//! gives every shell and its shell integration, the startup files of that integration, and the
+//! thread that reads its output, writes its input and resizes it. The
 //! shell host parses the output into a terminal of its own and sends it on to the window, so the
 //! bytes go to the caller instead of to alacritty's `EventLoop`. This module is in the edge
 //! layer.

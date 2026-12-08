@@ -111,6 +111,20 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, toml_edit, the three platforms a
 - A process that exits while its PTY holds output that no one has read stays in its exit (`ps` shows `?Es`) for as long as the PTY's master is open, over a minute in a check, even for two bytes of output. A shell that gets SIGHUP after `printf hi` hangs like that, and alacritty's `Drop` for `tty::Pty` sends SIGHUP and waits for the shell before it closes the master. Closing the master ends the wait. Checked on 2026-12-05 on macOS 27.2.
 - `/bin/sleep` on macOS 27.2 has the slices `x86_64`, `arm64e` and `arm64e.x1`, and an ad hoc signed copy runs as `arm64e.x1` on Apple Silicon. A copy with only the `x86_64` slice doesn't start on a Mac without Rosetta, and the shell prints "bad CPU type in executable". The bell tests that ran an ad hoc signed copy of `/bin/sleep` passed on macOS 27.2 and timed out on CI's macos-15 runner. Why the copy failed there is not checked. Checked on 2026-12-05.
 
+## Shells' startup
+
+What the shell integration of ADR 0013 relies on. Checked on 2026-12-08 with zsh 5.9 and bash 3.2.57 on macOS 27.2, bash 5.2.37 and zsh 5.9 in the Linux image, fish 3.3.1 on Ubuntu 22.04 and fish 4.0.2 on Debian trixie, unless an item says otherwise.
+
+- zsh looks up `.zprofile`, `.zshrc` and `.zlogin` in `ZDOTDIR` as it stands when it reaches each file, so a `.zshenv` that changes `ZDOTDIR` moves the later files. A zsh with `-c` reads `.zshenv` too, so Ruta's `.zshenv` must work in a shell that isn't interactive. `[[ -o interactive ]]` is already set in `.zshenv`.
+- bash 5.2 started with `--posix` reads only the file that `ENV` names, as a login shell too, and `shopt login_shell` is still on with `-l`. bash 3.2 started with `--posix` reads its usual files (`~/.bash_profile` at a login, `~/.bashrc` else, or the file of `--rcfile`) and not `ENV`, and stays in POSIX mode. bash 3.2 reads `ENV` only when it runs as `sh`.
+- Both bash versions in POSIX mode name `~/.sh_history` as `HISTFILE` when the environment has none. bash reads the history after the file of `ENV`, so that file can set `HISTFILE` back.
+- bash takes a long option such as `--posix` only before the single-letter options.
+- `trap -p DEBUG` prints `trap -- '<command>' DEBUG`, with each `'` of the command written as `'\''`, so `eval` of the quoted part gives the command back. A `DEBUG` trap doesn't run in functions, command substitutions or subshells unless `functrace` is on, and it runs before each simple command of `PROMPT_COMMAND`.
+- In zsh `$status` is read-only, the same as `$?`, so a hook can't name a local variable `status`.
+- fish reads the files in `fish/vendor_conf.d` of each folder in `XDG_DATA_DIRS` before the user's `config.fish`. fish 3.3 and 4.0 emit `fish_postexec` only after a command line that ran, not after an empty line, and `$status` in its handler is the command's exit code.
+- fish 4.0.2 prints `OSC 133 ; A ; special_key=1` at each prompt, `OSC 133 ; C ; cmdline_url=<the command line, percent-encoded>` before a command and `OSC 133 ; D ; <code>` after it. fish's docs (https://fishshell.com/docs/current/terminal-compatibility.html) list `B` too, which fish 4.3 added. fish 4.0.6 added the feature flag `no-mark-prompt` that turns the marks off (`set -Ua fish_features no-mark-prompt`, fish's CHANGELOG). `status test-feature` returning 1 for a feature that is off and 2 for one that fish doesn't know is from fish's docs and not checked.
+- An unset variable inside a word in fish, as in `[$RUTA_X]`, makes the whole word empty, because fish expands a word with an empty list to nothing.
+
 ## The end of a session
 
 What the shell host, a process without a window that a GUI app started and that outlived it, gets before a logout or a shutdown. Gathered from the sources named on 2026-12-07. Nobody has logged out or shut down a machine to check it.

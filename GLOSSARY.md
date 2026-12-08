@@ -57,7 +57,7 @@ What a terminal shows above its new shell after a logout or a reboot: the saved 
 _Avoid_: Old output, history, snapshot
 
 **Shell integration**:
-What Ruta adds to a shell's prompt so that each prompt tells Ruta the shell's folder.
+What Ruta adds to a shell's start so that the shell tells Ruta its folder and the exit status of each command.
 _Avoid_: Prompt hook, OSC 7, folder report
 
 **Title**:
