@@ -105,6 +105,7 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, toml_edit, the three platforms a
 ## Linux
 
 - In the container, `RUTA_DUMP=/ruta/.scratch/<folder>` dumps frames into the checkout.
+- `clear` of the container's ncurses writes `CSI H CSI 2 J CSI 3 J`, and the one of macOS `CSI 3 J CSI H CSI 2 J`. alacritty's `CSI 2 J` moves the screen's lines into the scrollback, so after `clear` the scrollback is empty on Linux and holds the lines before it on macOS. A window test that copies or counts the scrollback runs its command without `clear`.
 - dash prints its prompt after a command's echo when the command reaches the PTY before the prompt, so the output follows `$ ` on its line.
 - Field 8 of `/proc/<pid>/stat`, `tpgid`, is the foreground process group of the process's terminal, and any process can read it. For a shell's pid it gives the same group as `tcgetpgrp` on the PTY's master, for an idle shell, a command, a pipeline, a job in the background and a shell replaced by `exec`. Once the shell has exited and not been reaped it reads `-1`, with state `Z`. A process without the PTY's file can therefore tell a shell's foreground command from the shell's pid alone.
 
