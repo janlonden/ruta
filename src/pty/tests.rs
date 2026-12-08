@@ -68,6 +68,15 @@ fn every_shell_gets_the_variables_that_name_ruta() {
     assert_eq!(variable("RUTA"), Some("1"));
 }
 
+#[test]
+fn the_env_table_wins_over_the_variables_that_name_ruta() {
+    let user_env = BTreeMap::from([("TERM_PROGRAM".to_string(), "other".to_string())]);
+    let options = tty_options(&testing::sh(), &user_env, &testing::folder("named-env"));
+    let variable = |name: &str| options.env.get(name).map(String::as_str);
+    assert_eq!(variable("TERM_PROGRAM"), Some("other"));
+    assert_eq!(variable("RUTA"), Some("1"));
+}
+
 /// The size of the PTYs that the tests start.
 const SIZE: Size = Size {
     columns: 80,

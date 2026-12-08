@@ -91,4 +91,4 @@ EDITOR = "hx"
 LANG = "sv_SE.UTF-8"
 ```
 
-The table wins over the variables that Ruta sets itself, such as `TERM=xterm-256color`, and a `PATH` in it replaces the `PATH` that Ruta gives its shells. On Windows cmd's shell integration keeps working with a `PROMPT` from the table. A change applies to the next new terminal, and the running shells keep their environment. A value that isn't a string, an empty name and a name with `=` in it are problems of the config file.
+The table wins over the variables that Ruta sets itself, such as `TERM=xterm-256color` and `TERM_PROGRAM=ruta`, and a `PATH` in it replaces the `PATH` that Ruta gives its shells. On Windows cmd's shell integration keeps working with a `PROMPT` from the table. A change applies to the next new terminal, and the running shells keep their environment. A value that isn't a string, an empty name and a name with `=` in it are problems of the config file.
