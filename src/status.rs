@@ -245,8 +245,16 @@ impl Status {
     }
 
     /// The status once the poll saw the command end, with the shell's report of its end if
-    /// one arrived since the last round.
+    /// one arrived since the last round. A report whose `C` mark arrived after a round saw
+    /// the command running belongs to a shell inside it, such as one behind ssh that printed
+    /// its `D` mark just before ssh ended. The terminal's own shell reports later.
     fn end(&self, report: Option<EndedCommand>, moment: Moment) -> Status {
+        let report = report.filter(|report| {
+            report
+                .started()
+                .zip(self.seen_running_since)
+                .is_none_or(|(started, seen_running_since)| started <= seen_running_since)
+        });
         let now = moment.round.now;
         let polled_run_time = now.duration_since(self.seen_running_since.unwrap_or(now));
         let run_time = report
@@ -265,9 +273,7 @@ impl Status {
     /// The status once the shell reported the end of a command while the poll saw no command
     /// in the foreground.
     fn reported(&self, report: EndedCommand, moment: Moment) -> Status {
-        let started = report
-            .run_time
-            .and_then(|run_time| report.at.checked_sub(run_time));
+        let started = report.started();
         let of_ended_command = self
             .awaits_report
             .is_some_and(|ended| started.is_none_or(|started| started <= ended));

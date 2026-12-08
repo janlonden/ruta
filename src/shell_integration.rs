@@ -75,6 +75,14 @@ pub(crate) struct EndedCommand {
     pub(crate) exit_status: ExitStatus,
 }
 
+impl EndedCommand {
+    /// When the command's `C` mark arrived, or `None` without one.
+    pub(crate) fn started(&self) -> Option<Instant> {
+        self.run_time
+            .and_then(|run_time| self.at.checked_sub(run_time))
+    }
+}
+
 impl CommandReport {
     /// The report after `mark`, which arrived at `now`.
     #[must_use]

@@ -505,6 +505,29 @@ fn a_d_mark_that_arrives_while_a_command_runs_doesnt_end_it() {
 }
 
 #[test]
+fn ssh_that_ends_before_its_local_d_mark_arrives_gets_the_local_exit_status() {
+    // The remote shell prints a D mark after the last round that saw ssh running, and the
+    // user types `exit` within one round. The round that sees ssh gone finds the remote D
+    // mark, and the local shell's D mark arrives after it. The remote D mark cleared the
+    // local shell's C mark, so the local D mark has no run time.
+    let clock = Clock::new();
+    let place = Place::InActiveWindow;
+    let ssh = polled(
+        &Status::new("zsh"),
+        found(Some("ssh"), None),
+        place,
+        clock.round(0.),
+    );
+    let remote = clock.reported(Some(5.), 20., ExitStatus::Failed(1));
+    let gone = polled(&ssh, found(None, Some(remote)), place, clock.round(20.3));
+    let local = clock.reported(None, 20.4, ExitStatus::Clean);
+    let ended = polled(&gone, found(None, Some(local)), place, clock.round(20.8));
+    assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
+    assert_eq!(ended.title(), "ssh");
+    assert_eq!(ended.ended_notification().unwrap().body, "Finished");
+}
+
+#[test]
 fn a_d_mark_without_a_command_that_ran_changes_no_mark() {
     // Some prompts print a D mark at every prompt, also after an empty line.
     let clock = Clock::new();
