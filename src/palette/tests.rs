@@ -109,26 +109,14 @@ fn the_palette_lists_reopen_closed_terminal_with_its_key() {
     assert_eq!(key(labeled(&macos, label)), Some("⇧⌘T"));
     let linux = entries_for_linux();
     assert_eq!(key(labeled(&linux, label)), Some("Ctrl+Shift+Alt+T"));
-    let windows = entries(
-        &Config::defaults(Platform::Windows),
-        Platform::Windows,
-        &[],
-        None,
-        false,
-    );
+    let windows = entries_for_windows(&[]);
     assert_eq!(key(labeled(&windows, label)), Some("Ctrl+Shift+U"));
 }
 
 #[test]
 fn the_palette_on_windows_shows_the_windows_keys() {
     let minimized = [minimized(3, "npm run dev")];
-    let windows = entries(
-        &Config::defaults(Platform::Windows),
-        Platform::Windows,
-        &minimized,
-        None,
-        false,
-    );
+    let windows = entries_for_windows(&minimized);
     let shown = |label| key(labeled(&windows, label));
     assert_eq!(shown("Restore npm run dev"), Some("Alt+1"));
     assert_eq!(shown("Split one above the other"), Some("Ctrl+Shift+S"));
@@ -148,6 +136,16 @@ fn entries_for_linux() -> Vec<Entry> {
         &Config::defaults(Platform::Linux),
         Platform::Linux,
         &[],
+        None,
+        false,
+    )
+}
+
+fn entries_for_windows(minimized: &[MinimizedTerminal]) -> Vec<Entry> {
+    entries(
+        &Config::defaults(Platform::Windows),
+        Platform::Windows,
+        minimized,
         None,
         false,
     )
