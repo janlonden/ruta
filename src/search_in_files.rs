@@ -1,7 +1,7 @@
 //! Search in files of the focused terminal's file tree, from `docs/design.md`, section "Search
-//! in files". This module is in the pure core: `Query` is the plain-text query with its case
-//! rule, and `SearchInFiles` holds the matching lines found so far, grouped by file, with the
-//! rows they show as. The lines arrive in batches from `find` in the edge layer, which runs off
+//! in files". This module is in the pure core: `PlainQuery` is the plain-text query with its
+//! case rule, and `SearchInFiles` holds the matching lines found so far, grouped by file, with
+//! the rows they show as. The lines arrive in batches from `find` in the edge layer, which runs off
 //! the main thread.
 
 use std::ops::Range;
@@ -19,7 +19,7 @@ pub(crate) use find::find;
 /// The plain-text query of a search in files. It has no regex, and it ignores case unless it
 /// has a capital letter, as the search row of a terminal does.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Query {
+pub(crate) struct PlainQuery {
     text: String,
     /// `text` in lower case, which a query without a capital letter matches.
     folded: String,
@@ -33,9 +33,9 @@ pub(crate) enum Case {
     Ignored,
 }
 
-impl Query {
+impl PlainQuery {
     /// The query for `text`, or `None` for an empty one, which searches nothing.
-    pub(crate) fn new(text: &str) -> Option<Query> {
+    pub(crate) fn new(text: &str) -> Option<PlainQuery> {
         if text.is_empty() {
             return None;
         }
@@ -44,7 +44,7 @@ impl Query {
         } else {
             Case::Ignored
         };
-        Some(Query {
+        Some(PlainQuery {
             text: text.to_string(),
             folded: text.to_lowercase(),
             case,
@@ -126,7 +126,7 @@ pub(crate) struct Hit {
 
 impl Hit {
     /// The row of line number `line`, whose text is `text`, for `query`.
-    pub(crate) fn new(line: u32, text: &str, query: &Query) -> Hit {
+    pub(crate) fn new(line: u32, text: &str, query: &PlainQuery) -> Hit {
         let clean: String = text
             .trim_end_matches(['\r', '\n'])
             .chars()
@@ -206,7 +206,7 @@ impl Hit {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct SearchInFiles {
     /// `None` while the field is empty.
-    query: Option<Query>,
+    query: Option<PlainQuery>,
     files: Vec<FileHits>,
     /// The matches of every file.
     hit_count: usize,
@@ -262,7 +262,7 @@ pub(crate) enum Row<'a> {
 // its lists in place, so a batch costs no copy of the matches before it.
 impl SearchInFiles {
     /// A search for `query` that has found nothing yet.
-    pub(crate) fn new(query: Option<Query>) -> SearchInFiles {
+    pub(crate) fn new(query: Option<PlainQuery>) -> SearchInFiles {
         SearchInFiles {
             query,
             ..SearchInFiles::default()

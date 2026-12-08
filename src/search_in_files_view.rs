@@ -17,11 +17,11 @@ use crate::colors::Theme;
 use crate::file_search::Reading;
 use crate::git::Location;
 use crate::list_view::{
-    ListView, QueryField, chosen_on_click, frame, row, row_without_fill, with_list_keys, with_wheel,
+    ListView, QueryField, chosen_on_click, frame, row, unselectable_row, with_list_keys, with_wheel,
 };
-use crate::look::{self, PREVIEW_NAME_GAP};
+use crate::look::{self, NAME_FOLDER_GAP};
 use crate::position::Position;
-use crate::search_in_files::{self, Hit, Query, Row, SearchInFiles};
+use crate::search_in_files::{self, Hit, PlainQuery, Row, SearchInFiles};
 
 /// What the search in files asks of the window.
 pub(crate) enum SearchInFilesEvent {
@@ -82,7 +82,7 @@ impl SearchInFilesView {
 
     /// Starts over with the query `text`, and ends the search for the old one.
     fn search_for(&mut self, text: &str, cx: &mut Context<Self>) {
-        let query = Query::new(text);
+        let query = PlainQuery::new(text);
         self.search = SearchInFiles::new(query.clone());
         (self.reading, self.finding, self.cancel) = match query {
             Some(query) => {
@@ -95,7 +95,7 @@ impl SearchInFilesView {
     }
 
     /// Searches for `query` off the main thread and adds the lines as they arrive.
-    fn find(&self, query: Query, token: Token, cx: &mut Context<Self>) -> Task<()> {
+    fn find(&self, query: PlainQuery, token: Token, cx: &mut Context<Self>) -> Task<()> {
         let location = self.location.clone();
         let show_ignored = self.show_ignored;
         let (sender, mut receiver) = futures::channel::mpsc::unbounded();
@@ -223,12 +223,12 @@ fn heading(
     cx: &App,
 ) -> gpui::Stateful<gpui::Div> {
     let dim = look::hsla(theme.dim);
-    row_without_fill(("search-in-files-heading", position), cx)
+    unselectable_row(("search-in-files-heading", position), cx)
         .child(
             div()
                 .flex()
                 .min_w_0()
-                .gap(px(PREVIEW_NAME_GAP))
+                .gap(px(NAME_FOLDER_GAP))
                 .child(
                     div()
                         .flex_none()

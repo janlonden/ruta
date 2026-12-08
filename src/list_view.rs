@@ -186,7 +186,7 @@ pub(crate) fn row(
     cx: &App,
 ) -> Stateful<Div> {
     let fill = look::selection(theme, theme.box_background);
-    row_without_fill(id, cx)
+    unselectable_row(id, cx)
         .cursor_pointer()
         .hover(move |row| row.bg(fill))
         .rounded(px(ENTRY_CORNER_RADIUS))
@@ -195,7 +195,7 @@ pub(crate) fn row(
 
 /// A row with the size and the space of `row` that can't be selected or clicked, as a heading
 /// of the search in files.
-pub(crate) fn row_without_fill(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
+pub(crate) fn unselectable_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
     div()
         .id(id)
         .flex()

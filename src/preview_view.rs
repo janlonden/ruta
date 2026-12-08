@@ -24,7 +24,7 @@ use crate::command::Command;
 use crate::config::KeyLabel;
 use crate::kit;
 use crate::look::{
-    self, PADDING, PILL_GAP, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_NAME_GAP, PREVIEW_TITLE_ROW_HEIGHT,
+    self, NAME_FOLDER_GAP, PADDING, PILL_GAP, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT,
 };
 use crate::markdown::link::{self, Link};
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
@@ -776,7 +776,7 @@ impl Render for PreviewView {
                                     .debug_selector(|| "preview-title".into())
                                     .min_w_0()
                                     .flex()
-                                    .gap(px(PREVIEW_NAME_GAP))
+                                    .gap(px(NAME_FOLDER_GAP))
                                     .overflow_hidden()
                                     .whitespace_nowrap()
                                     .child(

@@ -199,9 +199,9 @@ pub(crate) const UPDATE_PILL_ICON: &str = "↓";
 /// mark, which the bell brings. SF Mono has the glyph, and a font without it gets it from the
 /// platform's fallback (`docs/design.md`, Look).
 pub(crate) const CLAUDE_BELL_PILL_ICON: &str = "●";
-/// The space between the file's name and its folder in the preview, and in a heading of the
-/// search in files.
-pub(crate) const PREVIEW_NAME_GAP: f32 = 10.;
+/// The space between a file's name and its folder: in the preview's title row and in a
+/// heading of the search in files.
+pub(crate) const NAME_FOLDER_GAP: f32 = 10.;
 /// The space between the column of keys and the column of values in the frontmatter of
 /// Rendered Markdown.
 pub(crate) const FRONTMATTER_KEY_GAP: f32 = 18.;

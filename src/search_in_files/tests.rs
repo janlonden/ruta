@@ -5,7 +5,7 @@ use crate::file_search::Reading;
 use crate::list::{List, Scroll, VISIBLE_ROWS};
 
 fn first_match<'a>(query: &str, text: &'a str) -> Option<&'a str> {
-    let query = Query::new(query).unwrap();
+    let query = PlainQuery::new(query).unwrap();
     query.find_in(text, 0).map(|found| &text[found])
 }
 
@@ -30,12 +30,12 @@ fn a_query_is_plain_text_without_regex() {
 
 #[test]
 fn an_empty_query_searches_nothing() {
-    assert_eq!(Query::new(""), None);
+    assert_eq!(PlainQuery::new(""), None);
 }
 
 #[test]
 fn a_search_from_a_byte_finds_the_next_match() {
-    let query = Query::new("ab").unwrap();
+    let query = PlainQuery::new("ab").unwrap();
     assert_eq!(query.find_in("ab ab", 1), Some(3..5));
 }
 
@@ -45,7 +45,7 @@ fn at(line: u32) -> Position {
 }
 
 fn hit(query: &str, text: &str) -> Hit {
-    Hit::new(7, text, &Query::new(query).unwrap())
+    Hit::new(7, text, &PlainQuery::new(query).unwrap())
 }
 
 /// The row's text with each match in brackets, and an ellipsis where the start is cut.
@@ -94,7 +94,7 @@ fn tabs_and_control_characters_show_as_spaces_and_a_carriage_return_goes() {
 
 /// A search for "x" that found `hits`, each a path, a line number and the line's text.
 fn found(hits: &[(&str, u32, &str)]) -> Vec<(PathBuf, Hit)> {
-    let query = Query::new("x").unwrap();
+    let query = PlainQuery::new("x").unwrap();
     hits.iter()
         .map(|&(path, line, text)| (PathBuf::from(path), Hit::new(line, text, &query)))
         .collect()
@@ -216,7 +216,7 @@ fn notes(search: &SearchInFiles, reading: Reading) -> Vec<&'static str> {
 }
 
 fn searching(text: &str) -> SearchInFiles {
-    SearchInFiles::new(Query::new(text))
+    SearchInFiles::new(PlainQuery::new(text))
 }
 
 #[test]
@@ -266,7 +266,7 @@ fn a_search_that_found_nothing_says_no_match_and_whether_it_stopped_at_the_limit
 
 /// The lines that `find` hands over for "needle" in `location`, with `token`.
 fn found_by_find(location: &crate::git::Location, token: &crate::cancel::Token) -> Vec<u32> {
-    let query = Query::new("needle").unwrap();
+    let query = PlainQuery::new("needle").unwrap();
     let mut lines = Vec::new();
     find(location, false, &query, token, |batch| {
         lines.extend(batch.iter().map(|(_, hit)| hit.position().line));

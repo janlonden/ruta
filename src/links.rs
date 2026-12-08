@@ -259,12 +259,12 @@ fn paths_at(line: &[Character], index: usize, places: &Places) -> Option<Candida
         .clone()
         .into_iter()
         .chain(grown(line, index, word.as_ref(), escapes))
-        .map(|text| (text, Reading::Bare { escapes }));
+        .map(|text| (text, Quoting::Bare { escapes }));
     let spellings: Vec<Spelling> = quoted_around(line, index)
         .into_iter()
-        .map(|text| (text, Reading::Quoted))
+        .map(|text| (text, Quoting::Quoted))
         .chain(bare)
-        .flat_map(|(text, reading)| spellings(line, text, reading))
+        .flat_map(|(text, quoting)| spellings(line, text, quoting))
         .collect();
     let characters = spellings
         .iter()
@@ -320,7 +320,7 @@ struct Spelling {
 
 /// How a text reads as a path.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Reading {
+enum Quoting {
     /// The text inside quotes or backticks, all of it.
     Quoted,
     /// A text without quotes, without the periods, question and exclamation marks and colons
@@ -421,10 +421,10 @@ fn grown(
 
 /// The ways to read `text` as a path: as it is, without a `:line` and a `:line:column` suffix,
 /// and then cut at each of its colons from the last, each read in the same ways.
-fn spellings(line: &[Character], text: Range<usize>, reading: Reading) -> Vec<Spelling> {
-    let kept = match reading {
-        Reading::Quoted => text.len(),
-        Reading::Bare { .. } => line[text.clone()]
+fn spellings(line: &[Character], text: Range<usize>, quoting: Quoting) -> Vec<Spelling> {
+    let kept = match quoting {
+        Quoting::Quoted => text.len(),
+        Quoting::Bare { .. } => line[text.clone()]
             .iter()
             .rposition(|character| !".?!:".contains(character.symbol))
             .map_or(0, |last| last + 1),
@@ -433,7 +433,7 @@ fn spellings(line: &[Character], text: Range<usize>, reading: Reading) -> Vec<Sp
     if text.is_empty() {
         return Vec::new();
     }
-    let escapes = matches!(reading, Reading::Bare { escapes: true });
+    let escapes = matches!(quoting, Quoting::Bare { escapes: true });
     let cuts = (text.start + 1..text.end)
         .rev()
         .filter(|&at| line[at].symbol == ':')

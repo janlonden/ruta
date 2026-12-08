@@ -5,7 +5,7 @@
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
-use super::{Hit, Query};
+use super::{Hit, PlainQuery};
 use crate::cancel::Token;
 use crate::file_search::{self, Batches, LIMIT, Stop};
 use crate::git::{self, Location, marks_binary};
@@ -18,7 +18,7 @@ use crate::git::{self, Location, marks_binary};
 pub(crate) fn find(
     location: &Location,
     show_ignored: bool,
-    query: &Query,
+    query: &PlainQuery,
     token: &Token,
     found: impl FnMut(Vec<(PathBuf, Hit)>) -> bool,
 ) -> bool {
@@ -62,7 +62,7 @@ pub(crate) fn find(
 /// file that can't be read, or that `marks_binary` finds binary, has no lines.
 fn search_file(
     path: &Path,
-    query: &Query,
+    query: &PlainQuery,
     mut each: impl FnMut(u32, &str) -> Result<(), Stop>,
 ) -> Result<(), Stop> {
     let Ok(file) = std::fs::File::open(path) else {
