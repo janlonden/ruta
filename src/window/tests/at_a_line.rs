@@ -144,7 +144,7 @@ mod screenshots {
     use super::*;
     use crate::colors::Theme;
     use crate::keyboard::Opener;
-    use crate::links::Position;
+    use crate::position::Position;
     use crate::sidebar::Target;
 
     /// Ten short lines, so most of each row is the background.

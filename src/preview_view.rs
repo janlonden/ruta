@@ -23,7 +23,6 @@ use crate::colors::Theme;
 use crate::command::Command;
 use crate::config::KeyLabel;
 use crate::kit;
-use crate::links::Position;
 use crate::look::{
     self, PADDING, PILL_GAP, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_NAME_GAP, PREVIEW_TITLE_ROW_HEIGHT,
 };
@@ -31,6 +30,7 @@ use crate::markdown::link::{self, Link};
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
 #[cfg(all(test, unix))]
 use crate::markdown_view::{ScrollPosition, TopBlock};
+use crate::position::Position;
 use crate::preview::{
     self, DiffForm, ImageSize, Load, MarkdownForm, Preview, SheetFit, Switch, TitleRow,
 };

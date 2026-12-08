@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::links::Position;
+use crate::position::Position;
 
 #[test]
 fn the_editor_opens_the_path_in_the_root_folder() {

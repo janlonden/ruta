@@ -13,12 +13,12 @@ use super::{RutaWindow, SubscribedView};
 use crate::command::{Command, Platform};
 use crate::editor;
 use crate::keyboard::{self, Keyboard, Opener};
-use crate::links::Position;
 use crate::look::{
     self, PADDING, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT, SHEET_MARGIN, SHEET_WIDTH,
     VEIL_OPACITY,
 };
 use crate::menu::Handoff;
+use crate::position::Position;
 use crate::preview::SheetRoom;
 use crate::preview_view::{PreviewEvent, PreviewView};
 use crate::settings;

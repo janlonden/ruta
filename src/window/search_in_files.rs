@@ -5,7 +5,7 @@ use gpui::{AppContext, Context, Window};
 
 use super::{OpenBox, RutaWindow};
 use crate::keyboard::Opener;
-use crate::links::Position;
+use crate::position::Position;
 use crate::search_in_files_view::{SearchInFilesEvent, SearchInFilesView};
 use crate::sidebar::Target;
 

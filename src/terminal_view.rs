@@ -51,7 +51,7 @@ pub(crate) enum TerminalEvent {
     /// preview, at the line that the link names after the path.
     OpenFile {
         path: std::path::PathBuf,
-        position: Option<crate::links::Position>,
+        position: Option<crate::position::Position>,
     },
 }
 

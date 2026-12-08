@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use crate::command::Platform;
-use crate::links::Position;
+use crate::position::Position;
 use crate::shell_program::ShellKind;
 use crate::shell_quoting;
 

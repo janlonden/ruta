@@ -9,8 +9,8 @@ use gpui::{App, Context, Entity, IntoElement, point, px};
 use gpui_kit::component::input::{EditorState, LineDecoration, LineDecorationProvider, RopeExt};
 
 use crate::kit;
-use crate::links::Position;
 use crate::look;
+use crate::position::Position;
 use crate::preview;
 
 /// The line that the preview opened at, and its row in the editor's text (`docs/design.md`,

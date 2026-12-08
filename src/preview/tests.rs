@@ -329,7 +329,7 @@ fn a_marked_row_near_the_top_leaves_the_text_at_its_top() {
 
 #[test]
 fn markdown_opens_rendered_and_as_source_when_a_link_names_a_line() {
-    use crate::links::Position;
+    use crate::position::Position;
     assert_eq!(MarkdownForm::opening(None), MarkdownForm::Rendered);
     let at = Position {
         line: 3,

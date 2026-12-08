@@ -13,6 +13,7 @@ use crate::character_cells::Point;
 use crate::command::Platform;
 use crate::keys::Modifiers;
 use crate::markdown::link::Found;
+use crate::position::Position;
 
 /// One character of a line, as a terminal's character cell holds it.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,15 +47,6 @@ pub(crate) enum Target {
         /// The line and the column that a `:line` or `:line:column` suffix names.
         position: Option<Position>,
     },
-}
-
-/// A place in a file that a path link names after its path, as in `src/grid.rs:42:7`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Position {
-    /// The line, counted from 1.
-    pub(crate) line: u32,
-    /// The column, counted from 1, when the link names one.
-    pub(crate) column: Option<u32>,
 }
 
 /// The links that may cover a character of a line, in the order that the check tries them.

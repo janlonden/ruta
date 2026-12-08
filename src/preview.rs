@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
 use crate::git;
-use crate::links::Position;
 use crate::markdown::Images;
+use crate::position::Position;
 use crate::sidebar::Target;
 
 mod read;

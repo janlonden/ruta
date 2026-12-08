@@ -5,8 +5,8 @@
 //!   `claude_bell/offer.rs`, `claude_settings`, `colors`, `command`, `config`, `confirmation`,
 //!   `editor`, `ending`, `file_search`, `file_tree`, `font_size`, `git/parse.rs`, `grid`,
 //!   `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`, `menu`, `mouse`,
-//!   `palette`, `percent_decoding`, `pointer`, `preview`, `process/children.rs`, `saved`,
-//!   `search`, `search_in_files`, `shell_host/parsed.rs`, `shell_host/protocol.rs`,
+//!   `palette`, `percent_decoding`, `pointer`, `position`, `preview`, `process/children.rs`,
+//!   `saved`, `search`, `search_in_files`, `shell_host/parsed.rs`, `shell_host/protocol.rs`,
 //!   `shell_host/screens.rs`, `shell_host/socket.rs`, `shell_integration`, `shell_program`,
 //!   `shell_quoting`, `sidebar`, `sidebar_width`, `status`, `toolbar` and `update`.
 //! - The edge does I/O without GPUI: `cancel`, `git`, `locking`, `old_program`, `process`, `pty`,
@@ -54,6 +54,7 @@ mod palette;
 mod palette_view;
 mod percent_decoding;
 mod pointer;
+mod position;
 mod preview;
 mod preview_view;
 mod process;
