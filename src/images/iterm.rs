@@ -1,13 +1,20 @@
 //! iTerm2's inline files, `ESC ] 1337 ; File = <arguments> : <base64> BEL` and the multipart
 //! files that `MultipartFile`, `FilePart` and `FileEnd` send: their arguments, the image that a
-//! file holds, and where it draws (`docs/design.md`, Terminal features). The sizes follow
-//! iTerm2's `VT100InlineImageHelper`. This module is in the pure core.
+//! file holds, where it draws, and the run of the commands on a terminal's images
+//! (`docs/design.md`, Terminal features). The sizes follow iTerm2's `VT100InlineImageHelper`.
+//! This module is in the pure core.
 
 use std::sync::Arc;
 
-use super::headers;
+use alacritty_terminal::event::EventListener;
+use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::term::Term;
+use alacritty_terminal::vte::ansi::Handler;
+
+use super::cells::Cursor;
 use super::kitty::CellSize;
 use super::store::{Drawn, Format, Image, ImageKey, Placement, Screen, Source};
+use super::{Graphics, Multipart, base64, headers, scanner};
 
 /// An OSC 1337 command that carries an inline file or a part of one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -240,5 +247,67 @@ pub(crate) fn placement(
             height: drawn_height / cell_height,
         },
         screen,
+    }
+}
+
+impl Graphics {
+    /// Runs the OSC 1337 command `string`: a whole inline file of iTerm2, or a part of a
+    /// multipart file. A `FilePart` or a `FileEnd` without a `MultipartFile` before it, and
+    /// parts longer than a string can be, draw nothing.
+    pub(super) fn run_iterm<L: EventListener>(&mut self, term: &mut Term<L>, string: &[u8]) {
+        match Command::parse(string) {
+            Some(Command::File(file)) => self.run_inline_file(term, file),
+            Some(Command::MultipartFile(arguments)) => {
+                self.multipart = Some(Multipart {
+                    arguments: arguments.to_vec(),
+                    contents: Vec::new(),
+                });
+            }
+            Some(Command::FilePart(part)) => {
+                if let Some(multipart) = self.multipart.as_mut() {
+                    multipart.contents.extend_from_slice(part);
+                    if multipart.contents.len() > scanner::LONGEST_STRING {
+                        self.multipart = None;
+                    }
+                }
+            }
+            Some(Command::FileEnd) => {
+                if let Some(multipart) = self.multipart.take() {
+                    let file = InlineFile::of(&multipart.arguments, &multipart.contents);
+                    self.run_inline_file(term, file);
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Shows an inline file of iTerm2 at the cursor. iTerm2 sends no reply, so a download
+    /// (`inline=0`) and a file that holds no PNG, JPEG or GIF draw nothing and say nothing.
+    fn run_inline_file<L: EventListener>(&mut self, term: &mut Term<L>, file: InlineFile) {
+        if !file.inline {
+            return;
+        }
+        let Some(image) = base64::decode(file.contents).and_then(image) else {
+            return;
+        };
+        // A cursor that waits at the right edge for the next character moves to the next line
+        // first, as that character would.
+        if term.grid().cursor.input_needs_wrap {
+            term.linefeed();
+            term.carriage_return();
+        }
+        let grid = term.grid();
+        let room = Room {
+            columns: grid.columns() as u32,
+            lines: grid.screen_lines() as u32,
+            column: grid.cursor.point.column.0 as u32,
+        };
+        let cell = self.cell;
+        self.show_at_cursor(
+            term,
+            image,
+            |image, key, screen| Some(placement(&file, image, key, cell, room, screen)),
+            Cursor::MovesAsText,
+        );
     }
 }

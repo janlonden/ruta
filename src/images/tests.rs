@@ -6,6 +6,7 @@ use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::Term;
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
+use super::store::Format;
 use super::*;
 use crate::pty::{Size, term_config};
 
