@@ -71,11 +71,12 @@ pub(crate) struct ParsedTerminal {
 }
 
 impl ParsedTerminal {
-    /// A parsed terminal of `size` with nothing in it.
-    pub(crate) fn new(size: Size) -> ParsedTerminal {
+    /// A parsed terminal of `size` with nothing in it, which keeps `scrollback` lines above its
+    /// screen.
+    pub(crate) fn new(size: Size, scrollback: usize) -> ParsedTerminal {
         let listener = Listener::default();
         ParsedTerminal {
-            term: Term::new(term_config(), &size, listener.clone()),
+            term: Term::new(term_config(scrollback), &size, listener.clone()),
             parser: Processor::new(),
             listener,
             unreceived_bell: false,

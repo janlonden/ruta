@@ -71,7 +71,7 @@ fn scrollback() -> String {
 /// size, and checks that the two are the same.
 fn assert_round_trip(bytes: &str) {
     for size in SIZES {
-        let mut original = ParsedTerminal::new(size);
+        let mut original = ParsedTerminal::new(size, crate::config::SCROLLBACK_LINES);
         original.advance(bytes.as_bytes(), Delivery::Sent);
         let replay = original.take_replay();
         // A state leaves the terminal as it was.
@@ -81,7 +81,7 @@ fn assert_round_trip(bytes: &str) {
             String::from_utf8_lossy(&replay.state),
             "a second state at {size:?}"
         );
-        let mut rebuilt = ParsedTerminal::new(size);
+        let mut rebuilt = ParsedTerminal::new(size, crate::config::SCROLLBACK_LINES);
         rebuilt.advance(&replay.state, Delivery::Sent);
         assert_same(&mut original, &mut rebuilt, size);
     }
@@ -198,7 +198,7 @@ fn filled_rows(grid: &Grid<Cell>) -> Vec<Vec<Cell>> {
 
 /// What a new terminal of `size` shows after it parses `text`.
 fn parsed(text: &[u8], size: Size) -> ParsedTerminal {
-    let mut terminal = ParsedTerminal::new(size);
+    let mut terminal = ParsedTerminal::new(size, crate::config::SCROLLBACK_LINES);
     terminal.advance(text, Delivery::Sent);
     terminal
 }
