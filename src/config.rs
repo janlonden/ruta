@@ -41,6 +41,8 @@ const GRID: GridSize = GridSize::new(COLUMNS, ROWS).expect("24 by 12 cells is a 
 // The name under which GPUI loads SF Mono, the monospace font of macOS. The system lists no
 // family called "SF Mono".
 const FONT_FAMILY_MACOS: &str = ".AppleSystemUIFontMonospaced";
+/// The name of SF Mono that the docs and the settings sheet write.
+const SF_MONO: &str = "SF Mono";
 // GPUI on Linux matches a family by its exact name and falls back to a proportional font,
 // so the default is a monospace font that nearly every distribution installs.
 const FONT_FAMILY_LINUX: &str = "DejaVu Sans Mono";
@@ -56,9 +58,18 @@ const SHELL_WITHOUT_PROGRAM: &str =
 /// a name of its own.
 pub(crate) fn font_family_name(family: &str) -> &str {
     if family == FONT_FAMILY_MACOS {
-        "SF Mono"
+        SF_MONO
     } else {
         family
+    }
+}
+
+/// The family that GPUI loads for `family` as the config file writes it. On macOS "SF Mono" is
+/// the system's monospace font, which GPUI loads under a name of its own.
+fn font_family(family: String, platform: Platform) -> Arc<str> {
+    match platform {
+        Platform::MacOs if family == SF_MONO => FONT_FAMILY_MACOS.into(),
+        Platform::MacOs | Platform::Linux | Platform::Windows => family.into(),
     }
 }
 
@@ -231,7 +242,7 @@ impl Config {
             if family.trim().is_empty() {
                 problems.push("font.family must not be empty".into());
             }
-            config.font_family = family.into();
+            config.font_family = font_family(family, platform);
         }
         if let Some(fallbacks) = font.fallbacks {
             config.font_fallbacks = Arc::new(fallbacks);

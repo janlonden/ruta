@@ -329,6 +329,14 @@ fn the_font_has_a_family_and_a_size() {
 }
 
 #[test]
+fn sf_mono_on_macos_is_the_systems_monospace_font_which_the_settings_sheet_shows_by_that_name() {
+    let config = parse("[font]\nfamily = \"SF Mono\"\n").unwrap();
+    assert_eq!(&*config.font_family, ".AppleSystemUIFontMonospaced");
+    let config = Config::parse("[font]\nfamily = \"SF Mono\"\n", Platform::Linux).unwrap();
+    assert_eq!(&*config.font_family, "SF Mono");
+}
+
+#[test]
 fn the_default_font_on_linux_is_one_that_most_distributions_install() {
     let config = Config::parse("[font]\nsize = 15\n", Platform::Linux).unwrap();
     assert_eq!(&*config.font_family, "DejaVu Sans Mono");
