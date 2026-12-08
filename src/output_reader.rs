@@ -72,11 +72,27 @@ pub(crate) enum Notification {
 /// What a pass over one read reported. A part that the role doesn't read is empty.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Pass<'a> {
+    pub(crate) parsed: ParsedRead<'a>,
+    pub(crate) framed: FramedRead,
+}
+
+/// What the parse of one read into the terminal and its images made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ParsedRead<'a> {
     /// Whether the terminal changed what it shows, which it doesn't while every byte of the
     /// read waits in a synchronized update.
     pub(crate) shown: bool,
     /// The window's replies to the image commands, in order.
     pub(crate) replies: Vec<String>,
+    /// The shell host's output for its window: the read, with the data of each image file
+    /// that a program named in place of the file's name, and with an image command that a
+    /// later read ends held back until then (`images::Advanced`).
+    pub(crate) forward: Option<Cow<'a, [u8]>>,
+}
+
+/// The sequences that alacritty's parser ignores, which the framing of one read found.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct FramedRead {
     /// The window's OSC 133 marks, in order.
     pub(crate) marks: Vec<CommandMark>,
     /// The first notification that the read finished. A terminal posts one notification per
@@ -85,10 +101,6 @@ pub(crate) struct Pass<'a> {
     /// The last folder that the read reports, which only the shell host finds.
     #[cfg(any(windows, test))]
     pub(crate) folder: Option<PathBuf>,
-    /// The shell host's output for its window: the read, with the data of each image file
-    /// that a program named in place of the file's name, and with an image command that a
-    /// later read ends held back until then (`images::Advanced`).
-    pub(crate) forward: Option<Cow<'a, [u8]>>,
 }
 
 impl OutputReader {
@@ -112,33 +124,50 @@ impl OutputReader {
 
     /// Parses `bytes`, the next read of the shell's output, into `term` and its `images`, and
     /// reports what the role finds in them.
-    // Every byte that a shell writes passes through here, so the terminal, its images and the
-    // framing change in place, and the pass fills its report as the sequences end.
     pub(crate) fn read<'a, L: EventListener>(
         &mut self,
         term: &mut Term<L>,
         images: &mut Images,
         bytes: &'a [u8],
     ) -> Pass<'a> {
+        Pass {
+            framed: self.frame(bytes),
+            parsed: self.parse(term, images, bytes),
+        }
+    }
+
+    /// Parses `bytes` into `term` and its `images`. A caller whose terminal another thread
+    /// draws holds the terminal's locks for this step only, and frames the read with `frame`.
+    // Every byte that a shell writes passes through here, so the terminal and its images
+    // change in place.
+    pub(crate) fn parse<'a, L: EventListener>(
+        &mut self,
+        term: &mut Term<L>,
+        images: &mut Images,
+        bytes: &'a [u8],
+    ) -> ParsedRead<'a> {
         let (forwarding, answers) = match self.role {
             Role::Window(_) => (Forwarding::Off, true),
             // The shell host's terminal answers no query (ADR 0009).
             Role::ShellHost(_) => (Forwarding::On, false),
         };
         let advanced = images.advance(&mut self.parser, term, bytes, forwarding);
-        let mut pass = Pass {
+        ParsedRead {
             shown: self.parser.sync_bytes_count() < bytes.len(),
             replies: if answers {
                 advanced.replies
             } else {
                 Vec::new()
             },
-            marks: Vec::new(),
-            notification: None,
-            #[cfg(any(windows, test))]
-            folder: None,
             forward: advanced.forward,
-        };
+        }
+    }
+
+    /// Finds in `bytes` the sequences that the role looks for, without the terminal.
+    // Every byte that a shell writes passes through here, so the framing changes in place, and
+    // the report fills as the sequences end.
+    pub(crate) fn frame(&mut self, bytes: &[u8]) -> FramedRead {
+        let mut framed = FramedRead::default();
         // The image scanner hands the OSC sequences that it doesn't take to vte unchanged, so
         // they are framed in the whole read (`docs/facts.md`, alacritty_terminal).
         for &byte in bytes {
@@ -147,20 +176,20 @@ impl OutputReader {
             };
             let finished = match &mut self.role {
                 Role::Window(notifications) => {
-                    pass.marks.extend(command_mark(sequence));
+                    framed.marks.extend(command_mark(sequence));
                     notifications.take(sequence).map(Notification::Text)
                 }
                 Role::ShellHost(notifications) => {
                     #[cfg(any(windows, test))]
                     if let Some(folder) = folder(sequence) {
-                        pass.folder = Some(folder);
+                        framed.folder = Some(folder);
                     }
                     notifications.take(sequence).map(|_| Notification::AsBell)
                 }
             };
-            pass.notification = pass.notification.or(finished);
+            framed.notification = framed.notification.or(finished);
         }
-        pass
+        framed
     }
 
     /// When the synchronized update in progress times out.

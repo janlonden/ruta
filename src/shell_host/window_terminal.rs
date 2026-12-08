@@ -17,7 +17,7 @@ use super::parsed::text_of;
 use crate::images::{self, Images};
 use crate::locking::lock;
 use crate::notification_sequence::NotificationText;
-use crate::output_reader::{self, Notification, OutputReader, Pass};
+use crate::output_reader::{self, Notification, OutputReader, ParsedRead};
 use crate::shell_integration::CommandReport;
 use crate::terminal_size::Size;
 
@@ -151,24 +151,26 @@ impl Feed {
     /// report, writes the replies to the image commands to the shell, posts a notification,
     /// and asks the view to draw, unless every byte waits in a synchronized update.
     pub(super) fn advance(&mut self, bytes: &[u8]) {
-        let pass = self.read(bytes);
+        // The framing runs before the terminal's locks, which the view's paint waits for.
+        let framed = self.reader.frame(bytes);
+        let parsed = self.parse(bytes);
         let listener = &self.terminal.listener;
-        if !pass.marks.is_empty() {
+        if !framed.marks.is_empty() {
             let now = Instant::now();
             let mut reported = lock(&self.terminal.reported);
-            reported.commands = pass
+            reported.commands = framed
                 .marks
                 .iter()
                 .fold(reported.commands, |report, &mark| report.after(mark, now));
         }
-        for reply in pass.replies {
+        for reply in parsed.replies {
             listener.send_event(Event::PtyWrite(reply));
         }
-        match pass.notification {
+        match framed.notification {
             Some(Notification::Text(text)) => listener.send(FeedEvent::Notification(text)),
             Some(Notification::AsBell) | None => {}
         }
-        if pass.shown {
+        if parsed.shown {
             listener.send_event(Event::Wakeup);
         }
     }
@@ -188,20 +190,20 @@ impl Feed {
     /// no window received (`docs/design.md`, Windows and quitting). The state asks no query,
     /// so no reply goes to the program.
     pub(super) fn replay(&mut self, state: &[u8], bell: bool) {
-        // The state holds no sequence that the window's reader finds, and its replies go
-        // nowhere.
-        let _ = self.read(state);
+        // The state holds no sequence that the window's reader finds, so it isn't framed, and
+        // its replies go nowhere.
+        let _ = self.parse(state);
         if bell {
             self.terminal.listener.send_event(Event::Bell);
         }
         self.terminal.listener.send_event(Event::Wakeup);
     }
 
-    /// Reads `bytes` into the terminal state and its images, which it locks in that order.
-    fn read<'a>(&mut self, bytes: &'a [u8]) -> Pass<'a> {
+    /// Parses `bytes` into the terminal state and its images, which it locks in that order.
+    fn parse<'a>(&mut self, bytes: &'a [u8]) -> ParsedRead<'a> {
         let mut term = self.terminal.term.lock();
         self.reader
-            .read(&mut term, &mut lock(&self.terminal.images), bytes)
+            .parse(&mut term, &mut lock(&self.terminal.images), bytes)
     }
 
     /// Ends a synchronized update that timed out, as alacritty's `EventLoop` does.

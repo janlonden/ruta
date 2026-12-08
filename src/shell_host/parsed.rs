@@ -117,15 +117,15 @@ impl ParsedTerminal {
     // Every byte that a shell writes passes through here, so the terminal changes in place.
     pub(crate) fn advance<'a>(&mut self, bytes: &'a [u8], delivery: Delivery) -> Parsed<'a> {
         let pass = self.reader.read(&mut self.term, &mut self.images, bytes);
-        if pass.notification.is_some() {
+        if pass.framed.notification.is_some() {
             self.listener.ring();
         }
         self.note_bell(delivery);
         Parsed {
             deadline: self.sync_deadline(),
-            forward: pass.forward.unwrap_or(Cow::Borrowed(bytes)),
+            forward: pass.parsed.forward.unwrap_or(Cow::Borrowed(bytes)),
             #[cfg(any(windows, test))]
-            folder: pass.folder,
+            folder: pass.framed.folder,
         }
     }
 

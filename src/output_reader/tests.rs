@@ -97,22 +97,22 @@ fn window_reads(bytes: &[u8]) -> Window {
         OutputReader::window(),
         images::no_files,
         bytes,
-        |pass, images, reader, bell| {
-            assert_eq!(pass.forward, None, "the window sends nothing on");
-            assert_eq!(pass.folder, None, "the window finds no folder");
-            let report = pass
+        |Pass { parsed, framed }, images, reader, bell| {
+            assert_eq!(parsed.forward, None, "the window sends nothing on");
+            assert_eq!(framed.folder, None, "the window finds no folder");
+            let report = framed
                 .marks
                 .iter()
                 .fold(CommandReport::default(), |report, &mark| {
                     report.after(mark, Instant::now())
                 });
             Window {
-                replies: pass.replies,
+                replies: parsed.replies,
                 bell,
-                notification: pass.notification,
+                notification: framed.notification,
                 exit_status: report.last_ended().map(|ended| ended.exit_status),
                 images: images.count(),
-                shown: pass.shown,
+                shown: parsed.shown,
                 waits: reader.sync_deadline().is_some(),
             }
         },
@@ -124,21 +124,21 @@ fn shell_host_reads(bytes: &[u8]) -> ShellHost {
         OutputReader::shell_host(),
         images::file::read,
         bytes,
-        |pass, images, reader, bell| {
+        |Pass { parsed, framed }, images, reader, bell| {
             assert_eq!(
-                pass.replies,
+                parsed.replies,
                 Vec::<String>::new(),
                 "the shell host answers nothing"
             );
-            assert_eq!(pass.marks, [], "the shell host finds no marks");
-            let forward = match pass.forward {
+            assert_eq!(framed.marks, [], "the shell host finds no marks");
+            let forward = match parsed.forward {
                 Some(forward) if *forward == *bytes => Forward::AsRead,
                 Some(_) => Forward::Changed,
                 None => panic!("the shell host sends every read on"),
             };
             ShellHost {
-                attention: bell || pass.notification == Some(Notification::AsBell),
-                folder: pass.folder,
+                attention: bell || framed.notification == Some(Notification::AsBell),
+                folder: framed.folder,
                 forward,
                 images: images.count(),
                 waits: reader.sync_deadline().is_some(),
