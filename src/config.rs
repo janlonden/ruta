@@ -20,12 +20,13 @@ use crate::keys::OptionKey;
 use crate::shell_program::Shell;
 use crate::themes::{self, Appearance, ColorsTable, ThemeFile};
 
+pub(crate) mod edit;
 mod file;
 
 #[cfg(windows)]
 pub(crate) use file::is_program;
 pub use file::path;
-pub(crate) use file::{load, make_folder};
+pub(crate) use file::{load, make_folder, write};
 
 /// The name of the folder of the user's theme files, next to the config file.
 pub(crate) const THEMES_FOLDER: &str = "themes";

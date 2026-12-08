@@ -85,6 +85,8 @@ pub(crate) struct RutaWindow {
     /// Rebuilds `problems` when a read of Claude Code's settings file or a "Turn on" changes
     /// what the box says about the file.
     _claude_bell: Subscription,
+    /// Rebuilds `problems` when a write to the config file fails or a later one succeeds.
+    _write_problem: Subscription,
     _status_timer: Task<()>,
 }
 
@@ -179,10 +181,10 @@ impl RutaWindow {
         });
         let settings =
             cx.observe_global_in::<settings::Settings>(window, RutaWindow::follow_settings);
-        let claude_bell = cx.observe_global::<crate::claude_bell::ClaudeBell>(|this, cx| {
-            this.problems = problems(&this.arrangement, this.shell_problem.as_deref(), cx);
-            cx.notify();
-        });
+        let claude_bell =
+            cx.observe_global::<crate::claude_bell::ClaudeBell>(RutaWindow::refresh_problems);
+        let write_problem =
+            cx.observe_global::<settings::WriteProblem>(RutaWindow::refresh_problems);
         let status_timer = Self::poll_statuses(window, cx);
         saving::on_close(window, cx);
         let bounds = cx.observe_window_bounds(window, |_, _, cx| crate::windows::save_soon(cx));
@@ -216,6 +218,7 @@ impl RutaWindow {
             _activation: activation,
             _settings: settings,
             _claude_bell: claude_bell,
+            _write_problem: write_problem,
             _status_timer: status_timer,
         }
     }
@@ -582,6 +585,12 @@ impl RutaWindow {
         // through a change of the font size (`docs/design.md`, Terminal features).
         self.shell_problem = None;
         self.problems = problems(&self.arrangement, None, cx);
+        cx.notify();
+    }
+
+    /// Reads the problems again from the globals that hold them.
+    fn refresh_problems(&mut self, cx: &mut Context<Self>) {
+        self.problems = problems(&self.arrangement, self.shell_problem.as_deref(), cx);
         cx.notify();
     }
 
@@ -967,15 +976,16 @@ impl RutaWindow {
     }
 }
 
-/// What a window with `arrangement` shows as wrong. The config file's problems and why the
-/// grid kept its size come under a heading that names the file, why a shell couldn't start
-/// under its own, and why Claude Code's bell didn't turn on under a heading that names Claude
-/// Code's settings file. No parts means nothing is wrong.
+/// What a window with `arrangement` shows as wrong. The config file's problems, why the grid
+/// kept its size and why a write to the file failed come under a heading that names the file,
+/// why a shell couldn't start under its own, and why Claude Code's bell didn't turn on under a
+/// heading that names Claude Code's settings file. No parts means nothing is wrong.
 fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) -> Vec<Problems> {
     let config_lines: Vec<SharedString> = settings::problems(cx)
         .iter()
         .cloned()
         .chain(arrangement.grid_problem(settings::config(cx).grid))
+        .chain(settings::write_problem(cx).map(str::to_string))
         .map(SharedString::from)
         .collect();
     let config = (!config_lines.is_empty()).then(|| {

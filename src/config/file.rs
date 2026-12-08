@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 
-use super::{Config, ConfigError, THEMES_FOLDER, file_path, windows_file_path};
+use super::{Config, ConfigError, THEMES_FOLDER, edit, file_path, windows_file_path};
 use crate::command::Platform;
 use crate::shell_program::program_files;
 
@@ -101,8 +101,7 @@ fn can_run(file: &Path) -> bool {
 }
 
 /// Makes the folder of the config file at `path` when it is missing, so that the watcher can
-/// watch it and an editor can save the file there. It never writes the file, which only the
-/// user edits. Returns the folder.
+/// watch it and an editor or `write` can save the file there. Returns the folder.
 ///
 /// # Errors
 ///
@@ -112,6 +111,22 @@ pub(crate) fn make_folder(path: &Path) -> anyhow::Result<&Path> {
     std::fs::create_dir_all(folder)
         .with_context(|| format!("{} can't be made", folder.display()))?;
     Ok(folder)
+}
+
+/// Writes the dotted `key`, such as `font.size`, with `value` into the config file at `path`,
+/// and leaves the rest of the file as it is (`config::edit`). A missing file and its folder are
+/// made.
+///
+/// # Errors
+///
+/// Fails when the file can't be read or written, or can't take the setting. The file then
+/// stays as it is.
+pub(crate) fn write(path: &Path, key: &str, value: toml_edit::Value) -> anyhow::Result<()> {
+    let text = read(path)?;
+    let new = edit::set(text.as_deref(), key, value)?;
+    make_folder(path)?;
+    // A write in place keeps a link: some users link the file into a folder of dotfiles.
+    std::fs::write(path, new).with_context(|| format!("{} can't be written", path.display()))
 }
 
 /// The text of the file at `path`, or `None` when there is no file.

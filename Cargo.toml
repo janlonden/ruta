@@ -49,6 +49,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The format of the config file.
 toml = "1"
+# Writing one setting into the config file while the user's comments and the order of the keys stay.
+toml_edit = "0.25"
 
 [dev-dependencies]
 gpui = { package = "gpui-pre", version = "=0.3.15", features = ["test-support"] }
