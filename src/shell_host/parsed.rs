@@ -71,11 +71,12 @@ pub(crate) struct ParsedTerminal {
 }
 
 impl ParsedTerminal {
-    /// A parsed terminal of `size` with nothing in it.
-    pub(crate) fn new(size: Size) -> ParsedTerminal {
+    /// A parsed terminal of `size` with nothing in it, which keeps `scrollback` lines above its
+    /// screen.
+    pub(crate) fn new(size: Size, scrollback: usize) -> ParsedTerminal {
         let listener = Listener::default();
         ParsedTerminal {
-            term: Term::new(term_config(), &size, listener.clone()),
+            term: Term::new(term_config(scrollback), &size, listener.clone()),
             parser: Processor::new(),
             listener,
             unreceived_bell: false,
@@ -126,7 +127,9 @@ impl ParsedTerminal {
         let title = lock(&self.listener.0).title.clone();
         // `Screens::rebuild` names one lifetime of the screens, and `build` makes its own.
         #[allow(clippy::redundant_closure_for_method_calls)]
-        let state = self.build(title.as_deref(), |screens| screens.rebuild());
+        let state = build(&mut self.term, title.as_deref(), |screens| {
+            screens.rebuild()
+        });
         let bell = std::mem::take(&mut self.unreceived_bell);
         Replay { state, bell }
     }
@@ -134,63 +137,7 @@ impl ParsedTerminal {
     /// The text that the shell host writes to the shell's file: the scrollback and the screens
     /// without the modes (`Screens::text`).
     pub(crate) fn text(&mut self) -> Vec<u8> {
-        // `Screens::text` names one lifetime of the screens, and `build` makes its own.
-        #[allow(clippy::redundant_closure_for_method_calls)]
-        self.build(None, |screens| screens.text())
-    }
-
-    /// What `build` makes of the screens of the terminal, with `title`.
-    fn build(&mut self, title: Option<&str>, build: impl Fn(&Screens) -> Vec<u8>) -> Vec<u8> {
-        if self.term.mode().contains(TermMode::ALT_SCREEN) {
-            self.on_the_alternate_screen(title, build)
-        } else {
-            build(&self.screens(None, *self.term.mode(), title))
-        }
-    }
-
-    /// The screens of the terminal under `alternate`, in `mode`, with `title`.
-    fn screens<'a>(
-        &'a self,
-        alternate: Option<Alternate<'a>>,
-        mode: TermMode,
-        title: Option<&'a str>,
-    ) -> Screens<'a> {
-        Screens {
-            primary: self.term.grid(),
-            alternate,
-            mode,
-            colors: screens::colors_of(self.term.colors()),
-            cursor_style: self.term.cursor_style(),
-            title,
-        }
-    }
-
-    /// What `build` makes of the screens while a program shows the alternate screen.
-    /// alacritty's `Term` shows the normal screen under it only after `swap_alt`, and the swap
-    /// back clears the alternate screen, so a copy of it goes back in place.
-    fn on_the_alternate_screen(
-        &mut self,
-        title: Option<&str>,
-        build: impl Fn(&Screens) -> Vec<u8>,
-    ) -> Vec<u8> {
-        let mode = *self.term.mode();
-        let alternate = self.term.grid().clone();
-        self.term.swap_alt();
-        let shown = Alternate {
-            grid: &alternate,
-            primary_keyboard: *self.term.mode(),
-        };
-        let state = build(&self.screens(Some(shown), mode, title));
-        self.term.swap_alt();
-        *self.term.grid_mut() = alternate;
-        // The swaps set the Kitty keyboard flags from the top of their stack, which a program
-        // may have replaced without a push.
-        let flags = mode & TermMode::KITTY_KEYBOARD_PROTOCOL;
-        if *self.term.mode() & TermMode::KITTY_KEYBOARD_PROTOCOL != flags {
-            let replace = format!("\x1b[={};1u", screens::keyboard_flags(flags));
-            Processor::<StdSyncHandler>::new().advance(&mut self.term, replace.as_bytes());
-        }
-        state
+        text_of(&mut self.term)
     }
 
     /// The title that a program set.
@@ -203,6 +150,72 @@ impl ParsedTerminal {
     pub(crate) fn term_mut(&mut self) -> &mut Term<Listener> {
         &mut self.term
     }
+}
+
+/// The scrollback and the screens of `term` without the modes, as `Screens::text` gives them,
+/// which the shell host writes to a shell's file and a window keeps of a closed terminal.
+pub(crate) fn text_of<L: EventListener>(term: &mut Term<L>) -> Vec<u8> {
+    // `Screens::text` names one lifetime of the screens, and `build` makes its own.
+    #[allow(clippy::redundant_closure_for_method_calls)]
+    build(term, None, |screens| screens.text())
+}
+
+/// What `make` makes of the screens of `term`, with `title`.
+fn build<L: EventListener>(
+    term: &mut Term<L>,
+    title: Option<&str>,
+    make: impl Fn(&Screens) -> Vec<u8>,
+) -> Vec<u8> {
+    if term.mode().contains(TermMode::ALT_SCREEN) {
+        on_the_alternate_screen(term, title, make)
+    } else {
+        make(&screens_of(term, None, *term.mode(), title))
+    }
+}
+
+/// The screens of `term` under `alternate`, in `mode`, with `title`.
+fn screens_of<'a, L>(
+    term: &'a Term<L>,
+    alternate: Option<Alternate<'a>>,
+    mode: TermMode,
+    title: Option<&'a str>,
+) -> Screens<'a> {
+    Screens {
+        primary: term.grid(),
+        alternate,
+        mode,
+        colors: screens::colors_of(term.colors()),
+        cursor_style: term.cursor_style(),
+        title,
+    }
+}
+
+/// What `make` makes of the screens of `term` while a program shows the alternate screen.
+/// alacritty's `Term` shows the normal screen under it only after `swap_alt`, and the swap
+/// back clears the alternate screen, so a copy of it goes back in place.
+fn on_the_alternate_screen<L: EventListener>(
+    term: &mut Term<L>,
+    title: Option<&str>,
+    make: impl Fn(&Screens) -> Vec<u8>,
+) -> Vec<u8> {
+    let mode = *term.mode();
+    let alternate = term.grid().clone();
+    term.swap_alt();
+    let shown = Alternate {
+        grid: &alternate,
+        primary_keyboard: *term.mode(),
+    };
+    let state = make(&screens_of(term, Some(shown), mode, title));
+    term.swap_alt();
+    *term.grid_mut() = alternate;
+    // The swaps set the Kitty keyboard flags from the top of their stack, which a program
+    // may have replaced without a push.
+    let flags = mode & TermMode::KITTY_KEYBOARD_PROTOCOL;
+    if *term.mode() & TermMode::KITTY_KEYBOARD_PROTOCOL != flags {
+        let replace = format!("\x1b[={};1u", screens::keyboard_flags(flags));
+        Processor::<StdSyncHandler>::new().advance(term, replace.as_bytes());
+    }
+    state
 }
 
 #[cfg(test)]

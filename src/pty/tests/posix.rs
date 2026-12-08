@@ -12,7 +12,14 @@ use crate::testing::{self, sh, wait_for};
 
 /// Starts `/bin/sh` in `folder` on a PTY of `size` in the shell host that the tests share.
 fn spawn(folder: &Path, size: Size) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
-    Pty::spawn(&shared_connection(), &sh(), folder, size, &[])
+    Pty::spawn(
+        &shared_connection(),
+        &sh(),
+        folder,
+        size,
+        crate::config::SCROLLBACK_LINES,
+        &[],
+    )
 }
 
 #[test]

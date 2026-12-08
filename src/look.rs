@@ -3,6 +3,7 @@
 //! system setting, and the font and the colors come from the config file.
 
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use alacritty_terminal::vte::ansi::Rgb;
 use gpui::{
@@ -108,6 +109,8 @@ pub(crate) const FALLBACK_CHARACTER_CELL_WIDTH: f32 = 8.;
 pub(crate) const TEXT_LINE_THICKNESS: f32 = 1.;
 /// The thickness of the beam and the underline cursor.
 pub(crate) const CURSOR_THICKNESS: f32 = 2.;
+/// How long a blinking cursor shows, and then how long it hides, as in xterm.
+pub(crate) const CURSOR_BLINK: Duration = Duration::from_millis(530);
 /// How opaque the block cursor of the focused terminal is.
 pub(crate) const BLOCK_CURSOR_OPACITY: f32 = 0.6;
 /// How much of the accent the background of selected text has, and how much of the yellow of

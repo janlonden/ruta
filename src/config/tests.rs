@@ -9,6 +9,7 @@ use alacritty_terminal::vte::ansi::Rgb;
 
 use super::*;
 use crate::colors::rgb;
+use crate::cursor::{Cursor, Shape};
 use crate::shell_program::Shell;
 
 const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
@@ -355,6 +356,26 @@ fn a_font_size_outside_6_to_72_is_refused() {
 }
 
 #[test]
+fn the_scrollback_is_10_000_lines_unless_the_file_sets_0_to_100_000() {
+    assert_eq!(parse("").unwrap().scrollback, 10_000);
+    assert_eq!(parse("scrollback = 0\n").unwrap().scrollback, 0);
+    assert_eq!(parse("scrollback = 10000\n").unwrap().scrollback, 10_000);
+    assert_eq!(parse("scrollback = 100000\n").unwrap().scrollback, 100_000);
+}
+
+#[test]
+fn a_scrollback_outside_0_to_100_000_is_refused() {
+    assert_eq!(
+        problems("scrollback = -1\n"),
+        vec!["scrollback must be from 0 to 100000, not -1"]
+    );
+    assert_eq!(
+        problems("scrollback = 100001\n"),
+        vec!["scrollback must be from 0 to 100000, not 100001"]
+    );
+}
+
+#[test]
 fn a_color_replaces_the_same_color_of_its_theme_only() {
     let config = parse("[colors.dark]\naccent = \"#ff0000\"\n").unwrap();
     assert_eq!(config.dark.accent, RED);
@@ -637,6 +658,61 @@ fn option_as_meta_sets_the_option_key_and_is_off_by_default() {
     assert_eq!(config.option_key, OptionKey::Meta);
     let config = parse("option-as-meta = false\n").unwrap();
     assert_eq!(config.option_key, OptionKey::Character);
+}
+
+#[test]
+fn the_cursor_is_a_steady_block_until_the_file_sets_its_shape_or_blink() {
+    let steady_block = Cursor {
+        shape: Shape::Block,
+        blink: false,
+    };
+    assert_eq!(parse("").unwrap().cursor, steady_block);
+    assert_eq!(
+        parse("[cursor]\nshape = \"bar\"\nblink = true\n")
+            .unwrap()
+            .cursor,
+        Cursor {
+            shape: Shape::Bar,
+            blink: true,
+        }
+    );
+    assert_eq!(
+        parse("[cursor]\nshape = \"underline\"\n").unwrap().cursor,
+        Cursor {
+            shape: Shape::Underline,
+            blink: false,
+        }
+    );
+    assert_eq!(
+        parse("[cursor]\nblink = true\n").unwrap().cursor,
+        Cursor {
+            shape: Shape::Block,
+            blink: true,
+        }
+    );
+    assert_eq!(
+        parse("[cursor]\nblink = false\n").unwrap().cursor,
+        steady_block
+    );
+}
+
+#[test]
+fn a_cursor_shape_or_blink_of_the_wrong_value_is_a_problem_that_names_its_key() {
+    assert_eq!(
+        problems("[cursor]\nshape = \"beam\"\n"),
+        vec!["cursor.shape must be block, bar or underline, not beam"]
+    );
+    assert_eq!(
+        problems("[cursor]\nblink = \"yes\"\n"),
+        vec!["cursor.blink must be true or false, not yes"]
+    );
+    assert_eq!(
+        problems("[cursor]\nshape = 1\nblink = 0\n"),
+        vec![
+            "cursor.shape must be block, bar or underline, not 1",
+            "cursor.blink must be true or false, not 0",
+        ]
+    );
 }
 
 #[test]

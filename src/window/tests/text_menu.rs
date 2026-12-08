@@ -29,8 +29,15 @@ fn copy_in_the_menu_of_the_text_copies_the_selection(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert!(menu_labels(&window, &mut cx).is_none());
+    // The copied text can start with the output line and its lines can end in spaces, so the
+    // test compares whole lines without their spaces.
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
-    assert!(copied.is_some_and(|text| text.contains("\ncopy-42\n")));
+    assert!(
+        copied
+            .as_deref()
+            .is_some_and(|text| text.lines().any(|line| line.trim_end() == "copy-42")),
+        "copied: {copied:?}"
+    );
 }
 
 #[gpui::test]

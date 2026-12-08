@@ -21,6 +21,7 @@ fn a_child_of_the_shell_runs_and_names_the_terminal_until_ctrl_c_stops_it() {
         &cmd(),
         &testing::folder("running"),
         SIZE,
+        crate::config::SCROLLBACK_LINES,
         &[],
     )
     .unwrap();

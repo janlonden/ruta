@@ -2,10 +2,11 @@
 //! terminal's folder. Each module is in one layer of `docs/rust-standards.md`:
 //!
 //! - The pure core has no GPUI types and no I/O: `arrangement`, `character_cells`,
-//!   `claude_bell/offer.rs`, `claude_session`, `claude_settings`, `colors`, `command`, `config`,
-//!   `confirmation`, `editor`, `ending`, `file_search`, `file_tree`, `font_size`, `git/parse.rs`,
-//!   `grid`, `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`, `menu`,
-//!   `mouse`, `palette`, `percent_decoding`, `pointer`, `position`, `preview`,
+//!   `claude_bell/offer.rs`, `claude_session`, `claude_settings`, `closed_terminals`, `colors`,
+//!   `command`, `config`, `confirmation`, `cursor`, `editor`, `ending`, `file_search`,
+//!   `file_tree`, `font_size`, `git/parse.rs`, `grid`, `joining_characters`, `keyboard`, `keys`,
+//!   `links`, `list`, `markdown`, `menu`, `mouse`, `palette`, `percent_decoding`, `pointer`,
+//!   `position`, `preview`,
 //!   `process/children.rs`, `saved`, `search`, `search_in_files`, `settings_sheet`,
 //!   `shell_host/parsed.rs`, `shell_host/protocol.rs`, `shell_host/screens.rs`,
 //!   `shell_host/socket.rs`, `shell_host/terminal_file.rs`, `shell_integration`, `shell_program`,
@@ -25,11 +26,13 @@ mod character_cells;
 mod claude_bell;
 mod claude_session;
 mod claude_settings;
+mod closed_terminals;
 mod colors;
 mod command;
 pub mod config;
 mod confirmation;
 pub mod confirmation_view;
+mod cursor;
 mod editor;
 mod ending;
 mod file_search;

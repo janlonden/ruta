@@ -24,11 +24,12 @@ pub(crate) struct Feed {
 }
 
 impl Feed {
-    /// A new terminal state of `size`, and the receiver of its events.
-    pub(crate) fn new(size: Size) -> (Feed, UnboundedReceiver<Event>) {
+    /// A new terminal state of `size` that keeps `scrollback` lines above its screen, and the
+    /// receiver of its events.
+    pub(crate) fn new(size: Size, scrollback: usize) -> (Feed, UnboundedReceiver<Event>) {
         let (listener, events) = Listener::new();
         let feed = Feed {
-            term: Arc::new(FairMutex::new(new_term(size, listener.clone()))),
+            term: Arc::new(FairMutex::new(new_term(size, scrollback, listener.clone()))),
             listener,
             parser: Processor::new(),
             folder: ReportedFolder::default(),
