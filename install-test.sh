@@ -1,15 +1,31 @@
 #!/bin/sh
-# Tests which archive install.sh asks for on each machine, or the error it stops with. The
-# script runs with fake `uname` and `curl` first on PATH. The fake curl writes the URL
-# it was asked for to a file and fails, so the script stops before it installs anything.
+# Tests install.sh on each machine: which archive it asks for, the error it stops with, and
+# what it installs. The script runs with fake `uname` and `curl` first on PATH. The fake curl
+# writes each URL it was asked for to a file. In the archive cases it then fails, so the script
+# stops before it installs anything. In the install cases it serves a small archive of the
+# test and the archive's checksum.
+#
+# Every case runs a copy of install.sh whose /Applications is a folder of the test, and HOME
+# and the XDG folders are folders of the test too, so no case writes outside the test's folder.
 #
 # Usage: ./install-test.sh   (check.sh's mac part and check.yml's macOS and Linux jobs run it)
 set -u
 
 cd "$(dirname "$0")"
 fakes=$(mktemp -d)
-trap 'rm -rf "$fakes"' EXIT
+trap 'chmod -R u+w "$fakes"; rm -rf "$fakes"' EXIT
 failed=0
+
+# A copy that still named /Applications would install there, so the test stops when the line
+# it replaces is missing or the copy names /Applications anywhere else.
+applications=$fakes/Applications
+mkdir "$applications"
+sed "s|^    applications=/Applications\$|    applications=$applications|" install.sh >"$fakes/install.sh"
+if ! grep -q "^    applications=$applications\$" "$fakes/install.sh" ||
+    grep -q '=/Applications' "$fakes/install.sh"; then
+    echo "install-test: install.sh doesn't set 'applications=/Applications' on one line of its own, so the test can't replace it" >&2
+    exit 1
+fi
 
 # `uname -s` prints $FAKE_KERNEL and `uname -m` prints $FAKE_MACHINE.
 cat >"$fakes/uname" <<'EOF'
@@ -19,19 +35,53 @@ case ${1:-} in
 *) echo "$FAKE_KERNEL" ;;
 esac
 EOF
+# With $FAKE_SERVED set, the file of the URL's name in that folder is the download.
 cat >"$fakes/curl" <<'EOF'
 #!/bin/sh
-for arg; do url=$arg; done
+while [ $# -gt 0 ]; do
+    case $1 in
+    -o) out=$2 && shift ;;
+    *) url=$1 ;;
+    esac
+    shift
+done
 echo "$url" >>"$FAKES/urls"
-exit 22
+served=${FAKE_SERVED:-}/${url##*/}
+[ -n "${FAKE_SERVED:-}" ] && [ -f "$served" ] || exit 22
+cp "$served" "$out"
 EOF
 chmod +x "$fakes/uname" "$fakes/curl"
 
-# Runs install.sh as on a machine with this `uname -s` and `uname -m`, and
-# sets $asked to the first archive it asked curl for and $error to what it printed on stderr.
+# The archives hold a file in the place of the release's binary, and each has a checksum file
+# in the layout of release.yml's.
+served=$fakes/served
+mkdir -p "$served" "$fakes/macos/Ruta.app/Contents/MacOS" "$fakes/linux"
+echo "the app's binary" >"$fakes/macos/Ruta.app/Contents/MacOS/ruta"
+echo "the Linux binary" >"$fakes/linux/ruta"
+tar -czf "$served/ruta-macos.tar.gz" -C "$fakes/macos" Ruta.app
+tar -czf "$served/ruta-linux-x86_64.tar.gz" -C "$fakes/linux" ruta
+tar -czf "$served/ruta-linux-aarch64.tar.gz" -C "$fakes/linux" ruta
+for archive in "$served"/*.tar.gz; do
+    if command -v sha256sum >/dev/null 2>&1; then
+        hash=$(sha256sum "$archive" | cut -d ' ' -f 1)
+    else
+        hash=$(shasum -a 256 "$archive" | cut -d ' ' -f 1)
+    fi
+    echo "$hash  ${archive##*/}" >"$archive.sha256"
+done
+
+# run_install <uname -s> <uname -m> [<served folder>]
+# Runs the copy of install.sh as on a machine with this `uname -s` and `uname -m`, with a new
+# HOME at $home whose XDG_BIN_HOME is $home/bin and XDG_DATA_HOME is $home/data. Sets $asked to
+# the first archive it asked curl for, $error to what it printed on stderr and $status to its
+# exit status.
 run_install() {
     rm -f "$fakes/urls"
-    error=$(FAKES=$fakes FAKE_KERNEL=$1 FAKE_MACHINE=$2 HOME=$fakes PATH="$fakes:$PATH" sh install.sh 2>&1 >/dev/null)
+    home=$(mktemp -d "$fakes/home.XXXXXX")
+    error=$(FAKES=$fakes FAKE_SERVED=${3:-} FAKE_KERNEL=$1 FAKE_MACHINE=$2 HOME=$home \
+        XDG_BIN_HOME=$home/bin XDG_DATA_HOME=$home/data PATH="$fakes:$PATH" \
+        sh "$fakes/install.sh" 2>&1 >/dev/null)
+    status=$?
     asked=$(head -n 1 "$fakes/urls" 2>/dev/null)
     asked=${asked##*/}
 }
@@ -60,12 +110,49 @@ expect_error() {
     esac
 }
 
+# expect_install <case> <uname -s> <uname -m>
+# Runs install.sh with curl serving the archives, and expects it to succeed.
+expect_install() {
+    case_name=$1
+    run_install "$2" "$3" "$served"
+    if [ "$status" != 0 ]; then
+        echo "install-test: $case_name: exited with $status. stderr: $error" >&2
+        failed=1
+    fi
+}
+
+# expect_file <path> <a line of the file>
+# Checks a file of the install case that ran last.
+expect_file() {
+    if ! grep -qxF "$2" "$1" 2>/dev/null; then
+        echo "install-test: $case_name: $1 doesn't have the line '$2'. stderr: $error" >&2
+        failed=1
+    fi
+}
+
 expect_archive "macOS" Darwin arm64 ruta-macos.tar.gz
 expect_error "FreeBSD" FreeBSD amd64 "releases exist only for macOS and Linux."
 expect_archive "Linux on x86_64" Linux x86_64 ruta-linux-x86_64.tar.gz
 expect_archive "Linux on aarch64" Linux aarch64 ruta-linux-aarch64.tar.gz
 expect_archive "Linux on arm64" Linux arm64 ruta-linux-aarch64.tar.gz
 expect_error "Linux on riscv64" Linux riscv64 "docs/install.md says how to build Ruta from source."
+
+expect_install "install on macOS" Darwin arm64
+expect_file "$applications/Ruta.app/Contents/MacOS/ruta" "the app's binary"
+
+rm -rf "$applications/Ruta.app"
+chmod a-w "$applications"
+expect_install "install on macOS without a writable /Applications" Darwin x86_64
+expect_file "$home/Applications/Ruta.app/Contents/MacOS/ruta" "the app's binary"
+chmod u+w "$applications"
+
+expect_install "install on Linux" Linux aarch64
+expect_file "$home/bin/ruta" "the Linux binary"
+[ -x "$home/bin/ruta" ] || {
+    echo "install-test: $case_name: $home/bin/ruta can't run" >&2
+    failed=1
+}
+expect_file "$home/data/applications/ruta.desktop" "Exec=\"$home/bin/ruta\""
 
 if [ "$failed" = 0 ]; then
     echo "install-test: ok"

@@ -18,7 +18,7 @@ The workflow `.github/workflows/check.yml` runs the gate on macOS, Linux on x86_
 
 `./check.sh` runs the same on the Mac: the gate, the gate in the Linux container of `linux/README.md`, and clippy for the Windows target. Run it before a push to `main`. The Windows tests run only in CI.
 
-`install-test.sh` runs `install.sh` with fake `uname` and `curl` and checks which archive it asks for on each machine. The macOS and Linux jobs of `check.yml` run it, and so does the `mac` part of `./check.sh`.
+`install-test.sh` runs `install.sh` with fake `uname` and `curl` and checks which archive it asks for on each machine. With a fake `curl` that serves small archives, it checks that a Mac run installs `Ruta.app` and a Linux run installs the binary and the desktop entry. It runs a copy of `install.sh` whose `/Applications` is a folder of the test, so it never writes to the real one. The macOS and Linux jobs of `check.yml` run it, and so does the `mac` part of `./check.sh`.
 
 `rustfmt.toml` sets only `edition = "2024"`. Formatting has no other options, so no one argues about it.
 

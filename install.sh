@@ -113,8 +113,9 @@ main() {
     trap 'rm -rf "$folder"' EXIT
     download "$archive" "$folder"
     case "$archive" in
-    ruta-macos-*) install_macos "$folder" ;;
+    ruta-macos.tar.gz) install_macos "$folder" ;;
     ruta-linux-*) install_linux "$folder" ;;
+    *) fail "install.sh has no install step for $archive. Nothing was installed." ;;
     esac
 }
 
