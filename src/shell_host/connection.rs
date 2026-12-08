@@ -21,6 +21,7 @@ use super::{CONNECT_INTERVAL, FLAG, Frames, PATIENCE, Stream};
 use crate::claude_session::SessionId;
 use crate::locking::lock;
 use crate::pty::Size;
+use crate::shell_integration::ShellIntegration;
 use crate::shell_program::Shell;
 
 mod reader;
@@ -248,7 +249,7 @@ impl Connection {
         folder: &Path,
         size: Size,
         restored_text: &[u8],
-        shell_integration: bool,
+        shell_integration: ShellIntegration,
         feed: Feed,
     ) -> anyhow::Result<(ShellId, u32)> {
         let message = |request| ToHost::Open {

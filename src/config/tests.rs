@@ -9,6 +9,7 @@ use alacritty_terminal::vte::ansi::Rgb;
 
 use super::*;
 use crate::colors::rgb;
+use crate::shell_integration::ShellIntegration;
 use crate::shell_program::Shell;
 
 const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
@@ -634,9 +635,9 @@ fn option_as_meta_sets_the_option_key_and_is_off_by_default() {
 
 #[test]
 fn shell_integration_is_on_by_default_and_the_file_can_turn_it_off() {
-    assert!(parse("").unwrap().shell_integration);
+    assert_eq!(parse("").unwrap().shell_integration, ShellIntegration::On);
     let off = parse("shell-integration = false\n").unwrap();
-    assert!(!off.shell_integration);
+    assert_eq!(off.shell_integration, ShellIntegration::Off);
     assert!(off.sets(SHELL_INTEGRATION));
 }
 

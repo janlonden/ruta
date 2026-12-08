@@ -20,7 +20,7 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use crate::locking::lock;
 use crate::process;
 use crate::shell_host::{Connection, Feed, ListedShell, ShellId};
-use crate::shell_integration::{CommandMark, CommandReport};
+use crate::shell_integration::{CommandMark, CommandReport, ShellIntegration};
 use crate::shell_program::Shell;
 #[cfg(windows)]
 use crate::shell_program::program_name;
@@ -183,8 +183,7 @@ pub(crate) struct Pty {
 
 impl Pty {
     /// Opens `shell` in `folder` on a new PTY of `size` in the shell host of `connection`,
-    /// with shell integration when `shell_integration` is set, and returns the PTY with the
-    /// receiver of its events. The terminal shows
+    /// with `shell_integration`, and returns the PTY with the receiver of its events. The terminal shows
     /// `restored_text` above the shell's output, and so does the shell host's terminal, so a
     /// later launch that attaches the shell shows it too.
     ///
@@ -198,7 +197,7 @@ impl Pty {
         folder: &Path,
         size: Size,
         restored_text: &[u8],
-        shell_integration: bool,
+        shell_integration: ShellIntegration,
     ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
         let (mut feed, events) = Feed::new(size);
         feed.advance(restored_text);

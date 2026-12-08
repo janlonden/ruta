@@ -18,9 +18,17 @@ mod start;
 #[cfg(any(windows, test))]
 pub(crate) use folder::FolderScanner;
 
-pub(crate) use start::Integration;
+pub(crate) use start::IntegrationStart;
 #[cfg(unix)]
 pub(crate) use start::STARTUP_FILES;
+
+/// Whether a new shell starts with shell integration, from `shell-integration` in the config
+/// file (`docs/design.md`, "Terminal features").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShellIntegration {
+    On,
+    Off,
+}
 
 /// A mark that a shell prints in OSC 133 around its prompt and each command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

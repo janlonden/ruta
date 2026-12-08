@@ -20,9 +20,10 @@ use super::terminal_file::{self, Occasion, TerminalFile};
 use super::{Frames, Stream, StreamListener};
 use crate::claude_session::SessionId;
 use crate::pty::Size;
-use crate::pty::hosted::{self, PtyControl, ShellIntegration, ShellOutput};
+use crate::pty::hosted::{self, PtyControl, ShellOutput};
 #[cfg(any(windows, test))]
 use crate::shell_integration::FolderScanner;
+use crate::shell_integration::ShellIntegration;
 use crate::shell_program::Shell;
 
 /// The number the shell host gives a window's connection.
@@ -533,8 +534,8 @@ impl Host {
         }
     }
 
-    /// Starts a shell whose output goes to `window`, below `restored_text`, with shell
-    /// integration when `shell_integration` is set, and tells the window.
+    /// Starts a shell whose output goes to `window`, below `restored_text`, with
+    /// `shell_integration`, and tells the window.
     #[expect(
         clippy::too_many_arguments,
         reason = "the parts of `ToHost::Open` come on top of the window"
@@ -547,24 +548,19 @@ impl Host {
         folder: &Path,
         size: Size,
         restored_text: &[u8],
-        shell_integration: bool,
+        shell_integration: ShellIntegration,
     ) {
-        let integration = if shell_integration {
-            ShellIntegration::On {
-                startup_files: self.startup_files.as_deref(),
-            }
-        } else {
-            ShellIntegration::Off
-        };
-        let (hosted, control) = match hosted::spawn(shell, folder, size, integration) {
-            Ok(spawned) => spawned,
-            Err(error) => {
-                let problem = format!("{error:#}");
-                self.lock()
-                    .send(window, &ToWindow::NotOpened { request, problem });
-                return;
-            }
-        };
+        let startup_files = self.startup_files.as_deref();
+        let (hosted, control) =
+            match hosted::spawn(shell, folder, size, shell_integration, startup_files) {
+                Ok(spawned) => spawned,
+                Err(error) => {
+                    let problem = format!("{error:#}");
+                    self.lock()
+                        .send(window, &ToWindow::NotOpened { request, problem });
+                    return;
+                }
+            };
         let pid = hosted.pid();
         let mut parsed = ParsedTerminal::new(size);
         // The window shows the text too, and the shell's first output starts the write of the

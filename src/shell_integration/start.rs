@@ -6,11 +6,11 @@
 use std::path::Path;
 
 use crate::command::Platform;
-use crate::shell_program::{ShellKind, program_name};
+use crate::shell_program::ShellName;
 
 /// What Ruta adds to a shell to start it with shell integration. The default adds nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Integration {
+pub(crate) struct IntegrationStart {
     /// Arguments before the shell's own.
     pub(crate) leading: Vec<String>,
     /// Arguments after the shell's own.
@@ -20,7 +20,7 @@ pub(crate) struct Integration {
 }
 
 /// The startup files of zsh, bash and fish, each with its path in the folder of the startup
-/// files that `Integration::for_shell` takes. Windows shells need none.
+/// files that `IntegrationStart::for_shell` takes. Windows shells need none.
 #[cfg(unix)]
 pub(crate) const STARTUP_FILES: [(&str, &str); 3] = [
     (ZSH_STARTUP_FILE, include_str!("start/ruta.zsh")),
@@ -42,7 +42,7 @@ const FISH_STARTUP_FILE: &str = "fish/vendor_conf.d/ruta.fish";
 /// Directory Specification).
 const XDG_DATA_DIRS_DEFAULT: &str = "/usr/local/share:/usr/share";
 
-impl Integration {
+impl IntegrationStart {
     /// The script that PowerShell runs after the profile, with `-NoExit` so that it stays open.
     /// It wraps the prompt function so that each prompt prints, before the user's prompt,
     /// `OSC 133 ; D` with the exit code of the command that ran since the last prompt, then
@@ -87,6 +87,9 @@ impl Integration {
          $global:RutaError = $Error[0]; \
          $marks + $prompt }";
 
+    /// The variable that holds cmd's prompt.
+    const CMD_PROMPT: &str = "PROMPT";
+
     /// The prompt that cmd shows when the `PROMPT` variable is unset.
     const CMD_DEFAULT_PROMPT: &str = "$P$G";
 
@@ -102,74 +105,63 @@ impl Integration {
         startup_files: Option<&Path>,
         platform: Platform,
         variable: impl Fn(&str) -> Option<String>,
-    ) -> Integration {
-        match ShellKind::of_program(program) {
-            ShellKind::PowerShell if arguments.iter().any(|argument| runs_users_own(argument)) => {
-                Integration::default()
+    ) -> IntegrationStart {
+        let shell = ShellName::of_program(program);
+        let startup_files = startup_files.and_then(Path::to_str);
+        match (shell, startup_files) {
+            (ShellName::PowerShell, _)
+                if arguments.iter().any(|argument| runs_users_own(argument)) =>
+            {
+                IntegrationStart::default()
             }
-            ShellKind::PowerShell => Integration {
+            (ShellName::PowerShell, _) => IntegrationStart {
                 trailing: vec![
                     "-NoExit".into(),
                     "-Command".into(),
-                    Integration::POWERSHELL_SCRIPT.into(),
+                    IntegrationStart::POWERSHELL_SCRIPT.into(),
                 ],
-                ..Integration::default()
+                ..IntegrationStart::default()
             },
-            ShellKind::Cmd => {
-                let user_prompt = variable("PROMPT")
+            (ShellName::Cmd, _) => {
+                let user_prompt = variable(IntegrationStart::CMD_PROMPT)
                     .filter(|prompt| !prompt.is_empty())
-                    .unwrap_or_else(|| Integration::CMD_DEFAULT_PROMPT.into());
-                Integration::with_variables([(
-                    "PROMPT".into(),
+                    .unwrap_or_else(|| IntegrationStart::CMD_DEFAULT_PROMPT.into());
+                IntegrationStart::with_variables([(
+                    IntegrationStart::CMD_PROMPT.into(),
                     format!("$e]9;9;$P$e\\{user_prompt}"),
                 )])
             }
-            ShellKind::Posix => startup_files
-                .and_then(Path::to_str)
-                .map_or_default(|folder| {
-                    Integration::for_posix_shell(program, arguments, folder, platform, &variable)
-                }),
-        }
-    }
-
-    /// The integration of zsh, bash or fish started with `arguments` on `platform`, which
-    /// read the startup files in `folder`.
-    fn for_posix_shell(
-        program: &str,
-        arguments: &[String],
-        folder: &str,
-        platform: Platform,
-        variable: &impl Fn(&str) -> Option<String>,
-    ) -> Integration {
-        match program_name(program).to_ascii_lowercase().as_str() {
-            "zsh" => Integration::with_variables(
+            (ShellName::Zsh, Some(folder)) => IntegrationStart::with_variables(
                 std::iter::once(("ZDOTDIR".into(), format!("{folder}/{ZSH_FOLDER}")))
                     .chain(variable("ZDOTDIR").map(|zdotdir| ("RUTA_ZSH_ZDOTDIR".into(), zdotdir))),
             ),
-            "bash" if !is_bash_of_macos(program, platform) => {
-                BashStart::of(arguments).map_or_default(|start| start.integration(folder, variable))
+            (ShellName::Bash, Some(folder)) if !is_bash_of_macos(program, platform) => {
+                BashStart::of(arguments)
+                    .map_or_default(|start| start.integration(folder, &variable))
             }
-            "fish" => {
+            (ShellName::Fish, Some(folder)) => {
                 let user_folders = variable("XDG_DATA_DIRS");
                 let rest = user_folders
                     .as_deref()
                     .filter(|folders| !folders.is_empty())
                     .unwrap_or(XDG_DATA_DIRS_DEFAULT);
-                Integration::with_variables(
+                IntegrationStart::with_variables(
                     std::iter::once(("XDG_DATA_DIRS".into(), format!("{folder}:{rest}"))).chain(
                         user_folders.map(|folders| ("RUTA_FISH_XDG_DATA_DIRS".into(), folders)),
                     ),
                 )
             }
-            _ => Integration::default(),
+            (ShellName::Zsh | ShellName::Bash | ShellName::Fish | ShellName::Other, _) => {
+                IntegrationStart::default()
+            }
         }
     }
 
     /// An integration that only sets `variables`.
-    fn with_variables(variables: impl IntoIterator<Item = (String, String)>) -> Integration {
-        Integration {
+    fn with_variables(variables: impl IntoIterator<Item = (String, String)>) -> IntegrationStart {
+        IntegrationStart {
             variables: variables.into_iter().collect(),
-            ..Integration::default()
+            ..IntegrationStart::default()
         }
     }
 }
@@ -231,7 +223,11 @@ impl<'a> BashStart<'a> {
 
     /// The integration of bash that reads the startup file in `folder`, where `variable`
     /// gives a variable of bash's environment.
-    fn integration(&self, folder: &str, variable: &impl Fn(&str) -> Option<String>) -> Integration {
+    fn integration(
+        &self,
+        folder: &str,
+        variable: &impl Fn(&str) -> Option<String>,
+    ) -> IntegrationStart {
         let flags: Vec<&str> = [
             (variable("HISTFILE").is_none(), "histfile"),
             (self.norc, "norc"),
@@ -247,10 +243,10 @@ impl<'a> BashStart<'a> {
             self.rcfile
                 .map(|rcfile| ("RUTA_BASH_RCFILE".into(), rcfile.into())),
         ];
-        Integration {
+        IntegrationStart {
             leading: vec!["--posix".into()],
             variables: variables.into_iter().flatten().collect(),
-            ..Integration::default()
+            ..IntegrationStart::default()
         }
     }
 }

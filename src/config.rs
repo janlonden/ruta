@@ -18,6 +18,7 @@ use crate::editor;
 use crate::font_size;
 use crate::grid::GridSize;
 use crate::keys::OptionKey;
+use crate::shell_integration::ShellIntegration;
 use crate::shell_program::Shell;
 use crate::themes::{self, Appearance, ColorsTable, ThemeFile, ThemeMode};
 
@@ -132,7 +133,7 @@ pub(crate) struct Config {
     pub(crate) shell: Option<Shell>,
     /// Whether a new terminal's shell starts with shell integration, from `shell-integration`
     /// (`docs/design.md`, Terminal features).
-    pub(crate) shell_integration: bool,
+    pub(crate) shell_integration: ShellIntegration,
     /// Whether an Installed Ruta looks for an Update, from `check-for-updates`
     /// (`docs/design.md`, Updates).
     pub(crate) check_for_updates: bool,
@@ -183,7 +184,7 @@ impl Config {
             editor: None,
             option_key: OptionKey::Character,
             shell: None,
-            shell_integration: true,
+            shell_integration: ShellIntegration::On,
             check_for_updates: true,
             notify_after: NOTIFY_AFTER,
             keys: Command::ALL
@@ -356,8 +357,8 @@ impl Config {
                 None => problems.push(SHELL_WITHOUT_PROGRAM.into()),
             }
         }
-        if let Some(shell_integration) = file.shell_integration {
-            config.shell_integration = shell_integration;
+        if file.shell_integration == Some(false) {
+            config.shell_integration = ShellIntegration::Off;
         }
         if file.option_as_meta == Some(true) {
             config.option_key = OptionKey::Meta;

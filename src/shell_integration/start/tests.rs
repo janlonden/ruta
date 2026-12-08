@@ -2,7 +2,7 @@ use super::*;
 
 /// The integration of `program` started with `arguments` on Linux, in an environment of
 /// `variables`, without the startup files of zsh, bash and fish.
-fn for_shell(program: &str, arguments: &[&str], variables: &[(&str, &str)]) -> Integration {
+fn for_shell(program: &str, arguments: &[&str], variables: &[(&str, &str)]) -> IntegrationStart {
     integration(program, arguments, variables, None, Platform::Linux)
 }
 
@@ -15,7 +15,7 @@ fn with_startup_files(
     program: &str,
     arguments: &[&str],
     variables: &[(&str, &str)],
-) -> Integration {
+) -> IntegrationStart {
     with_startup_files_on(Platform::Linux, program, arguments, variables)
 }
 
@@ -25,7 +25,7 @@ fn with_startup_files_on(
     program: &str,
     arguments: &[&str],
     variables: &[(&str, &str)],
-) -> Integration {
+) -> IntegrationStart {
     integration(
         program,
         arguments,
@@ -41,9 +41,9 @@ fn integration(
     variables: &[(&str, &str)],
     startup_files: Option<&Path>,
     platform: Platform,
-) -> Integration {
+) -> IntegrationStart {
     let arguments: Vec<String> = arguments.iter().map(|&argument| argument.into()).collect();
-    Integration::for_shell(program, &arguments, startup_files, platform, |name| {
+    IntegrationStart::for_shell(program, &arguments, startup_files, platform, |name| {
         variables
             .iter()
             .find(|(variable, _)| *variable == name)
@@ -52,19 +52,19 @@ fn integration(
 }
 
 /// The integration that sets cmd's `PROMPT` to `value`.
-fn prompt(value: &str) -> Integration {
-    Integration::with_variables([("PROMPT".into(), value.into())])
+fn prompt(value: &str) -> IntegrationStart {
+    IntegrationStart::with_variables([("PROMPT".into(), value.into())])
 }
 
 #[test]
 fn powershell_gets_a_script_that_wraps_its_prompt_after_the_profile() {
-    let expected = Integration {
+    let expected = IntegrationStart {
         trailing: vec![
             "-NoExit".into(),
             "-Command".into(),
-            Integration::POWERSHELL_SCRIPT.into(),
+            IntegrationStart::POWERSHELL_SCRIPT.into(),
         ],
-        ..Integration::default()
+        ..IntegrationStart::default()
     };
     for program in [
         "pwsh.exe",
@@ -79,7 +79,7 @@ fn powershell_gets_a_script_that_wraps_its_prompt_after_the_profile() {
 
 #[test]
 fn the_powershell_script_prints_the_folder_and_the_osc_133_marks_and_has_no_double_quotes() {
-    let script = Integration::POWERSHELL_SCRIPT;
+    let script = IntegrationStart::POWERSHELL_SCRIPT;
     for sequence in ["]9;9;", "]133;A", "]133;C", "]133;D;"] {
         assert!(script.contains(sequence), "{sequence}");
     }
@@ -118,14 +118,14 @@ fn other_shells_get_no_integration() {
     ] {
         assert_eq!(
             for_shell(program, &[], &[("PROMPT", "$P$G")]),
-            Integration::default(),
+            IntegrationStart::default(),
             "{program}"
         );
     }
 }
 
 /// The integration of pwsh started with `arguments`.
-fn pwsh_with(arguments: &[&str]) -> Integration {
+fn pwsh_with(arguments: &[&str]) -> IntegrationStart {
     for_shell("pwsh.exe", arguments, &[])
 }
 
@@ -140,7 +140,7 @@ fn powershell_that_runs_the_users_own_command_or_file_gets_no_integration() {
     ] {
         assert_eq!(
             pwsh_with(arguments),
-            Integration::default(),
+            IntegrationStart::default(),
             "{arguments:?}"
         );
     }
@@ -163,7 +163,7 @@ fn powershell_reads_any_prefix_of_a_parameter_from_its_shortest_unambiguous_one(
     ] {
         assert_eq!(
             pwsh_with(arguments),
-            Integration::default(),
+            IntegrationStart::default(),
             "{arguments:?}"
         );
     }
@@ -185,15 +185,15 @@ fn powershell_with_other_parameters_gets_its_integration() {
     ] {
         assert_ne!(
             pwsh_with(arguments),
-            Integration::default(),
+            IntegrationStart::default(),
             "{arguments:?}"
         );
     }
 }
 
 /// An integration that sets only `variables`.
-fn variables(variables: &[(&str, &str)]) -> Integration {
-    Integration::with_variables(
+fn variables(variables: &[(&str, &str)]) -> IntegrationStart {
+    IntegrationStart::with_variables(
         variables
             .iter()
             .map(|&(name, value)| (name.into(), value.into())),
@@ -224,15 +224,15 @@ fn zsh_bash_and_fish_get_no_integration_without_the_startup_files() {
     for program in ["/bin/zsh", "/bin/bash", "/usr/bin/fish"] {
         assert_eq!(
             for_shell(program, &[], &[]),
-            Integration::default(),
+            IntegrationStart::default(),
             "{program}"
         );
     }
 }
 
 /// The integration of bash in POSIX mode with `variables` after `ENV`.
-fn bash_in_posix_mode(variables: &[(&str, &str)]) -> Integration {
-    Integration {
+fn bash_in_posix_mode(variables: &[(&str, &str)]) -> IntegrationStart {
+    IntegrationStart {
         leading: vec!["--posix".into()],
         variables: std::iter::once((
             "ENV",
@@ -241,7 +241,7 @@ fn bash_in_posix_mode(variables: &[(&str, &str)]) -> Integration {
         .chain(variables.iter().copied())
         .map(|(name, value)| (name.into(), value.into()))
         .collect(),
-        ..Integration::default()
+        ..IntegrationStart::default()
     }
 }
 
@@ -285,7 +285,7 @@ fn bash_with_other_options_gets_its_integration() {
     ] {
         assert_ne!(
             with_startup_files("/usr/bin/bash", arguments, &[("HISTFILE", "h")]),
-            Integration::default(),
+            IntegrationStart::default(),
             "{arguments:?}"
         );
     }
@@ -302,7 +302,7 @@ fn bash_that_runs_a_command_or_a_script_or_is_in_posix_mode_already_gets_no_inte
     ] {
         assert_eq!(
             with_startup_files("/usr/bin/bash", arguments, &[]),
-            Integration::default(),
+            IntegrationStart::default(),
             "{arguments:?}"
         );
     }
@@ -313,7 +313,7 @@ fn the_bash_of_macos_gets_no_integration_and_another_bash_on_macos_does() {
     for program in ["/bin/bash", "bash"] {
         assert_eq!(
             with_startup_files_on(Platform::MacOs, program, &["-l"], &[]),
-            Integration::default(),
+            IntegrationStart::default(),
             "{program}"
         );
     }

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::claude_session::SessionId;
 use crate::pty::Size;
+use crate::shell_integration::ShellIntegration;
 
 /// The version of these messages. A window and a shell host of different versions can't talk,
 /// and the hello tells them so (`docs/design.md`, Updates). Change it with every change to the
@@ -86,8 +87,7 @@ pub(crate) enum ToHost {
     /// `ToWindow::Opened` or `ToWindow::NotOpened`, and the shell's output goes to this window.
     /// The shell host's terminal parses `restored_text` before the shell's output: the text
     /// that a terminal shows above its new shell after a restart, which the window's terminal
-    /// shows too. It is empty for every other new shell. The shell starts with shell
-    /// integration when `shell_integration` is set (`docs/design.md`, Terminal features).
+    /// shows too. It is empty for every other new shell.
     Open {
         request: RequestId,
         program: String,
@@ -95,7 +95,7 @@ pub(crate) enum ToHost {
         folder: PathBuf,
         size: Size,
         restored_text: Vec<u8>,
-        shell_integration: bool,
+        shell_integration: ShellIntegration,
     },
     /// Bytes for the shell, as if typed.
     Input { shell: ShellId, bytes: Vec<u8> },
@@ -246,7 +246,7 @@ impl ToHost {
                 .path(folder)
                 .size(*size)
                 .bytes(restored_text)
-                .number(u32::from(*shell_integration)),
+                .number(u32::from(*shell_integration == ShellIntegration::On)),
             ToHost::Input { shell, bytes } => frame.input(*shell, bytes),
             ToHost::Resize { shell, size } => frame.kind(RESIZE).shell(*shell).size(*size),
             ToHost::End { shell } => frame.kind(END).shell(*shell),
@@ -281,7 +281,12 @@ impl ToHost {
                 let (folder, fields) = fields.path()?;
                 let (size, fields) = fields.size()?;
                 let (restored_text, fields) = fields.bytes()?;
-                let (shell_integration, rest) = fields.flag()?;
+                let (on, rest) = fields.flag()?;
+                let shell_integration = if on {
+                    ShellIntegration::On
+                } else {
+                    ShellIntegration::Off
+                };
                 let open = ToHost::Open {
                     request,
                     program,

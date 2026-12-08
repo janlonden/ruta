@@ -4,6 +4,7 @@
 use super::{Row, Setting, Written, mode_index};
 use crate::config::Config;
 use crate::keys::OptionKey;
+use crate::shell_integration::ShellIntegration;
 use crate::themes::{Appearance, ThemeMode};
 
 /// What Enter on a row asks of the sheet.
@@ -31,7 +32,9 @@ pub(crate) fn enter(row: Row, config: &Config) -> Step {
         }
         Setting::OptionAsMeta => Written::Bool(config.option_key != OptionKey::Meta),
         Setting::CheckForUpdates => Written::Bool(!config.check_for_updates),
-        Setting::ShellIntegration => Written::Bool(!config.shell_integration),
+        Setting::ShellIntegration => {
+            Written::Bool(config.shell_integration == ShellIntegration::Off)
+        }
         Setting::ThemeLight => return Step::ChooseTheme(Appearance::Light),
         Setting::ThemeDark => return Step::ChooseTheme(Appearance::Dark),
         Setting::FontFamily

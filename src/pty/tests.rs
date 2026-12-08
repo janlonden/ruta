@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 use alacritty_terminal::tty;
 
-use super::hosted::{ShellIntegration, open_again_when_redriven, tty_options};
+use super::hosted::{open_again_when_redriven, tty_options};
 
 /// An open that fails with `errors` in turn, and then gives its number of tries, and how many
 /// times it ran.
@@ -64,20 +64,14 @@ fn without_shell_integration_powershell_and_cmd_start_with_nothing_of_rutas() {
             program: program.into(),
             args: vec![argument.into()],
         };
-        let off = tty_options(&shell, folder, ShellIntegration::Off);
+        let off = tty_options(&shell, folder, ShellIntegration::Off, None);
         assert_eq!(
             off.shell,
             Some(tty::Shell::new(program.into(), vec![argument.into()])),
             "{program}"
         );
         assert!(!off.env.contains_key("PROMPT"), "{program}");
-        let on = tty_options(
-            &shell,
-            folder,
-            ShellIntegration::On {
-                startup_files: None,
-            },
-        );
+        let on = tty_options(&shell, folder, ShellIntegration::On, None);
         assert_ne!(on, off, "{program}");
     }
 }

@@ -127,7 +127,7 @@ What the shell integration of ADR 0013 relies on. Checked on 2026-12-08 with zsh
 
 ## PowerShell
 
-What the prompt script of `Integration::POWERSHELL_SCRIPT` relies on. Checked on 2026-12-08 with pwsh 7.4.2 and PSReadLine 2.3.5 in the image `mcr.microsoft.com/powershell` (Linux on amd64), started in a PTY with `-NoLogo -NoExit -Command` and the script, with a profile whose prompt shows the `$?` and `$LASTEXITCODE` it reads. pwsh on Windows and Windows PowerShell 5.1 are not checked by hand. The window tests in `src/windows/tests/shell_integration.rs` run both in CI.
+What the prompt script of `IntegrationStart::POWERSHELL_SCRIPT` relies on. Checked on 2026-12-08 with pwsh 7.4.2 and PSReadLine 2.3.5 in the image `mcr.microsoft.com/powershell` (Linux on amd64), started in a PTY with `-NoLogo -NoExit -Command` and the script, with a profile whose prompt shows the `$?` and `$LASTEXITCODE` it reads. pwsh on Windows and Windows PowerShell 5.1 are not checked by hand. The window tests in `src/windows/tests/shell_integration.rs` run both in CI.
 
 - At the start of the function `prompt`, `$global:?` is the result of the last command line. Every statement after it sets `$?` again.
 - `Write-Error <text> -ErrorAction Ignore` sets `$?` to false and adds nothing to `$Error`, so a wrapper can hand the prompt it wraps the `$?` it read. A wrapped prompt in the style of oh-my-posh's, which reads `$?`, `$LASTEXITCODE`, `$Error[0]` and `Get-History`, showed the same result with the wrapper as without it. VS Code's shell integration sets `$?` back the same way.

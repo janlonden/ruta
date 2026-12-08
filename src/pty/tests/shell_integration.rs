@@ -17,7 +17,15 @@ const FIRST_PROMPT: Duration = Duration::from_secs(30);
 fn assert_folder_follows_cd(shell: &Shell, cd: impl Fn(&Path) -> String) {
     let start = testing::folder("integration-start");
     let target = testing::folder("integration-target");
-    let (pty, _events) = Pty::spawn(&shared_connection(), shell, &start, SIZE, &[], true).unwrap();
+    let (pty, _events) = Pty::spawn(
+        &shared_connection(),
+        shell,
+        &start,
+        SIZE,
+        &[],
+        ShellIntegration::On,
+    )
+    .unwrap();
     assert_eq!(pty.folder(), Some(start));
     pty.write(format!("{}\r", cd(&target)).into_bytes());
     testing::wait_up_to(

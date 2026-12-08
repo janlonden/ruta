@@ -6,6 +6,7 @@ use std::sync::Arc;
 use super::Setting;
 use crate::config::{self, Config};
 use crate::keys::OptionKey;
+use crate::shell_integration::ShellIntegration;
 use crate::shell_program::Shell;
 use crate::themes::{Appearance, ThemeMode};
 
@@ -115,7 +116,9 @@ pub(crate) fn value(setting: Setting, config: &Config, defaults: &Defaults) -> V
             is_default,
         ),
         Setting::CheckForUpdates => Value::switch(config.check_for_updates, is_default),
-        Setting::ShellIntegration => Value::switch(config.shell_integration, is_default),
+        Setting::ShellIntegration => {
+            Value::switch(config.shell_integration == ShellIntegration::On, is_default)
+        }
         Setting::NotifyAfterSeconds => {
             Value::text(&config.notify_after.as_secs().to_string(), is_default)
         }

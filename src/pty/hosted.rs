@@ -20,9 +20,9 @@ use anyhow::Context;
 use polling::{Event, Events, PollMode, Poller};
 
 use super::Size;
-use crate::shell_integration::Integration;
 #[cfg(unix)]
 use crate::shell_integration::STARTUP_FILES;
+use crate::shell_integration::{IntegrationStart, ShellIntegration};
 use crate::shell_program::Shell;
 
 /// The keys that alacritty's `register` gives the PTY's file and the pipe of its child's
@@ -95,18 +95,9 @@ enum Finish {
     Ended,
 }
 
-/// What a new shell gets of shell integration (`docs/design.md`, Terminal features).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ShellIntegration<'a> {
-    /// None, from `shell-integration = false`.
-    Off,
-    /// The shell integration of the shell's program. zsh, bash and fish read the startup files
-    /// in `startup_files`, and get none without them: on Windows, and when the shell host
-    /// couldn't write them.
-    On { startup_files: Option<&'a Path> },
-}
-
-/// Starts `shell` in `folder` on a new PTY of `size`, with `integration`.
+/// Starts `shell` in `folder` on a new PTY of `size`, with `integration`. zsh, bash and fish
+/// read the startup files of shell integration in the folder `startup_files`, and get none
+/// without it: on Windows, and when the shell host couldn't write them.
 ///
 /// # Errors
 ///
@@ -117,11 +108,12 @@ pub(crate) fn spawn(
     folder: &Path,
     size: Size,
     integration: ShellIntegration,
+    startup_files: Option<&Path>,
 ) -> anyhow::Result<(HostedPty, PtyControl)> {
     // The shell host may have started in a new process group, whose processes ignore Ctrl+C.
     #[cfg(windows)]
     crate::process::pass_ctrl_c_to_children();
-    let options = tty_options(shell, folder, integration);
+    let options = tty_options(shell, folder, integration, startup_files);
     let pty = open_again_when_redriven(|| tty::new(&options, size.into(), 0))
         // alacritty's error names the program on macOS and Linux, and not on Windows, where
         // ConPTY gives only the system's error.
@@ -360,11 +352,13 @@ pub(super) fn open_again_when_redriven<T>(
 }
 
 /// How alacritty starts `shell` in `folder`, with the variables that Ruta gives every shell and,
-/// with `integration`, the shell integration of its program.
+/// with `integration`, the shell integration of its program, which reads the startup files in
+/// `startup_files`.
 pub(super) fn tty_options(
     shell: &Shell,
     folder: &Path,
     integration: ShellIntegration,
+    startup_files: Option<&Path>,
 ) -> tty::Options {
     let mut env = HashMap::from([
         ("TERM".into(), "xterm-256color".into()),
@@ -375,7 +369,7 @@ pub(super) fn tty_options(
         env.insert("PATH".into(), path);
     }
     let shell = &match integration {
-        ShellIntegration::On { startup_files } => with_integration(shell, startup_files, &mut env),
+        ShellIntegration::On => with_integration(shell, startup_files, &mut env),
         ShellIntegration::Off => shell.clone(),
     };
     tty::Options {
@@ -399,7 +393,7 @@ fn with_integration(
     startup_files: Option<&Path>,
     env: &mut HashMap<String, String>,
 ) -> Shell {
-    let integration = Integration::for_shell(
+    let integration = IntegrationStart::for_shell(
         &shell.program,
         &shell.args,
         startup_files,
