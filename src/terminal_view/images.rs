@@ -2,7 +2,7 @@
 //! textures, and the runs of character cells that show them, under the backgrounds, under the
 //! text or over it by their z-index. This module is in the shell.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use gpui::{
@@ -75,17 +75,15 @@ impl Wanted {
     pub(super) fn of(images: &Images, parts: &[Part], decodes: &Decodes) -> Wanted {
         let version = images.version();
         let held = (decodes.version != Some(version)).then(|| (version, images.keys().collect()));
-        let mut missing: Vec<(ImageKey, Image)> = Vec::new();
-        for part in parts {
-            if decodes.decoded.contains_key(&part.key)
-                || missing.iter().any(|(key, _)| *key == part.key)
-            {
-                continue;
-            }
-            if let Some(image) = images.image(part.key) {
-                missing.push((part.key, image.clone()));
-            }
-        }
+        let keys: BTreeSet<ImageKey> = parts
+            .iter()
+            .map(|part| part.key)
+            .filter(|key| !decodes.decoded.contains_key(key))
+            .collect();
+        let missing = keys
+            .into_iter()
+            .filter_map(|key| Some((key, images.image(key)?.clone())))
+            .collect();
         Wanted { missing, held }
     }
 }
