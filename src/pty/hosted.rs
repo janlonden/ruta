@@ -4,7 +4,7 @@
 //! bytes go to the caller instead of to alacritty's `EventLoop`. This module is in the edge
 //! layer.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 #[cfg(unix)]
 use std::ffi::{OsStr, OsString};
 use std::io::{self, ErrorKind, Read, Write};
@@ -93,7 +93,8 @@ enum Finish {
     Ended,
 }
 
-/// Starts `shell` in `folder` on a new PTY of `size`.
+/// Starts `shell` with the variables of `env` on top of Ruta's own in `folder` on a new PTY of
+/// `size`.
 ///
 /// # Errors
 ///
@@ -101,13 +102,14 @@ enum Finish {
 /// can't be made.
 pub(crate) fn spawn(
     shell: &Shell,
+    env: &BTreeMap<String, String>,
     folder: &Path,
     size: Size,
 ) -> anyhow::Result<(HostedPty, PtyControl)> {
     // The shell host may have started in a new process group, whose processes ignore Ctrl+C.
     #[cfg(windows)]
     crate::process::pass_ctrl_c_to_children();
-    let options = tty_options(shell, folder);
+    let options = tty_options(shell, env, folder);
     let pty = open_again_when_redriven(|| tty::new(&options, size.into(), 0))
         // alacritty's error names the program on macOS and Linux, and not on Windows, where
         // ConPTY gives only the system's error.
@@ -345,8 +347,13 @@ pub(super) fn open_again_when_redriven<T>(
     }
 }
 
-/// How alacritty starts `shell` in `folder`, with the variables that Ruta gives every shell.
-pub(super) fn tty_options(shell: &Shell, folder: &Path) -> tty::Options {
+/// How alacritty starts `shell` in `folder`, with the variables that Ruta gives every shell and
+/// the `[env]` table's `user_env` on top.
+pub(super) fn tty_options(
+    shell: &Shell,
+    user_env: &BTreeMap<String, String>,
+    folder: &Path,
+) -> tty::Options {
     let mut env = HashMap::from([
         ("TERM".into(), "xterm-256color".into()),
         ("COLORTERM".into(), "truecolor".into()),
@@ -360,6 +367,13 @@ pub(super) fn tty_options(shell: &Shell, folder: &Path) -> tty::Options {
     if let Some(path) = path_for_shells() {
         env.insert("PATH".into(), path);
     }
+    // The `[env]` table wins over every variable above, so it comes after them
+    // (`docs/design.md`, Terminal features).
+    env.extend(
+        user_env
+            .iter()
+            .map(|(name, value)| (name.clone(), value.clone())),
+    );
     #[cfg(windows)]
     let shell = &with_integration(shell, &mut env);
     tty::Options {
@@ -380,7 +394,12 @@ pub(super) fn tty_options(shell: &Shell, folder: &Path) -> tty::Options {
 /// `PROMPT` in `env`.
 #[cfg(windows)]
 fn with_integration(shell: &Shell, env: &mut HashMap<String, String>) -> Shell {
-    let user_prompt = std::env::var("PROMPT").ok();
+    // The `[env]` table's `PROMPT` wins over the one in Ruta's own environment, and both are
+    // the user's prompt.
+    let user_prompt = env
+        .get("PROMPT")
+        .cloned()
+        .or_else(|| std::env::var("PROMPT").ok());
     match Integration::for_shell(&shell.program, &shell.args, user_prompt.as_deref()) {
         Integration::Arguments(arguments) => Shell {
             program: shell.program.clone(),

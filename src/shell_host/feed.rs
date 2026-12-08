@@ -3,7 +3,7 @@
 //! synchronized update that timed out. This module is in the edge layer.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use alacritty_terminal::event::EventListener;
@@ -12,13 +12,16 @@ use alacritty_terminal::term::Term;
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 use futures::channel::mpsc::UnboundedReceiver;
 
+use crate::images::{self, Forwarding, Images};
+use crate::locking::lock;
 use crate::notification_sequence::NotificationScanner;
 use crate::pty::{Event, FeedEvent, Listener, ReportedFolder, Size, new_term};
 
-/// The terminal state of one shell, the parsers that read its output, and the last folder the
-/// shell reported.
+/// The terminal state of one shell, its images, the parsers that read its output, and the last
+/// folder the shell reported.
 pub(crate) struct Feed {
     term: Arc<FairMutex<Term<Listener>>>,
+    images: Arc<Mutex<Images>>,
     listener: Listener,
     parser: Processor<StdSyncHandler>,
     /// Finds the notification sequences, which alacritty's parser ignores. The shell host's
@@ -29,11 +32,14 @@ pub(crate) struct Feed {
 }
 
 impl Feed {
-    /// A new terminal state of `size`, and the receiver of its events.
-    pub(crate) fn new(size: Size) -> (Feed, UnboundedReceiver<FeedEvent>) {
+    /// A new terminal state of `size` that keeps `scrollback` lines above its screen, and the
+    /// receiver of its events.
+    pub(crate) fn new(size: Size, scrollback: usize) -> (Feed, UnboundedReceiver<FeedEvent>) {
         let (listener, events) = Listener::new();
         let feed = Feed {
-            term: Arc::new(FairMutex::new(new_term(size, listener.clone()))),
+            term: Arc::new(FairMutex::new(new_term(size, scrollback, listener.clone()))),
+            // The shell host reads the files that programs name, and sends their data.
+            images: Arc::new(Mutex::new(Images::new(size, images::no_files))),
             listener,
             parser: Processor::new(),
             notifications: NotificationScanner::default(),
@@ -45,6 +51,11 @@ impl Feed {
     /// The terminal state, which the view draws while the feed writes into it.
     pub(crate) fn term(&self) -> Arc<FairMutex<Term<Listener>>> {
         Arc::clone(&self.term)
+    }
+
+    /// The images of the terminal, which the view draws while the feed writes into them.
+    pub(crate) fn images(&self) -> Arc<Mutex<Images>> {
+        Arc::clone(&self.images)
     }
 
     /// The last folder that the shell reported, which the view reads while the feed sets it.
@@ -60,11 +71,15 @@ impl Feed {
         self.folder.set(folder);
     }
 
-    /// Parses `bytes` into the terminal state and asks the view to draw it, unless every byte
-    /// waits in a synchronized update. A notification sequence in them counts as a bell
-    /// (`docs/design.md`, Notifications).
+    /// Parses `bytes` into the terminal state and its images, writes the replies to the image
+    /// commands to the shell, and asks the view to draw, unless every byte waits in a
+    /// synchronized update. A notification sequence in them counts as a bell (`docs/design.md`,
+    /// Notifications).
     pub(crate) fn advance(&mut self, bytes: &[u8]) {
-        self.parser.advance(&mut *self.term.lock(), bytes);
+        let replies = self.parse(bytes);
+        for reply in replies {
+            self.listener.send_event(Event::PtyWrite(reply));
+        }
         if let Some(text) = self.notifications.scan(bytes) {
             self.listener.notify(text);
         }
@@ -83,11 +98,20 @@ impl Feed {
     /// no window received (`docs/design.md`, Windows and quitting). The state asks no query,
     /// so no reply goes to the program.
     pub(crate) fn replay(&mut self, state: &[u8], bell: bool) {
-        self.parser.advance(&mut *self.term.lock(), state);
+        self.parse(state);
         if bell {
             self.listener.send_event(Event::Bell);
         }
         self.listener.send_event(Event::Wakeup);
+    }
+
+    /// Parses `bytes` into the terminal state and its images, and returns the replies to the
+    /// image commands.
+    fn parse(&mut self, bytes: &[u8]) -> Vec<String> {
+        let mut term = self.term.lock();
+        lock(&self.images)
+            .advance(&mut self.parser, &mut term, bytes, Forwarding::Off)
+            .replies
     }
 
     /// Ends a synchronized update that timed out, as alacritty's `EventLoop` does.

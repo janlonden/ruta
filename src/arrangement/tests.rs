@@ -526,3 +526,57 @@ fn thousands_of_random_commands_keep_every_terminal_once_the_focus_on_the_grid_a
 
 mod titles;
 mod zoom;
+
+#[test]
+fn a_reopened_terminal_takes_its_rectangle_back_from_the_terminals_that_grew_into_it() {
+    let (arrangement, first) = arrangement().open().unwrap();
+    let (arrangement, second) = arrangement.open().unwrap();
+    let old = arrangement.rect_of(second).unwrap();
+    let arrangement = arrangement.close(second).unwrap();
+    assert_eq!(arrangement.grid().rect(first), Some(rect(0, 0, 24, 12)));
+
+    let (arrangement, reopened) = arrangement
+        .reopen(old, GridSize::new(24, 12).unwrap())
+        .unwrap();
+    assert_ne!(reopened, second);
+    assert_eq!(arrangement.grid().rect(reopened), Some(rect(12, 0, 12, 12)));
+    assert_eq!(arrangement.grid().rect(first), Some(rect(0, 0, 12, 12)));
+    assert_eq!(arrangement.focused(), Some(reopened));
+}
+
+#[test]
+fn a_reopened_terminal_that_cant_take_its_rectangle_back_is_placed_as_a_new_terminal() {
+    // The rectangle of the closed terminal would leave the terminal under it 1 row high.
+    let (arrangement, first) = arrangement().open().unwrap();
+    let (arrangement, _) = arrangement
+        .reopen(rect(0, 0, 24, 11), GridSize::new(24, 12).unwrap())
+        .unwrap();
+    assert_eq!(arrangement.grid().rect(first), Some(rect(0, 0, 12, 12)));
+}
+
+#[test]
+fn a_reopened_terminal_takes_the_same_share_of_a_grid_of_another_size() {
+    let (arrangement, _) = arrangement().open().unwrap();
+    let (arrangement, reopened) = arrangement
+        .reopen(rect(6, 0, 6, 6), GridSize::new(12, 6).unwrap())
+        .unwrap();
+    assert_eq!(arrangement.grid().rect(reopened), Some(rect(12, 0, 12, 12)));
+}
+
+#[test]
+fn a_reopen_ends_the_zoom() {
+    let (arrangement, _) = arrangement().open().unwrap();
+    let arrangement = arrangement.toggle_zoom().unwrap();
+    let (arrangement, _) = arrangement
+        .reopen(rect(12, 0, 12, 12), GridSize::new(24, 12).unwrap())
+        .unwrap();
+    assert_eq!(arrangement.zoomed(), None);
+}
+
+#[test]
+fn the_rectangle_of_a_minimized_terminal_is_the_one_it_covered() {
+    let (arrangement, _) = arrangement().open().unwrap();
+    let (arrangement, second) = arrangement.open().unwrap();
+    let arrangement = arrangement.minimize(second, None).unwrap();
+    assert_eq!(arrangement.rect_of(second), Some(rect(12, 0, 12, 12)));
+}

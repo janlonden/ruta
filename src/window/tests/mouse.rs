@@ -1,5 +1,5 @@
 //! The mouse in a window: edge drags, title drags, the minimized bar, clicks and drags inside
-//! a terminal's text, the edge scroll of a drag past the text, the first click on a terminal that isn't focused, and files and sidebar
+//! a terminal's text, the edge scroll of a drag past the text, the first click on a terminal that isn't focused, the middle click that pastes the primary selection on Linux, and files and sidebar
 //! entries dropped on a terminal.
 
 use gpui::{ExternalPaths, FileDropEvent, Modifiers, MouseButton, Point, TestAppContext, point};
@@ -563,6 +563,36 @@ fn a_first_middle_or_right_click_on_an_unfocused_terminal_does_not_reach_a_progr
     );
     let text = screen_text(&window, left, &mut cx);
     assert_eq!(text.matches("^[[<").count(), 2, "{text}");
+}
+
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn a_middle_click_pastes_the_text_that_a_drag_selected_in_another_terminal(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, left) = two_terminals("middle-click-paste", cx);
+    let right = focused(&window, &mut cx);
+    start_cat(&window, right, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-left"));
+    type_line("clear; echo hello", &mut cx);
+    wait_for("the shell prints the line", &mut cx, |cx| {
+        screen_text(&window, left, cx).starts_with("hello")
+    });
+
+    // The drag ends past the end of the line, so it selects the whole word.
+    drag(
+        text_point(1., 0.),
+        text_point(60., 0.),
+        Modifiers::default(),
+        &mut cx,
+    );
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-right"));
+    let into_right = grid_point(18., 6., &mut cx);
+    cx.simulate_mouse_down(into_right, MouseButton::Middle, Modifiers::default());
+    cx.simulate_mouse_up(into_right, MouseButton::Middle, Modifiers::default());
+    wait_for("cat prints the pasted text", &mut cx, |cx| {
+        screen_text(&window, right, cx).contains("hello")
+    });
 }
 
 /// Drags `paths` from another app over the window to `to` and drops them there. The pointer

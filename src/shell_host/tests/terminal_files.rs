@@ -34,7 +34,15 @@ fn host_writing_files() -> (Arc<Connection>, PathBuf, SessionEnd) {
 fn open_and_print(connection: &Connection, terminals: &Path) -> (ShellId, PathBuf) {
     let (feed, term) = feed();
     let (shell, _) = connection
-        .open(&sh(), &testing::folder("shell"), SIZE, &[], feed)
+        .open(
+            &sh(),
+            &testing::folder("shell"),
+            SIZE,
+            SCROLLBACK,
+            &BTreeMap::new(),
+            &[],
+            feed,
+        )
         .unwrap();
     connection.input(shell, PRINT_MARKER);
     wait_for("the window shows the output", || {

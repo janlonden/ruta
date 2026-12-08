@@ -3,6 +3,7 @@
 
 use super::*;
 use alacritty_terminal::term::TermMode;
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 
 use crate::pty::hosted::with_local_bin;
@@ -12,7 +13,24 @@ use crate::testing::{self, sh, wait_for};
 
 /// Starts `/bin/sh` in `folder` on a PTY of `size` in the shell host that the tests share.
 fn spawn(folder: &Path, size: Size) -> anyhow::Result<(Pty, UnboundedReceiver<FeedEvent>)> {
-    Pty::spawn(&shared_connection(), &sh(), folder, size, &[])
+    spawn_with_env(folder, size, &BTreeMap::new())
+}
+
+/// Starts `/bin/sh` as `spawn` does, with the variables of `env` as the `[env]` table.
+fn spawn_with_env(
+    folder: &Path,
+    size: Size,
+    env: &BTreeMap<String, String>,
+) -> anyhow::Result<(Pty, UnboundedReceiver<FeedEvent>)> {
+    Pty::spawn(
+        &shared_connection(),
+        &sh(),
+        folder,
+        size,
+        crate::config::SCROLLBACK_LINES,
+        env,
+        &[],
+    )
 }
 
 #[test]
@@ -38,6 +56,19 @@ fn the_shell_gets_true_color_and_256_color_variables() {
     pty.write(b"echo \"<$TERM $COLORTERM>\"\r".to_vec());
     wait_for("echo prints the variables", || {
         screen_text(&pty).contains("<xterm-256color truecolor>")
+    });
+}
+
+#[test]
+fn the_env_table_wins_over_the_variables_that_ruta_sets() {
+    let env = BTreeMap::from([
+        ("TERM".to_string(), "xterm".to_string()),
+        ("RUTA_TEST".to_string(), "yes".to_string()),
+    ]);
+    let (pty, _events) = spawn_with_env(&testing::folder("env-table"), SIZE, &env).unwrap();
+    pty.write(b"echo \"<$TERM $COLORTERM $RUTA_TEST>\"\r".to_vec());
+    wait_for("echo prints the variables", || {
+        screen_text(&pty).contains("<xterm truecolor yes>")
     });
 }
 

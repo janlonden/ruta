@@ -2,12 +2,14 @@
 //! app, and the one font at one size. This module is in the shell. Light or dark follows the
 //! system setting, and the font and the colors come from the config file.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use alacritty_terminal::vte::ansi::Rgb;
 use gpui::{
-    App, BoxShadow, Div, Font, FontFallbacks, FontWeight, Global, Hsla, IntoElement, ParentElement,
-    Pixels, Rgba, SharedString, Styled, TextRun, Window, WindowAppearance, div, point, px,
+    App, BoxShadow, Div, Font, FontFallbacks, FontFeatures, FontWeight, Global, Hsla, IntoElement,
+    ParentElement, Pixels, Rgba, SharedString, Styled, TextRun, Window, WindowAppearance, div,
+    point, px,
 };
 
 use crate::colors::{Theme, mix};
@@ -105,8 +107,13 @@ pub(crate) const FALLBACK_CHARACTER_CELL_WIDTH: f32 = 8.;
 /// The thickness of an underline, a strikethrough and a light line of a joining character in
 /// a terminal's text.
 pub(crate) const TEXT_LINE_THICKNESS: f32 = 1.;
+/// How far a glyph of a terminal's text may lie from its character cell's place before Ruta
+/// moves it there. GPUI's forced width leaves a glyph within this distance where the font put it.
+pub(crate) const GLYPH_PLACE_TOLERANCE: f32 = 1.;
 /// The thickness of the beam and the underline cursor.
 pub(crate) const CURSOR_THICKNESS: f32 = 2.;
+/// How long a blinking cursor shows, and then how long it hides, as in xterm.
+pub(crate) const CURSOR_BLINK: Duration = Duration::from_millis(530);
 /// How opaque the block cursor of the focused terminal is.
 pub(crate) const BLOCK_CURSOR_OPACITY: f32 = 0.6;
 /// How much of the accent the background of selected text has, and how much of the yellow of
@@ -451,12 +458,23 @@ pub(crate) fn font_family(cx: &App) -> SharedString {
     SharedString::from(&settings::config(cx).font_family)
 }
 
-/// The one font with the fallbacks of the config file. The platform skips a family that isn't
-/// installed, so the list needs no check.
+/// The font features of `font.ligatures = false`. The text systems of macOS, Linux and Windows
+/// each turn `liga` and `calt` on by default. Every frame shares the one list.
+static NO_LIGATURES: LazyLock<FontFeatures> =
+    LazyLock::new(|| FontFeatures(Arc::new(vec![("liga".into(), 0), ("calt".into(), 0)])));
+
+/// The one font with the fallbacks and the ligatures of the config file. The platform skips a
+/// family that isn't installed, so the list needs no check.
 pub(crate) fn font(cx: &App) -> Font {
-    let fallbacks = &settings::config(cx).font_fallbacks;
+    let config = settings::config(cx);
+    let fallbacks = &config.font_fallbacks;
     Font {
         fallbacks: (!fallbacks.is_empty()).then(|| FontFallbacks(Arc::clone(fallbacks))),
+        features: if config.ligatures {
+            FontFeatures::default()
+        } else {
+            NO_LIGATURES.clone()
+        },
         ..gpui::font(font_family(cx))
     }
 }

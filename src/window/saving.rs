@@ -32,13 +32,12 @@ impl RutaWindow {
         for terminal in restored.terminals {
             let name = terminal.name.as_deref();
             let file = terminal.terminal_file.as_deref();
-            match terminal.shell {
-                Some(hosted) => {
-                    this.show_hosted_shell(terminal.id, hosted, &terminal.folder, name, window, cx);
-                }
-                None => {
-                    this.start_shell(terminal.id, &terminal.folder, None, name, file, window, cx);
-                }
+            let folder = &terminal.folder;
+            if let Some(hosted) = terminal.shell {
+                this.show_hosted_shell(terminal.id, hosted, folder, name, window, cx);
+            } else {
+                let restored = super::shell_host::take_restored_shell(file, cx);
+                this.start_shell(terminal.id, folder, None, name, &restored, window, cx);
             }
         }
         this.change_sidebar(|current| current.set_state(sidebar), cx);

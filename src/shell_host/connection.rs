@@ -2,7 +2,7 @@
 //! it to open, resize and end shells, and feeds each shell's output into the terminal state
 //! of its terminal. This module is in the edge layer.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::net::Shutdown;
 use std::path::{Path, PathBuf};
@@ -234,19 +234,26 @@ impl Connection {
         }))
     }
 
-    /// Opens `shell` in `folder` on a PTY of `size` below `restored_text`, which the shell
-    /// host's terminal parses first, and feeds the shell's output and the folders it reports
-    /// into `feed`. Returns the shell's number and process id.
+    /// Opens `shell` with the variables of `env` in `folder` on a PTY of `size` below
+    /// `restored_text`, which the shell host's terminal of `scrollback` lines parses first, and
+    /// feeds the shell's output and the folders it reports into `feed`. Returns the shell's
+    /// number and process id.
     ///
     /// # Errors
     ///
     /// Returns the shell host's reason when the shell can't start, and the error of the
     /// connection when the shell host doesn't answer.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the fields of `ToHost::Open` come on top of the feed of the shell's output"
+    )]
     pub(crate) fn open(
         &self,
         shell: &Shell,
         folder: &Path,
         size: Size,
+        scrollback: usize,
+        env: &BTreeMap<String, String>,
         restored_text: &[u8],
         feed: Feed,
     ) -> anyhow::Result<(ShellId, u32)> {
@@ -254,8 +261,10 @@ impl Connection {
             request,
             program: shell.program.clone(),
             args: shell.args.clone(),
+            env: env.clone(),
             folder: folder.to_path_buf(),
             size,
+            scrollback,
             restored_text: restored_text.to_vec(),
         };
         match self.request(message, Some(feed))? {

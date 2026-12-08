@@ -12,6 +12,7 @@ mod posix;
 mod shell_integration;
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::io;
 use std::rc::Rc;
 
@@ -57,7 +58,7 @@ fn an_open_that_the_kernel_asks_to_redo_every_time_stops_after_ten_tries() {
 
 #[test]
 fn every_shell_gets_the_variables_that_name_ruta() {
-    let options = tty_options(&testing::sh(), &testing::folder("named"));
+    let options = tty_options(&testing::sh(), &BTreeMap::new(), &testing::folder("named"));
     let variable = |name: &str| options.env.get(name).map(String::as_str);
     assert_eq!(variable("TERM_PROGRAM"), Some("ruta"));
     assert_eq!(

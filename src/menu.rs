@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use crate::command::{Command, Platform};
 use crate::config::{Config, KeyLabel};
 use crate::grid::TerminalId;
+use crate::links::Target;
 use crate::list::{self, List};
 use crate::pointer::{Area, Position};
 
@@ -26,6 +27,20 @@ pub(crate) enum Choice {
     NewTerminalIn(PathBuf),
     /// Hands this path to the system.
     Handoff(Handoff, PathBuf),
+    /// Opens a link in the focused terminal's text, as a click with the link modifier does.
+    OpenLink(Target),
+    /// Copies a link: its URL, or a path as the terminal's text shows it.
+    CopyLink(String),
+}
+
+/// The link under the pointer of a right-click in a terminal's text: a URL, or a path that
+/// the check of the file system has found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TextMenuLink {
+    /// What the link opens.
+    pub(crate) target: Target,
+    /// The link's characters as the terminal's text shows them.
+    pub(crate) text: String,
 }
 
 /// What the window hands a path to the system for.
@@ -77,6 +92,54 @@ impl Menu {
             named("Rename", Command::RenameTerminal),
             command(Command::DistributeEvenly),
         ])
+    }
+
+    /// The menu of a right-click in a terminal's text. Copy shows only while the terminal has
+    /// a `selection`, and a `link` under the pointer adds Open link and Copy link first.
+    pub(crate) fn for_text(
+        selection: bool,
+        link: Option<TextMenuLink>,
+        config: &Config,
+        platform: Platform,
+    ) -> Menu {
+        let command = |command: Command| {
+            item(
+                config,
+                platform,
+                command.label(),
+                command,
+                Choice::Command(command),
+            )
+        };
+        let link_items = link.into_iter().flat_map(|TextMenuLink { target, text }| {
+            // An OSC 8 hyperlink shows other text than its URL, and a path shows the text that
+            // resolved to it (`docs/design.md`, Mouse).
+            let copied = match &target {
+                Target::Url(url) => url.clone(),
+                Target::File { .. } => text,
+            };
+            [
+                Item {
+                    label: "Open link",
+                    key: None,
+                    choice: Choice::OpenLink(target),
+                },
+                Item {
+                    label: "Copy link",
+                    key: None,
+                    choice: Choice::CopyLink(copied),
+                },
+            ]
+        });
+        let copy = selection.then(|| command(Command::Copy));
+        let rest = [
+            Command::Paste,
+            Command::SelectAll,
+            Command::Find,
+            Command::ClearScrollback,
+        ]
+        .map(command);
+        Menu::new(link_items.chain(copy).chain(rest).collect())
     }
 
     /// The menu of a minimized terminal, which sits at `position` in the minimized bar.
