@@ -23,7 +23,8 @@ use crate::cursor;
 use crate::joining_characters::{self, Pen, Rect, Shape};
 use crate::locking::lock;
 use crate::look::{
-    self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, HIGHLIGHT_SHARE, LINE_HEIGHT, TEXT_LINE_THICKNESS,
+    self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, GLYPH_PLACE_TOLERANCE, HIGHLIGHT_SHARE,
+    LINE_HEIGHT, TEXT_LINE_THICKNESS,
 };
 use crate::pty::Size;
 use crate::settings;
@@ -114,7 +115,7 @@ fn placed_xs<'a>(
 /// Whether a glyph at `x` is off its place at `placed`. GPUI's forced width leaves a glyph
 /// within a pixel of its place where the font put it, and so does Ruta.
 fn is_off(x: Pixels, placed: Pixels) -> bool {
-    (x - placed).abs() > px(1.)
+    (x - placed).abs() > px(GLYPH_PLACE_TOLERANCE)
 }
 
 /// Puts each glyph of `line`, which a segment's text shaped, on the character cell of the
