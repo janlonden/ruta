@@ -81,7 +81,8 @@ fn assert_only_the_user_can_open(path: &Path, mode: u32) {
 }
 
 /// Checks that only the current user can open `path`: an access list whose every entry
-/// allows the user's account, on Windows.
+/// allows the user's account, on Windows. Each entry's trustee goes through `pipe::sid_of`,
+/// because the list's text names an account that has an alias by the alias.
 #[cfg(windows)]
 fn assert_only_the_user_can_open(path: &Path, _: u32) {
     let sid = pipe::current_user_sid().unwrap();
@@ -93,8 +94,9 @@ fn assert_only_the_user_can_open(path: &Path, _: u32) {
         .collect();
     assert!(!entries.is_empty(), "{list}");
     for entry in entries {
+        let trustee = entry.rsplit(';').next().unwrap();
         assert!(
-            entry.starts_with("A;") && entry.ends_with(&format!(";{sid}")),
+            entry.starts_with("A;") && pipe::sid_of(trustee).unwrap() == sid,
             "{list}"
         );
     }

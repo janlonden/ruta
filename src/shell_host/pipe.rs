@@ -26,7 +26,7 @@ use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
 use windows_sys::Win32::Security::{
-    GetTokenInformation, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
+    GetTokenInformation, PSID, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, OPEN_EXISTING,
@@ -509,10 +509,20 @@ fn user_sid(process: HANDLE) -> io::Result<String> {
     // SAFETY: the call filled the buffer with a TOKEN_USER, checked above, and `buffer` is
     // aligned for it.
     let user = unsafe { &*buffer.as_ptr().cast::<TOKEN_USER>() };
+    // SAFETY: the SID points into `buffer`, which lives until the end of this function.
+    unsafe { sid_text(user.User.Sid) }
+}
+
+/// The SID `sid` as text, such as `S-1-5-21-…`.
+///
+/// # Safety
+///
+/// `sid` must point at a valid SID for the length of the call.
+unsafe fn sid_text(sid: PSID) -> io::Result<String> {
     let mut text = std::ptr::null_mut();
-    // SAFETY: the SID points into `buffer`, which lives until the end of this function, and
-    // the call writes a NUL-ended string that it allocated into `text` when it succeeds.
-    if unsafe { ConvertSidToStringSidW(user.User.Sid, &raw mut text) } == 0 {
+    // SAFETY: the caller keeps `sid` valid, and the call writes a NUL-ended string that it
+    // allocated into `text` when it succeeds.
+    if unsafe { ConvertSidToStringSidW(sid, &raw mut text) } == 0 {
         return Err(io::Error::last_os_error());
     }
     let mut length = 0;
@@ -527,6 +537,26 @@ fn user_sid(process: HANDLE) -> io::Result<String> {
     // free leaks a few bytes once per shell host.
     unsafe { LocalFree(text.cast()) };
     Ok(sid)
+}
+
+/// The SID that the trustee `trustee` of an access list names, in the form `sid_text` gives.
+/// Windows writes the SIDs that have an alias in an access list's text as the alias, such as
+/// `LA` for the built-in Administrator account that GitHub's Windows runners run as.
+#[cfg(test)]
+pub(crate) fn sid_of(trustee: &str) -> io::Result<String> {
+    use windows_sys::Win32::Security::Authorization::ConvertStringSidToSidW;
+    let trustee = wide(OsStr::new(trustee));
+    let mut sid = std::ptr::null_mut();
+    // SAFETY: `trustee` ends in a NUL, and the call writes a SID that it allocated into `sid`
+    // when it succeeds.
+    if unsafe { ConvertStringSidToSidW(trustee.as_ptr(), &raw mut sid) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the call above made `sid`, which stays valid until the free below.
+    let text = unsafe { sid_text(sid) };
+    // SAFETY: the system allocated `sid` with LocalAlloc, and nothing else frees it.
+    unsafe { LocalFree(sid) };
+    text
 }
 
 /// `text` as UTF-16 that ends in a NUL, for the system's calls.
