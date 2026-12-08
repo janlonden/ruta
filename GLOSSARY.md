@@ -101,7 +101,7 @@ The **Focused terminal** while the window draws it over the whole **Grid**. The 
 _Avoid_: Maximized terminal, full screen terminal, solo
 
 **Arrangement**:
-The **Terminals** of one window: their rectangles on the **Grid**, the **Minimized terminals**, which one is the **Focused terminal**, whether it is the **Zoomed terminal**, and each one's **Title**, **Ended mark** and **Attention mark**. A launch restores the saved arrangement of each window with the renames and the shells that still run in the **Shell host**, and without the zoom. After a logout or a reboot each terminal gets a new shell below its **Restored text**. The saved file holds no marks. A bell in output that no window received sets the **Attention mark** when a window shows the terminal again.
+The **Terminals** of one window: their rectangles on the **Grid**, the **Minimized terminals**, which one is the **Focused terminal**, whether it is the **Zoomed terminal**, and each one's **Title**, **Ended mark** and **Attention mark**. A launch restores the saved arrangement of each window with the renames and the shells that still run in the **Shell host**, and without the zoom. After a logout or a reboot each terminal gets a new shell below its **Restored text**. The saved file holds no marks. A bell or a notification sequence in output that no window received sets the **Attention mark** when a window shows the terminal again.
 _Avoid_: Layout, workspace
 
 **Command palette**:
@@ -117,7 +117,7 @@ The list over the **Grid** that finds the lines with a plain-text query in the f
 _Avoid_: Grep, find in files, global search
 
 **Box over the grid**:
-One of twelve things the window draws over the **Grid**. On every platform these are the **Command palette**, the **File search**, the **Search in files**, the **Context menu**, the field that renames a **Terminal**, the **Settings sheet**, the **Welcome**, "Choose theme" and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's bell, and the "About Ruta" dialog. The first eight have the keyboard while they are open. Opening one of those eight closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
+One of twelve things the window draws over the **Grid**. On every platform these are the **Command palette**, the **File search**, the **Search in files**, the **Context menu**, the field that renames a **Terminal**, the **Settings sheet**, the **Welcome**, "Choose theme" and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's notifications in Ruta, and the "About Ruta" dialog. The first eight have the keyboard while they are open. Opening one of those eight closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
 _Avoid_: Popup, modal, overlay
 
 **Sidebar**:
@@ -145,7 +145,7 @@ The sheet over the middle of the **Grid**, drawn like the **Preview**'s over the
 _Avoid_: Settings window, preferences, options
 
 **Welcome**:
-The box over the **Grid**, in the shape of the **Command palette**, that the first launch shows once: six things that matter most, each with its key from the config file, then "Open settings" and "Close". "Show welcome" in the palette shows it again. It is a **Box over the grid**, so Esc closes it and gives the keyboard back.
+The box over the **Grid**, in the shape of the **Command palette**, that the first launch shows once: six things that matter most, each with its key from the config file, then "Turn on Claude Code's notifications in Ruta" while the palette offers it, "Open settings" and "Close". "Show welcome" in the palette shows it again. It is a **Box over the grid**, so Esc closes it and gives the keyboard back.
 _Avoid_: Onboarding, first-run screen, tour, splash
 
 **Rendered Markdown**:
@@ -176,6 +176,6 @@ _Avoid_: Release build, app (on its own)
 The pill at the right end of the **Toolbar** that offers an **Update**, and "Restart Ruta" once an install changed the program file of the running Ruta, with or without an **Update**. Only an **Installed Ruta** shows it, and `check-for-updates = false` hides it.
 _Avoid_: Update mark, update button, badge
 
-**Bell pill**:
-The pill after the **Update pill** that offers to turn on Claude Code's bell. It shows once a **Terminal** has run Claude Code while the key `preferredNotifChannel` in Claude Code's settings is missing or `auto`. "Not now" hides it for good.
-_Avoid_: Claude pill, Claude Code pill
+**Notifications pill**:
+The pill after the **Update pill** that offers to turn on Claude Code's notifications in Ruta, which adds a Notification hook to Claude Code's settings. It shows once a **Terminal** has run Claude Code while the key `preferredNotifChannel` in Claude Code's settings is missing or `auto` and the hook isn't there. "Not now" hides it for good, and so does a "Not now" to the bell pill of Ruta 0.5.0.
+_Avoid_: Bell pill, Claude pill, Claude Code pill

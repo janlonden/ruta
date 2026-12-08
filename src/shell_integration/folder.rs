@@ -4,14 +4,22 @@
 
 use std::path::PathBuf;
 
-use super::Sequences;
+use crate::osc::{Sequence, Sequences};
 use crate::percent_decoding::percent_decoded;
 
 /// Finds the folders that shell integration prints in a terminal's output, which arrives in
 /// reads of any length.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FolderScanner {
     sequences: Sequences,
+}
+
+impl Default for FolderScanner {
+    fn default() -> FolderScanner {
+        FolderScanner {
+            sequences: Sequences::keeping(&[b"7", b"9"]),
+        }
+    }
 }
 
 impl FolderScanner {
@@ -25,8 +33,13 @@ impl FolderScanner {
     }
 }
 
-/// The folder of a complete OSC sequence, without its `ESC ]` and its end.
-fn folder(sequence: &[u8]) -> Option<PathBuf> {
+/// The folder of a complete OSC sequence. A cut sequence reports none, because its path is
+/// cut too.
+fn folder(sequence: Sequence) -> Option<PathBuf> {
+    let sequence = match sequence {
+        Sequence::Whole(sequence) => sequence,
+        Sequence::Cut(_) => return None,
+    };
     let path = match sequence {
         [b'7', b';', url @ ..] => file_url_path(url)?,
         [b'9', b';', b'9', b';', path @ ..] => windows_path(path)?,

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use anyhow::Context;
 
-use super::{Reading, read, turned_on};
+use super::{Reading, hooked, read};
 
 /// The text of the settings file at `path`, or `None` when there is no file.
 ///
@@ -19,15 +19,15 @@ pub(crate) fn text(path: &Path) -> anyhow::Result<Option<String>> {
     }
 }
 
-/// Turns the bell on in the settings file at `path` when the file offers it, and gives what
-/// the file said before. A missing file and its folder are created.
+/// Adds Ruta's Notification hook to the settings file at `path` when the file offers it, and
+/// gives what the file said before. A missing file and its folder are created.
 ///
 /// # Errors
 ///
 /// When the file can't be read or written.
 pub(crate) fn turn_on(path: &Path) -> anyhow::Result<Reading> {
     let text = text(path)?;
-    if let Some(new) = turned_on(text.as_deref()) {
+    if let Some(new) = hooked(text.as_deref()) {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder).context("making the file's folder")?;
         }

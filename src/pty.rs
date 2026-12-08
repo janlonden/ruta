@@ -21,6 +21,7 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use crate::cursor;
 use crate::images::Images;
 use crate::locking::lock;
+use crate::notification_sequence::NotificationText;
 use crate::process;
 use crate::shell_host::{Connection, Feed, ListedShell, ShellId};
 use crate::shell_integration::{CommandMark, CommandReport, ShellIntegration};
@@ -30,25 +31,42 @@ use crate::shell_program::program_name;
 
 pub(crate) mod hosted;
 
+/// What the connection's reader thread tells the view of a shell's terminal.
+pub(crate) enum FeedEvent {
+    /// An event of alacritty's terminal state.
+    Terminal(Event),
+    /// A program sent a notification sequence, which alacritty's parser ignores.
+    Notification(NotificationText),
+}
+
 /// Forwards events from the connection's reader thread to whoever holds the receiver.
 #[derive(Clone)]
 pub(crate) struct Listener {
-    sender: UnboundedSender<Event>,
+    sender: UnboundedSender<FeedEvent>,
 }
 
 impl Listener {
     /// A listener and the receiver of the events it forwards.
-    pub(crate) fn new() -> (Listener, UnboundedReceiver<Event>) {
+    pub(crate) fn new() -> (Listener, UnboundedReceiver<FeedEvent>) {
         let (sender, receiver) = unbounded();
         (Listener { sender }, receiver)
+    }
+
+    /// Forwards the notification that a program sent.
+    pub(crate) fn notify(&self, text: NotificationText) {
+        self.send(FeedEvent::Notification(text));
+    }
+
+    fn send(&self, event: FeedEvent) {
+        // The send fails only once the view that holds the receiver is gone, and then no one
+        // is left to tell.
+        let _ = self.sender.unbounded_send(event);
     }
 }
 
 impl EventListener for Listener {
     fn send_event(&self, event: Event) {
-        // The send fails only once the view that holds the receiver is gone, and then no one
-        // is left to tell.
-        let _ = self.sender.unbounded_send(event);
+        self.send(FeedEvent::Terminal(event));
     }
 }
 
@@ -211,7 +229,7 @@ impl Pty {
         env: &BTreeMap<String, String>,
         restored_text: &[u8],
         shell_integration: ShellIntegration,
-    ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
+    ) -> anyhow::Result<(Pty, UnboundedReceiver<FeedEvent>)> {
         let (mut feed, events) = Feed::new(size, scrollback);
         feed.advance(restored_text);
         let shown = Shown::of(&feed);
@@ -247,7 +265,7 @@ impl Pty {
         connection: &Arc<Connection>,
         listed: &ListedShell,
         saved_folder: &Path,
-    ) -> anyhow::Result<Option<(Pty, UnboundedReceiver<Event>)>> {
+    ) -> anyhow::Result<Option<(Pty, UnboundedReceiver<FeedEvent>)>> {
         let (feed, events) = Feed::new(listed.size, listed.scrollback);
         let shown = Shown::of(&feed);
         if !connection.attach(listed.shell, feed)? {

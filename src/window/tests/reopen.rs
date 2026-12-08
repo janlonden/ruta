@@ -6,7 +6,7 @@ use gpui::TestAppContext;
 
 use super::*;
 use crate::actions::{RenameTerminal, ReopenClosedTerminal};
-use crate::claude_bell::testing::run_claude;
+use crate::claude_notifications::testing::run_claude;
 use crate::claude_session::SessionId;
 
 /// The start of the dim line between the old output and the new shell.

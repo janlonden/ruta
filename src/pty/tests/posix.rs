@@ -12,7 +12,7 @@ use crate::shell_host::tests::shared_connection;
 use crate::testing::{self, sh, wait_for};
 
 /// Starts `/bin/sh` in `folder` on a PTY of `size` in the shell host that the tests share.
-fn spawn(folder: &Path, size: Size) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
+fn spawn(folder: &Path, size: Size) -> anyhow::Result<(Pty, UnboundedReceiver<FeedEvent>)> {
     spawn_with_env(folder, size, &BTreeMap::new())
 }
 
@@ -21,7 +21,7 @@ fn spawn_with_env(
     folder: &Path,
     size: Size,
     env: &BTreeMap<String, String>,
-) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
+) -> anyhow::Result<(Pty, UnboundedReceiver<FeedEvent>)> {
     Pty::spawn(
         &shared_connection(),
         &sh(),
@@ -107,7 +107,8 @@ fn the_exit_event_arrives_when_the_shell_exits() {
     let (pty, mut events) = spawn(&testing::folder("exit"), SIZE).unwrap();
     pty.write(b"exit\r".to_vec());
     wait_for("the exit event", || {
-        std::iter::from_fn(|| events.try_recv().ok()).any(|event| matches!(event, Event::Exit))
+        std::iter::from_fn(|| events.try_recv().ok())
+            .any(|event| matches!(event, FeedEvent::Terminal(Event::Exit)))
     });
 }
 

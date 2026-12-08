@@ -9,13 +9,20 @@ use super::{RutaWindow, home_folder};
 use crate::arrangement::Arrangement;
 use crate::command::Platform;
 use crate::grid::TerminalId;
+use crate::notification_sequence::NotificationText;
 use crate::sidebar;
 
 impl RutaWindow {
-    /// Takes a bell from terminal `id`. `Arrangement::ring` decides whether it gets the
-    /// attention mark and posts a notification, and a notification also asks for the window's
-    /// attention.
-    pub(super) fn ring(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
+    /// Takes a bell from terminal `id`, or a notification sequence with its `text`.
+    /// `Arrangement::ring` decides whether it gets the attention mark and posts a
+    /// notification, and a notification also asks for the window's attention.
+    pub(super) fn ring(
+        &mut self,
+        id: TerminalId,
+        text: Option<&NotificationText>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(rung) = self.arrangement.ring(id, window.is_window_active()) else {
             return;
         };
@@ -26,15 +33,20 @@ impl RutaWindow {
         let title = self.status(id).map(|status| status.title().to_string());
         let folder = self
             .terminal(id)
-            .and_then(|view| view.read(cx).pty().folder());
+            .and_then(|view| view.read(cx).pty().folder())
+            .map_or_default(|folder| {
+                sidebar::folder_label(&folder, &home_folder(), Platform::current())
+            });
+        let shown = text
+            .cloned()
+            .unwrap_or_default()
+            .or_terminal(&title.unwrap_or_default(), &folder);
         notifications::post(
             window.window_handle().window_id(),
             id,
             NotifyingMark::Attention,
-            title.unwrap_or_default(),
-            folder.map_or_default(|folder| {
-                sidebar::folder_label(&folder, &home_folder(), Platform::current())
-            }),
+            shown.title,
+            shown.body,
             cx,
         );
         window.request_attention();

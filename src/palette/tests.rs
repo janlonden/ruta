@@ -296,12 +296,17 @@ fn a_query_after_a_scroll_shows_the_best_match_at_the_top_selected() {
 }
 
 #[test]
-fn the_entry_of_claude_code_s_bell_comes_last_and_has_no_key() {
+fn the_entry_of_claude_code_s_notifications_comes_last_and_has_no_key() {
     let without = entries(&defaults(), Platform::MacOs, &[], None, false);
     let with = entries(&defaults(), Platform::MacOs, &[], None, true);
     assert_eq!(with.len(), without.len() + 1);
+    assert!(
+        !with
+            .iter()
+            .any(|entry| entry.label == "Turn on Claude Code's bell")
+    );
     let last = with.last().unwrap();
-    assert_eq!(last.label, "Turn on Claude Code's bell");
+    assert_eq!(last.label, "Turn on Claude Code's notifications in Ruta");
     assert_eq!(last.key, None);
-    assert_eq!(last.target, Target::TurnOnClaudeBell);
+    assert_eq!(last.target, Target::TurnOnClaudeNotifications);
 }

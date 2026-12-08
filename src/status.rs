@@ -128,7 +128,16 @@ pub(crate) struct MinimizedTerminal {
 }
 
 /// The most characters of a title that a program sets which the app keeps.
-const PROGRAM_TITLE_LENGTH: usize = 200;
+pub(crate) const PROGRAM_TITLE_LENGTH: usize = 200;
+
+/// `text` that a program sent, without its control characters and cut at `length`
+/// characters. Any program can send text, and a title row or a notification shows it.
+pub(crate) fn program_text(text: &str, length: usize) -> String {
+    text.chars()
+        .filter(|character| !character.is_control())
+        .take(length)
+        .collect()
+}
 
 /// A terminal's title and mark, and what they come from.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -180,13 +189,7 @@ impl Status {
     #[must_use]
     pub(crate) fn set_program_title(&self, title: Option<&str>) -> Option<Status> {
         let program_title = title
-            .map(|title| {
-                title
-                    .chars()
-                    .filter(|character| !character.is_control())
-                    .take(PROGRAM_TITLE_LENGTH)
-                    .collect::<String>()
-            })
+            .map(|title| program_text(title, PROGRAM_TITLE_LENGTH))
             .filter(|title| !title.is_empty());
         (program_title != self.program_title).then(|| Status {
             program_title,

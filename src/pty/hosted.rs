@@ -366,6 +366,11 @@ pub(super) fn tty_options(
     let mut env = HashMap::from([
         ("TERM".into(), "xterm-256color".into()),
         ("COLORTERM".into(), "truecolor".into()),
+        // A program that notifies tells Ruta from other terminals by these
+        // (`docs/design.md`, Terminal features).
+        ("TERM_PROGRAM".into(), "ruta".into()),
+        ("TERM_PROGRAM_VERSION".into(), crate::VERSION.into()),
+        ("RUTA".into(), "1".into()),
     ]);
     #[cfg(unix)]
     if let Some(path) = path_for_shells() {

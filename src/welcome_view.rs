@@ -4,10 +4,11 @@
 
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement, Render,
-    SharedString, Window, div, prelude::*, px,
+    SharedString, Subscription, Window, div, prelude::*, px,
 };
 
 use crate::actions::PALETTE_CONTEXT;
+use crate::claude_notifications::{self, ClaudeNotifications};
 use crate::command::Platform;
 use crate::list_view::{
     ListView, chosen_on_click, row, unselectable_row, with_label_and_key, with_list_keys,
@@ -29,21 +30,40 @@ pub(crate) enum WelcomeEvent {
 pub(crate) struct WelcomeView {
     welcome: Welcome,
     focus_handle: FocusHandle,
+    /// Adds or removes the offer of Claude Code's notifications when a read of its settings
+    /// file or a "Turn on" changes it.
+    _claude_notifications: Subscription,
 }
 
 impl EventEmitter<WelcomeEvent> for WelcomeView {}
 
 impl WelcomeView {
     pub(crate) fn new(cx: &mut Context<Self>) -> WelcomeView {
+        // The first launch shows the welcome before the read of Claude Code's settings file
+        // ends.
+        let claude_notifications =
+            cx.observe_global::<ClaudeNotifications>(|view: &mut Self, cx| {
+                let welcome = std::mem::take(&mut view.welcome);
+                view.welcome = welcome.offering(claude_notifications::is_offered(cx));
+                cx.notify();
+            });
         WelcomeView {
-            welcome: Welcome::new(),
+            welcome: Welcome::new(claude_notifications::is_offered(cx)),
             focus_handle: cx.focus_handle(),
+            _claude_notifications: claude_notifications,
         }
     }
 
     /// The rows to read, with the keys of the config file as it is now.
     pub(crate) fn key_rows(cx: &App) -> Vec<KeyRow> {
         welcome::key_rows(settings::config(cx), Platform::current())
+    }
+
+    /// The action rows and the selection. Only the window tests read them, and those don't run
+    /// on Windows.
+    #[cfg(all(test, unix))]
+    pub(crate) fn welcome(&self) -> &Welcome {
+        &self.welcome
     }
 }
 
@@ -97,7 +117,9 @@ impl Render for WelcomeView {
             .iter()
             .enumerate()
             .map(|(index, &action_row)| {
-                let key = config.key_label(action_row.command(), platform);
+                let key = action_row
+                    .command()
+                    .and_then(|command| config.key_label(command, platform));
                 row(
                     ("welcome-action", index),
                     selected == Some(index),

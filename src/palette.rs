@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use crate::claude_bell::offer;
+use crate::claude_notifications::offer;
 use crate::command::{Command, Platform};
 use crate::config::{Config, KeyLabel};
 use crate::grid::TerminalId;
@@ -23,8 +23,8 @@ pub(crate) enum Target {
     OpenReleaseNotes,
     /// Restarts Ruta with the program file that an install put in place.
     Restart,
-    /// Asks whether to turn on Claude Code's bell.
-    TurnOnClaudeBell,
+    /// Asks whether to turn on Claude Code's notifications in Ruta.
+    TurnOnClaudeNotifications,
 }
 
 /// One entry of the command palette.
@@ -40,14 +40,15 @@ pub(crate) struct Entry {
 
 /// One entry per minimized terminal, in the order given, then the entries of `offer` when there is
 /// one, then one per command that `Command::in_palette` allows, and last the entry that turns on
-/// Claude Code's bell when `offers_claude_bell` holds. An install offers "Install Ruta 0.4.0", a
-/// restart "Restart Ruta", and either one then the Update's release notes.
+/// Claude Code's notifications when `offers_claude_notifications` holds. An install offers
+/// "Install Ruta 0.4.0", a restart "Restart Ruta", and either one then the Update's release
+/// notes.
 pub(crate) fn entries(
     config: &Config,
     platform: Platform,
     minimized: &[MinimizedTerminal],
     offer: Option<Offer>,
-    offers_claude_bell: bool,
+    offers_claude_notifications: bool,
 ) -> Vec<Entry> {
     let key = |command: Command| config.key_label(command, platform);
     let restore = minimized
@@ -79,15 +80,15 @@ pub(crate) fn entries(
             key: key(command),
             target: Target::Command(command),
         });
-    let claude_bell = offers_claude_bell.then(|| Entry {
+    let claude_notifications = offers_claude_notifications.then(|| Entry {
         label: offer::LABEL.to_string(),
         key: None,
-        target: Target::TurnOnClaudeBell,
+        target: Target::TurnOnClaudeNotifications,
     });
     restore
         .chain(offered)
         .chain(commands)
-        .chain(claude_bell)
+        .chain(claude_notifications)
         .collect()
 }
 

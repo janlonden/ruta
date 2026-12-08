@@ -14,7 +14,7 @@ fn saved_windows_load_back_the_same() {
     let saved = Saved {
         windows: two_windows(),
         font_size_change: -3,
-        claude_bell_declined: false,
+        claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,
@@ -30,7 +30,7 @@ fn the_font_size_change_is_saved_with_no_windows() {
     let saved = Saved {
         windows: vec![],
         font_size_change: 5,
-        claude_bell_declined: false,
+        claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,
@@ -51,7 +51,7 @@ fn a_file_without_a_font_size_change_loads_with_the_change_0() {
     let saved = load(&path);
     assert_eq!(saved.windows.len(), 1);
     assert_eq!(saved.font_size_change, 0);
-    assert!(!saved.claude_bell_declined);
+    assert!(!saved.claude_notifications_declined);
     assert_eq!(saved.diff_form, DiffForm::Unified);
     assert_eq!(saved.sidebar_width, None);
 }
@@ -83,7 +83,7 @@ fn the_form_of_a_diff_is_saved_with_no_windows() {
     let saved = Saved {
         windows: vec![],
         font_size_change: 0,
-        claude_bell_declined: false,
+        claude_notifications_declined: false,
         diff_form: DiffForm::SideBySide,
         sidebar_width: None,
         shell_host: None,
@@ -99,7 +99,7 @@ fn the_sidebar_width_is_saved_with_no_windows() {
     let saved = Saved {
         windows: vec![],
         font_size_change: 0,
-        claude_bell_declined: false,
+        claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
         sidebar_width: Some(42),
         shell_host: None,
@@ -110,19 +110,19 @@ fn the_sidebar_width_is_saved_with_no_windows() {
 }
 
 #[test]
-fn the_answer_not_now_to_claude_codes_bell_is_saved_with_no_windows() {
-    let path = testing::folder("claude-bell-declined").join("windows.json");
+fn the_answer_not_now_to_claude_codes_notifications_is_saved_with_no_windows() {
+    let path = testing::folder("claude-notifications-declined").join("windows.json");
     let saved = Saved {
         windows: vec![],
         font_size_change: 0,
-        claude_bell_declined: true,
+        claude_notifications_declined: true,
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,
         welcome_seen: false,
     };
     save(&path, &saved).unwrap();
-    assert!(load(&path).claude_bell_declined);
+    assert!(load(&path).claude_notifications_declined);
 }
 
 #[test]
@@ -136,7 +136,7 @@ fn a_window_without_terminals_is_not_loaded() {
         &Saved {
             windows,
             font_size_change: 0,
-            claude_bell_declined: false,
+            claude_notifications_declined: false,
             diff_form: DiffForm::Unified,
             sidebar_width: None,
             shell_host: None,
@@ -199,7 +199,7 @@ fn a_write_cut_off_midway_leaves_the_old_file_whole() {
     let old = Saved {
         windows: two_windows(),
         font_size_change: 2,
-        claude_bell_declined: false,
+        claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,
@@ -209,7 +209,7 @@ fn a_write_cut_off_midway_leaves_the_old_file_whole() {
     let new = Saved {
         windows: vec![two_windows().remove(1)],
         font_size_change: 0,
-        claude_bell_declined: false,
+        claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,
@@ -230,7 +230,7 @@ fn a_write_of_windows_taken_earlier_does_not_replace_a_later_one() {
     let later = Saved {
         windows: two_windows(),
         font_size_change: 1,
-        claude_bell_declined: false,
+        claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,
@@ -239,7 +239,7 @@ fn a_write_of_windows_taken_earlier_does_not_replace_a_later_one() {
     let earlier = Saved {
         windows: vec![],
         font_size_change: 0,
-        claude_bell_declined: false,
+        claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,

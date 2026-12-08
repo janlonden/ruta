@@ -53,7 +53,7 @@ fn focus_keys_with_other_modifiers_or_keys_show_each_key() {
 
 #[test]
 fn no_action_row_starts_selected_and_enter_then_does_nothing() {
-    let (welcome, reply) = Welcome::new().take(Key::Confirm);
+    let (welcome, reply) = Welcome::new(false).take(Key::Confirm);
     assert_eq!(welcome.selected_index(), None);
     assert_eq!(reply, Reply::Ignored);
 }
@@ -62,12 +62,27 @@ fn no_action_row_starts_selected_and_enter_then_does_nothing() {
 fn the_arrow_keys_move_through_the_action_rows_and_stop_at_the_ends() {
     let down = |welcome: Welcome| welcome.take(Key::Next).0;
     let up = |welcome: Welcome| welcome.take(Key::Previous).0;
-    let first = down(Welcome::new());
+    let first = down(Welcome::new(false));
     assert_eq!(first.chosen(), Some(ActionRow::OpenSettings));
     let last = down(first.clone());
     assert_eq!(last.chosen(), Some(ActionRow::Close));
     assert_eq!(down(last.clone()), last);
     assert_eq!(up(first.clone()), first);
-    assert_eq!(up(Welcome::new()), last);
+    assert_eq!(up(Welcome::new(false)), last);
     assert_eq!(last.take(Key::Confirm).1, Reply::Chosen(ActionRow::Close));
+}
+
+#[test]
+fn an_offer_that_comes_or_goes_keeps_the_selection_on_its_row() {
+    let close = Welcome::new(false).take(Key::Previous).0;
+    let offered = close.offering(true);
+    assert_eq!(offered.selected_index(), Some(2));
+    assert_eq!(offered.chosen(), Some(ActionRow::Close));
+
+    let on_offer = Welcome::new(true).take(Key::Next).0;
+    assert_eq!(
+        on_offer.chosen(),
+        Some(ActionRow::TurnOnClaudeNotifications)
+    );
+    assert_eq!(on_offer.offering(false).selected_index(), None);
 }

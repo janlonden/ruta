@@ -1,7 +1,8 @@
-//! Ruta's offer to turn on Claude Code's bell: where Claude Code's settings file is, the reads
-//! and the write after "Turn on" off the main thread, and the question (`docs/design.md`,
-//! Claude Code's bell). This module is in the shell, and its child `offer` decides. The state
-//! is a GPUI global, because the file belongs to the app and not to a window.
+//! Ruta's offer to turn on Claude Code's notifications in Ruta: where Claude Code's settings
+//! file is, the reads and the write after "Turn on" off the main thread, and the question
+//! (`docs/design.md`, Claude Code's notifications). This module is in the shell, and its
+//! child `offer` decides. The state is a GPUI global, because the file belongs to the app and
+//! not to a window.
 
 use std::path::PathBuf;
 
@@ -19,12 +20,12 @@ use offer::{ANSWERS, Answer, DETAIL, Offer, QUESTION};
 
 /// Claude Code's settings file and what Ruta knows about the offer.
 #[derive(Default)]
-pub(crate) struct ClaudeBell {
+pub(crate) struct ClaudeNotifications {
     path: Option<PathBuf>,
     offer: Offer,
 }
 
-impl Global for ClaudeBell {}
+impl Global for ClaudeNotifications {}
 
 /// Finds Claude Code's settings file from `CLAUDE_CONFIG_DIR` or the home folder and reads it.
 pub(crate) fn start(cx: &mut App) {
@@ -38,12 +39,13 @@ pub(crate) fn start(cx: &mut App) {
 /// Reads the settings file at `path` off the main thread. The window tests call it with a file
 /// in a scratch folder.
 pub(crate) fn start_at(path: PathBuf, cx: &mut App) {
-    cx.default_global::<ClaudeBell>().path = Some(path);
+    cx.default_global::<ClaudeNotifications>().path = Some(path);
     read(std::convert::identity, cx);
 }
 
 /// Reads the settings file again once a terminal starts Claude Code, so a change made outside
-/// Ruta counts, and then lets the toolbar show the bell pill while the file offers the bell.
+/// Ruta counts, and then lets the toolbar show the notifications pill while the file offers
+/// the hook.
 /// The pill waits for the read, so it doesn't show for a key set by hand since the last read.
 pub(crate) fn claude_code_started(cx: &mut App) {
     read(Offer::claude_code_started, cx);
@@ -69,27 +71,27 @@ fn read(then: fn(Offer) -> Offer, cx: &mut App) {
 
 /// Replaces the offer with what `changed` makes of it.
 fn change(changed: impl FnOnce(Offer) -> Offer, cx: &mut App) {
-    let bell = cx.default_global::<ClaudeBell>();
-    bell.offer = changed(std::mem::take(&mut bell.offer));
+    let notifications = cx.default_global::<ClaudeNotifications>();
+    notifications.offer = changed(std::mem::take(&mut notifications.offer));
 }
 
 /// Claude Code's settings file, or `None` before `start`.
 fn path(cx: &App) -> Option<PathBuf> {
-    cx.try_global::<ClaudeBell>()?.path.clone()
+    cx.try_global::<ClaudeNotifications>()?.path.clone()
 }
 
 /// Whether `question` holds for the offer. Before `start` nothing holds.
 fn offer_is(question: impl FnOnce(&Offer) -> bool, cx: &App) -> bool {
-    cx.try_global::<ClaudeBell>()
-        .is_some_and(|bell| question(&bell.offer))
+    cx.try_global::<ClaudeNotifications>()
+        .is_some_and(|notifications| question(&notifications.offer))
 }
 
-/// Whether the toolbar shows the bell pill.
+/// Whether the toolbar shows the notifications pill.
 pub(crate) fn shows_pill(cx: &App) -> bool {
     offer_is(Offer::shows_pill, cx)
 }
 
-/// Whether the palette offers to turn on the bell.
+/// Whether the palette offers to turn on Claude Code's notifications.
 pub(crate) fn is_offered(cx: &App) -> bool {
     offer_is(Offer::is_offered, cx)
 }
@@ -107,16 +109,17 @@ pub(crate) fn set_declined(declined: bool, cx: &mut App) {
 /// What the problems box shows about Claude Code's settings file, under a heading that names
 /// it, or `None` when nothing went wrong.
 pub(crate) fn problems(cx: &App) -> Option<Problems> {
-    let bell = cx.try_global::<ClaudeBell>()?;
-    let line = bell.offer.problem()?;
+    let notifications = cx.try_global::<ClaudeNotifications>()?;
+    let line = notifications.offer.problem()?;
     Some(Problems {
-        heading: offer::problem_heading(bell.path.as_deref()?).into(),
+        heading: offer::problem_heading(notifications.path.as_deref()?).into(),
         lines: vec![line.to_string().into()],
     })
 }
 
-/// Asks the question, and after "Turn on" turns the bell on in the file off the main thread.
-/// "Not now" hides the bell pill for good, and the state file keeps it from the next save.
+/// Asks the question, and after "Turn on" adds Ruta's hook to the file off the main thread.
+/// "Not now" hides the notifications pill for good, and the state file keeps it from the next
+/// save.
 pub(crate) fn ask(window: &mut Window, cx: &mut App) {
     let Some(path) = path(cx) else {
         return;

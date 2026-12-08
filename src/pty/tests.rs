@@ -12,12 +12,14 @@ mod posix;
 mod shell_integration;
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::io;
 use std::rc::Rc;
 
 use alacritty_terminal::tty;
 
 use super::hosted::{open_again_when_redriven, tty_options};
+use crate::testing;
 
 /// An open that fails with `errors` in turn, and then gives its number of tries, and how many
 /// times it ran.
@@ -54,6 +56,39 @@ fn an_open_that_the_kernel_asks_to_redo_every_time_stops_after_ten_tries() {
         Some(-6)
     );
     assert_eq!(runs.get(), 10);
+}
+
+#[test]
+fn every_shell_gets_the_variables_that_name_ruta() {
+    let options = tty_options(
+        &testing::sh(),
+        &BTreeMap::new(),
+        &testing::folder("named"),
+        ShellIntegration::Off,
+        None,
+    );
+    let variable = |name: &str| options.env.get(name).map(String::as_str);
+    assert_eq!(variable("TERM_PROGRAM"), Some("ruta"));
+    assert_eq!(
+        variable("TERM_PROGRAM_VERSION"),
+        Some(env!("CARGO_PKG_VERSION"))
+    );
+    assert_eq!(variable("RUTA"), Some("1"));
+}
+
+#[test]
+fn the_env_table_wins_over_the_variables_that_name_ruta() {
+    let user_env = BTreeMap::from([("TERM_PROGRAM".to_string(), "other".to_string())]);
+    let options = tty_options(
+        &testing::sh(),
+        &user_env,
+        &testing::folder("named-env"),
+        ShellIntegration::Off,
+        None,
+    );
+    let variable = |name: &str| options.env.get(name).map(String::as_str);
+    assert_eq!(variable("TERM_PROGRAM"), Some("other"));
+    assert_eq!(variable("RUTA"), Some("1"));
 }
 
 #[test]

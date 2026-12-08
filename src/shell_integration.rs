@@ -5,11 +5,7 @@
 
 use std::time::{Duration, Instant};
 
-const ESCAPE: u8 = 0x1b;
-const BELL: u8 = 0x07;
-/// The longest OSC sequence the scanner keeps. A percent-encoded path of `PATH_MAX` (4096
-/// bytes on Linux) fits, and a longer sequence reports no folder.
-const LONGEST_SEQUENCE: usize = 16 * 1024;
+use crate::osc::{Sequence, Sequences};
 
 #[cfg(any(windows, test))]
 mod folder;
@@ -112,9 +108,17 @@ impl CommandReport {
 
 /// Finds the OSC 133 marks that shell integration prints in a terminal's output, which
 /// arrives in reads of any length.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CommandMarkScanner {
     sequences: Sequences,
+}
+
+impl Default for CommandMarkScanner {
+    fn default() -> CommandMarkScanner {
+        CommandMarkScanner {
+            sequences: Sequences::keeping(&[b"133"]),
+        }
+    }
 }
 
 impl CommandMarkScanner {
@@ -130,51 +134,12 @@ impl CommandMarkScanner {
     }
 }
 
-/// The OSC sequences in a terminal's output, which arrives in reads of any length.
-#[derive(Clone, Debug, Default, PartialEq)]
-struct Sequences {
-    state: State,
-    /// The bytes of the OSC sequence so far, between `ESC ]` and its end.
-    sequence: Vec<u8>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-enum State {
-    #[default]
-    Text,
-    /// After an `ESC` in text.
-    Escape,
-    /// Inside an OSC sequence.
-    Sequence,
-    /// After an `ESC` inside an OSC sequence, which `\` makes the sequence's end.
-    SequenceEscape,
-}
-
-impl Sequences {
-    /// The OSC sequence that `byte` completes, without its `ESC ]` and its end.
-    fn step(&mut self, byte: u8) -> Option<&[u8]> {
-        let (state, complete) = match (self.state, byte) {
-            (State::Sequence, BELL) | (State::SequenceEscape, b'\\') => (State::Text, true),
-            (State::Sequence, ESCAPE) => (State::SequenceEscape, false),
-            (State::Sequence, _) if self.sequence.len() == LONGEST_SEQUENCE => (State::Text, false),
-            (State::Sequence, _) => {
-                self.sequence.push(byte);
-                (State::Sequence, false)
-            }
-            (State::Escape | State::SequenceEscape, b']') => {
-                self.sequence.clear();
-                (State::Sequence, false)
-            }
-            (State::Text | State::Escape | State::SequenceEscape, ESCAPE) => (State::Escape, false),
-            (State::Text | State::Escape | State::SequenceEscape, _) => (State::Text, false),
-        };
-        self.state = state;
-        complete.then_some(self.sequence.as_slice())
-    }
-}
-
-/// The mark of a complete OSC 133 sequence, which may end in options after a `;`.
-fn command_mark(sequence: &[u8]) -> Option<CommandMark> {
+/// The mark of a complete OSC 133 sequence, which may end in options after a `;`. A cut
+/// sequence reports none, because no mark is that long.
+fn command_mark(sequence: Sequence) -> Option<CommandMark> {
+    let Sequence::Whole(sequence) = sequence else {
+        return None;
+    };
     let mark = sequence.strip_prefix(b"133;")?;
     let (kind, rest) = mark.split_first()?;
     let first_option = match rest {

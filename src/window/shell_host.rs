@@ -9,7 +9,7 @@ use std::sync::Arc;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{App, AsyncApp};
 
-use crate::pty::{Event, Pty};
+use crate::pty::{FeedEvent, Pty};
 use crate::settings;
 use crate::shell_host::{Connection, HostId, OtherVersion, RestoredShell, RunningShells, ShellId};
 use crate::shell_program::Shell;
@@ -156,7 +156,7 @@ pub(crate) fn spawn(
     folder: &Path,
     restored_text: &[u8],
     cx: &App,
-) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
+) -> anyhow::Result<(Pty, UnboundedReceiver<FeedEvent>)> {
     match cx.try_global::<ShellHost>() {
         Some(ShellHost {
             connection: Ok(connection),
@@ -226,7 +226,7 @@ pub(crate) fn attach(
     shell: ShellId,
     saved_folder: &Path,
     cx: &App,
-) -> Option<(Pty, UnboundedReceiver<Event>)> {
+) -> Option<(Pty, UnboundedReceiver<FeedEvent>)> {
     let host = cx.try_global::<ShellHost>()?;
     let connection = host.connection.as_ref().ok()?;
     let listed = host

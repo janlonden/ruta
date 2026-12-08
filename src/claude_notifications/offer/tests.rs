@@ -1,7 +1,29 @@
-//! Tests of what Ruta decides about its offer to turn on Claude Code's bell.
+//! Tests of what Ruta decides about its offer to turn on Claude Code's notifications in Ruta.
 
 use super::*;
-use crate::claude_settings::Problem;
+use crate::claude_settings::{self, Problem};
+
+/// Whether the palette makes its offer for the settings file `text`, where `None` is a
+/// missing file.
+fn offered(text: Option<&str>) -> bool {
+    Offer::default()
+        .read(Some(claude_settings::read(text)))
+        .is_offered()
+}
+
+#[test]
+fn the_offer_stands_while_the_key_is_missing_or_auto_and_ruta_s_hook_isn_t_there() {
+    assert!(offered(None));
+    assert!(offered(Some(r#"{"theme": "dark"}"#)));
+    assert!(offered(Some(r#"{"preferredNotifChannel": "auto"}"#)));
+    for channel in ["terminal_bell", "iterm2", "notifications_disabled"] {
+        let text = format!(r#"{{"preferredNotifChannel": "{channel}"}}"#);
+        assert!(!offered(Some(&text)), "{channel}");
+    }
+    let hooked = claude_settings::hooked(Some(r#"{"preferredNotifChannel": "auto"}"#)).unwrap();
+    assert!(!offered(Some(&hooked)));
+    assert!(!offered(claude_settings::hooked(None).as_deref()));
+}
 
 /// An offer whose settings file lacks the key, with Claude Code seen in a terminal.
 fn seen_offer() -> Offer {
@@ -29,7 +51,7 @@ fn claude_code_is_the_command_claude_or_a_program_file_in_claudes_versions() {
 }
 
 #[test]
-fn the_palette_offers_the_bell_only_once_a_read_finds_the_key_missing_or_auto() {
+fn the_palette_makes_the_offer_only_once_a_read_finds_it() {
     assert!(!Offer::default().is_offered());
     assert!(Offer::default().read(Some(Reading::Offer)).is_offered());
     assert!(!Offer::default().read(Some(Reading::Chosen)).is_offered());
@@ -41,7 +63,7 @@ fn the_palette_offers_the_bell_only_once_a_read_finds_the_key_missing_or_auto() 
 }
 
 #[test]
-fn the_pill_shows_once_claude_code_ran_while_the_file_offers_the_bell_and_until_not_now() {
+fn the_pill_shows_once_claude_code_ran_while_the_file_offers_the_hook_and_until_not_now() {
     assert!(seen_offer().shows_pill());
     assert!(!Offer::default().read(Some(Reading::Offer)).shows_pill());
     assert!(!seen_offer().read(Some(Reading::Chosen)).shows_pill());
