@@ -205,6 +205,18 @@ fn each_kind_of_sequence_goes_to_the_window_or_the_shell_host_as_the_split_says(
             ShellHost::default(),
         ),
         (
+            "a prompt of PowerShell with its marks and its folder",
+            b"\x1b]133;D;0\x07\x1b]133;A\x07\x1b]9;9;\"C:\\work\"\x1b\\PS> ".to_vec(),
+            Window {
+                exit_status: Some(ExitStatus::Clean),
+                ..drawn()
+            },
+            ShellHost {
+                folder: Some(PathBuf::from("C:\\work")),
+                ..ShellHost::default()
+            },
+        ),
+        (
             "an image of Kitty's protocol",
             kitty("a=T,f=100,i=1", &png()),
             Window {

@@ -29,10 +29,13 @@ use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
 use crate::cursor;
 use crate::images::{self, Forwarding, Images};
-use crate::notification_sequence::{AnyText, NotificationScanner, NotificationText};
+use crate::notification_sequence::{
+    AnyText, NOTIFICATION_NUMBERS, NotificationText, Notifications,
+};
+use crate::osc::Sequences;
+use crate::shell_integration::{COMMAND_MARK_NUMBERS, CommandMark, command_mark};
 #[cfg(any(windows, test))]
-use crate::shell_integration::FolderScanner;
-use crate::shell_integration::{CommandMark, CommandMarkScanner};
+use crate::shell_integration::{FOLDER_NUMBERS, folder};
 use crate::terminal_size::Size;
 
 /// Which process reads the output.
@@ -55,24 +58,20 @@ impl Role {
     }
 }
 
-/// The parser of one shell's output and what the role scans it for, which keep their state
-/// from read to read, because a sequence can end in a later read.
+/// The parser of one shell's output and the OSC sequences that the role looks for, which keep
+/// their state from read to read, because a sequence can end in a later read.
 pub(crate) struct OutputReader {
     parser: Processor<StdSyncHandler>,
-    scanners: Scanners,
+    /// Frames the OSC sequences of every kind that the role finds, so each byte steps through
+    /// one framing besides vte's and the images'.
+    sequences: Sequences,
+    notifications: KeptNotifications,
 }
 
-/// The scanners of a role.
-enum Scanners {
-    Window {
-        command_marks: CommandMarkScanner,
-        notifications: NotificationScanner<NotificationText>,
-    },
-    ShellHost {
-        notifications: NotificationScanner<AnyText>,
-        #[cfg(any(windows, test))]
-        folders: FolderScanner,
-    },
+/// The notifications whose parts wait, with what the role keeps of their text.
+enum KeptNotifications {
+    Window(Notifications<NotificationText>),
+    ShellHost(Notifications<AnyText>),
 }
 
 /// A notification sequence that a read finished.
@@ -110,66 +109,74 @@ pub(crate) struct Pass<'a> {
 impl OutputReader {
     /// A reader in `role` that has read nothing.
     pub(crate) fn new(role: Role) -> OutputReader {
-        let scanners = match role {
-            Role::Window => Scanners::Window {
-                command_marks: CommandMarkScanner::default(),
-                notifications: NotificationScanner::default(),
-            },
-            Role::ShellHost => Scanners::ShellHost {
-                notifications: NotificationScanner::default(),
-                #[cfg(any(windows, test))]
-                folders: FolderScanner::default(),
-            },
+        let (numbers, notifications) = match role {
+            Role::Window => (
+                [COMMAND_MARK_NUMBERS, NOTIFICATION_NUMBERS].concat(),
+                KeptNotifications::Window(Notifications::default()),
+            ),
+            Role::ShellHost => (
+                shell_host_numbers(),
+                KeptNotifications::ShellHost(Notifications::default()),
+            ),
         };
         OutputReader {
             parser: Processor::new(),
-            scanners,
+            sequences: Sequences::keeping(&numbers),
+            notifications,
         }
     }
 
     /// Parses `bytes`, the next read of the shell's output, into `term` and its `images`, and
     /// reports what the role finds in them.
     // Every byte that a shell writes passes through here, so the terminal, its images and the
-    // scanners change in place.
+    // framing change in place, and the pass fills its report as the sequences end.
     pub(crate) fn read<'a, L: EventListener>(
         &mut self,
         term: &mut Term<L>,
         images: &mut Images,
         bytes: &'a [u8],
     ) -> Pass<'a> {
-        let forwarding = match self.scanners {
-            Scanners::Window { .. } => Forwarding::Off,
-            Scanners::ShellHost { .. } => Forwarding::On,
+        let (forwarding, answers) = match self.notifications {
+            KeptNotifications::Window(_) => (Forwarding::Off, true),
+            // The shell host's terminal answers no query (ADR 0009).
+            KeptNotifications::ShellHost(_) => (Forwarding::On, false),
         };
         let advanced = images.advance(&mut self.parser, term, bytes, forwarding);
-        let shown = self.parser.sync_bytes_count() < bytes.len();
-        match &mut self.scanners {
-            Scanners::Window {
-                command_marks,
-                notifications,
-            } => Pass {
-                shown,
-                replies: advanced.replies,
-                marks: command_marks.scan(bytes),
-                notification: notifications.scan(bytes).map(Notification::Text),
-                #[cfg(any(windows, test))]
-                folder: None,
-                forward: None,
+        let mut pass = Pass {
+            shown: self.parser.sync_bytes_count() < bytes.len(),
+            replies: if answers {
+                advanced.replies
+            } else {
+                Vec::new()
             },
-            Scanners::ShellHost {
-                notifications,
-                #[cfg(any(windows, test))]
-                folders,
-            } => Pass {
-                shown,
-                replies: Vec::new(),
-                marks: Vec::new(),
-                notification: notifications.scan(bytes).map(|_| Notification::AsBell),
-                #[cfg(any(windows, test))]
-                folder: folders.scan(bytes),
-                forward: advanced.forward,
-            },
+            marks: Vec::new(),
+            notification: None,
+            #[cfg(any(windows, test))]
+            folder: None,
+            forward: advanced.forward,
+        };
+        // The image scanner hands the OSC sequences that it doesn't take to vte unchanged, so
+        // they are framed in the whole read (`docs/facts.md`, alacritty_terminal).
+        for &byte in bytes {
+            let Some(sequence) = self.sequences.step(byte) else {
+                continue;
+            };
+            let finished = match &mut self.notifications {
+                KeptNotifications::Window(notifications) => {
+                    pass.marks.extend(command_mark(sequence));
+                    notifications.take(sequence).map(Notification::Text)
+                }
+                KeptNotifications::ShellHost(notifications) => {
+                    #[cfg(any(windows, test))]
+                    if let Some(folder) = folder(sequence) {
+                        pass.folder = Some(folder);
+                    }
+                    notifications.take(sequence).map(|_| Notification::AsBell)
+                }
+            };
+            pass.notification = pass.notification.or(finished);
         }
+        pass
     }
 
     /// When the synchronized update in progress times out.
@@ -198,6 +205,21 @@ pub(crate) fn new_term<L: EventListener>(size: Size, scrollback: usize, listener
         ..Config::default()
     };
     Term::new(config, &size, listener)
+}
+
+/// The numbers of the OSC sequences that the shell host's role finds: the notifications, and
+/// on Windows the folders.
+#[cfg(any(windows, test))]
+fn shell_host_numbers() -> Vec<&'static [u8]> {
+    [NOTIFICATION_NUMBERS, FOLDER_NUMBERS].concat()
+}
+
+/// The numbers of the OSC sequences that the shell host's role finds: the notifications. macOS
+/// and Linux read a shell's folder from its process, and the shell host does no more than it
+/// must (ADR 0008).
+#[cfg(not(any(windows, test)))]
+fn shell_host_numbers() -> Vec<&'static [u8]> {
+    NOTIFICATION_NUMBERS.to_vec()
 }
 
 /// Reflows `term` to the shell's new `size`, whose character cells size the later placements

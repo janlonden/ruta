@@ -4,38 +4,15 @@
 
 use std::path::PathBuf;
 
-use crate::osc::{Sequence, Sequences};
+use crate::osc::Sequence;
 use crate::percent_decoding::percent_decoded;
 
-/// Finds the folders that shell integration prints in a terminal's output, which arrives in
-/// reads of any length.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct FolderScanner {
-    sequences: Sequences,
-}
+/// The numbers of the OSC sequences that hold the folders that shell integration prints.
+pub(crate) const FOLDER_NUMBERS: &[&[u8]] = &[b"7", b"9"];
 
-impl Default for FolderScanner {
-    fn default() -> FolderScanner {
-        FolderScanner {
-            sequences: Sequences::keeping(&[b"7", b"9"]),
-        }
-    }
-}
-
-impl FolderScanner {
-    /// The last folder that `output` reports, or `None` when it reports none.
-    // Every byte of a terminal's output passes through here, so the scanner keeps its buffer
-    // from read to read instead of returning a new scanner.
-    pub(crate) fn scan(&mut self, output: &[u8]) -> Option<PathBuf> {
-        output.iter().fold(None, |last, &byte| {
-            self.sequences.step(byte).and_then(folder).or(last)
-        })
-    }
-}
-
-/// The folder of a complete OSC sequence. A cut sequence reports none, because its path is
-/// cut too.
-fn folder(sequence: Sequence) -> Option<PathBuf> {
+/// The folder of a complete OSC sequence, an OSC 7 or OSC 9;9 one. A cut sequence reports
+/// none, because its path is cut too.
+pub(crate) fn folder(sequence: Sequence) -> Option<PathBuf> {
     let sequence = match sequence {
         Sequence::Whole(sequence) => sequence,
         Sequence::Cut(_) => return None,
