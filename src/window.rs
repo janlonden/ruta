@@ -84,7 +84,7 @@ pub(crate) struct RutaWindow {
     _settings: Subscription,
     /// Rebuilds `problems` when a read of Claude Code's settings file or a "Turn on" changes
     /// what the box says about the file.
-    _claude_bell: Subscription,
+    _claude_notifications: Subscription,
     _status_timer: Task<()>,
 }
 
@@ -179,10 +179,11 @@ impl RutaWindow {
         });
         let settings =
             cx.observe_global_in::<settings::Settings>(window, RutaWindow::follow_settings);
-        let claude_bell = cx.observe_global::<crate::claude_bell::ClaudeBell>(|this, cx| {
-            this.problems = problems(&this.arrangement, this.shell_problem.as_deref(), cx);
-            cx.notify();
-        });
+        let claude_notifications = cx
+            .observe_global::<crate::claude_notifications::ClaudeNotifications>(|this, cx| {
+                this.problems = problems(&this.arrangement, this.shell_problem.as_deref(), cx);
+                cx.notify();
+            });
         let status_timer = Self::poll_statuses(window, cx);
         saving::on_close(window, cx);
         let bounds = cx.observe_window_bounds(window, |_, _, cx| crate::windows::save_soon(cx));
@@ -215,7 +216,7 @@ impl RutaWindow {
             _bounds: bounds,
             _activation: activation,
             _settings: settings,
-            _claude_bell: claude_bell,
+            _claude_notifications: claude_notifications,
             _status_timer: status_timer,
         }
     }
@@ -662,7 +663,7 @@ impl RutaWindow {
             Platform::current(),
             &minimized,
             crate::updates::offer(cx),
-            crate::claude_bell::is_offered(cx),
+            crate::claude_notifications::is_offered(cx),
         );
         let returns_to = self.keyboard(window, cx);
         let view = cx.new(|cx| PaletteView::new(entries, window, cx));
@@ -742,7 +743,7 @@ impl RutaWindow {
             Target::InstallUpdate => self.install_update(window, cx),
             Target::OpenReleaseNotes => Self::open_release_notes(cx),
             Target::Restart => window.dispatch_action(Box::new(Restart), cx),
-            Target::TurnOnClaudeBell => crate::claude_bell::ask(window, cx),
+            Target::TurnOnClaudeNotifications => crate::claude_notifications::ask(window, cx),
         }
     }
 
@@ -969,8 +970,8 @@ impl RutaWindow {
 
 /// What a window with `arrangement` shows as wrong. The config file's problems and why the
 /// grid kept its size come under a heading that names the file, why a shell couldn't start
-/// under its own, and why Claude Code's bell didn't turn on under a heading that names Claude
-/// Code's settings file. No parts means nothing is wrong.
+/// under its own, and why Claude Code's notifications didn't turn on under a heading that
+/// names Claude Code's settings file. No parts means nothing is wrong.
 fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) -> Vec<Problems> {
     let config_lines: Vec<SharedString> = settings::problems(cx)
         .iter()
@@ -997,7 +998,7 @@ fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) ->
     config
         .into_iter()
         .chain(shell)
-        .chain(crate::claude_bell::problems(cx))
+        .chain(crate::claude_notifications::problems(cx))
         .collect()
 }
 

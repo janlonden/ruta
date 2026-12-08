@@ -1,4 +1,4 @@
-//! Tests of what Ruta decides about its offer to turn on Claude Code's bell.
+//! Tests of what Ruta decides about its offer to turn on Claude Code's notifications in Ruta.
 
 use super::*;
 use crate::claude_settings::{self, Problem};
@@ -51,7 +51,7 @@ fn claude_code_is_the_command_claude_or_a_program_file_in_claudes_versions() {
 }
 
 #[test]
-fn the_palette_offers_the_bell_only_once_a_read_finds_the_key_missing_or_auto() {
+fn the_palette_makes_the_offer_only_once_a_read_finds_it() {
     assert!(!Offer::default().is_offered());
     assert!(Offer::default().read(Some(Reading::Offer)).is_offered());
     assert!(!Offer::default().read(Some(Reading::Chosen)).is_offered());
@@ -63,7 +63,7 @@ fn the_palette_offers_the_bell_only_once_a_read_finds_the_key_missing_or_auto() 
 }
 
 #[test]
-fn the_pill_shows_once_claude_code_ran_while_the_file_offers_the_bell_and_until_not_now() {
+fn the_pill_shows_once_claude_code_ran_while_the_file_offers_the_hook_and_until_not_now() {
     assert!(seen_offer().shows_pill());
     assert!(!Offer::default().read(Some(Reading::Offer)).shows_pill());
     assert!(!seen_offer().read(Some(Reading::Chosen)).shows_pill());

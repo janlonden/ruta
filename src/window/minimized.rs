@@ -156,7 +156,7 @@ impl RutaWindow {
                 this.change_arrangement(poll, window, cx);
                 this.save_after_folder_change(cx);
                 if claude_code {
-                    crate::claude_bell::claude_code_started(cx);
+                    crate::claude_notifications::claude_code_started(cx);
                 }
                 this.claude_codes(&foregrounds, cx)
             })?;

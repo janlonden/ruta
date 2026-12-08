@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use gpui::{App, AsyncWindowContext, Global, WeakEntity};
 
 use super::RutaWindow;
-use crate::claude_bell::offer;
+use crate::claude_notifications::offer;
 use crate::claude_session::{self, SessionId, file};
 use crate::grid::TerminalId;
 use crate::pty::Foreground;

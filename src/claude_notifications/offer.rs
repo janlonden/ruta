@@ -1,28 +1,28 @@
-//! What Ruta decides about its offer to turn on Claude Code's bell: the question and its
-//! answers, which command is Claude Code, and when the palette and the toolbar offer the bell
-//! (`docs/design.md`, Claude Code's bell). This module is in the pure core.
+//! What Ruta decides about its offer to turn on Claude Code's notifications in Ruta: the
+//! question and its answers, which command is Claude Code, and when the palette and the toolbar
+//! make the offer (`docs/design.md`, Claude Code's notifications). This module is in the pure
+//! core.
 
 use std::path::Path;
 
 use crate::claude_settings::Reading;
 
-/// The name of the palette's command and the label of the bell pill.
-pub(crate) const LABEL: &str = "Turn on Claude Code's bell";
+/// The name of the palette's command and the label of the notifications pill.
+pub(crate) const LABEL: &str = "Turn on Claude Code's notifications in Ruta";
 
-/// The question that the command and the bell pill ask before Ruta writes the file.
+/// The question that the command and the notifications pill ask before Ruta writes the file.
 pub(crate) const QUESTION: &str =
-    "Claude Code doesn't tell Ruta when it waits for you. Turn on its terminal bell?";
+    "Claude Code doesn't tell Ruta when it waits for you. Add a hook to its settings so it does?";
 
 /// The detail under `QUESTION`.
-pub(crate) const DETAIL: &str =
-    "Claude Code then rings the bell in every terminal, not only in Ruta.";
+pub(crate) const DETAIL: &str = "The hook does nothing outside Ruta.";
 
 /// An answer to `QUESTION`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Answer {
     /// Writes the file.
     TurnOn,
-    /// Writes nothing and hides the bell pill for good.
+    /// Writes nothing and hides the notifications pill for good.
     NotNow,
 }
 
@@ -47,10 +47,10 @@ impl Answer {
 /// The texts of the answers, as the dialog takes them.
 pub(crate) const ANSWERS: [&str; 2] = [Answer::ALL[0].label(), Answer::ALL[1].label()];
 
-/// The heading in the problems box when Ruta can't turn the bell on in the file at `path`.
+/// The heading in the problems box when Ruta can't add its hook to the file at `path`.
 pub(crate) fn problem_heading(path: &Path) -> String {
     format!(
-        "Ruta didn't turn on Claude Code's bell in {}:",
+        "Ruta didn't turn on Claude Code's notifications in {}:",
         path.display()
     )
 }
@@ -66,26 +66,27 @@ pub(crate) fn is_claude_code(command: &str, program: Option<&Path>) -> bool {
             .is_some_and(|folder| folder.ends_with("claude/versions"))
 }
 
-/// What Ruta knows about the offer: what the settings file said, why the bell didn't turn on,
-/// and whether the bell pill may show.
+/// What Ruta knows about the offer: what the settings file said, why the hook wasn't added,
+/// and whether the notifications pill may show.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Offer {
     /// `None` until the first read ends.
     reading: Option<Reading>,
     /// The line that the problems box shows under `problem_heading`.
     problem: Option<String>,
-    /// Whether a terminal has run Claude Code since the launch, which brings the bell pill.
+    /// Whether a terminal has run Claude Code since the launch, which brings the notifications
+    /// pill.
     claude_code_seen: bool,
-    /// Whether the user answered "Not now", which hides the bell pill for good.
+    /// Whether the user answered "Not now", which hides the notifications pill for good.
     declined: bool,
 }
 
 impl Offer {
     /// The offer after a read of the settings file that found `reading`, or after a read that
     /// failed when `reading` is `None`. Without the file's text Ruta can't tell whether to
-    /// offer the bell, so a failed read keeps what Ruta knew. A file that isn't a JSON object
+    /// offer the hook, so a failed read keeps what Ruta knew. A file that isn't a JSON object
     /// shows in the problems box, also at launch, before any "Turn on". A file that offers the
-    /// bell or holds a choice takes the problem away.
+    /// hook, holds it or holds a choice takes the problem away.
     #[must_use]
     pub(crate) fn read(self, reading: Option<Reading>) -> Offer {
         let Some(reading) = reading else {
@@ -107,20 +108,27 @@ impl Offer {
     /// once the file is fixed.
     #[must_use]
     pub(crate) fn written(self, written: Result<Reading, String>) -> Offer {
-        let problem = match written {
-            // The file now says `terminal_bell`, or a value that the user chose.
-            Ok(Reading::Offer | Reading::Chosen | Reading::Hooked) => {
+        let after = match written {
+            // The file offered the hook, so it now holds it.
+            Ok(Reading::Offer) => Reading::Hooked,
+            Ok(Reading::Problem(problem)) => {
                 return Offer {
-                    reading: Some(Reading::Chosen),
-                    problem: None,
+                    problem: Some(problem.line()),
                     ..self
                 };
             }
-            Ok(Reading::Problem(problem)) => problem.line(),
-            Err(message) => message,
+            // Another change came first, and Ruta wrote nothing.
+            Ok(before) => before,
+            Err(message) => {
+                return Offer {
+                    problem: Some(message),
+                    ..self
+                };
+            }
         };
         Offer {
-            problem: Some(problem),
+            reading: Some(after),
+            problem: None,
             ..self
         }
     }
@@ -145,12 +153,12 @@ impl Offer {
         self.declined
     }
 
-    /// Whether the palette offers to turn on the bell.
+    /// Whether the palette offers to turn on Claude Code's notifications.
     pub(crate) fn is_offered(&self) -> bool {
         self.reading == Some(Reading::Offer)
     }
 
-    /// Whether the toolbar shows the bell pill.
+    /// Whether the toolbar shows the notifications pill.
     pub(crate) fn shows_pill(&self) -> bool {
         self.claude_code_seen && !self.declined && self.is_offered()
     }

@@ -105,7 +105,7 @@ The list over the **Grid** that finds the lines with a plain-text query in the f
 _Avoid_: Grep, find in files, global search
 
 **Box over the grid**:
-One of nine things the window draws over the **Grid**. On every platform these are the **Command palette**, the **File search**, the **Search in files**, the **Context menu**, the field that renames a **Terminal** and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's bell, and the "About Ruta" dialog. The first five have the keyboard while they are open. Opening one of those five closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
+One of nine things the window draws over the **Grid**. On every platform these are the **Command palette**, the **File search**, the **Search in files**, the **Context menu**, the field that renames a **Terminal** and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's notifications in Ruta, and the "About Ruta" dialog. The first five have the keyboard while they are open. Opening one of those five closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
 _Avoid_: Popup, modal, overlay
 
 **Sidebar**:
@@ -156,6 +156,6 @@ _Avoid_: Release build, app (on its own)
 The pill at the right end of the **Toolbar** that offers an **Update**, and "Restart Ruta" once an install changed the program file of the running Ruta, with or without an **Update**. Only an **Installed Ruta** shows it, and `check-for-updates = false` hides it.
 _Avoid_: Update mark, update button, badge
 
-**Bell pill**:
-The pill after the **Update pill** that offers to turn on Claude Code's bell. It shows once a **Terminal** has run Claude Code while the key `preferredNotifChannel` in Claude Code's settings is missing or `auto`. "Not now" hides it for good.
-_Avoid_: Claude pill, Claude Code pill
+**Notifications pill**:
+The pill after the **Update pill** that offers to turn on Claude Code's notifications in Ruta, which adds a Notification hook to Claude Code's settings. It shows once a **Terminal** has run Claude Code while the key `preferredNotifChannel` in Claude Code's settings is missing or `auto` and the hook isn't there. "Not now" hides it for good, and so does a "Not now" to the bell pill of Ruta 0.5.0.
+_Avoid_: Bell pill, Claude pill, Claude Code pill

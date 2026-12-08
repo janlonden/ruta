@@ -395,11 +395,13 @@ pub(crate) struct Saved {
     /// before it was saved have none, which means 0.
     #[serde(default)]
     pub(crate) font_size_change: i32,
-    /// Whether the user answered "Not now" to Ruta's offer to turn on Claude Code's bell,
-    /// which hides the bell pill for good (`docs/design.md`, Claude Code's bell). Files
+    /// Whether the user answered "Not now" to Ruta's offer to turn on Claude Code's
+    /// notifications, which hides the notifications pill for good (`docs/design.md`, Claude
+    /// Code's notifications). The key keeps the name from the offer of Claude Code's bell, so
+    /// that answer counts too, because it was to the same question about Claude Code. Files
     /// from before it was saved have none, which means no answer.
-    #[serde(default)]
-    pub(crate) claude_bell_declined: bool,
+    #[serde(default, rename = "claude_bell_declined")]
+    pub(crate) claude_notifications_declined: bool,
     /// The form that every diff opens in, from the last switch between side by side and
     /// unified (`docs/design.md`, Look). Files from before it was saved have none, which means
     /// unified.

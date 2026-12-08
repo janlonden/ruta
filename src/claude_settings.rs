@@ -1,9 +1,8 @@
 //! What Claude Code's `settings.json` says about how Claude Code tells the user it waits for
-//! them, and the texts that turn on its bell or add Ruta's Notification hook (`docs/design.md`,
-//! Claude Code's bell). This module is in the pure core.
+//! them, and the text that adds Ruta's Notification hook (`docs/design.md`, Claude Code's
+//! notifications). This module is in the pure core.
 
 use std::ffi::OsStr;
-use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -15,9 +14,6 @@ const KEY: &str = "preferredNotifChannel";
 
 /// The value of `KEY` that leaves the choice to Claude Code, which picks nothing for Ruta.
 const AUTO: &str = "auto";
-
-/// The value of `KEY` that makes Claude Code ring the bell in any terminal.
-const TERMINAL_BELL: &str = "terminal_bell";
 
 /// The key that holds Claude Code's hooks, by event.
 const HOOKS: &str = "hooks";
@@ -136,13 +132,6 @@ pub(crate) fn read(text: Option<&str>) -> Reading {
 /// is no offer. `None` for `text` is a missing file. The hook goes first in `hooks`,
 /// `Notification` or the object, after the opening bracket, so the rest of the text stays as
 /// it was.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the palette's command writes the bell until it writes the hook"
-    )
-)]
 #[must_use]
 pub(crate) fn hooked(text: Option<&str>) -> Option<String> {
     let entry = Hook::OF_THIS_PLATFORM.entry();
@@ -177,41 +166,6 @@ pub(crate) fn hooked(text: Option<&str>) -> Option<String> {
     let comma = if is_empty { "" } else { "," };
     let (before, after) = text.split_at(bracket + 1);
     Some(format!("{before}{new}{comma}{after}"))
-}
-
-/// The settings file `text` with the bell turned on, or `None` when `read` says it is no
-/// offer. `None` for `text` is a missing file.
-#[must_use]
-pub(crate) fn turned_on(text: Option<&str>) -> Option<String> {
-    let pair = format!("\"{KEY}\": \"{TERMINAL_BELL}\"");
-    let Some(text) = text else {
-        return Some(format!("{{ {pair} }}\n"));
-    };
-    if read(Some(text)) != Reading::Offer {
-        return None;
-    }
-    let object = settings(Some(text)).ok()?;
-    let (start, end, new) = match object.get(KEY) {
-        None => {
-            // A valid JSON object starts with its brace, after any whitespace.
-            let brace = text.find('{')? + 1;
-            let comma = if object.is_empty() { "" } else { "," };
-            (brace, brace, format!("{pair}{comma}"))
-        }
-        Some(Value::String(value)) if value == AUTO => {
-            let value = top_level_value(text)?;
-            (value.start, value.end, format!("\"{TERMINAL_BELL}\""))
-        }
-        Some(_) => return None,
-    };
-    Some(format!("{}{new}{}", &text[..start], &text[end..]))
-}
-
-/// The bytes of the string that is the value of the last top-level `KEY` in `text`, a valid
-/// JSON object.
-fn top_level_value(text: &str) -> Option<Range<usize>> {
-    let value = member(text, text.find('{')?, KEY)?;
-    Some(value..string_end(text.as_bytes(), value))
 }
 
 /// The index of the first byte of the value of the last member `key` of the object whose

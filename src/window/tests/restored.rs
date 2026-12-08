@@ -30,7 +30,7 @@ fn restored_window(folder: &Path, text: &[u8]) -> (HeadlessAppContext, WindowHan
             },
         }],
         font_size_change: 0,
-        claude_bell_declined: false,
+        claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: Some(host),

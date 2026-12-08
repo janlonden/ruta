@@ -32,7 +32,7 @@ use crate::testing::{self, png, sh};
 mod at_a_line;
 mod attention;
 mod boxes;
-mod claude_bell;
+mod claude_notifications;
 mod click;
 mod config;
 mod fields;
