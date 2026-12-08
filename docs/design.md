@@ -80,17 +80,23 @@ The file name of the shell program, in any case and without `.exe`, picks how a 
 - A window's title is the title of its focused terminal, so the Window menu, Mission Control and the task bars of Linux and Windows name the window by it. A window with no focused terminal is titled "Ruta".
 - A terminal shows whether it is running or idle. Windows has no foreground process group, so there a terminal is running while its shell has a child process that hasn't exited. The newest child is the command in the foreground, and the title is its program's name without `.exe`, such as `PING`. `Start-Process` and `Start-Job` leave a child of pwsh behind, even when the program runs in its own window or in the background. A terminal on Windows that started one is running. Closing that terminal asks first. Closing its window while other windows are open asks too. So does "End all terminals and quit". macOS and Linux wouldn't ask in these cases.
 - A minimized terminal whose command ended gets an ended mark, which stays until the terminal is restored.
-- A terminal whose program rings the bell gets an attention mark, unless it is the focused terminal of the active window. The mark stays until the terminal is the focused terminal of the active window, so a minimized terminal keeps it until it is restored. The app doesn't save the mark.
-- A bell in output that no window received, because Ruta was closed or the last window was, sets the attention mark when a window shows the terminal again. A bell in output that a window received before doesn't. No notification is posted while Ruta is closed.
+- A terminal whose program rings the bell or sends a notification sequence (OSC 9, OSC 777 or OSC 99, see "Notifications") gets an attention mark, unless it is the focused terminal of the active window. The mark stays until the terminal is the focused terminal of the active window, so a minimized terminal keeps it until it is restored. The app doesn't save the mark.
+- A bell or a notification sequence in output that no window received, because Ruta was closed or the last window was, sets the attention mark when a window shows the terminal again. One in output that a window received before doesn't. No notification is posted while Ruta is closed. The shell host keeps no text of a notification sequence, so a notification posted after the window shows the terminal again shows what a bell's shows.
 - A terminal shows one mark, the first of ended, attention, running and idle that applies. The mark is a dot. It is hollow when idle, filled with the accent when running, yellow for attention and red when ended. The yellow and the red are those of the 16 colors.
 - A bell makes no sound and flashes nothing.
 - Telling a failed command from a clean exit needs shell integration, and waits for a later version.
 
 ## Notifications
 
-- A terminal that gets the attention mark while its window isn't the active window also posts an OS notification. That covers Ruta in the background and another Ruta window in front. Notification sequences (OSC 9, 777 and 99) and commands that end post nothing.
-- The notification's title is the terminal's title, and its body is the terminal's folder as the toolbar shows it.
-- A terminal posts one notification per attention mark. More bells post nothing until the mark clears.
+- A terminal that gets the attention mark while its window isn't the active window also posts an OS notification. That covers Ruta in the background and another Ruta window in front. Commands that end post nothing.
+- The notification of a bell has the terminal's title as its title. Its body is the terminal's folder as the toolbar shows it.
+- A notification sequence's notification shows the sequence's own text. Both ends count, BEL and `ESC \`, and Ruta keeps a sequence that arrives split across reads.
+  - OSC 9 (`ESC ] 9 ; <text> ST`): the text is the body, and the terminal's title is the title. OSC 9 followed by a number and a semicolon, such as `9;4` (progress) and `9;9` (the folder, ADR 0005), is a ConEmu command and posts nothing.
+  - OSC 777 (`ESC ] 777 ; notify ; <title> ; <body> ST`): its title and its body.
+  - OSC 99 (Kitty): the parts with one `i=` id make one notification. `p=title`, the default, gives the title and `p=body` the body, and the parts of one kind join. A part with `d=0` waits for more parts, and the notification posts when a part without `d=0` arrives. A part with no text, such as `a=focus`, adds nothing, and one whose parts had no text posts nothing. Ruta doesn't decode a base64 payload (`e=1`), so it adds nothing either.
+  - An empty title falls back to the terminal's title, and an empty body to the terminal's folder as the toolbar shows it.
+  - Control characters in the text are dropped. The title stops at 200 characters, as a program's title does, and the body at 1,000.
+- A terminal posts one notification per attention mark. More bells and notification sequences post nothing until the mark clears.
 - The app also asks for the window's attention. The Dock icon bounces once on macOS, X11 gets the urgency hint, and Wayland gets nothing.
 - A click on the notification activates the terminal's window and makes the terminal the focused terminal. A minimized terminal is restored first. On Wayland the window may stay behind, marked as demanding attention. When the terminal is gone, the click only activates the app.
 - The app removes the notification when the mark clears or the terminal closes.
@@ -439,7 +445,6 @@ ADR 0007 has the reasons for this section.
 - Staging, committing and editing
 - Ligatures, inline images
 - Exit status on the ended mark
-- Notification sequences (OSC 9, 777 and 99), and the message text they carry
 - A notification when a command ends in a terminal that isn't focused
 - Automatic redistribution when a terminal opens or closes
 - Middle-click paste of the primary selection

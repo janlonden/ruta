@@ -19,31 +19,49 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use crate::locking::lock;
 use crate::process;
 use crate::shell_host::{Connection, Feed, ListedShell, ShellId};
+use crate::shell_integration::Message;
 use crate::shell_program::Shell;
 #[cfg(windows)]
 use crate::shell_program::program_name;
 
 pub(crate) mod hosted;
 
+/// What the connection's reader thread tells the view of a shell's terminal.
+pub(crate) enum FeedEvent {
+    /// An event of alacritty's terminal state.
+    Terminal(Event),
+    /// A program sent a notification sequence, which alacritty's parser ignores.
+    Notification(Message),
+}
+
 /// Forwards events from the connection's reader thread to whoever holds the receiver.
 #[derive(Clone)]
 pub(crate) struct Listener {
-    sender: UnboundedSender<Event>,
+    sender: UnboundedSender<FeedEvent>,
 }
 
 impl Listener {
     /// A listener and the receiver of the events it forwards.
-    pub(crate) fn new() -> (Listener, UnboundedReceiver<Event>) {
+    pub(crate) fn new() -> (Listener, UnboundedReceiver<FeedEvent>) {
         let (sender, receiver) = unbounded();
         (Listener { sender }, receiver)
+    }
+
+    /// Forwards the notification that a program sent.
+    pub(crate) fn notify(&self, message: Message) {
+        self.send(FeedEvent::Notification(message));
+    }
+
+    fn send(&self, event: FeedEvent) {
+        // The send fails only once the view that holds the receiver is gone, and then no one
+        // is left to tell.
+        let _ = self.sender.unbounded_send(event);
     }
 }
 
 impl EventListener for Listener {
     fn send_event(&self, event: Event) {
-        // The send fails only once the view that holds the receiver is gone, and then no one
-        // is left to tell.
-        let _ = self.sender.unbounded_send(event);
+        self.send(FeedEvent::Terminal(event));
     }
 }
 
@@ -175,7 +193,7 @@ impl Pty {
         folder: &Path,
         size: Size,
         restored_text: &[u8],
-    ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
+    ) -> anyhow::Result<(Pty, UnboundedReceiver<FeedEvent>)> {
         let (mut feed, events) = Feed::new(size);
         feed.advance(restored_text);
         let shown = Shown::of(&feed);
@@ -197,7 +215,7 @@ impl Pty {
         connection: &Arc<Connection>,
         listed: &ListedShell,
         saved_folder: &Path,
-    ) -> anyhow::Result<Option<(Pty, UnboundedReceiver<Event>)>> {
+    ) -> anyhow::Result<Option<(Pty, UnboundedReceiver<FeedEvent>)>> {
         let (feed, events) = Feed::new(listed.size);
         let shown = Shown::of(&feed);
         if !connection.attach(listed.shell, feed)? {

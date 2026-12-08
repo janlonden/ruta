@@ -12,25 +12,29 @@ use alacritty_terminal::term::Term;
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 use futures::channel::mpsc::UnboundedReceiver;
 
-use crate::pty::{Event, Listener, ReportedFolder, Size, new_term};
+use crate::pty::{Event, FeedEvent, Listener, ReportedFolder, Size, new_term};
+use crate::shell_integration::NotificationScanner;
 
-/// The terminal state of one shell, the parser that writes its output into it, and the last
-/// folder the shell reported.
+/// The terminal state of one shell, the parsers that read its output, and the last folder the
+/// shell reported.
 pub(crate) struct Feed {
     term: Arc<FairMutex<Term<Listener>>>,
     listener: Listener,
     parser: Processor<StdSyncHandler>,
+    /// Finds the notification sequences, which alacritty's parser ignores.
+    notifications: NotificationScanner,
     folder: ReportedFolder,
 }
 
 impl Feed {
     /// A new terminal state of `size`, and the receiver of its events.
-    pub(crate) fn new(size: Size) -> (Feed, UnboundedReceiver<Event>) {
+    pub(crate) fn new(size: Size) -> (Feed, UnboundedReceiver<FeedEvent>) {
         let (listener, events) = Listener::new();
         let feed = Feed {
             term: Arc::new(FairMutex::new(new_term(size, listener.clone()))),
             listener,
             parser: Processor::new(),
+            notifications: NotificationScanner::default(),
             folder: ReportedFolder::default(),
         };
         (feed, events)
@@ -55,9 +59,13 @@ impl Feed {
     }
 
     /// Parses `bytes` into the terminal state and asks the view to draw it, unless every byte
-    /// waits in a synchronized update.
+    /// waits in a synchronized update. A notification sequence in them counts as a bell
+    /// (`docs/design.md`, Notifications).
     pub(crate) fn advance(&mut self, bytes: &[u8]) {
         self.parser.advance(&mut *self.term.lock(), bytes);
+        if let Some(message) = self.notifications.scan(bytes) {
+            self.listener.notify(message);
+        }
         if self.parser.sync_bytes_count() < bytes.len() {
             self.listener.send_event(Event::Wakeup);
         }
@@ -69,8 +77,9 @@ impl Feed {
     }
 
     /// Parses the state of the shell host's terminal, the escape sequences that rebuild it,
-    /// and rings the bell that rang in output that no window received (`docs/design.md`,
-    /// Windows and quitting). The state asks no query, so no reply goes to the program.
+    /// and rings the bell that rang, or that a notification sequence counts as, in output that
+    /// no window received (`docs/design.md`, Windows and quitting). The state asks no query,
+    /// so no reply goes to the program.
     pub(crate) fn replay(&mut self, state: &[u8], bell: bool) {
         self.parser.advance(&mut *self.term.lock(), state);
         if bell {

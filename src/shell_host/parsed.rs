@@ -1,7 +1,8 @@
 //! The parsed terminal that the shell host keeps of each shell: an alacritty `Term` of the
-//! shell's size that every byte of its output goes into, and whether a bell rang in output
-//! that no window received (ADR 0009). This module is in the pure core, and its terminal
-//! changes in place, as `docs/rust-standards.md` allows on a hot path.
+//! shell's size that every byte of its output goes into, and whether a bell rang or a
+//! notification sequence arrived in output that no window received (ADR 0009). This module is
+//! in the pure core, and its terminal changes in place, as `docs/rust-standards.md` allows on
+//! a hot path.
 
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -13,6 +14,7 @@ use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 use super::screens::{self, Alternate, Screens};
 use crate::locking::lock;
 use crate::pty::{Size, term_config};
+use crate::shell_integration::NotificationScanner;
 
 /// Whether a window received the bytes of an output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +68,9 @@ pub(crate) struct ParsedTerminal {
     term: Term<Listener>,
     parser: Processor<StdSyncHandler>,
     listener: Listener,
+    /// Finds the notification sequences, which count as a bell for the attention mark
+    /// (`docs/design.md`, Notifications) and which alacritty's parser ignores.
+    notifications: NotificationScanner,
     /// Whether a bell rang in output that no window received since the last connect.
     unreceived_bell: bool,
 }
@@ -78,6 +83,7 @@ impl ParsedTerminal {
             term: Term::new(term_config(), &size, listener.clone()),
             parser: Processor::new(),
             listener,
+            notifications: NotificationScanner::default(),
             unreceived_bell: false,
         }
     }
@@ -87,6 +93,9 @@ impl ParsedTerminal {
     // Every byte that a shell writes passes through here, so the terminal changes in place.
     pub(crate) fn advance(&mut self, bytes: &[u8], delivery: Delivery) -> Option<Instant> {
         self.parser.advance(&mut self.term, bytes);
+        if self.notifications.scan(bytes).is_some() {
+            lock(&self.listener.0).bell = true;
+        }
         self.note_bell(delivery);
         self.sync_deadline()
     }
