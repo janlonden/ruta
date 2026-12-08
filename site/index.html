@@ -62,7 +62,7 @@
 <li class="attention">
 <div>
 <h3>Attention mark</h3>
-<p>A terminal whose program rings the bell gets a yellow dot on its title, and a notification when the window isn't active. Set Claude Code to ring the bell when it waits for you, and the dot shows which terminal that is.</p>
+<p>A terminal whose program rings the bell or sends a notification gets a yellow dot on its title, and a notification when the window isn't active. "Turn on Claude Code's notifications in Ruta" adds a hook to Claude Code's settings, so the dot shows which session waits for you.</p>
 </div>
 </li>
 <li class="sidebar">
@@ -84,7 +84,7 @@
 <li class="preview">
 <div>
 <h3>Preview</h3>
-<p>A file or a diff from the sidebar opens in the preview, a sheet over the grid. A click with <kbd>⌘</kbd> or <kbd>Ctrl</kbd> on a file path in a terminal's text opens that file too.</p>
+<p>A file or a diff from the sidebar opens in the preview, a sheet over the grid. A click with <kbd>⌘</kbd> or <kbd>Ctrl</kbd> on a file path in a terminal's text opens that file too, at the line when the path has one, such as <code>src/main.rs:42</code>. A diff shows side by side or unified.</p>
 </div>
 <div class="fig fig-diff" aria-hidden="true">
 <p class="hunk">@@ -1,3 +1,4 @@</p>
@@ -104,19 +104,25 @@
 <li class="quit">
 <div>
 <h3>Terminals that outlive a quit</h3>
-<p>A quit, a closed last window and a crash leave the shells running, and the next launch shows each terminal again with its earlier output. A Claude Code session keeps working while Ruta is closed. "Restart Ruta" after an update keeps the terminals too, when the new Ruta can talk to the running shells. "End all terminals and quit" ends them.</p>
+<p>A quit, a closed last window and a crash leave the shells running, and the next launch shows each terminal again with its earlier output. A Claude Code session keeps working while Ruta is closed. "Restart Ruta" after an update keeps the terminals too, when the new Ruta can talk to the running shells. "End all terminals and quit" ends them. After a reboot, each terminal shows its saved text above a new shell, and a Claude Code session in it resumes.</p>
 </div>
 <div class="fig fig-quit" aria-hidden="true"><p class="running">claude</p><span>Quit</span><p class="running closed">claude</p><span>Launch</span><p class="running">claude</p></div>
 </li>
 <li class="search">
 <div>
-<h3>File search and command palette</h3>
-<p>The file search finds a file by letters of its path. The command palette lists every command with its key, and the config file changes the keys.</p>
+<h3>Search and command palette</h3>
+<p>The file search finds a file by letters of its path. Search in files finds the lines that hold a text and opens the preview at the line. The command palette lists every command with its key, and the config file changes the keys.</p>
 </div>
 <div class="fig fig-search" aria-hidden="true">
 <p class="query">rout</p>
 <p class="selected">routes.rs<span>src</span></p>
 <p>routes.rs<span>tests</span></p>
+</div>
+</li>
+<li class="themes">
+<div>
+<h3>Themes and settings</h3>
+<p>Ruta has eight built-in themes, one for light and one for dark at a time, and reads theme files of your own. The settings sheet changes the font, the themes, the shell and the editor, and writes them into the config file.</p>
 </div>
 </li>
 </ul>

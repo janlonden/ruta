@@ -25,12 +25,13 @@ Windows 11, in PowerShell:
 ## Features
 
 - **Grid.** Each terminal covers a rectangle of whole cells on the grid, and terminals never overlap. Drag a title onto another terminal to swap the two, and drag an edge to resize.
-- **Attention mark.** A terminal whose program rings the bell gets a yellow dot on its title, and a notification when the window isn't active. Set Claude Code to ring the bell when it waits for you, and the dot shows which terminal that is.
+- **Attention mark.** A terminal whose program rings the bell or sends a notification gets a yellow dot on its title, and a notification when the window isn't active. "Turn on Claude Code's notifications in Ruta" adds a hook to Claude Code's settings, so the dot shows which session waits for you.
 - **Sidebar.** The sidebar follows the folder of the focused terminal. It shows the file tree, or the changes list with the added and removed lines of each file. It shows folders on this computer, not the folder of an SSH session or a container.
-- **Preview.** A file or a diff from the sidebar opens in the preview, a sheet over the grid. A click with ⌘ or Ctrl on a file path in a terminal's text opens that file too.
+- **Preview.** A file or a diff from the sidebar opens in the preview, a sheet over the grid. A click with ⌘ or Ctrl on a file path in a terminal's text opens that file too, at the line when the path has one, such as `src/main.rs:42`. A diff shows side by side or unified.
 - **Zoomed and minimized terminals.** A zoomed terminal covers the whole grid while the others keep running. A minimized terminal leaves the grid, its process keeps running, and the minimized bar lists it.
-- **Terminals that outlive a quit.** A quit, a closed last window and a crash leave the shells running, and the next launch shows each terminal again with its earlier output. A Claude Code session keeps working while Ruta is closed. "Restart Ruta" after an update keeps the terminals too, when the new Ruta can talk to the running shells. "End all terminals and quit" ends them.
-- **File search and command palette.** The file search finds a file by letters of its path. The command palette lists every command with its key, and the config file changes the keys.
+- **Terminals that outlive a quit.** A quit, a closed last window and a crash leave the shells running, and the next launch shows each terminal again with its earlier output. A Claude Code session keeps working while Ruta is closed. "Restart Ruta" after an update keeps the terminals too, when the new Ruta can talk to the running shells. "End all terminals and quit" ends them. After a reboot, each terminal shows its saved text above a new shell, and a Claude Code session in it resumes.
+- **Search and command palette.** The file search finds a file by letters of its path. Search in files finds the lines that hold a text and opens the preview at the line. The command palette lists every command with its key, and the config file changes the keys.
+- **Themes and settings.** Ruta has eight built-in themes, one for light and one for dark at a time, and reads theme files of your own. The settings sheet changes the font, the themes, the shell and the editor, and writes them into the config file.
 
 Ruta runs on macOS, Linux and Windows. `docs/config.md` describes the config file.
 
