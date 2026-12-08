@@ -121,7 +121,8 @@ fn the_palette_on_windows_shows_the_windows_keys() {
     );
     assert_eq!(shown("Find a file"), Some("Ctrl+Shift+J"));
     assert_eq!(shown("Increase font size"), Some("Ctrl+="));
-    assert_eq!(shown("Open the config file"), Some("Ctrl+,"));
+    assert_eq!(shown("Settings"), Some("Ctrl+,"));
+    assert_eq!(shown("Open the config file"), None);
     assert_eq!(shown("New terminal"), Some("Ctrl+Shift+T"));
 }
 

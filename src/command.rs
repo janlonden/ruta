@@ -35,6 +35,8 @@ pub(crate) enum Command {
     /// Writes `theme-mode` in the config file to show the system's appearance again.
     FollowSystemAppearance,
     ToggleFullScreen,
+    /// Opens the settings sheet over the grid.
+    Settings,
     /// Opens the config file with the editor command in a new terminal.
     OpenConfig,
     MinimizeTerminal,
@@ -245,7 +247,7 @@ const NO_RESTORE: Description = Description::new("", "", "", "");
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 76] = [
+    pub(crate) const ALL: [Command; 77] = [
         Command::CommandPalette,
         Command::NewTerminal,
         Command::NewTerminalInFolder,
@@ -271,6 +273,7 @@ impl Command {
         Command::SwitchLightAndDark,
         Command::FollowSystemAppearance,
         Command::ToggleFullScreen,
+        Command::Settings,
         Command::OpenConfig,
         Command::MinimizeTerminal,
         Command::ZoomTerminal,
@@ -428,6 +431,7 @@ impl Command {
             | Command::SwitchLightAndDark
             | Command::FollowSystemAppearance
             | Command::ToggleFullScreen
+            | Command::Settings
             | Command::OpenConfig
             | Command::MinimizeTerminal
             | Command::ZoomTerminal
@@ -621,10 +625,10 @@ impl Command {
             ),
             // `⌘,` opens the settings of a macOS app. The Linux key uses Ctrl+Alt like the font
             // size keys. The Windows key is Windows Terminal's.
-            Command::OpenConfig => {
-                Description::new("open-config", "Open the config file", "cmd-,", "ctrl-alt-,")
-                    .on_windows("ctrl-,")
+            Command::Settings => {
+                Description::new("settings", "Settings", "cmd-,", "ctrl-alt-,").on_windows("ctrl-,")
             }
+            Command::OpenConfig => Description::new("open-config", "Open the config file", "", ""),
             Command::MinimizeTerminal => Description::new(
                 "minimize-terminal",
                 "Minimize terminal",

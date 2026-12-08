@@ -132,6 +132,7 @@ pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::SwitchLightAndDark
         | Command::FollowSystemAppearance
         | Command::ToggleFullScreen
+        | Command::Settings
         | Command::OpenConfig
         | Command::NewTerminalInFolder
         | Command::RestoreMinimized(_)

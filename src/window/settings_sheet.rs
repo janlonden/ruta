@@ -1,0 +1,66 @@
+//! The settings sheet in a window, from `docs/design.md`, section "Settings sheet". This module
+//! is in the shell. The sheet is a box over the grid, so a window key closes it first and Esc
+//! gives the keyboard back to where it was, and the window draws it as a sheet over a veil, as
+//! it draws the preview.
+
+use gpui::{AppContext, Context, IntoElement, MouseButton, Window, div, prelude::*, px};
+
+use super::{OpenBox, RutaWindow};
+use crate::command::Platform;
+use crate::editor;
+use crate::look::{self, SHEET_MARGIN, VEIL_OPACITY};
+use crate::settings_view::{SettingsEvent, SettingsView};
+
+impl RutaWindow {
+    /// The settings sheet, while it is open.
+    pub(super) fn settings_sheet(&self) -> Option<&gpui::Entity<SettingsView>> {
+        match &self.over_grid.as_ref()?.open {
+            OpenBox::Settings(subscribed) => Some(&subscribed.view),
+            OpenBox::Palette(_)
+            | OpenBox::FileSearch(_)
+            | OpenBox::SearchInFiles(_)
+            | OpenBox::Menu(_)
+            | OpenBox::Rename(_) => None,
+        }
+    }
+
+    /// Opens the settings sheet over the grid. Its shell and editor without a key in the config
+    /// file are the ones a new terminal and "Open in editor" run.
+    pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let environment = std::env::var("EDITOR").ok();
+        let editor = editor::default_editor(Platform::current(), environment.as_deref());
+        let shell = self.shell.clone();
+        let returns_to = self.keyboard(window, cx);
+        let view = cx.new(|cx| SettingsView::new(shell, editor, window, cx));
+        let sheet = Self::open_subscribed_view(
+            view,
+            window,
+            cx,
+            |this, event: &SettingsEvent, window, cx| {
+                this.close_box(window, cx);
+                if let SettingsEvent::OpenConfig = event {
+                    Self::open_config(window, cx);
+                }
+            },
+        );
+        self.open_box(OpenBox::Settings(sheet), returns_to, cx);
+    }
+
+    /// The settings sheet over the middle of the grid, behind which the terminals stay drawn
+    /// under a veil. A click on the veil closes it.
+    pub(super) fn render_settings_sheet(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
+        let view = self.settings_sheet()?.clone();
+        let buttons = [MouseButton::Left];
+        let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
+        let sheet = div().max_h_full().flex().child(view);
+        Some(
+            Self::closing_layer(&buttons, Self::close_box, cx)
+                .bg(veil)
+                .p(px(SHEET_MARGIN))
+                .flex()
+                .justify_center()
+                .items_start()
+                .child(super::keeps_presses(sheet, &buttons)),
+        )
+    }
+}

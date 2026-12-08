@@ -94,9 +94,9 @@ fn without_cascadia_mono_windows_draws_with_consolas() {
 }
 
 #[test]
-fn the_keys_that_open_the_config_file_pass_the_check() {
+fn the_keys_that_open_the_settings_sheet_pass_the_check() {
     let pass = |keys: &str, platform| {
-        Config::parse(&format!("[keys]\nopen-config = \"{keys}\"\n"), platform).is_ok()
+        Config::parse(&format!("[keys]\nsettings = \"{keys}\"\n"), platform).is_ok()
     };
     assert!(pass("cmd-,", Platform::MacOs));
     assert!(pass("ctrl-alt-,", Platform::Linux));

@@ -112,6 +112,9 @@ pub(crate) const BLOCK_CURSOR_OPACITY: f32 = 0.6;
 /// How much of the accent the background of selected text has, and how much of the yellow of
 /// the 16 colors the background of a match has that isn't the current one.
 pub(crate) const HIGHLIGHT_SHARE: f32 = 0.35;
+/// How many lines of text the line under the settings sheet's list has room for, so the sheet
+/// keeps its height as the selection moves.
+pub(crate) const SETTINGS_ABOUT_LINES: f32 = 3.;
 
 /// How far below the toolbar the palette, the file search and the search in files start.
 pub(crate) const LIST_OVER_GRID_TOP: f32 = 48.;

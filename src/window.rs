@@ -31,6 +31,7 @@ use crate::palette_view::{PaletteEvent, PaletteView};
 use crate::pty::{Event, Pty};
 use crate::search_in_files_view::SearchInFilesView;
 use crate::settings;
+use crate::settings_view::SettingsView;
 use crate::shell_host::ShellId;
 use crate::shell_program::{Shell, ShellKind};
 use crate::terminal_view::{TerminalEvent, TerminalView};
@@ -101,8 +102,8 @@ struct Terminal {
     _subscriptions: [Subscription; 2],
 }
 
-/// The palette, the file search, the search in files, the context menu or the rename field
-/// while it is open. These are the boxes over the grid that have the keyboard until they close,
+/// The palette, the file search, the search in files, the context menu, the rename field or the
+/// settings sheet while it is open. These are the boxes over the grid that have the keyboard until they close,
 /// and one of them opening closes the other.
 struct BoxOverGrid {
     open: OpenBox,
@@ -117,6 +118,7 @@ enum OpenBox {
     SearchInFiles(SubscribedView<SearchInFilesView>),
     Menu(menu::OpenMenu),
     Rename(minimized::Renaming),
+    Settings(SubscribedView<SettingsView>),
 }
 
 /// The view of the palette, the file search, the context menu or the preview while it is
@@ -301,7 +303,8 @@ impl RutaWindow {
             OpenBox::FileSearch(_)
             | OpenBox::SearchInFiles(_)
             | OpenBox::Menu(_)
-            | OpenBox::Rename(_) => None,
+            | OpenBox::Rename(_)
+            | OpenBox::Settings(_) => None,
         }
     }
 
@@ -623,7 +626,7 @@ impl RutaWindow {
     }
 
     /// Opens the config file in the editor in a new terminal in the file's folder. The app
-    /// makes the folder so that the editor can save the file, and never writes the file
+    /// makes the folder so that the editor can save the file, and writes nothing into the file
     /// (`docs/design.md`, Config).
     pub(super) fn open_config(window: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = settings::config_path(cx).map(Path::to_path_buf) else {
@@ -910,7 +913,7 @@ impl RutaWindow {
             OpenBox::Palette(subscribed) => subscribed.view.clone().into(),
             OpenBox::FileSearch(subscribed) => subscribed.view.clone().into(),
             OpenBox::SearchInFiles(subscribed) => subscribed.view.clone().into(),
-            OpenBox::Menu(_) | OpenBox::Rename(_) => return None,
+            OpenBox::Menu(_) | OpenBox::Rename(_) | OpenBox::Settings(_) => return None,
         };
         Some(deferred(
             Self::backdrop(div().child(view), &[MouseButton::Left], Self::close_box, cx)
@@ -1065,6 +1068,7 @@ impl Render for RutaWindow {
                                     .when(can_drag, |grid| grid.child(self.render_drag_layer(cx)))
                                     .children(terminals)
                                     .children(self.render_preview(cx))
+                                    .children(self.render_settings_sheet(cx))
                                     .children(self.render_problems(cx)),
                             ),
                     )
@@ -1102,6 +1106,7 @@ mod menu;
 mod minimized;
 mod mouse;
 mod search_in_files;
+mod settings_sheet;
 mod sidebar;
 mod sidebar_edge;
 mod toolbar;

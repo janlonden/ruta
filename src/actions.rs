@@ -36,6 +36,8 @@ actions!(
         FollowSystemAppearance,
         /// Enters full screen, or leaves it.
         ToggleFullScreen,
+        /// Opens the settings sheet over the grid.
+        Settings,
         /// Opens the config file with the editor command in a new terminal.
         OpenConfig,
         Quit,
@@ -197,6 +199,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::SwitchLightAndDark => Box::new(SwitchLightAndDark),
         Command::FollowSystemAppearance => Box::new(FollowSystemAppearance),
         Command::ToggleFullScreen => Box::new(ToggleFullScreen),
+        Command::Settings => Box::new(Settings),
         Command::OpenConfig => Box::new(OpenConfig),
         Command::MinimizeTerminal => Box::new(MinimizeTerminal),
         Command::ZoomTerminal => Box::new(ZoomTerminal),

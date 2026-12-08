@@ -52,6 +52,16 @@ const FONT_FAMILY_WINDOWS_FALLBACK: &str = "Consolas";
 const SHELL_WITHOUT_PROGRAM: &str =
     r#"shell must start with a program, as in shell = ["/bin/zsh", "-l"]"#;
 
+/// The name of `family` as the docs and the settings sheet write it. GPUI loads SF Mono under
+/// a name of its own.
+pub(crate) fn font_family_name(family: &str) -> &str {
+    if family == FONT_FAMILY_MACOS {
+        "SF Mono"
+    } else {
+        family
+    }
+}
+
 /// Whether `installed`, the font families of the system, has `family`. GPUI draws a family
 /// that isn't installed with a proportional font.
 pub(crate) fn is_installed(family: &str, installed: &[String]) -> bool {

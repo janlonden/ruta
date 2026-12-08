@@ -1,0 +1,256 @@
+//! Tests of the settings sheet's rows, its query and selection, and what Enter and a typed value
+//! ask of it.
+
+use super::*;
+use crate::list::{Key, Reply};
+
+fn defaults(platform: Platform) -> Defaults {
+    Defaults::new(
+        platform,
+        Shell {
+            program: "/bin/zsh".into(),
+            args: vec!["-l".into()],
+        },
+        "${EDITOR:-vi}",
+    )
+}
+
+fn labels(sheet: &Sheet) -> Vec<&'static str> {
+    sheet
+        .rows()
+        .iter()
+        .map(|row| match row {
+            Row::Setting(setting) => setting.label(),
+            Row::OpenConfig => "Open the config file",
+        })
+        .collect()
+}
+
+#[test]
+fn the_sheet_lists_each_setting_then_the_config_file() {
+    assert_eq!(
+        labels(&Sheet::new(Platform::MacOs)),
+        [
+            "Font",
+            "Font size",
+            "Appearance",
+            "Shell",
+            "Option as Meta",
+            "Editor",
+            "Check for updates",
+            "Open the config file",
+        ]
+    );
+}
+
+#[test]
+fn option_as_meta_is_a_row_on_macos_only() {
+    for platform in [Platform::Linux, Platform::Windows] {
+        let sheet = Sheet::new(platform);
+        assert!(!labels(&sheet).contains(&"Option as Meta"), "{platform:?}");
+    }
+}
+
+#[test]
+fn the_query_keeps_the_rows_whose_label_key_or_explanation_has_it() {
+    let sheet = Sheet::new(Platform::MacOs);
+    assert_eq!(
+        labels(&sheet.clone().with_query("SIZE")),
+        ["Font size", "Open the config file"]
+    );
+    assert_eq!(
+        labels(&sheet.clone().with_query("check-for")),
+        ["Check for updates", "Open the config file"]
+    );
+    assert_eq!(
+        labels(&sheet.with_query("{line}")),
+        ["Editor", "Open the config file"]
+    );
+}
+
+#[test]
+fn a_new_query_selects_the_first_row() {
+    let sheet = Sheet::new(Platform::MacOs)
+        .select_next()
+        .select_next()
+        .with_query("e");
+    assert_eq!(sheet.selected_index(), 0);
+}
+
+#[test]
+fn the_selection_moves_down_and_up_and_wraps_around() {
+    let sheet = Sheet::new(Platform::Linux);
+    assert_eq!(sheet.selected(), Row::Setting(Setting::FontFamily));
+    let sheet = sheet.select_next();
+    assert_eq!(sheet.selected(), Row::Setting(Setting::FontSize));
+    let sheet = sheet.select_previous().select_previous();
+    assert_eq!(sheet.selected(), Row::OpenConfig);
+    assert_eq!(sheet.select_next().selected_index(), 0);
+}
+
+#[test]
+fn enter_chooses_the_selected_row_and_esc_closes_the_sheet() {
+    let sheet = Sheet::new(Platform::MacOs).select_next();
+    let (_, reply) = sheet.clone().take(Key::Confirm);
+    assert_eq!(reply, Reply::Chosen(Row::Setting(Setting::FontSize)));
+    let (_, reply) = sheet.take(Key::Dismiss);
+    assert_eq!(reply, Reply::Dismissed);
+}
+
+#[test]
+fn enter_on_a_switch_writes_the_other_value() {
+    let config = Config::defaults(Platform::MacOs);
+    assert_eq!(
+        enter(Row::Setting(Setting::CheckForUpdates), &config),
+        Step::Write(Setting::CheckForUpdates, Written::Bool(false))
+    );
+    assert_eq!(
+        enter(Row::Setting(Setting::OptionAsMeta), &config),
+        Step::Write(Setting::OptionAsMeta, Written::Bool(true))
+    );
+}
+
+#[test]
+fn enter_on_the_appearance_writes_the_next_mode_and_wraps_around() {
+    let step = |text: &str| {
+        let config = Config::parse(text, Platform::Linux).unwrap();
+        enter(Row::Setting(Setting::ThemeMode), &config)
+    };
+    let write = |mode: &str| Step::Write(Setting::ThemeMode, Written::Text(mode.into()));
+    assert_eq!(step(""), write("light"));
+    assert_eq!(step("theme-mode = \"light\""), write("dark"));
+    assert_eq!(step("theme-mode = \"dark\""), write("system"));
+}
+
+#[test]
+fn enter_on_a_text_starts_editing_and_on_the_config_file_opens_it() {
+    let config = Config::defaults(Platform::MacOs);
+    assert_eq!(
+        enter(Row::Setting(Setting::Editor), &config),
+        Step::Edit(Setting::Editor)
+    );
+    assert_eq!(
+        enter(Row::Setting(Setting::FontSize), &config),
+        Step::Edit(Setting::FontSize)
+    );
+    assert_eq!(enter(Row::OpenConfig, &config), Step::OpenConfig);
+}
+
+#[test]
+fn a_value_the_file_leaves_out_shows_the_default_dim() {
+    let config = Config::defaults(Platform::MacOs);
+    let defaults = defaults(Platform::MacOs);
+    let shown = |setting| value(setting, &config, &defaults);
+    assert_eq!(shown(Setting::FontFamily), Value::text("SF Mono", true));
+    assert_eq!(shown(Setting::FontSize), Value::text("12", true));
+    assert_eq!(shown(Setting::Shell), Value::text("/bin/zsh -l", true));
+    assert_eq!(shown(Setting::Editor), Value::text("${EDITOR:-vi}", true));
+    assert_eq!(shown(Setting::OptionAsMeta), Value::switch(false, true));
+    assert_eq!(shown(Setting::CheckForUpdates), Value::switch(true, true));
+    assert_eq!(
+        shown(Setting::ThemeMode),
+        Value::choice(&["system", "light", "dark"], 0, true)
+    );
+}
+
+#[test]
+fn a_value_the_file_sets_shows_in_the_text_color() {
+    let text = "editor = \"hx {file}\"\nshell = [\"/bin/bash\", \"--rcfile\", \"my rc\"]\n\
+                option-as-meta = true\n[font]\nfamily = \"Menlo\"\nsize = 13.5\n";
+    let config = Config::parse(text, Platform::MacOs).unwrap();
+    let defaults = defaults(Platform::MacOs);
+    let shown = |setting| value(setting, &config, &defaults);
+    assert_eq!(shown(Setting::FontFamily), Value::text("Menlo", false));
+    assert_eq!(shown(Setting::FontSize), Value::text("13.5", false));
+    assert_eq!(
+        shown(Setting::Shell),
+        Value::text("/bin/bash --rcfile \"my rc\"", false)
+    );
+    assert_eq!(shown(Setting::Editor), Value::text("hx {file}", false));
+    assert_eq!(shown(Setting::OptionAsMeta), Value::switch(true, false));
+    let config = Config::parse("theme-mode = \"dark\"", Platform::MacOs).unwrap();
+    assert_eq!(
+        value(Setting::ThemeMode, &config, &defaults),
+        Value::choice(&["system", "light", "dark"], 2, false)
+    );
+}
+
+#[test]
+fn a_whole_font_size_is_written_as_an_integer_and_another_as_a_float() {
+    assert_eq!(
+        commit(Setting::FontSize, " 14 ", "12"),
+        Commit::Write(Written::Integer(14))
+    );
+    assert_eq!(
+        commit(Setting::FontSize, "13.5", "12"),
+        Commit::Write(Written::Float(13.5))
+    );
+}
+
+#[test]
+fn a_font_size_that_is_no_number_is_refused_without_a_write() {
+    assert_eq!(
+        commit(Setting::FontSize, "big", "12"),
+        Commit::Refused("font.size must be a number, not big".into())
+    );
+    assert_eq!(
+        commit(Setting::FontSize, "", "12"),
+        Commit::Refused("font.size must be a number".into())
+    );
+}
+
+#[test]
+fn an_unchanged_text_writes_nothing() {
+    assert_eq!(commit(Setting::Editor, "vim", "vim"), Commit::Unchanged);
+    assert_eq!(
+        commit(Setting::FontFamily, "SF Mono ", "SF Mono"),
+        Commit::Unchanged
+    );
+}
+
+#[test]
+fn a_shell_is_written_as_its_words_with_quotes_keeping_spaces() {
+    assert_eq!(
+        commit(
+            Setting::Shell,
+            "/bin/bash --rcfile \"my rc\"",
+            "/bin/zsh -l"
+        ),
+        Commit::Write(Written::Words(vec![
+            "/bin/bash".into(),
+            "--rcfile".into(),
+            "my rc".into()
+        ]))
+    );
+}
+
+#[test]
+fn a_text_is_written_as_typed_and_the_config_check_judges_it() {
+    assert_eq!(
+        commit(Setting::Editor, "", "vim"),
+        Commit::Write(Written::Text(String::new()))
+    );
+    assert_eq!(
+        commit(Setting::FontFamily, "Menlo", "SF Mono"),
+        Commit::Write(Written::Text("Menlo".into()))
+    );
+}
+
+#[test]
+fn a_problem_of_the_config_file_belongs_to_the_row_of_its_key() {
+    let problems = [
+        "grid.columns must be from 4 to 200, not 2".to_string(),
+        "shell: fish is neither a file that can run nor a program on PATH".to_string(),
+        "font.size must be from 6 to 72, not 100".to_string(),
+    ];
+    assert_eq!(
+        problem(Setting::FontSize, &problems),
+        Some("font.size must be from 6 to 72, not 100")
+    );
+    assert_eq!(
+        problem(Setting::Shell, &problems),
+        Some("shell: fish is neither a file that can run nor a program on PATH")
+    );
+    assert_eq!(problem(Setting::FontFamily, &problems), None);
+    assert_eq!(problem(Setting::Editor, &problems), None);
+}

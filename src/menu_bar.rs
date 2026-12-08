@@ -23,7 +23,7 @@ fn menus(minimized: &[String]) -> Vec<Menu> {
         name: match command {
             Command::ShowFileTree => "Show file tree",
             Command::ShowChangesList => "Show changes list",
-            Command::OpenConfig => "Settings…",
+            Command::Settings => "Settings…",
             Command::ZoomTerminal => "Zoom terminal",
             other => other.label(),
         }
@@ -50,7 +50,7 @@ fn menus(minimized: &[String]) -> Vec<Menu> {
         Menu::new(crate::APP_NAME).items([
             command(Command::About),
             MenuItem::separator(),
-            command(Command::OpenConfig),
+            command(Command::Settings),
             MenuItem::separator(),
             command(Command::Quit),
             command(Command::EndAllAndQuit),

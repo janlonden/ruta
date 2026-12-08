@@ -155,6 +155,11 @@ impl QueryField {
         self.input.read(cx).focus_handle(cx)
     }
 
+    /// The element that draws the field.
+    pub(crate) fn field(&self, cx: &mut App) -> gpui_kit::component::input::Input {
+        text_field::input(&self.input, cx)
+    }
+
     /// Kit's field, which holds the text.
     #[cfg(all(test, unix))]
     pub(crate) fn input(&self) -> &Entity<InputState> {
@@ -229,7 +234,7 @@ pub(crate) fn frame(
     theme: &Theme,
     cx: &mut App,
 ) -> Div {
-    let query_line = text_field::input(&query.input, cx);
+    let query_line = query.field(cx);
     let dim = |text: SharedString| div().text_color(look::hsla(theme.dim)).child(text);
     look::box_over_grid(cx)
         .key_context(PALETTE_CONTEXT)

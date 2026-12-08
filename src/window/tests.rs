@@ -48,6 +48,7 @@ mod reload;
 mod restored;
 mod search;
 mod search_in_files;
+mod settings_sheet;
 mod sheet;
 #[cfg(target_os = "macos")]
 mod shots;

@@ -185,7 +185,7 @@ fn editing_a_theme_file_applies_its_colors_at_once(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn cmd_comma_opens_the_config_file_in_the_editor_and_makes_its_folder(cx: &mut TestAppContext) {
+fn opening_the_config_file_runs_the_editor_on_it_and_makes_its_folder(cx: &mut TestAppContext) {
     let scratch = testing::folder("open-config");
     let folder = scratch.join("ruta");
     let path = folder.join("config.toml");
@@ -198,12 +198,13 @@ fn cmd_comma_opens_the_config_file_in_the_editor_and_makes_its_folder(cx: &mut T
     });
     assert!(!folder.exists());
 
-    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("open the config file", &mut cx);
     wait_for("the editor command runs", &mut cx, |_| {
         std::fs::read_to_string(folder.join("opened")).is_ok_and(|text| text == "config.toml\n")
     });
     assert_eq!(rects(&window, &mut cx).len(), 2);
-    // The app makes the folder so the editor can save, and never writes the file itself.
+    // The app makes the folder so the editor can save, and opening the file writes nothing.
     assert!(!path.exists());
 }
 
@@ -224,7 +225,8 @@ fn the_editor_starts_in_the_home_folder_when_the_config_folder_cant_be_made(
         settings::apply(Ok(config), cx);
     });
 
-    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("open the config file", &mut cx);
     wait_for("the editor command runs", &mut cx, |_| {
         std::fs::read_to_string(&where_file).is_ok_and(|text| !text.is_empty())
     });

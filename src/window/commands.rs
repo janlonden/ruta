@@ -119,6 +119,7 @@ impl RutaWindow {
                 settings::write(THEME_MODE, ThemeMode::System.name(), cx);
             }
             Command::ToggleFullScreen => window.toggle_fullscreen(),
+            Command::Settings => self.open_settings(window, cx),
             Command::OpenConfig => Self::open_config(window, cx),
             Command::MinimizeTerminal => self.minimize_focused(window, cx),
             Command::ZoomTerminal => self.toggle_zoom(window, cx),
