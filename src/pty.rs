@@ -128,6 +128,17 @@ impl Shell {
     }
 }
 
+/// The command in a terminal's foreground: its name, and the process whose number names
+/// Claude Code's session file when the command is Claude Code.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Foreground {
+    /// The name of the command, as a title shows it.
+    pub(crate) name: String,
+    /// The process that leads the command's process group on macOS and Linux, and the
+    /// shell's newest child on Windows.
+    pub(crate) pid: u32,
+}
+
 /// A running shell and its terminal state. Dropping it hangs up the shell, unless `detach`
 /// left it running in the shell host.
 pub(crate) struct Pty {
@@ -150,7 +161,9 @@ pub(crate) struct Pty {
 
 impl Pty {
     /// Opens `shell` in `folder` on a new PTY of `size` in the shell host of `connection`,
-    /// and returns the PTY with the receiver of its events.
+    /// and returns the PTY with the receiver of its events. The terminal shows
+    /// `restored_text` above the shell's output, and so does the shell host's terminal, so a
+    /// later launch that attaches the shell shows it too.
     ///
     /// # Errors
     ///
@@ -161,10 +174,12 @@ impl Pty {
         shell: &Shell,
         folder: &Path,
         size: Size,
+        restored_text: &[u8],
     ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
-        let (feed, events) = Feed::new(size);
+        let (mut feed, events) = Feed::new(size);
+        feed.advance(restored_text);
         let shown = Shown::of(&feed);
-        let (shell, pid) = connection.open(shell, folder, size, feed)?;
+        let (shell, pid) = connection.open(shell, folder, size, restored_text, feed)?;
         let listed = ListedShell { shell, pid, size };
         Ok((shown.into_pty(connection, &listed, folder), events))
     }
@@ -254,11 +269,22 @@ impl Pty {
     /// The name of the command in the foreground, or `None` while the shell is idle.
     #[cfg(unix)]
     pub(crate) fn foreground_command(&self) -> Option<String> {
+        self.foreground().map(|foreground| foreground.name)
+    }
+
+    /// The command in the foreground and the leader of its process group, which is the
+    /// command's own process when the shell started it alone, or `None` while the shell is
+    /// idle.
+    #[cfg(unix)]
+    pub(crate) fn foreground(&self) -> Option<Foreground> {
         let group = self.foreground_process_group()?;
         if group == self.pid as i32 {
             return None;
         }
-        process::group_command_name(group)
+        Some(Foreground {
+            name: process::group_command_name(group)?,
+            pid: group as u32,
+        })
     }
 
     /// The program file of the command in the foreground, with its links resolved, or `None`
@@ -285,7 +311,10 @@ impl Pty {
     /// shell has no child.
     #[cfg(windows)]
     pub(crate) fn foreground_command(&self) -> Option<String> {
-        newest_commands(&[self.pid]).pop().flatten()
+        newest_foregrounds(&[self.pid])
+            .pop()
+            .flatten()
+            .map(|foreground| foreground.name)
     }
 
     /// The working directory of the command in the foreground, or of the shell when it is
@@ -308,6 +337,12 @@ impl Pty {
             self.reported_folder()
                 .unwrap_or_else(|| self.folder.clone()),
         )
+    }
+
+    /// Tells the shell host which Claude Code session runs in the shell's foreground, or that
+    /// none does, for the shell's terminal file.
+    pub(crate) fn record_claude_session(&self, session: Option<&crate::claude_session::SessionId>) {
+        self.connection.record_claude_session(self.shell, session);
     }
 
     /// Sends `bytes` to the shell as if they were typed.
@@ -348,17 +383,22 @@ pub(crate) fn running_commands(pids: &[u32]) -> usize {
 /// How many of the shells `pids` have a child process (`GLOSSARY.md`, Running terminal).
 #[cfg(windows)]
 pub(crate) fn running_commands(pids: &[u32]) -> usize {
-    newest_commands(pids).iter().flatten().count()
+    newest_foregrounds(pids).iter().flatten().count()
 }
 
-/// The name of the newest child process without `.exe` of each of the shells `pids`, in their
-/// order, or `None` for a shell without a child. One snapshot of the system's processes
-/// answers for all the shells, so the status poll asks this once for every terminal.
+/// The newest child process of each of the shells `pids`, in their order, with its name
+/// without `.exe`, or `None` for a shell without a child. One snapshot of the system's
+/// processes answers for all the shells, so the status poll asks this once for every terminal.
 #[cfg(windows)]
-pub(crate) fn newest_commands(pids: &[u32]) -> Vec<Option<String>> {
-    process::newest_child_names(pids)
+pub(crate) fn newest_foregrounds(pids: &[u32]) -> Vec<Option<Foreground>> {
+    process::newest_children(pids)
         .into_iter()
-        .map(|name| name.map(|name| program_name(&name).to_owned()))
+        .map(|child| {
+            child.map(|(pid, name)| Foreground {
+                name: program_name(&name).to_owned(),
+                pid,
+            })
+        })
         .collect()
 }
 

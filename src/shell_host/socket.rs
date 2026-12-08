@@ -39,6 +39,14 @@ pub(crate) fn pipe_security(sid: &str) -> String {
     format!("D:P(A;;GA;;;{sid})")
 }
 
+/// The security descriptor, in the system's SDDL, of a folder that only the user `sid` can
+/// open: one entry that gives that user every right to the folder and to the folders and files
+/// made in it, and no rights inherited from elsewhere.
+#[cfg(any(windows, test))]
+pub(crate) fn folder_security(sid: &str) -> String {
+    format!("D:P(A;OICI;FA;;;{sid})")
+}
+
 /// The FNV-1a hash of the bytes of `program`.
 fn hash(program: &Path) -> u64 {
     program

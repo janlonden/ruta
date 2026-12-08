@@ -18,6 +18,8 @@ fn every_message_to_the_host() -> Vec<ToHost> {
             args: vec!["-l".into(), "ä b".into()],
             folder: PathBuf::from("/Users/jan/code/ruta"),
             size: SIZE,
+            restored_text: b"\x1b[31m$ ls\x1b[0m\r\n\x1b[90mRestored from 4 Dec 17:42\x1b[0m\r\n"
+                .to_vec(),
         },
         ToHost::Open {
             request: RequestId(u32::MAX),
@@ -25,6 +27,7 @@ fn every_message_to_the_host() -> Vec<ToHost> {
             args: vec![],
             folder: PathBuf::from("/"),
             size: SIZE,
+            restored_text: Vec::new(),
         },
         ToHost::Input {
             shell: ShellId(7),
@@ -47,6 +50,14 @@ fn every_message_to_the_host() -> Vec<ToHost> {
             request: RequestId(4),
         },
         ToHost::Detach { shell: ShellId(5) },
+        ToHost::ClaudeSession {
+            shell: ShellId(6),
+            session: SessionId::new("83dbcdc2-77e6-4905-acf2-3eb2563223cd"),
+        },
+        ToHost::ClaudeSession {
+            shell: ShellId(6),
+            session: None,
+        },
     ]
 }
 
@@ -169,6 +180,7 @@ fn a_folder_that_is_not_utf8_round_trips() {
         args: vec![],
         folder,
         size: SIZE,
+        restored_text: Vec::new(),
     };
     assert_eq!(ToHost::decode(body(&message.encode())), Some(message));
 }

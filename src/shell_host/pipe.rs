@@ -75,7 +75,7 @@ pub(crate) struct Listener {
 }
 
 /// A security descriptor that the system allocated.
-struct Security(*mut std::ffi::c_void);
+pub(super) struct Security(*mut std::ffi::c_void);
 
 // SAFETY: the descriptor is memory of this process that nothing else frees or changes, and
 // the system only reads it.
@@ -402,23 +402,34 @@ fn overlapped(
 
 /// A security descriptor that lets only the user of this process open the pipe.
 fn only_current_user() -> io::Result<Security> {
-    let sid = current_user_sid()?;
-    let descriptor_text = wide(OsStr::new(&pipe_security(&sid)));
-    let mut descriptor = std::ptr::null_mut();
-    // SAFETY: the text ends in a NUL, and the call writes a pointer to a descriptor it
-    // allocated into `descriptor` when it succeeds, checked below.
-    let made = unsafe {
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            descriptor_text.as_ptr(),
-            SDDL_REVISION_1,
-            &raw mut descriptor,
-            std::ptr::null_mut(),
-        )
-    };
-    if made == 0 {
-        return Err(io::Error::last_os_error());
+    Security::from_text(&pipe_security(&current_user_sid()?))
+}
+
+impl Security {
+    /// The security descriptor that `text`, in the system's SDDL, describes.
+    pub(super) fn from_text(text: &str) -> io::Result<Security> {
+        let text = wide(OsStr::new(text));
+        let mut descriptor = std::ptr::null_mut();
+        // SAFETY: the text ends in a NUL, and the call writes a pointer to a descriptor it
+        // allocated into `descriptor` when it succeeds, checked below.
+        let made = unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                text.as_ptr(),
+                SDDL_REVISION_1,
+                &raw mut descriptor,
+                std::ptr::null_mut(),
+            )
+        };
+        if made == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Security(descriptor))
     }
-    Ok(Security(descriptor))
+
+    /// The descriptor, for the system's calls, which only read it.
+    pub(super) fn as_ptr(&self) -> *mut std::ffi::c_void {
+        self.0
+    }
 }
 
 /// Refuses the pipe `handle` unless the process that made it runs as the user of this process.
@@ -519,6 +530,6 @@ fn user_sid(process: HANDLE) -> io::Result<String> {
 }
 
 /// `text` as UTF-16 that ends in a NUL, for the system's calls.
-fn wide(text: &OsStr) -> Vec<u16> {
+pub(super) fn wide(text: &OsStr) -> Vec<u16> {
     text.encode_wide().chain(std::iter::once(0)).collect()
 }

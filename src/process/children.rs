@@ -25,6 +25,18 @@ pub(crate) struct Process {
     pub(crate) child: Child,
 }
 
+impl AsRef<Child> for Child {
+    fn as_ref(&self) -> &Child {
+        self
+    }
+}
+
+impl AsRef<Child> for Process {
+    fn as_ref(&self) -> &Child {
+        &self.child
+    }
+}
+
 /// A shell that Ruta started.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ShellProcess {
@@ -42,37 +54,36 @@ pub(crate) struct ShellProcess {
 pub(crate) fn newest_live_children<'a>(
     shells: &[ShellProcess],
     processes: &'a [Process],
-) -> Vec<Option<&'a Child>> {
+) -> Vec<Option<&'a Process>> {
     shells
         .iter()
         .map(|shell| {
             // The System Idle Process has the id 0 and calls 0 its parent.
             let children = processes
                 .iter()
-                .filter(|process| process.parent == shell.pid && process.pid != shell.pid)
-                .map(|process| &process.child);
+                .filter(|process| process.parent == shell.pid && process.pid != shell.pid);
             newest_live_child(shell.started, children)
         })
         .collect()
 }
 
-/// The newest child of a shell that started at `shell_started`, or `None` while the shell
-/// runs nothing. A child that has exited doesn't count. Windows reuses process ids, so a
-/// process that started before the shell is the child of an earlier process with the
-/// shell's id, and doesn't count either.
+/// The newest of `children`, the children of a shell that started at `shell_started`, each a
+/// `Child` or a `Process` that holds one, or `None` while the shell runs nothing. A child that
+/// has exited doesn't count. Windows reuses process ids, so a process that started before the
+/// shell is the child of an earlier process with the shell's id, and doesn't count either.
 #[must_use]
-pub(crate) fn newest_live_child<'a>(
+pub(crate) fn newest_live_child<'a, T: AsRef<Child> + 'a>(
     shell_started: Option<u64>,
-    children: impl IntoIterator<Item = &'a Child>,
-) -> Option<&'a Child> {
+    children: impl IntoIterator<Item = &'a T>,
+) -> Option<&'a T> {
     children
         .into_iter()
-        .filter(|child| child.threads > 0)
-        .filter(|child| match (shell_started, child.started) {
+        .filter(|child| child.as_ref().threads > 0)
+        .filter(|child| match (shell_started, child.as_ref().started) {
             (Some(shell), Some(child)) => child >= shell,
             _ => true,
         })
-        .max_by_key(|child| child.started)
+        .max_by_key(|child| child.as_ref().started)
 }
 
 #[cfg(test)]

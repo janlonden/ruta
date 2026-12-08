@@ -15,7 +15,7 @@ fn child(name: &str, started: Option<u64>) -> Child {
 
 #[test]
 fn a_shell_without_children_has_no_command() {
-    assert_eq!(newest_live_child(Some(SHELL_STARTED), &[]), None);
+    assert_eq!(newest_live_child::<Child>(Some(SHELL_STARTED), &[]), None);
 }
 
 #[test]
@@ -96,6 +96,6 @@ fn the_newest_child_of_each_of_several_shells_comes_from_one_list_of_processes()
     ];
     assert_eq!(
         newest_live_children(&shells, &processes),
-        vec![Some(&processes[2].child), None, Some(&processes[4].child)]
+        vec![Some(&processes[2]), None, Some(&processes[4])]
     );
 }

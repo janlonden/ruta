@@ -122,6 +122,46 @@ impl Screens<'_> {
     }
 }
 
+impl Screens<'_> {
+    /// The lines of the scrollback and the screen with their colors and styles, and after them
+    /// those of the alternate screen while a program shows it, as a launch after a restart
+    /// shows them above a new shell (`docs/design.md`, Windows and quitting). They hold no
+    /// modes, no cursor and no title, end on the last line that isn't empty, and leave the
+    /// theme's style and no link for what follows.
+    #[must_use]
+    pub(crate) fn text(&self) -> Vec<u8> {
+        let primary = last_filled_line(self.primary);
+        let writer = match primary {
+            Some(last) => Writer::default().lines_through(self.primary, last),
+            None => Writer::default(),
+        };
+        let alternate = self
+            .alternate
+            .as_ref()
+            .and_then(|alternate| Some((alternate.grid, last_filled_line(alternate.grid)?)));
+        let writer = match (alternate, primary) {
+            (Some((grid, last)), Some(_)) => writer
+                .background_of_the_theme()
+                .text("\r\n")
+                .lines_through(grid, last),
+            (Some((grid, last)), None) => writer.lines_through(grid, last),
+            (None, _) => writer,
+        };
+        writer.pen(Pen::default()).out.into_bytes()
+    }
+}
+
+/// The last line of `grid`, counting the scrollback, that has a cell that differs from an
+/// empty one.
+fn last_filled_line(grid: &Grid<Cell>) -> Option<i32> {
+    (grid.topmost_line().0..=grid.bottommost_line().0)
+        .rev()
+        .find(|&line| {
+            let row = &grid[Line(line)];
+            (0..row.len()).any(|column| row[Column(column)] != Cell::default())
+        })
+}
+
 /// The attributes that a cell takes from the cursor when a character is written.
 #[derive(Clone, Debug, PartialEq)]
 struct Pen {
@@ -218,12 +258,16 @@ impl Writer {
             })
     }
 
-    /// Writes every line of `grid`, oldest first, from the top left corner of the screen. A
-    /// line that wrapped gets no line break, so the new terminal wraps it too, and its reflow
-    /// after a resize matches.
+    /// Writes every line of `grid`, oldest first, from the top left corner of the screen.
     #[must_use]
     fn lines(self, grid: &Grid<Cell>) -> Writer {
-        let bottom = grid.bottommost_line().0;
+        self.lines_through(grid, grid.bottommost_line().0)
+    }
+
+    /// Writes the lines of `grid` from its oldest through `bottom`. A line that wrapped gets no
+    /// line break, so the new terminal wraps it too, and its reflow after a resize matches.
+    #[must_use]
+    fn lines_through(self, grid: &Grid<Cell>, bottom: i32) -> Writer {
         let (writer, _) =
             (grid.topmost_line().0..=bottom).fold((self, false), |(writer, continues), line| {
                 let row = &grid[Line(line)];

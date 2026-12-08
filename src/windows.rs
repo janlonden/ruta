@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use futures::StreamExt;
-use gpui::{App, AppContext, Bounds, Global, WindowHandle, point, px, size};
+use gpui::{App, AppContext, Bounds, Global, Task, WindowHandle, point, px, size};
 
 use crate::actions::{EndAllAndQuit, NewWindow, Quit, Restart};
 use crate::confirmation_view::ask_before_ending;
@@ -35,6 +35,7 @@ pub fn start(cx: &mut App) {
     start_notifications(cx);
     crate::updates::start(cx);
     crate::claude_bell::start(cx);
+    crate::window::find_claude_sessions(cx);
     start_with(saved::default_path(), Shell::login(), cx);
 }
 
@@ -46,6 +47,7 @@ pub fn start(cx: &mut App) {
 fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     let saved = saved_path.as_deref().map_or_default(saved::load);
     if let Some(path) = &saved_path {
+        crate::window::set_terminals_folder(path, cx);
         // While the shell host speaks another protocol version no terminal can start, and the
         // file belongs to the Ruta that can talk to it.
         let loaded = other_version_shells(cx).is_some().then(|| saved.clone());
@@ -103,8 +105,13 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     settings::set_sidebar_width(saved.sidebar_width, cx);
     crate::claude_bell::set_declined(saved.claude_bell_declined, cx);
     settings::set_diff_form(saved.diff_form, cx);
-    open_restored(&saved, shell, cx);
-    ask_to_end_other_version(cx);
+    let opened = open_restored(&saved, shell, cx);
+    crate::window::remove_left_over_terminal_files(saved.terminal_files(), cx);
+    cx.spawn(async move |cx| {
+        opened.await;
+        cx.update(ask_to_end_other_version);
+    })
+    .detach();
 }
 
 /// Asks whether to end the shell host that speaks another protocol version, which no window
@@ -124,13 +131,32 @@ fn ask_to_end_other_version(cx: &mut App) {
 }
 
 /// Opens the windows of `saved` with the shells that run in the shell host, or one window in
-/// the home folder when none is left to open.
-// Each window takes its own clone of `shell`, so the last could take it owned.
-#[allow(clippy::needless_pass_by_value)]
-fn open_restored(saved: &Saved, shell: Shell, cx: &mut App) {
+/// the home folder when none is left to open. When their new shells have terminal files, the
+/// windows open once the files are read off the main thread. The task ends when the windows
+/// are open.
+fn open_restored(saved: &Saved, shell: Shell, cx: &mut App) -> Task<()> {
     let running = running_shells(cx);
     let size = settings::config(cx).grid;
     let windows = saved.restore(size, &home_folder(), Path::is_dir, running.as_ref());
+    let files: Vec<String> = windows
+        .iter()
+        .flat_map(|window| &window.restored.terminals)
+        .filter_map(|terminal| terminal.terminal_file.clone())
+        .collect();
+    if files.is_empty() {
+        open_windows(windows, shell, cx);
+        return Task::ready(());
+    }
+    cx.spawn(async move |cx| {
+        crate::window::read_terminal_files(files, cx).await;
+        cx.update(|cx| open_windows(windows, shell, cx));
+    })
+}
+
+/// Opens `windows`, or one window in the home folder when there are none.
+// Each window takes its own clone of `shell`, so the last could take it owned.
+#[allow(clippy::needless_pass_by_value)]
+fn open_windows(windows: Vec<RestoredWindow>, shell: Shell, cx: &mut App) {
     if windows.is_empty() {
         open_window(Start::Folder(&home_folder()), shell.clone(), cx);
     }
@@ -152,7 +178,7 @@ fn open_new_window(shell: Shell, cx: &mut App) {
             sidebar_width: settings::sidebar_width(cx),
             shell_host: shell_host_id(cx),
         };
-        open_restored(&saved, shell, cx);
+        open_restored(&saved, shell, cx).detach();
         return;
     }
     let folder = focused_folder_of_active_window(cx).unwrap_or_else(home_folder);

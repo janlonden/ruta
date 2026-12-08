@@ -20,7 +20,7 @@ use crate::sidebar::SidebarState;
 impl RutaWindow {
     /// A window rebuilt from a saved one, with the sidebar as it was. A terminal that showed
     /// a shell that still runs in the shell host shows it again, and every other terminal gets
-    /// an idle shell in its folder.
+    /// an idle shell in its folder, below the text that a shell host saved of its old shell.
     pub(crate) fn from_saved(
         shell: Shell,
         restored: Restored,
@@ -31,12 +31,13 @@ impl RutaWindow {
         let mut this = RutaWindow::with_arrangement(shell, restored.arrangement, window, cx);
         for terminal in restored.terminals {
             let name = terminal.name.as_deref();
+            let file = terminal.terminal_file.as_deref();
             match terminal.shell {
                 Some(hosted) => {
                     this.show_hosted_shell(terminal.id, hosted, &terminal.folder, name, window, cx);
                 }
                 None => {
-                    this.start_shell(terminal.id, &terminal.folder, None, name, window, cx);
+                    this.start_shell(terminal.id, &terminal.folder, None, name, file, window, cx);
                 }
             }
         }

@@ -248,12 +248,12 @@ fn live_member_name(pid: &str, group: i32) -> Option<String> {
     (process_group == group && state != "Z").then(|| stat[open + 1..close].to_string())
 }
 
-/// The file name of the program of the newest live child of each of the processes `shells`,
-/// in their order, such as `PING.EXE`. An entry is `None` when its shell has no child or the
-/// system won't list the processes. One snapshot of the system's processes answers for all
-/// the shells.
+/// The process id and the file name of the program, such as `PING.EXE`, of the newest live
+/// child of each of the processes `shells`, in their order. An entry is `None` when its shell
+/// has no child or the system won't list the processes. One snapshot of the system's
+/// processes answers for all the shells.
 #[cfg(windows)]
-pub(crate) fn newest_child_names(shells: &[u32]) -> Vec<Option<String>> {
+pub(crate) fn newest_children(shells: &[u32]) -> Vec<Option<(u32, String)>> {
     let Some(processes) = children_of(shells) else {
         return vec![None; shells.len()];
     };
@@ -266,7 +266,7 @@ pub(crate) fn newest_child_names(shells: &[u32]) -> Vec<Option<String>> {
         .collect();
     children::newest_live_children(&shells, &processes)
         .into_iter()
-        .map(|child| child.map(|child| child.name.clone()))
+        .map(|child| child.map(|child| (child.pid, child.child.name.clone())))
         .collect()
 }
 

@@ -11,13 +11,14 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::claude_session::SessionId;
 use crate::pty::Size;
 
 /// The version of these messages. A window and a shell host of different versions can't talk,
 /// and the hello tells them so (`docs/design.md`, Updates). Change it with every change to the
 /// messages, because a restart after an update keeps the shell host only when the version
 /// stays.
-pub(crate) const VERSION: u32 = 2;
+pub(crate) const VERSION: u32 = 4;
 
 /// Whether a program that printed `printed` for the flag `--protocol-version`, or failed to
 /// (`None`), speaks `VERSION`, so that a restart into it keeps the shells (`docs/design.md`,
@@ -33,9 +34,9 @@ pub(crate) fn speaks_this_version(printed: Option<&[u8]>) -> bool {
 /// frames.
 const MAX_FRAME: usize = 8 * 1024 * 1024;
 
-/// The most bytes of a shell's state in one frame (`replay_frames`), which leaves room in
-/// `MAX_FRAME` for the other fields.
-const STATE_PART: usize = 4 * 1024 * 1024;
+/// The most bytes of a shell's state in one frame (`replay_frames`), or of the restored text
+/// in `ToHost::Open`, which leaves room in `MAX_FRAME` for the other fields.
+pub(crate) const STATE_PART: usize = 4 * 1024 * 1024;
 
 /// The bytes of a frame's length.
 const LENGTH_BYTES: usize = 4;
@@ -83,12 +84,16 @@ pub(crate) enum ToHost {
     Hello { version: u32 },
     /// Starts `program` with `args` in `folder` on a new PTY of `size`. The answer is
     /// `ToWindow::Opened` or `ToWindow::NotOpened`, and the shell's output goes to this window.
+    /// The shell host's terminal parses `restored_text` before the shell's output: the text
+    /// that a terminal shows above its new shell after a restart, which the window's terminal
+    /// shows too. It is empty for every other new shell.
     Open {
         request: RequestId,
         program: String,
         args: Vec<String>,
         folder: PathBuf,
         size: Size,
+        restored_text: Vec<u8>,
     },
     /// Bytes for the shell, as if typed.
     Input { shell: ShellId, bytes: Vec<u8> },
@@ -110,6 +115,13 @@ pub(crate) enum ToHost {
     /// Parses the shell's later output only into the shell host's terminal and sends it to no
     /// window, until a window attaches it again. The window closed, and the shell runs on.
     Detach { shell: ShellId },
+    /// The id of the Claude Code session that runs in the shell's foreground, or `None` when
+    /// none runs, which the shell host writes to the shell's terminal file, so that a launch
+    /// after a restart resumes it (`docs/design.md`, Windows and quitting).
+    ClaudeSession {
+        shell: ShellId,
+        session: Option<SessionId>,
+    },
 }
 
 /// A message from the shell host to a window. Each answer to a request names the request.
@@ -193,6 +205,7 @@ const LIST: u8 = 6;
 const ATTACH: u8 = 7;
 const HAND_OVER: u8 = 8;
 const DETACH: u8 = 9;
+const CLAUDE_SESSION: u8 = 10;
 const OPENED: u8 = 1;
 const NOT_OPENED: u8 = 2;
 const SHELLS: u8 = 3;
@@ -216,6 +229,7 @@ impl ToHost {
                 args,
                 folder,
                 size,
+                restored_text,
             } => args
                 .iter()
                 .fold(
@@ -227,7 +241,8 @@ impl ToHost {
                     |frame, arg| frame.bytes(arg.as_bytes()),
                 )
                 .path(folder)
-                .size(*size),
+                .size(*size)
+                .bytes(restored_text),
             ToHost::Input { shell, bytes } => frame.input(*shell, bytes),
             ToHost::Resize { shell, size } => frame.kind(RESIZE).shell(*shell).size(*size),
             ToHost::End { shell } => frame.kind(END).shell(*shell),
@@ -236,6 +251,11 @@ impl ToHost {
             ToHost::Attach { request, shell } => frame.kind(ATTACH).request(*request).shell(*shell),
             ToHost::HandOver { request } => frame.kind(HAND_OVER).request(*request),
             ToHost::Detach { shell } => frame.kind(DETACH).shell(*shell),
+            // A session's id is never empty, so an empty string stands for none.
+            ToHost::ClaudeSession { shell, session } => frame
+                .kind(CLAUDE_SESSION)
+                .shell(*shell)
+                .bytes(session.as_ref().map_or("", SessionId::as_str).as_bytes()),
         }
         .finish()
     }
@@ -255,13 +275,15 @@ impl ToHost {
                 let (count, fields) = fields.number()?;
                 let (args, fields) = fields.list(count, Fields::string)?;
                 let (folder, fields) = fields.path()?;
-                let (size, rest) = fields.size()?;
+                let (size, fields) = fields.size()?;
+                let (restored_text, rest) = fields.bytes()?;
                 let open = ToHost::Open {
                     request,
                     program,
                     args,
                     folder,
                     size,
+                    restored_text: restored_text.to_vec(),
                 };
                 (open, rest)
             }
@@ -297,6 +319,12 @@ impl ToHost {
             DETACH => {
                 let (shell, rest) = fields.shell()?;
                 (ToHost::Detach { shell }, rest)
+            }
+            CLAUDE_SESSION => {
+                let (shell, fields) = fields.shell()?;
+                let (session, rest) = fields.string()?;
+                let session = SessionId::new(&session);
+                (ToHost::ClaudeSession { shell, session }, rest)
             }
             _ => return None,
         };

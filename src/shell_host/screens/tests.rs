@@ -178,3 +178,97 @@ fn a_wide_character_in_the_last_column_wraps_as_it_did() {
     bytes.push_str("字 after");
     assert_round_trip(&bytes);
 }
+
+/// The rows of `grid` from the top of its scrollback to its last row that isn't empty.
+fn filled_rows(grid: &Grid<Cell>) -> Vec<Vec<Cell>> {
+    let rows: Vec<Vec<Cell>> = (grid.topmost_line().0..=grid.bottommost_line().0)
+        .map(|line| {
+            let row = &grid[alacritty_terminal::index::Line(line)];
+            (0..grid.columns())
+                .map(|column| row[Column(column)].clone())
+                .collect()
+        })
+        .collect();
+    let filled = rows
+        .iter()
+        .rposition(|row| row.iter().any(|cell| *cell != Cell::default()))
+        .map_or(0, |last| last + 1);
+    rows[..filled].to_vec()
+}
+
+/// What a new terminal of `size` shows after it parses `text`.
+fn parsed(text: &[u8], size: Size) -> ParsedTerminal {
+    let mut terminal = ParsedTerminal::new(size);
+    terminal.advance(text, Delivery::Sent);
+    terminal
+}
+
+#[test]
+fn the_saved_text_has_the_scrollback_and_the_screen_with_their_colors_and_no_modes() {
+    let mut bytes = scrollback();
+    bytes.push_str("\x1b]2;a title\x07\x1b[?2004h\x1b[?1000h\x1b[?1006h\x1b[>5u\x1b[5 q");
+    bytes.push_str("\x1b]8;;https://example.com\x1b\\\x1b[1;31mstyle and link left on");
+    for size in SIZES {
+        let mut original = parsed(bytes.as_bytes(), size);
+        let mut shown = parsed(&original.text(), size);
+        assert_eq!(
+            filled_rows(shown.term_mut().grid()),
+            filled_rows(original.term_mut().grid()),
+            "at {size:?}"
+        );
+        assert_eq!(*shown.term_mut().mode(), TermMode::default(), "at {size:?}");
+        assert_eq!(shown.title(), None, "at {size:?}");
+        // What a new shell writes after the text has no style and no link.
+        shown.advance(b"x", Delivery::Sent);
+        let grid = shown.term_mut().grid();
+        let cursor = grid.cursor.point;
+        let written = &grid[cursor.line][cursor.column - 1];
+        assert_eq!(
+            (written.c, written.fg, written.bg, written.flags),
+            (
+                'x',
+                Cell::default().fg,
+                Cell::default().bg,
+                Cell::default().flags
+            ),
+            "at {size:?}"
+        );
+        assert_eq!(written.hyperlink(), None, "at {size:?}");
+    }
+}
+
+#[test]
+fn the_saved_text_of_a_program_on_the_alternate_screen_ends_with_that_screen() {
+    let mut bytes = scrollback();
+    bytes.push_str("$ program\r\n\x1b[?1049h\x1b[H\x1b[2J\x1b[44mtop of the program\x1b[0m");
+    bytes.push_str("\x1b[10;20H\x1b[7mmiddle\x1b[0m\x1b[6;2H");
+    for size in SIZES {
+        let mut original = parsed(bytes.as_bytes(), size);
+        let text = original.text();
+        // The text leaves the terminal as it was.
+        assert_eq!(
+            original.take_replay(),
+            parsed(bytes.as_bytes(), size).take_replay(),
+            "at {size:?}"
+        );
+        let mut shown = parsed(&text, size);
+        let program = filled_rows(original.term_mut().grid());
+        original.term_mut().swap_alt();
+        let under = filled_rows(original.term_mut().grid());
+        assert_eq!(
+            filled_rows(shown.term_mut().grid()),
+            [under, program].concat(),
+            "at {size:?}"
+        );
+        assert!(
+            !shown.term_mut().mode().contains(TermMode::ALT_SCREEN),
+            "at {size:?}"
+        );
+    }
+}
+
+#[test]
+fn the_saved_text_of_an_empty_terminal_is_empty() {
+    assert_eq!(parsed(b"", SIZES[0]).text(), b"");
+    assert_eq!(parsed(b"\r\n\r\n\x1b[31m", SIZES[0]).text(), b"");
+}

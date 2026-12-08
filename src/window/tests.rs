@@ -45,6 +45,7 @@ mod menu;
 mod minimized;
 mod mouse;
 mod reload;
+mod restored;
 mod search;
 mod search_in_files;
 mod sheet;
@@ -471,6 +472,23 @@ fn open_headless(
     window_size: Size<Pixels>,
     finish: impl FnOnce(RutaWindow, &mut Context<RutaWindow>) -> RutaWindow + 'static,
 ) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
+    open_headless_with(
+        window_size,
+        |_| {},
+        |window, cx| {
+            let this = RutaWindow::new(sh(), folder, window, cx);
+            finish(this, cx)
+        },
+    )
+}
+
+/// A window of `window_size` for screenshots that `build` makes, after `prepare` has set up the
+/// app. It reports the light appearance.
+fn open_headless_with(
+    window_size: Size<Pixels>,
+    prepare: impl FnOnce(&mut App),
+    build: impl FnOnce(&mut Window, &mut Context<RutaWindow>) -> RutaWindow,
+) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
     let mut cx = HeadlessAppContext::with_platform(
         crate::test_text_system(),
         Arc::new(()),
@@ -480,14 +498,10 @@ fn open_headless(
     cx.update(|cx| {
         settings::apply(Ok(Config::defaults(Platform::current())), cx);
         connect_to_test_shell_host(cx);
+        prepare(cx);
     });
     let window = cx
-        .open_window(window_size, |window, cx| {
-            cx.new(|cx| {
-                let this = RutaWindow::new(sh(), folder, window, cx);
-                finish(this, cx)
-            })
-        })
+        .open_window(window_size, |window, cx| cx.new(|cx| build(window, cx)))
         .unwrap();
     cx.run_until_parked();
     (cx, window)

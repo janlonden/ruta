@@ -1,8 +1,9 @@
 //! The shell host: the `ruta` process that owns the shells, and a window's connection to it
 //! (`docs/adr/0008-a-shell-host-keeps-the-shells-running-after-ruta-quits.md`). A window talks
 //! to it over a Unix socket on macOS and Linux, and over a named pipe on Windows. `parsed`,
-//! `protocol`, `screens` and `socket` are in the pure core, and this file, `connection`,
-//! `feed`, `other_version`, `pipe` and `serve` are in the edge layer.
+//! `protocol`, `screens`, `socket` and `terminal_file` are in the pure core, and this file,
+//! `connection`, `feed`, `files`, `other_version`, `pipe`, `serve` and `session_end` are in the
+//! edge layer.
 
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Read};
@@ -17,6 +18,7 @@ use anyhow::Context;
 
 mod connection;
 mod feed;
+mod files;
 mod other_version;
 mod parsed;
 #[cfg(windows)]
@@ -24,7 +26,9 @@ mod pipe;
 mod protocol;
 mod screens;
 mod serve;
+mod session_end;
 mod socket;
+mod terminal_file;
 
 #[cfg(windows)]
 use pipe::{Listener as StreamListener, Stream};
@@ -33,6 +37,8 @@ pub(crate) use connection::Connection;
 pub(crate) use feed::Feed;
 pub(crate) use other_version::{OtherVersion, end_shell_host};
 pub(crate) use protocol::{HostId, ListedShell, RunningShells, ShellId};
+use terminal_file::TerminalFile;
+pub(crate) use terminal_file::file_name;
 
 /// The flag that makes `ruta` the shell host, followed by the socket's path, or the named
 /// pipe's name on Windows.
@@ -54,6 +60,9 @@ const PATIENCE: Duration = Duration::from_secs(5);
 
 /// How often a window tries to connect while the shell host starts.
 const CONNECT_INTERVAL: Duration = Duration::from_millis(10);
+
+/// The folder of the terminal files, in the folder of the saved windows.
+const TERMINALS: &str = "terminals";
 
 /// The bytes of one read from the socket.
 const READ_SIZE: usize = 64 * 1024;
@@ -125,10 +134,70 @@ fn printed_version(program: &Path) -> Option<Vec<u8>> {
 pub fn run(socket: &Path) -> anyhow::Result<()> {
     #[cfg(unix)]
     crate::process::start_session();
+    let terminals = terminals_folder()?;
     if let Some(listener) = serve::bind(socket)? {
-        serve::serve(&listener, socket);
+        serve::serve(&listener, socket, &terminals, session_end::watch);
     }
     Ok(())
+}
+
+/// The folder `terminals` in the folder of the saved windows, where the shell host writes the
+/// file of each terminal (`docs/design.md`, Windows and quitting).
+///
+/// # Errors
+///
+/// Returns why the folder of the saved windows is unknown.
+pub(crate) fn terminals_folder() -> anyhow::Result<PathBuf> {
+    let saved = crate::saved::default_path().context("finding the folder of the saved windows")?;
+    terminals_folder_next_to(&saved).context("finding the folder of the saved windows")
+}
+
+/// The folder of the terminal files next to the saved windows at `saved`, or `None` when
+/// `saved` has no folder.
+pub(crate) fn terminals_folder_next_to(saved: &Path) -> Option<PathBuf> {
+    Some(saved.parent()?.join(TERMINALS))
+}
+
+/// What the new shell of a terminal gets from the terminal file of the shell that a logout or a
+/// reboot ended.
+#[derive(Default)]
+pub(crate) struct RestoredShell {
+    /// The restored text above the new shell: the text that a shell host saved, and the dim
+    /// line with the local time of the write.
+    pub(crate) restored_text: Vec<u8>,
+    /// The Claude Code session that ran in the terminal, which the new shell resumes.
+    pub(crate) claude_session: Option<crate::claude_session::SessionId>,
+}
+
+/// What a terminal gets from the file `name` in the folder `terminals`, which is nothing when
+/// the file is missing or damaged.
+pub(crate) fn restored_shell(terminals: &Path, name: &str) -> RestoredShell {
+    // Without the file the terminal starts empty, as a new terminal does.
+    std::fs::read(terminals.join(name))
+        .ok()
+        .and_then(|bytes| TerminalFile::decode(&bytes))
+        .map_or_default(|file| RestoredShell {
+            restored_text: file.restored_text(crate::local_time::utc_offset(file.saved_seconds())),
+            claude_session: file.claude_session,
+        })
+}
+
+/// Removes the files in the folder `terminals` that are left over once a launch has restored
+/// its windows on the shell host `host`: those that the saved windows don't name in `named`,
+/// of every other shell host (`docs/design.md`, Windows and quitting).
+pub(crate) fn remove_left_over_files(terminals: &Path, named: &[String], host: HostId) {
+    // Without the folder no shell host has written a file.
+    let Ok(entries) = std::fs::read_dir(terminals) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if terminal_file::is_left_over(&name.to_string_lossy(), named, host) {
+            // A file that stays is removed at the next launch, which is all that this one
+            // could do about it.
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Where the shell host of the running program listens: a socket in the folder of the saved

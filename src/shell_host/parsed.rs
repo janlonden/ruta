@@ -124,14 +124,28 @@ impl ParsedTerminal {
             let _ = self.end_sync(Delivery::Kept);
         }
         let title = lock(&self.listener.0).title.clone();
-        let state = if self.term.mode().contains(TermMode::ALT_SCREEN) {
-            self.state_on_the_alternate_screen(title.as_deref())
-        } else {
-            self.screens(None, *self.term.mode(), title.as_deref())
-                .rebuild()
-        };
+        // `Screens::rebuild` names one lifetime of the screens, and `build` makes its own.
+        #[allow(clippy::redundant_closure_for_method_calls)]
+        let state = self.build(title.as_deref(), |screens| screens.rebuild());
         let bell = std::mem::take(&mut self.unreceived_bell);
         Replay { state, bell }
+    }
+
+    /// The text that the shell host writes to the shell's file: the scrollback and the screens
+    /// without the modes (`Screens::text`).
+    pub(crate) fn text(&mut self) -> Vec<u8> {
+        // `Screens::text` names one lifetime of the screens, and `build` makes its own.
+        #[allow(clippy::redundant_closure_for_method_calls)]
+        self.build(None, |screens| screens.text())
+    }
+
+    /// What `build` makes of the screens of the terminal, with `title`.
+    fn build(&mut self, title: Option<&str>, build: impl Fn(&Screens) -> Vec<u8>) -> Vec<u8> {
+        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+            self.on_the_alternate_screen(title, build)
+        } else {
+            build(&self.screens(None, *self.term.mode(), title))
+        }
     }
 
     /// The screens of the terminal under `alternate`, in `mode`, with `title`.
@@ -151,10 +165,14 @@ impl ParsedTerminal {
         }
     }
 
-    /// The state while a program shows the alternate screen. alacritty's `Term` shows the
-    /// normal screen under it only after `swap_alt`, and the swap back clears the alternate
-    /// screen, so a copy of it goes back in place.
-    fn state_on_the_alternate_screen(&mut self, title: Option<&str>) -> Vec<u8> {
+    /// What `build` makes of the screens while a program shows the alternate screen.
+    /// alacritty's `Term` shows the normal screen under it only after `swap_alt`, and the swap
+    /// back clears the alternate screen, so a copy of it goes back in place.
+    fn on_the_alternate_screen(
+        &mut self,
+        title: Option<&str>,
+        build: impl Fn(&Screens) -> Vec<u8>,
+    ) -> Vec<u8> {
         let mode = *self.term.mode();
         let alternate = self.term.grid().clone();
         self.term.swap_alt();
@@ -162,7 +180,7 @@ impl ParsedTerminal {
             grid: &alternate,
             primary_keyboard: *self.term.mode(),
         };
-        let state = self.screens(Some(shown), mode, title).rebuild();
+        let state = build(&self.screens(Some(shown), mode, title));
         self.term.swap_alt();
         *self.term.grid_mut() = alternate;
         // The swaps set the Kitty keyboard flags from the top of their stack, which a program

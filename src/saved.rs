@@ -10,7 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::arrangement::Arrangement;
 use crate::grid::{GridSize, Rect, TerminalId};
 use crate::preview::DiffForm;
-use crate::shell_host::{HostId, RunningShells, ShellId};
+use crate::shell_host::{HostId, RunningShells, ShellId, file_name};
 use crate::sidebar::SidebarState;
 
 mod file;
@@ -136,6 +136,7 @@ impl SavedWindow {
                 },
                 name: saved.name.clone(),
                 shell: saved.shell,
+                terminal_file: None,
             })
             .collect();
         Restored {
@@ -188,6 +189,7 @@ fn first_launch(size: GridSize, home: &Path) -> Restored {
             folder: home.to_path_buf(),
             name: None,
             shell: None,
+            terminal_file: None,
         }],
         home: home.to_path_buf(),
     }
@@ -269,15 +271,19 @@ impl Restored {
         }
     }
 
-    /// The window with a new shell in the folder of each terminal, for the shells of a shell
-    /// host that is gone.
+    /// The window with a new shell in the folder of each terminal, for the shells of `host`, a
+    /// shell host that is gone. Each terminal that showed one of its shells shows the text
+    /// that `host` saved of it above the new shell.
     #[must_use]
-    pub(crate) fn with_new_shells(self) -> Restored {
+    pub(crate) fn with_new_shells(self, host: Option<HostId>) -> Restored {
         let terminals = self
             .terminals
             .into_iter()
             .map(|terminal| RestoredTerminal {
                 shell: None,
+                terminal_file: host
+                    .zip(terminal.shell)
+                    .map(|(host, shell)| file_name(host, shell)),
                 ..terminal
             })
             .collect();
@@ -299,6 +305,7 @@ impl Restored {
                 folder: restored.home.clone(),
                 name: None,
                 shell: Some(shell),
+                terminal_file: None,
             });
             Restored {
                 arrangement,
@@ -321,6 +328,9 @@ pub(crate) struct RestoredTerminal {
     pub(crate) name: Option<String>,
     /// The shell of the shell host that it shows.
     pub(crate) shell: Option<ShellId>,
+    /// The name of the terminal file whose text shows above the new shell, after a logout or a
+    /// reboot ended the shell that the terminal showed (`docs/design.md`, Windows and quitting).
+    pub(crate) terminal_file: Option<String>,
 }
 
 /// Where a window was on screen, in pixels.
@@ -418,7 +428,8 @@ impl Saved {
     /// the shell host, or `None` without one. When the shell host is the one that numbered the
     /// saved shells, a terminal whose shell ended is gone, and a window with no terminal left
     /// doesn't open. Another shell host, such as a new one after a logout or a reboot, or none,
-    /// knows none of the saved shells, so each terminal starts a new shell in its folder. A
+    /// knows none of the saved shells, so each terminal starts a new shell in its folder, below
+    /// the text that the old shell host saved of its shell. A
     /// running shell that no terminal showed goes to the first window, or to a window of its
     /// own when none opens. No windows means a first launch.
     pub(crate) fn restore(
@@ -450,7 +461,9 @@ impl Saved {
                         .rebuild(size, home, &is_folder)
                         .without_ended_shells(|shell| running.contains(&shell))
                 } else {
-                    window.rebuild(size, home, &is_folder).with_new_shells()
+                    window
+                        .rebuild(size, home, &is_folder)
+                        .with_new_shells(self.shell_host)
                 },
                 bounds: window.bounds,
                 sidebar: window.sidebar,
@@ -510,6 +523,17 @@ impl Saved {
             .flat_map(|window| window.terminals.iter().chain(&window.minimized))
             .filter_map(|terminal| terminal.shell)
             .collect()
+    }
+
+    /// The names of the terminal files of the shells that the saved terminals show, which a
+    /// launch keeps.
+    pub(crate) fn terminal_files(&self) -> Vec<String> {
+        self.shell_host.map_or_default(|host| {
+            self.shells()
+                .into_iter()
+                .map(|shell| file_name(host, shell))
+                .collect()
+        })
     }
 
     /// The saved windows that have terminals, the font size change, the answer to the bell's

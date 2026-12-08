@@ -1,15 +1,16 @@
 //! The app's connection to the shell host, which every window opens its shells through. This
 //! module is in the shell.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use futures::channel::mpsc::UnboundedReceiver;
-use gpui::App;
+use gpui::{App, AsyncApp};
 
 use crate::pty::{Event, Pty};
-use crate::shell_host::{Connection, HostId, OtherVersion, RunningShells, ShellId};
+use crate::shell_host::{Connection, HostId, OtherVersion, RestoredShell, RunningShells, ShellId};
 use crate::shell_program::Shell;
 use crate::terminal_view::INITIAL_SIZE;
 
@@ -77,7 +78,71 @@ pub(crate) fn connect_to_test_shell_host_at(socket: &Path, cx: &mut App) {
     cx.set_global(ShellHost::connected(socket, Connection::connect(socket)));
 }
 
+/// The folder of the terminal files next to the saved windows, which a launch reads and
+/// clears (`docs/design.md`, Windows and quitting).
+struct TerminalsFolder(PathBuf);
+
+impl gpui::Global for TerminalsFolder {}
+
+/// Keeps the folder of the terminal files next to the saved windows at `saved_path`.
+pub(crate) fn set_terminals_folder(saved_path: &Path, cx: &mut App) {
+    if let Some(folder) = crate::shell_host::terminals_folder_next_to(saved_path) {
+        cx.set_global(TerminalsFolder(folder));
+    }
+}
+
+/// What the new shells of a launch's restored terminals get from their terminal files, by the
+/// name of the file, until each new shell takes its own.
+struct RestoredShells(HashMap<String, RestoredShell>);
+
+impl gpui::Global for RestoredShells {}
+
+/// Reads the terminal files `names` on the background executor, for the new shells that
+/// `take_restored_shell` gives them to. A launch opens its windows after it, because a terminal
+/// parses its restored text before its shell's first output.
+pub(crate) async fn read_terminal_files(names: Vec<String>, cx: &mut AsyncApp) {
+    let terminals = cx.update(|cx| {
+        cx.try_global::<TerminalsFolder>()
+            .map(|terminals| terminals.0.clone())
+    });
+    let Some(terminals) = terminals else {
+        return;
+    };
+    let shells = cx
+        .background_executor()
+        .spawn(async move {
+            names
+                .into_iter()
+                .map(|name| {
+                    let shell = crate::shell_host::restored_shell(&terminals, &name);
+                    (name, shell)
+                })
+                .collect()
+        })
+        .await;
+    cx.update(|cx| keep_restored_shells(shells, cx));
+}
+
+/// Keeps `shells`, what the new shells get from the terminal files of their names, for
+/// `take_restored_shell`.
+pub(crate) fn keep_restored_shells(shells: HashMap<String, RestoredShell>, cx: &mut App) {
+    cx.set_global(RestoredShells(shells));
+}
+
+/// What a new shell gets from the terminal file `name`, which `read_terminal_files` read, or
+/// nothing when `name` is `None` or the launch read no such file.
+pub(crate) fn take_restored_shell(name: Option<&str>, cx: &mut App) -> RestoredShell {
+    let Some(name) = name.filter(|_| cx.has_global::<RestoredShells>()) else {
+        return RestoredShell::default();
+    };
+    cx.global_mut::<RestoredShells>()
+        .0
+        .remove(name)
+        .unwrap_or_default()
+}
+
 /// Starts `shell` in `folder` in a new PTY, and returns it with the receiver of its events.
+/// The terminal shows `restored_text` above the new shell.
 ///
 /// # Errors
 ///
@@ -85,13 +150,14 @@ pub(crate) fn connect_to_test_shell_host_at(socket: &Path, cx: &mut App) {
 pub(crate) fn spawn(
     shell: &Shell,
     folder: &Path,
+    restored_text: &[u8],
     cx: &App,
 ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
     match cx.try_global::<ShellHost>() {
         Some(ShellHost {
             connection: Ok(connection),
             ..
-        }) => Pty::spawn(connection, shell, folder, INITIAL_SIZE),
+        }) => Pty::spawn(connection, shell, folder, INITIAL_SIZE, restored_text),
         Some(ShellHost {
             connection: Err(problem),
             ..
@@ -120,6 +186,24 @@ pub(crate) fn running_shells(cx: &mut App) -> Option<RunningShells> {
 /// or `None` before it listed its shells.
 pub(crate) fn shell_host_id(cx: &App) -> Option<HostId> {
     Some(cx.try_global::<ShellHost>()?.running.as_ref()?.host)
+}
+
+/// Removes the terminal files that no saved window names in `named`, at a launch. The launch
+/// reads only files that the saved windows name, so the removal can run beside the read. It
+/// keeps the files of the shell host that numbers the shells now, because the launch shows
+/// each of its shells. Without a shell host that answered, it keeps every file for the next
+/// launch.
+pub(crate) fn remove_left_over_terminal_files(named: Vec<String>, cx: &App) {
+    let (Some(host), Some(terminals)) = (shell_host_id(cx), cx.try_global::<TerminalsFolder>())
+    else {
+        return;
+    };
+    let terminals = terminals.0.clone();
+    cx.background_executor()
+        .spawn(async move {
+            crate::shell_host::remove_left_over_files(&terminals, &named, host);
+        })
+        .detach();
 }
 
 /// Shows `shell`, one of `running_shells`, in a new terminal state, or `None` when it ended

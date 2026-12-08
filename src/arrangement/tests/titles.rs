@@ -41,10 +41,7 @@ fn a_terminal_that_starts_in_the_minimized_bar_gets_the_ended_mark_when_its_comm
         .started(second, "zsh", None)
         .unwrap();
     let running = started
-        .poll(&[
-            (first, Some("sleep".into())),
-            (second, Some("sleep".into())),
-        ])
+        .poll(&[(first, Some("sleep")), (second, Some("sleep"))])
         .unwrap();
     let ended = running.poll(&[(first, None), (second, None)]).unwrap();
     assert_eq!(ended.status(first).unwrap().mark(), Mark::Idle);
@@ -66,10 +63,7 @@ fn minimizing_takes_the_command_typed_after_the_last_poll() {
 fn a_poll_that_changes_no_title_or_mark_changes_nothing() {
     let (arrangement, first, _) = two_started();
     assert_eq!(arrangement.poll(&[(first, None)]), None);
-    assert_eq!(
-        arrangement.poll(&[(TerminalId(9), Some("vim".into()))]),
-        None
-    );
+    assert_eq!(arrangement.poll(&[(TerminalId(9), Some("vim"))]), None);
 }
 
 #[test]
