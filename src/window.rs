@@ -370,7 +370,7 @@ impl RutaWindow {
     }
 
     /// The terminals that have a view, in the order of their ids.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn terminals_with_views(&self) -> Vec<TerminalId> {
         let mut ids: Vec<TerminalId> = self.terminals.keys().copied().collect();
         ids.sort_unstable();
