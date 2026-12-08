@@ -230,6 +230,14 @@ impl RutaWindow {
         self.focus_terminal(window, cx);
     }
 
+    /// Gives the keyboard to the shown sidebar, with its first entry selected when none is.
+    pub(super) fn sidebar_takes_keyboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sidebar
+            .view
+            .update(cx, |view, cx| view.take_keyboard(window, cx));
+        cx.notify();
+    }
+
     /// Gives the keyboard to the shown sidebar. It skips `take_keyboard`, so a sidebar with no
     /// selection doesn't get its first entry selected.
     pub(super) fn focus_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {

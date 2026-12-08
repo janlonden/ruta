@@ -109,7 +109,7 @@ fn esc_in_the_preview_of_the_sidebar_gives_the_keyboard_back_to_the_shown_sideba
         ),
         (Transition::ClosePreview, at(Keyboard::Preview)),
     ]);
-    assert_eq!(outcome.keyboard, KeyboardTo::Sidebar);
+    assert_eq!(outcome.keyboard, KeyboardTo::SidebarSelecting);
     let hidden = Where {
         keyboard: Keyboard::Preview,
         sidebar_shown: false,
@@ -133,7 +133,7 @@ fn closing_the_preview_while_the_sidebar_has_the_keyboard_leaves_it_there() {
         ),
         (Transition::ClosePreview, at(Keyboard::Sidebar)),
     ]);
-    assert_eq!(outcome.keyboard, KeyboardTo::Sidebar);
+    assert_eq!(outcome.keyboard, KeyboardTo::SidebarSelecting);
 }
 
 #[test]
@@ -255,7 +255,11 @@ fn a_window_key_that_changes_the_arrangement_or_moves_the_keyboard_closes_the_pr
         assert_eq!(outcome.keyboard, KeyboardTo::Terminal, "{command:?}");
         let (state, outcome) = command_with_preview(command, Keyboard::Sidebar, Opener::Terminal);
         assert_eq!(state.preview(), None, "{command:?}");
-        assert_eq!(outcome.keyboard, KeyboardTo::Sidebar, "{command:?}");
+        assert_eq!(
+            outcome.keyboard,
+            KeyboardTo::SidebarSelecting,
+            "{command:?}"
+        );
     }
 }
 
@@ -299,7 +303,11 @@ fn the_sidebar_keys_that_give_a_terminal_the_keyboard_close_the_preview_and_run_
     ] {
         let (state, outcome) = command_with_preview(command, Keyboard::Sidebar, Opener::FileSearch);
         assert_eq!(state.preview(), None, "{command:?}");
-        assert_eq!(outcome.keyboard, KeyboardTo::Sidebar, "{command:?}");
+        assert_eq!(
+            outcome.keyboard,
+            KeyboardTo::SidebarSelecting,
+            "{command:?}"
+        );
     }
 }
 
@@ -337,7 +345,7 @@ fn a_window_command_in_a_box_from_the_preview_closes_the_preview_after_the_box()
     assert_eq!(
         outcome,
         Outcome {
-            keyboard: KeyboardTo::Sidebar,
+            keyboard: KeyboardTo::SidebarSelecting,
             closed: vec![Kind::Palette]
         }
     );

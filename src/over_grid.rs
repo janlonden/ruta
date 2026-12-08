@@ -104,7 +104,11 @@ pub(crate) enum KeyboardTo {
     Stay,
     Box,
     Terminal,
+    /// The sidebar as it is, which a box that closes gives the keyboard back to.
     Sidebar,
+    /// The sidebar with its first entry selected when none is, as a preview that closes gives
+    /// it, so the keyboard comes back as it does by the sidebar's own keys.
+    SidebarSelecting,
     Preview,
 }
 
@@ -190,7 +194,7 @@ impl<B, P> OverGrid<B, P> {
                 let keyboard = match closing.keyboard {
                     KeyboardTo::Stay | KeyboardTo::Box => at.keyboard,
                     KeyboardTo::Terminal => Keyboard::Grid,
-                    KeyboardTo::Sidebar => Keyboard::Sidebar,
+                    KeyboardTo::Sidebar | KeyboardTo::SidebarSelecting => Keyboard::Sidebar,
                     KeyboardTo::Preview => Keyboard::Preview,
                 };
                 if state.preview.is_none() || !closes_preview(command, keyboard) {
@@ -256,7 +260,7 @@ impl<B, P> OverGrid<B, P> {
         let keyboard = if self.boxes.is_some() {
             KeyboardTo::Stay
         } else if returns_to_sidebar(at, preview.opener) {
-            KeyboardTo::Sidebar
+            KeyboardTo::SidebarSelecting
         } else {
             KeyboardTo::Terminal
         };

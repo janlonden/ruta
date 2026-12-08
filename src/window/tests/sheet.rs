@@ -265,6 +265,40 @@ fn a_click_on_the_veil_closes_a_preview_from_the_sidebar_and_the_sidebar_has_the
     assert!(sidebar_has_keyboard(&window, &mut cx));
 }
 
+/// The keyboard comes back to the sidebar from a preview with an entry selected, as it does
+/// when it moves there by Cmd+Shift+E, also after the sidebar followed the terminal to another
+/// folder and lost its selection.
+#[gpui::test]
+fn a_preview_that_closes_to_a_sidebar_with_nothing_selected_selects_its_first_entry(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("sheet-veil-first", &[("a.txt", "a\n")]);
+    let other = testing::repo(
+        "sheet-veil-first-other",
+        &[("b.txt", "b\n"), ("c.txt", "c\n")],
+    );
+    let (window, mut cx) = open(&repo, cx);
+    cx.simulate_resize(size(px(1600.), px(800.)));
+    wait_for("the sidebar lists the file", &mut cx, |cx| {
+        entries(&window, cx) == ["a.txt"]
+    });
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-e enter"));
+    wait_for("the file loads", &mut cx, |cx| {
+        preview(&window, cx).is_some()
+    });
+    let id = focused(&window, &mut cx);
+    let cd = format!("cd '{}'\r", other.display()).leak();
+    write_to_shell(&window, id, cd.as_bytes(), &mut cx);
+    wait_for("the sidebar follows the terminal", &mut cx, |cx| {
+        entries(&window, cx) == ["b.txt", "c.txt"]
+    });
+    assert_eq!(selected(&window, &mut cx), None);
+    click_veil(10., &mut cx);
+    assert_eq!(preview(&window, &mut cx), None);
+    assert!(sidebar_has_keyboard(&window, &mut cx));
+    assert_eq!(selected(&window, &mut cx).as_deref(), Some("b.txt"));
+}
+
 #[gpui::test]
 fn a_click_on_the_veil_closes_a_preview_from_the_file_search_and_the_terminal_has_the_keyboard(
     cx: &mut TestAppContext,

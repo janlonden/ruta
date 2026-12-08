@@ -883,6 +883,7 @@ impl RutaWindow {
             }
             KeyboardTo::Terminal => self.focus_terminal(window, cx),
             KeyboardTo::Sidebar => self.focus_sidebar(window, cx),
+            KeyboardTo::SidebarSelecting => self.sidebar_takes_keyboard(window, cx),
             KeyboardTo::Preview => {
                 if let Some(preview) = self.preview() {
                     preview.read(cx).keyboard_handle(cx).focus(window, cx);
