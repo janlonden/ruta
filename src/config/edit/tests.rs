@@ -174,3 +174,15 @@ fn a_key_of_three_parts_names_a_table_in_a_table() {
         Err(Problem::NotTable("colors.light".to_string()))
     );
 }
+
+#[test]
+fn a_new_table_goes_below_the_comments_at_the_end_of_the_file() {
+    assert_eq!(
+        written("# mine\n", "theme.dark", "Nord"),
+        "# mine\n\n[theme]\ndark = \"Nord\"\n"
+    );
+    assert_eq!(
+        written("editor = \"vim\"\n\n# the end\n", "theme.dark", "Nord"),
+        "editor = \"vim\"\n\n# the end\n\n[theme]\ndark = \"Nord\"\n"
+    );
+}

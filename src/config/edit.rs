@@ -40,6 +40,10 @@ pub(crate) fn set(text: Option<&str>, key: &str, value: Value) -> Result<String,
         .unwrap_or_default()
         .parse()
         .map_err(|_| Problem::NotToml)?;
+    let new_table = key
+        .split_once('.')
+        .map(|(first, _)| first)
+        .filter(|first| !document.contains_key(first));
     // Each dotted path before the last part, such as `colors` and `colors.light` of
     // `colors.light.red`, names a table.
     let table = key
@@ -72,7 +76,24 @@ pub(crate) fn set(text: Option<&str>, key: &str, value: Value) -> Result<String,
         // `toml_edit` uses `Item::None` for a key it took out, and the parse never gives one.
         Some(item @ Item::None) => *item = Item::Value(value),
     }
+    if let Some(name) = new_table {
+        below_the_end(&mut document, name);
+    }
     Ok(document.to_string())
+}
+
+/// Moves the comments and blank lines at the end of `document` above the new table `name`,
+/// which `toml_edit` would put above them, so the table goes at the end of the file.
+fn below_the_end(document: &mut DocumentMut, name: &str) {
+    let end = document.trailing().as_str().unwrap_or_default().to_string();
+    if end.trim().is_empty() {
+        return;
+    }
+    let Some(table) = document.get_mut(name).and_then(Item::as_table_mut) else {
+        return;
+    };
+    table.decor_mut().set_prefix(format!("{end}\n"));
+    document.set_trailing("");
 }
 
 /// The part of the dotted `key` after its last dot.
