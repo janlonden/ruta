@@ -3,6 +3,7 @@
 use std::time::{Duration, Instant};
 
 use super::*;
+use crate::config::NOTIFY_AFTER;
 use crate::shell_integration::{EndedCommand, ExitStatus};
 
 /// A poll that finds only the command in the foreground, as from a shell that prints no
@@ -13,11 +14,11 @@ trait Update {
 
 impl Update for Status {
     fn update(&self, command: Option<&str>) -> Option<Status> {
-        let poll = Poll {
+        let round = Round {
             now: Instant::now(),
-            notify_after: Duration::from_secs(10),
+            notify_after: NOTIFY_AFTER,
         };
-        self.poll(found(command, None), Place::InActiveWindow, poll)
+        self.poll(found(command, None), Place::InActiveWindow, round)
     }
 }
 
@@ -227,7 +228,7 @@ fn a_bell_in_a_minimized_terminal_keeps_the_mark_until_it_is_restored_and_seen()
     assert_eq!(status.see().unwrap().mark(), Mark::Running);
 }
 
-/// The instants of a test's polls, counted in seconds from its start.
+/// The instants of a test's rounds of the poll, counted in seconds from its start.
 struct Clock(Instant);
 
 impl Clock {
@@ -239,15 +240,15 @@ impl Clock {
         self.0 + Duration::from_secs_f32(seconds)
     }
 
-    /// A poll at `seconds` with the default threshold of 10 seconds.
-    fn poll(&self, seconds: f32) -> Poll {
-        self.poll_with(seconds, 10)
+    /// A round at `seconds` with the default threshold.
+    fn round(&self, seconds: f32) -> Round {
+        self.round_with(seconds, NOTIFY_AFTER)
     }
 
-    fn poll_with(&self, seconds: f32, notify_after_seconds: u64) -> Poll {
-        Poll {
+    fn round_with(&self, seconds: f32, notify_after: Duration) -> Round {
+        Round {
             now: self.at(seconds),
-            notify_after: Duration::from_secs(notify_after_seconds),
+            notify_after,
         }
     }
 
@@ -267,19 +268,19 @@ impl Clock {
     }
 }
 
-/// What a poll found: the command in the foreground and the last `D` mark.
-fn found(command: Option<&str>, last_ended: Option<EndedCommand>) -> Polled<'_> {
-    Polled {
+/// What a round found: the command in the foreground and the last `D` mark.
+fn found(command: Option<&str>, last_ended: Option<EndedCommand>) -> Found<'_> {
+    Found {
         command,
         last_ended,
     }
 }
 
-/// The status after a poll at `poll` that finds `polled` in a terminal at `place`, also when
-/// nothing changed.
-fn polled(status: &Status, polled: Polled, place: Place, poll: Poll) -> Status {
+/// The status after `round` finds `found` in a terminal at `place`, also when nothing
+/// changed.
+fn polled(status: &Status, found: Found, place: Place, round: Round) -> Status {
     status
-        .poll(polled, place, poll)
+        .poll(found, place, round)
         .unwrap_or_else(|| status.clone())
 }
 
@@ -293,13 +294,13 @@ fn after_command(
     place: Place,
     clock: &Clock,
 ) -> Status {
-    let running = polled(status, found(Some(command), None), place, clock.poll(0.));
+    let running = polled(status, found(Some(command), None), place, clock.round(0.));
     let report = clock.reported(Some(0.), seconds, exit_status);
     polled(
         &running,
         found(None, Some(report)),
         place,
-        clock.poll(seconds),
+        clock.round(seconds),
     )
 }
 
@@ -415,14 +416,14 @@ fn a_threshold_of_0_gives_no_mark_in_the_grid_and_no_notification() {
             status,
             found(Some("make"), None),
             Place::InActiveWindow,
-            clock.poll_with(0., 0),
+            clock.round_with(0., Duration::ZERO),
         );
         let report = clock.reported(Some(0.), 600., ExitStatus::Failed(2));
         polled(
             &running,
             found(None, Some(report)),
             Place::InActiveWindow,
-            clock.poll_with(600., 0),
+            clock.round_with(600., Duration::ZERO),
         )
     };
     let in_grid = after(&Status::new("zsh"));
@@ -438,13 +439,13 @@ fn without_marks_the_run_time_counts_between_the_polls_and_the_exit_status_is_un
     let clock = Clock::new();
     let place = Place::InActiveWindow;
     let status = Status::new("sh");
-    let running = polled(&status, found(Some("sleep"), None), place, clock.poll(0.));
-    let still = polled(&running, found(Some("sleep"), None), place, clock.poll(5.));
-    let ended = polled(&still, found(None, None), place, clock.poll(10.));
+    let running = polled(&status, found(Some("sleep"), None), place, clock.round(0.));
+    let still = polled(&running, found(Some("sleep"), None), place, clock.round(5.));
+    let ended = polled(&still, found(None, None), place, clock.round(10.));
     assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
     assert_eq!(ended.ended_notice().unwrap().body, "Finished");
 
-    let short = polled(&running, found(None, None), place, clock.poll(9.5));
+    let short = polled(&running, found(None, None), place, clock.round(9.5));
     assert_eq!(short.mark(), Mark::Idle);
 }
 
@@ -456,14 +457,14 @@ fn a_d_mark_that_arrives_after_the_poll_saw_the_command_end_gives_its_exit_statu
         &Status::new("zsh"),
         found(Some("make"), None),
         place,
-        clock.poll(0.),
+        clock.round(0.),
     );
-    let ended = polled(&running, found(None, None), place, clock.poll(20.));
+    let ended = polled(&running, found(None, None), place, clock.round(20.));
     assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
     let first = ended.ended_notice().unwrap();
 
     let report = clock.reported(Some(0.1), 20.1, ExitStatus::Failed(2));
-    let reported = polled(&ended, found(None, Some(report)), place, clock.poll(20.5));
+    let reported = polled(&ended, found(None, Some(report)), place, clock.round(20.5));
     assert_eq!(reported.mark(), Mark::Ended(Ending::Failed));
     let second = reported.ended_notice().unwrap();
     assert_eq!(second.body, "Failed with exit code 2");
@@ -471,7 +472,7 @@ fn a_d_mark_that_arrives_after_the_poll_saw_the_command_end_gives_its_exit_statu
 
     // The same report at the next poll changes nothing.
     assert_eq!(
-        reported.poll(found(None, Some(report)), place, clock.poll(21.)),
+        reported.poll(found(None, Some(report)), place, clock.round(21.)),
         None
     );
 }
@@ -485,20 +486,20 @@ fn a_d_mark_that_arrives_while_a_command_runs_doesnt_end_it() {
         &Status::new("zsh"),
         found(Some("ssh"), None),
         place,
-        clock.poll(0.),
+        clock.round(0.),
     );
     let remote = clock.reported(Some(5.), 20., ExitStatus::Failed(1));
     let still = polled(
         &ssh,
         found(Some("ssh"), Some(remote)),
         place,
-        clock.poll(20.),
+        clock.round(20.),
     );
     assert_eq!(still.mark(), Mark::Running);
 
     // The local shell's mark at ssh's end carries ssh's exit code.
     let local = clock.reported(Some(0.), 30., ExitStatus::Clean);
-    let ended = polled(&still, found(None, Some(local)), place, clock.poll(30.));
+    let ended = polled(&still, found(None, Some(local)), place, clock.round(30.));
     assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
     assert_eq!(ended.title(), "ssh");
 }
@@ -513,7 +514,7 @@ fn a_d_mark_without_a_command_that_ran_changes_no_mark() {
         &minimized,
         found(None, Some(report)),
         Place::InActiveWindow,
-        clock.poll(3.),
+        clock.round(3.),
     );
     assert_eq!(status.mark(), Mark::Idle);
 }
@@ -527,7 +528,7 @@ fn a_command_between_two_polls_that_its_shell_reported_marks_a_minimized_termina
         &Status::new("zsh").minimize(),
         found(None, Some(report)),
         place,
-        clock.poll(0.5),
+        clock.round(0.5),
     );
     assert_eq!(minimized.mark(), Mark::Ended(Ending::Failed));
     assert_eq!(minimized.ended_notice(), None);
@@ -536,7 +537,7 @@ fn a_command_between_two_polls_that_its_shell_reported_marks_a_minimized_termina
         &Status::new("zsh"),
         found(None, Some(report)),
         place,
-        clock.poll(0.5),
+        clock.round(0.5),
     );
     assert_eq!(in_grid.mark(), Mark::Idle);
 }
@@ -558,7 +559,7 @@ fn the_ended_mark_clears_when_the_terminal_is_seen_and_when_a_new_command_starts
     assert_eq!(seen.ended_notice(), None);
     assert_eq!(seen.title(), "zsh");
 
-    let started = polled(&ended, found(Some("vim"), None), place, clock.poll(31.));
+    let started = polled(&ended, found(Some("vim"), None), place, clock.round(31.));
     assert_eq!(started.mark(), Mark::Running);
     assert_eq!(started.ended_notice(), None);
 }

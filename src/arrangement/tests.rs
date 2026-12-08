@@ -4,9 +4,10 @@
 use std::collections::BTreeSet;
 
 use super::*;
+use crate::config::NOTIFY_AFTER;
 use crate::grid::Split;
 use crate::grid::tests::{Random, check_rules, rect};
-use crate::status::{Poll, Polled};
+use crate::status::{Found, Round};
 
 fn arrangement() -> Arrangement {
     Arrangement::new(GridSize::new(24, 12).unwrap())
@@ -18,21 +19,21 @@ pub(crate) fn poll_commands(
     arrangement: &Arrangement,
     commands: &[(TerminalId, Option<&str>)],
 ) -> Option<Arrangement> {
-    let polled: Vec<(TerminalId, Polled)> = commands
+    let found: Vec<(TerminalId, Found)> = commands
         .iter()
         .map(|&(id, command)| {
-            let found = Polled {
+            let found = Found {
                 command,
                 last_ended: None,
             };
             (id, found)
         })
         .collect();
-    let poll = Poll {
+    let round = Round {
         now: std::time::Instant::now(),
-        notify_after: std::time::Duration::from_secs(10),
+        notify_after: NOTIFY_AFTER,
     };
-    arrangement.poll(&polled, true, poll)
+    arrangement.poll(&found, true, round)
 }
 
 #[test]

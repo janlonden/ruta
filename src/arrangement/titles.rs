@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use super::Arrangement;
 use crate::grid::TerminalId;
-use crate::status::{MinimizedTerminal, Notice, Place, Poll, Polled, Status};
+use crate::status::{Found, MinimizedTerminal, Notice, Place, Round, Status};
 
 /// A bell that gave a terminal the attention mark.
 #[derive(Clone, Debug, PartialEq)]
@@ -63,34 +63,34 @@ impl Arrangement {
         self.statuses.get(&id)
     }
 
-    /// Takes what a status poll found in each terminal in `polled`, as `Status::poll` does.
-    /// `window_active` says whether the window is the active window. Returns `None` when no
-    /// terminal's status changed.
+    /// Takes what a round of the status poll found in each terminal in `found`, as
+    /// `Status::poll` does. `window_active` says whether the window is the active window.
+    /// Returns `None` when no terminal's status changed.
     #[must_use]
     pub(crate) fn poll(
         &self,
-        polled: &[(TerminalId, Polled)],
+        found: &[(TerminalId, Found)],
         window_active: bool,
-        poll: Poll,
+        round: Round,
     ) -> Option<Self> {
-        let changed: Vec<(TerminalId, Status)> = polled
+        let changed: Vec<(TerminalId, Status)> = found
             .iter()
             .filter_map(|(id, found)| {
                 let place = self.place(*id, window_active);
-                Some((*id, self.statuses.get(id)?.poll(*found, place, poll)?))
+                Some((*id, self.statuses.get(id)?.poll(*found, place, round)?))
             })
             .collect();
         (!changed.is_empty())
             .then(|| self.with_statuses_changed(|statuses| statuses.extend(changed)))
     }
 
-    /// The commands in `polled` that their terminal didn't have at the last poll, such as one
-    /// the user just started.
+    /// The commands in `found` that their terminal didn't have at the last round of the
+    /// poll, such as one the user just started.
     pub(crate) fn new_commands<'a>(
         &'a self,
-        polled: &'a [(TerminalId, Polled<'a>)],
+        found: &'a [(TerminalId, Found<'a>)],
     ) -> impl Iterator<Item = (TerminalId, &'a str)> {
-        polled.iter().filter_map(|(id, found)| {
+        found.iter().filter_map(|(id, found)| {
             let command = found.command?;
             self.statuses
                 .get(id)?

@@ -24,7 +24,7 @@ use crate::look::{
 use crate::pty::Foreground;
 use crate::rename_field::{RenameEvent, RenameField};
 use crate::settings;
-use crate::status::{Ending, Mark, MinimizedTerminal, Poll, Polled, Status};
+use crate::status::{Ending, Found, Mark, MinimizedTerminal, Round, Status};
 use crate::toolbar;
 
 /// How often the window asks for the command in the foreground of each terminal. Nothing
@@ -145,7 +145,7 @@ impl RutaWindow {
         let step = async |this: &WeakEntity<Self>, cx: &mut AsyncWindowContext| {
             let foregrounds = foregrounds(this, cx).await?;
             let claude_codes = this.update_in(cx, |this, window, cx| {
-                let polled: Vec<(TerminalId, Polled)> = foregrounds
+                let found: Vec<(TerminalId, Found)> = foregrounds
                     .iter()
                     .map(|(id, foreground)| {
                         let command = foreground
@@ -156,26 +156,26 @@ impl RutaWindow {
                             .and_then(|view| view.read(cx).pty().command_report().last_ended());
                         (
                             *id,
-                            Polled {
+                            Found {
                                 command,
                                 last_ended,
                             },
                         )
                     })
                     .collect();
-                // The shell's marks carry the instants of `Instant::now`, so the poll's
+                // The shell's marks carry the instants of `Instant::now`, so the round's
                 // instant comes from the same clock.
-                let poll = Poll {
+                let round = Round {
                     now: Instant::now(),
                     notify_after: settings::config(cx).notify_after,
                 };
                 let window_active = window.is_window_active();
                 let claude_code = this
                     .arrangement
-                    .new_commands(&polled)
+                    .new_commands(&found)
                     .any(|(id, command)| this.runs_claude_code(id, command, cx));
                 this.change_arrangement(
-                    |arrangement| arrangement.poll(&polled, window_active, poll),
+                    |arrangement| arrangement.poll(&found, window_active, round),
                     window,
                     cx,
                 );

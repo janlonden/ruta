@@ -43,7 +43,7 @@ pub(crate) const CHECK_FOR_UPDATES: &str = "check-for-updates";
 pub(crate) const NOTIFY_AFTER_SECONDS: &str = "notify-after-seconds";
 /// The run time from which a command that ends in a terminal without the focus notifies,
 /// when the config file sets none.
-const NOTIFY_AFTER: Duration = Duration::from_secs(10);
+pub(crate) const NOTIFY_AFTER: Duration = Duration::from_secs(10);
 /// The most seconds that `notify-after-seconds` takes, one day.
 pub(crate) const NOTIFY_AFTER_MAX_SECONDS: u64 = 86_400;
 /// The name of the folder of the user's theme files, next to the config file.

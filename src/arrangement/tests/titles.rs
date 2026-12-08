@@ -5,8 +5,9 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use crate::arrangement::titles::Effects;
+use crate::config::NOTIFY_AFTER;
 use crate::shell_integration::{EndedCommand, ExitStatus};
-use crate::status::{Ending, Mark, Poll, Polled};
+use crate::status::{Ending, Found, Mark, Round};
 
 /// Two started terminals side by side, the second one focused.
 fn two_started() -> (Arrangement, TerminalId, TerminalId) {
@@ -204,15 +205,15 @@ fn after_command(
     window_active: bool,
 ) -> Arrangement {
     let start = Instant::now();
-    let poll = |seconds: u64| Poll {
+    let round = |seconds: u64| Round {
         now: start + Duration::from_secs(seconds),
-        notify_after: Duration::from_secs(10),
+        notify_after: NOTIFY_AFTER,
     };
-    let running = Polled {
+    let running = Found {
         command: Some("make"),
         last_ended: None,
     };
-    let ended = Polled {
+    let ended = Found {
         command: None,
         last_ended: Some(EndedCommand {
             at: start + Duration::from_secs(seconds),
@@ -221,10 +222,10 @@ fn after_command(
         }),
     };
     let started = arrangement
-        .poll(&[(id, running)], window_active, poll(0))
+        .poll(&[(id, running)], window_active, round(0))
         .unwrap_or_else(|| arrangement.clone());
     started
-        .poll(&[(id, ended)], window_active, poll(seconds))
+        .poll(&[(id, ended)], window_active, round(seconds))
         .unwrap_or(started)
 }
 
