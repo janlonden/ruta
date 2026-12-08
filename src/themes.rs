@@ -33,6 +33,8 @@ static BUILT_IN: LazyLock<Vec<ThemeFile>> = LazyLock::new(|| {
         dark: Some(Theme::dark()),
     };
     let files = BUILT_IN_FILES.iter().map(|(name, text)| {
+        // The files are compiled in, and `every_built_in_theme_sets_every_color` parses each
+        // one without a problem.
         ThemeFile::parse(name, text)
             .expect("a built-in theme file has no problem, as its test checks")
     });
