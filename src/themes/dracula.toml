@@ -1,0 +1,83 @@
+# Dracula, from the specification at https://draculatheme.com/spec of
+# https://github.com/dracula/dracula-theme. Alucard is the theme for light. The 16 colors are
+# the specification's ANSI colors.
+#
+# The MIT License (MIT)
+#
+# Copyright (c) 2023 Dracula Theme
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+# Dracula Alucard
+[light]
+window-background = "#ece9df" # Background Lighter
+unfocused-terminal-background = "#f6f2e5" # midpoint of Background Lighter and Background
+terminal-background = "#fffbeb" # Background
+box-background = "#efeddc" # Floating interactive elements
+foreground = "#1f1f1f" # Foreground
+dim = "#6c664b" # Comment
+accent = "#644ac9" # Purple
+cursor = "#1f1f1f" # Foreground
+ansi = [
+    "#fffbeb", # black
+    "#cb3a2a", # red
+    "#14710a", # green
+    "#846e15", # yellow
+    "#644ac9", # blue
+    "#a3144d", # magenta
+    "#036a96", # cyan
+    "#1f1f1f", # white
+    "#6c664b", # bright black
+    "#d74c3d", # bright red
+    "#198d0c", # bright green
+    "#9e841a", # bright yellow
+    "#7862d0", # bright blue
+    "#bf185a", # bright magenta
+    "#047fb4", # bright cyan
+    "#2c2b31", # bright white
+]
+
+# Dracula
+[dark]
+window-background = "#191a21" # Background Darker
+unfocused-terminal-background = "#21222c" # Background Dark
+terminal-background = "#282a36" # Background
+box-background = "#343746" # Background Light
+foreground = "#f8f8f2" # Foreground
+dim = "#6272a4" # Comment
+accent = "#bd93f9" # Purple
+cursor = "#f8f8f2" # Foreground
+ansi = [
+    "#21222c", # black
+    "#ff5555", # red
+    "#50fa7b", # green
+    "#f1fa8c", # yellow
+    "#bd93f9", # blue
+    "#ff79c6", # magenta
+    "#8be9fd", # cyan
+    "#f8f8f2", # white
+    "#6272a4", # bright black
+    "#ff6e6e", # bright red
+    "#69ff94", # bright green
+    "#ffffa5", # bright yellow
+    "#d6acff", # bright blue
+    "#ff92df", # bright magenta
+    "#a4ffff", # bright cyan
+    "#ffffff", # bright white
+]

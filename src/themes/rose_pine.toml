@@ -1,0 +1,84 @@
+# Rosé Pine, from https://github.com/rose-pine/rose-pine-theme. Dawn is the theme for light
+# and the main variant the theme for dark. The 16 colors come from
+# https://github.com/rose-pine/alacritty. Its cursor is highlight high, which is faint in
+# Ruta's cursor, so the cursor has the text color.
+#
+# MIT License
+#
+# Copyright (c) 2023 Rosé Pine
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+# Rosé Pine Dawn
+[light]
+window-background = "#f2e9e1" # overlay
+unfocused-terminal-background = "#faf4ed" # base
+terminal-background = "#fffaf3" # surface
+box-background = "#fffaf3" # surface
+foreground = "#575279" # text
+dim = "#797593" # subtle
+accent = "#907aa9" # iris
+cursor = "#575279" # text
+ansi = [
+    "#f2e9e1", # black
+    "#b4637a", # red
+    "#286983", # green
+    "#ea9d34", # yellow
+    "#56949f", # blue
+    "#907aa9", # magenta
+    "#d7827e", # cyan
+    "#575279", # white
+    "#9893a5", # bright black
+    "#b4637a", # bright red
+    "#286983", # bright green
+    "#ea9d34", # bright yellow
+    "#56949f", # bright blue
+    "#907aa9", # bright magenta
+    "#d7827e", # bright cyan
+    "#575279", # bright white
+]
+
+# Rosé Pine
+[dark]
+window-background = "#191724" # base
+unfocused-terminal-background = "#1f1d2e" # surface
+terminal-background = "#26233a" # overlay
+box-background = "#403d52" # highlight med
+foreground = "#e0def4" # text
+dim = "#908caa" # subtle
+accent = "#c4a7e7" # iris
+cursor = "#e0def4" # text
+ansi = [
+    "#26233a", # black
+    "#eb6f92", # red
+    "#31748f", # green
+    "#f6c177", # yellow
+    "#9ccfd8", # blue
+    "#c4a7e7", # magenta
+    "#ebbcba", # cyan
+    "#e0def4", # white
+    "#6e6a86", # bright black
+    "#eb6f92", # bright red
+    "#31748f", # bright green
+    "#f6c177", # bright yellow
+    "#9ccfd8", # bright blue
+    "#c4a7e7", # bright magenta
+    "#ebbcba", # bright cyan
+    "#e0def4", # bright white
+]

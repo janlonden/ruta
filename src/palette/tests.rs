@@ -35,9 +35,9 @@ fn labeled<'a>(entries: &'a [Entry], label: &str) -> &'a Entry {
 }
 
 /// The palette leaves out itself, the nine restore commands, whose keys the entries of the
-/// minimized terminals show, the thirteen commands that move inside the palette, files and
+/// minimized terminals show, the fourteen commands that move inside the palette, files and
 /// changes, or the preview, and "New terminal here", which the sidebar's context menu offers.
-const LEFT_OUT: usize = 24;
+const LEFT_OUT: usize = 25;
 
 #[test]
 fn the_palette_lists_every_command_but_itself_and_restore_with_its_key() {
@@ -121,7 +121,8 @@ fn the_palette_on_windows_shows_the_windows_keys() {
     );
     assert_eq!(shown("Find a file"), Some("Ctrl+Shift+J"));
     assert_eq!(shown("Increase font size"), Some("Ctrl+="));
-    assert_eq!(shown("Open the config file"), Some("Ctrl+,"));
+    assert_eq!(shown("Settings"), Some("Ctrl+,"));
+    assert_eq!(shown("Open the config file"), None);
     assert_eq!(shown("New terminal"), Some("Ctrl+Shift+T"));
 }
 

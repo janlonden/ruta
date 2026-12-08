@@ -32,6 +32,7 @@ use crate::testing::{self, png, sh};
 mod at_a_line;
 mod attention;
 mod boxes;
+mod choose_theme;
 mod claude_notifications;
 mod click;
 mod config;
@@ -48,6 +49,7 @@ mod reload;
 mod restored;
 mod search;
 mod search_in_files;
+mod settings_sheet;
 mod sheet;
 #[cfg(target_os = "macos")]
 mod shots;
@@ -58,6 +60,7 @@ mod text_lines;
 mod text_preview;
 mod toolbar;
 mod updates;
+mod welcome;
 mod zoom;
 
 /// Opens a window in `folder` with the default settings.

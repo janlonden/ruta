@@ -29,7 +29,16 @@ pub(crate) enum Command {
     DecreaseFontSize,
     /// Clears the change that the two commands above made.
     ResetFontSize,
+    /// Writes `theme-mode` in the config file to force the opposite of the appearance that
+    /// shows.
+    SwitchLightAndDark,
+    /// Writes `theme-mode` in the config file to show the system's appearance again.
+    FollowSystemAppearance,
     ToggleFullScreen,
+    /// Opens the settings sheet over the grid.
+    Settings,
+    /// Opens "Choose theme" over the grid, which shows each theme as it is selected.
+    ChooseTheme,
     /// Opens the config file with the editor command in a new terminal.
     OpenConfig,
     MinimizeTerminal,
@@ -79,6 +88,8 @@ pub(crate) enum Command {
     OpenWithDefaultApp,
     /// Shows the app's name and version in a dialog.
     About,
+    /// Shows the welcome box over the grid again.
+    ShowWelcome,
     /// Quits and leaves the shells running in the shell host.
     Quit,
     /// Ends every shell of the shell host and quits.
@@ -88,6 +99,8 @@ pub(crate) enum Command {
     /// Runs the selected entry of the palette.
     PaletteRun,
     PaletteDismiss,
+    /// Shows the list of the other appearance in "Choose theme".
+    PaletteOtherAppearance,
     SidebarSelectNext,
     SidebarSelectPrevious,
     /// Opens the selected folder, or moves into it.
@@ -240,7 +253,7 @@ const NO_RESTORE: Description = Description::new("", "", "", "");
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 74] = [
+    pub(crate) const ALL: [Command; 80] = [
         Command::CommandPalette,
         Command::NewTerminal,
         Command::NewTerminalInFolder,
@@ -263,7 +276,11 @@ impl Command {
         Command::IncreaseFontSize,
         Command::DecreaseFontSize,
         Command::ResetFontSize,
+        Command::SwitchLightAndDark,
+        Command::FollowSystemAppearance,
         Command::ToggleFullScreen,
+        Command::Settings,
+        Command::ChooseTheme,
         Command::OpenConfig,
         Command::MinimizeTerminal,
         Command::ZoomTerminal,
@@ -300,12 +317,14 @@ impl Command {
         Command::ShowInFileManager,
         Command::OpenWithDefaultApp,
         Command::About,
+        Command::ShowWelcome,
         Command::Quit,
         Command::EndAllAndQuit,
         Command::PaletteSelectNext,
         Command::PaletteSelectPrevious,
         Command::PaletteRun,
         Command::PaletteDismiss,
+        Command::PaletteOtherAppearance,
         Command::SidebarSelectNext,
         Command::SidebarSelectPrevious,
         Command::SidebarOpenFolder,
@@ -362,6 +381,7 @@ impl Command {
                 | Command::PaletteSelectPrevious
                 | Command::PaletteRun
                 | Command::PaletteDismiss
+                | Command::PaletteOtherAppearance
                 | Command::SidebarSelectNext
                 | Command::SidebarSelectPrevious
                 | Command::SidebarOpenFolder
@@ -401,7 +421,8 @@ impl Command {
             Command::PaletteSelectNext
             | Command::PaletteSelectPrevious
             | Command::PaletteRun
-            | Command::PaletteDismiss => Scope::Palette,
+            | Command::PaletteDismiss
+            | Command::PaletteOtherAppearance => Scope::Palette,
             Command::ClosePreview
             | Command::ToggleMarkdownSource
             | Command::ToggleSideBySideDiff => Scope::Preview,
@@ -418,7 +439,11 @@ impl Command {
             | Command::IncreaseFontSize
             | Command::DecreaseFontSize
             | Command::ResetFontSize
+            | Command::SwitchLightAndDark
+            | Command::FollowSystemAppearance
             | Command::ToggleFullScreen
+            | Command::Settings
+            | Command::ChooseTheme
             | Command::OpenConfig
             | Command::MinimizeTerminal
             | Command::ZoomTerminal
@@ -431,7 +456,8 @@ impl Command {
             | Command::CloseAllFolders
             | Command::FindFile
             | Command::SearchInFiles
-            | Command::About => Scope::Window,
+            | Command::About
+            | Command::ShowWelcome => Scope::Window,
         }
     }
 
@@ -592,6 +618,16 @@ impl Command {
                 Description::new("reset-font-size", "Reset font size", "cmd-0", "ctrl-alt-0")
                     .on_windows("ctrl-0")
             }
+            // The config file can bind a key to them (`docs/design.md`, Look).
+            Command::SwitchLightAndDark => {
+                Description::new("switch-light-and-dark", "Switch light and dark", "", "")
+            }
+            Command::FollowSystemAppearance => Description::new(
+                "follow-system-appearance",
+                "Follow the system's appearance",
+                "",
+                "",
+            ),
             // F11 is the full screen key of GNOME Terminal and Konsole, so it doesn't reach a
             // program in a terminal on Linux.
             Command::ToggleFullScreen => Description::new(
@@ -602,10 +638,11 @@ impl Command {
             ),
             // `⌘,` opens the settings of a macOS app. The Linux key uses Ctrl+Alt like the font
             // size keys. The Windows key is Windows Terminal's.
-            Command::OpenConfig => {
-                Description::new("open-config", "Open the config file", "cmd-,", "ctrl-alt-,")
-                    .on_windows("ctrl-,")
+            Command::Settings => {
+                Description::new("settings", "Settings", "cmd-,", "ctrl-alt-,").on_windows("ctrl-,")
             }
+            Command::ChooseTheme => Description::new("choose-theme", "Choose theme", "", ""),
+            Command::OpenConfig => Description::new("open-config", "Open the config file", "", ""),
             Command::MinimizeTerminal => Description::new(
                 "minimize-terminal",
                 "Minimize terminal",
@@ -667,6 +704,9 @@ impl Command {
             // Linux and Windows have no menu bar, so the palette is where they show the
             // version (`docs/design.md`, Command palette).
             Command::About => Description::new("about", "About Ruta", "", ""),
+            // The first launch shows the welcome once, so it needs no key (`docs/design.md`,
+            // Welcome).
+            Command::ShowWelcome => Description::new("show-welcome", "Show welcome", "", ""),
             Command::Quit => Description::new("quit", "Quit", "cmd-q", "ctrl-shift-q"),
             // It ends what a quit keeps, so no key runs it by accident (`docs/design.md`,
             // Windows and quitting).
@@ -758,6 +798,12 @@ impl Command {
             Command::PaletteDismiss => {
                 Description::new("palette-dismiss", "Close the palette", "escape", "escape")
             }
+            Command::PaletteOtherAppearance => Description::new(
+                "palette-other-appearance",
+                "Show the themes of the other appearance",
+                "tab",
+                "tab",
+            ),
             Command::SidebarSelectNext => Description::new(
                 "sidebar-select-next",
                 "Select the next entry",

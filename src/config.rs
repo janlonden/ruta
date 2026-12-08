@@ -9,24 +9,37 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use alacritty_terminal::vte::ansi::Rgb;
 use serde::Deserialize;
 
-use crate::colors::{Theme, rgb};
+use crate::colors::Theme;
 use crate::command::{Command, Platform};
 use crate::editor;
 use crate::font_size;
 use crate::grid::GridSize;
 use crate::keys::OptionKey;
 use crate::shell_program::Shell;
+use crate::themes::{self, Appearance, ColorsTable, ThemeFile, ThemeMode};
 
+pub(crate) mod edit;
 mod file;
 
 #[cfg(windows)]
 pub(crate) use file::is_program;
 pub use file::path;
-pub(crate) use file::{load, make_folder};
+pub(crate) use file::{load, make_folder, write};
 
+/// The key that forces light or dark, which "Switch light and dark" writes.
+pub(crate) const THEME_MODE: &str = "theme-mode";
+/// The keys of the settings that the settings sheet shows, as the file writes them. The keys
+/// of the themes are `Appearance::theme_key`.
+pub(crate) const FONT_FAMILY: &str = "font.family";
+pub(crate) const FONT_SIZE: &str = "font.size";
+pub(crate) const SHELL: &str = "shell";
+pub(crate) const OPTION_AS_META: &str = "option-as-meta";
+pub(crate) const EDITOR: &str = "editor";
+pub(crate) const CHECK_FOR_UPDATES: &str = "check-for-updates";
+/// The name of the folder of the user's theme files, next to the config file.
+pub(crate) const THEMES_FOLDER: &str = "themes";
 /// The columns of the grid when the config file sets none.
 pub(crate) const COLUMNS: u16 = 24;
 /// The rows of the grid when the config file sets none.
@@ -36,6 +49,8 @@ const GRID: GridSize = GridSize::new(COLUMNS, ROWS).expect("24 by 12 cells is a 
 // The name under which GPUI loads SF Mono, the monospace font of macOS. The system lists no
 // family called "SF Mono".
 const FONT_FAMILY_MACOS: &str = ".AppleSystemUIFontMonospaced";
+/// The name of SF Mono that the docs and the settings sheet write.
+const SF_MONO: &str = "SF Mono";
 // GPUI on Linux matches a family by its exact name and falls back to a proportional font,
 // so the default is a monospace font that nearly every distribution installs.
 const FONT_FAMILY_LINUX: &str = "DejaVu Sans Mono";
@@ -46,6 +61,25 @@ const FONT_FAMILY_WINDOWS_FALLBACK: &str = "Consolas";
 /// The problem with a `shell` that names no program.
 const SHELL_WITHOUT_PROGRAM: &str =
     r#"shell must start with a program, as in shell = ["/bin/zsh", "-l"]"#;
+
+/// The name of `family` as the docs and the settings sheet write it. GPUI loads SF Mono under
+/// a name of its own.
+pub(crate) fn font_family_name(family: &str) -> &str {
+    if family == FONT_FAMILY_MACOS {
+        SF_MONO
+    } else {
+        family
+    }
+}
+
+/// The family that GPUI loads for `family` as the config file writes it. On macOS "SF Mono" is
+/// the system's monospace font, which GPUI loads under a name of its own.
+fn font_family(family: String, platform: Platform) -> Arc<str> {
+    match platform {
+        Platform::MacOs if family == SF_MONO => FONT_FAMILY_MACOS.into(),
+        Platform::MacOs | Platform::Linux | Platform::Windows => family.into(),
+    }
+}
 
 /// Whether `installed`, the font families of the system, has `family`. GPUI draws a family
 /// that isn't installed with a proportional font.
@@ -70,6 +104,16 @@ pub(crate) struct Config {
     pub(crate) light: Theme,
     /// The colors in dark mode.
     pub(crate) dark: Theme,
+    /// The name of the theme for light, from `theme.light`.
+    light_name: String,
+    /// The name of the theme for dark, from `theme.dark`.
+    dark_name: String,
+    /// The user's theme files and the `[colors]` table, which "Choose theme" needs to list
+    /// the themes and to show one (`docs/design.md`, Choose theme).
+    user_themes: Vec<ThemeFile>,
+    colors: ColorsTable,
+    /// Whether the system's appearance shows, or light or dark is forced, from `theme-mode`.
+    pub(crate) theme_mode: ThemeMode,
     /// The command that opens a file. `None` means the platform's default, which
     /// `editor::default_editor` gives.
     pub(crate) editor: Option<String>,
@@ -83,6 +127,9 @@ pub(crate) struct Config {
     pub(crate) check_for_updates: bool,
     /// The commands that have a key, and the key as the file writes it.
     keys: BTreeMap<Command, String>,
+    /// The keys of the settings that the file sets, which the settings sheet draws in the text
+    /// color (`docs/design.md`, Settings sheet).
+    set_keys: Vec<&'static str>,
 }
 
 /// Everything wrong with a config file, one line per problem.
@@ -113,6 +160,11 @@ impl Config {
             font_size: font_size::DEFAULT,
             light: Theme::light(),
             dark: Theme::dark(),
+            light_name: themes::RUTA.into(),
+            dark_name: themes::RUTA.into(),
+            user_themes: Vec::new(),
+            colors: ColorsTable::default(),
+            theme_mode: ThemeMode::System,
             editor: None,
             option_key: OptionKey::Character,
             shell: None,
@@ -122,6 +174,7 @@ impl Config {
                 .map(|command| (command, command.default_keys(platform).to_string()))
                 .filter(|(_, keys)| !keys.is_empty())
                 .collect(),
+            set_keys: Vec::new(),
         }
     }
 
@@ -139,18 +192,45 @@ impl Config {
         }
     }
 
-    /// The config in `text`, with the defaults for `platform` where the text sets nothing.
+    /// The config in `text` without theme files of the user.
     ///
     /// # Errors
     ///
-    /// Returns every problem in the text: TOML that doesn't parse, and values or keys that
-    /// the app refuses.
+    /// Returns the problems that `parse_with_themes` finds.
+    #[cfg(test)]
     pub(crate) fn parse(text: &str, platform: Platform) -> Result<Config, ConfigError> {
+        Config::parse_with_themes(text, &BTreeMap::new(), platform)
+    }
+
+    /// The config in `text`, with the defaults for `platform` where the text sets nothing.
+    /// `theme_files` holds the text of each theme file of the user by its name.
+    ///
+    /// # Errors
+    ///
+    /// Returns every problem in the text and in the theme files: TOML that doesn't parse,
+    /// values or keys that the app refuses, and a theme that doesn't exist.
+    pub(crate) fn parse_with_themes(
+        text: &str,
+        theme_files: &BTreeMap<String, String>,
+        platform: Platform,
+    ) -> Result<Config, ConfigError> {
         let file: File = toml::from_str(text).map_err(|error| ConfigError {
             problems: vec![toml_problem(text, &error)],
         })?;
-        let mut config = Config::defaults(platform);
-        let mut problems = Vec::new();
+        let mut config = Config {
+            set_keys: file.set_keys(),
+            ..Config::defaults(platform)
+        };
+        let (user_themes, mut problems) = theme_files.iter().fold(
+            (Vec::new(), Vec::new()),
+            |(mut themes, mut problems), (name, text)| {
+                match ThemeFile::parse(name, text) {
+                    Ok(theme) => themes.push(theme),
+                    Err(found) => problems.extend(found),
+                }
+                (themes, problems)
+            },
+        );
 
         let grid = file.grid.unwrap_or_default();
         if let Some(columns) = grid.columns {
@@ -175,36 +255,70 @@ impl Config {
         let font = file.font.unwrap_or_default();
         if let Some(family) = font.family {
             if family.trim().is_empty() {
-                problems.push("font.family must not be empty".into());
+                problems.push(format!("{FONT_FAMILY} must not be empty"));
             }
-            config.font_family = family.into();
+            config.font_family = font_family(family, platform);
         }
         if let Some(fallbacks) = font.fallbacks {
             config.font_fallbacks = Arc::new(fallbacks);
         }
-        if let Some(size) = font.size {
-            let (min, max) = (font_size::MIN, font_size::MAX);
-            if !(f64::from(min)..=f64::from(max)).contains(&size) {
-                problems.push(format!("font.size must be from {min} to {max}, not {size}"));
+        if let Some(value) = font.size {
+            match number(&value) {
+                Some(size) => {
+                    let (min, max) = (font_size::MIN, font_size::MAX);
+                    if !(f64::from(min)..=f64::from(max)).contains(&size) {
+                        problems.push(format!(
+                            "{FONT_SIZE} must be from {min} to {max}, not {size}"
+                        ));
+                    }
+                    config.font_size = size as f32;
+                }
+                None => problems.push(format!(
+                    "{FONT_SIZE} must be a number, not {}",
+                    as_written(&value)
+                )),
             }
-            config.font_size = size as f32;
+        }
+
+        let theme = file.theme.unwrap_or_default();
+        let mut named = |name: &Option<String>, appearance| {
+            let name = name.as_deref()?;
+            let found = themes::find(name, appearance, &user_themes);
+            if found.is_none() {
+                problems.push(theme_problem(name, appearance, &user_themes));
+            }
+            found
+        };
+        let (light, dark) = (
+            named(&theme.light, Appearance::Light),
+            named(&theme.dark, Appearance::Dark),
+        );
+        config.light = light.unwrap_or(config.light);
+        config.dark = dark.unwrap_or(config.dark);
+        config.light_name = theme.light.unwrap_or(config.light_name);
+        config.dark_name = theme.dark.unwrap_or(config.dark_name);
+        if let Some(value) = file.theme_mode {
+            match value.as_str().and_then(ThemeMode::from_name) {
+                Some(mode) => config.theme_mode = mode,
+                None => problems.push(format!(
+                    "{THEME_MODE} must be {}, not {}",
+                    spoken_list(&ThemeMode::ALL.map(ThemeMode::name), "or"),
+                    as_written(&value)
+                )),
+            }
         }
 
         let colors = file.colors.unwrap_or_default();
-        if let Some(light) = colors.light {
-            let (theme, found) = light.apply("colors.light", &config.light);
-            config.light = theme;
-            problems.extend(found);
-        }
-        if let Some(dark) = colors.dark {
-            let (theme, found) = dark.apply("colors.dark", &config.dark);
-            config.dark = theme;
-            problems.extend(found);
-        }
+        let (light, dark, found) = colors.clone().apply("colors.", &config.light, &config.dark);
+        config.light = light.unwrap_or(config.light);
+        config.dark = dark.unwrap_or(config.dark);
+        config.colors = colors;
+        config.user_themes = user_themes;
+        problems.extend(found);
 
         if let Some(editor) = file.editor {
             if editor.trim().is_empty() {
-                problems.push("editor must not be empty".into());
+                problems.push(format!("{EDITOR} must not be empty"));
             } else {
                 let unknown: Vec<String> = editor::placeholder_problems(&editor).collect();
                 if unknown.is_empty() {
@@ -273,12 +387,43 @@ impl Config {
         match &self.shell {
             Some(shell) if !is_program(&shell.program) => Err(ConfigError {
                 problems: vec![format!(
-                    "shell: {} is neither a file that can run nor a program on PATH",
+                    "{SHELL}: {} is neither a file that can run nor a program on PATH",
                     shell.program
                 )],
             }),
             Some(_) | None => Ok(self),
         }
+    }
+
+    /// Whether the file sets `key`, one of the keys that the settings sheet shows. A key that
+    /// the file leaves out has its default.
+    pub(crate) fn sets(&self, key: &str) -> bool {
+        self.set_keys.contains(&key)
+    }
+
+    /// The name of the theme in use for `appearance`.
+    pub(crate) fn theme_name(&self, appearance: Appearance) -> &str {
+        match appearance {
+            Appearance::Light => &self.light_name,
+            Appearance::Dark => &self.dark_name,
+        }
+    }
+
+    /// The names of the themes for `appearance`: the built-in ones, then the user's own.
+    pub(crate) fn theme_names(&self, appearance: Appearance) -> Vec<&str> {
+        themes::names(appearance, &self.user_themes)
+    }
+
+    /// Whether the theme named `name` for `appearance` is one of the user's theme files.
+    pub(crate) fn is_own_theme(&self, name: &str, appearance: Appearance) -> bool {
+        themes::is_own(name, appearance, &self.user_themes)
+    }
+
+    /// The colors of the theme named `name` for `appearance`, with the `[colors]` table on
+    /// top, as they would show with that theme in use, or `None` when there is no such theme.
+    pub(crate) fn theme(&self, name: &str, appearance: Appearance) -> Option<Theme> {
+        themes::find(name, appearance, &self.user_themes)
+            .map(|theme| self.colors.over(appearance, theme))
     }
 
     /// The key bound to `command`, as the file writes it, or `None` when it has none.
@@ -459,12 +604,23 @@ impl KeyLabel {
     /// The last key, such as `P`.
     #[must_use]
     pub(crate) fn key(&self) -> &str {
-        let start = self
-            .symbol_ends
+        &self.text[self.key_start()..]
+    }
+
+    /// The label with `key` in place of its last key, such as `⌘click` from `⌘A`.
+    #[must_use]
+    pub(crate) fn with_key(mut self, key: &str) -> KeyLabel {
+        self.text.truncate(self.key_start());
+        self.text.push_str(key);
+        self
+    }
+
+    /// Where the last key starts in `text`.
+    fn key_start(&self) -> usize {
+        self.symbol_ends
             .last()
             .copied()
-            .unwrap_or(self.symbols_start);
-        &self.text[start..]
+            .unwrap_or(self.symbols_start)
     }
 }
 
@@ -701,6 +857,40 @@ fn capitalized(key: &str) -> String {
     }
 }
 
+/// The problem with `theme.light` or `theme.dark` when `name` is not a theme for
+/// `appearance`, with the names that are.
+fn theme_problem(name: &str, appearance: Appearance, user_themes: &[ThemeFile]) -> String {
+    let (key, word) = (appearance.theme_key(), appearance.name());
+    let list = spoken_list(&themes::names(appearance, user_themes), "and");
+    format!("{key}: {name} is not a theme for {word}. The themes for {word} are {list}.")
+}
+
+/// `names` as a sentence lists them, as in "a, b and c" with `conjunction` "and".
+fn spoken_list(names: &[&str], conjunction: &str) -> String {
+    match names.split_last() {
+        Some((last, [])) => (*last).to_string(),
+        Some((last, earlier)) => format!("{} {conjunction} {last}", earlier.join(", ")),
+        None => String::new(),
+    }
+}
+
+/// The number that `value` holds, an integer or a float.
+fn number(value: &toml::Value) -> Option<f64> {
+    match value {
+        toml::Value::Integer(whole) => Some(*whole as f64),
+        toml::Value::Float(number) => Some(*number),
+        _ => None,
+    }
+}
+
+/// `value` as a problem quotes it: a string's text, and anything else as TOML writes it.
+fn as_written(value: &toml::Value) -> String {
+    match value {
+        toml::Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
 /// The problem with `value` for the grid's `name`, which must lie in `range`.
 fn grid_problem(name: &str, value: i64, range: RangeInclusive<u16>) -> String {
     format!(
@@ -710,7 +900,8 @@ fn grid_problem(name: &str, value: i64, range: RangeInclusive<u16>) -> String {
     )
 }
 
-fn toml_problem(text: &str, error: &toml::de::Error) -> String {
+/// The problem with `text` that `error` names, with its line when it has one.
+pub(crate) fn toml_problem(text: &str, error: &toml::de::Error) -> String {
     let message = error.message().trim_end();
     match error.span() {
         Some(span) => {
@@ -726,6 +917,11 @@ fn toml_problem(text: &str, error: &toml::de::Error) -> String {
 struct File {
     grid: Option<GridTable>,
     font: Option<FontTable>,
+    theme: Option<ThemeTable>,
+    // `toml::Value`, so a value of another type is a problem that names the key, as a value
+    // that the check refuses is.
+    #[serde(rename = "theme-mode")]
+    theme_mode: Option<toml::Value>,
     colors: Option<ColorsTable>,
     keys: Option<BTreeMap<String, String>>,
     editor: Option<String>,
@@ -734,6 +930,34 @@ struct File {
     option_as_meta: Option<bool>,
     #[serde(rename = "check-for-updates")]
     check_for_updates: Option<bool>,
+}
+
+impl File {
+    /// The keys of the settings sheet's rows that the file sets.
+    fn set_keys(&self) -> Vec<&'static str> {
+        let font = self.font.as_ref();
+        let theme = self.theme.as_ref();
+        [
+            (FONT_FAMILY, font.is_some_and(|font| font.family.is_some())),
+            (FONT_SIZE, font.is_some_and(|font| font.size.is_some())),
+            (THEME_MODE, self.theme_mode.is_some()),
+            (
+                Appearance::Light.theme_key(),
+                theme.is_some_and(|theme| theme.light.is_some()),
+            ),
+            (
+                Appearance::Dark.theme_key(),
+                theme.is_some_and(|theme| theme.dark.is_some()),
+            ),
+            (SHELL, self.shell.is_some()),
+            (OPTION_AS_META, self.option_as_meta.is_some()),
+            (EDITOR, self.editor.is_some()),
+            (CHECK_FOR_UPDATES, self.check_for_updates.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(key, is_set)| is_set.then_some(key))
+        .collect()
+    }
 }
 
 #[derive(Deserialize, Default)]
@@ -745,96 +969,18 @@ struct GridTable {
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
-struct FontTable {
-    family: Option<String>,
-    size: Option<f64>,
-    fallbacks: Option<Vec<String>>,
+struct ThemeTable {
+    light: Option<String>,
+    dark: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
-struct ColorsTable {
-    light: Option<ColorTable>,
-    dark: Option<ColorTable>,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
-struct ColorTable {
-    window_background: Option<String>,
-    unfocused_terminal_background: Option<String>,
-    terminal_background: Option<String>,
-    box_background: Option<String>,
-    foreground: Option<String>,
-    dim: Option<String>,
-    accent: Option<String>,
-    cursor: Option<String>,
-    ansi: Option<Vec<String>>,
-}
-
-impl ColorTable {
-    /// `theme` with the colors of this table, and the problems with the colors that it
-    /// refuses. A refused color keeps its value in `theme`.
-    fn apply(self, table: &str, theme: &Theme) -> (Theme, Vec<String>) {
-        let mut problems = Vec::new();
-        let mut color = |name: &str, value: Option<&str>, old: Rgb| {
-            let Some(value) = value else {
-                return old;
-            };
-            parse_color(&format!("{table}.{name}"), value).unwrap_or_else(|problem| {
-                problems.push(problem);
-                old
-            })
-        };
-        let ansi = self.ansi.as_deref();
-        let ansi_length = ansi
-            .filter(|ansi| ansi.len() != 16)
-            .map(|ansi| format!("{table}.ansi must have 16 colors, not {}", ansi.len()));
-        let theme = Theme {
-            window_background: color(
-                "window-background",
-                self.window_background.as_deref(),
-                theme.window_background,
-            ),
-            unfocused_terminal_background: color(
-                "unfocused-terminal-background",
-                self.unfocused_terminal_background.as_deref(),
-                theme.unfocused_terminal_background,
-            ),
-            terminal_background: color(
-                "terminal-background",
-                self.terminal_background.as_deref(),
-                theme.terminal_background,
-            ),
-            box_background: color(
-                "box-background",
-                self.box_background.as_deref(),
-                theme.box_background,
-            ),
-            foreground: color("foreground", self.foreground.as_deref(), theme.foreground),
-            dim: color("dim", self.dim.as_deref(), theme.dim),
-            accent: color("accent", self.accent.as_deref(), theme.accent),
-            cursor: color("cursor", self.cursor.as_deref(), theme.cursor),
-            ansi: match ansi.filter(|ansi| ansi.len() == 16) {
-                Some(ansi) => std::array::from_fn(|i| {
-                    color(&format!("ansi[{i}]"), Some(&ansi[i]), theme.ansi[i])
-                }),
-                None => theme.ansi,
-            },
-        };
-        problems.extend(ansi_length);
-        (theme, problems)
-    }
-}
-
-/// The color in `value`, written as `#rrggbb`, or the problem with it.
-fn parse_color(name: &str, value: &str) -> Result<Rgb, String> {
-    value
-        .strip_prefix('#')
-        .filter(|hex| hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .and_then(|hex| u32::from_str_radix(hex, 16).ok())
-        .map(rgb)
-        .ok_or_else(|| format!("{name}: {value} is not a color like #4271ae"))
+struct FontTable {
+    family: Option<String>,
+    // `toml::Value` for the reason of `File::theme_mode`.
+    size: Option<toml::Value>,
+    fallbacks: Option<Vec<String>>,
 }
 
 #[cfg(test)]

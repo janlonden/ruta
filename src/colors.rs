@@ -1,8 +1,8 @@
 //! The light and dark color sets, and how the color of a character cell resolves to RGB. This
 //! module is in the pure core. The defaults come from variant C of the look prototype, with grays
 //! close to the ones macOS uses and its blue as the accent. The grays of the terminals and of the
-//! boxes over the grid come from variant AB of the borderless prototype. The `[colors]` table of
-//! the config file overrides them.
+//! boxes over the grid come from variant AB of the borderless prototype. They are Ruta's own
+//! theme, and `themes` has the others.
 
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::color::Colors;

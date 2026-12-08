@@ -1,10 +1,14 @@
 //! Tests of how the text of a config file becomes settings and problems.
 
+// A color reads as the six digits of `#rrggbb`, as in the theme files.
+#![allow(clippy::unreadable_literal)]
+
 use std::path::PathBuf;
 
 use alacritty_terminal::vte::ansi::Rgb;
 
 use super::*;
+use crate::colors::rgb;
 use crate::shell_program::Shell;
 
 const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
@@ -90,9 +94,9 @@ fn without_cascadia_mono_windows_draws_with_consolas() {
 }
 
 #[test]
-fn the_keys_that_open_the_config_file_pass_the_check() {
+fn the_keys_that_open_the_settings_sheet_pass_the_check() {
     let pass = |keys: &str, platform| {
-        Config::parse(&format!("[keys]\nopen-config = \"{keys}\"\n"), platform).is_ok()
+        Config::parse(&format!("[keys]\nsettings = \"{keys}\"\n"), platform).is_ok()
     };
     assert!(pass("cmd-,", Platform::MacOs));
     assert!(pass("ctrl-alt-,", Platform::Linux));
@@ -325,6 +329,14 @@ fn the_font_has_a_family_and_a_size() {
 }
 
 #[test]
+fn sf_mono_on_macos_is_the_systems_monospace_font_which_the_settings_sheet_shows_by_that_name() {
+    let config = parse("[font]\nfamily = \"SF Mono\"\n").unwrap();
+    assert_eq!(&*config.font_family, ".AppleSystemUIFontMonospaced");
+    let config = Config::parse("[font]\nfamily = \"SF Mono\"\n", Platform::Linux).unwrap();
+    assert_eq!(&*config.font_family, "SF Mono");
+}
+
+#[test]
 fn the_default_font_on_linux_is_one_that_most_distributions_install() {
     let config = Config::parse("[font]\nsize = 15\n", Platform::Linux).unwrap();
     assert_eq!(&*config.font_family, "DejaVu Sans Mono");
@@ -400,6 +412,127 @@ fn a_color_with_a_sign_is_refused() {
     assert_eq!(
         problems("[colors.light]\naccent = \"#+12345\"\n"),
         vec!["colors.light.accent: #+12345 is not a color like #4271ae"]
+    );
+}
+
+/// The config in `text` with the user's theme files `themes`, each a name and its text.
+fn parse_with_themes(text: &str, themes: &[(&str, &str)]) -> Result<Config, ConfigError> {
+    let themes: BTreeMap<String, String> = themes
+        .iter()
+        .map(|(name, text)| ((*name).to_string(), (*text).to_string()))
+        .collect();
+    Config::parse_with_themes(text, &themes, Platform::MacOs)
+}
+
+#[test]
+fn ruta_is_the_theme_for_light_and_for_dark_by_default() {
+    let config = parse("").unwrap();
+    assert_eq!(config.light, Theme::light());
+    assert_eq!(config.dark, Theme::dark());
+}
+
+#[test]
+fn the_theme_table_names_a_built_in_theme_for_each_appearance() {
+    let config = parse("[theme]\nlight = \"Solarized\"\ndark = \"Dracula\"\n").unwrap();
+    assert_eq!(config.light.terminal_background, rgb(0xfdf6e3));
+    assert_eq!(config.dark.terminal_background, rgb(0x282a36));
+}
+
+#[test]
+fn a_theme_name_that_the_appearance_lacks_is_a_problem_that_lists_the_names() {
+    assert_eq!(
+        problems("[theme]\nlight = \"Nord\"\n"),
+        vec![
+            "theme.light: Nord is not a theme for light. The themes for light are Ruta, \
+             Catppuccin, Dracula, Gruvbox, Rosé Pine, Solarized and Tokyo Night."
+        ]
+    );
+}
+
+#[test]
+fn the_colors_table_applies_on_top_of_the_theme_in_use() {
+    let config = parse("[theme]\ndark = \"Nord\"\n[colors.dark]\naccent = \"#ff0000\"\n").unwrap();
+    assert_eq!(config.dark.accent, RED);
+    assert_eq!(config.dark.terminal_background, rgb(0x3b4252));
+}
+
+#[test]
+fn a_theme_file_of_the_user_is_a_theme_and_its_problems_are_problems_of_the_config() {
+    let paper = ("paper", "[light]\nterminal-background = \"#ff0000\"\n");
+    let config = parse_with_themes("[theme]\nlight = \"paper\"\n", &[paper]).unwrap();
+    assert_eq!(config.light.terminal_background, RED);
+
+    let broken = ("ember", "[dark]\naccent = \"red\"\n");
+    assert_eq!(
+        parse_with_themes("", &[broken]).unwrap_err().problems,
+        vec!["themes/ember.toml: dark.accent: red is not a color like #4271ae"]
+    );
+}
+
+#[test]
+fn the_config_names_the_themes_in_use_and_gives_any_theme_with_the_colors_table_on_top() {
+    let paper = ("paper", "[light]\nterminal-background = \"#ff0000\"\n");
+    let text = "[theme]\ndark = \"Nord\"\n[colors.light]\naccent = \"#ff0000\"\n";
+    let config = parse_with_themes(text, &[paper]).unwrap();
+    assert_eq!(config.theme_name(Appearance::Light), "Ruta");
+    assert_eq!(config.theme_name(Appearance::Dark), "Nord");
+
+    let alucard = config.theme("Dracula", Appearance::Light).unwrap();
+    assert_eq!(alucard.terminal_background, rgb(0xfffbeb));
+    assert_eq!(alucard.accent, RED);
+    let dracula = config.theme("Dracula", Appearance::Dark).unwrap();
+    assert_eq!(dracula.accent, rgb(0xbd93f9));
+    assert_eq!(
+        config
+            .theme("paper", Appearance::Light)
+            .unwrap()
+            .terminal_background,
+        RED
+    );
+    assert_eq!(config.theme("Nord", Appearance::Light), None);
+
+    assert_eq!(config.theme_names(Appearance::Light).last(), Some(&"paper"));
+    assert!(config.is_own_theme("paper", Appearance::Light));
+    assert!(!config.is_own_theme("Dracula", Appearance::Light));
+}
+
+#[test]
+fn theme_mode_follows_the_system_by_default_and_the_file_can_force_light_or_dark() {
+    assert_eq!(parse("").unwrap().theme_mode, ThemeMode::System);
+    assert_eq!(
+        parse("theme-mode = \"system\"\n").unwrap().theme_mode,
+        ThemeMode::System
+    );
+    assert_eq!(
+        parse("theme-mode = \"light\"\n").unwrap().theme_mode,
+        ThemeMode::Light
+    );
+    assert_eq!(
+        parse("theme-mode = \"dark\"\n").unwrap().theme_mode,
+        ThemeMode::Dark
+    );
+}
+
+#[test]
+fn a_theme_mode_or_a_font_size_of_the_wrong_type_is_a_problem_that_names_its_key() {
+    assert_eq!(
+        problems("theme-mode = \"night\"\n"),
+        vec!["theme-mode must be system, light or dark, not night"]
+    );
+    assert_eq!(
+        problems("theme-mode = 1\n"),
+        vec!["theme-mode must be system, light or dark, not 1"]
+    );
+    assert_eq!(
+        problems("[font]\nsize = \"big\"\n"),
+        vec!["font.size must be a number, not big"]
+    );
+    assert_eq!(
+        problems("theme-mode = true\n[font]\nsize = [12]\n"),
+        vec![
+            "font.size must be a number, not [12]",
+            "theme-mode must be system, light or dark, not true"
+        ]
     );
 }
 

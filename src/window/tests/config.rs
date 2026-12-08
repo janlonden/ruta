@@ -152,7 +152,40 @@ fn editing_the_file_reloads_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn cmd_comma_opens_the_config_file_in_the_editor_and_makes_its_folder(cx: &mut TestAppContext) {
+fn editing_a_theme_file_applies_its_colors_at_once(cx: &mut TestAppContext) {
+    let folder = testing::folder("watch-theme");
+    let path = folder.join("ruta").join("config.toml");
+    let (_, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
+    cx.run_until_parked();
+    let terminal_background =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| look::theme(cx).terminal_background);
+
+    // The folder of the theme files doesn't exist when the watch starts.
+    testing::write(
+        &folder,
+        "ruta/themes/paper.toml",
+        "[light]\nterminal-background = \"#ff0000\"\n",
+    );
+    std::fs::write(&path, "[theme]\nlight = \"paper\"\n").unwrap();
+    let red = Rgb { r: 255, g: 0, b: 0 };
+    wait_for("the theme of the theme file", &mut cx, |cx| {
+        terminal_background(cx) == red
+    });
+
+    testing::write(
+        &folder,
+        "ruta/themes/paper.toml",
+        "[light]\nterminal-background = \"#00ff00\"\n",
+    );
+    let green = Rgb { r: 0, g: 255, b: 0 };
+    wait_for("the edited theme file", &mut cx, |cx| {
+        terminal_background(cx) == green
+    });
+}
+
+#[gpui::test]
+fn opening_the_config_file_runs_the_editor_on_it_and_makes_its_folder(cx: &mut TestAppContext) {
     let scratch = testing::folder("open-config");
     let folder = scratch.join("ruta");
     let path = folder.join("config.toml");
@@ -165,12 +198,13 @@ fn cmd_comma_opens_the_config_file_in_the_editor_and_makes_its_folder(cx: &mut T
     });
     assert!(!folder.exists());
 
-    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("open the config file", &mut cx);
     wait_for("the editor command runs", &mut cx, |_| {
         std::fs::read_to_string(folder.join("opened")).is_ok_and(|text| text == "config.toml\n")
     });
     assert_eq!(rects(&window, &mut cx).len(), 2);
-    // The app makes the folder so the editor can save, and never writes the file itself.
+    // The app makes the folder so the editor can save, and opening the file writes nothing.
     assert!(!path.exists());
 }
 
@@ -191,7 +225,8 @@ fn the_editor_starts_in_the_home_folder_when_the_config_folder_cant_be_made(
         settings::apply(Ok(config), cx);
     });
 
-    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("open the config file", &mut cx);
     wait_for("the editor command runs", &mut cx, |_| {
         std::fs::read_to_string(&where_file).is_ok_and(|text| !text.is_empty())
     });
@@ -225,7 +260,7 @@ fn the_palette_lists_the_commands_that_it_can_run(cx: &mut TestAppContext) {
     // Left out: the palette itself, the nine restore commands, the thirteen commands that move
     // inside the palette, the sidebar or the preview, and "New terminal here", which the
     // sidebar's context menu offers.
-    assert_eq!(labels.len(), Command::ALL.len() - 24);
+    assert_eq!(labels.len(), Command::ALL.len() - 25);
     assert!(!labels.iter().any(|(label, _)| label == "New terminal here"));
     assert!(labels.contains(&("Increase font size".into(), Some(label("⌘=", "Ctrl+Alt+=")))));
     assert!(labels.contains(&("Decrease font size".into(), Some(label("⌘-", "Ctrl+Alt+-")))));
@@ -494,6 +529,41 @@ mod screenshots {
     }
 
     #[test]
+    fn a_built_in_theme_for_dark_is_painted_in_dark_mode() {
+        let (mut cx, window) = screenshot_window(&testing::folder("shot-theme"));
+        follow_appearance(&mut cx, window, gpui::WindowAppearance::Dark);
+        // Dracula's background, in the empty bottom rows of the focused terminal.
+        let dracula = Rgb {
+            r: 0x28,
+            g: 0x2a,
+            b: 0x36,
+        };
+        let before = screenshot(&mut cx, window);
+        assert_eq!(count(&before, 100.0..200.0, 200.0..220.0, is(dracula)), 0);
+
+        change_config(&mut cx, window, "[theme]\ndark = \"Dracula\"\n");
+        let after = screenshot(&mut cx, window);
+        assert!(area_is(&after, 100.0..200.0, 200.0..220.0, dracula));
+    }
+
+    #[test]
+    fn theme_mode_dark_paints_the_dark_theme_while_the_system_shows_light() {
+        let (mut cx, window) = screenshot_window(&testing::folder("shot-theme-mode"));
+        let dark = Theme::dark().terminal_background;
+        let before = screenshot(&mut cx, window);
+        assert_eq!(count(&before, 100.0..200.0, 200.0..220.0, is(dark)), 0);
+
+        change_config(&mut cx, window, "theme-mode = \"dark\"\n");
+        let after = screenshot(&mut cx, window);
+        assert!(area_is(&after, 100.0..200.0, 200.0..220.0, dark));
+
+        change_config(&mut cx, window, "theme-mode = \"system\"\n");
+        let light = Theme::light().terminal_background;
+        let system = screenshot(&mut cx, window);
+        assert!(area_is(&system, 100.0..200.0, 200.0..220.0, light));
+    }
+
+    #[test]
     fn the_problems_of_the_file_are_painted_over_the_bottom_of_the_grid() {
         let (mut cx, window) = screenshot_window(&testing::folder("shot-problem"));
         let red = Theme::light().ansi[1];
@@ -585,4 +655,161 @@ mod screenshots {
         assert!(area_is(&open, xs, ys, theme.box_background));
         assert!(theme.box_background.r > theme.terminal_background.r);
     }
+}
+
+#[gpui::test]
+fn a_written_setting_applies_at_once(cx: &mut TestAppContext) {
+    let folder = testing::folder("write");
+    let path = folder.join("ruta").join("config.toml");
+    let (window, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
+    cx.run_until_parked();
+
+    cx.update(|_, cx| settings::write("grid.columns", 30, cx));
+    wait_for("the new grid size", &mut cx, |cx| {
+        grid_size(&window, cx) == (30, 12)
+    });
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "[grid]\ncolumns = 30\n"
+    );
+}
+
+#[gpui::test]
+fn a_setting_that_cant_be_written_says_why_under_the_config_files_heading(cx: &mut TestAppContext) {
+    let folder = testing::folder("write-refused");
+    let path = folder.join("config.toml");
+    std::fs::write(&path, "[font\n").unwrap();
+    let (window, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::set_config_path(path.clone(), cx));
+
+    cx.update(|_, cx| settings::write("font.size", 14.0, cx));
+    wait_for("the problem", &mut cx, |cx| {
+        !problems(&window, cx).is_empty()
+    });
+    assert_eq!(
+        problem_headings(&window, &mut cx),
+        vec![format!(
+            "{} has a problem, so the last good settings stay:",
+            path.display()
+        )]
+    );
+    assert_eq!(
+        problems(&window, &mut cx),
+        vec!["Ruta didn't write font.size: the file isn't valid TOML"]
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "[font\n");
+
+    std::fs::write(&path, "[font]\n").unwrap();
+    cx.update(|_, cx| settings::write("font.size", 14.0, cx));
+    wait_for("the problem goes", &mut cx, |cx| {
+        problems(&window, cx).is_empty()
+    });
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "[font]\nsize = 14.0\n"
+    );
+}
+
+#[gpui::test]
+fn writes_of_one_key_in_a_row_leave_the_last_value(cx: &mut TestAppContext) {
+    let folder = testing::folder("write-order");
+    let path = folder.join("config.toml");
+    let (_, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| {
+        settings::set_config_path(path.clone(), cx);
+        for lines in [1000, 2000, 3000, 4000] {
+            settings::write("scrollback", lines, cx);
+        }
+    });
+    wait_for("the last value", &mut cx, |_| {
+        std::fs::read_to_string(&path).is_ok_and(|text| text == "scrollback = 4000\n")
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "scrollback = 4000\n"
+    );
+}
+
+/// The terminal background of the colors that show.
+fn terminal_background(cx: &mut VisualTestContext) -> Rgb {
+    cx.update(|_, cx| look::theme(cx).terminal_background)
+}
+
+#[gpui::test]
+fn switch_light_and_dark_forces_the_other_appearance_in_every_window_and_keeps_the_files_comments(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("switch-appearance");
+    let path = folder.join("ruta").join("config.toml");
+    testing::write(
+        &folder,
+        "ruta/config.toml",
+        "# Mine\neditor = \"vim\" # the one\n\n[grid]\ncolumns = 30\n",
+    );
+    let (_, mut other) = open(&folder, cx);
+    let (_, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
+    cx.run_until_parked();
+    let (light, dark) = (
+        crate::colors::Theme::light().terminal_background,
+        crate::colors::Theme::dark().terminal_background,
+    );
+    assert_eq!(terminal_background(&mut cx), light);
+    assert_eq!(terminal_background(&mut other), light);
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("switch light and dark", &mut cx);
+    wait_for("the dark colors", &mut cx, |cx| {
+        terminal_background(cx) == dark
+    });
+    other.run_until_parked();
+    assert_eq!(terminal_background(&mut other), dark);
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "# Mine\neditor = \"vim\" # the one\ntheme-mode = \"dark\"\n\n[grid]\ncolumns = 30\n"
+    );
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("switch light and dark", &mut cx);
+    wait_for("the light colors", &mut cx, |cx| {
+        terminal_background(cx) == light
+    });
+    assert!(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("theme-mode = \"light\"\n")
+    );
+}
+
+#[gpui::test]
+fn follow_the_systems_appearance_writes_system_and_shows_the_systems_colors(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("follow-appearance");
+    let path = folder.join("ruta").join("config.toml");
+    testing::write(
+        &folder,
+        "ruta/config.toml",
+        "theme-mode = \"dark\" # at night\n",
+    );
+    let (_, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
+    cx.run_until_parked();
+    assert_eq!(
+        terminal_background(&mut cx),
+        crate::colors::Theme::dark().terminal_background
+    );
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("follow the system's appearance", &mut cx);
+    let light = crate::colors::Theme::light().terminal_background;
+    wait_for("the system's light colors", &mut cx, |cx| {
+        terminal_background(cx) == light
+    });
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "theme-mode = \"system\" # at night\n"
+    );
 }

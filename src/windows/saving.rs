@@ -148,5 +148,9 @@ fn windows_to_save(cx: &mut App) -> Saved {
         diff_form: settings::diff_form(cx),
         sidebar_width: settings::sidebar_width(cx),
         shell_host: shell_host_id(cx),
+        // A launch shows the welcome when the file has no record of it, so every save after
+        // the launch records it as seen. The opening of the launch's first window starts a
+        // save, so the record is in the file one `SAVE_PAUSE` after the welcome shows.
+        welcome_seen: true,
     }
 }

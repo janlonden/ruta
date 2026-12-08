@@ -15,6 +15,7 @@ use crate::config::{self, KeyLabel};
 use crate::markdown::task::Gap;
 use crate::markdown::{Heading, LargeHeading};
 use crate::preview::PillWidths;
+use crate::themes::{Appearance, ThemeMode};
 use crate::{font_size, settings};
 
 /// The height of a line of terminal text, as a multiple of the font size.
@@ -111,6 +112,9 @@ pub(crate) const BLOCK_CURSOR_OPACITY: f32 = 0.6;
 /// How much of the accent the background of selected text has, and how much of the yellow of
 /// the 16 colors the background of a match has that isn't the current one.
 pub(crate) const HIGHLIGHT_SHARE: f32 = 0.35;
+/// How many lines of text the line under the settings sheet's list has room for, so the sheet
+/// keeps its height as the selection moves.
+pub(crate) const SETTINGS_ABOUT_LINES: f32 = 3.;
 
 /// How far below the toolbar the palette, the file search and the search in files start.
 pub(crate) const LIST_OVER_GRID_TOP: f32 = 48.;
@@ -151,6 +155,9 @@ pub(crate) const CONFIRMATION_GAP: f32 = 6.;
 pub(crate) const ANSWER_GAP: f32 = 6.;
 /// The extra space above a confirmation's answers.
 pub(crate) const ANSWERS_TOP: f32 = 8.;
+/// The extra space between the welcome's rows to read, its action rows and its note, as above
+/// a confirmation's answers.
+pub(crate) const WELCOME_SPACE: f32 = ANSWERS_TOP;
 /// The corner of a row of the palette, the file search and the context menu, of a
 /// confirmation's answer, of an entry of the sidebar and of a pill in the preview.
 pub(crate) const ENTRY_CORNER_RADIUS: f32 = 6.;
@@ -318,17 +325,73 @@ const PROBLEMS_SHADOW_LIGHT: [Shadow; 1] = [Shadow {
     opacity: 0.12,
 }];
 
-/// Whether the system appearance is dark.
+/// Whether the system appearance is dark. On macOS a forced `theme-mode` is the appearance
+/// that the windows report.
 struct Dark(bool);
 
 impl Global for Dark {}
 
-/// The colors of the system's current appearance, from the config file.
+/// The theme on trial: the one that "Choose theme" shows in every window in place of the
+/// config file's, and the appearance it belongs to (`docs/design.md`, Choose theme). The
+/// glossary's **Preview** is the file sheet, so this is a trial and not a preview.
+struct ThemeTrial(Option<Trial>);
+
+impl Global for ThemeTrial {}
+
+struct Trial {
+    appearance: Appearance,
+    theme: Theme,
+    ends: TrialEnd,
+}
+
+/// When a theme on trial stops showing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TrialEnd {
+    /// When "Choose theme" closes, for the selected theme.
+    WithPicker,
+    /// When the config file is read or its write fails, for a theme that Enter kept, so the
+    /// window doesn't show the old theme while the file is written.
+    WithReload,
+}
+
+fn trial(cx: &App) -> Option<&Trial> {
+    cx.try_global::<ThemeTrial>()?.0.as_ref()
+}
+
+/// Shows `theme` for `appearance` in every window until `end_trial` with `ends`.
+pub(crate) fn try_theme(appearance: Appearance, theme: Theme, ends: TrialEnd, cx: &mut App) {
+    set_trial(
+        Some(Trial {
+            appearance,
+            theme,
+            ends,
+        }),
+        cx,
+    );
+}
+
+/// Shows the config file's theme again, if the theme on trial ends at `ends`.
+pub(crate) fn end_trial(ends: TrialEnd, cx: &mut App) {
+    if trial(cx).is_some_and(|trial| trial.ends == ends) {
+        set_trial(None, cx);
+    }
+}
+
+fn set_trial(trial: Option<Trial>, cx: &mut App) {
+    cx.set_global(ThemeTrial(trial));
+    cx.refresh_windows();
+}
+
+/// The colors of the appearance that shows, from the config file, or the theme on trial.
 pub(crate) fn theme(cx: &App) -> &Theme {
+    if let Some(trial) = trial(cx) {
+        return &trial.theme;
+    }
     let config = settings::config(cx);
-    match cx.try_global::<Dark>() {
-        Some(Dark(true)) => &config.dark,
-        _ => &config.light,
+    if is_dark(cx) {
+        &config.dark
+    } else {
+        &config.light
     }
 }
 
@@ -354,9 +417,32 @@ pub(crate) fn has_window_button_font(cx: &App) -> bool {
     )
 }
 
-/// Whether the system shows the dark appearance.
+/// The appearance that shows: the system's, unless `theme-mode` forces one or the theme on
+/// trial is of the other appearance.
+pub(crate) fn appearance(cx: &App) -> Appearance {
+    if let Some(trial) = trial(cx) {
+        return trial.appearance;
+    }
+    let system = match cx.try_global::<Dark>() {
+        Some(Dark(true)) => Appearance::Dark,
+        Some(Dark(false)) | None => Appearance::Light,
+    };
+    settings::config(cx).theme_mode.appearance(system)
+}
+
+/// Gives the parts of every window that the system draws, such as the macOS window buttons,
+/// the appearance that `mode` forces, or the system's. On macOS the windows then report the
+/// forced appearance, and they report the system's again once `mode` forces none.
+pub(crate) fn force_appearance(mode: ThemeMode, cx: &App) {
+    cx.set_window_appearance(mode.forced().map(|appearance| match appearance {
+        Appearance::Light => WindowAppearance::Light,
+        Appearance::Dark => WindowAppearance::Dark,
+    }));
+}
+
+/// Whether the dark appearance shows.
 pub(crate) fn is_dark(cx: &App) -> bool {
-    matches!(cx.try_global::<Dark>(), Some(Dark(true)))
+    appearance(cx) == Appearance::Dark
 }
 
 /// The family of the one font, from the config file. GPUI Kit's theme takes only the family,
@@ -543,6 +629,22 @@ pub(crate) fn key_label_width(label: &KeyLabel, window: &Window, cx: &App) -> f3
         .map(|symbol| width(symbol, FontWeight::NORMAL) + scaled(KEY_SYMBOL_GAP, cx))
         .sum();
     width(label.plain(), FontWeight::NORMAL) + symbols + width(label.key(), FontWeight::MEDIUM)
+}
+
+/// One of a few options in a row, such as "Light" and "Dark" in "Choose theme" or `on` and
+/// `off` in the settings sheet: the current one in the text color and medium weight, and the
+/// others dim.
+pub(crate) fn option_label(is_current: bool, theme: &Theme) -> Div {
+    let label = div().text_color(hsla(if is_current {
+        theme.foreground
+    } else {
+        theme.dim
+    }));
+    if is_current {
+        label.font_weight(FontWeight::MEDIUM)
+    } else {
+        label
+    }
 }
 
 /// The widths of a pill with `label` and `key`, as `pill` draws it.

@@ -7,13 +7,15 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use gpui::{App, AppContext, Global};
+use futures::FutureExt;
+use futures::future::Shared;
+use gpui::{App, AppContext, Global, Task};
 
 use crate::actions;
 use crate::command::Platform;
 use crate::config::{self, Config, ConfigError};
 use crate::font_size;
-use crate::look;
+use crate::look::{self, TrialEnd};
 use crate::preview::DiffForm;
 use crate::watch;
 
@@ -48,6 +50,18 @@ impl Global for DiffFormChoice {}
 pub(crate) struct SidebarWidth(Option<u16>);
 
 impl Global for SidebarWidth {}
+
+/// Why the last write to the config file failed. It lives apart from `Settings`, because a
+/// window clears the line of a shell that didn't start when `Settings` changes, and a write
+/// doesn't read the file.
+pub(crate) struct WriteProblem(Option<String>);
+
+impl Global for WriteProblem {}
+
+/// The last write to the config file, which the next write waits for.
+struct LastWrite(Shared<Task<()>>);
+
+impl Global for LastWrite {}
 
 /// The path of the config file that the app reads, which "Open the config file" opens.
 struct ConfigPath(PathBuf);
@@ -152,8 +166,65 @@ pub(crate) fn apply(result: Result<Config, ConfigError>, cx: &mut App) {
         settings.config = settings.config.with_installed_font(&installed);
         look::record_window_button_font_installed(&installed, cx);
     }
+    let mode = settings.config.theme_mode;
+    if mode != config(cx).theme_mode {
+        look::force_appearance(mode, cx);
+    }
     cx.set_global(settings);
+    set_write_problem(None, cx);
+    look::end_trial(TrialEnd::WithReload, cx);
     cx.refresh_windows();
+}
+
+/// Writes the dotted `key`, such as `font.size`, with `value` into the config file off the main
+/// thread, and leaves the rest of the file as it is. The reload of the file applies the value.
+/// A write that fails changes nothing, and the problems box says why under the config file's
+/// heading until a write succeeds or the file is read again.
+pub(crate) fn write(key: &str, value: impl Into<toml_edit::Value>, cx: &mut App) {
+    // `watch` names the path before the first window opens, so only a test without it has no
+    // file to write.
+    let Some(path) = config_path(cx).map(Path::to_path_buf) else {
+        return;
+    };
+    let key = key.to_string();
+    let value = value.into();
+    let previous = cx.try_global::<LastWrite>().map(|last| last.0.clone());
+    let write = cx.spawn(async move |cx| {
+        // Each write reads the file that the one before it wrote, so the last value wins.
+        if let Some(previous) = previous {
+            previous.await;
+        }
+        let result = cx
+            .background_spawn({
+                let key = key.clone();
+                async move { config::write(&path, &key, value) }
+            })
+            .await;
+        let problem = result
+            .err()
+            .map(|error| format!("Ruta didn't write {key}: {error:#}"));
+        cx.update(|cx| {
+            // A theme that Enter in "Choose theme" kept shows until the file is read, which
+            // a failed write doesn't start.
+            if problem.is_some() {
+                look::end_trial(TrialEnd::WithReload, cx);
+            }
+            set_write_problem(problem, cx);
+        });
+    });
+    cx.set_global(LastWrite(write.shared()));
+}
+
+/// Why the last write to the config file failed, or `None` when nothing failed.
+pub(crate) fn write_problem(cx: &App) -> Option<&str> {
+    cx.try_global::<WriteProblem>()?.0.as_deref()
+}
+
+/// Records why a write to the config file failed, or clears it with `None`.
+fn set_write_problem(problem: Option<String>, cx: &mut App) {
+    if problem.as_deref() != write_problem(cx) {
+        cx.set_global(WriteProblem(problem));
+    }
 }
 
 /// The path of the config file that the app reads, or `None` before `watch` names one.

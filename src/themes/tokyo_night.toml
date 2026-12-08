@@ -1,0 +1,85 @@
+# Tokyo Night, from themes/tokyo-night-light-color-theme.json and
+# themes/tokyo-night-color-theme.json of
+# https://github.com/tokyo-night/tokyo-night-vscode-theme. Night is the theme for dark. The
+# 16 colors are the terminal colors of those files.
+#
+# The MIT License (MIT)
+#
+# Copyright (c) 2018-present Enkia
+#
+# Permission is hereby granted, free of charge, to any person obtaining
+# a copy of this software and associated documentation files (the
+# "Software"), to deal in the Software without restriction, including
+# without limitation the rights to use, copy, modify, merge, publish,
+# distribute, sublicense, and/or sell copies of the Software, and to
+# permit persons to whom the Software is furnished to do so, subject to
+# the following conditions:
+#
+# The above copyright notice and this permission notice shall be
+# included in all copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+# EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+# MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+# NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+# LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+# OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+# WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+# Tokyo Night Light
+[light]
+window-background = "#d6d8df" # sideBar.background
+unfocused-terminal-background = "#dcdee3" # editorSuggestWidget.background
+terminal-background = "#e6e7ed" # editor.background
+box-background = "#e6e7ed" # editor.background
+foreground = "#343b58" # terminal.foreground
+dim = "#707280" # terminal.ansiWhite
+accent = "#2959aa" # tab.activeBorder
+cursor = "#707280" # terminalCursor.foreground
+ansi = [
+    "#343b58", # black
+    "#8c4351", # red
+    "#33635c", # green
+    "#8f5e15", # yellow
+    "#2959aa", # blue
+    "#7b43ba", # magenta
+    "#006c86", # cyan
+    "#707280", # white
+    "#343b58", # bright black
+    "#8c4351", # bright red
+    "#33635c", # bright green
+    "#8f5e15", # bright yellow
+    "#2959aa", # bright blue
+    "#7b43ba", # bright magenta
+    "#006c86", # bright cyan
+    "#707280", # bright white
+]
+
+# Tokyo Night
+[dark]
+window-background = "#101014" # statusBar.border
+unfocused-terminal-background = "#16161e" # terminal.background
+terminal-background = "#1a1b26" # editor.background
+box-background = "#202330" # list.activeSelectionBackground
+foreground = "#a9b1d6" # editor.foreground
+dim = "#787c99" # terminal.foreground
+accent = "#7aa2f7" # terminal.ansiBlue
+cursor = "#c0caf5" # editorCursor.foreground
+ansi = [
+    "#363b54", # black
+    "#f7768e", # red
+    "#73daca", # green
+    "#e0af68", # yellow
+    "#7aa2f7", # blue
+    "#bb9af7", # magenta
+    "#7dcfff", # cyan
+    "#787c99", # white
+    "#363b54", # bright black
+    "#f7768e", # bright red
+    "#73daca", # bright green
+    "#e0af68", # bright yellow
+    "#7aa2f7", # bright blue
+    "#bb9af7", # bright magenta
+    "#7dcfff", # bright cyan
+    "#acb0d0", # bright white
+]

@@ -1,6 +1,6 @@
 # Facts about the libraries and platforms
 
-Behavior of GPUI, GPUI Kit, alacritty_terminal, the three platforms and Claude Code that Ruta's code and tests depend on, and that their docs don't state. Each fact was true for the versions in `Cargo.lock` when it was written. When a fact turns out wrong, fix it here.
+Behavior of GPUI, GPUI Kit, alacritty_terminal, toml_edit, the three platforms and Claude Code that Ruta's code and tests depend on, and that their docs don't state. Each fact was true for the versions in `Cargo.lock` when it was written. When a fact turns out wrong, fix it here.
 
 ## GPUI (gpui-pre 0.3.15)
 
@@ -71,6 +71,11 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, the three platforms and Claude C
 - Clearing or scrolling in a line gives its cells the background of the cursor's attributes, so a writer that rebuilds a screen resets the background before a line break.
 - In a release build on an Apple M6, the shell host's `Term` parses 1 MiB of Claude Code's alternate screen output (1,073,936 bytes, captured on 2026-12-04 in `.scratch/notes/proto-shell-host/capture/out-alt` of the checkout) in 5.2 ms, and 1.3 MB of its normal-screen output in 4.1 ms, in 1 KiB `advance` calls at 120×36. The shell host's process takes 7 ms of CPU per MB while a shell runs `cat` on those captures with no window connected, the PTY's reads included (`ps -o time` over ten runs of each, 2026-12-07).
 - A `Term` of 120×36 with its 10,000 lines of scrollback full takes about 32 MiB, because each line holds a 24-byte cell for every column. The shell host's process had an RSS of 334 MiB with ten such shells, against 15 MiB with ten idle shells and 11 MiB with none, in a release build on an Apple M6 (2026-12-07). The window's terminals hold the same again. The state that rebuilds one such terminal of short colored lines is 0.9 MB and takes 17 ms to build.
+
+## toml_edit 0.25
+
+- A key's value carries the spaces and the comment after it on its line as its decor. Putting a new `Value` in its place drops them, so `config::edit::set` copies the old decor onto the new value.
+- A key inserted into a table goes after the table's last key, and a table inserted into the document goes at the end of the file with a blank line before its header. A table written inline or with dotted keys keeps its form.
 
 ## Windows
 

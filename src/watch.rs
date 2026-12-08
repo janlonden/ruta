@@ -3,20 +3,24 @@
 //! function starts a `notify` watcher and returns it with the receiver of its events, and the
 //! tests of an event say which events the caller acts on.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 
+use crate::config::THEMES_FOLDER;
 use crate::git::Location;
 
 /// The events of a watcher, as `notify` sends them.
 type Events = UnboundedReceiver<notify::Result<notify::Event>>;
 
-/// Watches the folder of the config file at `path`, which it creates when it is missing. It
-/// watches the folder rather than the file, because many editors save by writing a new file
-/// and renaming it over the old one, and a watch on the old file would stop there.
+/// Watches the folder of the config file at `path`, which it creates when it is missing, with
+/// the folder of the theme files in it. It watches the folder rather than the file, because
+/// many editors save by writing a new file and renaming it over the old one, and a watch on
+/// the old file would stop there. The watch takes in the folders inside, so a folder of theme
+/// files that is made later is watched too.
 ///
 /// # Errors
 ///
@@ -26,7 +30,7 @@ pub(crate) fn config_folder(path: &Path) -> (anyhow::Result<RecommendedWatcher>,
     let start = || -> anyhow::Result<RecommendedWatcher> {
         let folder = crate::config::make_folder(path)?;
         let mut watcher = notify::recommended_watcher(sender)?;
-        watcher.watch(folder, RecursiveMode::NonRecursive)?;
+        watcher.watch(folder, RecursiveMode::Recursive)?;
         Ok(watcher)
     };
     (start(), events)
@@ -75,11 +79,24 @@ pub(crate) fn is_about(event: &notify::Result<notify::Event>, path: &Path) -> bo
     event.as_ref().is_ok_and(|event| names(event, path))
 }
 
-/// Whether a watcher event may have changed the config file at `path`. An error may hide a
-/// change, and reading the file again changes nothing when the file is the same, so the
-/// settings read it again.
+/// Whether a watcher event may have changed the config file at `path` or a theme file. An
+/// error may hide a change, and reading the files again changes nothing when they are the
+/// same, so the settings read them again.
 pub(crate) fn may_change_config(event: &notify::Result<notify::Event>, path: &Path) -> bool {
-    event.as_ref().map_or(true, |event| names(event, path))
+    event
+        .as_ref()
+        .map_or(true, |event| names(event, path) || names_theme_file(event))
+}
+
+/// Whether `event` is about the folder of the theme files or a `.toml` file in it. It compares
+/// folder names for the reason that `names` gives.
+fn names_theme_file(event: &notify::Event) -> bool {
+    let is_themes_folder = |path: &Path| path.file_name() == Some(OsStr::new(THEMES_FOLDER));
+    event.paths.iter().any(|changed| {
+        let is_theme_file = changed.extension() == Some(OsStr::new("toml"))
+            && changed.parent().is_some_and(is_themes_folder);
+        is_theme_file || is_themes_folder(changed)
+    })
 }
 
 /// Whether `event` may be about the file at `path`. A rename carries both paths, and

@@ -23,17 +23,19 @@ use crate::grid::{Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove, Keyboard, Opener};
 use crate::look::{
     self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_OVER_GRID_TOP,
-    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, WINDOW_BUTTONS_X,
-    WINDOW_BUTTONS_Y,
+    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, TrialEnd,
+    VEIL_OPACITY, WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
 };
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
 use crate::pty::{FeedEvent, Pty};
 use crate::search_in_files_view::SearchInFilesView;
 use crate::settings;
+use crate::settings_view::SettingsView;
 use crate::shell_host::ShellId;
 use crate::shell_program::{Shell, ShellKind};
 use crate::terminal_view::{TerminalEvent, TerminalView};
+use crate::welcome_view::WelcomeView;
 
 /// How a terminal that the app opens splits the focused terminal, such as the terminal of
 /// "Open in editor".
@@ -85,6 +87,8 @@ pub(crate) struct RutaWindow {
     /// Rebuilds `problems` when a read of Claude Code's settings file or a "Turn on" changes
     /// what the box says about the file.
     _claude_notifications: Subscription,
+    /// Rebuilds `problems` when a write to the config file fails or a later one succeeds.
+    _write_problem: Subscription,
     _status_timer: Task<()>,
 }
 
@@ -99,9 +103,9 @@ struct Terminal {
     _subscriptions: [Subscription; 2],
 }
 
-/// The palette, the file search, the search in files, the context menu or the rename field
-/// while it is open. These are the boxes over the grid that have the keyboard until they close,
-/// and one of them opening closes the other.
+/// The palette, the file search, the search in files, the context menu, the rename field, the
+/// settings sheet or the welcome while it is open. These are the boxes over the grid that have
+/// the keyboard until they close, and one of them opening closes the other.
 struct BoxOverGrid {
     open: OpenBox,
     /// Where the keyboard was when the first of a run of boxes opened. It goes back there
@@ -115,6 +119,9 @@ enum OpenBox {
     SearchInFiles(SubscribedView<SearchInFilesView>),
     Menu(menu::OpenMenu),
     Rename(minimized::Renaming),
+    Settings(SubscribedView<SettingsView>),
+    ThemePicker(theme_picker::OpenThemePicker),
+    Welcome(SubscribedView<WelcomeView>),
 }
 
 /// The view of the palette, the file search, the context menu or the preview while it is
@@ -180,10 +187,11 @@ impl RutaWindow {
         let settings =
             cx.observe_global_in::<settings::Settings>(window, RutaWindow::follow_settings);
         let claude_notifications = cx
-            .observe_global::<crate::claude_notifications::ClaudeNotifications>(|this, cx| {
-                this.problems = problems(&this.arrangement, this.shell_problem.as_deref(), cx);
-                cx.notify();
-            });
+            .observe_global::<crate::claude_notifications::ClaudeNotifications>(
+                RutaWindow::refresh_problems,
+            );
+        let write_problem =
+            cx.observe_global::<settings::WriteProblem>(RutaWindow::refresh_problems);
         let status_timer = Self::poll_statuses(window, cx);
         saving::on_close(window, cx);
         let bounds = cx.observe_window_bounds(window, |_, _, cx| crate::windows::save_soon(cx));
@@ -217,6 +225,7 @@ impl RutaWindow {
             _activation: activation,
             _settings: settings,
             _claude_notifications: claude_notifications,
+            _write_problem: write_problem,
             _status_timer: status_timer,
         }
     }
@@ -299,7 +308,10 @@ impl RutaWindow {
             OpenBox::FileSearch(_)
             | OpenBox::SearchInFiles(_)
             | OpenBox::Menu(_)
-            | OpenBox::Rename(_) => None,
+            | OpenBox::Rename(_)
+            | OpenBox::Settings(_)
+            | OpenBox::ThemePicker(_)
+            | OpenBox::Welcome(_) => None,
         }
     }
 
@@ -588,6 +600,12 @@ impl RutaWindow {
         cx.notify();
     }
 
+    /// Reads the problems again from the globals that hold them.
+    fn refresh_problems(&mut self, cx: &mut Context<Self>) {
+        self.problems = problems(&self.arrangement, self.shell_problem.as_deref(), cx);
+        cx.notify();
+    }
+
     /// Shows `problem` as the reason a shell couldn't start, or clears it with `None`.
     fn set_shell_problem(&mut self, problem: Option<String>, cx: &mut Context<Self>) {
         if self.shell_problem == problem {
@@ -617,7 +635,7 @@ impl RutaWindow {
     }
 
     /// Opens the config file in the editor in a new terminal in the file's folder. The app
-    /// makes the folder so that the editor can save the file, and never writes the file
+    /// makes the folder so that the editor can save the file, and writes nothing into the file
     /// (`docs/design.md`, Config).
     pub(super) fn open_config(window: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = settings::config_path(cx).map(Path::to_path_buf) else {
@@ -707,8 +725,18 @@ impl RutaWindow {
 
     /// Shows `open` over the grid in place of the box that was open.
     fn open_box(&mut self, open: OpenBox, returns_to: Keyboard, cx: &mut Context<Self>) {
-        self.over_grid = Some(BoxOverGrid { open, returns_to });
+        if let Some(closed) = self.over_grid.replace(BoxOverGrid { open, returns_to }) {
+            Self::closed(&closed.open, cx);
+        }
         cx.notify();
+    }
+
+    /// Undoes what `open` showed outside its box: "Choose theme" shows the theme that is
+    /// selected in it.
+    fn closed(open: &OpenBox, cx: &mut Context<Self>) {
+        if let OpenBox::ThemePicker(_) = open {
+            look::end_trial(TrialEnd::WithPicker, cx);
+        }
     }
 
     /// Closes the box over the grid and gives the keyboard back to where it was when the box
@@ -717,6 +745,7 @@ impl RutaWindow {
         let Some(closed) = self.over_grid.take() else {
             return;
         };
+        Self::closed(&closed.open, cx);
         let shown = self.sidebar_state(cx).shown;
         match keyboard::back_to(closed.returns_to, shown, self.preview.is_some()) {
             Keyboard::Grid => self.focus_terminal(window, cx),
@@ -896,15 +925,17 @@ impl RutaWindow {
             .into_any_element()
     }
 
-    /// The palette, the file search or the search in files near the top of the window, over the
-    /// grid. A click
-    /// beside it closes it.
+    /// The palette, the file search, the search in files or the welcome near the top of the
+    /// window, over the grid. A click beside it closes it.
     fn render_list_over_grid(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let view: AnyView = match &self.over_grid.as_ref()?.open {
             OpenBox::Palette(subscribed) => subscribed.view.clone().into(),
             OpenBox::FileSearch(subscribed) => subscribed.view.clone().into(),
             OpenBox::SearchInFiles(subscribed) => subscribed.view.clone().into(),
-            OpenBox::Menu(_) | OpenBox::Rename(_) => return None,
+            OpenBox::ThemePicker(open) if open.is_in_sheet() => return None,
+            OpenBox::ThemePicker(open) => open.subscribed.view.clone().into(),
+            OpenBox::Welcome(subscribed) => subscribed.view.clone().into(),
+            OpenBox::Menu(_) | OpenBox::Rename(_) | OpenBox::Settings(_) => return None,
         };
         Some(deferred(
             Self::backdrop(div().child(view), &[MouseButton::Left], Self::close_box, cx)
@@ -923,6 +954,19 @@ impl RutaWindow {
         cx: &Context<Self>,
     ) -> Div {
         Self::closing_layer(buttons, close, cx).child(keeps_presses(content, buttons))
+    }
+
+    /// The veil over the grid behind a sheet, the preview's or the settings sheet's, with the
+    /// sheet's margin. A press of one of `buttons` on it runs `close`.
+    fn veil(
+        buttons: &[MouseButton],
+        close: fn(&mut Self, &mut Window, &mut Context<Self>),
+        cx: &Context<Self>,
+    ) -> Div {
+        let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
+        Self::closing_layer(buttons, close, cx)
+            .bg(veil)
+            .p(px(SHEET_MARGIN))
     }
 
     /// A layer over the whole window where a press of one of `buttons` runs `close`. Content
@@ -970,15 +1014,16 @@ impl RutaWindow {
     }
 }
 
-/// What a window with `arrangement` shows as wrong. The config file's problems and why the
-/// grid kept its size come under a heading that names the file, why a shell couldn't start
-/// under its own, and why Claude Code's notifications didn't turn on under a heading that
-/// names Claude Code's settings file. No parts means nothing is wrong.
+/// What a window with `arrangement` shows as wrong. The config file's problems, why the grid
+/// kept its size and why a write to the file failed come under a heading that names the file,
+/// why a shell couldn't start under its own, and why Claude Code's notifications didn't turn on under a
+/// heading that names Claude Code's settings file. No parts means nothing is wrong.
 fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) -> Vec<Problems> {
     let config_lines: Vec<SharedString> = settings::problems(cx)
         .iter()
         .cloned()
         .chain(arrangement.grid_problem(settings::config(cx).grid))
+        .chain(settings::write_problem(cx).map(str::to_string))
         .map(SharedString::from)
         .collect();
     let config = (!config_lines.is_empty()).then(|| {
@@ -1058,6 +1103,7 @@ impl Render for RutaWindow {
                                     .when(can_drag, |grid| grid.child(self.render_drag_layer(cx)))
                                     .children(terminals)
                                     .children(self.render_preview(cx))
+                                    .children(self.render_settings_sheet(cx))
                                     .children(self.render_problems(cx)),
                             ),
                     )
@@ -1080,6 +1126,13 @@ fn keeps_presses(content: Div, buttons: &[MouseButton]) -> Div {
     })
 }
 
+/// The editor command that "Open in editor" runs when the config file names none, with the
+/// `EDITOR` of the app.
+fn default_editor() -> String {
+    let environment = std::env::var("EDITOR").ok();
+    crate::editor::default_editor(Platform::current(), environment.as_deref()).to_string()
+}
+
 /// The home folder from `HOME`, or from `USERPROFILE` on Windows. It is `/` when the variable
 /// is not set.
 pub(crate) fn home_folder() -> PathBuf {
@@ -1095,10 +1148,13 @@ mod menu;
 mod minimized;
 mod mouse;
 mod search_in_files;
+mod settings_sheet;
 mod sidebar;
 mod sidebar_edge;
+mod theme_picker;
 mod toolbar;
 mod updates;
+mod welcome;
 mod window_buttons;
 pub(crate) use attention::start_notifications;
 pub(crate) use claude_session::find_claude_sessions;

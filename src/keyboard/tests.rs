@@ -181,6 +181,8 @@ fn the_focus_keys_and_the_keys_that_keep_the_keyboard_in_the_preview_leave_it_op
         Command::ShowInFileManager,
         Command::OpenWithDefaultApp,
         Command::OpenConfig,
+        Command::Settings,
+        Command::ShowWelcome,
         Command::ToggleSidebar,
         Command::ShowIgnoredFiles,
         Command::CloseAllFolders,

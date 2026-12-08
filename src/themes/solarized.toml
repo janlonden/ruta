@@ -1,0 +1,81 @@
+# Solarized, from https://github.com/altercation/solarized. The 16 colors are its terminal
+# colors, the same for light and dark, so bright green, yellow, blue and cyan are gray tones,
+# and in dark bright black is the background tone base03.
+#
+# Copyright (c) 2011 Ethan Schoonover
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in
+# all copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+# THE SOFTWARE.
+
+# Solarized Light
+[light]
+window-background = "#eee8d5" # base2
+unfocused-terminal-background = "#f6efdc" # midpoint of base2 and base3
+terminal-background = "#fdf6e3" # base3
+box-background = "#fdf6e3" # base3
+foreground = "#657b83" # base00
+dim = "#93a1a1" # base1
+accent = "#268bd2" # blue
+cursor = "#657b83" # base00
+ansi = [
+    "#073642", # black
+    "#dc322f", # red
+    "#859900", # green
+    "#b58900", # yellow
+    "#268bd2", # blue
+    "#d33682", # magenta
+    "#2aa198", # cyan
+    "#eee8d5", # white
+    "#002b36", # bright black
+    "#cb4b16", # bright red
+    "#586e75", # bright green
+    "#657b83", # bright yellow
+    "#839496", # bright blue
+    "#6c71c4", # bright magenta
+    "#93a1a1", # bright cyan
+    "#fdf6e3", # bright white
+]
+
+# Solarized Dark
+[dark]
+window-background = "#002b36" # base03
+unfocused-terminal-background = "#04303c" # midpoint of base03 and base02
+terminal-background = "#073642" # base02
+box-background = "#16404b" # base01 at 18 % over base02
+foreground = "#839496" # base0
+dim = "#586e75" # base01
+accent = "#268bd2" # blue
+cursor = "#839496" # base0
+ansi = [
+    "#073642", # black
+    "#dc322f", # red
+    "#859900", # green
+    "#b58900", # yellow
+    "#268bd2", # blue
+    "#d33682", # magenta
+    "#2aa198", # cyan
+    "#eee8d5", # white
+    "#002b36", # bright black
+    "#cb4b16", # bright red
+    "#586e75", # bright green
+    "#657b83", # bright yellow
+    "#839496", # bright blue
+    "#6c71c4", # bright magenta
+    "#93a1a1", # bright cyan
+    "#fdf6e3", # bright white
+]

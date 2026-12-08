@@ -28,6 +28,10 @@ _Avoid_: Box character, special glyph, sprite
 The one size, in pixels, that draws all text in every window. It is the size in the config file plus a saved change that the font size commands make.
 _Avoid_: Zoom, text size, scale
 
+**Theme**:
+The colors of one appearance, light or dark, under a name: the window, the backgrounds of the terminals and of the boxes over the grid, the text, the dim text, the accent, the cursor and the 16 colors. A name can have a theme for light, one for dark, or both, as Catppuccin has Latte and Mocha. The config file names one theme for light and one for dark. Ruta ships its own theme "Ruta" and seven others, and the user adds theme files. The code's `Theme` is one appearance's colors, and a `ThemeFile` holds the themes of one name. While "Choose theme" is open, every window shows the selected theme on trial in place of the config file's.
+_Avoid_: Color scheme, palette, preview (for a theme on trial)
+
 **Minimized terminal**:
 A terminal that is taken out of the grid while its process keeps running.
 _Avoid_: Parked terminal, hidden terminal, background terminal
@@ -105,7 +109,7 @@ The list over the **Grid** that finds the lines with a plain-text query in the f
 _Avoid_: Grep, find in files, global search
 
 **Box over the grid**:
-One of nine things the window draws over the **Grid**. On every platform these are the **Command palette**, the **File search**, the **Search in files**, the **Context menu**, the field that renames a **Terminal** and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's notifications in Ruta, and the "About Ruta" dialog. The first five have the keyboard while they are open. Opening one of those five closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
+One of twelve things the window draws over the **Grid**. On every platform these are the **Command palette**, the **File search**, the **Search in files**, the **Context menu**, the field that renames a **Terminal**, the **Settings sheet**, the **Welcome**, "Choose theme" and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's notifications in Ruta, and the "About Ruta" dialog. The first eight have the keyboard while they are open. Opening one of those eight closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
 _Avoid_: Popup, modal, overlay
 
 **Sidebar**:
@@ -127,6 +131,14 @@ _Avoid_: Find bar, search bar, search box, overlay
 **Preview**:
 The sheet over the middle of the **Grid**, with the terminals drawn behind a veil, that shows a file or a diff from the **Sidebar**, a file from the **File search** or the **Search in files**, or a file whose path a **Terminal**'s text shows. Its title row shows the file's name and folder and "Close", and a row under its body holds its other actions. It is not a **Box over the grid**.
 _Avoid_: Viewer, popup
+
+**Settings sheet**:
+The sheet over the middle of the **Grid**, drawn like the **Preview**'s over the same veil, that lists the common keys of the config file with their values, finds them by a typed query, and writes a changed value into the file. "Settings" opens it. It is a **Box over the grid**, so Esc closes it and gives the keyboard back.
+_Avoid_: Settings window, preferences, options
+
+**Welcome**:
+The box over the **Grid**, in the shape of the **Command palette**, that the first launch shows once: six things that matter most, each with its key from the config file, then "Open settings" and "Close". "Show welcome" in the palette shows it again. It is a **Box over the grid**, so Esc closes it and gives the keyboard back.
+_Avoid_: Onboarding, first-run screen, tour, splash
 
 **Rendered Markdown**:
 A Markdown file in the **Preview** drawn with its headings, lists, links and images instead of its source text. A diff of a Markdown file is never rendered.

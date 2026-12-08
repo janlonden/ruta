@@ -98,6 +98,7 @@ fn an_item_runs_the_action_of_its_command() {
         action(Command::FindFile).name()
     );
     assert_eq!(action_of(0, "Quit"), action(Command::Quit).name());
+    assert_eq!(action_of(0, "Settings…"), action(Command::Settings).name());
     assert_eq!(
         action_of(0, "End all terminals and quit"),
         action(Command::EndAllAndQuit).name()

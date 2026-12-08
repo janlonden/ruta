@@ -1,0 +1,266 @@
+//! The rows of the settings sheet, its query and selection, from `docs/design.md`, section
+//! "Settings sheet". Its children hold the value each row shows, what Enter and a typed value
+//! ask of the sheet, and the value it writes. This module is in the pure core. A row is a key of the config file, and a later key gets
+//! its row by a variant of `Setting` and an arm in each `match` on it.
+
+use std::sync::LazyLock;
+
+use crate::command::Platform;
+use crate::config;
+use crate::font_size;
+use crate::list::List;
+use crate::themes::Appearance;
+
+mod change;
+mod value;
+mod written;
+
+pub(crate) use change::{Commit, Step, commit, enter};
+use value::mode_index;
+pub(crate) use value::{Defaults, Shown, Value, problem, value};
+pub(crate) use written::Written;
+
+/// A key of the config file that the sheet shows as a row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Setting {
+    FontFamily,
+    FontSize,
+    ThemeMode,
+    ThemeLight,
+    ThemeDark,
+    Shell,
+    OptionAsMeta,
+    Editor,
+    CheckForUpdates,
+}
+
+/// A setting's key in the config file, its label in the sheet, and the line that explains it
+/// under the list.
+struct Description {
+    key: &'static str,
+    label: &'static str,
+    about: &'static str,
+}
+
+impl Setting {
+    /// Every setting, in the order of the sheet's rows.
+    pub(crate) const ALL: [Setting; 9] = [
+        Setting::FontFamily,
+        Setting::FontSize,
+        Setting::ThemeMode,
+        Setting::ThemeLight,
+        Setting::ThemeDark,
+        Setting::Shell,
+        Setting::OptionAsMeta,
+        Setting::Editor,
+        Setting::CheckForUpdates,
+    ];
+
+    /// The dotted key in the config file, such as `font.size`.
+    pub(crate) fn key(self) -> &'static str {
+        self.describe().key
+    }
+
+    /// The text at the left of the row.
+    pub(crate) fn label(self) -> &'static str {
+        self.describe().label
+    }
+
+    /// The line under the list that explains the setting while its row is selected.
+    pub(crate) fn about(self) -> &'static str {
+        self.describe().about
+    }
+
+    /// Whether the setting does anything on `platform`. Only macOS has an Option key.
+    fn applies_on(self, platform: Platform) -> bool {
+        match self {
+            Setting::OptionAsMeta => platform == Platform::MacOs,
+            Setting::FontFamily
+            | Setting::FontSize
+            | Setting::ThemeMode
+            | Setting::ThemeLight
+            | Setting::ThemeDark
+            | Setting::Shell
+            | Setting::Editor
+            | Setting::CheckForUpdates => true,
+        }
+    }
+
+    fn describe(self) -> Description {
+        match self {
+            Setting::FontFamily => Description {
+                key: config::FONT_FAMILY,
+                label: "Font",
+                about: "The one monospace font that draws everything.",
+            },
+            Setting::FontSize => Description {
+                key: config::FONT_SIZE,
+                label: "Font size",
+                about: &FONT_SIZE_ABOUT,
+            },
+            Setting::ThemeMode => Description {
+                key: config::THEME_MODE,
+                label: "Appearance",
+                about: "system follows the system's light or dark, and light and dark force one.",
+            },
+            Setting::ThemeLight => Description {
+                key: Appearance::Light.theme_key(),
+                label: "Theme for light",
+                about: "The colors while light shows. Enter opens the list of themes, and the \
+                        window shows each one as it is selected.",
+            },
+            Setting::ThemeDark => Description {
+                key: Appearance::Dark.theme_key(),
+                label: "Theme for dark",
+                about: "The colors while dark shows. Enter opens the list of themes, and the \
+                        window shows each one as it is selected.",
+            },
+            Setting::Shell => Description {
+                key: config::SHELL,
+                label: "Shell",
+                about: "A program and its arguments. A change applies to the next new terminal.",
+            },
+            Setting::OptionAsMeta => Description {
+                key: config::OPTION_AS_META,
+                label: "Option as Meta",
+                about: "Option and a key send ESC and the key, as Alt does on Linux.",
+            },
+            Setting::Editor => Description {
+                key: config::EDITOR,
+                label: "Editor",
+                about: "The command of \"Open in editor\". {file}, {line} and {column} stand for \
+                        the place to open.",
+            },
+            Setting::CheckForUpdates => Description {
+                key: config::CHECK_FOR_UPDATES,
+                label: "Check for updates",
+                about: "Whether an installed Ruta looks for a new release.",
+            },
+        }
+    }
+}
+
+/// The line under the list while the row of the font size is selected.
+static FONT_SIZE_ABOUT: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "In pixels, from {} to {}. The font size keys change it on top of this.",
+        font_size::MIN,
+        font_size::MAX
+    )
+});
+
+/// The line under the list while the row of the config file is selected.
+pub(crate) const OPEN_CONFIG_ABOUT: &str =
+    "The keys, the colors, the grid size and the font's fallbacks are set in the file.";
+
+/// A row of the sheet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Row {
+    Setting(Setting),
+    /// The pill "Open the config file" under the list, which the keyboard reaches after the
+    /// last setting.
+    OpenConfig,
+}
+
+/// The rows that match the query, and the selected one.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Sheet {
+    platform: Platform,
+    rows: Vec<Row>,
+    selected: usize,
+}
+
+/// An empty sheet, which only holds a view's place while a method takes its sheet by value.
+impl Default for Sheet {
+    fn default() -> Sheet {
+        Sheet {
+            platform: Platform::current(),
+            rows: Vec::new(),
+            selected: 0,
+        }
+    }
+}
+
+impl Sheet {
+    /// Every row that applies on `platform`, with the first selected.
+    pub(crate) fn new(platform: Platform) -> Sheet {
+        Sheet {
+            platform,
+            rows: Vec::new(),
+            selected: 0,
+        }
+        .with_query("")
+    }
+
+    /// The sheet with the settings whose label, key or explanation holds `query` in any case,
+    /// then the row of the config file, which every query keeps. The first row is selected.
+    #[must_use]
+    pub(crate) fn with_query(self, query: &str) -> Sheet {
+        let query = query.trim().to_lowercase();
+        let rows = Setting::ALL
+            .into_iter()
+            .filter(|setting| setting.applies_on(self.platform))
+            .filter(|setting| {
+                [setting.label(), setting.key(), setting.about()]
+                    .iter()
+                    .any(|text| text.to_lowercase().contains(&query))
+            })
+            .map(Row::Setting)
+            .chain([Row::OpenConfig])
+            .collect();
+        Sheet {
+            rows,
+            selected: 0,
+            ..self
+        }
+    }
+
+    pub(crate) fn rows(&self) -> &[Row] {
+        &self.rows
+    }
+
+    pub(crate) fn selected_index(&self) -> usize {
+        self.selected
+    }
+
+    /// The selected row. The row of the config file is always there, so one is.
+    pub(crate) fn selected(&self) -> Row {
+        self.rows
+            .get(self.selected)
+            .copied()
+            .unwrap_or(Row::OpenConfig)
+    }
+
+    /// The sheet with `row` selected, as a click on it selects it.
+    #[must_use]
+    pub(crate) fn select(self, row: Row) -> Sheet {
+        let selected = self
+            .rows
+            .iter()
+            .position(|shown| *shown == row)
+            .unwrap_or(self.selected);
+        Sheet { selected, ..self }
+    }
+}
+
+impl List for Sheet {
+    type Choice = Row;
+
+    fn select_next(self) -> Self {
+        let selected = (self.selected + 1) % self.rows.len().max(1);
+        Sheet { selected, ..self }
+    }
+
+    fn select_previous(self) -> Self {
+        let count = self.rows.len().max(1);
+        let selected = (self.selected + count - 1) % count;
+        Sheet { selected, ..self }
+    }
+
+    fn chosen(&self) -> Option<Row> {
+        Some(self.selected())
+    }
+}
+
+#[cfg(test)]
+mod tests;

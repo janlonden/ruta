@@ -129,7 +129,12 @@ pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::IncreaseFontSize
         | Command::DecreaseFontSize
         | Command::ResetFontSize
+        | Command::SwitchLightAndDark
+        | Command::FollowSystemAppearance
         | Command::ToggleFullScreen
+        | Command::Settings
+        | Command::ChooseTheme
+        | Command::ShowWelcome
         | Command::OpenConfig
         | Command::NewTerminalInFolder
         | Command::RestoreMinimized(_)
@@ -164,6 +169,7 @@ pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::PaletteSelectPrevious
         | Command::PaletteRun
         | Command::PaletteDismiss
+        | Command::PaletteOtherAppearance
         | Command::ClosePreview
         | Command::ToggleMarkdownSource
         | Command::ToggleSideBySideDiff => false,

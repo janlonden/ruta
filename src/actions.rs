@@ -30,8 +30,16 @@ actions!(
         DecreaseFontSize,
         /// Clears the change that the two actions above made.
         ResetFontSize,
+        /// Forces the opposite of the appearance that shows, through `theme-mode`.
+        SwitchLightAndDark,
+        /// Shows the system's appearance again, through `theme-mode`.
+        FollowSystemAppearance,
         /// Enters full screen, or leaves it.
         ToggleFullScreen,
+        /// Opens the settings sheet over the grid.
+        Settings,
+        /// Opens "Choose theme" over the grid.
+        ChooseTheme,
         /// Opens the config file with the editor command in a new terminal.
         OpenConfig,
         Quit,
@@ -44,6 +52,8 @@ actions!(
         NewWindow,
         /// Shows the app's name and version in a dialog.
         About,
+        /// Shows the welcome box over the grid again.
+        ShowWelcome,
         /// The system's Minimize of the window menu, which minimizes the window.
         MinimizeWindow,
         /// The system's Zoom of the window menu.
@@ -160,7 +170,17 @@ actions!(
     ]
 );
 
-actions!(palette, [SelectNext, SelectPrevious, Confirm, Dismiss]);
+actions!(
+    palette,
+    [
+        SelectNext,
+        SelectPrevious,
+        Confirm,
+        Dismiss,
+        /// Shows the list of the other appearance in "Choose theme".
+        OtherAppearance,
+    ]
+);
 
 /// The key context of a window, where the commands on the grid apply.
 pub(crate) const WINDOW_CONTEXT: &str = "Ruta";
@@ -190,7 +210,11 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::IncreaseFontSize => Box::new(IncreaseFontSize),
         Command::DecreaseFontSize => Box::new(DecreaseFontSize),
         Command::ResetFontSize => Box::new(ResetFontSize),
+        Command::SwitchLightAndDark => Box::new(SwitchLightAndDark),
+        Command::FollowSystemAppearance => Box::new(FollowSystemAppearance),
         Command::ToggleFullScreen => Box::new(ToggleFullScreen),
+        Command::Settings => Box::new(Settings),
+        Command::ChooseTheme => Box::new(ChooseTheme),
         Command::OpenConfig => Box::new(OpenConfig),
         Command::MinimizeTerminal => Box::new(MinimizeTerminal),
         Command::ZoomTerminal => Box::new(ZoomTerminal),
@@ -206,6 +230,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::ScrollToTop => Box::new(ScrollToTop),
         Command::ScrollToBottom => Box::new(ScrollToBottom),
         Command::About => Box::new(About),
+        Command::ShowWelcome => Box::new(ShowWelcome),
         Command::Quit => Box::new(Quit),
         Command::EndAllAndQuit => Box::new(EndAllAndQuit),
         Command::NewWindow => Box::new(NewWindow),
@@ -225,6 +250,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::PaletteSelectPrevious => Box::new(SelectPrevious),
         Command::PaletteRun => Box::new(Confirm),
         Command::PaletteDismiss => Box::new(Dismiss),
+        Command::PaletteOtherAppearance => Box::new(OtherAppearance),
         Command::SidebarSelectNext => Box::new(SelectNextEntry),
         Command::SidebarSelectPrevious => Box::new(SelectPreviousEntry),
         Command::SidebarOpenFolder => Box::new(OpenFolder),

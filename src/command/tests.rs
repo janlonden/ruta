@@ -63,7 +63,7 @@ const WINDOWS_KEYS: [(&str, &str); 18] = [
     ("increase-font-size", "ctrl-="),
     ("decrease-font-size", "ctrl--"),
     ("reset-font-size", "ctrl-0"),
-    ("open-config", "ctrl-,"),
+    ("settings", "ctrl-,"),
     ("toggle-markdown-source", "ctrl-shift-r"),
     ("restore-minimized-1", "alt-1"),
     ("restore-minimized-2", "alt-2"),
@@ -335,9 +335,14 @@ fn the_scroll_commands_work_in_the_terminal_and_page_with_shift() {
 }
 
 #[test]
-fn opening_the_config_file_works_in_a_window_with_cmd_comma_and_ctrl_alt_comma() {
+fn the_settings_sheet_opens_in_a_window_with_cmd_comma_and_ctrl_alt_comma() {
+    assert_command("settings", "Settings", "cmd-,", "ctrl-alt-,", Scope::Window);
+}
+
+#[test]
+fn opening_the_config_file_works_in_a_window_from_the_palette_and_has_no_key() {
     let label = "Open the config file";
-    assert_command("open-config", label, "cmd-,", "ctrl-alt-,", Scope::Window);
+    assert_command("open-config", label, "", "", Scope::Window);
 }
 
 #[test]
@@ -372,6 +377,29 @@ fn closing_all_folders_works_in_the_window_from_the_palette_and_has_no_key() {
         "",
         Scope::Window,
     );
+}
+
+#[test]
+fn switching_light_and_dark_and_following_the_system_work_from_the_palette_and_have_no_key() {
+    assert_command(
+        "switch-light-and-dark",
+        "Switch light and dark",
+        "",
+        "",
+        Scope::Window,
+    );
+    assert_command(
+        "follow-system-appearance",
+        "Follow the system's appearance",
+        "",
+        "",
+        Scope::Window,
+    );
+    for name in ["switch-light-and-dark", "follow-system-appearance"] {
+        let command = Command::from_name(name).unwrap();
+        assert_eq!(command.default_keys(Platform::Windows), "");
+        assert!(command.in_palette());
+    }
 }
 
 #[test]

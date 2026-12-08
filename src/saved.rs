@@ -415,6 +415,10 @@ pub(crate) struct Saved {
     /// none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) shell_host: Option<HostId>,
+    /// Whether a launch showed the welcome (`docs/design.md`, Welcome). Files from before it
+    /// was saved have none, which `has_seen_welcome` reads with the windows.
+    #[serde(default)]
+    pub(crate) welcome_seen: bool,
 }
 
 /// A window that a launch opens: its arrangement, where it was and its sidebar.
@@ -516,6 +520,12 @@ impl Saved {
             shell_host: None,
             ..self
         }
+    }
+
+    /// Whether the user has seen the welcome. A file with saved windows counts as seen without
+    /// the record, so a user who updates from a Ruta without the welcome doesn't get it.
+    pub(crate) fn has_seen_welcome(&self) -> bool {
+        self.welcome_seen || !self.windows.is_empty()
     }
 
     /// The shells of the shell host that the saved terminals show.

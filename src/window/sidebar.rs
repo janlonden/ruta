@@ -14,8 +14,7 @@ use crate::command::{Command, Platform};
 use crate::editor;
 use crate::keyboard::{self, Keyboard, Opener};
 use crate::look::{
-    self, PADDING, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT, SHEET_MARGIN, SHEET_WIDTH,
-    VEIL_OPACITY,
+    self, PADDING, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT, SHEET_WIDTH,
 };
 use crate::menu::Handoff;
 use crate::position::Position;
@@ -408,11 +407,8 @@ impl RutaWindow {
         let Some(view) = self.terminal(id) else {
             return;
         };
-        let environment = std::env::var("EDITOR").ok();
-        let editor = settings::config(cx)
-            .editor
-            .as_deref()
-            .unwrap_or_else(|| editor::default_editor(Platform::current(), environment.as_deref()));
+        let default = super::default_editor();
+        let editor = settings::config(cx).editor.as_deref().unwrap_or(&default);
         let view = view.read(cx);
         view.pty().write(
             editor::line(editor, path, at, view.shell_kind(), Platform::current()).into_bytes(),
@@ -508,7 +504,6 @@ impl RutaWindow {
     pub(super) fn render_preview(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
         let view = self.preview.as_ref()?.subscribed.view.clone();
         let buttons = [MouseButton::Left];
-        let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
         let room = container_query(move |room, window, cx| {
             // An update and not a read, because the decode of an image needs the app mutably.
             let fit = view.update(cx, |view, cx| view.sheet_fit(window, cx));
@@ -532,12 +527,7 @@ impl RutaWindow {
                 .justify_center()
                 .child(super::keeps_presses(sheet, &buttons))
         });
-        Some(
-            Self::closing_layer(&buttons, Self::close_preview, cx)
-                .bg(veil)
-                .p(px(SHEET_MARGIN))
-                .child(room),
-        )
+        Some(Self::veil(&buttons, Self::close_preview, cx).child(room))
     }
 }
 
