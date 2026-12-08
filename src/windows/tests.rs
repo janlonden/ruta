@@ -536,6 +536,15 @@ fn a_launch_without_a_state_file_shows_the_welcome(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_state_file_records_the_welcome_once_it_shows(cx: &mut TestAppContext) {
+    let path = testing::folder("welcome-recorded").join("windows.json");
+    first_start(&path, cx);
+    cx.executor().advance_clock(SAVE_PAUSE);
+    cx.run_until_parked();
+    assert!(saved::load(&path).welcome_seen);
+}
+
+#[gpui::test]
 fn the_launch_after_the_welcome_showed_does_not_show_it(
     cx_a: &mut TestAppContext,
     cx_b: &mut TestAppContext,
