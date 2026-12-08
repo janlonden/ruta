@@ -107,6 +107,9 @@ pub(crate) const FALLBACK_CHARACTER_CELL_WIDTH: f32 = 8.;
 /// The thickness of an underline, a strikethrough and a light line of a joining character in
 /// a terminal's text.
 pub(crate) const TEXT_LINE_THICKNESS: f32 = 1.;
+/// How far a glyph of a terminal's text may lie from its character cell's place before Ruta
+/// moves it there. GPUI's forced width leaves a glyph within this distance where the font put it.
+pub(crate) const GLYPH_PLACE_TOLERANCE: f32 = 1.;
 /// The thickness of the beam and the underline cursor.
 pub(crate) const CURSOR_THICKNESS: f32 = 2.;
 /// How long a blinking cursor shows, and then how long it hides, as in xterm.

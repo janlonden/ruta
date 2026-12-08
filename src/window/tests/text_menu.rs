@@ -21,7 +21,13 @@ fn a_right_click_in_the_text_opens_the_menu_of_the_text(cx: &mut TestAppContext)
 fn copy_in_the_menu_of_the_text_copies_the_selection(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("text-menu-copy"), cx);
     let id = focused(&window, &mut cx);
-    run("echo copy-$((6*7))", "copy-42", &window, id, &mut cx);
+    // No `clear` before the command: the `clear` of Linux's ncurses erases the scrollback
+    // after the screen (`CSI 3 J` last), and the one of macOS before it, so the copied text
+    // would start with the output line only on Linux.
+    type_line("echo copy-$((6*7))", &mut cx);
+    wait_for("the shell prints the line", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("copy-42")
+    });
     cx.simulate_keystrokes(&crate::test_keys("cmd-a"));
 
     right_click(text_point(1., 0.), &mut cx);
@@ -29,13 +35,11 @@ fn copy_in_the_menu_of_the_text_copies_the_selection(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert!(menu_labels(&window, &mut cx).is_none());
-    // The copied text can start with the output line and its lines can end in spaces, so the
-    // test compares whole lines without their spaces.
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
     assert!(
         copied
             .as_deref()
-            .is_some_and(|text| text.lines().any(|line| line.trim_end() == "copy-42")),
+            .is_some_and(|text| text.contains("\ncopy-42\n")),
         "copied: {copied:?}"
     );
 }

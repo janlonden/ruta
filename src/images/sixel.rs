@@ -1,10 +1,17 @@
 //! Decodes the sixel images that programs send as `ESC P <parameters> q <data> ESC \`, with
-//! their color registers and raster attributes, into red, green, blue and alpha pixels
-//! (`docs/design.md`, Terminal features). This module is in the pure core.
+//! their color registers and raster attributes, into red, green, blue and alpha pixels, and
+//! places them at the cursor (`docs/design.md`, Terminal features). This module is in the pure
+//! core.
 
 use std::sync::Arc;
 
-use super::store::{Format, Image};
+use alacritty_terminal::event::EventListener;
+use alacritty_terminal::term::Term;
+
+use super::Graphics;
+use super::cells::Cursor;
+use super::kitty::{self, Controls};
+use super::store::{Format, Image, LIMIT};
 
 /// The color registers of one image. xterm and foot have as many.
 const REGISTERS: usize = 1024;
@@ -327,5 +334,26 @@ fn numbers(data: &[u8], at: usize) -> ([u32; 5], usize, usize) {
             return (values, count, end);
         }
         at = end + 1;
+    }
+}
+
+impl Graphics {
+    /// Places the sixel image of the DCS string `string` at the cursor, and moves the cursor
+    /// below it, as sixel scrolling mode does. vte runs no DCS string (`docs/facts.md`), so a
+    /// string that isn't sixel changes nothing.
+    pub(super) fn run_sixel<L: EventListener>(&mut self, term: &mut Term<L>, string: &[u8]) {
+        let Some(image) = decode(string, LIMIT) else {
+            return;
+        };
+        let cell = self.cell;
+        self.show_at_cursor(
+            term,
+            image,
+            // Without Kitty's controls, a placement draws the image at its own size.
+            |image, key, screen| {
+                kitty::placement(&Controls::default(), image, key, cell, screen).ok()
+            },
+            Cursor::Below,
+        );
     }
 }

@@ -9,6 +9,8 @@ use super::cells::Cursor;
 use super::headers;
 use super::store::{Drawn, Format, Image, LIMIT, Placement, Screen, Source};
 
+mod commands;
+
 /// The control data of a command, `G<key>=<value>,…` before the `;` of its data, with the
 /// protocol's defaults for the keys it leaves out.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -6,6 +6,7 @@ use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::Term;
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
+use super::store::Format;
 use super::*;
 use crate::pty::{Size, term_config};
 
@@ -98,6 +99,19 @@ fn a_transmit_and_display_of_a_png_places_it_at_the_cursor_and_moves_the_cursor_
     assert_eq!(terminal.shown_at(0, 1), None);
     assert_eq!(terminal.shown_at(0, 3), None);
     assert_eq!(terminal.cursor(), (0, 3));
+}
+
+#[test]
+fn an_image_inside_a_synchronized_update_lands_where_the_text_before_it_left_the_cursor() {
+    let mut terminal = Terminal::new();
+    // tmux and Neovim wrap a redraw in a synchronized update, which vte holds back until it
+    // ends, so the text before the image would reach the terminal after it.
+    terminal.print(b"\x1b[?2026h\x1b[2;5Hab");
+    terminal.print(&command("a=T,f=100,q=2", &png(2, 2)));
+    terminal.print(b"cd\x1b[?2026l");
+
+    assert!(terminal.shown_at(1, 6).is_some(), "the image follows ab");
+    assert_eq!(terminal.cursor(), (1, 9));
 }
 
 #[test]
