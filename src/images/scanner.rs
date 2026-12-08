@@ -11,7 +11,7 @@ const CANCEL: u8 = 0x18;
 const SUBSTITUTE: u8 = 0x1a;
 /// The longest string the scanner keeps: the base64 of an image of the store's whole limit,
 /// and its control data. A longer string carries no image.
-const LONGEST_STRING: usize = super::store::LIMIT / 3 * 4 + 4096;
+pub(super) const LONGEST_STRING: usize = super::store::LIMIT / 3 * 4 + 4096;
 
 /// A kind of control string, named by its introducer after `ESC`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,15 +47,20 @@ impl Kind {
 
     /// The starts of the strings of this kind that can carry an image: `G` for Kitty's
     /// graphics protocol, `r` for the images in the state of a shell host's terminal, a
-    /// parameter or the `q` of sixel, and `1337;File=` for iTerm2's inline files. Other
-    /// strings go on to vte.
+    /// parameter or the `q` of sixel, and `1337;` with `File=`, `MultipartFile=`, `FilePart=`
+    /// or `FileEnd` for iTerm2's inline files. Other strings go on to vte.
     fn heads(self) -> &'static [&'static [u8]] {
         match self {
             Kind::Apc => &[b"G", b"r"],
             Kind::Dcs => &[
                 b"0", b"1", b"2", b"3", b"4", b"5", b"6", b"7", b"8", b"9", b";", b"q",
             ],
-            Kind::Osc => &[b"1337;File="],
+            Kind::Osc => &[
+                b"1337;File=",
+                b"1337;MultipartFile=",
+                b"1337;FilePart=",
+                b"1337;FileEnd",
+            ],
         }
     }
 

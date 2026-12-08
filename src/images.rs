@@ -15,7 +15,7 @@ use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{Handler, Processor, StdSyncHandler};
 
 use self::cells::{Cursor, Mark};
-use self::iterm::{InlineFile, Room};
+use self::iterm::{Command, InlineFile, Room};
 use self::kitty::{CellSize, Controls, Data, Error};
 use self::scanner::{Kind, Piece, Scanner};
 use self::store::{Drawn, Format, Screen, Source, Store, Stored};
@@ -93,6 +93,15 @@ struct Transfer {
     data: Vec<u8>,
 }
 
+/// A multipart file of iTerm2 whose `FileEnd` hasn't come yet.
+struct Multipart {
+    /// The arguments of its `MultipartFile`.
+    arguments: Vec<u8>,
+    /// Its parts so far, in base64. A part may end inside a group of four characters, so they
+    /// decode together at the end.
+    contents: Vec<u8>,
+}
+
 /// What a command made: the reply to the program, and the command to send on in its place.
 #[derive(Default)]
 struct Ran {
@@ -104,6 +113,7 @@ struct Ran {
 struct Graphics {
     store: Store,
     transfer: Option<Transfer>,
+    multipart: Option<Multipart>,
     cell: CellSize,
     read_file: ReadFile,
     /// Changes with each change of the store, so a window decodes images only after one.
@@ -118,6 +128,7 @@ impl Images {
             graphics: Graphics {
                 store: Store::default(),
                 transfer: None,
+                multipart: None,
                 cell: cell_size(size),
                 read_file,
                 version: 0,
@@ -399,9 +410,7 @@ impl Graphics {
                 Ran::default()
             }
             (Kind::Osc, _) => {
-                if let Some(command) = string.strip_prefix(b"1337;File=") {
-                    self.run_inline_file(term, command);
-                }
+                self.run_iterm(term, string);
                 Ran::default()
             }
         }
@@ -486,13 +495,42 @@ impl Graphics {
         }
     }
 
-    /// Shows an inline file of iTerm2 at the cursor, `command` after its `File=`. iTerm2 sends
-    /// no reply, so a download (`inline=0`) and a file that holds no PNG, JPEG or GIF draw
-    /// nothing and say nothing.
-    fn run_inline_file<L: EventListener>(&mut self, term: &mut Term<L>, command: &[u8]) {
-        let Some(file) = InlineFile::parse(command).filter(|file| file.inline) else {
+    /// Runs the OSC 1337 command `string`: a whole inline file of iTerm2, or a part of a
+    /// multipart file. A `FilePart` or a `FileEnd` without a `MultipartFile` before it, and
+    /// parts longer than a string can be, draw nothing.
+    fn run_iterm<L: EventListener>(&mut self, term: &mut Term<L>, string: &[u8]) {
+        match Command::parse(string) {
+            Some(Command::File(file)) => self.run_inline_file(term, file),
+            Some(Command::MultipartFile(arguments)) => {
+                self.multipart = Some(Multipart {
+                    arguments: arguments.to_vec(),
+                    contents: Vec::new(),
+                });
+            }
+            Some(Command::FilePart(part)) => {
+                if let Some(multipart) = self.multipart.as_mut() {
+                    multipart.contents.extend_from_slice(part);
+                    if multipart.contents.len() > scanner::LONGEST_STRING {
+                        self.multipart = None;
+                    }
+                }
+            }
+            Some(Command::FileEnd) => {
+                if let Some(multipart) = self.multipart.take() {
+                    let file = InlineFile::of(&multipart.arguments, &multipart.contents);
+                    self.run_inline_file(term, file);
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Shows an inline file of iTerm2 at the cursor. iTerm2 sends no reply, so a download
+    /// (`inline=0`) and a file that holds no PNG, JPEG or GIF draw nothing and say nothing.
+    fn run_inline_file<L: EventListener>(&mut self, term: &mut Term<L>, file: InlineFile) {
+        if !file.inline {
             return;
-        };
+        }
         let Some(image) = base64::decode(file.contents).and_then(iterm::image) else {
             return;
         };

@@ -215,3 +215,62 @@ fn the_state_of_the_terminal_rebuilds_a_jpeg_and_a_gif() {
         .collect();
     assert_eq!(formats, vec![Format::Jpeg, Format::Gif]);
 }
+
+/// The end of a multipart file of iTerm2.
+const FILE_END: &[u8] = b"\x1b]1337;FileEnd\x07";
+
+/// The strings of a multipart file of iTerm2 with the arguments `arguments` and the contents
+/// `file`, its base64 cut into parts of `part` characters, as `imgcat` sends a file without
+/// `-l`.
+fn multipart_file(arguments: &str, file: &[u8], part: usize) -> Vec<u8> {
+    let parts = base64::encode(file)
+        .as_bytes()
+        .chunks(part)
+        .flat_map(|chunk| [b"\x1b]1337;FilePart=", chunk, b"\x07"].concat())
+        .collect::<Vec<u8>>();
+    [
+        format!("\x1b]1337;MultipartFile={arguments}\x07").as_bytes(),
+        &parts,
+        FILE_END,
+    ]
+    .concat()
+}
+
+#[test]
+fn a_multipart_file_shows_its_image_at_the_cursor_once_it_ends() {
+    let mut terminal = Terminal::new();
+    let file = multipart_file("inline=1;size=24", &png_header(16, 32), 8);
+    let (parts, end) = file.split_at(file.len() - FILE_END.len());
+
+    assert_eq!(terminal.print(parts), Vec::<String>::new());
+    assert_eq!(terminal.shown_at(0, 0), None, "the file hasn't ended yet");
+    terminal.print(end);
+    let shown = terminal
+        .shown_at(0, 0)
+        .expect("the cell at the cursor shows the image");
+    assert_eq!((shown.placement.columns, shown.placement.rows), (2, 2));
+    assert_eq!(terminal.cursor(), (1, 2));
+}
+
+#[test]
+fn a_multipart_file_split_across_reads_shows_its_image() {
+    let mut terminal = Terminal::new();
+    // Parts of 6 characters end inside a group of four base64 characters.
+    let file = multipart_file("inline=1;width=3", &png_header(16, 32), 6);
+    for byte in &file {
+        terminal.print(std::slice::from_ref(byte));
+    }
+    let shown = terminal.shown_at(0, 0).expect("the image shows");
+    assert_eq!(shown.placement.columns, 3);
+}
+
+#[test]
+fn a_file_end_or_a_file_part_without_a_multipart_file_draws_nothing() {
+    let mut terminal = Terminal::new();
+    let replies = terminal.print(&[b"\x1b]1337;FilePart=AAAA\x07", FILE_END].concat());
+
+    assert_eq!(replies, Vec::<String>::new());
+    assert_eq!(terminal.shown_at(0, 0), None);
+    assert_eq!(terminal.images.count(), 0);
+    assert_eq!(terminal.cursor(), (0, 0));
+}

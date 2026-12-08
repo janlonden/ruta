@@ -1,12 +1,42 @@
-//! iTerm2's inline files, `ESC ] 1337 ; File = <arguments> : <base64> BEL`: their arguments,
-//! the image that a file holds, and where it draws (`docs/design.md`, Terminal features). The
-//! sizes follow iTerm2's `VT100InlineImageHelper`. This module is in the pure core.
+//! iTerm2's inline files, `ESC ] 1337 ; File = <arguments> : <base64> BEL` and the multipart
+//! files that `MultipartFile`, `FilePart` and `FileEnd` send: their arguments, the image that a
+//! file holds, and where it draws (`docs/design.md`, Terminal features). The sizes follow
+//! iTerm2's `VT100InlineImageHelper`. This module is in the pure core.
 
 use std::sync::Arc;
 
 use super::headers;
 use super::kitty::CellSize;
 use super::store::{Drawn, Format, Image, ImageKey, Placement, Screen, Source};
+
+/// An OSC 1337 command that carries an inline file or a part of one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Command<'a> {
+    /// `File=`, a whole file.
+    File(InlineFile<'a>),
+    /// `MultipartFile=`, the arguments of a file whose contents follow in parts.
+    MultipartFile(&'a [u8]),
+    /// `FilePart=`, the next part of the contents in base64.
+    FilePart(&'a [u8]),
+    /// `FileEnd`, the end of a multipart file.
+    FileEnd,
+}
+
+impl Command<'_> {
+    /// The command of the OSC string `string`, or `None` for an OSC that is none of them.
+    pub(crate) fn parse(string: &[u8]) -> Option<Command<'_>> {
+        let command = string.strip_prefix(b"1337;")?;
+        if let Some(file) = command.strip_prefix(b"File=") {
+            InlineFile::parse(file).map(Command::File)
+        } else if let Some(arguments) = command.strip_prefix(b"MultipartFile=") {
+            Some(Command::MultipartFile(arguments))
+        } else if let Some(part) = command.strip_prefix(b"FilePart=") {
+            Some(Command::FilePart(part))
+        } else {
+            (command == b"FileEnd").then_some(Command::FileEnd)
+        }
+    }
+}
 
 /// A width or a height that an inline file asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,7 +67,7 @@ impl Length {
 }
 
 /// The arguments of an inline file and its contents in base64.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct InlineFile<'a> {
     /// `inline=1` shows the file. Without it, the file is a download, which draws nothing.
     pub(crate) inline: bool,
@@ -49,11 +79,15 @@ pub(crate) struct InlineFile<'a> {
 }
 
 impl InlineFile<'_> {
-    /// The inline file of `command`, the bytes after `File=`: arguments `key=value` split by
-    /// semicolons, a colon, and the contents. `None` without the colon.
-    pub(crate) fn parse(command: &[u8]) -> Option<InlineFile<'_>> {
+    /// The inline file of `command`, the bytes after `File=`: arguments, a colon, and the
+    /// contents. `None` without the colon.
+    fn parse(command: &[u8]) -> Option<InlineFile<'_>> {
         let colon = command.iter().position(|&byte| byte == b':')?;
-        let (arguments, contents) = (&command[..colon], &command[colon + 1..]);
+        Some(InlineFile::of(&command[..colon], &command[colon + 1..]))
+    }
+
+    /// The inline file of `arguments`, `key=value` split by semicolons, and `contents`.
+    pub(crate) fn of<'a>(arguments: &[u8], contents: &'a [u8]) -> InlineFile<'a> {
         let file = InlineFile {
             inline: false,
             width: Length::Auto,
@@ -61,33 +95,31 @@ impl InlineFile<'_> {
             preserve_aspect_ratio: true,
             contents,
         };
-        Some(
-            arguments
-                .split(|&byte| byte == b';')
-                .filter_map(|pair| {
-                    let at = pair.iter().position(|&byte| byte == b'=')?;
-                    Some((&pair[..at], &pair[at + 1..]))
-                })
-                .fold(file, |file, (key, value)| match key {
-                    b"inline" => InlineFile {
-                        inline: value == b"1",
-                        ..file
-                    },
-                    b"width" => InlineFile {
-                        width: Length::parse(value),
-                        ..file
-                    },
-                    b"height" => InlineFile {
-                        height: Length::parse(value),
-                        ..file
-                    },
-                    b"preserveAspectRatio" => InlineFile {
-                        preserve_aspect_ratio: value != b"0",
-                        ..file
-                    },
-                    _ => file,
-                }),
-        )
+        arguments
+            .split(|&byte| byte == b';')
+            .filter_map(|pair| {
+                let at = pair.iter().position(|&byte| byte == b'=')?;
+                Some((&pair[..at], &pair[at + 1..]))
+            })
+            .fold(file, |file, (key, value)| match key {
+                b"inline" => InlineFile {
+                    inline: value == b"1",
+                    ..file
+                },
+                b"width" => InlineFile {
+                    width: Length::parse(value),
+                    ..file
+                },
+                b"height" => InlineFile {
+                    height: Length::parse(value),
+                    ..file
+                },
+                b"preserveAspectRatio" => InlineFile {
+                    preserve_aspect_ratio: value != b"0",
+                    ..file
+                },
+                _ => file,
+            })
     }
 }
 
