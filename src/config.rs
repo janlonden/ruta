@@ -206,8 +206,11 @@ impl Config {
             if editor.trim().is_empty() {
                 problems.push("editor must not be empty".into());
             } else {
-                problems.extend(editor::placeholder_problems(&editor));
-                config.editor = Some(editor);
+                let unknown: Vec<String> = editor::placeholder_problems(&editor).collect();
+                if unknown.is_empty() {
+                    config.editor = Some(editor);
+                }
+                problems.extend(unknown);
             }
         }
         if let Some(words) = file.shell {
