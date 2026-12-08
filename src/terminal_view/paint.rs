@@ -8,10 +8,12 @@ use alacritty_terminal::vte::ansi::CursorShape;
 use gpui::{
     App, Bounds, ContentMask, CursorStyle, Element, ElementId, ElementInputHandler, Entity, Font,
     FontStyle, FontWeight, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
-    LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, PathBuilder, Pixels, Point,
-    ShapedLine, SharedString, StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle,
-    Window, fill, outline, point, px, relative, size,
+    LayoutId, LineLayout, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, PathBuilder,
+    Pixels, Point, ShapedLine, SharedString, StrikethroughStyle, Style, TextAlign, TextRun,
+    UnderlineStyle, Window, fill, outline, point, px, relative, size,
 };
+
+use std::sync::Arc;
 
 use super::TerminalView;
 use crate::character_cells::CharacterCellSize;
@@ -51,16 +53,102 @@ struct Segment {
     color: Hsla,
     /// The flags of the character cells that shape their text run, as `style_flags` keeps them.
     style: Flags,
+    /// The byte in `text` where each character cell's text starts, kept once a character cell
+    /// has more than one byte. While it is empty, character cell N starts at byte N.
+    starts: Vec<usize>,
 }
 
 impl Segment {
     /// Appends the text of one character cell. The paint runs for every character cell on every
     /// frame, so the segment's text grows in place and its text run is made once, before shaping.
     fn push(&mut self, cell: &Cell) {
+        let start = self.text.len();
+        let cells = self.end - self.column;
         self.text.push(cell.c);
         self.text.extend(cell.zerowidth().into_iter().flatten());
+        if !self.starts.is_empty() || self.text.len() > start + 1 {
+            if self.starts.is_empty() {
+                self.starts.extend(0..cells);
+            }
+            self.starts.push(start);
+        }
         self.end += 1;
     }
+}
+
+/// The character cell, counted from a segment's first, whose text holds byte `index`, with
+/// `starts` as `Segment::starts` keeps them.
+fn character_cell_at(starts: &[usize], index: usize) -> usize {
+    if starts.is_empty() {
+        index
+    } else {
+        starts.partition_point(|&start| start <= index) - 1
+    }
+}
+
+/// The x of each glyph of `layout` on the character cell of the character it starts at, in
+/// the order of the runs. A glyph that shares its character cell with the glyph before it,
+/// such as a combining mark, keeps its offset from that glyph.
+fn placed_xs<'a>(
+    layout: &'a LineLayout,
+    starts: &'a [usize],
+    width: Pixels,
+) -> impl Iterator<Item = Pixels> + 'a {
+    layout.runs.iter().flat_map(|run| &run.glyphs).scan(
+        None,
+        move |shift: &mut Option<(usize, Pixels)>, glyph| {
+            let cell = character_cell_at(starts, glyph.index);
+            let (_, by) = *shift
+                .filter(|&(shifted, _)| shifted == cell)
+                .get_or_insert((cell, width * cell as f32 - glyph.position.x));
+            Some(glyph.position.x + by)
+        },
+    )
+}
+
+/// Whether a glyph at `x` is off its place at `placed`. GPUI's forced width leaves a glyph
+/// within a pixel of its place where the font put it, and so does Ruta.
+fn is_off(x: Pixels, placed: Pixels) -> bool {
+    (x - placed).abs() > px(1.)
+}
+
+/// Puts each glyph of `line`, which a segment's text shaped, on the character cell of the
+/// character it starts at, with `starts` as `Segment::starts` keeps them. GPUI's forced width
+/// puts glyph N at N character cells, so a ligature that merges several characters into one
+/// glyph would move every glyph after it.
+fn place_on_character_cells(line: &mut ShapedLine, starts: &[usize], width: Pixels) {
+    let layout: &LineLayout = line;
+    if layout
+        .runs
+        .iter()
+        .flat_map(|run| &run.glyphs)
+        .zip(placed_xs(layout, starts, width))
+        .all(|(glyph, x)| !is_off(glyph.position.x, x))
+    {
+        return;
+    }
+    // Only a segment with a ligature of several characters in one glyph gets here, and its
+    // layout is made again on each frame, because GPUI keeps only the layout it shaped.
+    let mut runs = layout.runs.clone();
+    for (glyph, x) in runs
+        .iter_mut()
+        .flat_map(|run| &mut run.glyphs)
+        .zip(placed_xs(layout, starts, width))
+    {
+        if is_off(glyph.position.x, x) {
+            glyph.position.x = x;
+        }
+    }
+    let placed_layout = LineLayout {
+        font_size: layout.font_size,
+        width: layout.width,
+        ascent: layout.ascent,
+        descent: layout.descent,
+        runs,
+        len: layout.len,
+    };
+    let layout: &mut Arc<LineLayout> = line;
+    *layout = Arc::new(placed_layout);
 }
 
 impl Element for TerminalElement {
@@ -217,6 +305,7 @@ impl Element for TerminalElement {
                         text: String::new(),
                         color,
                         style,
+                        starts: Vec::new(),
                     };
                     segment.push(cell);
                     // A wide character fills two columns, but the forced glyph width counts
@@ -262,12 +351,13 @@ impl Element for TerminalElement {
                     len: segment.text.len(),
                     ..text_run(&base_font, segment.color, segment.style)
                 };
-                let line = window.text_system().shape_line(
+                let mut line = window.text_system().shape_line(
                     SharedString::from(segment.text),
                     font_size,
                     &[run],
                     Some(character_cell_width),
                 );
+                place_on_character_cells(&mut line, &segment.starts, character_cell_width);
                 shaped.push((character_cell_origin(segment.column, row), line));
             }
         }
