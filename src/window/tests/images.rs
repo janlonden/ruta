@@ -146,3 +146,30 @@ fn raw_pixels_with_zlib_compression_show_as_an_image() {
         "columns {xs:?}"
     );
 }
+
+#[test]
+fn a_sixel_image_shows_at_its_size_in_pixels() {
+    let folder = testing::folder("shot-image-sixel");
+    let (mut cx, window) = screenshot_window(&folder);
+    // 16 pixels wide and 12 high, in two bands of green.
+    let output =
+        "\x1b[?25l\x1b[2J\x1b[3;3H\x1bP0;1q\"1;1;16;12#1;2;0;100;0#1!16~-!16~\x1b\\\x1b[6;1H";
+    std::fs::write(folder.join("image.out"), output).unwrap();
+    window
+        .read_with(&cx, |this, cx| {
+            let id = this.arrangement().focused().unwrap();
+            let pty = this.terminal(id).unwrap().read(cx).pty();
+            pty.write(b"clear; cat image.out\r".to_vec());
+        })
+        .unwrap();
+    wait_until("cat shows the image", &mut cx, window, |this, cx| {
+        cells_with_images(this, cx) > 0
+    });
+    let image = screenshot(&mut cx, window);
+    let (xs, ys) = extent(&image, Rgb { r: 0, g: 255, b: 0 });
+    assert!((ys.len() as f32 - 12. * SCALE).abs() <= 1., "rows {ys:?}");
+    assert!(
+        (xs.len() as f32 - 16. * SCALE).abs() <= 3.,
+        "columns {xs:?}"
+    );
+}

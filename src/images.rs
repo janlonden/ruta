@@ -13,7 +13,7 @@ use alacritty_terminal::term::cell::Cell;
 use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
-use self::cells::Mark;
+use self::cells::{Cursor, Mark};
 use self::kitty::{CellSize, Controls, Data, Error};
 use self::scanner::{Kind, Piece, Scanner};
 use self::store::{Drawn, Format, Screen, Source, Store, Stored};
@@ -24,10 +24,12 @@ mod cells;
 pub(crate) mod file;
 mod kitty;
 mod scanner;
+mod sixel;
 mod store;
 
 pub(crate) use self::cells::is_mark;
 pub(crate) use self::kitty::FileRequest;
+pub(crate) use self::sixel::with_sixel_attribute;
 pub(crate) use self::store::{FileFormat, Image, ImageKey, Placement, PlacementKey};
 
 /// `bytes` in base64, as the commands of Kitty's protocol carry data.
@@ -161,7 +163,7 @@ impl Images {
                 let ran = graphics.run(term, kind, &string, forwarding);
                 replies.extend(ran.reply);
                 if let Some(forward) = forward.as_mut() {
-                    forward.extend_from_slice(b"\x1b_");
+                    forward.extend_from_slice(kind.introducer());
                     forward.extend_from_slice(ran.forward.as_deref().unwrap_or(&string));
                     forward.extend_from_slice(b"\x1b\\");
                 }
@@ -392,7 +394,45 @@ impl Graphics {
                 self.restore(string);
                 Ran::default()
             }
+            (Kind::Dcs, _) => {
+                self.run_sixel(term, string);
+                Ran::default()
+            }
         }
+    }
+
+    /// Places the sixel image of the DCS string `string` at the cursor, and moves the cursor
+    /// below it, as sixel scrolling mode does. vte runs no DCS string (`docs/facts.md`), so a
+    /// string that isn't sixel changes nothing.
+    fn run_sixel<L: EventListener>(&mut self, term: &mut Term<L>, string: &[u8]) {
+        let Some(image) = sixel::decode(string, store::LIMIT) else {
+            return;
+        };
+        self.drop_unshown(term);
+        let stored = Stored {
+            image: image.clone(),
+            id: None,
+            number: None,
+            // A sixel image has no id to place it again by.
+            placed: true,
+        };
+        let Ok(key) = self.store.insert(stored) else {
+            return;
+        };
+        // Without Kitty's controls, a placement draws the image at its own size.
+        let Ok(placement) = kitty::placement(
+            &Controls::default(),
+            &image,
+            key,
+            self.cell,
+            screen_of(term),
+        ) else {
+            return;
+        };
+        let (columns, rows) = (placement.columns, placement.rows);
+        let placement_key = self.store.place(placement);
+        cells::mark(term, placement_key, columns, rows, Cursor::Below);
+        self.version += 1;
     }
 
     /// Runs a command of Kitty's graphics protocol, `command` after its `G`.
