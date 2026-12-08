@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use crate::file_search::{Reading, stopped_at_limit, with_separators};
 use crate::list::{self, List, Scroll, Selection};
+use crate::position::Position;
 
 mod find;
 
@@ -176,9 +177,12 @@ impl Hit {
         }
     }
 
-    /// The line number, counted from 1.
-    pub(crate) fn line(&self) -> u32 {
-        self.line
+    /// The place in the file that the preview opens at: the line, without a column.
+    pub(crate) fn position(&self) -> Position {
+        Position {
+            line: self.line,
+            column: None,
+        }
     }
 
     /// The line number as text.
@@ -432,8 +436,8 @@ fn digits(number: u32) -> usize {
 }
 
 impl List for SearchInFiles {
-    /// The file and the line number of a match.
-    type Choice = (PathBuf, u32);
+    /// The file of a match, and its place in the file.
+    type Choice = (PathBuf, Position);
 
     /// The search with the next match selected, wrapping at the end. Headings can't be
     /// selected.
@@ -446,11 +450,11 @@ impl List for SearchInFiles {
         self.moved_to(list::previous)
     }
 
-    fn chosen(&self) -> Option<(PathBuf, u32)> {
+    fn chosen(&self) -> Option<(PathBuf, Position)> {
         let row = self.selection.index();
         let (_, hit) = self.hit_at(row)?;
         let file = self.file_at(row)?;
-        Some((file.path.clone(), hit.line))
+        Some((file.path.clone(), hit.position()))
     }
 }
 

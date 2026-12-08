@@ -20,14 +20,15 @@ use crate::list_view::{
     ListView, QueryField, chosen_on_click, frame, row, row_without_fill, with_list_keys, with_wheel,
 };
 use crate::look::{self, PREVIEW_NAME_GAP};
+use crate::position::Position;
 use crate::search_in_files::{self, Hit, Query, Row, SearchInFiles};
 
 /// What the search in files asks of the window.
 pub(crate) enum SearchInFilesEvent {
-    /// Opens the file at this absolute path at this line, counted from 1.
+    /// Opens the file at this absolute path at this place.
     Open {
         path: PathBuf,
-        line: u32,
+        at: Position,
     },
     Dismiss,
 }
@@ -136,10 +137,10 @@ impl ListView for SearchInFilesView {
         &mut self.search
     }
 
-    fn chosen(&self, (path, line): (PathBuf, u32)) -> SearchInFilesEvent {
+    fn chosen(&self, (path, at): (PathBuf, Position)) -> SearchInFilesEvent {
         SearchInFilesEvent::Open {
             path: self.location.root.join(path),
-            line,
+            at,
         }
     }
 
@@ -179,7 +180,7 @@ impl Render for SearchInFilesView {
                 } => row(("search-in-files-row", position), selected, &theme, cx)
                     .debug_selector(move || format!("search-in-files-row-{position}"))
                     .justify_start()
-                    .map(|row| chosen_on_click(row, (path.to_path_buf(), hit.line()), cx))
+                    .map(|row| chosen_on_click(row, (path.to_path_buf(), hit.position()), cx))
                     .child(
                         // The numbers line up at their right end, as the line numbers of a
                         // text preview do.

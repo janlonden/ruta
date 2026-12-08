@@ -5,7 +5,6 @@ use gpui::{AppContext, Context, Window};
 
 use super::{OpenBox, RutaWindow};
 use crate::keyboard::Opener;
-use crate::position::Position;
 use crate::search_in_files_view::{SearchInFilesEvent, SearchInFilesView};
 use crate::sidebar::Target;
 
@@ -37,17 +36,13 @@ impl RutaWindow {
             window,
             cx,
             |this, event: &SearchInFilesEvent, window, cx| match event {
-                SearchInFilesEvent::Open { path, line } => {
+                SearchInFilesEvent::Open { path, at } => {
                     // The preview takes the keyboard, and its Esc gives it to the terminal
                     // (`docs/design.md`, Search in files).
                     this.over_grid = None;
-                    let at = Position {
-                        line: *line,
-                        column: None,
-                    };
                     this.open_preview(
                         Target::File(path.clone()),
-                        Some(at),
+                        Some(*at),
                         Opener::SearchInFiles,
                         window,
                         cx,

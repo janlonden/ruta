@@ -39,6 +39,11 @@ fn a_search_from_a_byte_finds_the_next_match() {
     assert_eq!(query.find_in("ab ab", 1), Some(3..5));
 }
 
+/// The place of a match on `line`.
+fn at(line: u32) -> Position {
+    Position { line, column: None }
+}
+
 fn hit(query: &str, text: &str) -> Hit {
     Hit::new(7, text, &Query::new(query).unwrap())
 }
@@ -138,7 +143,7 @@ fn the_matches_show_under_a_heading_per_file_with_its_count_and_the_first_is_sel
         rows(&search),
         ["src/a.rs 2", ">  3 x = 1", "  12 y = x", "b.rs 1", "   7 x",]
     );
-    assert_eq!(search.chosen(), Some((PathBuf::from("src/a.rs"), 3)));
+    assert_eq!(search.chosen(), Some((PathBuf::from("src/a.rs"), at(3))));
 }
 
 #[test]
@@ -161,11 +166,11 @@ fn the_line_numbers_line_up_at_the_width_of_the_widest_that_shows() {
 fn the_arrows_move_over_the_matches_only_and_wrap_at_both_ends() {
     let search = search(&[("a.rs", 1, "x"), ("b.rs", 2, "x")]);
     let search = search.select_next();
-    assert_eq!(search.chosen(), Some((PathBuf::from("b.rs"), 2)));
+    assert_eq!(search.chosen(), Some((PathBuf::from("b.rs"), at(2))));
     let search = search.select_next();
-    assert_eq!(search.chosen(), Some((PathBuf::from("a.rs"), 1)));
+    assert_eq!(search.chosen(), Some((PathBuf::from("a.rs"), at(1))));
     let search = search.select_previous();
-    assert_eq!(search.chosen(), Some((PathBuf::from("b.rs"), 2)));
+    assert_eq!(search.chosen(), Some((PathBuf::from("b.rs"), at(2))));
 }
 
 #[test]
@@ -264,7 +269,7 @@ fn found_by_find(location: &crate::git::Location, token: &crate::cancel::Token) 
     let query = Query::new("needle").unwrap();
     let mut lines = Vec::new();
     find(location, false, &query, token, |batch| {
-        lines.extend(batch.iter().map(|(_, hit)| hit.line()));
+        lines.extend(batch.iter().map(|(_, hit)| hit.position().line));
         true
     });
     lines

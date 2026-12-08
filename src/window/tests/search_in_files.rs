@@ -27,9 +27,11 @@ fn found(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<S
                         path = heading.to_path_buf();
                         None
                     }
-                    Row::Hit { hit, .. } => {
-                        Some(format!("{}:{}", testing::slashed(&path), hit.line()))
-                    }
+                    Row::Hit { hit, .. } => Some(format!(
+                        "{}:{}",
+                        testing::slashed(&path),
+                        hit.position().line
+                    )),
                 })
                 .collect();
             found.sort();
