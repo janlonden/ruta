@@ -6,12 +6,13 @@
 //!   `colors`, `command`, `config`, `confirmation`, `cursor`, `editor`, `ending`,
 //!   `file_search`, `file_tree`, `font_size`, `git/parse.rs`, `grid`, `images` except
 //!   `images/file.rs`, `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`,
-//!   `menu`, `mouse`, `notification_sequence`, `osc`, `output_reader`, `palette`, `percent_decoding`, `pointer`,
-//!   `position`, `preview`, `process/children.rs`, `saved`, `search`, `search_in_files`,
-//!   `settings_sheet`, `shell_host/parsed.rs`, `shell_host/protocol.rs`,
-//!   `shell_host/protocol/shell_start.rs`, `shell_host/screens.rs`, `shell_host/socket.rs`, `shell_host/terminal_file.rs`, `shell_integration`, `shell_program`,
-//!   `shell_quoting`, `sidebar`, `sidebar_width`, `status`, `terminal_size`, `theme_picker`,
-//!   `themes`, `toolbar`, `update` and `welcome`.
+//!   `menu`, `mouse`, `notification_sequence`, `osc`, `output_reader`, `palette`,
+//!   `percent_decoding`, `pointer`, `position`, `preview`, `process/children.rs`, `saved`,
+//!   `search`, `search_in_files`, `settings_sheet`, `shell_host/parsed.rs`,
+//!   `shell_host/protocol.rs`, `shell_host/protocol/shell_start.rs`, `shell_host/screens.rs`,
+//!   `shell_host/socket.rs`, `shell_host/terminal_file.rs`, `shell_integration`,
+//!   `shell_program`, `shell_quoting`, `sidebar`, `sidebar_width`, `status`, `terminal_size`,
+//!   `theme_picker`, `themes`, `toolbar`, `update` and `welcome`.
 //! - The edge does I/O without GPUI: `cancel`, `git`, `local_time`, `locking`, `old_program`,
 //!   `process`, `pty`, `shell_host`, `watch`, and the files `claude_session/file.rs`,
 //!   `claude_settings/file.rs`, `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`,
