@@ -1,6 +1,10 @@
-//! Tests of the bell that the shell host's parsed terminal records for the next connect.
+//! Tests of what the shell host's parsed terminal keeps for the next connect: the bell and the
+//! images.
+
+use alacritty_terminal::index::{Column, Line};
 
 use super::*;
+use crate::testing;
 
 const SIZE: Size = Size {
     columns: 80,
@@ -17,7 +21,7 @@ const SIZE: Size = Size {
 #[test]
 fn a_bell_in_a_synchronized_update_that_a_connect_ends_sets_the_attention_mark() {
     for delivery in [Delivery::Sent, Delivery::Kept] {
-        let mut terminal = ParsedTerminal::new(SIZE);
+        let mut terminal = ParsedTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
         terminal.advance(b"\x1b[?2026hbefore the bell\x07", delivery);
         assert!(
             terminal.take_replay().bell,
@@ -28,4 +32,103 @@ fn a_bell_in_a_synchronized_update_that_a_connect_ends_sets_the_attention_mark()
             "at a second connect after {delivery:?}"
         );
     }
+}
+
+/// A PNG file of 2 by 2 pixels.
+fn png() -> Vec<u8> {
+    let image = image::RgbaImage::from_pixel(2, 2, image::Rgba([0, 0, 255, 255]));
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    bytes.into_inner()
+}
+
+/// The terminal of a window that parses `bytes`, as the window's feed does, and whether its
+/// character cell at `line` and `column` shows an image.
+fn window_shows_image(bytes: &[u8], line: i32, column: usize) -> bool {
+    let mut term = alacritty_terminal::term::Term::new(
+        crate::pty::term_config(crate::config::SCROLLBACK_LINES),
+        &SIZE,
+        alacritty_terminal::event::VoidListener,
+    );
+    let mut images = Images::new(SIZE, images::no_files);
+    images.advance(&mut Processor::new(), &mut term, bytes, Forwarding::Off);
+    images
+        .shown(&term.grid()[Line(line)][Column(column)])
+        .is_some()
+}
+
+fn transmit(controls: &str, data: &[u8]) -> Vec<u8> {
+    let mut command = format!("\x1b_G{controls};").into_bytes();
+    command.extend_from_slice(images::base64_of(data).as_bytes());
+    command.extend_from_slice(b"\x1b\\");
+    command
+}
+
+#[test]
+fn the_state_rebuilds_the_images_on_the_screen_and_in_the_scrollback() {
+    let mut terminal = ParsedTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
+    terminal.advance(&transmit("a=T,f=100,i=1", &png()), Delivery::Kept);
+    terminal.advance(&"\r\n".repeat(30).into_bytes(), Delivery::Kept);
+    terminal.advance(b"text ", Delivery::Kept);
+    terminal.advance(&transmit("a=T,f=100,i=2", &png()), Delivery::Kept);
+
+    let state = terminal.take_replay().state;
+    let top = -(30 - i32::from(SIZE.lines) + 1);
+    assert!(
+        window_shows_image(&state, top, 0),
+        "the image in the scrollback"
+    );
+    assert!(
+        window_shows_image(&state, i32::from(SIZE.lines) - 1, 5),
+        "the image on the screen"
+    );
+}
+
+#[test]
+fn a_transmission_by_file_reaches_the_window_as_the_data_of_the_file() {
+    let folder = testing::folder("parsed-image-file");
+    let path = folder.join("image.png");
+    std::fs::write(&path, png()).unwrap();
+    let mut terminal = ParsedTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
+    let command = transmit("a=T,f=100,t=f,i=1", path.to_string_lossy().as_bytes());
+
+    let forward = terminal
+        .advance(&command, Delivery::Sent)
+        .forward
+        .into_owned();
+    assert!(window_shows_image(&forward, 0, 0));
+    assert!(path.exists(), "a file that isn't temporary stays");
+}
+
+#[test]
+fn a_temporary_file_that_the_protocol_names_is_deleted_after_the_read() {
+    let path = std::env::temp_dir().join(format!(
+        "tty-graphics-protocol-ruta-test-{}.png",
+        std::process::id()
+    ));
+    std::fs::write(&path, png()).unwrap();
+    let mut terminal = ParsedTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
+    let command = transmit("a=T,f=100,t=t,i=1", path.to_string_lossy().as_bytes());
+
+    let forward = terminal
+        .advance(&command, Delivery::Sent)
+        .forward
+        .into_owned();
+    assert!(window_shows_image(&forward, 0, 0));
+    assert!(!path.exists());
+}
+
+#[test]
+fn an_inline_file_of_iterm2_reaches_the_window_and_the_state_keeps_it() {
+    let mut command = b"\x1b]1337;File=inline=1:".to_vec();
+    command.extend_from_slice(images::base64_of(&png()).as_bytes());
+    command.push(0x07);
+    let mut terminal = ParsedTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
+
+    let forward = terminal
+        .advance(&command, Delivery::Sent)
+        .forward
+        .into_owned();
+    assert!(window_shows_image(&forward, 0, 0));
+    assert!(window_shows_image(&terminal.take_replay().state, 0, 0));
 }

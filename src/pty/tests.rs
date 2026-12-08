@@ -64,16 +64,55 @@ fn without_shell_integration_powershell_and_cmd_start_with_nothing_of_rutas() {
             program: program.into(),
             args: vec![argument.into()],
         };
-        let off = tty_options(&shell, folder, ShellIntegration::Off, None);
+        let off = tty_options(
+            &shell,
+            &BTreeMap::new(),
+            folder,
+            ShellIntegration::Off,
+            None,
+        );
         assert_eq!(
             off.shell,
             Some(tty::Shell::new(program.into(), vec![argument.into()])),
             "{program}"
         );
         assert!(!off.env.contains_key("PROMPT"), "{program}");
-        let on = tty_options(&shell, folder, ShellIntegration::On, None);
+        let on = tty_options(&shell, &BTreeMap::new(), folder, ShellIntegration::On, None);
         assert_ne!(on, off, "{program}");
     }
+}
+
+#[test]
+fn shell_integration_keeps_the_env_tables_variables_as_the_users_own() {
+    let startup_files = Path::new("/tmp/ruta.shell-integration");
+    let env = |program: &str, user_env: &[(&str, &str)]| {
+        let shell = Shell {
+            program: program.into(),
+            args: Vec::new(),
+        };
+        let user_env = user_env
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .collect();
+        tty_options(
+            &shell,
+            &user_env,
+            Path::new("/"),
+            ShellIntegration::On,
+            Some(startup_files),
+        )
+        .env
+    };
+    let zsh = env("/bin/zsh", &[("ZDOTDIR", "/home/jan/zsh")]);
+    assert_eq!(zsh["ZDOTDIR"], "/tmp/ruta.shell-integration/zsh");
+    assert_eq!(zsh["RUTA_ZSH_ZDOTDIR"], "/home/jan/zsh");
+    let fish = env("/usr/bin/fish", &[("XDG_DATA_DIRS", "/opt/share")]);
+    assert_eq!(
+        fish["XDG_DATA_DIRS"],
+        "/tmp/ruta.shell-integration:/opt/share"
+    );
+    let cmd = env("cmd.exe", &[("PROMPT", "env$G")]);
+    assert_eq!(cmd["PROMPT"], "$e]9;9;$P$e\\env$G");
 }
 
 /// The size of the PTYs that the tests start.

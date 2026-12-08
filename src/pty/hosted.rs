@@ -5,7 +5,7 @@
 //! bytes go to the caller instead of to alacritty's `EventLoop`. This module is in the edge
 //! layer.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 #[cfg(unix)]
 use std::ffi::{OsStr, OsString};
 use std::io::{self, ErrorKind, Read, Write};
@@ -95,9 +95,10 @@ enum Finish {
     Ended,
 }
 
-/// Starts `shell` in `folder` on a new PTY of `size`, with `integration`. zsh, bash and fish
-/// read the startup files of shell integration in the folder `startup_files`, and get none
-/// without it: on Windows, and when the shell host couldn't write them.
+/// Starts `shell` with the variables of `env` on top of Ruta's own in `folder` on a new PTY of
+/// `size`, with `integration`. zsh, bash and fish read the startup files of shell integration
+/// in the folder `startup_files`, and get none without it: on Windows, and when the shell host
+/// couldn't write them.
 ///
 /// # Errors
 ///
@@ -105,6 +106,7 @@ enum Finish {
 /// can't be made.
 pub(crate) fn spawn(
     shell: &Shell,
+    env: &BTreeMap<String, String>,
     folder: &Path,
     size: Size,
     integration: ShellIntegration,
@@ -113,7 +115,7 @@ pub(crate) fn spawn(
     // The shell host may have started in a new process group, whose processes ignore Ctrl+C.
     #[cfg(windows)]
     crate::process::pass_ctrl_c_to_children();
-    let options = tty_options(shell, folder, integration, startup_files);
+    let options = tty_options(shell, env, folder, integration, startup_files);
     let pty = open_again_when_redriven(|| tty::new(&options, size.into(), 0))
         // alacritty's error names the program on macOS and Linux, and not on Windows, where
         // ConPTY gives only the system's error.
@@ -351,11 +353,12 @@ pub(super) fn open_again_when_redriven<T>(
     }
 }
 
-/// How alacritty starts `shell` in `folder`, with the variables that Ruta gives every shell and,
-/// with `integration`, the shell integration of its program, which reads the startup files in
-/// `startup_files`.
+/// How alacritty starts `shell` in `folder`, with the variables that Ruta gives every shell, the
+/// `[env]` table's `user_env` on top and, with `integration`, the shell integration of its
+/// program, which reads the startup files in `startup_files`.
 pub(super) fn tty_options(
     shell: &Shell,
+    user_env: &BTreeMap<String, String>,
     folder: &Path,
     integration: ShellIntegration,
     startup_files: Option<&Path>,
@@ -368,6 +371,13 @@ pub(super) fn tty_options(
     if let Some(path) = path_for_shells() {
         env.insert("PATH".into(), path);
     }
+    // The `[env]` table wins over every variable above, so it comes after them
+    // (`docs/design.md`, Terminal features).
+    env.extend(
+        user_env
+            .iter()
+            .map(|(name, value)| (name.clone(), value.clone())),
+    );
     let shell = &match integration {
         ShellIntegration::On => with_integration(shell, startup_files, &mut env),
         ShellIntegration::Off => shell.clone(),
@@ -393,12 +403,14 @@ fn with_integration(
     startup_files: Option<&Path>,
     env: &mut HashMap<String, String>,
 ) -> Shell {
+    // A variable of the `[env]` table, such as cmd's `PROMPT` or zsh's `ZDOTDIR`, wins over the
+    // one in Ruta's own environment, and both are the user's.
     let integration = IntegrationStart::for_shell(
         &shell.program,
         &shell.args,
         startup_files,
         crate::command::Platform::current(),
-        |name| std::env::var(name).ok(),
+        |name| env.get(name).cloned().or_else(|| std::env::var(name).ok()),
     );
     env.extend(integration.variables);
     Shell {

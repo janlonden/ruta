@@ -71,7 +71,7 @@ fn scrollback() -> String {
 /// size, and checks that the two are the same.
 fn assert_round_trip(bytes: &str) {
     for size in SIZES {
-        let mut original = ParsedTerminal::new(size);
+        let mut original = ParsedTerminal::new(size, crate::config::SCROLLBACK_LINES);
         original.advance(bytes.as_bytes(), Delivery::Sent);
         let replay = original.take_replay();
         // A state leaves the terminal as it was.
@@ -81,7 +81,7 @@ fn assert_round_trip(bytes: &str) {
             String::from_utf8_lossy(&replay.state),
             "a second state at {size:?}"
         );
-        let mut rebuilt = ParsedTerminal::new(size);
+        let mut rebuilt = ParsedTerminal::new(size, crate::config::SCROLLBACK_LINES);
         rebuilt.advance(&replay.state, Delivery::Sent);
         assert_same(&mut original, &mut rebuilt, size);
     }
@@ -164,6 +164,14 @@ fn an_alternate_screen_comes_back_with_the_screen_and_scrollback_under_it() {
 }
 
 #[test]
+fn a_steady_block_that_a_program_set_comes_back_and_so_does_a_cursor_that_none_set() {
+    // A steady block is also the cursor of a config file that sets none, and it still wins
+    // over a later change of the file.
+    assert_round_trip("plain\x1b[2 q");
+    assert_round_trip("plain\x1b[2 q\x1b[0 q");
+}
+
+#[test]
 fn a_cursor_after_the_last_column_still_waits_to_wrap() {
     let bytes = format!("{}\x1b[1;{}H\x1b[33mX", scrollback(), 200);
     assert_round_trip(&bytes);
@@ -198,7 +206,7 @@ fn filled_rows(grid: &Grid<Cell>) -> Vec<Vec<Cell>> {
 
 /// What a new terminal of `size` shows after it parses `text`.
 fn parsed(text: &[u8], size: Size) -> ParsedTerminal {
-    let mut terminal = ParsedTerminal::new(size);
+    let mut terminal = ParsedTerminal::new(size, crate::config::SCROLLBACK_LINES);
     terminal.advance(text, Delivery::Sent);
     terminal
 }

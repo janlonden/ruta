@@ -708,6 +708,64 @@ fn a_quit_and_a_new_start_show_the_same_terminals_with_their_earlier_output(
     });
 }
 
+/// How many character cells of terminal `id`'s screen show an image.
+#[cfg(unix)]
+fn cells_with_images(
+    window: WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut TestAppContext,
+) -> usize {
+    window
+        .read_with(cx, |this, cx| {
+            this.terminal(id).map_or(0, |view| {
+                let pty = view.read(cx).pty();
+                let term = pty.term().lock();
+                let images = crate::locking::lock(pty.images());
+                term.renderable_content()
+                    .display_iter
+                    .filter(|indexed| images.shown(indexed.cell).is_some())
+                    .count()
+            })
+        })
+        .unwrap()
+}
+
+// The test prints the image with `cat`, and a Windows terminal goes through ConPTY, which
+// nobody has checked with Kitty's protocol.
+#[cfg(unix)]
+#[gpui::test]
+fn an_image_shows_again_after_a_quit_and_a_new_start(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let scratch = testing::folder("relaunch-image");
+    let path = scratch.join("windows.json");
+    let output = scratch.join("image.out");
+    let png = testing::png(
+        2,
+        2,
+        alacritty_terminal::vte::ansi::Rgb { r: 0, g: 0, b: 255 },
+    );
+    let command = format!(
+        "\x1b_Ga=T,f=100,c=2,r=1;{}\x1b\\",
+        crate::images::base64_of(&png)
+    );
+    std::fs::write(&output, command).unwrap();
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    type_line(windows[0], &format!("cat {}", output.display()), cx_a);
+    wait_for("cat shows the image", cx_a, |cx| {
+        cells_with_images(windows[0], TerminalId(1), cx) == 2
+    });
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+
+    let windows = start_on(&socket, &path, cx_b);
+    wait_for("the replay shows the image", cx_b, |cx| {
+        cells_with_images(windows[0], TerminalId(1), cx) == 2
+    });
+}
+
 #[gpui::test]
 fn a_shell_that_exits_while_ruta_is_closed_is_gone_and_its_neighbour_grows(
     cx_a: &mut TestAppContext,

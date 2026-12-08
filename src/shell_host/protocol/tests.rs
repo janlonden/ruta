@@ -1,5 +1,7 @@
 //! Tests of the messages between the window and the shell host.
 
+use std::collections::BTreeMap;
+
 use super::*;
 
 const SIZE: Size = Size {
@@ -16,8 +18,13 @@ fn every_message_to_the_host() -> Vec<ToHost> {
             request: RequestId(1),
             program: "/bin/zsh".into(),
             args: vec!["-l".into(), "ä b".into()],
+            env: BTreeMap::from([
+                ("EDITOR".into(), "hx".into()),
+                ("TERM".into(), String::new()),
+            ]),
             folder: PathBuf::from("/Users/jan/code/ruta"),
             size: SIZE,
+            scrollback: 10_000,
             restored_text: b"\x1b[31m$ ls\x1b[0m\r\n\x1b[90mRestored from 4 Dec 17:42\x1b[0m\r\n"
                 .to_vec(),
             shell_integration: ShellIntegration::On,
@@ -26,8 +33,10 @@ fn every_message_to_the_host() -> Vec<ToHost> {
             request: RequestId(u32::MAX),
             program: "sh".into(),
             args: vec![],
+            env: BTreeMap::new(),
             folder: PathBuf::from("/"),
             size: SIZE,
+            scrollback: 0,
             restored_text: Vec::new(),
             shell_integration: ShellIntegration::Off,
         },
@@ -94,6 +103,7 @@ fn every_message_to_the_window() -> Vec<ToWindow> {
                         shell: ShellId(1),
                         pid: 10,
                         size: SIZE,
+                        scrollback: 100_000,
                     },
                     ListedShell {
                         shell: ShellId(2),
@@ -102,6 +112,7 @@ fn every_message_to_the_window() -> Vec<ToWindow> {
                             columns: 80,
                             ..SIZE
                         },
+                        scrollback: 50,
                     },
                 ],
             },
@@ -180,8 +191,10 @@ fn a_folder_that_is_not_utf8_round_trips() {
         request: RequestId(1),
         program: "sh".into(),
         args: vec![],
+        env: BTreeMap::new(),
         folder,
         size: SIZE,
+        scrollback: 10_000,
         restored_text: Vec::new(),
         shell_integration: ShellIntegration::On,
     };

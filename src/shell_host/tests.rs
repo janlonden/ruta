@@ -3,6 +3,7 @@
 //! Windows. This module also holds the helpers that start such a shell host for the tests of
 //! the PTY and the windows.
 
+use std::collections::BTreeMap;
 use std::io::Write;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
@@ -29,6 +30,8 @@ const SIZE: Size = Size {
     cell_width: 8,
     cell_height: 16,
 };
+
+const SCROLLBACK: usize = crate::config::SCROLLBACK_LINES;
 
 /// A socket in a new folder of its own.
 #[cfg(unix)]
@@ -177,7 +180,7 @@ pub(crate) fn program_of_another_version() -> PathBuf {
 
 /// A terminal state whose events nothing reads but the test, and its feed.
 fn feed() -> (Feed, Arc<FairMutex<Term<Listener>>>) {
-    let (feed, events) = Feed::new(SIZE);
+    let (feed, events) = Feed::new(SIZE, SCROLLBACK);
     // The events matter to no test here, and the receiver would close the channel.
     std::mem::forget(events);
     let term = feed.term();
@@ -192,6 +195,8 @@ fn open(connection: &Connection) -> (ShellId, u32) {
             &sh(),
             &testing::folder("shell"),
             SIZE,
+            SCROLLBACK,
+            &BTreeMap::new(),
             &[],
             ShellIntegration::On,
             feed,
@@ -271,6 +276,8 @@ fn a_shell_that_cant_start_says_why() {
             &shell,
             &testing::folder("missing"),
             SIZE,
+            SCROLLBACK,
+            &BTreeMap::new(),
             &[],
             ShellIntegration::On,
             feed,
@@ -303,7 +310,16 @@ fn type_and_disconnect(socket: &Path, folder: &Path, command: &[u8], shown: &str
     let first = Connection::connect(socket).unwrap();
     let (feed, term) = feed();
     let (shell, _) = first
-        .open(&sh(), folder, SIZE, &[], ShellIntegration::On, feed)
+        .open(
+            &sh(),
+            folder,
+            SIZE,
+            SCROLLBACK,
+            &BTreeMap::new(),
+            &[],
+            ShellIntegration::On,
+            feed,
+        )
         .unwrap();
     first.input(shell, command);
     wait_for("the first window shows the output", || {
@@ -324,7 +340,7 @@ fn attach(
     UnboundedReceiver<Event>,
 ) {
     let connection = Connection::connect(socket).unwrap();
-    let (feed, events) = Feed::new(SIZE);
+    let (feed, events) = Feed::new(SIZE, SCROLLBACK);
     let term = feed.term();
     assert!(connection.attach(shell, feed).unwrap());
     (connection, term, events)
@@ -365,6 +381,39 @@ fn a_connect_after_more_than_4_mib_of_output_shows_the_oldest_lines_of_the_scrol
     let text = scrollback_and_screen(&term.lock());
     assert!(text.contains("oldest-42"), "{text}");
     assert!(text.contains("\n100"), "{text}");
+}
+
+#[test]
+#[cfg(unix)]
+fn the_shell_host_keeps_the_scrollback_size_that_the_open_asked_for() {
+    use alacritty_terminal::grid::Dimensions;
+
+    let socket = new_socket();
+    serve_in_thread(&socket);
+    let folder = testing::folder("scrollback-size");
+    let first = Connection::connect(&socket).unwrap();
+    let (feed, _) = feed();
+    let (shell, _) = first
+        .open(
+            &sh(),
+            &folder,
+            SIZE,
+            50,
+            &BTreeMap::new(),
+            &[],
+            ShellIntegration::On,
+            feed,
+        )
+        .unwrap();
+    first.input(shell, b"seq 1 200; touch done\r");
+    wait_for_file(&folder, "done");
+    drop(first);
+
+    let (second, term, _) = attach(&socket, shell);
+    let listed = second.list().unwrap().shells;
+    assert_eq!(listed[0].scrollback, 50);
+    // The window's terminal has room for 10,000 lines, so only the shell host's size limits it.
+    assert_eq!(term.lock().history_size(), 50);
 }
 
 #[test]
@@ -537,6 +586,7 @@ fn serve_late_answers_in_thread(socket: &Path) -> JoinHandle<()> {
                     shell: ShellId(1),
                     pid: 1,
                     size: SIZE,
+                    scrollback: SCROLLBACK,
                 };
                 for (request, shells) in [(first, vec![listed]), (second, vec![])] {
                     let running = RunningShells {

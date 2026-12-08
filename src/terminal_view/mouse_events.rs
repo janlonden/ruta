@@ -8,7 +8,7 @@ use gpui::{
     Task, Window, px,
 };
 
-use super::TerminalView;
+use super::{TerminalEvent, TerminalView};
 use crate::keys::Modifiers;
 use crate::mouse::{self, EDGE_SCROLL_INTERVAL, Held, Step};
 
@@ -22,8 +22,8 @@ pub(super) struct EdgeScroll {
 
 impl TerminalView {
     /// Handles a press in the text, at `position` relative to its top left corner. Returns
-    /// whether the press belongs to this terminal: a left press with the link modifier that
-    /// opens a link, a report to a program in mouse mode, or a left press that selects.
+    /// whether the press belongs to this terminal, which a press of the left, middle or right
+    /// button does.
     pub(super) fn mouse_down(
         &mut self,
         position: Point<Pixels>,
@@ -41,12 +41,9 @@ impl TerminalView {
         }
         let mode = *self.pty.term().lock().mode();
         let character_cell = self.character_cell_at(position);
-        let Some((mouse, step)) =
+        let (mouse, step) =
             self.mouse
-                .down(button, event.click_count, character_cell, modifiers, mode)
-        else {
-            return false;
-        };
+                .down(button, event.click_count, character_cell, modifiers, mode);
         self.mouse = mouse;
         self.take_step(step, position, cx);
         true
@@ -139,6 +136,12 @@ impl TerminalView {
                 self.follow_edge(position, cx);
             }
             Step::CopySelection => self.copy_selection(cx),
+            Step::OpenMenu => self.open_menu(position, cx),
+            #[cfg(target_os = "linux")]
+            Step::PastePrimary => self.paste_primary(cx),
+            // Only Linux has a primary selection.
+            #[cfg(not(target_os = "linux"))]
+            Step::PastePrimary => {}
             Step::Scrollback { lines, drag } => {
                 self.pty.term().lock().scroll_display(Scroll::Delta(lines));
                 if drag {
@@ -147,6 +150,32 @@ impl TerminalView {
                 cx.notify();
             }
         }
+    }
+
+    /// Asks the window for the context menu of a right-click at `position`, relative to the
+    /// top left corner of the text.
+    fn open_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let link = self.menu_link_at(position);
+        let selection = self
+            .pty
+            .term()
+            .lock()
+            .selection
+            .as_ref()
+            .is_some_and(|selection| !selection.is_empty());
+        cx.emit(TerminalEvent::OpenMenu {
+            position: position + self.text_origin,
+            selection,
+            link,
+        });
+    }
+
+    /// Whether a press opens the context menu, which a right-click does also as the first click
+    /// on a terminal that doesn't have the keyboard (`docs/design.md`, Mouse).
+    pub(super) fn opens_menu(&self, event: &MouseDownEvent) -> bool {
+        let mode = *self.pty.term().lock().mode();
+        mouse_button(event.button)
+            .is_some_and(|button| mouse::opens_menu(button, mode, event.modifiers.shift))
     }
 
     /// Starts the edge scroll when a drag that selects goes past the top or the bottom of the

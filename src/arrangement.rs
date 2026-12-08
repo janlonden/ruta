@@ -257,6 +257,38 @@ impl Arrangement {
         (opened, id)
     }
 
+    /// The arrangement with a new terminal that has the focus on `old`, a rectangle of a grid
+    /// of `size`, and the new terminal's id. The rectangle takes the same share of the grid
+    /// as it had of `size`, and is cut out of the terminals that grew into it, or the terminal
+    /// is placed as a new terminal is when that isn't possible, as a restore does. "Reopen
+    /// closed terminal" gives a closed terminal its rectangle back so (`docs/design.md`, Grid
+    /// and terminals).
+    ///
+    /// # Errors
+    ///
+    /// Refuses as `Grid::restore` does.
+    pub(crate) fn reopen(
+        &self,
+        old: Rect,
+        size: GridSize,
+    ) -> Result<(Arrangement, TerminalId), Refusal> {
+        let id = TerminalId(self.next_id);
+        let rect = old.scaled(size, self.grid.size());
+        let grid = self.grid.restore(id, rect, self.focused)?;
+        let reopened = Arrangement {
+            focused: Some(id),
+            next_id: self.next_id + 1,
+            ..self.with_grid(grid)
+        };
+        Ok((reopened, id))
+    }
+
+    /// The rectangle that terminal `id` covers on the grid, or covered before it was
+    /// minimized.
+    pub(crate) fn rect_of(&self, id: TerminalId) -> Option<Rect> {
+        self.grid.rect(id).or_else(|| self.minimized_rect(id))
+    }
+
     /// The minimized terminals in the order of the minimized bar.
     pub(crate) fn minimized(&self) -> Vec<TerminalId> {
         self.minimized.iter().map(|(id, _)| *id).collect()

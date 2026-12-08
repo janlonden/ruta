@@ -156,7 +156,7 @@ fn cmd_a_selects_the_scrollback_and_the_screen_and_cmd_c_copies_it(cx: &mut Test
 }
 
 /// How many lines of scrollback the terminal holds.
-fn history_size(
+pub(super) fn history_size(
     window: &WindowHandle<RutaWindow>,
     id: TerminalId,
     cx: &mut VisualTestContext,
@@ -684,6 +684,22 @@ mod screenshots {
         // The text starts after the toolbar, the gaps and the title row, near (18, 73).
         assert_eq!(pixel(&image, 30., 82.), RED);
     }
+}
+
+#[gpui::test]
+fn a_program_that_asks_for_the_primary_device_attributes_learns_that_ruta_draws_sixel(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("device-attributes"), cx);
+    let id = focused(&window, &mut cx);
+    // Attribute 4 of the reply to DA1 is sixel graphics.
+    type_line(
+        r"sh -c 'stty -echo -icanon; printf '\''\033[c'\''; exec cat -v'",
+        &mut cx,
+    );
+    wait_for("cat prints the reply", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("^[[?6;4c")
+    });
 }
 
 #[gpui::test]
