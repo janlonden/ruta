@@ -137,7 +137,7 @@ The sheet over the middle of the **Grid**, drawn like the **Preview**'s over the
 _Avoid_: Settings window, preferences, options
 
 **Welcome**:
-The box over the **Grid**, in the shape of the **Command palette**, that the first launch shows once: six things that matter most, each with its key from the config file, then "Open settings" and "Close". "Show welcome" in the palette shows it again. It is a **Box over the grid**, so Esc closes it and gives the keyboard back.
+The box over the **Grid**, in the shape of the **Command palette**, that the first launch shows once: six things that matter most, each with its key from the config file, then "Turn on Claude Code's notifications in Ruta" while the palette offers it, "Open settings" and "Close". "Show welcome" in the palette shows it again. It is a **Box over the grid**, so Esc closes it and gives the keyboard back.
 _Avoid_: Onboarding, first-run screen, tour, splash
 
 **Rendered Markdown**:

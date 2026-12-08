@@ -7,9 +7,9 @@ use crate::claude_notifications;
 use crate::claude_notifications::testing::{pill_is_drawn, run_claude, run_program};
 use crate::claude_settings::{self, Reading};
 
-const LABEL: &str = "Turn on Claude Code's notifications in Ruta";
+pub(super) const LABEL: &str = "Turn on Claude Code's notifications in Ruta";
 
-const QUESTION: &str =
+pub(super) const QUESTION: &str =
     "Claude Code doesn't tell Ruta when it waits for you. Add a hook to its settings so it does?";
 
 /// What the settings file at `path` says, as Ruta reads it.
@@ -18,7 +18,7 @@ fn reading(path: &Path) -> Reading {
 }
 
 /// Opens a window that reads Claude Code's settings at `path`, which holds `text`.
-fn open_with_settings(
+pub(super) fn open_with_settings(
     name: &str,
     text: &str,
     cx: &mut TestAppContext,
