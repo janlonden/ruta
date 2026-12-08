@@ -172,8 +172,9 @@ impl ThemePicker {
         self.selection.index()
     }
 
-    /// The appearance whose list shows and the name selected in it, which the window shows.
-    pub(crate) fn previewed(&self) -> (Appearance, &str) {
+    /// The appearance whose list shows and the name selected in it, which every window shows
+    /// on trial.
+    pub(crate) fn on_trial(&self) -> (Appearance, &str) {
         (self.appearance, &self.themes(self.appearance).selected)
     }
 

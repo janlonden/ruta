@@ -50,7 +50,7 @@ fn the_list_holds_the_themes_of_the_appearance_with_the_one_in_use_selected() {
         ]
     );
     assert_eq!(selected(&picker), "Gruvbox");
-    assert_eq!(picker.previewed(), (Appearance::Light, "Gruvbox"));
+    assert_eq!(picker.on_trial(), (Appearance::Light, "Gruvbox"));
 
     let dark = ThemePicker::new(&config(""), Appearance::Dark, Appearance::Light);
     assert!(names(&dark).contains(&"Nord"));
@@ -63,10 +63,10 @@ fn the_arrow_keys_move_the_selection_and_the_theme_that_shows_and_wrap_around() 
     let picker = ThemePicker::new(&config(""), Appearance::Light, Appearance::Light);
     let (picker, reply) = picker.take(Key::Next);
     assert_eq!(reply, Reply::Changed);
-    assert_eq!(picker.previewed(), (Appearance::Light, "Catppuccin"));
+    assert_eq!(picker.on_trial(), (Appearance::Light, "Catppuccin"));
     let (picker, _) = picker.take(Key::Previous);
     let (picker, _) = picker.take(Key::Previous);
-    assert_eq!(picker.previewed(), (Appearance::Light, "paper"));
+    assert_eq!(picker.on_trial(), (Appearance::Light, "paper"));
 }
 
 #[test]
@@ -76,13 +76,13 @@ fn a_query_keeps_the_names_that_hold_each_word_and_selects_the_first() {
         names(&picker),
         ["Gruvbox", "Nord", "Rosé Pine", "Solarized", "Tokyo Night"]
     );
-    assert_eq!(picker.previewed(), (Appearance::Dark, "Gruvbox"));
+    assert_eq!(picker.on_trial(), (Appearance::Dark, "Gruvbox"));
     let picker = picker.with_query("TOKYO n");
     assert_eq!(names(&picker), ["Tokyo Night"]);
     // A query that matches nothing leaves the theme that shows as it was.
     let picker = picker.with_query("zzz");
     assert_eq!(names(&picker), Vec::<&str>::new());
-    assert_eq!(picker.previewed(), (Appearance::Dark, "Tokyo Night"));
+    assert_eq!(picker.on_trial(), (Appearance::Dark, "Tokyo Night"));
 }
 
 #[test]
@@ -97,11 +97,11 @@ fn the_other_appearance_shows_its_own_list_and_selection_with_an_empty_query() {
     assert_eq!(picker.appearance(), Appearance::Dark);
     assert_eq!(picker.query(), "");
     assert_eq!(selected(&picker), "Nord");
-    assert_eq!(picker.previewed(), (Appearance::Dark, "Nord"));
+    assert_eq!(picker.on_trial(), (Appearance::Dark, "Nord"));
 
     // Each appearance keeps the theme selected in it.
     let picker = picker.with_appearance(Appearance::Light);
-    assert_eq!(picker.previewed(), (Appearance::Light, "Solarized"));
+    assert_eq!(picker.on_trial(), (Appearance::Light, "Solarized"));
 }
 
 #[test]
@@ -158,5 +158,5 @@ fn a_row_names_the_users_file_and_the_theme_in_use() {
 #[test]
 fn a_click_selects_the_row_under_the_pointer() {
     let picker = ThemePicker::new(&config(""), Appearance::Light, Appearance::Light).select(2);
-    assert_eq!(picker.previewed(), (Appearance::Light, "Dracula"));
+    assert_eq!(picker.on_trial(), (Appearance::Light, "Dracula"));
 }

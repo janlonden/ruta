@@ -1,6 +1,6 @@
 //! "Choose theme" over the grid, from `docs/design.md`, section "Choose theme". This module is
 //! in the shell. The view shows the list of one appearance in the palette's box, shows the
-//! selected theme in every window through `look::preview_theme`, and writes the themes that
+//! selected theme on trial in every window through `look::try_theme`, and writes the themes that
 //! Enter keeps through `settings::write`. The window closes it on its events.
 
 use gpui::{
@@ -13,7 +13,7 @@ use crate::colors::Theme;
 use crate::command::{Command, Platform};
 use crate::list::{List, Scroll, shown_rows};
 use crate::list_view::{ListView, QueryField, frame_with, row_on, with_list_keys, with_wheel};
-use crate::look::{self, ROW_GAP};
+use crate::look::{self, ROW_GAP, TrialEnd};
 use crate::settings;
 use crate::theme_picker::{Kept, ThemePicker};
 use crate::themes::Appearance;
@@ -40,7 +40,7 @@ pub(crate) fn keep(kept: &Kept, window_appearance: Appearance, cx: &mut App) {
         .filter(|(appearance, _)| *appearance == window_appearance)
         .and_then(|(appearance, name)| settings::config(cx).theme(name, *appearance));
     if let Some(theme) = theme {
-        look::keep_preview(window_appearance, theme, cx);
+        look::try_theme(window_appearance, theme, TrialEnd::WithReload, cx);
     }
 }
 
@@ -190,9 +190,9 @@ impl ListView for ThemePickerView {
 
     /// Every window shows the selected theme of the list that shows.
     fn list_changed(&mut self, cx: &mut Context<Self>) {
-        let (appearance, name) = self.picker.previewed();
+        let (appearance, name) = self.picker.on_trial();
         if let Some(theme) = settings::config(cx).theme(name, appearance) {
-            look::preview_theme(appearance, theme, cx);
+            look::try_theme(appearance, theme, TrialEnd::WithPicker, cx);
         }
     }
 }

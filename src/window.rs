@@ -23,7 +23,7 @@ use crate::grid::{Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove, Keyboard, Opener};
 use crate::look::{
     self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_OVER_GRID_TOP,
-    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, WINDOW_BUTTONS_X,
+    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, TrialEnd, WINDOW_BUTTONS_X,
     WINDOW_BUTTONS_Y,
 };
 use crate::palette::{self, Target};
@@ -731,7 +731,7 @@ impl RutaWindow {
     /// selected in it.
     fn closed(open: &OpenBox, cx: &mut Context<Self>) {
         if let OpenBox::ThemePicker(_) = open {
-            look::end_preview(cx);
+            look::end_trial(TrialEnd::WithPicker, cx);
         }
     }
 
