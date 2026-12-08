@@ -47,3 +47,16 @@ fn a_notification_sequence_that_no_window_received_sets_the_attention_mark_at_th
         "after output that a window received"
     );
 }
+
+/// The shell host sets the mark for the OSC 99 notifications that a window would post: once
+/// the last part arrives, and only when a part had text.
+#[test]
+fn an_osc_99_notification_sets_the_attention_mark_once_its_last_part_with_text_arrives() {
+    let mut terminal = ParsedTerminal::new(SIZE);
+    terminal.advance(b"\x1b]99;i=1:d=1:a=focus;\x1b\\", Delivery::Kept);
+    assert!(!terminal.take_replay().bell, "after a part without text");
+    terminal.advance(b"\x1b]99;i=2:d=0:p=title;Claude Code\x1b\\", Delivery::Kept);
+    assert!(!terminal.take_replay().bell, "while its parts wait");
+    terminal.advance(b"\x1b]99;i=2:d=1:a=focus;\x1b\\", Delivery::Kept);
+    assert!(terminal.take_replay().bell, "after its last part");
+}

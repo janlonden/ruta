@@ -165,3 +165,37 @@ fn a_read_with_two_sequences_gives_the_first() {
         [text("", "first")]
     );
 }
+
+/// The shell host keeps no text, because it only sets the attention mark at the next connect,
+/// and it finds a notification in each read where the window's scanner finds one.
+#[test]
+fn the_shell_host_finds_a_notification_in_the_reads_where_the_window_finds_one() {
+    let reads: [(&[u8], bool); 12] = [
+        (b"\x1b]9;build done\x07", true),
+        (b"\x1b]9;\x07", true),
+        (b"\x1b]9;4;1;50\x07", false),
+        (b"\x1b]777;notify;;\x07", true),
+        (b"\x1b]777;precmd\x07", false),
+        (b"\x1b]99;i=1:d=1:a=focus;\x1b\\", false),
+        (b"\x1b]99;i=2:d=0:p=title;Claude Code\x1b\\", false),
+        (b"\x1b]99;i=2:d=1:a=focus;\x1b\\", true),
+        (b"\x1b]99;i=3;\x01\x7f\xc2\x85\x07", false),
+        (b"\x1b]99;i=4:e=1;SGVsbG8=\x07", false),
+        (b"\x1b]99;i=5;\xff\x07", true),
+        (b"plain text ] 9;x", false),
+    ];
+    let mut window = NotificationScanner::<NotificationText>::default();
+    let mut shell_host = NotificationScanner::<AnyText>::default();
+    for (read, finishes) in reads {
+        assert_eq!(
+            window.scan(read).is_some(),
+            finishes,
+            "the window, {read:?}"
+        );
+        assert_eq!(
+            shell_host.scan(read).is_some(),
+            finishes,
+            "the shell host, {read:?}"
+        );
+    }
+}

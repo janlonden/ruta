@@ -21,7 +21,9 @@ pub(crate) struct Feed {
     term: Arc<FairMutex<Term<Listener>>>,
     listener: Listener,
     parser: Processor<StdSyncHandler>,
-    /// Finds the notification sequences, which alacritty's parser ignores.
+    /// Finds the notification sequences, which alacritty's parser ignores. The shell host's
+    /// `ParsedTerminal` scans the same bytes in its own process, for the ones that no window
+    /// receives, and sends no text, so this scan finds the text that the window posts.
     notifications: NotificationScanner,
     folder: ReportedFolder,
 }

@@ -11,11 +11,21 @@ const NOTIFICATION_BODY_LENGTH: usize = 1000;
 const MOST_WAITING_NOTIFICATIONS: usize = 16;
 
 /// Finds the notifications that programs send in a terminal's output, which arrives in reads
-/// of any length.
+/// of any length, and keeps `T` of each one's text.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct NotificationScanner {
+pub(crate) struct NotificationScanner<T = NotificationText> {
     sequences: Sequences,
-    waiting: Waiting,
+    waiting: Waiting<T>,
+}
+
+/// What a `NotificationScanner` keeps of a notification's text.
+pub(crate) trait KeptText: Default {
+    /// The kept text with `text`, as a program sent it, added to the end of `field`.
+    #[must_use]
+    fn with_part(self, field: Field, text: &[u8]) -> Self;
+
+    /// Whether the text has no character, which makes an OSC 99 notification post nothing.
+    fn is_empty(&self) -> bool;
 }
 
 /// The title and the body of a notification that a program sent. A part the program left
@@ -26,13 +36,19 @@ pub(crate) struct NotificationText {
     pub(crate) body: String,
 }
 
-impl NotificationScanner {
+/// Whether a notification has any text, which is all the shell host keeps: it posts nothing,
+/// and a notification in output that no window received sets the attention mark when a
+/// window connects (`docs/design.md`, Notifications).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AnyText(bool);
+
+impl<T: KeptText> NotificationScanner<T> {
     /// The first notification that `output` finishes, or `None` when it finishes none. A
     /// terminal posts one notification per attention mark, so a later one in the same output
     /// would post nothing.
     // Every byte of a terminal's output passes through here, so the scanner keeps its buffer
     // and the waiting OSC 99 parts from read to read instead of returning a new scanner.
-    pub(crate) fn scan(&mut self, output: &[u8]) -> Option<NotificationText> {
+    pub(crate) fn scan(&mut self, output: &[u8]) -> Option<T> {
         let NotificationScanner { sequences, waiting } = self;
         output.iter().fold(None, |first, &byte| {
             let finished = sequences
@@ -43,16 +59,7 @@ impl NotificationScanner {
     }
 }
 
-impl NotificationText {
-    /// The text from `title` and `body` as a program sent them.
-    fn new(title: &[u8], body: &[u8]) -> NotificationText {
-        NotificationText::default()
-            .with_part(Field::Title, title)
-            .with_part(Field::Body, body)
-    }
-
-    /// The text with `text` added to the end of `field`.
-    #[must_use]
+impl KeptText for NotificationText {
     fn with_part(self, field: Field, text: &[u8]) -> NotificationText {
         let joined = |before: &str, length| {
             program_text(
@@ -72,6 +79,34 @@ impl NotificationText {
         }
     }
 
+    fn is_empty(&self) -> bool {
+        self.title.is_empty() && self.body.is_empty()
+    }
+}
+
+impl KeptText for AnyText {
+    /// `program_text` drops the control characters, so a part of only those adds nothing. An
+    /// invalid byte adds the replacement character, as it does to a `NotificationText`.
+    // A step of the shell host's hot path, so the part's characters are read in place.
+    fn with_part(self, _field: Field, text: &[u8]) -> AnyText {
+        AnyText(
+            self.0
+                || text.utf8_chunks().any(|chunk| {
+                    !chunk.invalid().is_empty()
+                        || chunk
+                            .valid()
+                            .chars()
+                            .any(|character| !character.is_control())
+                }),
+        )
+    }
+
+    fn is_empty(&self) -> bool {
+        !self.0
+    }
+}
+
+impl NotificationText {
     /// The text that a notification shows: an empty title becomes the terminal's title, and
     /// an empty body the terminal's folder as the toolbar shows it, which a bell's
     /// notification shows too.
@@ -89,28 +124,38 @@ impl NotificationText {
             body: or(self.body, folder),
         }
     }
+}
 
-    fn is_empty(&self) -> bool {
-        self.title.is_empty() && self.body.is_empty()
-    }
+/// The kept text of `title` and `body` as a program sent them.
+fn kept<T: KeptText>(title: &[u8], body: &[u8]) -> T {
+    T::default()
+        .with_part(Field::Title, title)
+        .with_part(Field::Body, body)
 }
 
 /// A part of a notification's text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Field {
+pub(crate) enum Field {
     Title,
     Body,
 }
 
 /// The OSC 99 notifications whose parts wait for more, by their `i=` id.
-#[derive(Clone, Debug, Default, PartialEq)]
-struct Waiting(Vec<(Vec<u8>, NotificationText)>);
+#[derive(Clone, Debug, PartialEq)]
+struct Waiting<T>(Vec<(Vec<u8>, T)>);
 
-impl Waiting {
+// A derived `Default` would ask for `T: Default`, which an empty list doesn't need.
+impl<T> Default for Waiting<T> {
+    fn default() -> Waiting<T> {
+        Waiting(Vec::new())
+    }
+}
+
+impl<T: KeptText> Waiting<T> {
     /// Takes the OSC 99 part with `metadata` and `payload`. Returns the notification that it
     /// finishes, or `None` while its parts wait for more or when none of them had text.
     // A step of the scanner's hot path, so the parts wait in place.
-    fn part(&mut self, metadata: &[u8], payload: &[u8]) -> Option<NotificationText> {
+    fn part(&mut self, metadata: &[u8], payload: &[u8]) -> Option<T> {
         let part = Part::of(metadata);
         let index = self.0.iter().position(|(id, _)| id == part.id);
         let before = index.map_or_default(|index| self.0.remove(index).1);
@@ -176,19 +221,17 @@ impl Part<'_> {
 
 /// The notification that a complete OSC sequence finishes.
 // A step of the scanner's hot path, so the waiting OSC 99 parts change in place.
-fn notification(sequence: Sequence, waiting: &mut Waiting) -> Option<NotificationText> {
+fn notification<T: KeptText>(sequence: Sequence, waiting: &mut Waiting<T>) -> Option<T> {
     let sequence = match sequence {
         Sequence::Whole(sequence) => sequence,
         Sequence::Cut(_) => return None,
     };
     match sequence {
-        [b'9', b';', text @ ..] if !is_conemu_command(text) => {
-            Some(NotificationText::new(b"", text))
-        }
+        [b'9', b';', text @ ..] if !is_conemu_command(text) => Some(kept(b"", text)),
         [b'7', b'7', b'7', b';', rest @ ..] => {
             let text = rest.strip_prefix(b"notify;")?;
             let (title, body) = split_once(text, b';').unwrap_or((text, b""));
-            Some(NotificationText::new(title, body))
+            Some(kept(title, body))
         }
         [b'9', b'9', b';', rest @ ..] => {
             let (metadata, payload) = split_once(rest, b';').unwrap_or((rest, b""));

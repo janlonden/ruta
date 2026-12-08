@@ -13,7 +13,7 @@ use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
 use super::screens::{self, Alternate, Screens};
 use crate::locking::lock;
-use crate::notification_sequence::NotificationScanner;
+use crate::notification_sequence::{AnyText, NotificationScanner};
 use crate::pty::{Size, term_config};
 
 /// Whether a window received the bytes of an output.
@@ -49,13 +49,20 @@ struct Heard {
 #[derive(Clone, Default)]
 pub(crate) struct Listener(Arc<Mutex<Heard>>);
 
+impl Listener {
+    /// Keeps a bell, or a notification sequence, which counts as one for the attention mark
+    /// (`docs/design.md`, Notifications).
+    fn ring(&self) {
+        lock(&self.0).bell = true;
+    }
+}
+
 impl EventListener for Listener {
     fn send_event(&self, event: Event) {
-        let mut heard = lock(&self.0);
         match event {
-            Event::Title(title) => heard.title = Some(title),
-            Event::ResetTitle => heard.title = None,
-            Event::Bell => heard.bell = true,
+            Event::Title(title) => lock(&self.0).title = Some(title),
+            Event::ResetTitle => lock(&self.0).title = None,
+            Event::Bell => self.ring(),
             // The replies and the requests that need a window go nowhere, and the rest tell
             // a view to draw, which the shell host has none of.
             _ => {}
@@ -69,8 +76,11 @@ pub(crate) struct ParsedTerminal {
     parser: Processor<StdSyncHandler>,
     listener: Listener,
     /// Finds the notification sequences, which count as a bell for the attention mark
-    /// (`docs/design.md`, Notifications) and which alacritty's parser ignores.
-    notifications: NotificationScanner,
+    /// (`docs/design.md`, Notifications) and which alacritty's parser ignores. The window's
+    /// `Feed` scans the bytes it receives too, in its own process, because only it posts the
+    /// notification's text. This scan sees the bytes that no window receives, and the replay
+    /// carries only whether a notification arrived, so this one keeps no text.
+    notifications: NotificationScanner<AnyText>,
     /// Whether a bell rang in output that no window received since the last connect.
     unreceived_bell: bool,
 }
@@ -94,7 +104,7 @@ impl ParsedTerminal {
     pub(crate) fn advance(&mut self, bytes: &[u8], delivery: Delivery) -> Option<Instant> {
         self.parser.advance(&mut self.term, bytes);
         if self.notifications.scan(bytes).is_some() {
-            lock(&self.listener.0).bell = true;
+            self.listener.ring();
         }
         self.note_bell(delivery);
         self.sync_deadline()
