@@ -355,6 +355,26 @@ fn a_font_size_outside_6_to_72_is_refused() {
 }
 
 #[test]
+fn the_scrollback_is_10_000_lines_unless_the_file_sets_0_to_100_000() {
+    assert_eq!(parse("").unwrap().scrollback, 10_000);
+    assert_eq!(parse("scrollback = 0\n").unwrap().scrollback, 0);
+    assert_eq!(parse("scrollback = 10000\n").unwrap().scrollback, 10_000);
+    assert_eq!(parse("scrollback = 100000\n").unwrap().scrollback, 100_000);
+}
+
+#[test]
+fn a_scrollback_outside_0_to_100_000_is_refused() {
+    assert_eq!(
+        problems("scrollback = -1\n"),
+        vec!["scrollback must be from 0 to 100000, not -1"]
+    );
+    assert_eq!(
+        problems("scrollback = 100001\n"),
+        vec!["scrollback must be from 0 to 100000, not 100001"]
+    );
+}
+
+#[test]
 fn a_color_replaces_the_same_color_of_its_theme_only() {
     let config = parse("[colors.dark]\naccent = \"#ff0000\"\n").unwrap();
     assert_eq!(config.dark.accent, RED);
