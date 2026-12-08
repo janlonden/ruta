@@ -17,6 +17,6 @@ The bundle identifier changed from `local.ruta` to `io.github.janlonden.ruta`, b
 - Some people won't pipe a script into `sh` or run an app that Apple hasn't notarized. Signing with a Developer ID and notarizing would remove both doubts and would allow a Homebrew cask. Jan can add them later without changing the install command.
 - The checksum comes from the same release as the archive. It catches a broken download, not a changed release.
 - Ruta has no auto-update. Running the install command again installs the latest release. ADR 0007 replaces this: an installed Ruta now checks for an update and runs the install command in a terminal.
-- An Intel Mac or an arm64 Linux machine builds Ruta from source.
+- An Intel Mac or an arm64 Linux machine builds Ruta from source. Jan changed this on 2026-12-07: releases now also cover Intel Macs, through one universal `Ruta.app` for both kinds of Mac, and aarch64 Linux, so both install with `install.sh`. The decision for an install script stays.
 - macOS asks once more for the notification permission, because the bundle identifier changed.
 - If a future macOS checks files that curl downloads, the install command stops working for Macs, and the release needs a Developer ID signature and notarization.
