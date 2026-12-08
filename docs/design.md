@@ -335,6 +335,7 @@ The settings sheet was tried in a prototype. Jan chose its variant B, the list w
 - Every window shows the selected theme of the list that shows, with the `[colors]` table on top, as the selection moves: the arrow keys and typing move it. The pointer over a row doesn't. While the list for dark shows, the windows show dark, whatever the appearance that shows otherwise.
 - Enter, or a click on a row, keeps the selected theme of each list and writes `theme.light` and `theme.dark` for the lists whose theme changed, through `toml_edit` as the settings sheet writes. The windows show their own appearance again, with the kept theme, and keep showing it until the reload of the file applies it, so the old theme doesn't show in between. A write that fails shows the theme in use again.
 - Esc, a click beside the box or a window key goes back to the themes in use and writes nothing.
+- The window with the box going away goes back to the themes in use too, whether its close button closed it or its last terminal ended.
 - On macOS the window buttons keep the appearance that shows while the list of the other one shows.
 
 ## Welcome

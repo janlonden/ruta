@@ -1,5 +1,5 @@
 //! "Choose theme" over the grid: the window shows the selected theme, Enter writes it into the
-//! config file, and Esc goes back to the theme in use.
+//! config file, and Esc or the window going away goes back to the theme in use.
 
 // A color reads as the six digits of `#rrggbb`, as in the theme files.
 #![allow(clippy::unreadable_literal)]
@@ -258,6 +258,53 @@ fn choose_theme_from_the_palette_has_no_back_pill(cx: &mut TestAppContext) {
     choose_theme(&mut cx);
     cx.run_until_parked();
     assert!(cx.debug_bounds("theme-picker-back").is_none());
+}
+
+/// Opens two windows and selects Catppuccin in "Choose theme" of the second, so both show
+/// Latte on trial. Returns the first window's context, and the second window with its own.
+fn two_windows_with_a_theme_on_trial(
+    name: &str,
+    cx: &mut TestAppContext,
+) -> (
+    VisualTestContext,
+    WindowHandle<RutaWindow>,
+    VisualTestContext,
+) {
+    let (_, mut first) = open(&testing::folder(&format!("{name}-first")), cx);
+    let (second, mut second_cx) = open(&testing::folder(&format!("{name}-second")), cx);
+    choose_theme(&mut second_cx);
+    press("down", &mut second_cx);
+    assert_eq!(terminal_background(&mut first), LATTE);
+    (first, second, second_cx)
+}
+
+#[gpui::test]
+fn the_last_shell_of_the_window_with_choose_theme_ending_ends_the_theme_on_trial(
+    cx: &mut TestAppContext,
+) {
+    let (mut first, second, mut second_cx) =
+        two_windows_with_a_theme_on_trial("choose-theme-last-shell", cx);
+    let id = focused(&second, &mut second_cx);
+    exit_shell(&second, id, &mut second_cx);
+    wait_for("the second window goes away", &mut first, |cx| {
+        second.read_with(cx, |_, _| ()).is_err()
+    });
+    assert_eq!(
+        terminal_background(&mut first),
+        Theme::light().terminal_background
+    );
+}
+
+#[gpui::test]
+fn closing_the_window_with_choose_theme_ends_the_theme_on_trial(cx: &mut TestAppContext) {
+    let (mut first, _, mut second_cx) = two_windows_with_a_theme_on_trial("choose-theme-close", cx);
+    assert!(second_cx.simulate_close());
+    second_cx.update(|window, _| window.remove_window());
+    first.run_until_parked();
+    assert_eq!(
+        terminal_background(&mut first),
+        Theme::light().terminal_background
+    );
 }
 
 /// The screenshot window has the light theme.
