@@ -69,6 +69,9 @@ pub(crate) enum Cursor {
     Moves,
     /// It stays where it is (`C=1`).
     Stays,
+    /// It moves to the line below the placement, in the placement's first column, as sixel
+    /// scrolling mode moves it.
+    Below,
     /// It moves past the placement as past text: at the right edge it waits there for the next
     /// character, which goes on the next line, as iTerm2 leaves it after an inline file.
     MovesAsText,
@@ -80,8 +83,8 @@ pub(crate) fn is_mark(hyperlink: &Hyperlink) -> bool {
 }
 
 /// Marks the character cells of a placement of `columns` by `rows` at the cursor, and moves the
-/// cursor past it unless it `Stays`: to the column after it on its last row, which scrolls
-/// the screen when the placement reaches past the bottom, as Kitty does. Cells past the right
+/// cursor as `cursor` says: to the column after it on its last row, as Kitty does, or to the
+/// line below it. Either scrolls the screen when the placement reaches past the bottom. Cells past the right
 /// edge, and past the bottom when the cursor stays, are cut off.
 pub(crate) fn mark<L: EventListener>(
     term: &mut Term<L>,
@@ -114,10 +117,14 @@ pub(crate) fn mark<L: EventListener>(
             grid[Line(line)][Column(column)].set_hyperlink(Some(mark.to_hyperlink()));
         }
     }
-    if cursor == Cursor::Stays {
-        return;
-    }
-    let column = start.column.0 + columns as usize;
+    let column = match cursor {
+        Cursor::Stays => return,
+        Cursor::Moves | Cursor::MovesAsText => start.column.0 + columns as usize,
+        Cursor::Below => {
+            term.linefeed();
+            start.column.0
+        }
+    };
     let last_column = term.grid().last_column();
     if column > last_column.0 && cursor == Cursor::MovesAsText {
         let cursor = &mut term.grid_mut().cursor;

@@ -38,21 +38,40 @@ impl TerminalView {
 
     /// Copies the selected text.
     pub(super) fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
-        self.copy_selection(cx);
-    }
-
-    /// Writes the selected text to the clipboard. A double click on an empty character cell
-    /// selects no text, and the clipboard keeps what it has.
-    pub(super) fn copy_selection(&self, cx: &mut Context<Self>) {
-        let text = self.pty.term().lock().selection_to_string();
-        if let Some(text) = text.filter(|text| !text.is_empty()) {
+        if let Some(text) = self.selected_text() {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
+    }
+
+    /// Writes the text of a selection with the mouse to the clipboard, and on Linux to the
+    /// primary selection too (`docs/design.md`, Terminal features). A double click on an empty
+    /// character cell selects no text, and the clipboard keeps what it has.
+    pub(super) fn copy_selection(&self, cx: &mut Context<Self>) {
+        let Some(text) = self.selected_text() else {
+            return;
+        };
+        #[cfg(target_os = "linux")]
+        cx.write_to_primary(ClipboardItem::new_string(text.clone()));
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+    }
+
+    /// The selected text, or `None` when the selection holds no text.
+    fn selected_text(&self) -> Option<String> {
+        let text = self.pty.term().lock().selection_to_string();
+        text.filter(|text| !text.is_empty())
     }
 
     /// Sends the clipboard's text to the shell.
     pub(super) fn paste(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            self.paste_text(&text, cx);
+        }
+    }
+
+    /// Sends the primary selection's text to the shell, as a paste of the clipboard.
+    #[cfg(target_os = "linux")]
+    pub(super) fn paste_primary(&mut self, cx: &mut Context<Self>) {
+        if let Some(text) = cx.read_from_primary().and_then(|item| item.text()) {
             self.paste_text(&text, cx);
         }
     }

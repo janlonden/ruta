@@ -41,6 +41,7 @@ mod fields;
 mod font_size;
 mod images;
 mod joining_characters;
+mod ligatures;
 mod links;
 mod list_wheel;
 mod markdown;

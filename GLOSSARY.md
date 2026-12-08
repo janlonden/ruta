@@ -25,7 +25,7 @@ A character made to meet its neighbours on every side of a **Character cell**: a
 _Avoid_: Box character, special glyph, sprite
 
 **Placement**:
-An image that a program shows in a rectangle of **Character cells** of a terminal, through Kitty's graphics protocol or iTerm2's inline files. One image can have several placements.
+An image that a program shows in a rectangle of **Character cells** of a terminal, through Kitty's graphics protocol, sixel or iTerm2's inline files. One image can have several placements.
 _Avoid_: Sprite, inline image
 
 **Font size**:

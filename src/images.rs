@@ -28,10 +28,12 @@ mod headers;
 mod iterm;
 mod kitty;
 mod scanner;
+mod sixel;
 mod store;
 
 pub(crate) use self::cells::is_mark;
 pub(crate) use self::kitty::FileRequest;
+pub(crate) use self::sixel::with_sixel_attribute;
 pub(crate) use self::store::{FileFormat, Image, ImageKey, Placement, PlacementKey};
 
 /// `bytes` in base64, as the commands of Kitty's protocol carry data.
@@ -392,6 +394,10 @@ impl Graphics {
                 self.restore(string);
                 Ran::default()
             }
+            (Kind::Dcs, _) => {
+                self.run_sixel(term, string);
+                Ran::default()
+            }
             (Kind::Osc, _) => {
                 if let Some(command) = string.strip_prefix(b"1337;File=") {
                     self.run_inline_file(term, command);
@@ -399,6 +405,25 @@ impl Graphics {
                 Ran::default()
             }
         }
+    }
+
+    /// Places the sixel image of the DCS string `string` at the cursor, and moves the cursor
+    /// below it, as sixel scrolling mode does. vte runs no DCS string (`docs/facts.md`), so a
+    /// string that isn't sixel changes nothing.
+    fn run_sixel<L: EventListener>(&mut self, term: &mut Term<L>, string: &[u8]) {
+        let Some(image) = sixel::decode(string, store::LIMIT) else {
+            return;
+        };
+        let cell = self.cell;
+        self.show_at_cursor(
+            term,
+            image,
+            // Without Kitty's controls, a placement draws the image at its own size.
+            |image, key, screen| {
+                kitty::placement(&Controls::default(), image, key, cell, screen).ok()
+            },
+            Cursor::Below,
+        );
     }
 
     /// Runs a command of Kitty's graphics protocol, `command` after its `G`.
@@ -471,18 +496,6 @@ impl Graphics {
         let Some(image) = base64::decode(file.contents).and_then(iterm::image) else {
             return;
         };
-        self.drop_unshown(term);
-        let stored = Stored {
-            image,
-            id: None,
-            number: None,
-            placed: true,
-        };
-        // An image over the limit draws nothing, as it would in Kitty's protocol.
-        let Ok(key) = self.store.insert(stored) else {
-            return;
-        };
-        self.version += 1;
         // A cursor that waits at the right edge for the next character moves to the next line
         // first, as that character would.
         if term.grid().cursor.input_needs_wrap {
@@ -495,14 +508,46 @@ impl Graphics {
             lines: grid.screen_lines() as u32,
             column: grid.cursor.point.column.0 as u32,
         };
-        let Some(stored) = self.store.image(key) else {
+        let cell = self.cell;
+        self.show_at_cursor(
+            term,
+            image,
+            |image, key, screen| Some(iterm::placement(&file, image, key, cell, room, screen)),
+            Cursor::MovesAsText,
+        );
+    }
+
+    /// Keeps `image`, which has no id to place it again by, places it at the cursor where
+    /// `placement` puts it, and moves the cursor as `cursor` says. An image over the limit, or
+    /// without a placement, draws nothing.
+    fn show_at_cursor<L: EventListener>(
+        &mut self,
+        term: &mut Term<L>,
+        image: Image,
+        placement: impl FnOnce(&Image, ImageKey, Screen) -> Option<Placement>,
+        cursor: Cursor,
+    ) {
+        self.drop_unshown(term);
+        let stored = Stored {
+            image,
+            id: None,
+            number: None,
+            placed: true,
+        };
+        let Ok(key) = self.store.insert(stored) else {
             return;
         };
-        let placement =
-            iterm::placement(&file, &stored.image, key, self.cell, room, screen_of(term));
+        self.version += 1;
+        let Some(placement) = self
+            .store
+            .image(key)
+            .and_then(|stored| placement(&stored.image, key, screen_of(term)))
+        else {
+            return;
+        };
         let (columns, rows) = (placement.columns, placement.rows);
         let placement_key = self.store.place(placement);
-        cells::mark(term, placement_key, columns, rows, Cursor::MovesAsText);
+        cells::mark(term, placement_key, columns, rows, cursor);
     }
 
     /// Runs the action of `controls` with the whole of its data, and gives the reply.

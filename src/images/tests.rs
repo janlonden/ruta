@@ -232,3 +232,4 @@ fn an_image_whose_lines_leave_the_scrollback_is_dropped_with_them() {
 }
 
 mod iterm;
+mod sixel;

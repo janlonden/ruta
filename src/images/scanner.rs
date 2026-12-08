@@ -18,6 +18,8 @@ const LONGEST_STRING: usize = super::store::LIMIT / 3 * 4 + 4096;
 pub(crate) enum Kind {
     /// An application program command, `ESC _ … ESC \`, which Kitty's graphics protocol uses.
     Apc,
+    /// A device control string, `ESC P … ESC \`, which sixel images use.
+    Dcs,
     /// An operating system command, `ESC ] … BEL` or `ESC ] … ESC \`, which iTerm2's inline
     /// files use.
     Osc,
@@ -28,6 +30,7 @@ impl Kind {
     fn introduced_by(byte: u8) -> Option<Kind> {
         match byte {
             b'_' => Some(Kind::Apc),
+            b'P' => Some(Kind::Dcs),
             b']' => Some(Kind::Osc),
             _ => None,
         }
@@ -37,16 +40,21 @@ impl Kind {
     pub(crate) fn introducer(self) -> &'static [u8] {
         match self {
             Kind::Apc => b"\x1b_",
+            Kind::Dcs => b"\x1bP",
             Kind::Osc => b"\x1b]",
         }
     }
 
     /// The starts of the strings of this kind that can carry an image: `G` for Kitty's
-    /// graphics protocol, `r` for the images in the state of a shell host's terminal, and
-    /// `1337;File=` for iTerm2's inline files. Other strings go on to vte.
+    /// graphics protocol, `r` for the images in the state of a shell host's terminal, a
+    /// parameter or the `q` of sixel, and `1337;File=` for iTerm2's inline files. Other
+    /// strings go on to vte.
     fn heads(self) -> &'static [&'static [u8]] {
         match self {
             Kind::Apc => &[b"G", b"r"],
+            Kind::Dcs => &[
+                b"0", b"1", b"2", b"3", b"4", b"5", b"6", b"7", b"8", b"9", b";", b"q",
+            ],
             Kind::Osc => &[b"1337;File="],
         }
     }
@@ -63,7 +71,7 @@ impl Kind {
     /// Whether the bell ends a string of this kind.
     fn ends_at_bell(self) -> bool {
         match self {
-            Kind::Apc => false,
+            Kind::Apc | Kind::Dcs => false,
             Kind::Osc => true,
         }
     }

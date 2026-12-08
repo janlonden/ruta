@@ -687,6 +687,22 @@ mod screenshots {
 }
 
 #[gpui::test]
+fn a_program_that_asks_for_the_primary_device_attributes_learns_that_ruta_draws_sixel(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("device-attributes"), cx);
+    let id = focused(&window, &mut cx);
+    // Attribute 4 of the reply to DA1 is sixel graphics.
+    type_line(
+        r"sh -c 'stty -echo -icanon; printf '\''\033[c'\''; exec cat -v'",
+        &mut cx,
+    );
+    wait_for("cat prints the reply", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("^[[?6;4c")
+    });
+}
+
+#[gpui::test]
 fn a_program_that_asks_for_the_text_area_size_in_pixels_gets_a_reply(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("text-area-size"), cx);
     let id = focused(&window, &mut cx);
