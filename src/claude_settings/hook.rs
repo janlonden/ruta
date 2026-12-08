@@ -4,6 +4,9 @@
 
 use serde_json::Value;
 
+/// The key of the list of hooks in an entry of the settings file's `hooks.Notification`.
+const ENTRY_HOOKS: &str = "hooks";
+
 /// A Notification hook that prints OSC 777 with Claude Code's title and message, only in a
 /// shell that Ruta started, which has `RUTA` set. Elsewhere it prints nothing and exits with
 /// 0, so another terminal keeps its own notifications.
@@ -49,7 +52,7 @@ impl Hook {
         let shell = self
             .shell
             .map_or_else(String::new, |shell| format!(r#", "shell": "{shell}""#));
-        format!(r#"{{"hooks": [{{"type": "command", "command": {command}{shell}}}]}}"#)
+        format!(r#"{{"{ENTRY_HOOKS}": [{{"type": "command", "command": {command}{shell}}}]}}"#)
     }
 
     /// Whether `notification`, the settings file's `hooks.Notification` list, holds the hook.
@@ -58,7 +61,7 @@ impl Hook {
     pub(crate) fn is_in(&self, notification: &[Value]) -> bool {
         notification
             .iter()
-            .filter_map(|entry| entry.get("hooks")?.as_array())
+            .filter_map(|entry| entry.get(ENTRY_HOOKS)?.as_array())
             .flatten()
             .any(|hook| hook.get("command").and_then(Value::as_str) == Some(self.command))
     }

@@ -118,7 +118,7 @@ impl Offer {
                 };
             }
             // Another change came first, and Ruta wrote nothing.
-            Ok(before) => before,
+            Ok(before @ (Reading::Chosen | Reading::Hooked)) => before,
             Err(message) => {
                 return Offer {
                     problem: Some(message),

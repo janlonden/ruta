@@ -106,11 +106,16 @@ pub(crate) fn settings_path(config_dir: Option<&OsStr>, home: &Path) -> PathBuf 
 /// `None` is a missing file. Ruta's hook counts before the key, and the key before a `hooks`
 /// that Ruta can't add to, which matters only for a file that Ruta would change.
 pub(crate) fn read(text: Option<&str>) -> Reading {
-    let object = match settings(text) {
-        Ok(object) => object,
-        Err(problem) => return Reading::Problem(problem),
-    };
-    let place = place(&object);
+    match settings(text) {
+        Ok(object) => reading(&object),
+        Err(problem) => Reading::Problem(problem),
+    }
+}
+
+/// What `object`, the settings file's object, says about how Claude Code tells the user it
+/// waits for them.
+fn reading(object: &serde_json::Map<String, Value>) -> Reading {
+    let place = place(object);
     if let Ok(Place::Notification(notification)) = place
         && Hook::OF_THIS_PLATFORM.is_in(notification)
     {
@@ -123,7 +128,7 @@ pub(crate) fn read(text: Option<&str>) -> Reading {
         return Reading::Chosen;
     }
     match place {
-        Ok(_) => Reading::Offer,
+        Ok(Place::NoHooks | Place::NoNotification(_) | Place::Notification(_)) => Reading::Offer,
         Err(problem) => Reading::Problem(problem),
     }
 }
@@ -140,10 +145,10 @@ pub(crate) fn hooked(text: Option<&str>) -> Option<String> {
             "{{\n  \"{HOOKS}\": {{\n    \"{NOTIFICATION}\": [{entry}]\n  }}\n}}\n"
         ));
     };
-    if read(Some(text)) != Reading::Offer {
+    let object = settings(Some(text)).ok()?;
+    if reading(&object) != Reading::Offer {
         return None;
     }
-    let object = settings(Some(text)).ok()?;
     // A valid JSON object starts with its brace, after any whitespace.
     let brace = text.find('{')?;
     let (bracket, new, is_empty) = match place(&object).ok()? {

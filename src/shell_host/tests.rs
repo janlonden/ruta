@@ -450,7 +450,7 @@ fn a_query_while_no_window_is_connected_gets_no_answer_and_one_while_a_window_is
                 .into_iter()
                 .filter_map(|event| match event {
                     FeedEvent::Terminal(Event::PtyWrite(reply)) => Some(reply),
-                    _ => None,
+                    FeedEvent::Terminal(_) | FeedEvent::Notification(_) => None,
                 }),
         );
         !replies.is_empty()
