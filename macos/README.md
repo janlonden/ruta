@@ -33,8 +33,4 @@ A new `icon.png` needs a new `windows/icon.ico`. `windows/README.md` says how to
 
 ## Claude Code
 
-Claude Code rings the bell when it waits for the user only with this line in its settings, such as `~/.claude/settings.json`:
-
-    "preferredNotifChannel": "terminal_bell"
-
-By default it sends nothing to a terminal it doesn't recognise.
+By default Claude Code sends nothing to a terminal it doesn't recognise, and it doesn't recognise Ruta. The palette's "Turn on Claude Code's notifications in Ruta" adds a Notification hook to its settings, such as `~/.claude/settings.json`, which sends Ruta a notification sequence when Claude Code waits for the user (`docs/design.md`, "Claude Code's notifications").

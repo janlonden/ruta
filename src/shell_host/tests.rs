@@ -19,7 +19,7 @@ use futures::channel::mpsc::UnboundedReceiver;
 use super::protocol::{ToHost, ToWindow};
 use super::*;
 #[cfg(unix)]
-use crate::pty::Event;
+use crate::pty::{Event, FeedEvent};
 use crate::pty::{Listener, Size};
 use crate::shell_integration::ShellIntegration;
 use crate::testing::{self, sh, wait_for};
@@ -308,7 +308,7 @@ fn ending_every_shell_empties_the_list() {
 
 /// The events that arrived so far.
 #[cfg(unix)]
-fn arrived(events: &mut UnboundedReceiver<Event>) -> Vec<Event> {
+fn arrived(events: &mut UnboundedReceiver<FeedEvent>) -> Vec<FeedEvent> {
     std::iter::from_fn(|| events.try_recv().ok()).collect()
 }
 
@@ -346,7 +346,7 @@ fn attach(
 ) -> (
     Arc<Connection>,
     Arc<FairMutex<Term<Listener>>>,
-    UnboundedReceiver<Event>,
+    UnboundedReceiver<FeedEvent>,
 ) {
     let connection = Connection::connect(socket).unwrap();
     let (feed, events) = Feed::new(SIZE, SCROLLBACK);
@@ -357,10 +357,10 @@ fn attach(
 
 /// The bells that arrived so far.
 #[cfg(unix)]
-fn bells(events: &mut UnboundedReceiver<Event>) -> usize {
+fn bells(events: &mut UnboundedReceiver<FeedEvent>) -> usize {
     arrived(events)
         .into_iter()
-        .filter(|event| matches!(event, Event::Bell))
+        .filter(|event| matches!(event, FeedEvent::Terminal(Event::Bell)))
         .count()
 }
 
@@ -512,7 +512,7 @@ fn a_query_while_no_window_is_connected_gets_no_answer_and_one_while_a_window_is
     assert!(
         arrived(&mut events)
             .iter()
-            .all(|event| !matches!(event, Event::PtyWrite(_)))
+            .all(|event| !matches!(event, FeedEvent::Terminal(Event::PtyWrite(_))))
     );
     second.input(
         shell,
@@ -524,8 +524,8 @@ fn a_query_while_no_window_is_connected_gets_no_answer_and_one_while_a_window_is
             arrived(&mut events)
                 .into_iter()
                 .filter_map(|event| match event {
-                    Event::PtyWrite(reply) => Some(reply),
-                    _ => None,
+                    FeedEvent::Terminal(Event::PtyWrite(reply)) => Some(reply),
+                    FeedEvent::Terminal(_) | FeedEvent::Notification(_) => None,
                 }),
         );
         !replies.is_empty()

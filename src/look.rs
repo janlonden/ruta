@@ -139,7 +139,7 @@ pub(crate) const SETTINGS_ABOUT_LINES: f32 = 3.;
 /// How far below the toolbar the palette, the file search and the search in files start.
 pub(crate) const LIST_OVER_GRID_TOP: f32 = 48.;
 /// The width of the palette, the file search and the search in files at the default font size,
-/// wide enough for the longest label next to a Linux key such as Ctrl+Shift+Super+Right.
+/// wide enough for the longest label next to its Linux key.
 pub(crate) const PALETTE_WIDTH: f32 = 580.;
 /// The space around the palette's query, left and right.
 pub(crate) const QUERY_PADDING_X: f32 = 16.;
@@ -222,10 +222,10 @@ const PILL_PADDING_X: f32 = 10.;
 const PILL_PADDING_Y: f32 = 4.;
 /// What the update pill shows in place of its label in a narrow toolbar.
 pub(crate) const UPDATE_PILL_ICON: &str = "↓";
-/// What the bell pill shows in place of its label in a narrow toolbar: the dot of the attention
-/// mark, which the bell brings. SF Mono has the glyph, and a font without it gets it from the
-/// platform's fallback (`docs/design.md`, Look).
-pub(crate) const CLAUDE_BELL_PILL_ICON: &str = "●";
+/// What the notifications pill shows in place of its label in a narrow toolbar: the dot of the
+/// attention mark, which Claude Code's notifications bring. SF Mono has the glyph, and a font
+/// without it gets it from the platform's fallback (`docs/design.md`, Look).
+pub(crate) const NOTIFICATIONS_PILL_ICON: &str = "●";
 /// The space between a file's name and its folder: in the preview's title row and in a
 /// heading of the search in files.
 pub(crate) const NAME_FOLDER_GAP: f32 = 10.;

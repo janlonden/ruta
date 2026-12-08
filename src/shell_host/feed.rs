@@ -14,16 +14,21 @@ use futures::channel::mpsc::UnboundedReceiver;
 
 use crate::images::{self, Forwarding, Images};
 use crate::locking::lock;
-use crate::pty::{Event, Listener, ReportedCommands, ReportedFolder, Size, new_term};
+use crate::notification_sequence::NotificationScanner;
+use crate::pty::{Event, FeedEvent, Listener, ReportedCommands, ReportedFolder, Size, new_term};
 use crate::shell_integration::CommandMarkScanner;
 
-/// The terminal state of one shell, its images, the parser that writes its output into them,
-/// the last folder the shell reported and what its OSC 133 marks reported.
+/// The terminal state of one shell, its images, the parsers that read its output, the last
+/// folder the shell reported and what its OSC 133 marks reported.
 pub(crate) struct Feed {
     term: Arc<FairMutex<Term<Listener>>>,
     images: Arc<Mutex<Images>>,
     listener: Listener,
     parser: Processor<StdSyncHandler>,
+    /// Finds the notification sequences, which alacritty's parser ignores. The shell host's
+    /// `ParsedTerminal` scans the same bytes in its own process, for the ones that no window
+    /// receives, and sends no text, so this scan finds the text that the window posts.
+    notifications: NotificationScanner,
     folder: ReportedFolder,
     command_marks: CommandMarkScanner,
     commands: ReportedCommands,
@@ -32,7 +37,7 @@ pub(crate) struct Feed {
 impl Feed {
     /// A new terminal state of `size` that keeps `scrollback` lines above its screen, and the
     /// receiver of its events.
-    pub(crate) fn new(size: Size, scrollback: usize) -> (Feed, UnboundedReceiver<Event>) {
+    pub(crate) fn new(size: Size, scrollback: usize) -> (Feed, UnboundedReceiver<FeedEvent>) {
         let (listener, events) = Listener::new();
         let feed = Feed {
             term: Arc::new(FairMutex::new(new_term(size, scrollback, listener.clone()))),
@@ -40,6 +45,7 @@ impl Feed {
             images: Arc::new(Mutex::new(Images::new(size, images::no_files))),
             listener,
             parser: Processor::new(),
+            notifications: NotificationScanner::default(),
             folder: ReportedFolder::default(),
             command_marks: CommandMarkScanner::default(),
             commands: ReportedCommands::default(),
@@ -77,7 +83,8 @@ impl Feed {
 
     /// Parses `bytes` into the terminal state and its images, keeps what their OSC 133 marks
     /// report, writes the replies to the image commands to the shell, and asks the view to
-    /// draw, unless every byte waits in a synchronized update.
+    /// draw, unless every byte waits in a synchronized update. A notification sequence in them
+    /// counts as a bell (`docs/design.md`, Notifications).
     pub(crate) fn advance(&mut self, bytes: &[u8]) {
         // The image scanner hands OSC 133 to vte unchanged, so the marks are scanned in the
         // whole output (`docs/facts.md`, alacritty_terminal).
@@ -88,6 +95,9 @@ impl Feed {
         let replies = self.parse(bytes);
         for reply in replies {
             self.listener.send_event(Event::PtyWrite(reply));
+        }
+        if let Some(text) = self.notifications.scan(bytes) {
+            self.listener.notify(text);
         }
         if self.parser.sync_bytes_count() < bytes.len() {
             self.listener.send_event(Event::Wakeup);
@@ -100,8 +110,9 @@ impl Feed {
     }
 
     /// Parses the state of the shell host's terminal, the escape sequences that rebuild it,
-    /// and rings the bell that rang in output that no window received (`docs/design.md`,
-    /// Windows and quitting). The state asks no query, so no reply goes to the program.
+    /// and rings the bell that rang, or that a notification sequence counts as, in output that
+    /// no window received (`docs/design.md`, Windows and quitting). The state asks no query,
+    /// so no reply goes to the program.
     pub(crate) fn replay(&mut self, state: &[u8], bell: bool) {
         self.parse(state);
         if bell {

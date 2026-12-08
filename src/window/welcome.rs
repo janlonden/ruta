@@ -35,6 +35,9 @@ impl RutaWindow {
             |this, event: &WelcomeEvent, window, cx| {
                 this.close_box(window, cx);
                 match event {
+                    WelcomeEvent::Run(ActionRow::TurnOnClaudeNotifications) => {
+                        crate::claude_notifications::ask(window, cx);
+                    }
                     WelcomeEvent::Run(ActionRow::OpenSettings) => this.open_settings(window, cx),
                     WelcomeEvent::Run(ActionRow::Close) | WelcomeEvent::Dismiss => {}
                 }

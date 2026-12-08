@@ -1,7 +1,8 @@
 //! The parsed terminal that the shell host keeps of each shell: an alacritty `Term` of the
-//! shell's size that every byte of its output goes into, and whether a bell rang in output
-//! that no window received (ADR 0009). This module is in the pure core, and its terminal
-//! changes in place, as `docs/rust-standards.md` allows on a hot path.
+//! shell's size that every byte of its output goes into, and whether a bell rang or a
+//! notification sequence arrived in output that no window received (ADR 0009). This module is
+//! in the pure core, and its terminal changes in place, as `docs/rust-standards.md` allows on
+//! a hot path.
 
 use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
@@ -14,6 +15,7 @@ use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 use super::screens::{self, Alternate, Screens};
 use crate::images::{self, Forwarding, Images};
 use crate::locking::lock;
+use crate::notification_sequence::{AnyText, NotificationScanner};
 use crate::pty::{Size, term_config};
 
 /// Whether a window received the bytes of an output.
@@ -49,13 +51,20 @@ struct Heard {
 #[derive(Clone, Default)]
 pub(crate) struct Listener(Arc<Mutex<Heard>>);
 
+impl Listener {
+    /// Keeps a bell, or a notification sequence, which counts as one for the attention mark
+    /// (`docs/design.md`, Notifications).
+    fn ring(&self) {
+        lock(&self.0).bell = true;
+    }
+}
+
 impl EventListener for Listener {
     fn send_event(&self, event: Event) {
-        let mut heard = lock(&self.0);
         match event {
-            Event::Title(title) => heard.title = Some(title),
-            Event::ResetTitle => heard.title = None,
-            Event::Bell => heard.bell = true,
+            Event::Title(title) => lock(&self.0).title = Some(title),
+            Event::ResetTitle => lock(&self.0).title = None,
+            Event::Bell => self.ring(),
             // The replies and the requests that need a window go nowhere, and the rest tell
             // a view to draw, which the shell host has none of.
             _ => {}
@@ -77,6 +86,12 @@ pub(crate) struct ParsedTerminal {
     term: Term<Listener>,
     parser: Processor<StdSyncHandler>,
     listener: Listener,
+    /// Finds the notification sequences, which count as a bell for the attention mark
+    /// (`docs/design.md`, Notifications) and which alacritty's parser ignores. The window's
+    /// `Feed` scans the bytes it receives too, in its own process, because only it posts the
+    /// notification's text. This scan sees the bytes that no window receives, and the replay
+    /// carries only whether a notification arrived, so this one keeps no text.
+    notifications: NotificationScanner<AnyText>,
     images: Images,
     /// Whether a bell rang in output that no window received since the last connect.
     unreceived_bell: bool,
@@ -91,6 +106,7 @@ impl ParsedTerminal {
             term: Term::new(term_config(scrollback), &size, listener.clone()),
             parser: Processor::new(),
             listener,
+            notifications: NotificationScanner::default(),
             images: Images::new(size, images::file::read),
             unreceived_bell: false,
         }
@@ -103,6 +119,9 @@ impl ParsedTerminal {
         let advanced = self
             .images
             .advance(&mut self.parser, &mut self.term, bytes, Forwarding::On);
+        if self.notifications.scan(bytes).is_some() {
+            self.listener.ring();
+        }
         self.note_bell(delivery);
         Parsed {
             deadline: self.sync_deadline(),

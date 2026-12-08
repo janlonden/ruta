@@ -39,6 +39,8 @@ On Windows, the first command ends the installed Ruta and the shell host that ke
     Remove-Item -Recurse "$env:APPDATA\ruta", "$env:LOCALAPPDATA\ruta"
     Remove-Item -Recurse HKCU:\Software\Classes\AppUserModelId\io.github.janlonden.ruta
 
+If you answered "Turn on" to "Turn on Claude Code's notifications in Ruta", Claude Code's settings still hold Ruta's hook. Outside Ruta the hook prints nothing, but you can remove it. Open `~/.claude/settings.json`, or `settings.json` in `CLAUDE_CONFIG_DIR` when you set it, and under `"hooks"` and `"Notification"` delete the entry whose `"command"` checks `RUTA` and prints a `terminalSequence`. When the `"Notification"` list is then empty, you can delete it too.
+
 ## Build from source
 
 Other machines build Ruta from source. It needs a Rust toolchain that supports the 2024 edition.

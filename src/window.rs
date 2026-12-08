@@ -30,7 +30,7 @@ use crate::look::{
 use crate::menu::Menu;
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
-use crate::pty::{Event, Pty};
+use crate::pty::{FeedEvent, Pty};
 use crate::search_in_files_view::SearchInFilesView;
 use crate::settings;
 use crate::settings_view::SettingsView;
@@ -93,7 +93,7 @@ pub(crate) struct RutaWindow {
     _settings: Subscription,
     /// Rebuilds `problems` when a read of Claude Code's settings file or a "Turn on" changes
     /// what the box says about the file.
-    _claude_bell: Subscription,
+    _claude_notifications: Subscription,
     /// Rebuilds `problems` when a write to the config file fails or a later one succeeds.
     _write_problem: Subscription,
     _status_timer: Task<()>,
@@ -193,8 +193,10 @@ impl RutaWindow {
         });
         let settings =
             cx.observe_global_in::<settings::Settings>(window, RutaWindow::follow_settings);
-        let claude_bell =
-            cx.observe_global::<crate::claude_bell::ClaudeBell>(RutaWindow::refresh_problems);
+        let claude_notifications = cx
+            .observe_global::<crate::claude_notifications::ClaudeNotifications>(
+                RutaWindow::refresh_problems,
+            );
         let write_problem =
             cx.observe_global::<settings::WriteProblem>(RutaWindow::refresh_problems);
         let status_timer = Self::poll_statuses(window, cx);
@@ -230,7 +232,7 @@ impl RutaWindow {
             _bounds: bounds,
             _activation: activation,
             _settings: settings,
-            _claude_bell: claude_bell,
+            _claude_notifications: claude_notifications,
             _write_problem: write_problem,
             _status_timer: status_timer,
         }
@@ -516,7 +518,7 @@ impl RutaWindow {
         &mut self,
         id: TerminalId,
         pty: Pty,
-        events: UnboundedReceiver<Event>,
+        events: UnboundedReceiver<FeedEvent>,
         shell: &Shell,
         name: Option<&str>,
         window: &mut Window,
@@ -534,7 +536,9 @@ impl RutaWindow {
                     TerminalEvent::Exited => {
                         this.remove_terminal(id, Arrangement::exit, window, cx);
                     }
-                    TerminalEvent::Bell => this.ring(id, window, cx),
+                    TerminalEvent::AskedForAttention(text) => {
+                        this.ring(id, text.as_ref(), window, cx);
+                    }
                     TerminalEvent::Title(title) => {
                         this.change_arrangement(
                             |arrangement| arrangement.set_program_title(id, title.as_deref()),
@@ -736,7 +740,7 @@ impl RutaWindow {
             Platform::current(),
             &minimized,
             crate::updates::offer(cx),
-            crate::claude_bell::is_offered(cx),
+            crate::claude_notifications::is_offered(cx),
         );
         let returns_to = self.keyboard(window, cx);
         let view = cx.new(|cx| PaletteView::new(entries, window, cx));
@@ -827,7 +831,7 @@ impl RutaWindow {
             Target::InstallUpdate => self.install_update(window, cx),
             Target::OpenReleaseNotes => Self::open_release_notes(cx),
             Target::Restart => window.dispatch_action(Box::new(Restart), cx),
-            Target::TurnOnClaudeBell => crate::claude_bell::ask(window, cx),
+            Target::TurnOnClaudeNotifications => crate::claude_notifications::ask(window, cx),
         }
     }
 
@@ -1069,7 +1073,7 @@ impl RutaWindow {
 
 /// What a window with `arrangement` shows as wrong. The config file's problems, why the grid
 /// kept its size and why a write to the file failed come under a heading that names the file,
-/// why a shell couldn't start under its own, and why Claude Code's bell didn't turn on under a
+/// why a shell couldn't start under its own, and why Claude Code's notifications didn't turn on under a
 /// heading that names Claude Code's settings file. No parts means nothing is wrong.
 fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) -> Vec<Problems> {
     let config_lines: Vec<SharedString> = settings::problems(cx)
@@ -1098,7 +1102,7 @@ fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) ->
     config
         .into_iter()
         .chain(shell)
-        .chain(crate::claude_bell::problems(cx))
+        .chain(crate::claude_notifications::problems(cx))
         .collect()
 }
 

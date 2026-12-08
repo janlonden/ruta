@@ -41,7 +41,6 @@ fn the_linux_defaults_use_ctrl_shift_where_macos_uses_cmd() {
     assert_eq!(key(Command::CommandPalette), "ctrl-shift-p");
     assert_eq!(key(Command::NewTerminal), "ctrl-shift-t");
     assert_eq!(key(Command::CloseTerminal), "ctrl-shift-w");
-    assert_eq!(key(Command::Focus(Direction::Left)), "ctrl-shift-alt-left");
     assert_eq!(key(Command::Resize(Direction::Right)), "ctrl-shift-right");
     assert_eq!(key(Command::DistributeEvenly), "ctrl-shift-e");
     assert_eq!(key(Command::Copy), "ctrl-shift-c");
@@ -49,22 +48,14 @@ fn the_linux_defaults_use_ctrl_shift_where_macos_uses_cmd() {
     assert_eq!(key(Command::Quit), "ctrl-shift-q");
 }
 
-/// The keys that Jan approved on 2026-12-02 for the commands whose Linux keys use Super, or
-/// Ctrl+Alt with a key that types a character.
-const WINDOWS_KEYS: [(&str, &str); 18] = [
-    ("split-one-above-the-other", "ctrl-shift-s"),
-    ("swap-left", "ctrl-alt-left"),
-    ("swap-down", "ctrl-alt-down"),
-    ("swap-up", "ctrl-alt-up"),
-    ("swap-right", "ctrl-alt-right"),
-    ("show-file-tree", "ctrl-shift-l"),
-    ("find-file", "ctrl-shift-j"),
-    ("copy-path", "ctrl-shift-y"),
+/// The keys that Jan approved on 2026-12-02 and 2026-12-08 for the commands whose Linux keys
+/// use Ctrl+Alt with a key that types a character.
+const WINDOWS_KEYS: [(&str, &str); 10] = [
+    ("reopen-closed-terminal", "ctrl-shift-u"),
     ("increase-font-size", "ctrl-="),
     ("decrease-font-size", "ctrl--"),
     ("reset-font-size", "ctrl-0"),
     ("settings", "ctrl-,"),
-    ("toggle-markdown-source", "ctrl-shift-r"),
     ("restore-minimized-1", "alt-1"),
     ("restore-minimized-2", "alt-2"),
     ("restore-minimized-5", "alt-5"),
@@ -73,7 +64,7 @@ const WINDOWS_KEYS: [(&str, &str); 18] = [
 ];
 
 #[test]
-fn windows_has_its_own_keys_where_the_linux_keys_use_super_or_ctrl_alt_with_a_character() {
+fn windows_has_its_own_keys_where_the_linux_keys_use_ctrl_alt_with_a_character() {
     for (name, keys) in WINDOWS_KEYS {
         let command = Command::from_name(name).unwrap();
         assert_eq!(command.default_keys(Platform::Windows), keys, "{name}");
@@ -81,7 +72,7 @@ fn windows_has_its_own_keys_where_the_linux_keys_use_super_or_ctrl_alt_with_a_ch
 }
 
 #[test]
-fn windows_has_the_linux_keys_where_they_use_neither_super_nor_ctrl_alt_with_a_character() {
+fn windows_has_the_linux_keys_where_they_dont_use_ctrl_alt_with_a_character() {
     let own = |command: Command| {
         command.name().starts_with("restore-minimized-")
             || WINDOWS_KEYS.iter().any(|(name, _)| *name == command.name())
@@ -96,22 +87,44 @@ fn windows_has_the_linux_keys_where_they_use_neither_super_nor_ctrl_alt_with_a_c
     }
 }
 
+/// GNOME takes Ctrl+Shift+Alt and an arrow, KDE takes Ctrl+Shift+Super and an arrow, and
+/// older Intel graphics drivers on Windows take Ctrl+Alt and an arrow.
 #[test]
-fn on_linux_swapping_uses_super_because_ctrl_shift_alt_moves_the_focus() {
-    assert_eq!(
-        Command::Swap(Direction::Left).default_keys(Platform::Linux),
-        "ctrl-shift-super-left"
-    );
+fn on_linux_and_windows_alt_and_an_arrow_moves_the_focus_and_alt_shift_and_an_arrow_swaps() {
+    let expected = [
+        (Direction::Left, "alt-left", "alt-shift-left"),
+        (Direction::Down, "alt-down", "alt-shift-down"),
+        (Direction::Up, "alt-up", "alt-shift-up"),
+        (Direction::Right, "alt-right", "alt-shift-right"),
+    ];
+    for platform in [Platform::Linux, Platform::Windows] {
+        for (direction, focus, swap) in expected {
+            assert_eq!(Command::Focus(direction).default_keys(platform), focus);
+            assert_eq!(Command::Swap(direction).default_keys(platform), swap);
+        }
+    }
 }
 
+/// The Ctrl+Shift key of each of these does something else on Linux and Windows, such as
+/// `ctrl-shift-d`, which splits side by side.
 #[test]
-fn on_linux_splitting_one_above_the_other_uses_super_because_ctrl_shift_d_splits_side_by_side() {
-    let mac = |command: Command| command.default_keys(Platform::MacOs);
-    let linux = |command: Command| command.default_keys(Platform::Linux);
-    assert_eq!(mac(Command::SplitSideBySide), "cmd-d");
-    assert_eq!(linux(Command::SplitSideBySide), "ctrl-shift-d");
-    assert_eq!(mac(Command::SplitOneAboveTheOther), "cmd-shift-d");
-    assert_eq!(linux(Command::SplitOneAboveTheOther), "ctrl-shift-super-d");
+fn linux_and_windows_share_a_ctrl_shift_key_where_the_macos_key_with_ctrl_shift_is_taken() {
+    let expected = [
+        (
+            Command::SplitOneAboveTheOther,
+            "cmd-shift-d",
+            "ctrl-shift-s",
+        ),
+        (Command::ShowFileTree, "cmd-shift-e", "ctrl-shift-l"),
+        (Command::FindFile, "cmd-p", "ctrl-shift-j"),
+        (Command::CopyPath, "cmd-shift-c", "ctrl-shift-y"),
+        (Command::ToggleMarkdownSource, "cmd-shift-v", "ctrl-shift-r"),
+    ];
+    for (command, macos, other) in expected {
+        assert_eq!(command.default_keys(Platform::MacOs), macos);
+        assert_eq!(command.default_keys(Platform::Linux), other);
+        assert_eq!(command.default_keys(Platform::Windows), other);
+    }
 }
 
 #[test]
@@ -190,8 +203,8 @@ fn the_sidebar_has_its_keys_and_showing_ignored_files_has_none() {
     assert_eq!(mac(Command::ToggleSidebar), "cmd-b");
     assert_eq!(linux(Command::ToggleSidebar), "ctrl-shift-b");
     assert_eq!(mac(Command::ShowFileTree), "cmd-shift-e");
-    // On Linux, ctrl-shift-e distributes evenly.
-    assert_eq!(linux(Command::ShowFileTree), "ctrl-shift-super-e");
+    // On Linux and Windows, ctrl-shift-e distributes evenly.
+    assert_eq!(linux(Command::ShowFileTree), "ctrl-shift-l");
     assert_eq!(mac(Command::ShowChangesList), "cmd-shift-g");
     assert_eq!(linux(Command::ShowChangesList), "ctrl-shift-g");
     assert_eq!(
@@ -340,6 +353,19 @@ fn the_settings_sheet_opens_in_a_window_with_cmd_comma_and_ctrl_alt_comma() {
 }
 
 #[test]
+fn reopening_a_closed_terminal_works_in_a_window_with_cmd_shift_t_or_ctrl_shift_alt_t() {
+    assert_command(
+        "reopen-closed-terminal",
+        "Reopen closed terminal",
+        "cmd-shift-t",
+        "ctrl-shift-alt-t",
+        Scope::Window,
+    );
+    let command = Command::ReopenClosedTerminal;
+    assert_eq!(command.default_keys(Platform::Windows), "ctrl-shift-u");
+}
+
+#[test]
 fn opening_the_config_file_works_in_a_window_from_the_palette_and_has_no_key() {
     let label = "Open the config file";
     assert_command("open-config", label, "", "", Scope::Window);
@@ -447,7 +473,7 @@ fn switching_markdown_between_rendered_and_source_works_in_the_preview_and_not_t
     let command = Command::from_name("toggle-markdown-source").unwrap();
     assert_eq!(command.default_keys(Platform::MacOs), "cmd-shift-v");
     // Ctrl+Shift+V pastes in a terminal.
-    assert_eq!(command.default_keys(Platform::Linux), "ctrl-shift-alt-v");
+    assert_eq!(command.default_keys(Platform::Linux), "ctrl-shift-r");
     assert_eq!(command.scope(), Scope::Preview);
     assert!(!command.in_palette());
     assert!(!command.runs_in_window());

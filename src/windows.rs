@@ -34,7 +34,7 @@ pub fn start(cx: &mut App) {
     }
     start_notifications(cx);
     crate::updates::start(cx);
-    crate::claude_bell::start(cx);
+    crate::claude_notifications::start(cx);
     crate::window::find_claude_sessions(cx);
     start_with(saved::default_path(), Shell::login(), cx);
 }
@@ -103,7 +103,7 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
 
     settings::set_font_size_change(saved.font_size_change, cx);
     settings::set_sidebar_width(saved.sidebar_width, cx);
-    crate::claude_bell::set_declined(saved.claude_bell_declined, cx);
+    crate::claude_notifications::set_declined(saved.claude_notifications_declined, cx);
     settings::set_diff_form(saved.diff_form, cx);
     let shows_welcome = !saved.has_seen_welcome();
     let opened = open_restored(&saved, shell, cx);
@@ -190,7 +190,7 @@ fn open_new_window(shell: Shell, cx: &mut App) {
         let saved = Saved {
             windows: vec![closed],
             font_size_change: settings::font_size_change(cx),
-            claude_bell_declined: crate::claude_bell::is_declined(cx),
+            claude_notifications_declined: crate::claude_notifications::is_declined(cx),
             diff_form: settings::diff_form(cx),
             sidebar_width: settings::sidebar_width(cx),
             shell_host: shell_host_id(cx),

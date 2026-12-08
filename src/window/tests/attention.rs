@@ -12,17 +12,25 @@ use crate::status::Mark;
 /// rings the bell `bells` times and prints `rang-42`. The shell's own `read` waits, so no
 /// command runs in the foreground and the title stays the shell's name.
 fn ring_on_signal(folder: &Path, bells: usize, cx: &mut VisualTestContext) {
+    print_on_signal(folder, &format!("printf '{}'", "\\a".repeat(bells)), cx);
+}
+
+/// Makes the FIFO `bell` in `folder` and types a command that reads a line from it, then runs
+/// `commands` and prints `rang-42`, as `ring_on_signal` does.
+fn print_on_signal(folder: &Path, commands: &str, cx: &mut VisualTestContext) {
     let made = std::process::Command::new("mkfifo")
         .arg(folder.join("bell"))
         .status()
         .unwrap();
     assert!(made.success());
-    let bells = "\\a".repeat(bells);
     type_line(
-        &format!("read line < bell; printf '{bells}'; echo rang-$((6*7))"),
+        &format!("read line < bell; {commands}; echo rang-$((6*7))"),
         cx,
     );
 }
+
+/// The command that prints Gemini CLI's OSC 777 notification, ended by BEL.
+const OSC_777: &str = "printf '\\033]777;notify;Gemini CLI;Waiting for you\\007'";
 
 /// Writes the line that `ring_on_signal` waits for, and waits until the bells have reached
 /// the window.
@@ -133,6 +141,65 @@ fn a_bell_in_an_inactive_window_posts_one_notification_until_the_window_is_activ
     assert_eq!(mark(&window, id, &mut cx), Mark::Idle);
     assert_eq!(notifications(&cx), []);
     assert_eq!(cx.dismissed_system_notifications(), [posted[0].tag.clone()]);
+}
+
+#[gpui::test]
+fn osc_777_in_a_terminal_without_the_focus_gives_the_mark_and_posts_its_title_and_body(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("osc-777-unfocused");
+    let (window, mut cx) = open(&folder, cx);
+    activate(&window, &mut cx);
+    let first = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    let second = focused(&window, &mut cx);
+    print_on_signal(&folder, OSC_777, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-left"));
+    assert_eq!(focused(&window, &mut cx), first);
+    cx.deactivate_window();
+
+    ring(&folder, &window, second, &mut cx);
+    assert_eq!(mark(&window, second, &mut cx), Mark::Attention);
+    let posted = notifications(&cx);
+    assert_eq!(posted.len(), 1);
+    assert_eq!(posted[0].title, "Gemini CLI");
+    assert_eq!(posted[0].body, "Waiting for you");
+}
+
+#[gpui::test]
+fn osc_777_in_the_focused_terminal_of_the_active_window_does_nothing(cx: &mut TestAppContext) {
+    let folder = testing::folder("osc-777-focused");
+    let (window, mut cx) = open(&folder, cx);
+    activate(&window, &mut cx);
+    let id = focused(&window, &mut cx);
+    print_on_signal(&folder, OSC_777, &mut cx);
+
+    ring(&folder, &window, id, &mut cx);
+    assert_eq!(mark(&window, id, &mut cx), Mark::Idle);
+    assert_eq!(notifications(&cx), []);
+}
+
+#[gpui::test]
+fn a_second_notification_sequence_before_the_mark_clears_posts_nothing(cx: &mut TestAppContext) {
+    let folder = testing::folder("osc-second");
+    let (window, mut cx) = open(&folder, cx);
+    activate(&window, &mut cx);
+    let id = focused(&window, &mut cx);
+    // The pause puts the sequences in two reads.
+    print_on_signal(
+        &folder,
+        &format!("printf '\\033]9;first\\033\\\\'; sleep 0.3; {OSC_777}"),
+        &mut cx,
+    );
+    cx.deactivate_window();
+
+    ring(&folder, &window, id, &mut cx);
+    assert_eq!(mark(&window, id, &mut cx), Mark::Attention);
+    let posted = cx.shown_system_notifications();
+    assert_eq!(posted.len(), 1, "two sequences post one notification");
+    // OSC 9 has no title, so the terminal's title stands in.
+    assert_eq!(posted[0].title, "sh");
+    assert_eq!(posted[0].body, "first");
 }
 
 #[gpui::test]

@@ -9,7 +9,7 @@ use super::saving::SAVE_PAUSE;
 use super::*;
 use crate::actions::bind_default_keys;
 #[cfg(unix)]
-use crate::claude_bell;
+use crate::claude_notifications;
 use crate::grid::tests::rect;
 use crate::grid::{GridSize, TerminalId};
 use crate::preview::DiffForm;
@@ -275,7 +275,7 @@ fn saved_windows(windows: Vec<SavedWindow>, font_size_change: i32) -> saved::Sav
     saved::Saved {
         windows,
         font_size_change,
-        claude_bell_declined: false,
+        claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,
@@ -542,6 +542,21 @@ fn a_first_launch_opens_one_window_with_one_terminal(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_terminals_shell_finds_ruta_named_in_its_environment(cx: &mut TestAppContext) {
+    let path = testing::folder("named").join("windows.json");
+    let windows = start(&path, cx);
+    let line = if cfg!(windows) {
+        "echo [%RUTA%-%TERM_PROGRAM%]"
+    } else {
+        "echo \"[$RUTA-$TERM_PROGRAM]\""
+    };
+    type_line(windows[0], line, cx);
+    wait_for("the shell prints the variables", cx, |cx| {
+        screen(windows[0], TerminalId(1), cx).contains("[1-ruta]")
+    });
+}
+
+#[gpui::test]
 fn a_launch_without_a_state_file_shows_the_welcome(cx: &mut TestAppContext) {
     let path = testing::folder("welcome-first").join("windows.json");
     let windows = first_start(&path, cx);
@@ -602,6 +617,35 @@ fn the_new_window_key_opens_a_window_with_one_terminal(cx: &mut TestAppContext) 
         .read_with(cx, |this, _| this.arrangement().grid().terminals().count())
         .unwrap();
     assert_eq!(count, 1);
+}
+
+/// The keys go to the terminal that has the keyboard, so the commands win over the xterm
+/// sequences that the keys would send to its shell.
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn alt_and_an_arrow_moves_the_focus_and_alt_shift_and_an_arrow_swaps(cx: &mut TestAppContext) {
+    let path = testing::folder("alt-arrows").join("windows.json");
+    let windows = start(&path, cx);
+    let left = focused_terminal(windows[0], cx);
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    let right = focused_terminal(windows[0], cx);
+    assert_ne!(right, left);
+
+    window_cx.simulate_keystrokes("alt-left");
+    assert_eq!(focused_terminal(windows[0], cx), left);
+
+    window_cx.simulate_keystrokes("alt-shift-right");
+    let terminals = windows[0]
+        .read_with(cx, |this, _| {
+            this.arrangement().grid().terminals().collect::<Vec<_>>()
+        })
+        .unwrap();
+    assert_eq!(
+        terminals,
+        vec![(left, rect(12, 0, 12, 12)), (right, rect(0, 0, 12, 12))]
+    );
+    assert_eq!(focused_terminal(windows[0], cx), left);
 }
 
 #[gpui::test]
@@ -1655,32 +1699,43 @@ fn an_edge_drag_saves_once_after_it_ends(cx: &mut TestAppContext) {
 fn run_claude(window: WindowHandle<RutaWindow>, scratch: &Path, cx: &mut TestAppContext) {
     let settings = scratch.join("settings.json");
     std::fs::write(&settings, "{}").unwrap();
-    cx.update(|cx| crate::claude_bell::start_at(settings.clone(), cx));
+    cx.update(|cx| crate::claude_notifications::start_at(settings.clone(), cx));
     let mut window_cx = VisualTestContext::from_window(window.into(), cx);
-    claude_bell::testing::run_claude(window, &settings, &mut window_cx);
+    claude_notifications::testing::run_claude(window, &settings, &mut window_cx);
 }
 
 #[cfg(unix)]
-fn claude_bell_pill_is_drawn(window: WindowHandle<RutaWindow>, cx: &mut TestAppContext) -> bool {
-    claude_bell::testing::pill_is_drawn(&mut VisualTestContext::from_window(window.into(), cx))
+fn claude_notifications_pill_is_drawn(
+    window: WindowHandle<RutaWindow>,
+    cx: &mut TestAppContext,
+) -> bool {
+    claude_notifications::testing::pill_is_drawn(&mut VisualTestContext::from_window(
+        window.into(),
+        cx,
+    ))
 }
 
-/// Answers "Not now" on the bell pill of `window`, which shows it because `claude` runs.
+/// Answers "Not now" on the notifications pill of `window`, which shows it because `claude` runs.
 #[cfg(unix)]
 fn answer_not_now_on_the_pill(window: WindowHandle<RutaWindow>, cx: &mut TestAppContext) {
-    assert!(claude_bell_pill_is_drawn(window, cx));
+    assert!(claude_notifications_pill_is_drawn(window, cx));
     let mut window_cx = VisualTestContext::from_window(window.into(), cx);
-    let pill = window_cx.debug_bounds("claude-bell-pill").unwrap().center();
+    let pill = window_cx
+        .debug_bounds("notifications-pill")
+        .unwrap()
+        .center();
     window_cx.simulate_click(pill, gpui::Modifiers::default());
     window_cx.simulate_prompt_answer("Not now");
     window_cx.run_until_parked();
-    assert!(!claude_bell_pill_is_drawn(window, cx));
+    assert!(!claude_notifications_pill_is_drawn(window, cx));
 }
 
 #[cfg(unix)]
 #[gpui::test]
-fn quitting_saves_the_answer_not_now_to_the_pill_of_claude_codes_bell(cx: &mut TestAppContext) {
-    let scratch = testing::folder("claude-bell-not-now-saved");
+fn quitting_saves_the_answer_not_now_to_the_pill_of_claude_codes_notifications(
+    cx: &mut TestAppContext,
+) {
+    let scratch = testing::folder("claude-notifications-not-now-saved");
     let path = scratch.join("windows.json");
     let windows = start(&path, cx);
     run_claude(windows[0], &scratch, cx);
@@ -1688,32 +1743,34 @@ fn quitting_saves_the_answer_not_now_to_the_pill_of_claude_codes_bell(cx: &mut T
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
     window_cx.run_until_parked();
-    assert!(saved::load(&path).claude_bell_declined);
+    assert!(saved::load(&path).claude_notifications_declined);
 }
 
 #[cfg(unix)]
 #[gpui::test]
-fn the_answer_not_now_to_claude_codes_bell_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
-    let scratch = testing::folder("claude-bell-not-now-pause");
+fn the_answer_not_now_to_claude_codes_notifications_is_saved_once_the_pause_ends(
+    cx: &mut TestAppContext,
+) {
+    let scratch = testing::folder("claude-notifications-not-now-pause");
     let path = scratch.join("windows.json");
     let windows = start(&path, cx);
     run_claude(windows[0], &scratch, cx);
     pass_the_pause(cx);
-    assert!(!saved::load(&path).claude_bell_declined);
+    assert!(!saved::load(&path).claude_notifications_declined);
 
     answer_not_now_on_the_pill(windows[0], cx);
-    assert!(!saved::load(&path).claude_bell_declined);
+    assert!(!saved::load(&path).claude_notifications_declined);
     pass_the_pause(cx);
-    assert!(saved::load(&path).claude_bell_declined);
+    assert!(saved::load(&path).claude_notifications_declined);
 }
 
 #[cfg(unix)]
 #[gpui::test]
 fn a_launch_from_a_state_file_with_the_answer_not_now_shows_no_pill(cx: &mut TestAppContext) {
-    let scratch = testing::folder("claude-bell-not-now-launch");
+    let scratch = testing::folder("claude-notifications-not-now-launch");
     let path = scratch.join("windows.json");
     let saved = saved::Saved {
-        claude_bell_declined: true,
+        claude_notifications_declined: true,
         sidebar_width: None,
         ..saved_windows(two_windows(&scratch), 0)
     };
@@ -1721,5 +1778,27 @@ fn a_launch_from_a_state_file_with_the_answer_not_now_shows_no_pill(cx: &mut Tes
     let windows = start(&path, cx);
     // The focused terminal of the first window has no rename, so its title names `claude`.
     run_claude(windows[0], &scratch, cx);
-    assert!(!claude_bell_pill_is_drawn(windows[0], cx));
+    assert!(!claude_notifications_pill_is_drawn(windows[0], cx));
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn a_launch_from_a_state_file_with_the_answer_not_now_to_claude_codes_bell_shows_no_pill(
+    cx: &mut TestAppContext,
+) {
+    let scratch = testing::folder("claude-bell-not-now-older-ruta");
+    let path = scratch.join("windows.json");
+    let saved = saved::Saved {
+        sidebar_width: None,
+        ..saved_windows(two_windows(&scratch), 0)
+    };
+    saved::save(&path, &saved).unwrap();
+    // Ruta 0.5.0 wrote the answer to the offer of Claude Code's bell under this key.
+    let mut older: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    older["claude_bell_declined"] = true.into();
+    std::fs::write(&path, older.to_string()).unwrap();
+    let windows = start(&path, cx);
+    run_claude(windows[0], &scratch, cx);
+    assert!(!claude_notifications_pill_is_drawn(windows[0], cx));
 }

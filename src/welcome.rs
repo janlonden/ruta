@@ -2,6 +2,7 @@
 //! matter most, each with its keys from the config file, and the action rows that the arrow
 //! keys and Enter move through. This module is in the pure core.
 
+use crate::claude_notifications::offer;
 use crate::command::{Command, Platform};
 use crate::config::{Config, KeyLabel, key_label};
 use crate::grid::Direction;
@@ -93,6 +94,8 @@ fn path_click(platform: Platform) -> KeyLabel {
 /// A row under the rows to read, which Enter or a click runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ActionRow {
+    /// Runs the palette's "Turn on Claude Code's notifications in Ruta".
+    TurnOnClaudeNotifications,
     OpenSettings,
     Close,
 }
@@ -100,16 +103,19 @@ pub(crate) enum ActionRow {
 impl ActionRow {
     pub(crate) fn label(self) -> &'static str {
         match self {
+            ActionRow::TurnOnClaudeNotifications => offer::LABEL,
             ActionRow::OpenSettings => "Open settings",
             ActionRow::Close => "Close",
         }
     }
 
-    /// The command whose key the row shows.
-    pub(crate) fn command(self) -> Command {
+    /// The command whose key the row shows. The palette's entry for Claude Code's
+    /// notifications has no key, so neither has its row.
+    pub(crate) fn command(self) -> Option<Command> {
         match self {
-            ActionRow::OpenSettings => Command::Settings,
-            ActionRow::Close => Command::PaletteDismiss,
+            ActionRow::TurnOnClaudeNotifications => None,
+            ActionRow::OpenSettings => Some(Command::Settings),
+            ActionRow::Close => Some(Command::PaletteDismiss),
         }
     }
 }
@@ -123,11 +129,30 @@ pub(crate) struct Welcome {
 }
 
 impl Welcome {
-    /// The action rows in the order they show, with none selected.
-    pub(crate) fn new() -> Welcome {
+    /// The action rows in the order they show, with none selected. The first offers to turn
+    /// on Claude Code's notifications when `offers_claude_notifications`, as the palette does.
+    pub(crate) fn new(offers_claude_notifications: bool) -> Welcome {
+        let offer = offers_claude_notifications.then_some(ActionRow::TurnOnClaudeNotifications);
         Welcome {
-            action_rows: vec![ActionRow::OpenSettings, ActionRow::Close],
+            action_rows: offer
+                .into_iter()
+                .chain([ActionRow::OpenSettings, ActionRow::Close])
+                .collect(),
             selected: None,
+        }
+    }
+
+    /// The welcome after a read of Claude Code's settings file, which may end after the welcome
+    /// opened, with the selection on the row it was on. A selected offer that goes away leaves
+    /// none selected.
+    #[must_use]
+    pub(crate) fn offering(self, offers_claude_notifications: bool) -> Welcome {
+        let chosen = self.chosen();
+        let action_rows = Welcome::new(offers_claude_notifications).action_rows;
+        let selected = chosen.and_then(|row| action_rows.iter().position(|&each| each == row));
+        Welcome {
+            action_rows,
+            selected,
         }
     }
 

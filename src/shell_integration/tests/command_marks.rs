@@ -91,6 +91,15 @@ fn a_mark_split_across_two_reads_is_reported_wherever_the_split_falls() {
 }
 
 #[test]
+fn a_mark_longer_than_the_scanner_keeps_reports_nothing_and_the_next_one_still_reports() {
+    let long = format!("\x1b]133;D;1;{}\x07", "a".repeat(100_000));
+    assert_eq!(
+        marks(&[long.as_bytes(), b"\x1b]133;D;2\x07"]),
+        [CommandMark::CommandEnd(ExitStatus::Failed(2))]
+    );
+}
+
+#[test]
 fn other_sequences_unknown_marks_and_plain_text_report_nothing() {
     assert_eq!(
         marks(&[

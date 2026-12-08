@@ -1,6 +1,7 @@
 //! The layout of the toolbar from `docs/design.md`, sections "Toolbar", "Minimized terminals",
-//! "Updates" and "Claude Code's bell": which items show and how wide each one is, from the widths
-//! the items want and the room the window gives. This module is in the pure core.
+//! "Updates" and "Claude Code's notifications": which items show and how wide each one is,
+//! from the widths the items want and the room the window gives. This module is in the pure
+//! core.
 
 use crate::status::{Ending, Mark, MinimizedTerminal};
 
@@ -23,8 +24,9 @@ pub(crate) struct Wanted {
     pub(crate) more: f32,
     /// The update pill, or `None` while there is no Update.
     pub(crate) update: Option<PillWidths>,
-    /// The bell pill, or `None` while Ruta doesn't offer to turn on Claude Code's bell.
-    pub(crate) claude_bell: Option<PillWidths>,
+    /// The notifications pill, or `None` while Ruta doesn't offer to turn on Claude Code's
+    /// notifications.
+    pub(crate) claude_notifications: Option<PillWidths>,
 }
 
 /// The widths a pill at the right end takes, with the space after it.
@@ -92,33 +94,33 @@ pub(crate) struct Fit {
     pub(crate) shown_entries: usize,
     /// How the update pill shows, or `None` while there is no Update.
     pub(crate) update: Option<Pill>,
-    /// How the bell pill shows, or `None` while Ruta doesn't offer it.
-    pub(crate) claude_bell: Option<Pill>,
+    /// How the notifications pill shows, or `None` while Ruta doesn't offer it.
+    pub(crate) claude_notifications: Option<Pill>,
 }
 
 /// How the two pills at the right end show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Pills {
     update: Pill,
-    /// `None` when the bell pill hides.
-    claude_bell: Option<Pill>,
+    /// `None` when the notifications pill hides.
+    claude_notifications: Option<Pill>,
 }
 
 impl Pills {
-    /// The pills in the order they give up their room: the bell pill drops its label, the
-    /// bell pill hides, and then the update pill drops its label.
+    /// The pills in the order they give up their room: the notifications pill drops its label,
+    /// the notifications pill hides, and then the update pill drops its label.
     const DROPPING: [Pills; 4] = [
         Pills {
             update: Pill::Label,
-            claude_bell: Some(Pill::Label),
+            claude_notifications: Some(Pill::Label),
         },
         Pills {
             update: Pill::Label,
-            claude_bell: Some(Pill::Icon),
+            claude_notifications: Some(Pill::Icon),
         },
         Pills {
             update: Pill::Label,
-            claude_bell: None,
+            claude_notifications: None,
         },
         Pills::FEWEST,
     ];
@@ -126,7 +128,7 @@ impl Pills {
     /// The last step of `DROPPING`, which the toolbar keeps however narrow it gets.
     const FEWEST: Pills = Pills {
         update: Pill::Icon,
-        claude_bell: None,
+        claude_notifications: None,
     };
 
     /// The width that the pills of `wanted` take.
@@ -137,14 +139,15 @@ impl Pills {
                 Pill::Icon => widths.icon,
             })
         };
-        width(wanted.update, Some(self.update)) + width(wanted.claude_bell, self.claude_bell)
+        width(wanted.update, Some(self.update))
+            + width(wanted.claude_notifications, self.claude_notifications)
     }
 
     /// The toolbar's `fit` with these pills, for the pills that `wanted` has.
     fn shown(self, wanted: &Wanted, fit: Fit) -> Fit {
         Fit {
             update: wanted.update.map(|_| self.update),
-            claude_bell: wanted.claude_bell.and(self.claude_bell),
+            claude_notifications: wanted.claude_notifications.and(self.claude_notifications),
             ..fit
         }
     }
@@ -301,7 +304,7 @@ fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, entries: usize) -> Fit 
         commands: middle.commands,
         shown_entries: entries,
         update: None,
-        claude_bell: None,
+        claude_notifications: None,
     }
 }
 

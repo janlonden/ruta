@@ -31,7 +31,7 @@ const ITEMS: [&str; 12] = [
     "minimized-3",
     "minimized-more",
     "update-pill",
-    "claude-bell-pill",
+    "notifications-pill",
 ];
 
 /// A test app whose windows lay text out with the platform's fonts, as the app does.
@@ -88,27 +88,28 @@ fn find_update(cx: &mut VisualTestContext) {
     });
 }
 
-/// Offers the bell with a missing settings file and starts Claude Code as a terminal would, so
-/// the toolbar has the bell pill.
-fn offer_claude_bell(cx: &mut VisualTestContext) {
-    let path = testing::folder("toolbar-claude-bell").join("settings.json");
+/// Offers the hook with a missing settings file and starts Claude Code as a terminal would, so
+/// the toolbar has the notifications pill.
+fn offer_claude_notifications(cx: &mut VisualTestContext) {
+    let path = testing::folder("toolbar-claude-notifications").join("settings.json");
     cx.update(|_, cx| {
-        crate::claude_bell::start_at(path, cx);
-        crate::claude_bell::claude_code_started(cx);
+        crate::claude_notifications::start_at(path, cx);
+        crate::claude_notifications::claude_code_started(cx);
     });
     cx.run_until_parked();
 }
 
 /// Checks that no two of the toolbar's items overlap and none passes the window's edges at
-/// each width, with the update pill when `update` and the bell pill when `claude_bell`.
-fn assert_items_fit(sidebar: bool, update: bool, claude_bell: bool) {
+/// each width, with the update pill when `update` and the notifications pill when
+/// `claude_notifications`.
+fn assert_items_fit(sidebar: bool, update: bool, claude_notifications: bool) {
     let mut app = app_with_real_text();
     let (_window, mut cx) = crowded_window(sidebar, &mut app);
     if update {
         find_update(&mut cx);
     }
-    if claude_bell {
-        offer_claude_bell(&mut cx);
+    if claude_notifications {
+        offer_claude_notifications(&mut cx);
     }
     for width in [400., 800., 1800.] {
         let items = items_at(width, &mut cx);
@@ -157,11 +158,11 @@ fn the_toolbar_items_and_both_pills_fit_at_every_width() {
 }
 
 #[test]
-fn the_bell_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_label() {
+fn the_notifications_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_label() {
     let mut app = app_with_real_text();
     let (_window, mut cx) = crowded_window(false, &mut app);
     find_update(&mut cx);
-    offer_claude_bell(&mut cx);
+    offer_claude_notifications(&mut cx);
     // A pill that hides has the width 0.
     let width = |item: &str, items: &[(&str, Bounds<Pixels>)]| {
         items
@@ -172,7 +173,7 @@ fn the_bell_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_labe
     let wide = items_at(1800., &mut cx);
     let (update_label, bell_label) = (
         width("update-pill", &wide),
-        width("claude-bell-pill", &wide),
+        width("notifications-pill", &wide),
     );
     let widths: Vec<(f32, f32)> = (100..1800)
         .step_by(10)
@@ -180,7 +181,7 @@ fn the_bell_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_labe
             let items = items_at(room as f32, &mut cx);
             (
                 width("update-pill", &items),
-                width("claude-bell-pill", &items),
+                width("notifications-pill", &items),
             )
         })
         .collect();
@@ -188,19 +189,19 @@ fn the_bell_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_labe
         widths
             .iter()
             .all(|&(update, bell)| update >= update_label || bell == 0.),
-        "the update pill drops its label only after the bell pill hides: {widths:?}"
+        "the update pill drops its label only after the notifications pill hides: {widths:?}"
     );
     assert!(
         widths
             .iter()
             .any(|&(update, bell)| update >= update_label && bell > 0. && bell < bell_label),
-        "some width shows the update pill's label and the bell's icon: {widths:?}"
+        "some width shows the update pill's label and the notifications pill's icon: {widths:?}"
     );
     assert!(
         widths
             .iter()
             .any(|&(update, bell)| update >= update_label && bell == 0.),
-        "some width shows the update pill's label without the bell pill: {widths:?}"
+        "some width shows the update pill's label without the notifications pill: {widths:?}"
     );
 }
 

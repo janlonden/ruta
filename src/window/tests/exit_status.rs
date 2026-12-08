@@ -108,6 +108,48 @@ fn a_long_command_that_fails_in_a_terminal_without_the_focus_gets_the_red_mark_a
 }
 
 #[gpui::test]
+fn a_notification_sequence_after_a_long_command_posts_beside_the_ended_marks_notification(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, second) = open_two("ended-and-osc-777", 1, cx);
+    cx.deactivate_window();
+    write_to_shell(
+        &window,
+        second,
+        b"printf '\\033]133;C\\007'; sleep 1.5; printf '\\033]133;D;1\\007'; \
+          printf '\\033]777;notify;Gemini CLI;Waiting for you\\007'\r",
+        &mut cx,
+    );
+    wait_for("two notifications", &mut cx, |cx| {
+        notifications(cx).len() == 2
+    });
+    let posted = notifications(&cx);
+    let text = |tag_end: &str| {
+        let notification = posted
+            .iter()
+            .find(|notification| notification.tag.ends_with(tag_end))
+            .unwrap();
+        (notification.title.as_ref(), notification.body.as_ref())
+    };
+    assert_eq!(text("-ended"), ("sleep", "Failed with exit code 1"));
+    let attention_tag = format!("-{}", second.0);
+    assert_eq!(text(&attention_tag), ("Gemini CLI", "Waiting for you"));
+
+    activate(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-right"));
+    assert_eq!(mark(&window, second, &mut cx), Mark::Idle);
+    assert_eq!(notifications(&cx), []);
+    let mut dismissed = cx.dismissed_system_notifications();
+    dismissed.sort();
+    let mut tags: Vec<_> = posted
+        .into_iter()
+        .map(|notification| notification.tag)
+        .collect();
+    tags.sort();
+    assert_eq!(dismissed, tags);
+}
+
+#[gpui::test]
 fn a_short_command_gets_no_mark_on_the_grid_and_one_when_minimized(cx: &mut TestAppContext) {
     let (window, mut cx, second) = open_two("ended-short", 1, cx);
     write_to_shell(&window, second, SHORT_FAILURE, &mut cx);

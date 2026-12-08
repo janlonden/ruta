@@ -29,7 +29,7 @@ fn wanted() -> Wanted {
         entries: vec![300.; 4],
         more: 30.,
         update: None,
-        claude_bell: None,
+        claude_notifications: None,
     }
 }
 
@@ -44,7 +44,7 @@ fn a_wide_toolbar_shows_everything_but_the_entries_past_the_bars_cap() {
             commands: Commands::WithKey,
             shown_entries: 2,
             update: None,
-            claude_bell: None,
+            claude_notifications: None,
         }
     );
 }
@@ -61,7 +61,7 @@ fn the_branch_truncates_once_the_bar_is_at_its_cap() {
             commands: Commands::WithKey,
             shown_entries: 1,
             update: None,
-            claude_bell: None,
+            claude_notifications: None,
         }
     );
 }
@@ -78,7 +78,7 @@ fn the_folder_truncates_once_the_branch_is_at_its_floor() {
             commands: Commands::WithKey,
             shown_entries: 1,
             update: None,
-            claude_bell: None,
+            claude_notifications: None,
         }
     );
 }
@@ -99,7 +99,7 @@ fn the_window_buttons_take_their_width_before_the_other_items() {
             commands: Commands::WithKey,
             shown_entries: 1,
             update: None,
-            claude_bell: None,
+            claude_notifications: None,
         }
     );
 }
@@ -127,7 +127,7 @@ fn the_bar_drops_entries_below_its_cap_until_only_the_more_entry_is_left() {
             commands: Commands::WithKey,
             shown_entries: 1,
             update: None,
-            claude_bell: None,
+            claude_notifications: None,
         }
     );
     // "+N" alone takes 62 and leaves the middle 438.
@@ -139,7 +139,7 @@ fn the_bar_drops_entries_below_its_cap_until_only_the_more_entry_is_left() {
             commands: Commands::WithKey,
             shown_entries: 0,
             update: None,
-            claude_bell: None,
+            claude_notifications: None,
         }
     );
 }
@@ -156,7 +156,7 @@ fn the_branch_hides_once_only_the_more_entry_is_left() {
             commands: Commands::WithKey,
             shown_entries: 0,
             update: None,
-            claude_bell: None,
+            claude_notifications: None,
         }
     );
 }
@@ -173,7 +173,7 @@ fn the_folder_hides_after_the_branch() {
             commands: Commands::WithKey,
             shown_entries: 0,
             update: None,
-            claude_bell: None,
+            claude_notifications: None,
         }
     );
 }
@@ -217,7 +217,7 @@ fn the_update_pill_takes_its_width_before_the_other_items() {
             commands: Commands::WithKey,
             shown_entries: 1,
             update: Some(Pill::Label),
-            claude_bell: None,
+            claude_notifications: None,
         }
     );
 }
@@ -240,17 +240,17 @@ fn the_update_pill_drops_its_label_once_everything_else_but_the_more_entry_hides
             commands: Commands::Hidden,
             shown_entries: 0,
             update: Some(Pill::Icon),
-            claude_bell: None,
+            claude_notifications: None,
         }
     );
     assert_eq!(fit(20.).update, Some(Pill::Icon));
 }
 
-/// The items of `with_update` with the bell pill, which takes 120 with its label and 30 as
+/// The items of `with_update` with the notifications pill, which takes 120 with its label and 30 as
 /// an icon.
 fn with_both_pills() -> Wanted {
     Wanted {
-        claude_bell: Some(PillWidths {
+        claude_notifications: Some(PillWidths {
             label: 120.,
             icon: 30.,
         }),
@@ -259,12 +259,12 @@ fn with_both_pills() -> Wanted {
 }
 
 #[test]
-fn the_bell_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_label() {
+fn the_notifications_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_label() {
     let fit = |room| fit(&with_both_pills(), &sizes(room));
-    // The empty middle takes 24, "+N" 62, the update pill 100 and the bell pill 120.
+    // The empty middle takes 24, "+N" 62, the update pill 100 and the notifications pill 120.
     assert_eq!(fit(306.).commands, Commands::Hidden);
-    assert_eq!(fit(306.).claude_bell, Some(Pill::Label));
-    // The bell pill's icon gives back 90, which the "Commands" label doesn't get.
+    assert_eq!(fit(306.).claude_notifications, Some(Pill::Label));
+    // The notifications pill's icon gives back 90, which the "Commands" label doesn't get.
     assert_eq!(
         fit(305.),
         Fit {
@@ -273,31 +273,31 @@ fn the_bell_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_labe
             commands: Commands::Hidden,
             shown_entries: 0,
             update: Some(Pill::Label),
-            claude_bell: Some(Pill::Icon),
+            claude_notifications: Some(Pill::Icon),
         }
     );
-    // The bell pill's icon takes 30.
-    assert_eq!(fit(216.).claude_bell, Some(Pill::Icon));
-    assert_eq!(fit(215.).claude_bell, None);
+    // The notifications pill's icon takes 30.
+    assert_eq!(fit(216.).claude_notifications, Some(Pill::Icon));
+    assert_eq!(fit(215.).claude_notifications, None);
     assert_eq!(fit(215.).update, Some(Pill::Label));
     assert_eq!(fit(186.).update, Some(Pill::Label));
     assert_eq!(fit(185.).update, Some(Pill::Icon));
-    assert_eq!(fit(185.).claude_bell, None);
+    assert_eq!(fit(185.).claude_notifications, None);
     assert_eq!(fit(20.).update, Some(Pill::Icon));
 }
 
 #[test]
-fn the_bell_pill_alone_drops_its_label_once_everything_else_but_the_more_entry_hides() {
+fn the_notifications_pill_alone_drops_its_label_once_everything_else_but_the_more_entry_hides() {
     let wanted = Wanted {
         update: None,
         ..with_both_pills()
     };
     let fit = |room| fit(&wanted, &sizes(room));
-    assert_eq!(fit(206.).claude_bell, Some(Pill::Label));
+    assert_eq!(fit(206.).claude_notifications, Some(Pill::Label));
     assert_eq!(fit(206.).update, None);
-    assert_eq!(fit(205.).claude_bell, Some(Pill::Icon));
-    assert_eq!(fit(116.).claude_bell, Some(Pill::Icon));
-    assert_eq!(fit(115.).claude_bell, None);
+    assert_eq!(fit(205.).claude_notifications, Some(Pill::Icon));
+    assert_eq!(fit(116.).claude_notifications, Some(Pill::Icon));
+    assert_eq!(fit(115.).claude_notifications, None);
 }
 
 #[test]
@@ -394,12 +394,12 @@ fn the_items_never_take_more_than_the_room_until_everything_but_the_more_entry_h
                         Pill::Icon => widths.icon,
                     })
                 };
-                let pill =
-                    width(wanted.update, fit.update) + width(wanted.claude_bell, fit.claude_bell);
+                let pill = width(wanted.update, fit.update)
+                    + width(wanted.claude_notifications, fit.claude_notifications);
                 let everything_hidden = fit.commands == Commands::Hidden
                     && fit.shown_entries == 0
                     && fit.update != Some(Pill::Label)
-                    && fit.claude_bell.is_none();
+                    && fit.claude_notifications.is_none();
                 assert!(
                     middle + bar + pill + window_buttons <= room || everything_hidden,
                     "{middle} + {bar} + {pill} + {window_buttons} passes {room}: {fit:?}"

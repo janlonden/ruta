@@ -33,7 +33,7 @@ mod at_a_line;
 mod attention;
 mod boxes;
 mod choose_theme;
-mod claude_bell;
+mod claude_notifications;
 mod click;
 mod config;
 mod cursor;

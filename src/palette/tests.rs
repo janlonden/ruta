@@ -98,26 +98,31 @@ fn the_palette_lists_the_splits_with_their_keys() {
     );
     assert_eq!(
         key(labeled(&linux, "Split one above the other")),
-        Some("Ctrl+Shift+Super+D")
+        Some("Ctrl+Shift+S")
     );
+}
+
+#[test]
+fn the_palette_lists_reopen_closed_terminal_with_its_key() {
+    let label = "Reopen closed terminal";
+    let macos = entries(&defaults(), Platform::MacOs, &[], None, false);
+    assert_eq!(key(labeled(&macos, label)), Some("⇧⌘T"));
+    let linux = entries_for_linux();
+    assert_eq!(key(labeled(&linux, label)), Some("Ctrl+Shift+Alt+T"));
+    let windows = entries_for_windows(&[]);
+    assert_eq!(key(labeled(&windows, label)), Some("Ctrl+Shift+U"));
 }
 
 #[test]
 fn the_palette_on_windows_shows_the_windows_keys() {
     let minimized = [minimized(3, "npm run dev")];
-    let windows = entries(
-        &Config::defaults(Platform::Windows),
-        Platform::Windows,
-        &minimized,
-        None,
-        false,
-    );
+    let windows = entries_for_windows(&minimized);
     let shown = |label| key(labeled(&windows, label));
     assert_eq!(shown("Restore npm run dev"), Some("Alt+1"));
     assert_eq!(shown("Split one above the other"), Some("Ctrl+Shift+S"));
     assert_eq!(
         shown("Swap with the terminal to the left"),
-        Some("Ctrl+Alt+Left")
+        Some("Shift+Alt+Left")
     );
     assert_eq!(shown("Find a file"), Some("Ctrl+Shift+J"));
     assert_eq!(shown("Increase font size"), Some("Ctrl+="));
@@ -131,6 +136,16 @@ fn entries_for_linux() -> Vec<Entry> {
         &Config::defaults(Platform::Linux),
         Platform::Linux,
         &[],
+        None,
+        false,
+    )
+}
+
+fn entries_for_windows(minimized: &[MinimizedTerminal]) -> Vec<Entry> {
+    entries(
+        &Config::defaults(Platform::Windows),
+        Platform::Windows,
+        minimized,
         None,
         false,
     )
@@ -281,12 +296,17 @@ fn a_query_after_a_scroll_shows_the_best_match_at_the_top_selected() {
 }
 
 #[test]
-fn the_entry_of_claude_code_s_bell_comes_last_and_has_no_key() {
+fn the_entry_of_claude_code_s_notifications_comes_last_and_has_no_key() {
     let without = entries(&defaults(), Platform::MacOs, &[], None, false);
     let with = entries(&defaults(), Platform::MacOs, &[], None, true);
     assert_eq!(with.len(), without.len() + 1);
+    assert!(
+        !with
+            .iter()
+            .any(|entry| entry.label == "Turn on Claude Code's bell")
+    );
     let last = with.last().unwrap();
-    assert_eq!(last.label, "Turn on Claude Code's bell");
+    assert_eq!(last.label, "Turn on Claude Code's notifications in Ruta");
     assert_eq!(last.key, None);
-    assert_eq!(last.target, Target::TurnOnClaudeBell);
+    assert_eq!(last.target, Target::TurnOnClaudeNotifications);
 }

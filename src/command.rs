@@ -484,11 +484,14 @@ impl Command {
     }
 
     /// The name, the label, and the default keys on macOS, Linux and Windows. Linux uses
-    /// Ctrl+Shift where macOS uses Cmd. Swapping uses Super on Linux, because Ctrl+Shift+Alt
-    /// and an arrow moves the focus there. Windows has the Linux key unless `on_windows` names
-    /// another. It does where the Linux key uses Super, or Ctrl+Alt with a key that types a
-    /// character, because Windows reserves most chords with the Win key and `AltGr` arrives
-    /// as Ctrl+Alt (`docs/design.md`, Keyboard).
+    /// Ctrl+Shift where macOS uses Cmd. On Linux and Windows, Alt and an arrow moves the
+    /// focus. On Linux and Windows, Shift+Alt and an arrow swaps the focused terminal with its
+    /// neighbour. The systems take the arrow keys with more modifiers. GNOME takes
+    /// Ctrl+Shift+Alt and an arrow. KDE takes Ctrl+Shift+Super and an arrow. Older Intel
+    /// graphics drivers on Windows take Ctrl+Alt and an arrow. Windows has the Linux key unless
+    /// `on_windows` names another. `on_windows` names another where the Linux key uses Ctrl+Alt
+    /// with a key that types a character, because Windows reports `AltGr` as Ctrl+Alt
+    /// (`docs/design.md`, Keyboard).
     fn describe(self) -> Description {
         match self {
             Command::CommandPalette => Description::new(
@@ -509,72 +512,61 @@ impl Command {
                 "cmd-d",
                 "ctrl-shift-d",
             ),
-            // On Linux, ctrl-shift-d splits side by side.
+            // On Linux and Windows, ctrl-shift-d splits side by side.
             Command::SplitOneAboveTheOther => Description::new(
                 "split-one-above-the-other",
                 "Split one above the other",
                 "cmd-shift-d",
-                "ctrl-shift-super-d",
-            )
-            .on_windows("ctrl-shift-s"),
+                "ctrl-shift-s",
+            ),
             Command::CloseTerminal => {
                 Description::new("close-terminal", "Close terminal", "cmd-w", "ctrl-shift-w")
             }
-            Command::ReopenClosedTerminal => {
-                Description::new("reopen-closed-terminal", "Reopen closed terminal", "", "")
-            }
+            // On Linux, ctrl-shift-t opens a new terminal.
+            Command::ReopenClosedTerminal => Description::new(
+                "reopen-closed-terminal",
+                "Reopen closed terminal",
+                "cmd-shift-t",
+                "ctrl-shift-alt-t",
+            )
+            .on_windows("ctrl-shift-u"),
             Command::Focus(direction) => match direction {
-                Direction::Left => Description::new(
-                    "focus-left",
-                    "Focus left",
-                    "cmd-alt-left",
-                    "ctrl-shift-alt-left",
-                ),
-                Direction::Down => Description::new(
-                    "focus-down",
-                    "Focus down",
-                    "cmd-alt-down",
-                    "ctrl-shift-alt-down",
-                ),
-                Direction::Up => {
-                    Description::new("focus-up", "Focus up", "cmd-alt-up", "ctrl-shift-alt-up")
+                Direction::Left => {
+                    Description::new("focus-left", "Focus left", "cmd-alt-left", "alt-left")
                 }
-                Direction::Right => Description::new(
-                    "focus-right",
-                    "Focus right",
-                    "cmd-alt-right",
-                    "ctrl-shift-alt-right",
-                ),
+                Direction::Down => {
+                    Description::new("focus-down", "Focus down", "cmd-alt-down", "alt-down")
+                }
+                Direction::Up => Description::new("focus-up", "Focus up", "cmd-alt-up", "alt-up"),
+                Direction::Right => {
+                    Description::new("focus-right", "Focus right", "cmd-alt-right", "alt-right")
+                }
             },
             Command::Swap(direction) => match direction {
                 Direction::Left => Description::new(
                     "swap-left",
                     "Swap with the terminal to the left",
                     "cmd-alt-shift-left",
-                    "ctrl-shift-super-left",
-                )
-                .on_windows("ctrl-alt-left"),
+                    "alt-shift-left",
+                ),
                 Direction::Down => Description::new(
                     "swap-down",
                     "Swap with the terminal below",
                     "cmd-alt-shift-down",
-                    "ctrl-shift-super-down",
-                )
-                .on_windows("ctrl-alt-down"),
+                    "alt-shift-down",
+                ),
                 Direction::Up => Description::new(
                     "swap-up",
                     "Swap with the terminal above",
                     "cmd-alt-shift-up",
-                    "ctrl-shift-super-up",
-                )
-                .on_windows("ctrl-alt-up"),
+                    "alt-shift-up",
+                ),
                 Direction::Right => Description::new(
                     "swap-right",
                     "Swap with the terminal to the right",
                     "cmd-alt-shift-right",
-                    "ctrl-shift-super-right",
-                )
-                .on_windows("ctrl-alt-right"),
+                    "alt-shift-right",
+                ),
             },
             Command::Resize(direction) => match direction {
                 Direction::Left => Description::new(
@@ -732,14 +724,13 @@ impl Command {
                 "cmd-b",
                 "ctrl-shift-b",
             ),
-            // On Linux, ctrl-shift-e distributes evenly.
+            // On Linux and Windows, ctrl-shift-e distributes evenly.
             Command::ShowFileTree => Description::new(
                 "show-file-tree",
                 "Show the file tree",
                 "cmd-shift-e",
-                "ctrl-shift-super-e",
-            )
-            .on_windows("ctrl-shift-l"),
+                "ctrl-shift-l",
+            ),
             Command::ShowChangesList => Description::new(
                 "show-changes-list",
                 "Show the changes list",
@@ -755,10 +746,9 @@ impl Command {
             Command::CloseAllFolders => {
                 Description::new("close-all-folders", "Close all folders", "", "")
             }
-            // On Linux, ctrl-shift-p opens the command palette.
+            // On Linux and Windows, ctrl-shift-p opens the command palette.
             Command::FindFile => {
-                Description::new("find-file", "Find a file", "cmd-p", "ctrl-shift-alt-p")
-                    .on_windows("ctrl-shift-j")
+                Description::new("find-file", "Find a file", "cmd-p", "ctrl-shift-j")
             }
             // On Linux and Windows, ctrl-shift-f finds in the terminal's scrollback.
             Command::SearchInFiles => Description::new(
@@ -767,10 +757,9 @@ impl Command {
                 "cmd-shift-f",
                 "ctrl-shift-h",
             ),
-            // On Linux, ctrl-shift-c copies in the terminal.
+            // On Linux and Windows, ctrl-shift-c copies in the terminal.
             Command::CopyPath => {
-                Description::new("copy-path", "Copy path", "cmd-shift-c", "ctrl-shift-alt-c")
-                    .on_windows("ctrl-shift-y")
+                Description::new("copy-path", "Copy path", "cmd-shift-c", "ctrl-shift-y")
             }
             Command::OpenInEditor => {
                 Description::new("open-in-editor", "Open in editor", "cmd-o", "ctrl-shift-o")
@@ -849,9 +838,8 @@ impl Command {
                 "toggle-markdown-source",
                 "Switch Markdown between rendered and source",
                 "cmd-shift-v",
-                "ctrl-shift-alt-v",
-            )
-            .on_windows("ctrl-shift-r"),
+                "ctrl-shift-r",
+            ),
             Command::ToggleSideBySideDiff => Description::new(
                 "toggle-side-by-side-diff",
                 "Switch a diff between side by side and unified",
