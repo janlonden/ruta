@@ -1,5 +1,5 @@
 #!/bin/sh
-# Makes the images of the README and the site: one still per feature in light and in dark mode,
+# Makes the images of the site: one still per feature in light and in dark mode,
 # at scale 2, with the macOS window frame, buttons and shadow drawn around each, and the share
 # image. With --gif it makes the GIF too, which runs the user's Claude Code and counts against
 # their Claude plan. It runs on macOS, because the images show macOS, and needs Swift from the

@@ -1,4 +1,4 @@
-//! Makes the stills of the README and the site: one PNG per feature, in light and in dark
+//! Makes the stills of the site: one PNG per feature, in light and in dark
 //! mode, at scale 2. It drives a window with zsh in a sample repo the way a person would, and
 //! writes each still into the folder in `RUTA_SHOTS`. `site/shots.sh` runs it with `HOME` in a
 //! scratch folder, so the toolbar shows the sample repo as `~/code/lantern`, and then draws the
@@ -83,24 +83,6 @@ impl Shots {
             // `Keystroke::parse` takes a `&'static str`.
             let key: &'static str = Box::leak(key.to_string().into_boxed_str());
             let keystroke = Keystroke::parse(key).unwrap_or_else(|_| panic!("bad key {key}"));
-            self.cx
-                .update_window(self.window.into(), |_, window, cx| {
-                    window.dispatch_keystroke(keystroke, cx);
-                })
-                .unwrap();
-            self.cx.run_until_parked();
-        }
-    }
-
-    /// Types `text` into the field that has the keyboard, such as the file search's query.
-    fn type_field(&mut self, text: &str) {
-        for char in text.chars() {
-            let key = char.to_string();
-            let keystroke = Keystroke {
-                modifiers: Modifiers::default(),
-                key: key.clone(),
-                key_char: Some(key),
-            };
             self.cx
                 .update_window(self.window.into(), |_, window, cx| {
                     window.dispatch_keystroke(keystroke, cx);
@@ -209,18 +191,6 @@ impl Shots {
                 .is_some_and(|view| view.read(cx).preview().is_some())
         });
         self.settle(500);
-    }
-
-    /// Finds `query` with the file search and opens the first match in the preview.
-    fn open_file(&mut self, query: &str) {
-        self.keys("cmd-p");
-        self.type_field(query);
-        self.wait("the file search finds the file", |this, cx| {
-            this.file_search()
-                .is_some_and(|view| view.read(cx).search().matches().count() > 0)
-        });
-        self.keys("enter");
-        self.wait_for_preview();
     }
 
     /// The middle of the title row of terminal `id`, in logical pixels.
@@ -638,7 +608,7 @@ fn open_window(repo: &Path) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
 }
 
 #[test]
-#[ignore = "makes the stills of the README and the site, and site/shots.sh runs it"]
+#[ignore = "makes the stills of the site, and site/shots.sh runs it"]
 fn stills() {
     let out = PathBuf::from(std::env::var("RUTA_SHOTS").expect("RUTA_SHOTS names the folder"));
     std::fs::create_dir_all(&out).unwrap();
@@ -680,18 +650,6 @@ fn stills() {
     });
     shots.shoot("grid");
 
-    // A build in a terminal without the focus rings the bell when it is done.
-    shots.focus(status);
-    shots.write(status, b"lantern build && printf '\\a'\r");
-    shots.wait_for_screen(status, "Building");
-    shots.focus(log);
-    shots.wait("the bell gives the attention mark", |this, _| {
-        this.status(status).unwrap().mark() == Mark::Attention
-    });
-    shots.shoot("attention-mark");
-    shots.focus(status);
-    shots.focus(log);
-
     shots.keys("cmd-shift-g");
     let routes = repo.join("src/routes.rs");
     for _ in 0..4 {
@@ -704,95 +662,25 @@ fn stills() {
         }
         shots.keys("down");
     }
-    shots.shoot("changes-list");
-
     shots.keys("enter");
     shots.wait_for_preview();
     shots.shoot("preview-diff");
     // The file tree is the sidebar's view in the stills that follow.
     shots.keys("escape cmd-shift-e escape");
 
-    shots.keys("cmd-p");
-    shots.type_field("rout");
-    shots.wait("the file search finds both routes files", |this, cx| {
-        this.file_search()
-            .is_some_and(|view| view.read(cx).search().matches().count() == 2)
-    });
-    shots.shoot("file-search");
-    shots.keys("enter");
-    shots.wait_for_preview();
-    shots.shoot("preview-file");
-    shots.keys("escape");
-
-    shots.open_file("readme");
-    shots.wait("the Markdown renders", |this, cx| {
-        this.preview()
-            .and_then(|view| view.read(cx).rendered_text(cx))
-            .is_some_and(|text| !text.is_empty())
-    });
-    shots.shoot("rendered-markdown");
-    shots.keys("escape");
-
     shots.keys("cmd-shift-p");
     shots.wait("the palette opens", |this, _| this.palette().is_some());
     shots.shoot("command-palette");
     shots.keys("escape");
 
-    shots.keys("cmd-shift-enter");
-    shots.run(log, "git log --stat", "Serve a folder");
-    shots.shoot("zoomed-terminal");
-    shots.keys("cmd-shift-enter");
-
-    // A title dragged onto another terminal, which would swap the two, on an arrangement of
-    // uneven sizes.
+    // An arrangement of uneven sizes.
     shots.keys("cmd-ctrl-right cmd-ctrl-right cmd-ctrl-down");
-    let from = shots.title_point(tests);
-    let to = shots.middle(server);
-    shots.mouse(mouse_move(from, None));
-    shots.mouse(PlatformInput::MouseDown(MouseDownEvent {
-        button: MouseButton::Left,
-        position: from,
-        modifiers: Modifiers::default(),
-        click_count: 1,
-        first_mouse: false,
-    }));
-    let halfway = point((from.x + to.x) / 2., (from.y + to.y) / 2.);
-    shots.mouse(mouse_move(halfway, Some(MouseButton::Left)));
-    shots.mouse(mouse_move(to, Some(MouseButton::Left)));
-    let target = shots
-        .window
-        .read_with(&shots.cx, |this, _| {
-            this.drag.and_then(|drag| drag.swap_target())
-        })
-        .unwrap();
-    assert_eq!(
-        target,
-        Some(server),
-        "the dragged title would swap with the server"
-    );
-    writeln!(
-        shots.pointer,
-        "swap\t{}\t{}",
-        f32::from(to.x),
-        f32::from(to.y)
-    )
-    .unwrap();
-    shots.shoot("swap");
-    // A title dropped on its own terminal changes nothing.
-    shots.mouse(mouse_move(from, Some(MouseButton::Left)));
-    shots.mouse(PlatformInput::MouseUp(MouseUpEvent {
-        button: MouseButton::Left,
-        position: from,
-        modifiers: Modifiers::default(),
-        click_count: 1,
-    }));
 
     shots.focus(server);
     shots.keys("cmd-m");
     shots.focus(tests);
     shots.keys("cmd-m");
     shots.focus(log);
-    shots.shoot("minimized-bar");
 
     let group = shots
         .window
@@ -810,6 +698,4 @@ fn stills() {
         matches!(this.status(server).unwrap().mark(), Mark::Ended(_))
     });
     shots.shoot("ended-mark");
-
-    std::fs::write(shots.out.join("pointer.tsv"), &shots.pointer).unwrap();
 }
