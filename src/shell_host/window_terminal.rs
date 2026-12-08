@@ -17,7 +17,7 @@ use super::parsed::text_of;
 use crate::images::{self, Images};
 use crate::locking::lock;
 use crate::notification_sequence::NotificationText;
-use crate::output_reader::{self, Notification, OutputReader, Pass, Role};
+use crate::output_reader::{self, Notification, OutputReader, Pass};
 use crate::shell_integration::CommandReport;
 use crate::terminal_size::Size;
 
@@ -135,7 +135,7 @@ impl WindowTerminal {
                 reported: Arc::clone(&self.reported),
                 listener: self.listener.clone(),
             },
-            reader: OutputReader::new(Role::Window),
+            reader: OutputReader::window(),
         }
     }
 }

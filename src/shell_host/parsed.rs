@@ -17,7 +17,7 @@ use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 use super::screens::{self, Alternate, Screens};
 use crate::images::{self, Images};
 use crate::locking::lock;
-use crate::output_reader::{self, OutputReader, Role};
+use crate::output_reader::{self, OutputReader};
 use crate::terminal_size::Size;
 
 /// Whether a window received the bytes of an output.
@@ -105,7 +105,7 @@ impl ParsedTerminal {
         ParsedTerminal {
             term: output_reader::new_term(size, scrollback, listener.clone()),
             images: Images::new(size, images::file::read),
-            reader: OutputReader::new(Role::ShellHost),
+            reader: OutputReader::shell_host(),
             listener,
             unreceived_bell: false,
         }

@@ -38,15 +38,6 @@ use crate::shell_integration::{COMMAND_MARK_NUMBERS, CommandMark, command_mark};
 use crate::shell_integration::{FOLDER_NUMBERS, folder};
 use crate::terminal_size::Size;
 
-/// Which process reads the output.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Role {
-    /// A window, which shows the shell's terminal while it is connected.
-    Window,
-    /// The shell host, which keeps the shell's terminal for the next window (ADR 0009).
-    ShellHost,
-}
-
 /// The parser of one shell's output and the OSC sequences that the role looks for, which keep
 /// their state from read to read, because a sequence can end in a later read.
 pub(crate) struct OutputReader {
@@ -54,12 +45,17 @@ pub(crate) struct OutputReader {
     /// Frames the OSC sequences of every kind that the role finds, so each byte steps through
     /// one framing besides vte's and the images'.
     sequences: Sequences,
-    notifications: KeptNotifications,
+    role: Role,
 }
 
-/// The notifications whose parts wait, with what the role keeps of their text.
-enum KeptNotifications {
+/// Which process reads the output, with the notifications whose parts wait, as that process
+/// keeps their text.
+enum Role {
+    /// A window, which shows the shell's terminal while it is connected, and keeps a
+    /// notification's text to post it.
     Window(Notifications<NotificationText>),
+    /// The shell host, which keeps the shell's terminal for the next window (ADR 0009), and
+    /// keeps only that a notification arrived.
     ShellHost(Notifications<AnyText>),
 }
 
@@ -96,22 +92,21 @@ pub(crate) struct Pass<'a> {
 }
 
 impl OutputReader {
-    /// A reader in `role` that has read nothing.
-    pub(crate) fn new(role: Role) -> OutputReader {
-        let (numbers, notifications) = match role {
-            Role::Window => (
-                [COMMAND_MARK_NUMBERS, NOTIFICATION_NUMBERS].concat(),
-                KeptNotifications::Window(Notifications::default()),
-            ),
-            Role::ShellHost => (
-                shell_host_numbers(),
-                KeptNotifications::ShellHost(Notifications::default()),
-            ),
-        };
+    /// A reader in the window's role that has read nothing.
+    pub(crate) fn window() -> OutputReader {
         OutputReader {
             parser: Processor::new(),
-            sequences: Sequences::keeping(&numbers),
-            notifications,
+            sequences: Sequences::keeping(&[COMMAND_MARK_NUMBERS, NOTIFICATION_NUMBERS].concat()),
+            role: Role::Window(Notifications::default()),
+        }
+    }
+
+    /// A reader in the shell host's role that has read nothing.
+    pub(crate) fn shell_host() -> OutputReader {
+        OutputReader {
+            parser: Processor::new(),
+            sequences: Sequences::keeping(&shell_host_numbers()),
+            role: Role::ShellHost(Notifications::default()),
         }
     }
 
@@ -125,10 +120,10 @@ impl OutputReader {
         images: &mut Images,
         bytes: &'a [u8],
     ) -> Pass<'a> {
-        let (forwarding, answers) = match self.notifications {
-            KeptNotifications::Window(_) => (Forwarding::Off, true),
+        let (forwarding, answers) = match self.role {
+            Role::Window(_) => (Forwarding::Off, true),
             // The shell host's terminal answers no query (ADR 0009).
-            KeptNotifications::ShellHost(_) => (Forwarding::On, false),
+            Role::ShellHost(_) => (Forwarding::On, false),
         };
         let advanced = images.advance(&mut self.parser, term, bytes, forwarding);
         let mut pass = Pass {
@@ -150,12 +145,12 @@ impl OutputReader {
             let Some(sequence) = self.sequences.step(byte) else {
                 continue;
             };
-            let finished = match &mut self.notifications {
-                KeptNotifications::Window(notifications) => {
+            let finished = match &mut self.role {
+                Role::Window(notifications) => {
                     pass.marks.extend(command_mark(sequence));
                     notifications.take(sequence).map(Notification::Text)
                 }
-                KeptNotifications::ShellHost(notifications) => {
+                Role::ShellHost(notifications) => {
                     #[cfg(any(windows, test))]
                     if let Some(folder) = folder(sequence) {
                         pass.folder = Some(folder);
