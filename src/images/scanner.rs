@@ -16,6 +16,8 @@ const LONGEST_STRING: usize = super::store::LIMIT / 3 * 4 + 4096;
 pub(crate) enum Kind {
     /// An application program command, `ESC _ … ESC \`, which Kitty's graphics protocol uses.
     Apc,
+    /// A device control string, `ESC P … ESC \`, which sixel images use.
+    Dcs,
 }
 
 impl Kind {
@@ -23,23 +25,26 @@ impl Kind {
     fn introduced_by(byte: u8) -> Option<Kind> {
         match byte {
             b'_' => Some(Kind::Apc),
+            b'P' => Some(Kind::Dcs),
             _ => None,
         }
     }
 
     /// `ESC` and the introducer.
-    fn introducer(self) -> &'static [u8] {
+    pub(crate) fn introducer(self) -> &'static [u8] {
         match self {
             Kind::Apc => b"\x1b_",
+            Kind::Dcs => b"\x1bP",
         }
     }
 
     /// Whether a string of this kind whose first byte is `first` can carry an image: `G` for
-    /// Kitty's graphics protocol, and `r` for the images in the state of a shell host's
-    /// terminal. Other strings go on to vte.
+    /// Kitty's graphics protocol, `r` for the images in the state of a shell host's
+    /// terminal, and a parameter or the `q` of sixel. Other strings go on to vte.
     fn carries_images(self, first: u8) -> bool {
         match self {
             Kind::Apc => matches!(first, b'G' | b'r'),
+            Kind::Dcs => first.is_ascii_digit() || matches!(first, b';' | b'q'),
         }
     }
 }

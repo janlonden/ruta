@@ -69,6 +69,9 @@ pub(crate) enum Cursor {
     Moves,
     /// It stays where it is (`C=1`).
     Stays,
+    /// It moves to the line below the placement, in the placement's first column, as sixel
+    /// scrolling mode moves it.
+    Below,
 }
 
 /// Whether `hyperlink` is a mark of a placement and not a program's link.
@@ -77,8 +80,8 @@ pub(crate) fn is_mark(hyperlink: &Hyperlink) -> bool {
 }
 
 /// Marks the character cells of a placement of `columns` by `rows` at the cursor, and moves the
-/// cursor past it unless it `Stays`: to the column after it on its last row, which scrolls
-/// the screen when the placement reaches past the bottom, as Kitty does. Cells past the right
+/// cursor as `cursor` says: to the column after it on its last row, as Kitty does, or to the
+/// line below it. Either scrolls the screen when the placement reaches past the bottom. Cells past the right
 /// edge, and past the bottom when the cursor stays, are cut off.
 pub(crate) fn mark<L: EventListener>(
     term: &mut Term<L>,
@@ -111,10 +114,14 @@ pub(crate) fn mark<L: EventListener>(
             grid[Line(line)][Column(column)].set_hyperlink(Some(mark.to_hyperlink()));
         }
     }
-    if cursor == Cursor::Stays {
-        return;
-    }
-    let column = start.column.0 + columns as usize;
+    let column = match cursor {
+        Cursor::Stays => return,
+        Cursor::Moves => start.column.0 + columns as usize,
+        Cursor::Below => {
+            term.linefeed();
+            start.column.0
+        }
+    };
     if column >= term.grid().columns() {
         term.linefeed();
         term.carriage_return();

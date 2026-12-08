@@ -222,7 +222,9 @@ impl TerminalView {
             Event::Bell => cx.emit(TerminalEvent::Bell),
             Event::Title(title) => cx.emit(TerminalEvent::Title(Some(title))),
             Event::ResetTitle => cx.emit(TerminalEvent::Title(None)),
-            Event::PtyWrite(text) => self.pty.write(text.into_bytes()),
+            Event::PtyWrite(text) => self
+                .pty
+                .write(crate::images::with_sixel_attribute(text).into_bytes()),
             Event::ColorRequest(index, format) => {
                 let rgb = look::theme(cx).for_index(index, self.pty.term().lock().colors());
                 self.pty.write(format(rgb).into_bytes());
