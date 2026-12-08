@@ -5,9 +5,10 @@ use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui::{App, Context, Entity, IntoElement, Styled, canvas, point, px};
+use gpui::{App, Context, Entity, IntoElement, point, px};
 use gpui_kit::component::input::{EditorState, LineDecoration, LineDecorationProvider, RopeExt};
 
+use crate::kit;
 use crate::links::Position;
 use crate::look;
 use crate::preview;
@@ -65,31 +66,25 @@ impl Mark {
     }
 
     /// An element that scrolls `editor` so the marked row sits in its place, once Kit has laid
-    /// out the text. Its prepaint runs before the editor's, which applies the scroll in the
-    /// same frame.
+    /// out the text. The editor applies the scroll in the same frame.
     pub(super) fn scroller(&self, editor: &Entity<EditorState>) -> impl IntoElement + use<> {
         let (editor, row, scrolls) = (editor.clone(), self.row.clone(), self.scrolls.clone());
-        canvas(
-            move |_, _, cx| {
-                if !scrolls.get() {
-                    return;
-                }
-                let state = editor.read(cx);
-                let (Some(line_height), Some(body)) = (state.line_height(), state.text_bounds())
-                else {
-                    return;
-                };
-                let display_row = state.display_map().buffer_line_to_display_row(row.get());
-                let row_top = display_row as f32 * f32::from(line_height);
-                let y = preview::marked_row_scroll(row_top, f32::from(body.size.height));
-                scrolls.set(false);
-                editor.update(cx, |editor, cx| {
-                    editor.set_scroll_offset(point(px(0.), px(y)), cx);
-                });
-            },
-            |_, (), _, _| {},
-        )
-        .absolute()
+        kit::scroll_after_layout(move |_, cx| {
+            if !scrolls.get() {
+                return;
+            }
+            let state = editor.read(cx);
+            let (Some(line_height), Some(body)) = (state.line_height(), state.text_bounds()) else {
+                return;
+            };
+            let display_row = state.display_map().buffer_line_to_display_row(row.get());
+            let row_top = display_row as f32 * f32::from(line_height);
+            let y = preview::marked_row_scroll(row_top, f32::from(body.size.height));
+            scrolls.set(false);
+            editor.update(cx, |editor, cx| {
+                editor.set_scroll_offset(point(px(0.), px(y)), cx);
+            });
+        })
     }
 }
 

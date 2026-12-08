@@ -9,7 +9,7 @@ use std::sync::Arc;
 use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, FontWeight, ImageCacheError, ImageSource,
     IntoElement, KeyDownEvent, ListOffset, Render, ScrollEvent, SharedString, SharedUri,
-    StyleRefinement, Task, WeakEntity, Window, canvas, div, prelude::*, px, relative, rems,
+    StyleRefinement, Task, WeakEntity, Window, div, prelude::*, px, relative, rems,
 };
 use gpui_kit::base::TextSelectionLayer;
 use gpui_kit::base::text::{
@@ -20,6 +20,7 @@ use gpui_kit::component::text::FrontmatterPlugin;
 use gpui_kit::component::tooltip::Tooltip;
 
 use crate::colors::Theme;
+use crate::kit;
 use crate::look::{
     self, CORNER_RADIUS, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX, MARKDOWN_BAR_THICKNESS,
     MARKDOWN_BOX_MIX, MARKDOWN_BOX_PADDING_X, MARKDOWN_BOX_PADDING_Y, MARKDOWN_FONT,
@@ -172,25 +173,19 @@ impl MarkdownView {
         cx.notify();
     }
 
-    /// An element that scrolls the text view to the kept scroll. Kit lists the blocks of a new
-    /// file while the window lays out, and that resets the scroll, so a scroll set earlier is
-    /// lost. This element's prepaint runs after the layout and before the list's prepaint,
-    /// which places the blocks.
+    /// An element that scrolls the text view to the kept scroll once Kit has listed the blocks
+    /// of the file.
     fn scroll_keeper(&self, cx: &App) -> impl IntoElement + use<> {
         let list = self.state.read(cx).list_state().clone();
         let kept = self.kept_scroll.clone();
-        canvas(
-            move |_, _, _| {
-                // A larger file is parsed in the background, and its blocks come later.
-                if list.item_count() > 0
-                    && let Some(top) = kept.take()
-                {
-                    list.scroll_to(top);
-                }
-            },
-            |_, (), _, _| {},
-        )
-        .absolute()
+        kit::scroll_after_layout(move |_, _| {
+            // A larger file is parsed in the background, and its blocks come later.
+            if list.item_count() > 0
+                && let Some(top) = kept.take()
+            {
+                list.scroll_to(top);
+            }
+        })
     }
 
     /// The focus handle that gives the Rendered Markdown the keyboard, so the copy key and

@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use gpui::{App, Global, KeyBinding};
+use gpui::{App, Global, IntoElement, KeyBinding, Styled, Window, canvas};
 use gpui_kit::component::input::{Copy, DeleteToPreviousWordStart, Search};
 use gpui_kit::component::{Theme, ThemeMode};
 
@@ -162,4 +162,14 @@ pub(crate) fn follow_look(cx: &mut App) {
         highlight.style.editor_gutter_background = gutter;
         kit.highlight_theme = Arc::new(highlight);
     });
+}
+
+/// An element that draws nothing and runs `scroll` once per frame, after the window lays out
+/// and before the elements after it prepaint. Kit resets the scroll of its editor and its text
+/// view while they lay out, so a scroll set earlier is lost, and the preview scrolls them here
+/// instead, before their own prepaint places the text.
+pub(crate) fn scroll_after_layout(
+    scroll: impl FnOnce(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    canvas(move |_, window, cx| scroll(window, cx), |_, (), _, _| {}).absolute()
 }
