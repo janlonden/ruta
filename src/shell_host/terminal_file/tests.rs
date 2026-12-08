@@ -2,9 +2,16 @@
 //! its format, its name, the dim line of the restored text and which files a launch leaves
 //! over.
 
+use std::fmt::Write;
 use std::time::{Duration, Instant, SystemTime};
 
+use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::index::{Column, Line};
+use alacritty_terminal::vte::ansi::{Color, NamedColor};
+
+use super::super::parsed::{Delivery, ParsedTerminal};
 use super::*;
+use crate::pty::Size;
 
 fn seconds(seconds: f64) -> Duration {
     Duration::from_secs_f64(seconds)
@@ -188,6 +195,45 @@ fn a_saved_text_too_long_for_one_frame_keeps_its_end_from_the_start_of_a_line() 
     assert!(restored.len() <= RESTORED_TEXT + 100);
     assert!(restored.starts_with(line.as_bytes()));
     assert!(restored.ends_with(b"\x1b[90mRestored from 4 Dec 15:42\x1b[0m\r\n"));
+}
+
+#[test]
+fn a_saved_text_too_long_for_one_frame_starts_with_the_style_and_the_link_of_its_first_line() {
+    // Each line ends in the red and the link that the next line starts with, and colors of 24
+    // bits in between make the text of 3,000 lines longer than a frame.
+    let line = (0..80).fold(
+        String::from("\x1b]8;id=docs;https://example.com\x1b\\\x1b[31mred "),
+        |mut line, column| {
+            // Writing into a `String` can't fail.
+            let _ = write!(line, "\x1b[1;38;2;{column};0;0mx");
+            line
+        },
+    ) + "\x1b[0;31m red\r\n";
+    let size = Size {
+        columns: 132,
+        lines: 24,
+        cell_width: 8,
+        cell_height: 16,
+    };
+    let mut original = ParsedTerminal::new(size, crate::config::SCROLLBACK_LINES);
+    original.advance(line.repeat(3_000).as_bytes(), Delivery::Sent);
+    let text = original.text();
+    assert!(text.len() > RESTORED_TEXT);
+
+    let mut shown = ParsedTerminal::new(size, crate::config::SCROLLBACK_LINES);
+    shown.advance(&above_new_shell(&text, ""), Delivery::Sent);
+    let grid = shown.term_mut().grid();
+    let first = &grid[Line(grid.topmost_line().0)][Column(0)];
+    assert_eq!(
+        (first.c, first.fg),
+        ('r', Color::Named(NamedColor::Red)),
+        "the first cell of the restored text"
+    );
+    assert_eq!(
+        first.hyperlink().map(|link| link.uri().to_owned()),
+        Some("https://example.com".to_owned()),
+        "the link of the first cell of the restored text"
+    );
 }
 
 #[test]
