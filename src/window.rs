@@ -206,10 +206,17 @@ impl RutaWindow {
             this.refresh_menu_bar(window, cx);
             this.see_focused(window, cx);
         });
-        // A window that closes closes its terminals, and their notifications go with them.
+        // A window that closes closes its terminals, and their notifications go with them. The
+        // release covers every way a window goes away, so a box that was open in it undoes what
+        // it showed outside the window there.
         let window_id = window.window_handle().window_id();
-        cx.on_release(move |this: &mut Self, cx| this.dismiss_all(window_id, cx))
-            .detach();
+        cx.on_release(move |this: &mut Self, cx| {
+            this.dismiss_all(window_id, cx);
+            if let Some(open) = this.over_grid.take() {
+                Self::closed(&open.open, cx);
+            }
+        })
+        .detach();
         RutaWindow {
             problems: problems(&arrangement, None, cx),
             install_terminal: None,
@@ -790,7 +797,7 @@ impl RutaWindow {
 
     /// Undoes what `open` showed outside its box: "Choose theme" shows the theme that is
     /// selected in it.
-    fn closed(open: &OpenBox, cx: &mut Context<Self>) {
+    fn closed(open: &OpenBox, cx: &mut App) {
         if let OpenBox::ThemePicker(_) = open {
             look::end_trial(TrialEnd::WithPicker, cx);
         }
