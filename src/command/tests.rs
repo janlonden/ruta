@@ -105,70 +105,6 @@ fn on_linux_and_windows_alt_and_an_arrow_moves_the_focus_and_alt_shift_and_an_ar
     }
 }
 
-/// The modifiers of a keystroke in one order, and its key.
-type Stroke<'a> = (Vec<&'a str>, &'a str);
-
-/// Each keystroke of `keys`, so `alt-cmd-left` and `cmd-alt-left` are the same key.
-fn strokes(keys: &str) -> Vec<Stroke<'_>> {
-    keys.split_whitespace()
-        .map(|stroke| {
-            // A trailing `-` is the minus key, as in `cmd--`.
-            let (modifiers, key) = match stroke.strip_suffix("--") {
-                Some(modifiers) => (modifiers, "-"),
-                None => stroke.rsplit_once('-').unwrap_or(("", stroke)),
-            };
-            let mut modifiers: Vec<&str> = modifiers
-                .split('-')
-                .filter(|modifier| !modifier.is_empty())
-                .collect();
-            modifiers.sort_unstable();
-            (modifiers, key)
-        })
-        .collect()
-}
-
-#[test]
-fn no_two_defaults_on_one_platform_share_a_key_where_both_could_run() {
-    for platform in [Platform::MacOs, Platform::Linux, Platform::Windows] {
-        let bound: Vec<(Command, Vec<Stroke>)> = Command::ALL
-            .into_iter()
-            .map(|command| (command, strokes(command.default_keys(platform))))
-            .filter(|(_, strokes)| !strokes.is_empty())
-            .collect();
-        for (index, (first, keys)) in bound.iter().enumerate() {
-            for (second, other) in &bound[index + 1..] {
-                assert!(
-                    keys != other || !first.scope().overlaps(second.scope()),
-                    "{platform:?}: {} and {} both have {}",
-                    first.name(),
-                    second.name(),
-                    first.default_keys(platform),
-                );
-            }
-        }
-    }
-}
-
-/// "Reopen closed terminal" is rare, so on Linux it may take `ctrl-shift-alt-t`.
-#[test]
-fn no_default_on_linux_or_windows_has_three_modifiers_apart_from_reopening_on_linux() {
-    for platform in [Platform::Linux, Platform::Windows] {
-        for command in Command::ALL {
-            if platform == Platform::Linux && command == Command::ReopenClosedTerminal {
-                continue;
-            }
-            let keys = command.default_keys(platform);
-            assert!(
-                strokes(keys)
-                    .iter()
-                    .all(|(modifiers, _)| modifiers.len() < 3),
-                "{platform:?}: {} has {keys}",
-                command.name(),
-            );
-        }
-    }
-}
-
 /// The Ctrl+Shift key of each of these does something else on Linux and Windows, such as
 /// `ctrl-shift-d`, which splits side by side.
 #[test]
@@ -267,7 +203,7 @@ fn the_sidebar_has_its_keys_and_showing_ignored_files_has_none() {
     assert_eq!(mac(Command::ToggleSidebar), "cmd-b");
     assert_eq!(linux(Command::ToggleSidebar), "ctrl-shift-b");
     assert_eq!(mac(Command::ShowFileTree), "cmd-shift-e");
-    // On Linux, ctrl-shift-e distributes evenly.
+    // On Linux and Windows, ctrl-shift-e distributes evenly.
     assert_eq!(linux(Command::ShowFileTree), "ctrl-shift-l");
     assert_eq!(mac(Command::ShowChangesList), "cmd-shift-g");
     assert_eq!(linux(Command::ShowChangesList), "ctrl-shift-g");

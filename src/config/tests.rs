@@ -321,6 +321,35 @@ fn secondary_means_cmd_on_macos_and_ctrl_on_linux() {
 }
 
 #[test]
+fn no_two_defaults_on_one_platform_share_a_key_where_both_could_run() {
+    for platform in [Platform::MacOs, Platform::Linux, Platform::Windows] {
+        let conflicts = Config::defaults(platform).conflicts(platform);
+        assert!(conflicts.is_empty(), "{platform:?}: {conflicts:?}");
+    }
+}
+
+/// "Reopen closed terminal" is rare, so on Linux it may take `ctrl-shift-alt-t`.
+#[test]
+fn no_default_on_linux_or_windows_has_three_modifiers_apart_from_reopening_on_linux() {
+    for platform in [Platform::Linux, Platform::Windows] {
+        let defaults = Config::defaults(platform);
+        let bindings = defaults.bindings().filter(|(command, _)| {
+            platform != Platform::Linux || *command != Command::ReopenClosedTerminal
+        });
+        for (command, keys) in bindings {
+            let strokes = parse_keys(keys, platform).unwrap();
+            assert!(
+                strokes
+                    .iter()
+                    .all(|stroke| stroke.modifier_names(platform).count() < 3),
+                "{platform:?}: {} has {keys}",
+                command.name(),
+            );
+        }
+    }
+}
+
+#[test]
 fn the_font_has_a_family_and_a_size() {
     let config = parse("[font]\nfamily = \"JetBrains Mono\"\nsize = 14.5\n").unwrap();
     assert_eq!(&*config.font_family, "JetBrains Mono");
