@@ -1,9 +1,9 @@
 //! The settings sheet in a window, from `docs/design.md`, section "Settings sheet". This module
 //! is in the shell. The sheet is a box over the grid, so a window key closes it first and Esc
 //! gives the keyboard back to where it was, and the window draws it as a sheet over a veil, as
-//! it draws the preview.
+//! it draws the preview. "Choose theme" from a row of the sheet takes the sheet's place.
 
-use gpui::{AppContext, Context, IntoElement, MouseButton, Window, div, prelude::*, px};
+use gpui::{AnyView, AppContext, Context, IntoElement, MouseButton, Window, div, prelude::*, px};
 
 use super::{OpenBox, RutaWindow};
 use crate::command::Platform;
@@ -38,24 +38,28 @@ impl RutaWindow {
             view,
             window,
             cx,
-            |this, event: &SettingsEvent, window, cx| {
-                this.close_box(window, cx);
-                match event {
-                    SettingsEvent::OpenConfig => Self::open_config(window, cx),
-                    SettingsEvent::ChooseTheme(appearance) => {
-                        this.open_theme_picker(*appearance, window, cx);
-                    }
-                    SettingsEvent::Dismiss => {}
+            |this, event: &SettingsEvent, window, cx| match event {
+                SettingsEvent::OpenConfig => {
+                    this.close_box(window, cx);
+                    Self::open_config(window, cx);
                 }
+                SettingsEvent::ChooseTheme(appearance) => {
+                    this.open_theme_picker_in_sheet(*appearance, window, cx);
+                }
+                SettingsEvent::Dismiss => this.close_box(window, cx),
             },
         );
         self.open_box(OpenBox::Settings(sheet), returns_to, cx);
     }
 
     /// The settings sheet over the middle of the grid, behind which the terminals stay drawn
-    /// under a veil. A click on the veil closes it.
+    /// under a veil, or "Choose theme" in its place. A click on the veil closes it.
     pub(super) fn render_settings_sheet(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
-        let view = self.settings_sheet()?.clone();
+        let view: AnyView = match (self.settings_sheet(), self.theme_picker_in_sheet()) {
+            (Some(sheet), _) => sheet.clone().into(),
+            (None, Some(picker)) => picker.clone().into(),
+            (None, None) => return None,
+        };
         let buttons = [MouseButton::Left];
         let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
         let sheet = div().max_h_full().flex().child(view);

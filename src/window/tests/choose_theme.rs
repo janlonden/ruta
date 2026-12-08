@@ -8,6 +8,7 @@ use gpui::TestAppContext;
 
 use super::*;
 use crate::colors::{Theme, rgb};
+use crate::settings_sheet::{Row, Setting};
 use crate::themes::Appearance;
 
 /// The terminal background of Catppuccin Latte, its theme for light.
@@ -170,28 +171,93 @@ fn the_pointer_over_a_row_leaves_the_selection_and_a_click_keeps_the_row(cx: &mu
     });
 }
 
+/// The selected row of the settings sheet, or `None` while it is closed.
+fn sheet_row(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<Row> {
+    window
+        .read_with(cx, |this, cx| {
+            this.settings_sheet()
+                .map(|view| view.read(cx).sheet().selected())
+        })
+        .unwrap()
+}
+
 #[gpui::test]
-fn the_theme_rows_of_the_settings_sheet_open_choose_theme_on_their_appearance(
+fn a_theme_row_of_the_settings_sheet_shows_the_list_in_the_sheets_place_and_esc_goes_back(
     cx: &mut TestAppContext,
 ) {
     let (window, mut cx) = open(&testing::folder("choose-theme-sheet"), cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
     type_line("theme for dark", &mut cx);
-    assert!(
-        window
-            .read_with(&cx, |this, _| this.settings_sheet().is_none())
-            .unwrap()
-    );
+    assert_eq!(sheet_row(&window, &mut cx), None);
     assert_eq!(picker_appearance(&window, &mut cx), Some(Appearance::Dark));
     assert_eq!(
         terminal_background(&mut cx),
         Theme::dark().terminal_background
     );
+    // The list lies where the sheet lay, over the grid.
+    let grid = bounds("grid", &mut cx);
+    let back = bounds("theme-picker-back", &mut cx);
+    assert!(grid.contains(&back.center()));
+
     press("escape", &mut cx);
+    assert_eq!(picker_appearance(&window, &mut cx), None);
+    assert_eq!(
+        sheet_row(&window, &mut cx),
+        Some(Row::Setting(Setting::ThemeDark))
+    );
     assert_eq!(
         terminal_background(&mut cx),
         Theme::light().terminal_background
     );
+    press("escape", &mut cx);
+    assert_eq!(sheet_row(&window, &mut cx), None);
+}
+
+#[gpui::test]
+fn enter_in_the_list_of_the_settings_sheet_keeps_the_theme_and_goes_back_to_the_sheet(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("choose-theme-sheet-enter");
+    let (window, mut cx, _) = open_with_config(&folder, "", cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
+    type_line("theme for light", &mut cx);
+    press("down", &mut cx);
+    press("enter", &mut cx);
+    assert_eq!(picker_appearance(&window, &mut cx), None);
+    assert_eq!(
+        sheet_row(&window, &mut cx),
+        Some(Row::Setting(Setting::ThemeLight))
+    );
+    assert_eq!(terminal_background(&mut cx), LATTE);
+    wait_for("the theme is written", &mut cx, |cx| {
+        settings_theme_name(Appearance::Light, cx) == "Catppuccin"
+    });
+}
+
+#[gpui::test]
+fn the_back_pill_of_the_list_goes_back_to_the_settings_sheet(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("choose-theme-sheet-back"), cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
+    type_line("theme for light", &mut cx);
+    press("down", &mut cx);
+    click("theme-picker-back", 1, &mut cx);
+    assert_eq!(picker_appearance(&window, &mut cx), None);
+    assert_eq!(
+        sheet_row(&window, &mut cx),
+        Some(Row::Setting(Setting::ThemeLight))
+    );
+    assert_eq!(
+        terminal_background(&mut cx),
+        Theme::light().terminal_background
+    );
+}
+
+#[gpui::test]
+fn choose_theme_from_the_palette_has_no_back_pill(cx: &mut TestAppContext) {
+    let (_, mut cx) = open(&testing::folder("choose-theme-no-back"), cx);
+    choose_theme(&mut cx);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("theme-picker-back").is_none());
 }
 
 /// The screenshot window has the light theme.

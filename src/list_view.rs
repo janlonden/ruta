@@ -21,6 +21,7 @@ use crate::look::{
     QUERY_PADDING_TOP, QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING,
 };
 use crate::text_field;
+use alacritty_terminal::vte::ansi::Rgb;
 
 /// A view that shows a list and emits what the user chose from it.
 pub(crate) trait ListView: EventEmitter<Self::Event> + Sized + 'static {
@@ -205,7 +206,18 @@ pub(crate) fn row(
     theme: &Theme,
     cx: &App,
 ) -> Stateful<Div> {
-    let fill = look::selection(theme, theme.box_background);
+    row_on(id, selected, theme.box_background, theme, cx)
+}
+
+/// `row` in a box whose background is `surface`, such as the settings sheet's.
+pub(crate) fn row_on(
+    id: impl Into<ElementId>,
+    selected: bool,
+    surface: Rgb,
+    theme: &Theme,
+    cx: &App,
+) -> Stateful<Div> {
+    let fill = look::selection(theme, surface);
     unselectable_row(id, cx)
         .cursor_pointer()
         .hover(move |row| row.bg(fill))

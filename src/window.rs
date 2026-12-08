@@ -35,7 +35,6 @@ use crate::settings_view::SettingsView;
 use crate::shell_host::ShellId;
 use crate::shell_program::{Shell, ShellKind};
 use crate::terminal_view::{TerminalEvent, TerminalView};
-use crate::theme_picker_view::ThemePickerView;
 use crate::welcome_view::WelcomeView;
 
 /// How a terminal that the app opens splits the focused terminal, such as the terminal of
@@ -121,7 +120,7 @@ enum OpenBox {
     Menu(menu::OpenMenu),
     Rename(minimized::Renaming),
     Settings(SubscribedView<SettingsView>),
-    ThemePicker(SubscribedView<ThemePickerView>),
+    ThemePicker(theme_picker::OpenThemePicker),
     Welcome(SubscribedView<WelcomeView>),
 }
 
@@ -929,7 +928,8 @@ impl RutaWindow {
             OpenBox::Palette(subscribed) => subscribed.view.clone().into(),
             OpenBox::FileSearch(subscribed) => subscribed.view.clone().into(),
             OpenBox::SearchInFiles(subscribed) => subscribed.view.clone().into(),
-            OpenBox::ThemePicker(subscribed) => subscribed.view.clone().into(),
+            OpenBox::ThemePicker(open) if open.is_in_sheet() => return None,
+            OpenBox::ThemePicker(open) => open.subscribed.view.clone().into(),
             OpenBox::Welcome(subscribed) => subscribed.view.clone().into(),
             OpenBox::Menu(_) | OpenBox::Rename(_) | OpenBox::Settings(_) => return None,
         };
