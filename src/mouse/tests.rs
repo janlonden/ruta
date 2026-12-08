@@ -135,15 +135,24 @@ const REPORTED: Press = Press {
 
 #[test]
 fn a_press_goes_to_a_program_in_mouse_mode_and_otherwise_a_left_press_selects() {
-    assert_eq!(press(Button::Right, SGR, false), PressKind::Report);
-    assert_eq!(press(Button::Left, SGR, true), PressKind::Select);
+    let step = |button, modifiers, mode| {
+        TextMouse::default()
+            .down(button, 1, (0, 0), modifiers, mode)
+            .1
+    };
+    let select = |shift| Step::Select {
+        click_count: 1,
+        shift,
+    };
+    assert!(matches!(step(Button::Right, NO_KEYS, SGR), Step::Write(_)));
+    assert_eq!(step(Button::Left, SHIFT, SGR), select(true));
     assert_eq!(
-        press(Button::Left, TermMode::empty(), false),
-        PressKind::Select
+        step(Button::Left, NO_KEYS, TermMode::empty()),
+        select(false)
     );
     assert_eq!(
-        press(Button::Right, TermMode::empty(), false),
-        PressKind::OpenMenu
+        step(Button::Right, NO_KEYS, TermMode::empty()),
+        Step::OpenMenu
     );
 }
 

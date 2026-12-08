@@ -89,7 +89,10 @@ impl TextMouse {
         }
     }
 
-    /// A button going down in `character_cell`, the `click_count`th click in a row.
+    /// A button going down in `character_cell`, the `click_count`th click in a row. A program
+    /// in mouse mode gets every button while Shift is up. Otherwise the left button selects,
+    /// the right one opens the context menu and the middle one pastes the primary selection
+    /// (`docs/design.md`, Mouse).
     #[must_use]
     pub(crate) fn down(
         &self,
@@ -103,19 +106,24 @@ impl TextMouse {
             press: Some(Press { button, reported }),
             ..*self
         };
-        match press(button, mode, modifiers.shift) {
-            PressKind::Report => {
-                pressed(true).report(ReportKind::Press(button), character_cell, modifiers, mode)
-            }
-            PressKind::Select => {
+        if goes_to_program(mode, modifiers.shift) {
+            return pressed(true).report(
+                ReportKind::Press(button),
+                character_cell,
+                modifiers,
+                mode,
+            );
+        }
+        match button {
+            Button::Left => {
                 let select = Step::Select {
                     click_count,
                     shift: modifiers.shift,
                 };
                 (pressed(false), select)
             }
-            PressKind::OpenMenu => (*self, Step::OpenMenu),
-            PressKind::PastePrimary => (*self, Step::PastePrimary),
+            Button::Middle => (*self, Step::PastePrimary),
+            Button::Right => (*self, Step::OpenMenu),
         }
     }
 
@@ -285,7 +293,7 @@ fn goes_to_program(mode: TermMode, shift: bool) -> bool {
 /// Whether a press of `button` in the text opens the context menu: a right-click, unless a
 /// program in mouse mode gets it (`docs/design.md`, Mouse).
 pub(crate) fn opens_menu(button: Button, mode: TermMode, shift: bool) -> bool {
-    press(button, mode, shift) == PressKind::OpenMenu
+    button == Button::Right && !goes_to_program(mode, shift)
 }
 
 /// A mouse button that went down in the text, and whether the press went to the program as a
@@ -296,31 +304,6 @@ struct Press {
     button: Button,
     /// Whether the press went to the program, so its release goes there too.
     reported: bool,
-}
-
-/// What a button going down in the text does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PressKind {
-    /// The press goes to a program in mouse mode, and so do the moves and the release.
-    Report,
-    /// A left press starts a selection.
-    Select,
-    OpenMenu,
-    PastePrimary,
-}
-
-/// What a press of `button` in the text does. A program in mouse mode gets every button
-/// while Shift is up. Otherwise the left button selects, the right one opens the context menu
-/// and the middle one pastes the primary selection (`docs/design.md`, Mouse).
-fn press(button: Button, mode: TermMode, shift: bool) -> PressKind {
-    if goes_to_program(mode, shift) {
-        return PressKind::Report;
-    }
-    match button {
-        Button::Left => PressKind::Select,
-        Button::Middle => PressKind::PastePrimary,
-        Button::Right => PressKind::OpenMenu,
-    }
 }
 
 /// What a move or a release of the mouse does in the text.
