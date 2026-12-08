@@ -484,11 +484,12 @@ impl Command {
     }
 
     /// The name, the label, and the default keys on macOS, Linux and Windows. Linux uses
-    /// Ctrl+Shift where macOS uses Cmd. Swapping uses Super on Linux, because Ctrl+Shift+Alt
-    /// and an arrow moves the focus there. Windows has the Linux key unless `on_windows` names
-    /// another. It does where the Linux key uses Super, or Ctrl+Alt with a key that types a
-    /// character, because Windows reserves most chords with the Win key and `AltGr` arrives
-    /// as Ctrl+Alt (`docs/design.md`, Keyboard).
+    /// Ctrl+Shift where macOS uses Cmd. Focusing and swapping use Alt and the arrows there,
+    /// because GNOME takes Ctrl+Shift+Alt and an arrow, KDE takes Ctrl+Shift+Super and an
+    /// arrow, and older Intel graphics drivers on Windows take Ctrl+Alt and an arrow. Windows
+    /// has the Linux key unless `on_windows` names another. It does where the Linux key uses
+    /// Super, or Ctrl+Alt with a key that types a character, because Windows reserves most
+    /// chords with the Win key and `AltGr` arrives as Ctrl+Alt (`docs/design.md`, Keyboard).
     fn describe(self) -> Description {
         match self {
             Command::CommandPalette => Description::new(
@@ -524,57 +525,42 @@ impl Command {
                 Description::new("reopen-closed-terminal", "Reopen closed terminal", "", "")
             }
             Command::Focus(direction) => match direction {
-                Direction::Left => Description::new(
-                    "focus-left",
-                    "Focus left",
-                    "cmd-alt-left",
-                    "ctrl-shift-alt-left",
-                ),
-                Direction::Down => Description::new(
-                    "focus-down",
-                    "Focus down",
-                    "cmd-alt-down",
-                    "ctrl-shift-alt-down",
-                ),
-                Direction::Up => {
-                    Description::new("focus-up", "Focus up", "cmd-alt-up", "ctrl-shift-alt-up")
+                Direction::Left => {
+                    Description::new("focus-left", "Focus left", "cmd-alt-left", "alt-left")
                 }
-                Direction::Right => Description::new(
-                    "focus-right",
-                    "Focus right",
-                    "cmd-alt-right",
-                    "ctrl-shift-alt-right",
-                ),
+                Direction::Down => {
+                    Description::new("focus-down", "Focus down", "cmd-alt-down", "alt-down")
+                }
+                Direction::Up => Description::new("focus-up", "Focus up", "cmd-alt-up", "alt-up"),
+                Direction::Right => {
+                    Description::new("focus-right", "Focus right", "cmd-alt-right", "alt-right")
+                }
             },
             Command::Swap(direction) => match direction {
                 Direction::Left => Description::new(
                     "swap-left",
                     "Swap with the terminal to the left",
                     "cmd-alt-shift-left",
-                    "ctrl-shift-super-left",
-                )
-                .on_windows("ctrl-alt-left"),
+                    "alt-shift-left",
+                ),
                 Direction::Down => Description::new(
                     "swap-down",
                     "Swap with the terminal below",
                     "cmd-alt-shift-down",
-                    "ctrl-shift-super-down",
-                )
-                .on_windows("ctrl-alt-down"),
+                    "alt-shift-down",
+                ),
                 Direction::Up => Description::new(
                     "swap-up",
                     "Swap with the terminal above",
                     "cmd-alt-shift-up",
-                    "ctrl-shift-super-up",
-                )
-                .on_windows("ctrl-alt-up"),
+                    "alt-shift-up",
+                ),
                 Direction::Right => Description::new(
                     "swap-right",
                     "Swap with the terminal to the right",
                     "cmd-alt-shift-right",
-                    "ctrl-shift-super-right",
-                )
-                .on_windows("ctrl-alt-right"),
+                    "alt-shift-right",
+                ),
             },
             Command::Resize(direction) => match direction {
                 Direction::Left => Description::new(

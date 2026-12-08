@@ -41,7 +41,6 @@ fn the_linux_defaults_use_ctrl_shift_where_macos_uses_cmd() {
     assert_eq!(key(Command::CommandPalette), "ctrl-shift-p");
     assert_eq!(key(Command::NewTerminal), "ctrl-shift-t");
     assert_eq!(key(Command::CloseTerminal), "ctrl-shift-w");
-    assert_eq!(key(Command::Focus(Direction::Left)), "ctrl-shift-alt-left");
     assert_eq!(key(Command::Resize(Direction::Right)), "ctrl-shift-right");
     assert_eq!(key(Command::DistributeEvenly), "ctrl-shift-e");
     assert_eq!(key(Command::Copy), "ctrl-shift-c");
@@ -51,12 +50,8 @@ fn the_linux_defaults_use_ctrl_shift_where_macos_uses_cmd() {
 
 /// The keys that Jan approved on 2026-12-02 for the commands whose Linux keys use Super, or
 /// Ctrl+Alt with a key that types a character.
-const WINDOWS_KEYS: [(&str, &str); 18] = [
+const WINDOWS_KEYS: [(&str, &str); 14] = [
     ("split-one-above-the-other", "ctrl-shift-s"),
-    ("swap-left", "ctrl-alt-left"),
-    ("swap-down", "ctrl-alt-down"),
-    ("swap-up", "ctrl-alt-up"),
-    ("swap-right", "ctrl-alt-right"),
     ("show-file-tree", "ctrl-shift-l"),
     ("find-file", "ctrl-shift-j"),
     ("copy-path", "ctrl-shift-y"),
@@ -96,12 +91,66 @@ fn windows_has_the_linux_keys_where_they_use_neither_super_nor_ctrl_alt_with_a_c
     }
 }
 
+/// GNOME takes Ctrl+Shift+Alt and an arrow, KDE takes Ctrl+Shift+Super and an arrow, and
+/// older Intel graphics drivers on Windows take Ctrl+Alt and an arrow.
 #[test]
-fn on_linux_swapping_uses_super_because_ctrl_shift_alt_moves_the_focus() {
-    assert_eq!(
-        Command::Swap(Direction::Left).default_keys(Platform::Linux),
-        "ctrl-shift-super-left"
-    );
+fn on_linux_and_windows_alt_and_an_arrow_moves_the_focus_and_alt_shift_and_an_arrow_swaps() {
+    let expected = [
+        (Direction::Left, "alt-left", "alt-shift-left"),
+        (Direction::Down, "alt-down", "alt-shift-down"),
+        (Direction::Up, "alt-up", "alt-shift-up"),
+        (Direction::Right, "alt-right", "alt-shift-right"),
+    ];
+    for platform in [Platform::Linux, Platform::Windows] {
+        for (direction, focus, swap) in expected {
+            assert_eq!(Command::Focus(direction).default_keys(platform), focus);
+            assert_eq!(Command::Swap(direction).default_keys(platform), swap);
+        }
+    }
+}
+
+/// The modifiers of a keystroke in one order, and its key.
+type Stroke<'a> = (Vec<&'a str>, &'a str);
+
+/// Each keystroke of `keys`, so `alt-cmd-left` and `cmd-alt-left` are the same key.
+fn strokes(keys: &str) -> Vec<Stroke<'_>> {
+    keys.split_whitespace()
+        .map(|stroke| {
+            // A trailing `-` is the minus key, as in `cmd--`.
+            let (modifiers, key) = match stroke.strip_suffix("--") {
+                Some(modifiers) => (modifiers, "-"),
+                None => stroke.rsplit_once('-').unwrap_or(("", stroke)),
+            };
+            let mut modifiers: Vec<&str> = modifiers
+                .split('-')
+                .filter(|modifier| !modifier.is_empty())
+                .collect();
+            modifiers.sort_unstable();
+            (modifiers, key)
+        })
+        .collect()
+}
+
+#[test]
+fn no_two_defaults_on_one_platform_share_a_key_where_both_could_run() {
+    for platform in [Platform::MacOs, Platform::Linux, Platform::Windows] {
+        let bound: Vec<(Command, Vec<Stroke>)> = Command::ALL
+            .into_iter()
+            .map(|command| (command, strokes(command.default_keys(platform))))
+            .filter(|(_, strokes)| !strokes.is_empty())
+            .collect();
+        for (index, (first, keys)) in bound.iter().enumerate() {
+            for (second, other) in &bound[index + 1..] {
+                assert!(
+                    keys != other || !first.scope().overlaps(second.scope()),
+                    "{platform:?}: {} and {} both have {}",
+                    first.name(),
+                    second.name(),
+                    first.default_keys(platform),
+                );
+            }
+        }
+    }
 }
 
 #[test]

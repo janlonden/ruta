@@ -117,7 +117,7 @@ fn the_palette_on_windows_shows_the_windows_keys() {
     assert_eq!(shown("Split one above the other"), Some("Ctrl+Shift+S"));
     assert_eq!(
         shown("Swap with the terminal to the left"),
-        Some("Ctrl+Alt+Left")
+        Some("Shift+Alt+Left")
     );
     assert_eq!(shown("Find a file"), Some("Ctrl+Shift+J"));
     assert_eq!(shown("Increase font size"), Some("Ctrl+="));

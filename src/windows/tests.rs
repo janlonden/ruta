@@ -604,6 +604,35 @@ fn the_new_window_key_opens_a_window_with_one_terminal(cx: &mut TestAppContext) 
     assert_eq!(count, 1);
 }
 
+/// The keys go to the terminal that has the keyboard, so the commands win over the xterm
+/// sequences that the keys would send to its shell.
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn alt_and_an_arrow_moves_the_focus_and_alt_shift_and_an_arrow_swaps(cx: &mut TestAppContext) {
+    let path = testing::folder("alt-arrows").join("windows.json");
+    let windows = start(&path, cx);
+    let left = focused_terminal(windows[0], cx);
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    let right = focused_terminal(windows[0], cx);
+    assert_ne!(right, left);
+
+    window_cx.simulate_keystrokes("alt-left");
+    assert_eq!(focused_terminal(windows[0], cx), left);
+
+    window_cx.simulate_keystrokes("alt-shift-right");
+    let terminals = windows[0]
+        .read_with(cx, |this, _| {
+            this.arrangement().grid().terminals().collect::<Vec<_>>()
+        })
+        .unwrap();
+    assert_eq!(
+        terminals,
+        vec![(left, rect(12, 0, 12, 12)), (right, rect(0, 0, 12, 12))]
+    );
+    assert_eq!(focused_terminal(windows[0], cx), left);
+}
+
 #[gpui::test]
 fn a_new_window_opens_in_the_folder_of_the_focused_terminal(cx: &mut TestAppContext) {
     let scratch = testing::folder("new-window-folder");

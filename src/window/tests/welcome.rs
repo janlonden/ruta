@@ -74,7 +74,7 @@ fn the_welcome_shows_the_six_things_with_their_keys(cx: &mut TestAppContext) {
             "Command palette Ctrl+Shift+P",
             "New terminal Ctrl+Shift+T",
             "Split side by side Ctrl+Shift+D",
-            "Move the focus Ctrl+Shift+Alt+←↓↑→",
+            "Move the focus Alt+←↓↑→",
             "Find a file Ctrl+Shift+Alt+P",
             "Open a file path shown in a terminal Ctrl+click",
         ]
@@ -97,8 +97,7 @@ fn a_rebound_key_shows_in_the_welcome(cx: &mut TestAppContext) {
         rows[3],
         label(
             "Move the focus ⌥⌘← ⌥⌘↓ ⌘J ⌥⌘→",
-            "Move the focus Ctrl+Shift+Alt+Left Ctrl+Shift+Alt+Down Super+J \
-             Ctrl+Shift+Alt+Right",
+            "Move the focus Alt+Left Alt+Down Super+J Alt+Right",
         )
     );
 }

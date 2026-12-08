@@ -139,7 +139,7 @@ pub(crate) const SETTINGS_ABOUT_LINES: f32 = 3.;
 /// How far below the toolbar the palette, the file search and the search in files start.
 pub(crate) const LIST_OVER_GRID_TOP: f32 = 48.;
 /// The width of the palette, the file search and the search in files at the default font size,
-/// wide enough for the longest label next to a Linux key such as Ctrl+Shift+Super+Right.
+/// wide enough for the longest label next to its Linux key.
 pub(crate) const PALETTE_WIDTH: f32 = 580.;
 /// The space around the palette's query, left and right.
 pub(crate) const QUERY_PADDING_X: f32 = 16.;
