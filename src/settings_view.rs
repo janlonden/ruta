@@ -79,7 +79,7 @@ impl SettingsView {
         SettingsView {
             sheet: Sheet::new(platform),
             query,
-            defaults: Defaults::new(platform, shell, editor),
+            defaults: Defaults::new(shell, editor),
             editing: None,
             refused: None,
         }

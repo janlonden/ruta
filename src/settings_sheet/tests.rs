@@ -4,9 +4,8 @@
 use super::*;
 use crate::list::{Key, Reply};
 
-fn defaults(platform: Platform) -> Defaults {
+fn defaults() -> Defaults {
     Defaults::new(
-        platform,
         Shell {
             program: "/bin/zsh".into(),
             args: vec!["-l".into()],
@@ -138,8 +137,8 @@ fn enter_on_a_theme_opens_choose_theme_on_its_appearance() {
 }
 
 #[test]
-fn a_theme_shows_its_name_dim_while_it_is_ruta() {
-    let defaults = defaults(Platform::MacOs);
+fn a_theme_that_the_file_leaves_out_shows_its_name_dim() {
+    let defaults = defaults();
     let config = Config::parse("[theme]\ndark = \"Nord\"\n", Platform::MacOs).unwrap();
     assert_eq!(
         value(Setting::ThemeLight, &config, &defaults),
@@ -169,7 +168,7 @@ fn enter_on_a_text_starts_editing_and_on_the_config_file_opens_it() {
 #[test]
 fn a_value_the_file_leaves_out_shows_the_default_dim() {
     let config = Config::defaults(Platform::MacOs);
-    let defaults = defaults(Platform::MacOs);
+    let defaults = defaults();
     let shown = |setting| value(setting, &config, &defaults);
     assert_eq!(shown(Setting::FontFamily), Value::text("SF Mono", true));
     assert_eq!(shown(Setting::FontSize), Value::text("12", true));
@@ -188,7 +187,7 @@ fn a_value_the_file_sets_shows_in_the_text_color() {
     let text = "editor = \"hx {file}\"\nshell = [\"/bin/bash\", \"--rcfile\", \"my rc\"]\n\
                 option-as-meta = true\n[font]\nfamily = \"Menlo\"\nsize = 13.5\n";
     let config = Config::parse(text, Platform::MacOs).unwrap();
-    let defaults = defaults(Platform::MacOs);
+    let defaults = defaults();
     let shown = |setting| value(setting, &config, &defaults);
     assert_eq!(shown(Setting::FontFamily), Value::text("Menlo", false));
     assert_eq!(shown(Setting::FontSize), Value::text("13.5", false));
@@ -202,6 +201,27 @@ fn a_value_the_file_sets_shows_in_the_text_color() {
     assert_eq!(
         value(Setting::ThemeMode, &config, &defaults),
         Value::choice(&["system", "light", "dark"], 2, false)
+    );
+}
+
+#[test]
+fn a_value_the_file_sets_shows_in_the_text_color_when_it_is_the_default_too() {
+    let text = "theme-mode = \"system\"\noption-as-meta = false\ncheck-for-updates = true\n\
+                editor = \"vi {file}\"\n[font]\nfamily = \"SF Mono\"\nsize = 12\n\
+                [theme]\nlight = \"Ruta\"\n";
+    let config = Config::parse(text, Platform::MacOs).unwrap();
+    let defaults = defaults();
+    let shown = |setting| value(setting, &config, &defaults);
+    assert_eq!(shown(Setting::FontFamily), Value::text("SF Mono", false));
+    assert_eq!(shown(Setting::FontSize), Value::text("12", false));
+    assert_eq!(shown(Setting::Editor), Value::text("vi {file}", false));
+    assert_eq!(shown(Setting::ThemeLight), Value::text("Ruta", false));
+    assert_eq!(shown(Setting::ThemeDark), Value::text("Ruta", true));
+    assert_eq!(shown(Setting::OptionAsMeta), Value::switch(false, false));
+    assert_eq!(shown(Setting::CheckForUpdates), Value::switch(true, false));
+    assert_eq!(
+        shown(Setting::ThemeMode),
+        Value::choice(&["system", "light", "dark"], 0, false)
     );
 }
 

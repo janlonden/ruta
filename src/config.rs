@@ -30,6 +30,14 @@ pub(crate) use file::{load, make_folder, write};
 
 /// The key that forces light or dark, which "Switch light and dark" writes.
 pub(crate) const THEME_MODE: &str = "theme-mode";
+/// The keys of the settings that the settings sheet shows, as the file writes them. The keys
+/// of the themes are `Appearance::theme_key`.
+pub(crate) const FONT_FAMILY: &str = "font.family";
+pub(crate) const FONT_SIZE: &str = "font.size";
+pub(crate) const SHELL: &str = "shell";
+pub(crate) const OPTION_AS_META: &str = "option-as-meta";
+pub(crate) const EDITOR: &str = "editor";
+pub(crate) const CHECK_FOR_UPDATES: &str = "check-for-updates";
 /// The name of the folder of the user's theme files, next to the config file.
 pub(crate) const THEMES_FOLDER: &str = "themes";
 /// The columns of the grid when the config file sets none.
@@ -119,6 +127,9 @@ pub(crate) struct Config {
     pub(crate) check_for_updates: bool,
     /// The commands that have a key, and the key as the file writes it.
     keys: BTreeMap<Command, String>,
+    /// The keys of the settings that the file sets, which the settings sheet draws in the text
+    /// color (`docs/design.md`, Settings sheet).
+    set_keys: Vec<&'static str>,
 }
 
 /// Everything wrong with a config file, one line per problem.
@@ -163,6 +174,7 @@ impl Config {
                 .map(|command| (command, command.default_keys(platform).to_string()))
                 .filter(|(_, keys)| !keys.is_empty())
                 .collect(),
+            set_keys: Vec::new(),
         }
     }
 
@@ -205,7 +217,10 @@ impl Config {
         let file: File = toml::from_str(text).map_err(|error| ConfigError {
             problems: vec![toml_problem(text, &error)],
         })?;
-        let mut config = Config::defaults(platform);
+        let mut config = Config {
+            set_keys: file.set_keys(),
+            ..Config::defaults(platform)
+        };
         let (user_themes, mut problems) = theme_files.iter().fold(
             (Vec::new(), Vec::new()),
             |(mut themes, mut problems), (name, text)| {
@@ -240,7 +255,7 @@ impl Config {
         let font = file.font.unwrap_or_default();
         if let Some(family) = font.family {
             if family.trim().is_empty() {
-                problems.push("font.family must not be empty".into());
+                problems.push(format!("{FONT_FAMILY} must not be empty"));
             }
             config.font_family = font_family(family, platform);
         }
@@ -252,12 +267,14 @@ impl Config {
                 Some(size) => {
                     let (min, max) = (font_size::MIN, font_size::MAX);
                     if !(f64::from(min)..=f64::from(max)).contains(&size) {
-                        problems.push(format!("font.size must be from {min} to {max}, not {size}"));
+                        problems.push(format!(
+                            "{FONT_SIZE} must be from {min} to {max}, not {size}"
+                        ));
                     }
                     config.font_size = size as f32;
                 }
                 None => problems.push(format!(
-                    "font.size must be a number, not {}",
+                    "{FONT_SIZE} must be a number, not {}",
                     as_written(&value)
                 )),
             }
@@ -301,7 +318,7 @@ impl Config {
 
         if let Some(editor) = file.editor {
             if editor.trim().is_empty() {
-                problems.push("editor must not be empty".into());
+                problems.push(format!("{EDITOR} must not be empty"));
             } else {
                 let unknown: Vec<String> = editor::placeholder_problems(&editor).collect();
                 if unknown.is_empty() {
@@ -370,12 +387,18 @@ impl Config {
         match &self.shell {
             Some(shell) if !is_program(&shell.program) => Err(ConfigError {
                 problems: vec![format!(
-                    "shell: {} is neither a file that can run nor a program on PATH",
+                    "{SHELL}: {} is neither a file that can run nor a program on PATH",
                     shell.program
                 )],
             }),
             Some(_) | None => Ok(self),
         }
+    }
+
+    /// Whether the file sets `key`, one of the keys that the settings sheet shows. A key that
+    /// the file leaves out has its default.
+    pub(crate) fn sets(&self, key: &str) -> bool {
+        self.set_keys.contains(&key)
     }
 
     /// The name of the theme in use for `appearance`.
@@ -837,9 +860,9 @@ fn capitalized(key: &str) -> String {
 /// The problem with `theme.light` or `theme.dark` when `name` is not a theme for
 /// `appearance`, with the names that are.
 fn theme_problem(name: &str, appearance: Appearance, user_themes: &[ThemeFile]) -> String {
-    let word = appearance.name();
+    let (key, word) = (appearance.theme_key(), appearance.name());
     let list = spoken_list(&themes::names(appearance, user_themes), "and");
-    format!("theme.{word}: {name} is not a theme for {word}. The themes for {word} are {list}.")
+    format!("{key}: {name} is not a theme for {word}. The themes for {word} are {list}.")
 }
 
 /// `names` as a sentence lists them, as in "a, b and c" with `conjunction` "and".
@@ -907,6 +930,34 @@ struct File {
     option_as_meta: Option<bool>,
     #[serde(rename = "check-for-updates")]
     check_for_updates: Option<bool>,
+}
+
+impl File {
+    /// The keys of the settings sheet's rows that the file sets.
+    fn set_keys(&self) -> Vec<&'static str> {
+        let font = self.font.as_ref();
+        let theme = self.theme.as_ref();
+        [
+            (FONT_FAMILY, font.is_some_and(|font| font.family.is_some())),
+            (FONT_SIZE, font.is_some_and(|font| font.size.is_some())),
+            (THEME_MODE, self.theme_mode.is_some()),
+            (
+                Appearance::Light.theme_key(),
+                theme.is_some_and(|theme| theme.light.is_some()),
+            ),
+            (
+                Appearance::Dark.theme_key(),
+                theme.is_some_and(|theme| theme.dark.is_some()),
+            ),
+            (SHELL, self.shell.is_some()),
+            (OPTION_AS_META, self.option_as_meta.is_some()),
+            (EDITOR, self.editor.is_some()),
+            (CHECK_FOR_UPDATES, self.check_for_updates.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(key, is_set)| is_set.then_some(key))
+        .collect()
+    }
 }
 
 #[derive(Deserialize, Default)]

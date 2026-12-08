@@ -3,8 +3,11 @@
 //! This module is in the pure core. A row is a key of the config file, and a later key gets
 //! its row by a variant of `Setting` and an arm in each `match` on it.
 
+use std::sync::LazyLock;
+
 use crate::command::Platform;
 use crate::config::{self, Config};
+use crate::font_size;
 use crate::keys::OptionKey;
 use crate::list::List;
 use crate::shell_program::Shell;
@@ -79,14 +82,14 @@ impl Setting {
     fn describe(self) -> Description {
         match self {
             Setting::FontFamily => Description {
-                key: "font.family",
+                key: config::FONT_FAMILY,
                 label: "Font",
                 about: "The one monospace font that draws everything.",
             },
             Setting::FontSize => Description {
-                key: "font.size",
+                key: config::FONT_SIZE,
                 label: "Font size",
-                about: "In pixels, from 6 to 72. The font size keys change it on top of this.",
+                about: &FONT_SIZE_ABOUT,
             },
             Setting::ThemeMode => Description {
                 key: config::THEME_MODE,
@@ -106,29 +109,38 @@ impl Setting {
                         window shows each one as it is selected.",
             },
             Setting::Shell => Description {
-                key: "shell",
+                key: config::SHELL,
                 label: "Shell",
                 about: "A program and its arguments. A change applies to the next new terminal.",
             },
             Setting::OptionAsMeta => Description {
-                key: "option-as-meta",
+                key: config::OPTION_AS_META,
                 label: "Option as Meta",
                 about: "Option and a key send ESC and the key, as Alt does on Linux.",
             },
             Setting::Editor => Description {
-                key: "editor",
+                key: config::EDITOR,
                 label: "Editor",
                 about: "The command of \"Open in editor\". {file}, {line} and {column} stand for \
                         the place to open.",
             },
             Setting::CheckForUpdates => Description {
-                key: "check-for-updates",
+                key: config::CHECK_FOR_UPDATES,
                 label: "Check for updates",
                 about: "Whether an installed Ruta looks for a new release.",
             },
         }
     }
 }
+
+/// The line under the list while the row of the font size is selected.
+static FONT_SIZE_ABOUT: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "In pixels, from {} to {}. The font size keys change it on top of this.",
+        font_size::MIN,
+        font_size::MAX
+    )
+});
 
 /// The line under the list while the row of the config file is selected.
 pub(crate) const OPEN_CONFIG_ABOUT: &str =
@@ -257,10 +269,16 @@ pub(crate) enum Shown {
 /// The two values of a switch, in the order Enter moves through them.
 const OFF_ON: [&str; 2] = ["off", "on"];
 
-/// The values of `theme-mode`, in the order Enter moves through them.
-const THEME_MODES: [ThemeMode; 3] = [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark];
+/// The position of `mode` in `ThemeMode::ALL`, the order that Enter moves through.
+fn mode_index(mode: ThemeMode) -> usize {
+    ThemeMode::ALL
+        .iter()
+        .position(|each| *each == mode)
+        .unwrap_or_default()
+}
 
-/// The value of a row, and whether it is the default, which the sheet draws dim.
+/// The value of a row, and whether the file leaves its key out so its default applies, which
+/// the sheet draws dim.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Value {
     pub(crate) shown: Shown,
@@ -298,10 +316,10 @@ impl Value {
     }
 }
 
-/// The values that apply when the config file leaves a key out.
+/// The values that apply when the config file leaves out a key whose default `Config` doesn't
+/// hold.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Defaults {
-    config: Config,
     /// The login shell that a new terminal runs without `shell`.
     shell: Shell,
     /// The editor command without `editor`.
@@ -309,9 +327,8 @@ pub(crate) struct Defaults {
 }
 
 impl Defaults {
-    pub(crate) fn new(platform: Platform, shell: Shell, editor: &str) -> Defaults {
+    pub(crate) fn new(shell: Shell, editor: &str) -> Defaults {
         Defaults {
-            config: Config::defaults(platform),
             shell,
             editor: editor.to_string(),
         }
@@ -320,49 +337,30 @@ impl Defaults {
 
 /// The value of `setting` in `config`, the last good settings.
 pub(crate) fn value(setting: Setting, config: &Config, defaults: &Defaults) -> Value {
-    let default = &defaults.config;
+    let is_default = !config.sets(setting.key());
     match setting {
-        Setting::FontFamily => Value::text(
-            config::font_family_name(&config.font_family),
-            config.font_family == default.font_family,
-        ),
-        Setting::FontSize => Value::text(
-            &config.font_size.to_string(),
-            config.font_size.total_cmp(&default.font_size).is_eq(),
-        ),
+        Setting::FontFamily => {
+            Value::text(config::font_family_name(&config.font_family), is_default)
+        }
+        Setting::FontSize => Value::text(&config.font_size.to_string(), is_default),
         Setting::ThemeMode => Value::choice(
-            &THEME_MODES.map(ThemeMode::name),
-            THEME_MODES
-                .iter()
-                .position(|mode| *mode == config.theme_mode)
-                .unwrap_or_default(),
-            config.theme_mode == default.theme_mode,
+            &ThemeMode::ALL.map(ThemeMode::name),
+            mode_index(config.theme_mode),
+            is_default,
         ),
-        Setting::ThemeLight => theme_value(Appearance::Light, config, default),
-        Setting::ThemeDark => theme_value(Appearance::Dark, config, default),
+        Setting::ThemeLight => Value::text(config.theme_name(Appearance::Light), is_default),
+        Setting::ThemeDark => Value::text(config.theme_name(Appearance::Dark), is_default),
         Setting::Shell => Value::text(
             &shell_text(config.shell.as_ref().unwrap_or(&defaults.shell)),
-            config.shell.is_none(),
+            is_default,
         ),
-        Setting::OptionAsMeta => Value::switch(
-            config.option_key == OptionKey::Meta,
-            config.option_key == default.option_key,
-        ),
+        Setting::OptionAsMeta => Value::switch(config.option_key == OptionKey::Meta, is_default),
         Setting::Editor => Value::text(
             config.editor.as_deref().unwrap_or(&defaults.editor),
-            config.editor.is_none(),
+            is_default,
         ),
-        Setting::CheckForUpdates => Value::switch(
-            config.check_for_updates,
-            config.check_for_updates == default.check_for_updates,
-        ),
+        Setting::CheckForUpdates => Value::switch(config.check_for_updates, is_default),
     }
-}
-
-/// The name of the theme for `appearance`, which is the default while it is Ruta's own.
-fn theme_value(appearance: Appearance, config: &Config, default: &Config) -> Value {
-    let name = config.theme_name(appearance);
-    Value::text(name, name == default.theme_name(appearance))
 }
 
 /// A shell's program and arguments apart by spaces, with a word that holds a space in double
@@ -444,11 +442,8 @@ pub(crate) fn enter(row: Row, config: &Config) -> Step {
     };
     let written = match setting {
         Setting::ThemeMode => {
-            let current = THEME_MODES
-                .iter()
-                .position(|mode| *mode == config.theme_mode)
-                .unwrap_or_default();
-            let next = THEME_MODES[(current + 1) % THEME_MODES.len()];
+            let modes = ThemeMode::ALL;
+            let next = modes[(mode_index(config.theme_mode) + 1) % modes.len()];
             Written::Text(next.name().into())
         }
         Setting::OptionAsMeta => Written::Bool(config.option_key != OptionKey::Meta),
