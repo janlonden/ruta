@@ -245,6 +245,10 @@ fn on_windows_a_tilde_and_either_slash_resolves_against_the_home_folder() {
     }
 }
 
+// The path joins with std's `Path`, whose rules are the running system's. On Windows `C:\`
+// starts an absolute path, so the test means something only where the terminal's platform
+// and the system's agree.
+#[cfg(not(windows))]
 #[test]
 fn on_macos_and_linux_a_drive_letter_starts_no_path() {
     assert_eq!(
