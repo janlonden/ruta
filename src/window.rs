@@ -8,44 +8,39 @@ use std::time::Duration;
 
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    Action, AnyElement, AnyView, App, AsyncWindowContext, Bounds, Context, Div, Entity,
-    EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent,
-    PathPromptOptions, Pixels, Render, SharedString, Subscription, Task, TitlebarOptions,
-    WeakEntity, Window, WindowBounds, WindowId, WindowOptions, deferred, div, point, prelude::*,
-    px, relative, size,
+    Action, AnyElement, App, AsyncWindowContext, Bounds, Context, Div, Entity, FocusHandle,
+    Focusable, IntoElement, MouseButton, MouseDownEvent, PathPromptOptions, Pixels, Render,
+    SharedString, Subscription, Task, TitlebarOptions, WeakEntity, Window, WindowBounds,
+    WindowOptions, deferred, div, point, prelude::*, px, relative, size,
 };
 
 use crate::actions::{MinimizeWindow, Restart, WINDOW_CONTEXT, ZoomWindow, action};
 use crate::arrangement::Arrangement;
 use crate::closed_terminals::ClosedTerminals;
 use crate::command::{Command, Platform};
-use crate::file_search_view::FileSearchView;
 use crate::grid::{Direction, Rect, Split, TerminalId};
-use crate::keyboard::{self, FocusMove, Keyboard};
+use crate::keyboard::{self, FocusMove};
 use crate::look::{
     self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_OVER_GRID_TOP,
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, VEIL_OPACITY,
     WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
 };
 use crate::menu::Menu;
-use crate::over_grid::{KeyboardAt, KeyboardTo, Opener, OverGrid, Transition};
+use crate::over_grid::{Opener, OverGrid, Transition};
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
 use crate::preview_view::PreviewView;
 use crate::pty::Pty;
-use crate::search_in_files_view::SearchInFilesView;
 use crate::settings;
-use crate::settings_view::SettingsView;
 use crate::shell_host::FeedEvent;
 use crate::shell_host::{RestoredShell, ShellId};
 use crate::shell_program::{Shell, ShellKind};
 use crate::status::EndedNotification;
 use crate::status_poll::StatusPoll;
 use crate::terminal_view::{TerminalEvent, TerminalView};
-use crate::theme_picker_view::ThemePickerView;
 use crate::theme_trial::{self, Change};
-use crate::welcome_view::WelcomeView;
 use notifications::NotifyingMark;
+use over_grid::{Drawn, OpenBox, SubscribedView};
 
 /// How a terminal that the app opens splits the focused terminal, such as the terminal of
 /// "Open in editor".
@@ -129,71 +124,6 @@ struct ShellToShow {
     events: UnboundedReceiver<FeedEvent>,
     /// The program, for the terminal's first title and the reading of dropped paths.
     shell: Shell,
-}
-
-/// The palette, the file search, the search in files, the context menu, the rename field, the
-/// settings sheet, "Choose theme" or the welcome while it is open. These are the boxes over the
-/// grid that have the keyboard until they close, and `OverGrid` says when they open and close.
-enum OpenBox {
-    Palette(SubscribedView<PaletteView>),
-    FileSearch(SubscribedView<FileSearchView>),
-    SearchInFiles(SubscribedView<SearchInFilesView>),
-    Menu(menu::OpenMenu),
-    Rename(titles::Renaming),
-    Settings(SubscribedView<SettingsView>),
-    ThemePicker(SubscribedView<ThemePickerView>),
-    Welcome(SubscribedView<WelcomeView>),
-}
-
-/// Where the window draws a box over the grid.
-enum Drawn {
-    /// Near the top of the window, as the palette is drawn.
-    List(AnyView),
-    /// In the middle of the grid over the veil, as the settings sheet is drawn.
-    Sheet(AnyView),
-    /// Where its kind draws it: the context menu at the pointer and the rename field in the
-    /// title row.
-    ByItsKind,
-}
-
-impl OpenBox {
-    /// Where the box is drawn. "Choose theme" in the settings sheet's place, `in_place`, is
-    /// drawn where the sheet was.
-    fn drawn(&self, in_place: bool) -> Drawn {
-        match self {
-            OpenBox::Palette(subscribed) => Drawn::List(subscribed.view.clone().into()),
-            OpenBox::FileSearch(subscribed) => Drawn::List(subscribed.view.clone().into()),
-            OpenBox::SearchInFiles(subscribed) => Drawn::List(subscribed.view.clone().into()),
-            OpenBox::Welcome(subscribed) => Drawn::List(subscribed.view.clone().into()),
-            OpenBox::ThemePicker(subscribed) if in_place => {
-                Drawn::Sheet(subscribed.view.clone().into())
-            }
-            OpenBox::ThemePicker(subscribed) => Drawn::List(subscribed.view.clone().into()),
-            OpenBox::Settings(subscribed) => Drawn::Sheet(subscribed.view.clone().into()),
-            OpenBox::Menu(_) | OpenBox::Rename(_) => Drawn::ByItsKind,
-        }
-    }
-
-    /// The focus handle that gives the box the keyboard.
-    fn focus_handle(&self, cx: &App) -> FocusHandle {
-        match self {
-            OpenBox::Palette(subscribed) => subscribed.view.read(cx).focus_handle(cx),
-            OpenBox::FileSearch(subscribed) => subscribed.view.read(cx).focus_handle(cx),
-            OpenBox::SearchInFiles(subscribed) => subscribed.view.read(cx).focus_handle(cx),
-            OpenBox::Menu(open) => open.focus_handle(cx),
-            OpenBox::Rename(renaming) => renaming.focus_handle(cx),
-            OpenBox::Settings(subscribed) => subscribed.view.read(cx).focus_handle(cx),
-            OpenBox::ThemePicker(subscribed) => subscribed.view.read(cx).focus_handle(cx),
-            OpenBox::Welcome(subscribed) => subscribed.view.read(cx).focus_handle(cx),
-        }
-    }
-}
-
-/// The view of the palette, the file search, the context menu or the preview while it is
-/// open, with the window's subscription to its events. Dropping it ends the subscription.
-struct SubscribedView<V> {
-    view: Entity<V>,
-    _events: Subscription,
 }
 
 impl RutaWindow {
@@ -801,128 +731,6 @@ impl RutaWindow {
         });
     }
 
-    /// Subscribes to the events of `view` with `on_event`. The caller draws the view and gives
-    /// it the keyboard.
-    fn open_subscribed_view<V, E>(
-        view: Entity<V>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        on_event: impl Fn(&mut Self, &E, &mut Window, &mut Context<Self>) + 'static,
-    ) -> SubscribedView<V>
-    where
-        V: EventEmitter<E>,
-        E: 'static,
-    {
-        let events = cx.subscribe_in(&view, window, move |this, _, event, window, cx| {
-            on_event(this, event, window, cx);
-        });
-        SubscribedView {
-            view,
-            _events: events,
-        }
-    }
-
-    /// Opens the box that `build` makes, through `open`: `Transition::OpenBox`, or
-    /// `Transition::OpenBoxInPlace` for a box that takes the open box's place. Where the
-    /// keyboard is comes first, because a box may take the keyboard as it is built.
-    fn open_box(
-        &mut self,
-        open: fn(OpenBox) -> Transition<OpenBox, SubscribedView<PreviewView>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        build: impl FnOnce(&mut Window, &mut Context<Self>) -> OpenBox,
-    ) {
-        let at = self.keyboard_at(window, cx);
-        let new_box = build(window, cx);
-        self.apply_over_grid(open(new_box), at, window, cx);
-    }
-
-    /// Closes the box over the grid as Esc does, and gives the keyboard back to where it was
-    /// when the box opened.
-    fn close_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.change_over_grid(Transition::CloseBox, window, cx);
-    }
-
-    /// Closes the box over the grid for a click beside it.
-    fn click_outside_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.change_over_grid(Transition::ClickOutside, window, cx);
-    }
-
-    /// Changes what is drawn over the grid as `transition` says.
-    fn change_over_grid(
-        &mut self,
-        transition: Transition<OpenBox, SubscribedView<PreviewView>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let at = self.keyboard_at(window, cx);
-        self.apply_over_grid(transition, at, window, cx);
-    }
-
-    /// Changes what is drawn over the grid as `transition` with the keyboard `at` says, undoes
-    /// what each closed box showed outside it, and gives the keyboard where `OverGrid` says.
-    fn apply_over_grid(
-        &mut self,
-        transition: Transition<OpenBox, SubscribedView<PreviewView>>,
-        at: KeyboardAt,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let (over_grid, outcome) = std::mem::take(&mut self.over_grid).apply(transition, at);
-        self.over_grid = over_grid;
-        let window_id = window.window_handle().window_id();
-        for closed in &outcome.closed {
-            Self::closed(closed, window_id, cx);
-        }
-        match outcome.keyboard {
-            KeyboardTo::Stay => {}
-            KeyboardTo::Box => {
-                if let Some(open) = self.over_grid.open_box() {
-                    open.focus_handle(cx).focus(window, cx);
-                }
-            }
-            KeyboardTo::Terminal => self.focus_terminal(window, cx),
-            KeyboardTo::Sidebar => self.focus_sidebar(window, cx),
-            KeyboardTo::SidebarSelecting => self.sidebar_takes_keyboard(window, cx),
-            KeyboardTo::Preview => {
-                if let Some(preview) = self.preview() {
-                    preview.read(cx).keyboard_handle(cx).focus(window, cx);
-                }
-            }
-        }
-        cx.notify();
-    }
-
-    /// Where the keyboard is outside the boxes over the grid, and whether the sidebar is shown.
-    fn keyboard_at(&self, window: &Window, cx: &Context<Self>) -> KeyboardAt {
-        let keyboard = if self.preview_has_keyboard(window, cx) {
-            Keyboard::Preview
-        } else if self.sidebar_has_keyboard(window, cx) {
-            Keyboard::Sidebar
-        } else {
-            Keyboard::Grid
-        };
-        KeyboardAt {
-            keyboard,
-            sidebar_shown: self.sidebar_state(cx).shown,
-        }
-    }
-
-    /// The part of the window that has the keyboard. While a box over the grid has it, this is
-    /// the part the box opened from, where the keyboard goes back when the box closes.
-    pub(super) fn keyboard(&self, window: &Window, cx: &Context<Self>) -> Keyboard {
-        self.over_grid
-            .keyboard(self.keyboard_at(window, cx).keyboard)
-    }
-
-    /// Undoes what `open` in the window `window_id` showed outside its box: "Choose theme"
-    /// shows the theme that is selected in it.
-    fn closed(open: &OpenBox, window_id: WindowId, cx: &mut App) {
-        if let OpenBox::ThemePicker(_) = open {
-            theme_trial::change(Change::PickerClosed(window_id), cx);
-        }
-    }
-
     /// Runs an entry of the palette from where the keyboard returned when the palette closed,
     /// so that a command reaches the same handler as its key would there: the terminal's, the
     /// sidebar's, the preview's, the window's or the app's. A click on the update pill runs its
@@ -1088,7 +896,7 @@ impl RutaWindow {
     /// The palette, the file search, the search in files or the welcome near the top of the
     /// window, over the grid. A click beside it closes it.
     fn render_list_over_grid(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        let Drawn::List(view) = self.drawn_box()? else {
+        let Drawn::List(view) = self.drawn_box(cx)? else {
             return None;
         };
         Some(deferred(
@@ -1102,12 +910,6 @@ impl RutaWindow {
             .justify_center()
             .pt(px(look::toolbar_height(cx) + LIST_OVER_GRID_TOP)),
         ))
-    }
-
-    /// Where the open box over the grid is drawn.
-    fn drawn_box(&self) -> Option<Drawn> {
-        let open = self.over_grid.open_box()?;
-        Some(open.drawn(self.over_grid.is_in_place()))
     }
 
     /// A layer over the whole window with `content` on it. A press of one of `buttons` beside
@@ -1314,6 +1116,7 @@ mod menu;
 mod minimized;
 mod mouse;
 mod notifications;
+mod over_grid;
 mod search_in_files;
 mod settings_sheet;
 mod sidebar;

@@ -47,7 +47,7 @@ impl RutaWindow {
     /// The settings sheet over the middle of the grid, behind which the terminals stay drawn
     /// under a veil, or "Choose theme" in its place. A click on the veil closes it.
     pub(super) fn render_settings_sheet(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
-        let Drawn::Sheet(view) = self.drawn_box()? else {
+        let Drawn::Sheet(view) = self.drawn_box(cx)? else {
             return None;
         };
         let buttons = [MouseButton::Left];
