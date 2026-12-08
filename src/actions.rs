@@ -30,6 +30,10 @@ actions!(
         DecreaseFontSize,
         /// Clears the change that the two actions above made.
         ResetFontSize,
+        /// Forces the opposite of the appearance that shows, through `theme-mode`.
+        SwitchLightAndDark,
+        /// Shows the system's appearance again, through `theme-mode`.
+        FollowSystemAppearance,
         /// Enters full screen, or leaves it.
         ToggleFullScreen,
         /// Opens the config file with the editor command in a new terminal.
@@ -190,6 +194,8 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::IncreaseFontSize => Box::new(IncreaseFontSize),
         Command::DecreaseFontSize => Box::new(DecreaseFontSize),
         Command::ResetFontSize => Box::new(ResetFontSize),
+        Command::SwitchLightAndDark => Box::new(SwitchLightAndDark),
+        Command::FollowSystemAppearance => Box::new(FollowSystemAppearance),
         Command::ToggleFullScreen => Box::new(ToggleFullScreen),
         Command::OpenConfig => Box::new(OpenConfig),
         Command::MinimizeTerminal => Box::new(MinimizeTerminal),

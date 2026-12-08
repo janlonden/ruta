@@ -7,10 +7,12 @@ use gpui::{Action, Context, Div, Window, prelude::*};
 use super::RutaWindow;
 use crate::actions::{Focus, Resize, RestoreMinimized, Swap, action};
 use crate::command::Command;
+use crate::config::THEME_MODE;
 use crate::grid::Split;
 use crate::menu::Handoff;
-use crate::settings;
 use crate::sidebar::{Sidebar, View};
+use crate::themes::ThemeMode;
+use crate::{look, settings};
 
 /// The commands that the window runs and whose action carries no value, each with its
 /// action. The window makes them once, because its root element listens for them on every
@@ -108,6 +110,14 @@ impl RutaWindow {
             Command::IncreaseFontSize => settings::increase_font_size(cx),
             Command::DecreaseFontSize => settings::decrease_font_size(cx),
             Command::ResetFontSize => settings::reset_font_size(cx),
+            // The reload of the config file applies the appearance to every window.
+            Command::SwitchLightAndDark => {
+                let mode = ThemeMode::opposite_of(look::appearance(cx));
+                settings::write(THEME_MODE, mode.name(), cx);
+            }
+            Command::FollowSystemAppearance => {
+                settings::write(THEME_MODE, ThemeMode::System.name(), cx);
+            }
             Command::ToggleFullScreen => window.toggle_fullscreen(),
             Command::OpenConfig => Self::open_config(window, cx),
             Command::MinimizeTerminal => self.minimize_focused(window, cx),

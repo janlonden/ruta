@@ -22,6 +22,14 @@ light = "Solarized"
 dark = "Tokyo Night"
 ```
 
+`theme-mode` decides which appearance shows. `"system"`, the default, follows the system's light or dark, and `"light"` or `"dark"` forces one in every window:
+
+```toml
+theme-mode = "dark"
+```
+
+"Switch light and dark" in the command palette writes `theme-mode` with the opposite of the appearance that shows, and "Follow the system's appearance" writes `"system"`. Ruta changes only that line of the file.
+
 The built-in themes are Ruta, Catppuccin, Dracula, Gruvbox, Nord, Rosé Pine, Solarized and Tokyo Night. Nord has a theme for dark only. A name that is no theme for its appearance is a problem of the config file, and the problem lists the names that are.
 
 The `[colors]` table sets colors on top of the theme in use. Its tables `[colors.light]` and `[colors.dark]` take these keys: `window-background`, `unfocused-terminal-background`, `terminal-background`, `box-background`, `foreground`, `dim`, `accent`, `cursor`, and `ansi`, a list of the 16 colors from black to bright white. A color is written as `"#rrggbb"`.

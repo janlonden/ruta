@@ -129,6 +129,8 @@ pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::IncreaseFontSize
         | Command::DecreaseFontSize
         | Command::ResetFontSize
+        | Command::SwitchLightAndDark
+        | Command::FollowSystemAppearance
         | Command::ToggleFullScreen
         | Command::OpenConfig
         | Command::NewTerminalInFolder

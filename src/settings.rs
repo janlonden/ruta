@@ -166,6 +166,10 @@ pub(crate) fn apply(result: Result<Config, ConfigError>, cx: &mut App) {
         settings.config = settings.config.with_installed_font(&installed);
         look::record_window_button_font_installed(&installed, cx);
     }
+    let mode = settings.config.theme_mode;
+    if mode != config(cx).theme_mode {
+        look::force_appearance(mode, cx);
+    }
     cx.set_global(settings);
     set_write_problem(None, cx);
     cx.refresh_windows();
@@ -175,14 +179,6 @@ pub(crate) fn apply(result: Result<Config, ConfigError>, cx: &mut App) {
 /// thread, and leaves the rest of the file as it is. The reload of the file applies the value.
 /// A write that fails changes nothing, and the problems box says why under the config file's
 /// heading until a write succeeds or the file is read again.
-// Only the window tests call it, and they run on macOS and Linux.
-#[cfg_attr(
-    not(all(test, unix)),
-    expect(
-        dead_code,
-        reason = "the settings sheet, \"Switch light and dark\" and \"Choose theme\" don't call it yet"
-    )
-)]
 pub(crate) fn write(key: &str, value: impl Into<toml_edit::Value>, cx: &mut App) {
     // `watch` names the path before the first window opens, so only a test without it has no
     // file to write.

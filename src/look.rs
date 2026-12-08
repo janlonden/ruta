@@ -15,6 +15,7 @@ use crate::config::{self, KeyLabel};
 use crate::markdown::task::Gap;
 use crate::markdown::{Heading, LargeHeading};
 use crate::preview::PillWidths;
+use crate::themes::{Appearance, ThemeMode};
 use crate::{font_size, settings};
 
 /// The height of a line of terminal text, as a multiple of the font size.
@@ -318,17 +319,19 @@ const PROBLEMS_SHADOW_LIGHT: [Shadow; 1] = [Shadow {
     opacity: 0.12,
 }];
 
-/// Whether the system appearance is dark.
+/// Whether the system appearance is dark. On macOS a forced `theme-mode` is the appearance
+/// that the windows report.
 struct Dark(bool);
 
 impl Global for Dark {}
 
-/// The colors of the system's current appearance, from the config file.
+/// The colors of the appearance that shows, from the config file.
 pub(crate) fn theme(cx: &App) -> &Theme {
     let config = settings::config(cx);
-    match cx.try_global::<Dark>() {
-        Some(Dark(true)) => &config.dark,
-        _ => &config.light,
+    if is_dark(cx) {
+        &config.dark
+    } else {
+        &config.light
     }
 }
 
@@ -354,9 +357,28 @@ pub(crate) fn has_window_button_font(cx: &App) -> bool {
     )
 }
 
-/// Whether the system shows the dark appearance.
+/// The appearance that shows: the system's, unless `theme-mode` forces one.
+pub(crate) fn appearance(cx: &App) -> Appearance {
+    let system = match cx.try_global::<Dark>() {
+        Some(Dark(true)) => Appearance::Dark,
+        Some(Dark(false)) | None => Appearance::Light,
+    };
+    settings::config(cx).theme_mode.appearance(system)
+}
+
+/// Gives the parts of every window that the system draws, such as the macOS window buttons,
+/// the appearance that `mode` forces, or the system's. On macOS the windows then report the
+/// forced appearance, and they report the system's again once `mode` forces none.
+pub(crate) fn force_appearance(mode: ThemeMode, cx: &App) {
+    cx.set_window_appearance(mode.forced().map(|appearance| match appearance {
+        Appearance::Light => WindowAppearance::Light,
+        Appearance::Dark => WindowAppearance::Dark,
+    }));
+}
+
+/// Whether the dark appearance shows.
 pub(crate) fn is_dark(cx: &App) -> bool {
-    matches!(cx.try_global::<Dark>(), Some(Dark(true)))
+    appearance(cx) == Appearance::Dark
 }
 
 /// The family of the one font, from the config file. GPUI Kit's theme takes only the family,

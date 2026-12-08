@@ -29,6 +29,11 @@ pub(crate) enum Command {
     DecreaseFontSize,
     /// Clears the change that the two commands above made.
     ResetFontSize,
+    /// Writes `theme-mode` in the config file to force the opposite of the appearance that
+    /// shows.
+    SwitchLightAndDark,
+    /// Writes `theme-mode` in the config file to show the system's appearance again.
+    FollowSystemAppearance,
     ToggleFullScreen,
     /// Opens the config file with the editor command in a new terminal.
     OpenConfig,
@@ -240,7 +245,7 @@ const NO_RESTORE: Description = Description::new("", "", "", "");
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 74] = [
+    pub(crate) const ALL: [Command; 76] = [
         Command::CommandPalette,
         Command::NewTerminal,
         Command::NewTerminalInFolder,
@@ -263,6 +268,8 @@ impl Command {
         Command::IncreaseFontSize,
         Command::DecreaseFontSize,
         Command::ResetFontSize,
+        Command::SwitchLightAndDark,
+        Command::FollowSystemAppearance,
         Command::ToggleFullScreen,
         Command::OpenConfig,
         Command::MinimizeTerminal,
@@ -418,6 +425,8 @@ impl Command {
             | Command::IncreaseFontSize
             | Command::DecreaseFontSize
             | Command::ResetFontSize
+            | Command::SwitchLightAndDark
+            | Command::FollowSystemAppearance
             | Command::ToggleFullScreen
             | Command::OpenConfig
             | Command::MinimizeTerminal
@@ -592,6 +601,16 @@ impl Command {
                 Description::new("reset-font-size", "Reset font size", "cmd-0", "ctrl-alt-0")
                     .on_windows("ctrl-0")
             }
+            // The config file can bind a key to them (`docs/design.md`, Look).
+            Command::SwitchLightAndDark => {
+                Description::new("switch-light-and-dark", "Switch light and dark", "", "")
+            }
+            Command::FollowSystemAppearance => Description::new(
+                "follow-system-appearance",
+                "Follow the system's appearance",
+                "",
+                "",
+            ),
             // F11 is the full screen key of GNOME Terminal and Konsole, so it doesn't reach a
             // program in a terminal on Linux.
             Command::ToggleFullScreen => Description::new(

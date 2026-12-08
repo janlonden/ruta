@@ -462,6 +462,31 @@ fn a_theme_file_of_the_user_is_a_theme_and_its_problems_are_problems_of_the_conf
 }
 
 #[test]
+fn theme_mode_follows_the_system_by_default_and_the_file_can_force_light_or_dark() {
+    assert_eq!(parse("").unwrap().theme_mode, ThemeMode::System);
+    assert_eq!(
+        parse("theme-mode = \"system\"\n").unwrap().theme_mode,
+        ThemeMode::System
+    );
+    assert_eq!(
+        parse("theme-mode = \"light\"\n").unwrap().theme_mode,
+        ThemeMode::Light
+    );
+    assert_eq!(
+        parse("theme-mode = \"dark\"\n").unwrap().theme_mode,
+        ThemeMode::Dark
+    );
+    let problems = problems("theme-mode = \"night\"\n");
+    assert_eq!(problems.len(), 1);
+    assert!(
+        problems[0].starts_with(
+            "line 1: unknown variant `night`, expected one of `system`, `light`, `dark`"
+        ),
+        "{problems:?}"
+    );
+}
+
+#[test]
 fn the_editor_command_is_kept() {
     let config = parse("editor = \"nvim\"\n").unwrap();
     assert_eq!(config.editor.as_deref(), Some("nvim"));

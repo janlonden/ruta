@@ -545,6 +545,23 @@ mod screenshots {
     }
 
     #[test]
+    fn theme_mode_dark_paints_the_dark_theme_while_the_system_shows_light() {
+        let (mut cx, window) = screenshot_window(&testing::folder("shot-theme-mode"));
+        let dark = Theme::dark().terminal_background;
+        let before = screenshot(&mut cx, window);
+        assert_eq!(count(&before, 100.0..200.0, 200.0..220.0, is(dark)), 0);
+
+        change_config(&mut cx, window, "theme-mode = \"dark\"\n");
+        let after = screenshot(&mut cx, window);
+        assert!(area_is(&after, 100.0..200.0, 200.0..220.0, dark));
+
+        change_config(&mut cx, window, "theme-mode = \"system\"\n");
+        let light = Theme::light().terminal_background;
+        let system = screenshot(&mut cx, window);
+        assert!(area_is(&system, 100.0..200.0, 200.0..220.0, light));
+    }
+
+    #[test]
     fn the_problems_of_the_file_are_painted_over_the_bottom_of_the_grid() {
         let (mut cx, window) = screenshot_window(&testing::folder("shot-problem"));
         let red = Theme::light().ansi[1];
@@ -710,5 +727,83 @@ fn writes_of_one_key_in_a_row_leave_the_last_value(cx: &mut TestAppContext) {
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         "scrollback = 4000\n"
+    );
+}
+
+/// The terminal background of the colors that show.
+fn terminal_background(cx: &mut VisualTestContext) -> Rgb {
+    cx.update(|_, cx| look::theme(cx).terminal_background)
+}
+
+#[gpui::test]
+fn switch_light_and_dark_forces_the_other_appearance_and_keeps_the_files_comments(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("switch-appearance");
+    let path = folder.join("ruta").join("config.toml");
+    testing::write(
+        &folder,
+        "ruta/config.toml",
+        "# Mine\neditor = \"vim\" # the one\n\n[grid]\ncolumns = 30\n",
+    );
+    let (_, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
+    cx.run_until_parked();
+    let (light, dark) = (
+        crate::colors::Theme::light().terminal_background,
+        crate::colors::Theme::dark().terminal_background,
+    );
+    assert_eq!(terminal_background(&mut cx), light);
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("switch light and dark", &mut cx);
+    wait_for("the dark colors", &mut cx, |cx| {
+        terminal_background(cx) == dark
+    });
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "# Mine\neditor = \"vim\" # the one\ntheme-mode = \"dark\"\n\n[grid]\ncolumns = 30\n"
+    );
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("switch light and dark", &mut cx);
+    wait_for("the light colors", &mut cx, |cx| {
+        terminal_background(cx) == light
+    });
+    assert!(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("theme-mode = \"light\"\n")
+    );
+}
+
+#[gpui::test]
+fn follow_the_systems_appearance_writes_system_and_shows_the_systems_colors(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("follow-appearance");
+    let path = folder.join("ruta").join("config.toml");
+    testing::write(
+        &folder,
+        "ruta/config.toml",
+        "theme-mode = \"dark\" # at night\n",
+    );
+    let (_, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
+    cx.run_until_parked();
+    assert_eq!(
+        terminal_background(&mut cx),
+        crate::colors::Theme::dark().terminal_background
+    );
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    type_line("follow the system's appearance", &mut cx);
+    let light = crate::colors::Theme::light().terminal_background;
+    wait_for("the system's light colors", &mut cx, |cx| {
+        terminal_background(cx) == light
+    });
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "theme-mode = \"system\" # at night\n"
     );
 }

@@ -18,7 +18,7 @@ use crate::font_size;
 use crate::grid::GridSize;
 use crate::keys::OptionKey;
 use crate::shell_program::Shell;
-use crate::themes::{self, Appearance, ColorsTable, ThemeFile};
+use crate::themes::{self, Appearance, ColorsTable, ThemeFile, ThemeMode};
 
 pub(crate) mod edit;
 mod file;
@@ -28,6 +28,8 @@ pub(crate) use file::is_program;
 pub use file::path;
 pub(crate) use file::{load, make_folder, write};
 
+/// The key that forces light or dark, which "Switch light and dark" writes.
+pub(crate) const THEME_MODE: &str = "theme-mode";
 /// The name of the folder of the user's theme files, next to the config file.
 pub(crate) const THEMES_FOLDER: &str = "themes";
 /// The columns of the grid when the config file sets none.
@@ -73,6 +75,8 @@ pub(crate) struct Config {
     pub(crate) light: Theme,
     /// The colors in dark mode.
     pub(crate) dark: Theme,
+    /// Whether the system's appearance shows, or light or dark is forced, from `theme-mode`.
+    pub(crate) theme_mode: ThemeMode,
     /// The command that opens a file. `None` means the platform's default, which
     /// `editor::default_editor` gives.
     pub(crate) editor: Option<String>,
@@ -116,6 +120,7 @@ impl Config {
             font_size: font_size::DEFAULT,
             light: Theme::light(),
             dark: Theme::dark(),
+            theme_mode: ThemeMode::System,
             editor: None,
             option_key: OptionKey::Character,
             shell: None,
@@ -232,6 +237,9 @@ impl Config {
         );
         config.light = light.unwrap_or(config.light);
         config.dark = dark.unwrap_or(config.dark);
+        if let Some(mode) = file.theme_mode {
+            config.theme_mode = mode;
+        }
 
         let colors = file.colors.unwrap_or_default();
         let (light, dark, found) = colors.apply("colors.", &config.light, &config.dark);
@@ -781,6 +789,8 @@ struct File {
     grid: Option<GridTable>,
     font: Option<FontTable>,
     theme: Option<ThemeTable>,
+    #[serde(rename = "theme-mode")]
+    theme_mode: Option<ThemeMode>,
     colors: Option<ColorsTable>,
     keys: Option<BTreeMap<String, String>>,
     editor: Option<String>,

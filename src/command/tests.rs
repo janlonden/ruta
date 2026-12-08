@@ -375,6 +375,29 @@ fn closing_all_folders_works_in_the_window_from_the_palette_and_has_no_key() {
 }
 
 #[test]
+fn switching_light_and_dark_and_following_the_system_work_from_the_palette_and_have_no_key() {
+    assert_command(
+        "switch-light-and-dark",
+        "Switch light and dark",
+        "",
+        "",
+        Scope::Window,
+    );
+    assert_command(
+        "follow-system-appearance",
+        "Follow the system's appearance",
+        "",
+        "",
+        Scope::Window,
+    );
+    for name in ["switch-light-and-dark", "follow-system-appearance"] {
+        let command = Command::from_name(name).unwrap();
+        assert_eq!(command.default_keys(Platform::Windows), "");
+        assert!(command.in_palette());
+    }
+}
+
+#[test]
 fn about_ruta_works_in_a_window_from_the_palette_and_has_no_key() {
     assert_command("about", "About Ruta", "", "", Scope::Window);
     let about = Command::from_name("about").unwrap();

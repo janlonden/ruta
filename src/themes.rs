@@ -46,6 +46,50 @@ pub(crate) enum Appearance {
     Dark,
 }
 
+/// Which appearance shows, from `theme-mode` in the config file: the system's, or light or
+/// dark whatever the system shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum ThemeMode {
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemeMode {
+    /// The appearance that forces the opposite of `shown`, which "Switch light and dark"
+    /// writes.
+    pub(crate) fn opposite_of(shown: Appearance) -> ThemeMode {
+        match shown {
+            Appearance::Light => ThemeMode::Dark,
+            Appearance::Dark => ThemeMode::Light,
+        }
+    }
+
+    /// The forced appearance, or `None` when the system's shows.
+    pub(crate) fn forced(self) -> Option<Appearance> {
+        match self {
+            ThemeMode::System => None,
+            ThemeMode::Light => Some(Appearance::Light),
+            ThemeMode::Dark => Some(Appearance::Dark),
+        }
+    }
+
+    /// The appearance that shows while the system shows `system`.
+    pub(crate) fn appearance(self, system: Appearance) -> Appearance {
+        self.forced().unwrap_or(system)
+    }
+
+    /// The value as the config file writes it.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            ThemeMode::System => "system",
+            ThemeMode::Light => "light",
+            ThemeMode::Dark => "dark",
+        }
+    }
+}
+
 /// The themes of one name, from a theme file or built into Ruta.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ThemeFile {
