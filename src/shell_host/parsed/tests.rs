@@ -21,7 +21,7 @@ const SIZE: Size = Size {
 #[test]
 fn a_bell_in_a_synchronized_update_that_a_connect_ends_sets_the_attention_mark() {
     for delivery in [Delivery::Sent, Delivery::Kept] {
-        let mut terminal = ParsedTerminal::new(SIZE);
+        let mut terminal = ParsedTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
         terminal.advance(b"\x1b[?2026hbefore the bell\x07", delivery);
         assert!(
             terminal.take_replay().bell,
@@ -46,7 +46,7 @@ fn png() -> Vec<u8> {
 /// character cell at `line` and `column` shows an image.
 fn window_shows_image(bytes: &[u8], line: i32, column: usize) -> bool {
     let mut term = alacritty_terminal::term::Term::new(
-        crate::pty::term_config(),
+        crate::pty::term_config(crate::config::SCROLLBACK_LINES),
         &SIZE,
         alacritty_terminal::event::VoidListener,
     );
@@ -66,7 +66,7 @@ fn transmit(controls: &str, data: &[u8]) -> Vec<u8> {
 
 #[test]
 fn the_state_rebuilds_the_images_on_the_screen_and_in_the_scrollback() {
-    let mut terminal = ParsedTerminal::new(SIZE);
+    let mut terminal = ParsedTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
     terminal.advance(&transmit("a=T,f=100,i=1", &png()), Delivery::Kept);
     terminal.advance(&"\r\n".repeat(30).into_bytes(), Delivery::Kept);
     terminal.advance(b"text ", Delivery::Kept);
@@ -89,7 +89,7 @@ fn a_transmission_by_file_reaches_the_window_as_the_data_of_the_file() {
     let folder = testing::folder("parsed-image-file");
     let path = folder.join("image.png");
     std::fs::write(&path, png()).unwrap();
-    let mut terminal = ParsedTerminal::new(SIZE);
+    let mut terminal = ParsedTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
     let command = transmit("a=T,f=100,t=f,i=1", path.to_string_lossy().as_bytes());
 
     let forward = terminal
@@ -107,7 +107,7 @@ fn a_temporary_file_that_the_protocol_names_is_deleted_after_the_read() {
         std::process::id()
     ));
     std::fs::write(&path, png()).unwrap();
-    let mut terminal = ParsedTerminal::new(SIZE);
+    let mut terminal = ParsedTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
     let command = transmit("a=T,f=100,t=t,i=1", path.to_string_lossy().as_bytes());
 
     let forward = terminal

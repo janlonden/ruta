@@ -17,12 +17,14 @@ use super::TerminalView;
 use super::images::{self, Layers, Part, Wanted};
 use crate::character_cells::CharacterCellSize;
 use crate::colors::{CharacterCellColors, Highlight, Theme};
+use crate::cursor;
 use crate::joining_characters::{self, Pen, Rect, Shape};
 use crate::locking::lock;
 use crate::look::{
     self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, HIGHLIGHT_SHARE, LINE_HEIGHT, TEXT_LINE_THICKNESS,
 };
 use crate::pty::Size;
+use crate::settings;
 
 /// Paints the visible character cells of one terminal and resizes the PTY to fit.
 pub(super) struct TerminalElement {
@@ -145,6 +147,7 @@ impl Element for TerminalElement {
         let theme = look::theme(cx);
         let view = self.view.read(cx);
         let focused = view.focus_handle.is_focused(window);
+        let blinked_off = view.is_blinked_off();
         let marked_text = view.marked_text.as_str();
         let search = view.search();
         let shown_link = view.shown_link();
@@ -154,6 +157,11 @@ impl Element for TerminalElement {
         let held_images = lock(&held_images);
         let mut parts: Vec<Part> = Vec::new();
         let content = term.renderable_content();
+        let cursor_shape = cursor::drawn_shape(
+            content.cursor.shape,
+            term.cursor_style(),
+            settings::config(cx).cursor,
+        );
         let display_offset = content.display_offset as i32;
         let mut marks = search
             .map(|search| search.marks(&term, GridPoint::new(Line(-display_offset), Column(0))));
@@ -176,7 +184,7 @@ impl Element for TerminalElement {
             }
 
             let selected = content.selection.is_some_and(|range| {
-                range.contains_cell(&indexed, content.cursor.point, content.cursor.shape)
+                range.contains_cell(&indexed, content.cursor.point, cursor_shape)
             });
             let found = marks.as_mut().and_then(|marks| marks.at(indexed.point));
             let highlight = Highlight::new(found, selected);
@@ -250,18 +258,19 @@ impl Element for TerminalElement {
         } else {
             CursorStyle::IBeam
         };
-        let mut cursor = (content.mode.contains(TermMode::SHOW_CURSOR) && cursor_visible)
-            .then(|| {
-                cursor_quad(
-                    theme,
-                    content.cursor.shape,
-                    focused,
-                    cursor_origin,
-                    character_cell_width,
-                    character_cell_height,
-                )
-            })
-            .flatten();
+        let mut cursor =
+            (content.mode.contains(TermMode::SHOW_CURSOR) && cursor_visible && !blinked_off)
+                .then(|| {
+                    cursor_quad(
+                        theme,
+                        cursor_shape,
+                        focused,
+                        cursor_origin,
+                        character_cell_width,
+                        character_cell_height,
+                    )
+                })
+                .flatten();
         let wanted = Wanted::of(&held_images, &parts, &view.decodes);
         drop(held_images);
         drop(term);
@@ -410,18 +419,22 @@ impl Element for TerminalElement {
                 if !phase.bubble() || !hitbox.is_hovered(window) {
                     return;
                 }
-                // The first click on a terminal that doesn't have the keyboard, with any
-                // button, only gives it the keyboard. It selects nothing and reaches no
-                // program.
+                // The first click on a terminal that doesn't have the keyboard only gives it the
+                // keyboard, except a right-click that opens the context menu. It selects
+                // nothing and reaches no program.
                 let had_focus = focus_handle.is_focused(window);
                 focus_handle.focus(window, cx);
-                if !had_focus {
+                if !had_focus && !view.read(cx).opens_menu(event) {
                     cx.stop_propagation();
                     return;
                 }
                 let position = event.position - bounds.origin;
                 if view.update(cx, |view, cx| view.mouse_down(position, event, cx)) {
-                    window.capture_pointer(hitbox.id);
+                    // Only a press that holds a button follows the pointer out of the text. The
+                    // context menu takes the pointer at once.
+                    if view.read(cx).mouse.is_pressed() {
+                        window.capture_pointer(hitbox.id);
+                    }
                     cx.stop_propagation();
                 }
             }

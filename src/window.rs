@@ -17,6 +17,7 @@ use gpui::{
 
 use crate::actions::{MinimizeWindow, Restart, WINDOW_CONTEXT, ZoomWindow, action};
 use crate::arrangement::Arrangement;
+use crate::closed_terminals::ClosedTerminals;
 use crate::command::{Command, Platform};
 use crate::file_search_view::FileSearchView;
 use crate::grid::{Direction, Rect, Split, TerminalId};
@@ -26,13 +27,14 @@ use crate::look::{
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, TrialEnd,
     VEIL_OPACITY, WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
 };
+use crate::menu::Menu;
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
 use crate::pty::{Event, Pty};
 use crate::search_in_files_view::SearchInFilesView;
 use crate::settings;
 use crate::settings_view::SettingsView;
-use crate::shell_host::ShellId;
+use crate::shell_host::{RestoredShell, ShellId};
 use crate::shell_program::{Shell, ShellKind};
 use crate::terminal_view::{TerminalEvent, TerminalView};
 use crate::welcome_view::WelcomeView;
@@ -73,6 +75,9 @@ pub(crate) struct RutaWindow {
     /// The Claude Code session of each terminal that the window last told the shell host, so
     /// that it tells only a change. A terminal that the window hasn't told yet is missing.
     claude_sessions: HashMap<TerminalId, Option<crate::claude_session::SessionId>>,
+    /// The terminals that the close command ended, which "Reopen closed terminal" brings
+    /// back. A window keeps them in memory only (`docs/design.md`, Grid and terminals).
+    closed_terminals: ClosedTerminals,
     /// Why the shell of the last new terminal couldn't start, until a shell starts or the
     /// config file changes.
     shell_problem: Option<String>,
@@ -206,6 +211,7 @@ impl RutaWindow {
             install_terminal: None,
             folders: HashMap::new(),
             claude_sessions: HashMap::new(),
+            closed_terminals: ClosedTerminals::default(),
             shell_problem: None,
             arrangement,
             terminals: HashMap::new(),
@@ -377,24 +383,54 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) -> Option<TerminalId> {
         let (arrangement, id) = self.arrangement.split(split).ok()?;
-        // The new terminal takes the keyboard. The config file's terminal opens after a task, so
-        // a box may have opened in the meantime, and it closes rather than stay drawn without
-        // the keyboard.
-        self.close_box(window, cx);
-        self.set_arrangement(arrangement, window, cx);
-        let started = self.start_shell(id, folder, shell, None, None, window, cx);
-        self.focus_terminal(window, cx);
+        let started = self.open_placed(
+            arrangement,
+            id,
+            folder,
+            shell,
+            None,
+            &RestoredShell::default(),
+            window,
+            cx,
+        );
         started.then_some(id)
     }
 
+    /// Takes `arrangement`, which has placed the new terminal `id`, and starts its shell as
+    /// `start_shell` does. The new terminal takes the keyboard. Says whether the shell started.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "GPUI's window and context come on top of the terminal's parts"
+    )]
+    fn open_placed(
+        &mut self,
+        arrangement: Arrangement,
+        id: TerminalId,
+        folder: &Path,
+        shell: Option<&Shell>,
+        name: Option<&str>,
+        restored: &RestoredShell,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        // The config file's terminal opens after a task, so a box may have opened in the
+        // meantime, and it closes rather than stay drawn without the keyboard.
+        self.close_box(window, cx);
+        self.set_arrangement(arrangement, window, cx);
+        let started = self.start_shell(id, folder, shell, name, restored, window, cx);
+        self.focus_terminal(window, cx);
+        started
+    }
+
     /// Starts the shell of a terminal that the arrangement already has, with `name` as its
-    /// rename, below the text of `terminal_file` when it names one. A Claude Code session that
-    /// the file records is resumed in the new shell, with a line typed as the user would type
-    /// it, so that it shows in the shell's history (`docs/design.md`, Windows and quitting).
+    /// rename, below the restored text of `restored`. A Claude Code session that `restored`
+    /// names is resumed in the new shell, with a line typed as the user would type it, so that
+    /// it shows in the shell's history (`docs/design.md`, Windows and quitting).
     /// The shell is `shell`, else the config file's, else the window's. When the shell can't
     /// start, the terminal leaves the arrangement and the problems box says why. Says whether
     /// the shell started.
-    // The arguments are the parts of a terminal that `from_saved` and a split each have.
+    // The arguments are the parts of a terminal that `from_saved`, a split and a reopen each
+    // have.
     #[allow(clippy::too_many_arguments)]
     fn start_shell(
         &mut self,
@@ -402,12 +438,11 @@ impl RutaWindow {
         folder: &Path,
         shell: Option<&Shell>,
         name: Option<&str>,
-        terminal_file: Option<&str>,
+        restored_shell: &RestoredShell,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
         let shell = self.shell_to_run(shell, cx);
-        let restored_shell = shell_host::take_restored_shell(terminal_file, cx);
         let (pty, events) =
             match shell_host::spawn(&shell, folder, &restored_shell.restored_text, cx) {
                 Ok(spawned) => spawned,
@@ -501,6 +536,19 @@ impl RutaWindow {
                     TerminalEvent::OpenFile { path, position } => {
                         let target = crate::sidebar::Target::File(path.clone());
                         this.open_preview(target, *position, Opener::Terminal, window, cx);
+                    }
+                    TerminalEvent::OpenMenu {
+                        position,
+                        selection,
+                        link,
+                    } => {
+                        let menu = Menu::for_text(
+                            *selection,
+                            link.clone(),
+                            settings::config(cx),
+                            Platform::current(),
+                        );
+                        this.open_terminal_menu(id, menu, *position, window, cx);
                     }
                 },
             ),
@@ -1138,6 +1186,7 @@ pub(crate) fn home_folder() -> PathBuf {
 
 mod attention;
 mod claude_session;
+mod closing;
 mod commands;
 mod file_search;
 mod menu;

@@ -46,6 +46,8 @@ pub(crate) enum Step {
         lines: i32,
         drag: bool,
     },
+    /// A right-click opens the context menu at the pointer.
+    OpenMenu,
 }
 
 impl TextMouse {
@@ -85,8 +87,8 @@ impl TextMouse {
     }
 
     /// A button going down in `character_cell`, the `click_count`th click in a row. Returns
-    /// `None` when the press doesn't belong to the text: a button other than the left one,
-    /// outside a mouse mode.
+    /// `None` when the press doesn't belong to the text: the middle button outside a mouse
+    /// mode.
     #[must_use]
     pub(crate) fn down(
         &self,
@@ -96,6 +98,9 @@ impl TextMouse {
         modifiers: Modifiers,
         mode: TermMode,
     ) -> Option<(TextMouse, Step)> {
+        if opens_menu(button, mode, modifiers.shift) {
+            return Some((*self, Step::OpenMenu));
+        }
         let press = press(button, mode, modifiers.shift)?;
         let pressed = TextMouse {
             press: Some(press),
@@ -273,6 +278,12 @@ struct Report {
 /// and scrolling. Shift held down selects, as in other terminals.
 fn goes_to_program(mode: TermMode, shift: bool) -> bool {
     mode.intersects(TermMode::MOUSE_MODE) && !shift
+}
+
+/// Whether a press of `button` in the text opens the context menu: a right-click, unless a
+/// program in mouse mode gets it (`docs/design.md`, Mouse).
+pub(crate) fn opens_menu(button: Button, mode: TermMode, shift: bool) -> bool {
+    button == Button::Right && !goes_to_program(mode, shift)
 }
 
 /// A mouse button that went down in the text, and whether the press went to the program as a

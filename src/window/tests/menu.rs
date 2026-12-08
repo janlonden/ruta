@@ -6,12 +6,12 @@ use super::*;
 use crate::menu::Handoff;
 use crate::window::sidebar::Handoffs;
 
-fn right_click(position: gpui::Point<Pixels>, cx: &mut VisualTestContext) {
+pub(super) fn right_click(position: gpui::Point<Pixels>, cx: &mut VisualTestContext) {
     cx.simulate_mouse_down(position, MouseButton::Right, Modifiers::default());
     cx.simulate_mouse_up(position, MouseButton::Right, Modifiers::default());
 }
 
-fn menu_labels(
+pub(super) fn menu_labels(
     window: &WindowHandle<RutaWindow>,
     cx: &mut VisualTestContext,
 ) -> Option<Vec<String>> {

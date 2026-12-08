@@ -13,6 +13,7 @@ use serde::Deserialize;
 
 use crate::colors::Theme;
 use crate::command::{Command, Platform};
+use crate::cursor::{self, Cursor};
 use crate::editor;
 use crate::font_size;
 use crate::grid::GridSize;
@@ -38,6 +39,15 @@ pub(crate) const SHELL: &str = "shell";
 pub(crate) const OPTION_AS_META: &str = "option-as-meta";
 pub(crate) const EDITOR: &str = "editor";
 pub(crate) const CHECK_FOR_UPDATES: &str = "check-for-updates";
+/// The key of the lines of scrollback that a new terminal keeps.
+const SCROLLBACK: &str = "scrollback";
+/// The lines of scrollback when the config file sets none, alacritty's default
+/// (`docs/design.md`, Terminal features).
+pub(crate) const SCROLLBACK_LINES: usize = 10_000;
+/// The lines of scrollback that the config file may set.
+const SCROLLBACK_RANGE: RangeInclusive<usize> = 0..=100_000;
+const CURSOR_SHAPE: &str = "cursor.shape";
+const CURSOR_BLINK: &str = "cursor.blink";
 /// The name of the folder of the user's theme files, next to the config file.
 pub(crate) const THEMES_FOLDER: &str = "themes";
 /// The columns of the grid when the config file sets none.
@@ -125,6 +135,12 @@ pub(crate) struct Config {
     /// Whether an Installed Ruta looks for an Update, from `check-for-updates`
     /// (`docs/design.md`, Updates).
     pub(crate) check_for_updates: bool,
+    /// The lines of scrollback that a new terminal keeps, from `scrollback`. A running
+    /// terminal keeps the size it started with (`docs/design.md`, Terminal features).
+    pub(crate) scrollback: usize,
+    /// The cursor of a terminal whose program sets none, from `cursor.shape` and
+    /// `cursor.blink`.
+    pub(crate) cursor: Cursor,
     /// The commands that have a key, and the key as the file writes it.
     keys: BTreeMap<Command, String>,
     /// The keys of the settings that the file sets, which the settings sheet draws in the text
@@ -169,6 +185,8 @@ impl Config {
             option_key: OptionKey::Character,
             shell: None,
             check_for_updates: true,
+            scrollback: SCROLLBACK_LINES,
+            cursor: Cursor::default(),
             keys: Command::ALL
                 .into_iter()
                 .map(|command| (command, command.default_keys(platform).to_string()))
@@ -239,7 +257,7 @@ impl Config {
                 .and_then(|length| config.grid.with_columns(length))
             {
                 Some(size) => config.grid = size,
-                None => problems.push(grid_problem("grid.columns", columns, GridSize::COLUMNS)),
+                None => problems.push(range_problem("grid.columns", columns, GridSize::COLUMNS)),
             }
         }
         if let Some(rows) = grid.rows {
@@ -248,7 +266,7 @@ impl Config {
                 .and_then(|length| config.grid.with_rows(length))
             {
                 Some(size) => config.grid = size,
-                None => problems.push(grid_problem("grid.rows", rows, GridSize::ROWS)),
+                None => problems.push(range_problem("grid.rows", rows, GridSize::ROWS)),
             }
         }
 
@@ -344,6 +362,35 @@ impl Config {
         }
         if let Some(check_for_updates) = file.check_for_updates {
             config.check_for_updates = check_for_updates;
+        }
+        if let Some(lines) = file.scrollback {
+            match usize::try_from(lines)
+                .ok()
+                .filter(|lines| SCROLLBACK_RANGE.contains(lines))
+            {
+                Some(lines) => config.scrollback = lines,
+                None => problems.push(range_problem(SCROLLBACK, lines, SCROLLBACK_RANGE)),
+            }
+        }
+        let cursor = file.cursor.unwrap_or_default();
+        if let Some(value) = cursor.shape {
+            match value.as_str().and_then(cursor::Shape::from_name) {
+                Some(shape) => config.cursor.shape = shape,
+                None => problems.push(format!(
+                    "{CURSOR_SHAPE} must be {}, not {}",
+                    spoken_list(&cursor::Shape::ALL.map(cursor::Shape::name), "or"),
+                    as_written(&value)
+                )),
+            }
+        }
+        if let Some(value) = cursor.blink {
+            match value.as_bool() {
+                Some(blink) => config.cursor.blink = blink,
+                None => problems.push(format!(
+                    "{CURSOR_BLINK} must be true or false, not {}",
+                    as_written(&value)
+                )),
+            }
         }
 
         let (keys, key_problems) = file.keys.unwrap_or_default().into_iter().fold(
@@ -891,8 +938,8 @@ fn as_written(value: &toml::Value) -> String {
     }
 }
 
-/// The problem with `value` for the grid's `name`, which must lie in `range`.
-fn grid_problem(name: &str, value: i64, range: RangeInclusive<u16>) -> String {
+/// The problem with `value` for the key `name`, which must lie in `range`.
+fn range_problem(name: &str, value: i64, range: RangeInclusive<impl fmt::Display>) -> String {
     format!(
         "{name} must be from {} to {}, not {value}",
         range.start(),
@@ -930,6 +977,8 @@ struct File {
     option_as_meta: Option<bool>,
     #[serde(rename = "check-for-updates")]
     check_for_updates: Option<bool>,
+    scrollback: Option<i64>,
+    cursor: Option<CursorTable>,
 }
 
 impl File {
@@ -972,6 +1021,14 @@ struct GridTable {
 struct ThemeTable {
     light: Option<String>,
     dark: Option<String>,
+}
+
+// `toml::Value` for the reason of `File::theme_mode`.
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct CursorTable {
+    shape: Option<toml::Value>,
+    blink: Option<toml::Value>,
 }
 
 #[derive(Deserialize, Default)]
