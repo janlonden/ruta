@@ -2,7 +2,19 @@
 # Builds the release binary and wraps it in target/release/Ruta.app with the bundle
 # identifier io.github.janlonden.ruta, signed ad hoc. macOS posts notifications only for an app bundle,
 # as docs/adr/0003-a-local-app-bundle-for-notifications-on-macos.md says.
+#
+# Usage: macos/bundle.sh [binary]
+#
+# Given a binary, such as the universal one that the release workflow joins with lipo, the
+# script wraps that binary and builds nothing.
 set -eu
+
+# The path is made absolute before the script changes folder, so a relative one still names
+# the same file.
+binary=''
+if [ $# -gt 0 ]; then
+    binary="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+fi
 
 cd "$(dirname "$0")/.."
 
@@ -15,12 +27,15 @@ if [ -n "$running" ]; then
     exit 1
 fi
 
-cargo build --release
+if [ -z "$binary" ]; then
+    cargo build --release
+    binary=target/release/ruta
+fi
 
 # The script writes over the bundle in place, so a rebuild keeps the folder that macOS knows.
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp macos/Info.plist "$app/Contents/Info.plist"
-cp target/release/ruta "$app/Contents/MacOS/ruta"
+cp "$binary" "$app/Contents/MacOS/ruta"
 
 # iconutil wants ten files under fixed names: five sizes, and each one again with double
 # the pixels. They come from macos/icon.png and not from macos/icon.svg, because sips

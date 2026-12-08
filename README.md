@@ -8,9 +8,11 @@
 
 ## Install
 
-macOS (Apple Silicon) and Linux (x86_64, glibc 2.35 or newer):
+macOS and Linux (x86_64, glibc 2.35 or newer):
 
     curl -fsSL https://github.com/janlonden/ruta/releases/latest/download/install.sh | sh
+
+The macOS app runs on Apple Silicon and Intel. Jan builds the Intel part and doesn't test it.
 
 Windows 11, in PowerShell:
 

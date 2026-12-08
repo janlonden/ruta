@@ -58,3 +58,6 @@ jobs:
         run: cargo test --locked 2>&1 | tee cargo.log
       - if: failure() && steps.test.outcome == 'failure'
         run: .github/annotate.sh cargo.log
+      # install.sh runs only on macOS and Linux.
+      - if: runner.os != 'Windows'
+        run: ./install-test.sh

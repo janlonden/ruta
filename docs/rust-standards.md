@@ -18,6 +18,8 @@ The workflow `.github/workflows/check.yml` runs the gate on macOS, Linux and Win
 
 `./check.sh` runs the same on the Mac: the gate, the gate in the Linux container of `linux/README.md`, and clippy for the Windows target. Run it before a push to `main`. The Windows tests run only in CI.
 
+`install-test.sh` runs `install.sh` with fake `uname`, `sysctl` and `curl` and checks which archive it asks for on each machine. The macOS and Linux jobs of `check.yml` run it, and so does the `mac` part of `./check.sh`.
+
 `rustfmt.toml` sets only `edition = "2024"`. Formatting has no other options, so no one argues about it.
 
 The hook `.githooks/pre-commit` runs rustfmt on the staged Rust files of every commit on every branch and puts the formatted code in the commit. Git runs no pre-commit hook for a merge without conflicts, a rebase or `git commit --no-verify`, so `cargo fmt --check` stays in the gate. Git does not turn on a hook from a clone by itself. Turn it on once per clone with `git config core.hooksPath .githooks`.
