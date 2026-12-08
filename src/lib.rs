@@ -73,9 +73,6 @@ pub mod settings;
 mod settings_sheet;
 mod settings_view;
 pub mod shell_host;
-// Only Windows reads a shell's folder from its output, and the tests of the reports run on
-// every platform.
-#[cfg(any(windows, test))]
 mod shell_integration;
 mod shell_program;
 mod shell_quoting;

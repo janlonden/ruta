@@ -8,6 +8,7 @@ use std::cell::Cell;
 use std::ffi::CStr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 pub(crate) use alacritty_terminal::event::Event;
 use alacritty_terminal::event::{EventListener, WindowSize};
@@ -19,6 +20,7 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use crate::locking::lock;
 use crate::process;
 use crate::shell_host::{Connection, Feed, ListedShell, ShellId};
+use crate::shell_integration::{CommandMark, CommandReport};
 use crate::shell_program::Shell;
 #[cfg(windows)]
 use crate::shell_program::program_name;
@@ -61,6 +63,32 @@ impl ReportedFolder {
 
     pub(crate) fn set(&self, folder: PathBuf) {
         *lock(&self.0) = Some(folder);
+    }
+}
+
+/// What a shell reported last in OSC 133 marks (`shell_integration::CommandReport`), which
+/// the connection's reader thread sets and the `Pty` reads.
+#[derive(Clone, Default)]
+pub(crate) struct ReportedCommands(Arc<Mutex<CommandReport>>);
+
+impl ReportedCommands {
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "only the tests read the report until the ended mark uses it"
+        )
+    )]
+    pub(crate) fn get(&self) -> CommandReport {
+        *lock(&self.0)
+    }
+
+    /// Keeps the report after `marks`, which arrived at `now`.
+    pub(crate) fn add(&self, marks: &[CommandMark], now: Instant) {
+        let mut report = lock(&self.0);
+        *report = marks
+            .iter()
+            .fold(*report, |report, &mark| report.after(mark, now));
     }
 }
 
@@ -157,6 +185,14 @@ pub(crate) struct Pty {
     /// tests.
     #[cfg(any(windows, test))]
     reported_folder: ReportedFolder,
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "only the tests read the report until the ended mark uses it"
+        )
+    )]
+    reported_commands: ReportedCommands,
 }
 
 impl Pty {
@@ -236,6 +272,19 @@ impl Pty {
     #[cfg(any(windows, test))]
     pub(crate) fn reported_folder(&self) -> Option<PathBuf> {
         self.reported_folder.get()
+    }
+
+    /// What the shell reported last in OSC 133 marks: its running command and the exit status
+    /// of its last command.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "only the tests read the report until the ended mark uses it"
+        )
+    )]
+    pub(crate) fn command_report(&self) -> CommandReport {
+        self.reported_commands.get()
     }
 
     /// The process id of the shell.
@@ -416,6 +465,7 @@ struct Shown {
     term: Arc<FairMutex<Term<Listener>>>,
     #[cfg(any(windows, test))]
     reported_folder: ReportedFolder,
+    reported_commands: ReportedCommands,
 }
 
 impl Shown {
@@ -424,6 +474,7 @@ impl Shown {
             term: feed.term(),
             #[cfg(any(windows, test))]
             reported_folder: feed.reported_folder(),
+            reported_commands: feed.reported_commands(),
         }
     }
 
@@ -445,6 +496,7 @@ impl Shown {
             folder: folder.to_path_buf(),
             #[cfg(any(windows, test))]
             reported_folder: self.reported_folder,
+            reported_commands: self.reported_commands,
         }
     }
 }

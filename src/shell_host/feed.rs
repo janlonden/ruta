@@ -12,15 +12,18 @@ use alacritty_terminal::term::Term;
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 use futures::channel::mpsc::UnboundedReceiver;
 
-use crate::pty::{Event, Listener, ReportedFolder, Size, new_term};
+use crate::pty::{Event, Listener, ReportedCommands, ReportedFolder, Size, new_term};
+use crate::shell_integration::CommandMarkScanner;
 
-/// The terminal state of one shell, the parser that writes its output into it, and the last
-/// folder the shell reported.
+/// The terminal state of one shell, the parser that writes its output into it, the last
+/// folder the shell reported and what its OSC 133 marks reported.
 pub(crate) struct Feed {
     term: Arc<FairMutex<Term<Listener>>>,
     listener: Listener,
     parser: Processor<StdSyncHandler>,
     folder: ReportedFolder,
+    command_marks: CommandMarkScanner,
+    commands: ReportedCommands,
 }
 
 impl Feed {
@@ -32,6 +35,8 @@ impl Feed {
             listener,
             parser: Processor::new(),
             folder: ReportedFolder::default(),
+            command_marks: CommandMarkScanner::default(),
+            commands: ReportedCommands::default(),
         };
         (feed, events)
     }
@@ -49,14 +54,23 @@ impl Feed {
         self.folder.clone()
     }
 
+    /// What the shell's OSC 133 marks reported, which the view reads while the feed sets it.
+    pub(crate) fn reported_commands(&self) -> ReportedCommands {
+        self.commands.clone()
+    }
+
     /// Keeps `folder`, which the shell reported through shell integration.
     pub(crate) fn set_folder(&self, folder: PathBuf) {
         self.folder.set(folder);
     }
 
-    /// Parses `bytes` into the terminal state and asks the view to draw it, unless every byte
-    /// waits in a synchronized update.
+    /// Parses `bytes` into the terminal state, keeps what their OSC 133 marks report, and asks
+    /// the view to draw it, unless every byte waits in a synchronized update.
     pub(crate) fn advance(&mut self, bytes: &[u8]) {
+        let marks = self.command_marks.scan(bytes);
+        if !marks.is_empty() {
+            self.commands.add(&marks, Instant::now());
+        }
         self.parser.advance(&mut *self.term.lock(), bytes);
         if self.parser.sync_bytes_count() < bytes.len() {
             self.listener.send_event(Event::Wakeup);

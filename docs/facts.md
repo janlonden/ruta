@@ -57,7 +57,7 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, toml_edit, the three platforms a
 
 ## alacritty_terminal 0.26 and vte 0.15
 
-- vte parses neither OSC 7 nor OSC 9;9, and alacritty's `EventLoop` owns the parser, so Ruta scans the output in the reader (ADR 0005).
+- vte parses neither OSC 7 nor OSC 9;9, and alacritty's `EventLoop` owns the parser, so Ruta scans the output in the reader (ADR 0005). vte 0.15 has no handler for OSC 133 either (`vte-0.15.0/src/ansi.rs:1348` lists the OSCs it dispatches), so the window's feed of each shell scans its output for the marks.
 - The ring buffer's offset (`Storage::zero`) is private and `Grid::scroll_up` counts no lines. `history_size()` tells how much scrollback was gained until it is full. After that, Ruta can't tell how many lines dropped off.
 - The Kitty keyboard protocol's push, pop and query are ignored unless `term::Config::kitty_keyboard` is on. The query is answered with whatever flags were pushed, including ones Ruta doesn't encode.
 - A failed `chdir` is ignored on Unix, so a deleted folder never stops a shell there. On Windows `CreateProcessW` fails.
