@@ -84,6 +84,7 @@ impl RutaWindow {
                 self.split_focused(Split::OneAboveTheOther, window, cx);
             }
             Command::CloseTerminal => self.close_focused(window, cx),
+            Command::ReopenClosedTerminal => self.reopen_closed_terminal(window, cx),
             Command::Focus(direction) => self.focus_towards(direction, window, cx),
             Command::Swap(direction) => {
                 self.change_arrangement(

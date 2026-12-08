@@ -19,7 +19,7 @@ use crate::pty::Size;
 /// and the hello tells them so (`docs/design.md`, Updates). Change it with every change to the
 /// messages, because a restart after an update keeps the shell host only when the version
 /// stays.
-pub(crate) const VERSION: u32 = 5;
+pub(crate) const VERSION: u32 = 6;
 
 /// Whether a program that printed `printed` for the flag `--protocol-version`, or failed to
 /// (`None`), speaks `VERSION`, so that a restart into it keeps the shells (`docs/design.md`,
@@ -76,6 +76,9 @@ pub(crate) struct ListedShell {
     pub(crate) pid: u32,
     /// The size the shell's PTY has, which the output was written for.
     pub(crate) size: Size,
+    /// The lines of scrollback that the shell host's terminal keeps, which the window's
+    /// terminal keeps too.
+    pub(crate) scrollback: usize,
 }
 
 /// A message from a window to the shell host.
@@ -84,11 +87,12 @@ pub(crate) enum ToHost {
     /// The first message on a connection. The shell host answers with its own version.
     Hello { version: u32 },
     /// Starts `program` with `args` and the variables of `env` on top of Ruta's own in
-    /// `folder` on a new PTY of `size`. The answer is
-    /// `ToWindow::Opened` or `ToWindow::NotOpened`, and the shell's output goes to this window.
-    /// The shell host's terminal parses `restored_text` before the shell's output: the text
-    /// that a terminal shows above its new shell after a restart, which the window's terminal
-    /// shows too. It is empty for every other new shell.
+    /// `folder` on a new PTY of `size`. The answer is `ToWindow::Opened` or
+    /// `ToWindow::NotOpened`, and the shell's output goes to this window. The shell host's
+    /// terminal keeps `scrollback` lines, as the window's terminal does (`docs/design.md`,
+    /// Terminal features). It parses `restored_text` before the shell's output: the text that a
+    /// terminal shows above its new shell after a restart, which the window's terminal shows
+    /// too. It is empty for every other new shell.
     Open {
         request: RequestId,
         program: String,
@@ -96,6 +100,7 @@ pub(crate) enum ToHost {
         env: BTreeMap<String, String>,
         folder: PathBuf,
         size: Size,
+        scrollback: usize,
         restored_text: Vec<u8>,
     },
     /// Bytes for the shell, as if typed.
@@ -233,6 +238,7 @@ impl ToHost {
                 env,
                 folder,
                 size,
+                scrollback,
                 restored_text,
             } => {
                 let frame = args.iter().fold(
@@ -249,6 +255,7 @@ impl ToHost {
                     })
                     .path(folder)
                     .size(*size)
+                    .number(*scrollback as u32)
                     .bytes(restored_text)
             }
             ToHost::Input { shell, bytes } => frame.input(*shell, bytes),
@@ -286,6 +293,7 @@ impl ToHost {
                 let (env, fields) = fields.list(count, Fields::variable)?;
                 let (folder, fields) = fields.path()?;
                 let (size, fields) = fields.size()?;
+                let (scrollback, fields) = fields.number()?;
                 let (restored_text, rest) = fields.bytes()?;
                 let open = ToHost::Open {
                     request,
@@ -294,6 +302,7 @@ impl ToHost {
                     env: env.into_iter().collect(),
                     folder,
                     size,
+                    scrollback: scrollback as usize,
                     restored_text: restored_text.to_vec(),
                 };
                 (open, rest)
@@ -439,6 +448,7 @@ impl ToWindow {
                         .shell(listed.shell)
                         .number(listed.pid)
                         .size(listed.size)
+                        .number(listed.scrollback as u32)
                 },
             ),
             ToWindow::Output { shell, bytes } => frame.output(*shell, bytes),
@@ -770,7 +780,14 @@ impl<'a> Fields<'a> {
         let (shell, rest) = self.shell()?;
         let (pid, rest) = rest.number()?;
         let (size, rest) = rest.size()?;
-        Some((ListedShell { shell, pid, size }, rest))
+        let (scrollback, rest) = rest.number()?;
+        let listed = ListedShell {
+            shell,
+            pid,
+            size,
+            scrollback: scrollback as usize,
+        };
+        Some((listed, rest))
     }
 
     /// `count` fields that `field` reads one after the other.

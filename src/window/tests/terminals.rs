@@ -156,7 +156,7 @@ fn cmd_a_selects_the_scrollback_and_the_screen_and_cmd_c_copies_it(cx: &mut Test
 }
 
 /// How many lines of scrollback the terminal holds.
-fn history_size(
+pub(super) fn history_size(
     window: &WindowHandle<RutaWindow>,
     id: TerminalId,
     cx: &mut VisualTestContext,

@@ -137,22 +137,12 @@ impl TerminalFile {
             .map_or(0, |since| since.as_secs())
     }
 
-    /// What a terminal shows above its new shell after a restart (`docs/design.md`, Windows and
-    /// quitting): the saved text, then a dim line that says when the shell host saved it, in
-    /// the local time that `utc_offset` gives in seconds east of UTC. The new shell's prompt
-    /// starts on the line below. A text longer than `RESTORED_TEXT` keeps its end, from the
-    /// start of a line.
+    /// What a terminal shows above its new shell after a restart, as `above_new_shell` gives
+    /// it: the saved text, then a dim line that says when the shell host saved it, in the local
+    /// time that `utc_offset` gives in seconds east of UTC.
     #[must_use]
     pub(crate) fn restored_text(&self, utc_offset: i64) -> Vec<u8> {
-        let text = last_part(&self.text);
-        let line = restored_line(self.saved_seconds(), utc_offset);
-        let mut bytes = Vec::with_capacity(text.len() + 2 + line.len());
-        if !text.is_empty() {
-            bytes.extend_from_slice(text);
-            bytes.extend_from_slice(b"\r\n");
-        }
-        bytes.extend_from_slice(line.as_bytes());
-        bytes
+        above_new_shell(&self.text, &restored_line(self.saved_seconds(), utc_offset))
     }
 
     /// The file that `bytes` hold, or `None` when they don't start with a header. A Claude Code
@@ -170,6 +160,38 @@ impl TerminalFile {
     }
 }
 
+/// What a terminal shows above its new shell: `text` and then `line`, a dim line that
+/// `dim_line` made, as after a restart and after "Reopen closed terminal" (`docs/design.md`,
+/// Windows and quitting). The new shell's prompt starts on the line below. A text longer than
+/// `RESTORED_TEXT` keeps its end, from the start of a line, so that it fits a frame.
+#[must_use]
+pub(crate) fn above_new_shell(text: &[u8], line: &str) -> Vec<u8> {
+    let text = last_part(text);
+    let mut bytes = Vec::with_capacity(text.len() + 2 + line.len());
+    if !text.is_empty() {
+        bytes.extend_from_slice(text);
+        bytes.extend_from_slice(b"\r\n");
+    }
+    bytes.extend_from_slice(line.as_bytes());
+    bytes
+}
+
+/// `words` as the dim line under a terminal's old text, and the line break after it. Bright
+/// black is the dim gray of both themes, where the faint style darkens the text of the light
+/// theme.
+#[must_use]
+pub(crate) fn dim_line(words: &str) -> String {
+    format!("\x1b[90m{words}\x1b[0m\r\n")
+}
+
+/// The day after 1970-01-01 and the minute of that day of the moment `seconds` after the Unix
+/// epoch, in the local time that `utc_offset` gives in seconds east of UTC.
+#[must_use]
+pub(crate) fn local_day_and_minute(seconds: u64, utc_offset: i64) -> (i64, i64) {
+    let seconds = seconds as i64 + utc_offset;
+    (seconds.div_euclid(86_400), seconds.rem_euclid(86_400) / 60)
+}
+
 /// The end of `text` from the start of the first line that leaves at most `RESTORED_TEXT`
 /// bytes, or all of it when it is no longer.
 fn last_part(text: &[u8]) -> &[u8] {
@@ -184,18 +206,16 @@ fn last_part(text: &[u8]) -> &[u8] {
 }
 
 /// The dim line under the saved text, such as "Restored from 4 Dec 17:42", for a save at
-/// `saved` seconds since the Unix epoch, and the line break after it. Bright black is the dim
-/// gray of both themes, where the faint style darkens the text of the light theme.
+/// `saved` seconds since the Unix epoch, and the line break after it.
 fn restored_line(saved: u64, utc_offset: i64) -> String {
-    let seconds = saved as i64 + utc_offset;
-    let (day, minute) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400) / 60);
+    let (day, minute) = local_day_and_minute(saved, utc_offset);
     let (month, day_of_month) = month_and_day(day);
-    format!(
-        "\x1b[90mRestored from {day_of_month} {} {:02}:{:02}\x1b[0m\r\n",
+    dim_line(&format!(
+        "Restored from {day_of_month} {} {:02}:{:02}",
         MONTHS[month - 1],
         minute / 60,
         minute % 60
-    )
+    ))
 }
 
 /// The month, from 1 to 12, and the day of the month of the day `day` after 1970-01-01, by

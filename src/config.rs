@@ -38,6 +38,13 @@ pub(crate) const SHELL: &str = "shell";
 pub(crate) const OPTION_AS_META: &str = "option-as-meta";
 pub(crate) const EDITOR: &str = "editor";
 pub(crate) const CHECK_FOR_UPDATES: &str = "check-for-updates";
+/// The key of the lines of scrollback that a new terminal keeps.
+const SCROLLBACK: &str = "scrollback";
+/// The lines of scrollback when the config file sets none, alacritty's default
+/// (`docs/design.md`, Terminal features).
+pub(crate) const SCROLLBACK_LINES: usize = 10_000;
+/// The lines of scrollback that the config file may set.
+const SCROLLBACK_RANGE: RangeInclusive<usize> = 0..=100_000;
 /// The table of the variables that every new shell gets.
 const ENV: &str = "env";
 /// The name of the folder of the user's theme files, next to the config file.
@@ -127,6 +134,9 @@ pub(crate) struct Config {
     /// Whether an Installed Ruta looks for an Update, from `check-for-updates`
     /// (`docs/design.md`, Updates).
     pub(crate) check_for_updates: bool,
+    /// The lines of scrollback that a new terminal keeps, from `scrollback`. A running
+    /// terminal keeps the size it started with (`docs/design.md`, Terminal features).
+    pub(crate) scrollback: usize,
     /// The variables that every new shell gets on top of Ruta's own, from the `[env]` table
     /// (`docs/design.md`, Terminal features).
     pub(crate) env: BTreeMap<String, String>,
@@ -174,6 +184,7 @@ impl Config {
             option_key: OptionKey::Character,
             shell: None,
             check_for_updates: true,
+            scrollback: SCROLLBACK_LINES,
             env: BTreeMap::new(),
             keys: Command::ALL
                 .into_iter()
@@ -245,7 +256,7 @@ impl Config {
                 .and_then(|length| config.grid.with_columns(length))
             {
                 Some(size) => config.grid = size,
-                None => problems.push(grid_problem("grid.columns", columns, GridSize::COLUMNS)),
+                None => problems.push(range_problem("grid.columns", columns, GridSize::COLUMNS)),
             }
         }
         if let Some(rows) = grid.rows {
@@ -254,7 +265,7 @@ impl Config {
                 .and_then(|length| config.grid.with_rows(length))
             {
                 Some(size) => config.grid = size,
-                None => problems.push(grid_problem("grid.rows", rows, GridSize::ROWS)),
+                None => problems.push(range_problem("grid.rows", rows, GridSize::ROWS)),
             }
         }
 
@@ -350,6 +361,15 @@ impl Config {
         }
         if let Some(check_for_updates) = file.check_for_updates {
             config.check_for_updates = check_for_updates;
+        }
+        if let Some(lines) = file.scrollback {
+            match usize::try_from(lines)
+                .ok()
+                .filter(|lines| SCROLLBACK_RANGE.contains(lines))
+            {
+                Some(lines) => config.scrollback = lines,
+                None => problems.push(range_problem(SCROLLBACK, lines, SCROLLBACK_RANGE)),
+            }
         }
         let (env, env_problems) = env(file.env.unwrap_or_default());
         config.env = env;
@@ -928,8 +948,8 @@ fn env(table: BTreeMap<String, toml::Value>) -> (BTreeMap<String, String>, Vec<S
     )
 }
 
-/// The problem with `value` for the grid's `name`, which must lie in `range`.
-fn grid_problem(name: &str, value: i64, range: RangeInclusive<u16>) -> String {
+/// The problem with `value` for the key `name`, which must lie in `range`.
+fn range_problem(name: &str, value: i64, range: RangeInclusive<impl fmt::Display>) -> String {
     format!(
         "{name} must be from {} to {}, not {value}",
         range.start(),
@@ -967,6 +987,7 @@ struct File {
     option_as_meta: Option<bool>,
     #[serde(rename = "check-for-updates")]
     check_for_updates: Option<bool>,
+    scrollback: Option<i64>,
     // `toml::Value` for the reason of `theme_mode`.
     env: Option<BTreeMap<String, toml::Value>>,
 }

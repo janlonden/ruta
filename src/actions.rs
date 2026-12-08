@@ -23,6 +23,8 @@ actions!(
         /// Splits the focused terminal into a top and a bottom half.
         SplitOneAboveTheOther,
         CloseTerminal,
+        /// Brings back the terminal that was closed last in the window.
+        ReopenClosedTerminal,
         DistributeEvenly,
         /// Makes the font size of every window 1 pixel larger.
         IncreaseFontSize,
@@ -203,6 +205,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::SplitSideBySide => Box::new(SplitSideBySide),
         Command::SplitOneAboveTheOther => Box::new(SplitOneAboveTheOther),
         Command::CloseTerminal => Box::new(CloseTerminal),
+        Command::ReopenClosedTerminal => Box::new(ReopenClosedTerminal),
         Command::Focus(direction) => Box::new(Focus(direction)),
         Command::Swap(direction) => Box::new(Swap(direction)),
         Command::Resize(direction) => Box::new(Resize(direction)),

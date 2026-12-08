@@ -2,6 +2,7 @@
 
 use gpui::TestAppContext;
 
+use super::terminals::history_size;
 use super::*;
 use crate::command::Command;
 
@@ -154,6 +155,27 @@ fn a_variable_of_the_env_table_reaches_the_next_new_terminal_only(cx: &mut TestA
         &mut cx,
         |cx| screen_text(&window, first, cx).contains("<>-first"),
     );
+}
+
+#[gpui::test]
+fn a_changed_scrollback_sets_the_scrollback_of_the_next_new_terminal(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("scrollback-key"), cx);
+    let first = focused(&window, &mut cx);
+    change_config("scrollback = 50\n", &mut cx);
+    press("cmd-t", &mut cx);
+    let second = focused(&window, &mut cx);
+    // The typed command holds "200" too, so the test waits for a text that only the output has.
+    let print = b"seq 1 200; echo done-$((6*7))\r";
+    write_to_shell(&window, first, print, &mut cx);
+    write_to_shell(&window, second, print, &mut cx);
+    for id in [first, second] {
+        wait_for("the shell prints 200 lines", &mut cx, |cx| {
+            screen_text(&window, id, cx).contains("done-42")
+        });
+    }
+    assert_eq!(history_size(&window, second, &mut cx), 50);
+    // The first terminal opened before the change and keeps the default of 10,000 lines.
+    assert!(history_size(&window, first, &mut cx) > 50);
 }
 
 #[gpui::test]

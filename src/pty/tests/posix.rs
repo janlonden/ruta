@@ -22,7 +22,15 @@ fn spawn_with_env(
     size: Size,
     env: &BTreeMap<String, String>,
 ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
-    Pty::spawn(&shared_connection(), &sh(), folder, size, env, &[])
+    Pty::spawn(
+        &shared_connection(),
+        &sh(),
+        folder,
+        size,
+        crate::config::SCROLLBACK_LINES,
+        env,
+        &[],
+    )
 }
 
 #[test]

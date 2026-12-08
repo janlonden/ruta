@@ -38,6 +38,7 @@ fn open_and_print(connection: &Connection, terminals: &Path) -> (ShellId, PathBu
             &sh(),
             &testing::folder("shell"),
             SIZE,
+            SCROLLBACK,
             &BTreeMap::new(),
             &[],
             feed,

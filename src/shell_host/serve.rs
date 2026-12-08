@@ -170,6 +170,9 @@ struct HostedShell {
     control: PtyControl,
     pid: u32,
     size: Size,
+    /// The lines of scrollback that `parsed` keeps, which a window that attaches the shell
+    /// keeps too.
+    scrollback: usize,
     parsed: ParsedTerminal,
     /// The window that receives the shell's output.
     window: Option<WindowId>,
@@ -420,10 +423,20 @@ impl Host {
                 env,
                 folder,
                 size,
+                scrollback,
                 restored_text,
             } => {
                 let shell = Shell { program, args };
-                self.open(window, request, &shell, &env, &folder, size, &restored_text);
+                self.open(
+                    window,
+                    request,
+                    &shell,
+                    &env,
+                    &folder,
+                    size,
+                    scrollback,
+                    &restored_text,
+                );
             }
             ToHost::Input { shell, bytes } => {
                 if let Some(shell) = self.lock().shells.get(&shell) {
@@ -454,6 +467,7 @@ impl Host {
                         shell: id,
                         pid: shell.pid,
                         size: shell.size,
+                        scrollback: shell.scrollback,
                     })
                     .collect();
                 shells.sort_by_key(|listed| listed.shell);
@@ -506,7 +520,7 @@ impl Host {
     }
 
     /// Starts a shell with the variables of `env` whose output goes to `window`, below
-    /// `restored_text`, and tells the window.
+    /// `restored_text`, and tells the window. Its parsed terminal keeps `scrollback` lines.
     #[expect(
         clippy::too_many_arguments,
         reason = "the fields of `ToHost::Open` come on top of the window that sent it"
@@ -519,6 +533,7 @@ impl Host {
         env: &BTreeMap<String, String>,
         folder: &Path,
         size: Size,
+        scrollback: usize,
         restored_text: &[u8],
     ) {
         let (hosted, control) = match hosted::spawn(shell, env, folder, size) {
@@ -531,7 +546,7 @@ impl Host {
             }
         };
         let pid = hosted.pid();
-        let mut parsed = ParsedTerminal::new(size);
+        let mut parsed = ParsedTerminal::new(size, scrollback);
         // The window shows the text too, and the shell's first output starts the write of the
         // terminal's file with it.
         parsed.advance(restored_text, Delivery::Sent);
@@ -545,6 +560,7 @@ impl Host {
                     control,
                     pid,
                     size,
+                    scrollback,
                     parsed,
                     window: Some(window),
                     #[cfg(any(windows, test))]

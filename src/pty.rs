@@ -162,9 +162,10 @@ pub(crate) struct Pty {
 
 impl Pty {
     /// Opens `shell` with the variables of `env` in `folder` on a new PTY of `size` in the
-    /// shell host of `connection`, and returns the PTY with the receiver of its events. The terminal shows
-    /// `restored_text` above the shell's output, and so does the shell host's terminal, so a
-    /// later launch that attaches the shell shows it too.
+    /// shell host of `connection`, and returns the PTY with the receiver of its events. The
+    /// terminal keeps `scrollback` lines above its screen and shows `restored_text` above the
+    /// shell's output, and so does the shell host's terminal, so a later launch that attaches
+    /// the shell shows it too.
     ///
     /// # Errors
     ///
@@ -175,22 +176,29 @@ impl Pty {
         shell: &Shell,
         folder: &Path,
         size: Size,
+        scrollback: usize,
         env: &BTreeMap<String, String>,
         restored_text: &[u8],
     ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
-        let (mut feed, events) = Feed::new(size);
+        let (mut feed, events) = Feed::new(size, scrollback);
         feed.advance(restored_text);
         let shown = Shown::of(&feed);
-        let (shell, pid) = connection.open(shell, folder, size, env, restored_text, feed)?;
-        let listed = ListedShell { shell, pid, size };
+        let (shell, pid) =
+            connection.open(shell, folder, size, scrollback, env, restored_text, feed)?;
+        let listed = ListedShell {
+            shell,
+            pid,
+            size,
+            scrollback,
+        };
         Ok((shown.into_pty(connection, &listed, folder), events))
     }
 
     /// Shows a shell that runs in the shell host of `connection`: the state of the shell
-    /// host's terminal rebuilds it in a new terminal state of the shell's size, with its
-    /// screen, scrollback and modes, and its later output follows (ADR 0009). `saved_folder`
-    /// is the terminal's folder on Windows until the shell reports one. Returns `None` when the
-    /// shell has ended.
+    /// host's terminal rebuilds it in a new terminal state of the shell's size and scrollback
+    /// size, with its screen, scrollback and modes, and its later output follows (ADR 0009).
+    /// `saved_folder` is the terminal's folder on Windows until the shell reports one. Returns
+    /// `None` when the shell has ended.
     ///
     /// # Errors
     ///
@@ -200,7 +208,7 @@ impl Pty {
         listed: &ListedShell,
         saved_folder: &Path,
     ) -> anyhow::Result<Option<(Pty, UnboundedReceiver<Event>)>> {
-        let (feed, events) = Feed::new(listed.size);
+        let (feed, events) = Feed::new(listed.size, listed.scrollback);
         let shown = Shown::of(&feed);
         if !connection.attach(listed.shell, feed)? {
             return Ok(None);
@@ -227,6 +235,12 @@ impl Pty {
     /// The terminal state, which the reader thread updates.
     pub(crate) fn term(&self) -> &Arc<FairMutex<Term<Listener>>> {
         &self.term
+    }
+
+    /// The scrollback and the screen with their colors and styles, as the shell host writes
+    /// them to the terminal's file, which a window keeps of a terminal that it closes.
+    pub(crate) fn text(&self) -> Vec<u8> {
+        crate::shell_host::text_of(&mut self.term.lock())
     }
 
     /// The size the PTY has, which the view's last paint set.
@@ -451,18 +465,19 @@ impl Shown {
     }
 }
 
-/// The terminal state of a new shell of `size`.
-pub(crate) fn new_term(size: Size, listener: Listener) -> Term<Listener> {
-    Term::new(term_config(), &size, listener)
+/// The terminal state of a new shell of `size` that keeps `scrollback` lines above its screen.
+pub(crate) fn new_term(size: Size, scrollback: usize, listener: Listener) -> Term<Listener> {
+    Term::new(term_config(scrollback), &size, listener)
 }
 
 /// The settings of every terminal state, the window's and the shell host's alike, so that both
-/// parse a shell's output the same way.
-pub(crate) fn term_config() -> Config {
+/// parse a shell's output the same way and keep the same `scrollback` lines.
+pub(crate) fn term_config(scrollback: usize) -> Config {
     // Programs such as Claude Code ask for the Kitty keyboard protocol to tell Shift+Enter
     // from Enter, and alacritty_terminal ignores the request unless this is on.
     Config {
         kitty_keyboard: true,
+        scrolling_history: scrollback,
         ..Config::default()
     }
 }
