@@ -131,6 +131,32 @@ fn a_changed_shell_runs_in_the_next_new_terminal(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_variable_of_the_env_table_reaches_the_next_new_terminal_only(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("env-table"), cx);
+    let first = focused(&window, &mut cx);
+    change_config("[env]\nRUTA_TEST = \"yes\"\n", &mut cx);
+    press("cmd-t", &mut cx);
+    let second = focused(&window, &mut cx);
+    assert_ne!(first, second);
+    // The typed line shows `$(printenv RUTA_TEST)` itself, so only the output has `<yes>`.
+    type_line("echo \"<$(printenv RUTA_TEST)>\"", &mut cx);
+    wait_for("printenv prints the variable", &mut cx, |cx| {
+        screen_text(&window, second, cx).contains("<yes>")
+    });
+    write_to_shell(
+        &window,
+        first,
+        b"echo \"<$(printenv RUTA_TEST)>-first\"\r",
+        &mut cx,
+    );
+    wait_for(
+        "printenv prints nothing in the first terminal",
+        &mut cx,
+        |cx| screen_text(&window, first, cx).contains("<>-first"),
+    );
+}
+
+#[gpui::test]
 fn editing_the_file_reloads_it(cx: &mut TestAppContext) {
     let folder = testing::folder("watch");
     let path = folder.join("ruta").join("config.toml");

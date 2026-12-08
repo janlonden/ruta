@@ -2,7 +2,7 @@
 //! it to open, resize and end shells, and feeds each shell's output into the terminal state
 //! of its terminal. This module is in the edge layer.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::net::Shutdown;
 use std::path::{Path, PathBuf};
@@ -234,7 +234,8 @@ impl Connection {
         }))
     }
 
-    /// Opens `shell` in `folder` on a PTY of `size` below `restored_text`, which the shell
+    /// Opens `shell` with the variables of `env` in `folder` on a PTY of `size` below
+    /// `restored_text`, which the shell
     /// host's terminal parses first, and feeds the shell's output and the folders it reports
     /// into `feed`. Returns the shell's number and process id.
     ///
@@ -247,6 +248,7 @@ impl Connection {
         shell: &Shell,
         folder: &Path,
         size: Size,
+        env: &BTreeMap<String, String>,
         restored_text: &[u8],
         feed: Feed,
     ) -> anyhow::Result<(ShellId, u32)> {
@@ -254,6 +256,7 @@ impl Connection {
             request,
             program: shell.program.clone(),
             args: shell.args.clone(),
+            env: env.clone(),
             folder: folder.to_path_buf(),
             size,
             restored_text: restored_text.to_vec(),

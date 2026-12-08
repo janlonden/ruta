@@ -1,6 +1,6 @@
 # Config
 
-All settings live in `~/.config/ruta/config.toml`, in `$XDG_CONFIG_HOME/ruta/config.toml` when `XDG_CONFIG_HOME` is set and not empty, or in `%APPDATA%\ruta\config.toml` on Windows: the grid size, the keys, the font, the themes, the colors, the editor command, the shell, `option-as-meta` and `check-for-updates`. Ruta reloads the file when it changes. The settings sheet, which "Settings" opens with `⌘,` (`Ctrl+Alt+,` on Linux, `Ctrl+,` on Windows), writes the keys it changes into the file and keeps your comments and the order of the keys. It covers the font family, the font size, `theme-mode`, `theme.light`, `theme.dark`, the shell, the editor, `option-as-meta` and `check-for-updates`. "Open the config file" in the palette or the sheet opens the file in the editor.
+All settings live in `~/.config/ruta/config.toml`, in `$XDG_CONFIG_HOME/ruta/config.toml` when `XDG_CONFIG_HOME` is set and not empty, or in `%APPDATA%\ruta\config.toml` on Windows: the grid size, the keys, the font, the themes, the colors, the editor command, the shell, the `[env]` table, `option-as-meta` and `check-for-updates`. Ruta reloads the file when it changes. The settings sheet, which "Settings" opens with `⌘,` (`Ctrl+Alt+,` on Linux, `Ctrl+,` on Windows), writes the keys it changes into the file and keeps your comments and the order of the keys. It covers the font family, the font size, `theme-mode`, `theme.light`, `theme.dark`, the shell, the editor, `option-as-meta` and `check-for-updates`. "Open the config file" in the palette or the sheet opens the file in the editor.
 
 `shell` is a program and its arguments, as in `shell = ["C:\\Program Files\\Git\\bin\\bash.exe", "-l"]`. Without it a terminal runs `$SHELL` with `-l` on macOS and Linux, and `pwsh` or else `powershell` on Windows. A change applies to the next new terminal. `editor` is the command that "Open in editor" runs. It may hold `{file}`, `{line}` and `{column}`. Ruta puts the path, quoted for the terminal's shell, in place of `{file}`. It puts the line and the column that the preview marks in place of the other two, or `1` when the preview marks none. A command without `{file}` gets the path appended. Examples:
 
@@ -52,3 +52,15 @@ accent = "#b4532a"
 ```
 
 A color that the file leaves out is the color of Ruta's own theme. A theme file wins over a built-in theme of the same name and appearance. A problem in a theme file, such as a bad color, is a problem of the config file. Ruta reloads the theme files when one changes, as it reloads the config file. The files in `src/themes/` of Ruta's repository are the built-in themes, in the same form.
+
+## Environment
+
+The `[env]` table sets environment variables for every new shell. Each value is a string:
+
+```toml
+[env]
+EDITOR = "hx"
+LANG = "sv_SE.UTF-8"
+```
+
+The table wins over the variables that Ruta sets itself, such as `TERM=xterm-256color`, and a `PATH` in it replaces the `PATH` that Ruta gives its shells. On Windows cmd's shell integration keeps working with a `PROMPT` from the table. A change applies to the next new terminal, and the running shells keep their environment. A value that isn't a string, an empty name and a name with `=` in it are problems of the config file.

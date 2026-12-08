@@ -4,6 +4,7 @@
 
 use std::borrow::Cow;
 use std::cell::Cell;
+use std::collections::BTreeMap;
 #[cfg(unix)]
 use std::ffi::CStr;
 use std::path::{Path, PathBuf};
@@ -160,8 +161,8 @@ pub(crate) struct Pty {
 }
 
 impl Pty {
-    /// Opens `shell` in `folder` on a new PTY of `size` in the shell host of `connection`,
-    /// and returns the PTY with the receiver of its events. The terminal shows
+    /// Opens `shell` with the variables of `env` in `folder` on a new PTY of `size` in the
+    /// shell host of `connection`, and returns the PTY with the receiver of its events. The terminal shows
     /// `restored_text` above the shell's output, and so does the shell host's terminal, so a
     /// later launch that attaches the shell shows it too.
     ///
@@ -174,12 +175,13 @@ impl Pty {
         shell: &Shell,
         folder: &Path,
         size: Size,
+        env: &BTreeMap<String, String>,
         restored_text: &[u8],
     ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
         let (mut feed, events) = Feed::new(size);
         feed.advance(restored_text);
         let shown = Shown::of(&feed);
-        let (shell, pid) = connection.open(shell, folder, size, restored_text, feed)?;
+        let (shell, pid) = connection.open(shell, folder, size, env, restored_text, feed)?;
         let listed = ListedShell { shell, pid, size };
         Ok((shown.into_pty(connection, &listed, folder), events))
     }
