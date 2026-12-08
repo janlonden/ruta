@@ -1,89 +1,171 @@
-//! Shell integration (ADR 0005): the folders that a shell's prompt prints in OSC 7 and OSC
-//! 9;9 sequences. This module is in the pure core.
+//! Shell integration (ADR 0005 and ADR 0013): what Ruta adds to a shell's start, the folders
+//! that a shell's prompt prints in OSC 7 and OSC 9;9 sequences, and the OSC 133 marks around
+//! its prompt and each command, with the exit status of each command. This module is in the
+//! pure core.
 
-#[cfg(any(windows, test))]
-use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
-#[cfg(any(windows, test))]
 use crate::osc::{Sequence, Sequences};
-#[cfg(any(windows, test))]
-use crate::percent_decoding::percent_decoded;
 
 #[cfg(any(windows, test))]
+mod folder;
 mod start;
 
-#[cfg(windows)]
-pub(crate) use start::Integration;
-
-// Only Windows reads a shell's folder from its output, and the tests of the reports run on
-// every platform.
 #[cfg(any(windows, test))]
-/// Finds the folders that shell integration prints in a terminal's output, which arrives in
-/// reads of any length.
+pub(crate) use folder::FolderScanner;
+
+pub(crate) use start::IntegrationStart;
+#[cfg(unix)]
+pub(crate) use start::STARTUP_FILES;
+
+/// Whether a new shell starts with shell integration, from `shell-integration` in the config
+/// file (`docs/design.md`, "Terminal features").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShellIntegration {
+    On,
+    Off,
+}
+
+/// A mark that a shell prints in OSC 133 around its prompt and each command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CommandMark {
+    /// `A`: the prompt starts.
+    PromptStart,
+    /// `B`: the prompt ends, and the line the user types starts.
+    CommandLineStart,
+    /// `C`: the command starts to run.
+    CommandStart,
+    /// `D`: the command ended.
+    CommandEnd(ExitStatus),
+}
+
+/// How a terminal's last command ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ExitStatus {
+    /// The shell reported no exit code.
+    #[default]
+    Unknown,
+    /// The command exited with code 0.
+    Clean,
+    /// The command exited with this nonzero code.
+    Failed(i32),
+}
+
+/// What a terminal's shell reported last in OSC 133 marks: the command that runs and the
+/// last command that ended. A terminal whose shell prints no marks keeps the default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CommandReport {
+    /// When the `C` mark of the command that runs now arrived.
+    command_start: Option<Instant>,
+    last_ended: Option<EndedCommand>,
+}
+
+/// A command whose shell printed its `D` mark.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct EndedCommand {
+    /// When the `D` mark arrived.
+    pub(crate) at: Instant,
+    /// The time from the command's `C` mark to its `D` mark, or `None` when the shell printed
+    /// no `C` mark since the last `D` mark.
+    pub(crate) run_time: Option<Duration>,
+    pub(crate) exit_status: ExitStatus,
+}
+
+impl EndedCommand {
+    /// When the command's `C` mark arrived, or `None` without one.
+    pub(crate) fn started(&self) -> Option<Instant> {
+        self.run_time
+            .and_then(|run_time| self.at.checked_sub(run_time))
+    }
+}
+
+impl CommandReport {
+    /// The report after `mark`, which arrived at `now`.
+    #[must_use]
+    pub(crate) fn after(self, mark: CommandMark, now: Instant) -> CommandReport {
+        match mark {
+            CommandMark::PromptStart | CommandMark::CommandLineStart => self,
+            CommandMark::CommandStart => CommandReport {
+                command_start: Some(now),
+                ..self
+            },
+            CommandMark::CommandEnd(exit_status) => CommandReport {
+                command_start: None,
+                last_ended: Some(EndedCommand {
+                    at: now,
+                    run_time: self.command_start.map(|start| now.duration_since(start)),
+                    exit_status,
+                }),
+            },
+        }
+    }
+
+    /// The last command that ended, or `None` before the first `D` mark.
+    pub(crate) fn last_ended(&self) -> Option<EndedCommand> {
+        self.last_ended
+    }
+}
+
+/// Finds the OSC 133 marks that shell integration prints in a terminal's output, which
+/// arrives in reads of any length.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct FolderScanner {
+pub(crate) struct CommandMarkScanner {
     sequences: Sequences,
 }
 
-#[cfg(any(windows, test))]
-impl Default for FolderScanner {
-    fn default() -> FolderScanner {
-        FolderScanner {
-            sequences: Sequences::keeping(&[b"7", b"9"]),
+impl Default for CommandMarkScanner {
+    fn default() -> CommandMarkScanner {
+        CommandMarkScanner {
+            sequences: Sequences::keeping(&[b"133"]),
         }
     }
 }
 
-#[cfg(any(windows, test))]
-impl FolderScanner {
-    /// The last folder that `output` reports, or `None` when it reports none.
+impl CommandMarkScanner {
+    /// The marks that `output` holds, in their order.
     // Every byte of a terminal's output passes through here, so the scanner keeps its buffer
-    // from read to read instead of returning a new scanner.
-    pub(crate) fn scan(&mut self, output: &[u8]) -> Option<PathBuf> {
-        output.iter().fold(None, |last, &byte| {
-            self.sequences.step(byte).and_then(folder).or(last)
-        })
+    // from read to read instead of returning a new scanner. The vector allocates only for a
+    // read with a mark.
+    pub(crate) fn scan(&mut self, output: &[u8]) -> Vec<CommandMark> {
+        output
+            .iter()
+            .filter_map(|&byte| self.sequences.step(byte).and_then(command_mark))
+            .collect()
     }
 }
 
-/// The folder of a complete OSC sequence. A cut sequence reports none, because its path is
-/// cut too.
-#[cfg(any(windows, test))]
-fn folder(sequence: Sequence) -> Option<PathBuf> {
-    let sequence = match sequence {
-        Sequence::Whole(sequence) => sequence,
-        Sequence::Cut(_) => return None,
+/// The mark of a complete OSC 133 sequence, which may end in options after a `;`. A cut
+/// sequence reports none, because no mark is that long.
+fn command_mark(sequence: Sequence) -> Option<CommandMark> {
+    let Sequence::Whole(sequence) = sequence else {
+        return None;
     };
-    let path = match sequence {
-        [b'7', b';', url @ ..] => file_url_path(url)?,
-        [b'9', b';', b'9', b';', path @ ..] => windows_path(path)?,
+    let mark = sequence.strip_prefix(b"133;")?;
+    let (kind, rest) = mark.split_first()?;
+    let first_option = match rest {
+        [] => None,
+        [b';', options @ ..] => options.split(|&byte| byte == b';').next(),
         _ => return None,
     };
-    (!path.is_empty()).then(|| PathBuf::from(path))
+    match kind {
+        b'A' => Some(CommandMark::PromptStart),
+        b'B' => Some(CommandMark::CommandLineStart),
+        b'C' => Some(CommandMark::CommandStart),
+        b'D' => Some(CommandMark::CommandEnd(exit_status(first_option))),
+        _ => None,
+    }
 }
 
-/// The percent-decoded path of a `file://host/path` URL. A Windows path comes as
-/// `/C:/Users`, and the drive goes first.
-#[cfg(any(windows, test))]
-fn file_url_path(url: &[u8]) -> Option<String> {
-    let after_scheme = url.strip_prefix(b"file://")?;
-    let path_start = after_scheme.iter().position(|&byte| byte == b'/')?;
-    let path = &after_scheme[path_start..];
-    let path = match path {
-        [b'/', drive, b':', ..] if drive.is_ascii_alphabetic() => &path[1..],
-        _ => path,
-    };
-    String::from_utf8(percent_decoded(path)).ok()
-}
-
-/// The path of an OSC 9;9 sequence, which Windows Terminal's documentation writes in quotes.
-#[cfg(any(windows, test))]
-fn windows_path(path: &[u8]) -> Option<String> {
-    let unquoted = path
-        .strip_prefix(b"\"")
-        .and_then(|path| path.strip_suffix(b"\""))
-        .unwrap_or(path);
-    String::from_utf8(unquoted.to_vec()).ok()
+/// The exit status of a `D` mark whose first option is `code`.
+fn exit_status(code: Option<&[u8]>) -> ExitStatus {
+    let code = code
+        .and_then(|code| std::str::from_utf8(code).ok())
+        .and_then(|code| code.parse::<i32>().ok());
+    match code {
+        None => ExitStatus::Unknown,
+        Some(0) => ExitStatus::Clean,
+        Some(code) => ExitStatus::Failed(code),
+    }
 }
 
 #[cfg(test)]

@@ -54,10 +54,40 @@ pub(crate) enum ShellKind {
 impl ShellKind {
     /// The kind of the shell that `program` starts, from its name in any case.
     pub(crate) fn of_program(program: &str) -> ShellKind {
+        match ShellName::of_program(program) {
+            ShellName::PowerShell => ShellKind::PowerShell,
+            ShellName::Cmd => ShellKind::Cmd,
+            ShellName::Zsh | ShellName::Bash | ShellName::Fish | ShellName::Other => {
+                ShellKind::Posix
+            }
+        }
+    }
+}
+
+/// The shell a program is by its file name, for the shells that Ruta treats apart: the ones
+/// with shell integration (ADR 0005 and ADR 0013).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShellName {
+    Zsh,
+    Bash,
+    Fish,
+    /// PowerShell 7 (`pwsh`) and Windows PowerShell (`powershell`).
+    PowerShell,
+    Cmd,
+    /// Every other shell, such as sh, dash or nu.
+    Other,
+}
+
+impl ShellName {
+    /// The shell that `program` starts, from its name in any case.
+    pub(crate) fn of_program(program: &str) -> ShellName {
         match program_name(program).to_ascii_lowercase().as_str() {
-            "pwsh" | "powershell" => ShellKind::PowerShell,
-            "cmd" => ShellKind::Cmd,
-            _ => ShellKind::Posix,
+            "zsh" => ShellName::Zsh,
+            "bash" => ShellName::Bash,
+            "fish" => ShellName::Fish,
+            "pwsh" | "powershell" => ShellName::PowerShell,
+            "cmd" => ShellName::Cmd,
+            _ => ShellName::Other,
         }
     }
 }

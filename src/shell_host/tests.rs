@@ -21,6 +21,7 @@ use super::*;
 #[cfg(unix)]
 use crate::pty::{Event, FeedEvent};
 use crate::pty::{Listener, Size};
+use crate::shell_integration::ShellIntegration;
 use crate::testing::{self, sh, wait_for};
 
 const SIZE: Size = Size {
@@ -197,6 +198,7 @@ fn open(connection: &Connection) -> (ShellId, u32) {
             SCROLLBACK,
             &BTreeMap::new(),
             &[],
+            ShellIntegration::On,
             feed,
         )
         .unwrap()
@@ -277,6 +279,7 @@ fn a_shell_that_cant_start_says_why() {
             SCROLLBACK,
             &BTreeMap::new(),
             &[],
+            ShellIntegration::On,
             feed,
         )
         .unwrap_err();
@@ -307,7 +310,16 @@ fn type_and_disconnect(socket: &Path, folder: &Path, command: &[u8], shown: &str
     let first = Connection::connect(socket).unwrap();
     let (feed, term) = feed();
     let (shell, _) = first
-        .open(&sh(), folder, SIZE, SCROLLBACK, &BTreeMap::new(), &[], feed)
+        .open(
+            &sh(),
+            folder,
+            SIZE,
+            SCROLLBACK,
+            &BTreeMap::new(),
+            &[],
+            ShellIntegration::On,
+            feed,
+        )
         .unwrap();
     first.input(shell, command);
     wait_for("the first window shows the output", || {
@@ -382,7 +394,16 @@ fn the_shell_host_keeps_the_scrollback_size_that_the_open_asked_for() {
     let first = Connection::connect(&socket).unwrap();
     let (feed, _) = feed();
     let (shell, _) = first
-        .open(&sh(), &folder, SIZE, 50, &BTreeMap::new(), &[], feed)
+        .open(
+            &sh(),
+            &folder,
+            SIZE,
+            50,
+            &BTreeMap::new(),
+            &[],
+            ShellIntegration::On,
+            feed,
+        )
         .unwrap();
     first.input(shell, b"seq 1 200; touch done\r");
     wait_for_file(&folder, "done");

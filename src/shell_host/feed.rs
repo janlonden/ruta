@@ -15,10 +15,11 @@ use futures::channel::mpsc::UnboundedReceiver;
 use crate::images::{self, Forwarding, Images};
 use crate::locking::lock;
 use crate::notification_sequence::NotificationScanner;
-use crate::pty::{Event, FeedEvent, Listener, ReportedFolder, Size, new_term};
+use crate::pty::{Event, FeedEvent, Listener, ReportedCommands, ReportedFolder, Size, new_term};
+use crate::shell_integration::CommandMarkScanner;
 
-/// The terminal state of one shell, its images, the parsers that read its output, and the last
-/// folder the shell reported.
+/// The terminal state of one shell, its images, the parsers that read its output, the last
+/// folder the shell reported and what its OSC 133 marks reported.
 pub(crate) struct Feed {
     term: Arc<FairMutex<Term<Listener>>>,
     images: Arc<Mutex<Images>>,
@@ -29,6 +30,8 @@ pub(crate) struct Feed {
     /// receives, and sends no text, so this scan finds the text that the window posts.
     notifications: NotificationScanner,
     folder: ReportedFolder,
+    command_marks: CommandMarkScanner,
+    commands: ReportedCommands,
 }
 
 impl Feed {
@@ -44,6 +47,8 @@ impl Feed {
             parser: Processor::new(),
             notifications: NotificationScanner::default(),
             folder: ReportedFolder::default(),
+            command_marks: CommandMarkScanner::default(),
+            commands: ReportedCommands::default(),
         };
         (feed, events)
     }
@@ -66,16 +71,27 @@ impl Feed {
         self.folder.clone()
     }
 
+    /// What the shell's OSC 133 marks reported, which the view reads while the feed sets it.
+    pub(crate) fn reported_commands(&self) -> ReportedCommands {
+        self.commands.clone()
+    }
+
     /// Keeps `folder`, which the shell reported through shell integration.
     pub(crate) fn set_folder(&self, folder: PathBuf) {
         self.folder.set(folder);
     }
 
-    /// Parses `bytes` into the terminal state and its images, writes the replies to the image
-    /// commands to the shell, and asks the view to draw, unless every byte waits in a
-    /// synchronized update. A notification sequence in them counts as a bell (`docs/design.md`,
-    /// Notifications).
+    /// Parses `bytes` into the terminal state and its images, keeps what their OSC 133 marks
+    /// report, writes the replies to the image commands to the shell, and asks the view to
+    /// draw, unless every byte waits in a synchronized update. A notification sequence in them
+    /// counts as a bell (`docs/design.md`, Notifications).
     pub(crate) fn advance(&mut self, bytes: &[u8]) {
+        // The image scanner hands OSC 133 to vte unchanged, so the marks are scanned in the
+        // whole output (`docs/facts.md`, alacritty_terminal).
+        let marks = self.command_marks.scan(bytes);
+        if !marks.is_empty() {
+            self.commands.add(&marks, Instant::now());
+        }
         let replies = self.parse(bytes);
         for reply in replies {
             self.listener.send_event(Event::PtyWrite(reply));

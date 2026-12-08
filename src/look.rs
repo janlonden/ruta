@@ -99,6 +99,19 @@ pub(crate) const FOLDER_FLOOR: f32 = 90.;
 pub(crate) const BRANCH_FLOOR: f32 = 119.;
 /// The width and height of a terminal's mark.
 pub(crate) const MARK_SIZE: f32 = 7.;
+/// The width and height of the cross and the check of the ended mark, which stand out of the
+/// place of `MARK_SIZE` by the same amount on each side, so the title starts where it starts
+/// after a dot.
+pub(crate) const ENDED_MARK_SIZE: f32 = 9.;
+/// The thickness of the lines of the cross and the check of the ended mark.
+pub(crate) const ENDED_MARK_THICKNESS: f32 = 1.6;
+/// The cross of the ended mark of a failed command: lines through these points, each a share
+/// of `ENDED_MARK_SIZE` from the top left corner.
+pub(crate) const ENDED_MARK_CROSS: [&[(f32, f32)]; 2] =
+    [&[(0.18, 0.18), (0.82, 0.82)], &[(0.82, 0.18), (0.18, 0.82)]];
+/// The check of the ended mark of a finished command, as `ENDED_MARK_CROSS` gives the cross.
+pub(crate) const ENDED_MARK_CHECK: [&[(f32, f32)]; 1] =
+    [&[(0.13, 0.54), (0.39, 0.8), (0.87, 0.21)]];
 /// How much of the accent covers a terminal that a dragged title would swap with.
 pub(crate) const DROP_TARGET_OPACITY: f32 = 0.15;
 

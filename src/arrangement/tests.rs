@@ -4,11 +4,36 @@
 use std::collections::BTreeSet;
 
 use super::*;
+use crate::config::NOTIFY_AFTER;
 use crate::grid::Split;
 use crate::grid::tests::{Random, check_rules, rect};
+use crate::status::{Found, Round};
 
 fn arrangement() -> Arrangement {
     Arrangement::new(GridSize::new(24, 12).unwrap())
+}
+
+/// The arrangement after a poll of an active window that finds the command in the foreground
+/// of each terminal in `commands` and no OSC 133 marks, with the default threshold.
+pub(crate) fn poll_commands(
+    arrangement: &Arrangement,
+    commands: &[(TerminalId, Option<&str>)],
+) -> Option<Arrangement> {
+    let found: Vec<(TerminalId, Found)> = commands
+        .iter()
+        .map(|&(id, command)| {
+            let found = Found {
+                command,
+                last_ended: None,
+            };
+            (id, found)
+        })
+        .collect();
+    let round = Round {
+        now: std::time::Instant::now(),
+        notify_after: NOTIFY_AFTER,
+    };
+    arrangement.poll(&found, true, round)
 }
 
 #[test]

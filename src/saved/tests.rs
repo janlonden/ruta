@@ -2,10 +2,11 @@
 //! here are `pub(crate)` for the tests of `saved/file.rs` and of `windows`.
 
 use super::*;
+use crate::arrangement::tests::poll_commands;
 use crate::grid::tests::rect;
 use crate::shell_host::{HostId, ListedShell, RunningShells};
 use crate::sidebar::View;
-use crate::status::Mark;
+use crate::status::{Ending, Mark};
 use crate::testing;
 
 /// A saved terminal in `folder`, with the title `name` from a rename.
@@ -523,8 +524,8 @@ fn a_restored_terminal_starts_with_its_rename_and_minimized_as_it_was() {
     // A minimized terminal gets the ended mark when its command ends, and one on the grid
     // does not.
     let after_a_command = |id: TerminalId| {
-        let running = started.poll(&[(id, Some("sleep"))]).unwrap();
-        let ended = running.poll(&[(id, None)]).unwrap();
+        let running = poll_commands(&started, &[(id, Some("sleep"))]).unwrap();
+        let ended = poll_commands(&running, &[(id, None)]).unwrap();
         ended.status(id).unwrap().clone()
     };
 
@@ -534,7 +535,10 @@ fn a_restored_terminal_starts_with_its_rename_and_minimized_as_it_was() {
 
     let minimized = restored.terminals[2].id;
     assert_eq!(started.status(minimized).unwrap().name(), Some("server"));
-    assert_eq!(after_a_command(minimized).mark(), Mark::Ended);
+    assert_eq!(
+        after_a_command(minimized).mark(),
+        Mark::Ended(Ending::Finished)
+    );
 }
 
 #[test]

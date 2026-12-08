@@ -30,6 +30,7 @@ fn spawn_with_env(
         crate::config::SCROLLBACK_LINES,
         env,
         &[],
+        ShellIntegration::On,
     )
 }
 

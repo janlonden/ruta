@@ -36,6 +36,7 @@ fn assert_folder_follows_cd_with_env(
         crate::config::SCROLLBACK_LINES,
         env,
         &[],
+        ShellIntegration::On,
     )
     .unwrap();
     assert_eq!(pty.folder(), Some(start));

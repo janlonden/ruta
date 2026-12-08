@@ -38,9 +38,11 @@ fn the_sheet_lists_each_setting_then_the_config_file() {
             "Theme for light",
             "Theme for dark",
             "Shell",
+            "Shell integration",
             "Option as Meta",
             "Editor",
             "Check for updates",
+            "Notify after seconds",
             "Open the config file",
         ]
     );
@@ -111,6 +113,10 @@ fn enter_on_a_switch_writes_the_other_value() {
         enter(Row::Setting(Setting::OptionAsMeta), &config),
         Step::Write(Setting::OptionAsMeta, Written::Bool(true))
     );
+    assert_eq!(
+        enter(Row::Setting(Setting::ShellIntegration), &config),
+        Step::Write(Setting::ShellIntegration, Written::Bool(false))
+    );
 }
 
 #[test]
@@ -178,6 +184,7 @@ fn a_value_the_file_leaves_out_shows_the_default_dim() {
     assert_eq!(shown(Setting::Editor), Value::text("${EDITOR:-vi}", true));
     assert_eq!(shown(Setting::OptionAsMeta), Value::switch(false, true));
     assert_eq!(shown(Setting::CheckForUpdates), Value::switch(true, true));
+    assert_eq!(shown(Setting::ShellIntegration), Value::switch(true, true));
     assert_eq!(
         shown(Setting::ThemeMode),
         Value::choice(&["system", "light", "dark"], 0, true)
@@ -305,4 +312,36 @@ fn a_problem_of_the_config_file_belongs_to_the_row_of_its_key() {
     );
     assert_eq!(problem(Setting::FontFamily, &problems), None);
     assert_eq!(problem(Setting::Editor, &problems), None);
+}
+
+#[test]
+fn notify_after_seconds_shows_its_seconds_and_writes_a_whole_number() {
+    let defaults = defaults();
+    let config = Config::defaults(Platform::MacOs);
+    assert_eq!(
+        value(Setting::NotifyAfterSeconds, &config, &defaults),
+        Value::text("10", true)
+    );
+    let config = Config::parse("notify-after-seconds = 0\n", Platform::MacOs).unwrap();
+    assert_eq!(
+        value(Setting::NotifyAfterSeconds, &config, &defaults),
+        Value::text("0", false)
+    );
+    assert_eq!(
+        enter(Row::Setting(Setting::NotifyAfterSeconds), &config),
+        Step::Edit(Setting::NotifyAfterSeconds)
+    );
+    assert_eq!(
+        commit(Setting::NotifyAfterSeconds, " 30 ", "10"),
+        Commit::Write(Written::Integer(30))
+    );
+    // The config check judges a whole number outside the range, as it judges an edit by hand.
+    assert_eq!(
+        commit(Setting::NotifyAfterSeconds, "-5", "10"),
+        Commit::Write(Written::Integer(-5))
+    );
+    assert_eq!(
+        commit(Setting::NotifyAfterSeconds, "1.5", "10"),
+        Commit::Refused("notify-after-seconds must be a whole number, not 1.5".into())
+    );
 }

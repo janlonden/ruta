@@ -16,6 +16,8 @@ use std::collections::BTreeMap;
 use std::io;
 use std::rc::Rc;
 
+use alacritty_terminal::tty;
+
 use super::hosted::{open_again_when_redriven, tty_options};
 use crate::testing;
 
@@ -58,7 +60,13 @@ fn an_open_that_the_kernel_asks_to_redo_every_time_stops_after_ten_tries() {
 
 #[test]
 fn every_shell_gets_the_variables_that_name_ruta() {
-    let options = tty_options(&testing::sh(), &BTreeMap::new(), &testing::folder("named"));
+    let options = tty_options(
+        &testing::sh(),
+        &BTreeMap::new(),
+        &testing::folder("named"),
+        ShellIntegration::Off,
+        None,
+    );
     let variable = |name: &str| options.env.get(name).map(String::as_str);
     assert_eq!(variable("TERM_PROGRAM"), Some("ruta"));
     assert_eq!(
@@ -71,10 +79,75 @@ fn every_shell_gets_the_variables_that_name_ruta() {
 #[test]
 fn the_env_table_wins_over_the_variables_that_name_ruta() {
     let user_env = BTreeMap::from([("TERM_PROGRAM".to_string(), "other".to_string())]);
-    let options = tty_options(&testing::sh(), &user_env, &testing::folder("named-env"));
+    let options = tty_options(
+        &testing::sh(),
+        &user_env,
+        &testing::folder("named-env"),
+        ShellIntegration::Off,
+        None,
+    );
     let variable = |name: &str| options.env.get(name).map(String::as_str);
     assert_eq!(variable("TERM_PROGRAM"), Some("other"));
     assert_eq!(variable("RUTA"), Some("1"));
+}
+
+#[test]
+fn without_shell_integration_powershell_and_cmd_start_with_nothing_of_rutas() {
+    let folder = Path::new("C:/Users/jan");
+    for (program, argument) in [("pwsh.exe", "-NoLogo"), ("cmd.exe", "/d")] {
+        let shell = Shell {
+            program: program.into(),
+            args: vec![argument.into()],
+        };
+        let off = tty_options(
+            &shell,
+            &BTreeMap::new(),
+            folder,
+            ShellIntegration::Off,
+            None,
+        );
+        assert_eq!(
+            off.shell,
+            Some(tty::Shell::new(program.into(), vec![argument.into()])),
+            "{program}"
+        );
+        assert!(!off.env.contains_key("PROMPT"), "{program}");
+        let on = tty_options(&shell, &BTreeMap::new(), folder, ShellIntegration::On, None);
+        assert_ne!(on, off, "{program}");
+    }
+}
+
+#[test]
+fn shell_integration_keeps_the_env_tables_variables_as_the_users_own() {
+    let startup_files = Path::new("/tmp/ruta.shell-integration");
+    let env = |program: &str, user_env: &[(&str, &str)]| {
+        let shell = Shell {
+            program: program.into(),
+            args: Vec::new(),
+        };
+        let user_env = user_env
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .collect();
+        tty_options(
+            &shell,
+            &user_env,
+            Path::new("/"),
+            ShellIntegration::On,
+            Some(startup_files),
+        )
+        .env
+    };
+    let zsh = env("/bin/zsh", &[("ZDOTDIR", "/home/jan/zsh")]);
+    assert_eq!(zsh["ZDOTDIR"], "/tmp/ruta.shell-integration/zsh");
+    assert_eq!(zsh["RUTA_ZSH_ZDOTDIR"], "/home/jan/zsh");
+    let fish = env("/usr/bin/fish", &[("XDG_DATA_DIRS", "/opt/share")]);
+    assert_eq!(
+        fish["XDG_DATA_DIRS"],
+        "/tmp/ruta.shell-integration:/opt/share"
+    );
+    let cmd = env("cmd.exe", &[("PROMPT", "env$G")]);
+    assert_eq!(cmd["PROMPT"], "$e]9;9;$P$e\\env$G");
 }
 
 /// The size of the PTYs that the tests start.

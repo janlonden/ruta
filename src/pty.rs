@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::ffi::CStr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 pub(crate) use alacritty_terminal::event::Event;
 use alacritty_terminal::event::{EventListener, WindowSize};
@@ -23,6 +24,7 @@ use crate::locking::lock;
 use crate::notification_sequence::NotificationText;
 use crate::process;
 use crate::shell_host::{Connection, Feed, ListedShell, ShellId};
+use crate::shell_integration::{CommandMark, CommandReport, ShellIntegration};
 use crate::shell_program::Shell;
 #[cfg(windows)]
 use crate::shell_program::program_name;
@@ -82,6 +84,25 @@ impl ReportedFolder {
 
     pub(crate) fn set(&self, folder: PathBuf) {
         *lock(&self.0) = Some(folder);
+    }
+}
+
+/// What a shell reported last in OSC 133 marks (`shell_integration::CommandReport`), which
+/// the connection's reader thread sets and the `Pty` reads.
+#[derive(Clone, Default)]
+pub(crate) struct ReportedCommands(Arc<Mutex<CommandReport>>);
+
+impl ReportedCommands {
+    pub(crate) fn get(&self) -> CommandReport {
+        *lock(&self.0)
+    }
+
+    /// Keeps the report after `marks`, which arrived at `now`.
+    pub(crate) fn add(&self, marks: &[CommandMark], now: Instant) {
+        let mut report = lock(&self.0);
+        *report = marks
+            .iter()
+            .fold(*report, |report, &mark| report.after(mark, now));
     }
 }
 
@@ -181,19 +202,24 @@ pub(crate) struct Pty {
     /// tests.
     #[cfg(any(windows, test))]
     reported_folder: ReportedFolder,
+    reported_commands: ReportedCommands,
 }
 
 impl Pty {
     /// Opens `shell` with the variables of `env` in `folder` on a new PTY of `size` in the
-    /// shell host of `connection`, and returns the PTY with the receiver of its events. The
-    /// terminal keeps `scrollback` lines above its screen and shows `restored_text` above the
-    /// shell's output, and so does the shell host's terminal, so a later launch that attaches
-    /// the shell shows it too.
+    /// shell host of `connection`, with `shell_integration`, and returns the PTY with the
+    /// receiver of its events. The terminal keeps `scrollback` lines above its screen and shows
+    /// `restored_text` above the shell's output, and so does the shell host's terminal, so a
+    /// later launch that attaches the shell shows it too.
     ///
     /// # Errors
     ///
     /// Returns the shell host's reason when the shell can't start, and the error of the
     /// connection when the shell host doesn't answer.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the fields of `ToHost::Open` come on top of the connection that sends it"
+    )]
     pub(crate) fn spawn(
         connection: &Arc<Connection>,
         shell: &Shell,
@@ -202,12 +228,21 @@ impl Pty {
         scrollback: usize,
         env: &BTreeMap<String, String>,
         restored_text: &[u8],
+        shell_integration: ShellIntegration,
     ) -> anyhow::Result<(Pty, UnboundedReceiver<FeedEvent>)> {
         let (mut feed, events) = Feed::new(size, scrollback);
         feed.advance(restored_text);
         let shown = Shown::of(&feed);
-        let (shell, pid) =
-            connection.open(shell, folder, size, scrollback, env, restored_text, feed)?;
+        let (shell, pid) = connection.open(
+            shell,
+            folder,
+            size,
+            scrollback,
+            env,
+            restored_text,
+            shell_integration,
+            feed,
+        )?;
         let listed = ListedShell {
             shell,
             pid,
@@ -280,6 +315,12 @@ impl Pty {
     #[cfg(any(windows, test))]
     pub(crate) fn reported_folder(&self) -> Option<PathBuf> {
         self.reported_folder.get()
+    }
+
+    /// What the shell reported last in OSC 133 marks: its running command and the exit status
+    /// of its last command.
+    pub(crate) fn command_report(&self) -> CommandReport {
+        self.reported_commands.get()
     }
 
     /// The process id of the shell.
@@ -464,6 +505,7 @@ struct Shown {
     images: Arc<Mutex<Images>>,
     #[cfg(any(windows, test))]
     reported_folder: ReportedFolder,
+    reported_commands: ReportedCommands,
 }
 
 impl Shown {
@@ -473,6 +515,7 @@ impl Shown {
             images: feed.images(),
             #[cfg(any(windows, test))]
             reported_folder: feed.reported_folder(),
+            reported_commands: feed.reported_commands(),
         }
     }
 
@@ -495,6 +538,7 @@ impl Shown {
             folder: folder.to_path_buf(),
             #[cfg(any(windows, test))]
             reported_folder: self.reported_folder,
+            reported_commands: self.reported_commands,
         }
     }
 }

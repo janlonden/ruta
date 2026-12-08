@@ -65,7 +65,7 @@ What a terminal shows above its new shell after a logout or a reboot: the saved 
 _Avoid_: Old output, history, snapshot
 
 **Shell integration**:
-What Ruta adds to a shell's prompt so that each prompt tells Ruta the shell's folder.
+What Ruta adds to a shell's start so that the shell tells Ruta its folder and the exit status of each command.
 _Avoid_: Prompt hook, OSC 7, folder report
 
 **Title**:
@@ -73,7 +73,7 @@ The name a **Terminal** shows on its title row: its rename, else the title its p
 _Avoid_: Label, caption, tab name
 
 **Ended mark**:
-The mark on a minimized terminal whose command ended while it was minimized.
+The mark on a **Terminal** whose command ended while it wasn't the **Focused terminal** of the active window. It is red when the command failed.
 _Avoid_: Exited state, dead terminal
 
 **Attention mark**:

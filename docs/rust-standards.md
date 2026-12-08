@@ -14,7 +14,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-The workflow `.github/workflows/check.yml` runs the gate on macOS, Linux and Windows for each push to `main` and each pull request. On Windows the screenshot tests and most window tests are `cfg(unix)`, so the gate there runs the core tests, the tests that need no POSIX shell, and the window tests of `src/windows/tests.rs`, which type `cmd.exe` commands there. When clippy or a test fails there, `.github/annotate.sh` turns the failure into annotations, which the public API serves at `api.github.com/repos/janlonden/ruta/check-runs/<job id>/annotations` without a login. The job's log needs one.
+The workflow `.github/workflows/check.yml` runs the gate on macOS, Linux and Windows for each push to `main` and each pull request. On Windows the screenshot tests and most window tests are `cfg(unix)`, so the gate there runs the core tests, the tests that need no POSIX shell, and the window tests of `src/windows/tests.rs`, which type `cmd.exe` commands there, and PowerShell commands in `src/windows/tests/shell_integration.rs`. When clippy or a test fails there, `.github/annotate.sh` turns the failure into annotations, which the public API serves at `api.github.com/repos/janlonden/ruta/check-runs/<job id>/annotations` without a login. The job's log needs one.
 
 `./check.sh` runs the same on the Mac: the gate, the gate in the Linux container of `linux/README.md`, and clippy for the Windows target. Run it before a push to `main`. The Windows tests run only in CI.
 
@@ -81,7 +81,7 @@ The code is fast by construction, and no benchmarks check it. These rules are ch
 - A collection made from a known size uses `Vec::with_capacity`, and a chain calls `collect` once, at the end.
 - Work that can block (disk, git, the walk of a file tree) runs on the background executor and never on the main thread.
 - Work that repeats on the same input (shaped text, a ranked list of files) is done once and kept until the input changes.
-- A function on a hot path may take `&mut` or a borrowed slice and mutate locally, against the rules of the pure core. It carries a comment that says why the path is hot. Hot paths today are the terminal's paint, the ranking of the file search, the rows of the sidebar, a step of a resize, the scan of a terminal's output for the folders that shell integration reports and for notification sequences, the shell host's parsed terminal of a shell and the images of a terminal, because every byte the shell prints passes through the last three.
+- A function on a hot path may take `&mut` or a borrowed slice and mutate locally, against the rules of the pure core. It carries a comment that says why the path is hot. Hot paths today are the terminal's paint, the ranking of the file search, the rows of the sidebar, a step of a resize, the scan of a terminal's output for the folders and the OSC 133 marks that shell integration reports and for notification sequences, the shell host's parsed terminal of a shell and the images of a terminal, because every byte the shell prints passes through the last three.
 
 ## Naming
 

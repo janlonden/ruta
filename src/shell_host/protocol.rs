@@ -14,12 +14,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::claude_session::SessionId;
 use crate::pty::Size;
+use crate::shell_integration::ShellIntegration;
 
 /// The version of these messages. A window and a shell host of different versions can't talk,
 /// and the hello tells them so (`docs/design.md`, Updates). Change it with every change to the
 /// messages, because a restart after an update keeps the shell host only when the version
 /// stays.
-pub(crate) const VERSION: u32 = 6;
+pub(crate) const VERSION: u32 = 7;
 
 /// Whether a program that printed `printed` for the flag `--protocol-version`, or failed to
 /// (`None`), speaks `VERSION`, so that a restart into it keeps the shells (`docs/design.md`,
@@ -102,6 +103,7 @@ pub(crate) enum ToHost {
         size: Size,
         scrollback: usize,
         restored_text: Vec<u8>,
+        shell_integration: ShellIntegration,
     },
     /// Bytes for the shell, as if typed.
     Input { shell: ShellId, bytes: Vec<u8> },
@@ -240,6 +242,7 @@ impl ToHost {
                 size,
                 scrollback,
                 restored_text,
+                shell_integration,
             } => {
                 let frame = args.iter().fold(
                     frame
@@ -257,6 +260,7 @@ impl ToHost {
                     .size(*size)
                     .number(*scrollback as u32)
                     .bytes(restored_text)
+                    .number(u32::from(*shell_integration == ShellIntegration::On))
             }
             ToHost::Input { shell, bytes } => frame.input(*shell, bytes),
             ToHost::Resize { shell, size } => frame.kind(RESIZE).shell(*shell).size(*size),
@@ -294,7 +298,13 @@ impl ToHost {
                 let (folder, fields) = fields.path()?;
                 let (size, fields) = fields.size()?;
                 let (scrollback, fields) = fields.number()?;
-                let (restored_text, rest) = fields.bytes()?;
+                let (restored_text, fields) = fields.bytes()?;
+                let (on, rest) = fields.flag()?;
+                let shell_integration = if on {
+                    ShellIntegration::On
+                } else {
+                    ShellIntegration::Off
+                };
                 let open = ToHost::Open {
                     request,
                     program,
@@ -304,6 +314,7 @@ impl ToHost {
                     size,
                     scrollback: scrollback as usize,
                     restored_text: restored_text.to_vec(),
+                    shell_integration,
                 };
                 (open, rest)
             }

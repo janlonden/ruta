@@ -23,6 +23,9 @@ use crate::testing::{self, sh};
 use crate::updates;
 use crate::window::RutaWindow;
 
+#[cfg(windows)]
+mod shell_integration;
+
 fn start(saved_path: &Path, cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWindow>> {
     cx.update(crate::window::connect_to_test_shell_host);
     launch(saved_path, cx)
@@ -62,9 +65,19 @@ fn launch(saved_path: &Path, cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWi
 
 /// Starts the app with the state file at `saved_path` as it is.
 fn launch_with(saved_path: &Path, cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWindow>> {
+    launch_running(saved_path, sh(), cx)
+}
+
+/// Starts the app with the state file at `saved_path` as it is, with terminals that run
+/// `shell`.
+fn launch_running(
+    saved_path: &Path,
+    shell: Shell,
+    cx: &mut TestAppContext,
+) -> Vec<WindowHandle<RutaWindow>> {
     cx.executor().allow_parking();
     cx.update(bind_default_keys);
-    cx.update(|cx| start_with(Some(saved_path.to_path_buf()), sh(), cx));
+    cx.update(|cx| start_with(Some(saved_path.to_path_buf()), shell, cx));
     cx.run_until_parked();
     ruta_windows(cx)
 }

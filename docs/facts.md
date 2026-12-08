@@ -61,7 +61,7 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, toml_edit, the three platforms a
 
 ## alacritty_terminal 0.26 and vte 0.15
 
-- vte parses neither OSC 7 nor OSC 9;9, and alacritty's `EventLoop` owns the parser, so Ruta scans the output in the reader (ADR 0005).
+- vte parses neither OSC 7 nor OSC 9;9, and alacritty's `EventLoop` owns the parser, so Ruta scans the output in the reader (ADR 0005). vte 0.15 has no handler for OSC 133 either (`vte-0.15.0/src/ansi.rs:1348` lists the OSCs it dispatches), so the window's feed of each shell scans its output for the marks.
 - vte 0.15 drops an APC string (`ESC _ … ESC \`) without a callback (`vte-0.15.0/src/lib.rs:182`, `377`), so Kitty's graphics commands never reach the `Term`. `images/scanner.rs` takes them out of the output and runs each between the bytes that vte parses before and after it. vte ends an APC string at any `ESC`, and at CAN (`0x18`) or SUB (`0x1A`), which it then runs.
 - vte 0.15 parses a DCS string (`ESC P … ESC \`) into `hook`, `put` and `unhook`, and alacritty's handler only logs them as unhandled (`vte-0.15.0/src/ansi.rs:1311-1326`), so no DCS string changes the `Term`, sixel included. The scanner takes a DCS string whose first byte is a digit, `;` or `q` out of the output, and `images/sixel.rs` decodes it when the parameters end in `q`. A DCS string that isn't sixel, such as DECUDK, is dropped there, which changes nothing.
 - vte 0.15's OSC dispatch has no 1337 (`vte-0.15.0/src/ansi.rs:1348` on), so iTerm2's inline files never reach the `Term`. `images/scanner.rs` takes an OSC string that starts with `1337;File=`, `1337;MultipartFile=`, `1337;FilePart=` or `1337;FileEnd` out of the output and ends it at BEL or `ESC \`. It holds the first bytes of an OSC string only while they can still start one of them, and gives every other OSC string, such as a title, OSC 7 or OSC 133, to vte unchanged.
@@ -121,6 +121,34 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, toml_edit, the three platforms a
 - An open of a PTY (`posix_openpt`, and so `openpty` and alacritty's `tty::new`) fails now and then with errno -6 while other threads or processes open PTYs at the same time. A C loop of 30000 opens in each of 8 processes at once failed about 35 times, and one process alone never. -6 is the kernel's own `EREDRIVEOPEN`, which asks for the open again, and the next open succeeds. Checked on 2026-12-05 on macOS 27.2.
 - A process that exits while its PTY holds output that no one has read stays in its exit (`ps` shows `?Es`) for as long as the PTY's master is open, over a minute in a check, even for two bytes of output. A shell that gets SIGHUP after `printf hi` hangs like that, and alacritty's `Drop` for `tty::Pty` sends SIGHUP and waits for the shell before it closes the master. Closing the master ends the wait. Checked on 2026-12-05 on macOS 27.2.
 - `/bin/sleep` on macOS 27.2 has the slices `x86_64`, `arm64e` and `arm64e.x1`, and an ad hoc signed copy runs as `arm64e.x1` on Apple Silicon. A copy with only the `x86_64` slice doesn't start on a Mac without Rosetta, and the shell prints "bad CPU type in executable". The bell tests that ran an ad hoc signed copy of `/bin/sleep` passed on macOS 27.2 and timed out on CI's macos-15 runner. Why the copy failed there is not checked. Checked on 2026-12-05.
+
+## Shells' startup
+
+What the shell integration of ADR 0013 relies on. Checked on 2026-12-08 with zsh 5.9 and bash 3.2.57 on macOS 27.2, bash 5.2.37 and zsh 5.9 in the Linux image, fish 3.3.1 on Ubuntu 22.04 and fish 4.0.2 on Debian trixie, unless an item says otherwise.
+
+- zsh looks up `.zprofile`, `.zshrc` and `.zlogin` in `ZDOTDIR` as it stands when it reaches each file, so a `.zshenv` that changes `ZDOTDIR` moves the later files. A zsh with `-c` reads `.zshenv` too, so Ruta's `.zshenv` must work in a shell that isn't interactive. `[[ -o interactive ]]` is already set in `.zshenv`.
+- bash 5.2 started with `--posix` reads only the file that `ENV` names, as a login shell too, and `shopt login_shell` is still on with `-l`. bash 3.2 started with `--posix` reads its usual files (`~/.bash_profile` at a login, `~/.bashrc` else, or the file of `--rcfile`) and not `ENV`, and stays in POSIX mode. bash 3.2 reads `ENV` only when it runs as `sh`.
+- Both bash versions in POSIX mode name `~/.sh_history` as `HISTFILE` when the environment has none. bash reads the history after the file of `ENV`, so that file can set `HISTFILE` back.
+- bash takes a long option such as `--posix` only before the single-letter options.
+- `trap -p DEBUG` prints `trap -- '<command>' DEBUG`, with each `'` of the command written as `'\''`, so `eval` of the quoted part gives the command back. A `DEBUG` trap doesn't run in functions, command substitutions or subshells unless `functrace` is on, and it runs before each simple command of `PROMPT_COMMAND`.
+- In zsh `$status` is read-only, the same as `$?`, so a hook can't name a local variable `status`.
+- fish reads the files in `fish/vendor_conf.d` of each folder in `XDG_DATA_DIRS` before the user's `config.fish`. fish 3.3 and 4.0 emit `fish_postexec` only after a command line that ran, not after an empty line, and `$status` in its handler is the command's exit code.
+- fish 4.0.2 prints `OSC 133 ; A ; special_key=1` at each prompt, `OSC 133 ; C ; cmdline_url=<the command line, percent-encoded>` before a command and `OSC 133 ; D ; <code>` after it. fish's docs (https://fishshell.com/docs/current/terminal-compatibility.html) list `B` too, which fish 4.3 added. fish 4.0.6 added the feature flag `no-mark-prompt` that turns the marks off (`set -Ua fish_features no-mark-prompt`, fish's CHANGELOG). `status test-feature` returning 1 for a feature that is off and 2 for one that fish doesn't know is from fish's docs and not checked.
+- An unset variable inside a word in fish, as in `[$RUTA_X]`, makes the whole word empty, because fish expands a word with an empty list to nothing.
+
+## PowerShell
+
+What the prompt script of `IntegrationStart::POWERSHELL_SCRIPT` relies on. Checked on 2026-12-08 with pwsh 7.4.2 and PSReadLine 2.3.5 in the image `mcr.microsoft.com/powershell` (Linux on amd64), started in a PTY with `-NoLogo -NoExit -Command` and the script, with a profile whose prompt shows the `$?` and `$LASTEXITCODE` it reads. pwsh on Windows and Windows PowerShell 5.1 are not checked by hand. The window tests in `src/windows/tests/shell_integration.rs` run both in CI.
+
+- At the start of the function `prompt`, `$global:?` is the result of the last command line. Every statement after it sets `$?` again.
+- `Write-Error <text> -ErrorAction Ignore` sets `$?` to false and adds nothing to `$Error`, so a wrapper can hand the prompt it wraps the `$?` it read. A wrapped prompt in the style of oh-my-posh's, which reads `$?`, `$LASTEXITCODE`, `$Error[0]` and `Get-History`, showed the same result with the wrapper as without it. VS Code's shell integration sets `$?` back the same way.
+- A program that exits with a nonzero code sets `$?` to false and `$LASTEXITCODE` to the code. A cmdlet that fails sets `$?` to false and leaves `$LASTEXITCODE` as the last program left it. A cmdlet that fails with `-ErrorAction Ignore` adds nothing to `$Error` either, so the script reports the last program's code for it.
+- With `$PSNativeCommandUseErrorActionPreference = $true`, a program's nonzero exit adds an error to `$Error` whose `FullyQualifiedErrorId` is `ProgramExitedWithNonZeroCode`, and `$LASTEXITCODE` still holds the code. The script also counts an error whose id starts with `NativeCommandError` as a program's: Windows PowerShell 5.1 shows that id for a line that a program writes to stderr under `2>&1`. That case is not checked.
+- A blank command line adds no entry to `Get-History`, and `$?` keeps the value of the command before it. The script of `-NoExit -Command` is in `Get-History` by the first prompt, so the first prompt's entry can't tell that a command ran.
+- PSReadLine is loaded when the script of `-NoExit -Command` runs, so the script can wrap `PSConsoleHostReadLine`, which returns the command line after Enter. Whether Windows PowerShell 5.1 has PSReadLine loaded by then is not checked, and the script prints no `C` mark without it.
+- `Set-StrictMode` in the profile applies in a function that the script of `-Command` defines. Under `-Version Latest`, reading `$LASTEXITCODE` before any program ran throws, and PowerShell then shows its fallback prompt `PS>`. The script turns strict mode off in its prompt after it reads `$?`, as VS Code's does.
+- Ctrl+C on a program gives `$LASTEXITCODE` 130 on Linux.
+- .NET in an amd64 container on an Apple Silicon Mac crashes now and then under emulation unless `DOTNET_EnableWriteXorExecute=0` is set.
 
 ## The end of a session
 

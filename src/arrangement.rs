@@ -457,4 +457,4 @@ mod drag;
 mod titles;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

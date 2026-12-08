@@ -21,6 +21,7 @@ use super::{CONNECT_INTERVAL, FLAG, Frames, PATIENCE, Stream};
 use crate::claude_session::SessionId;
 use crate::locking::lock;
 use crate::pty::Size;
+use crate::shell_integration::ShellIntegration;
 use crate::shell_program::Shell;
 
 mod reader;
@@ -234,8 +235,8 @@ impl Connection {
         }))
     }
 
-    /// Opens `shell` with the variables of `env` in `folder` on a PTY of `size` below
-    /// `restored_text`, which the shell host's terminal of `scrollback` lines parses first, and
+    /// Opens `shell` with the variables of `env` and `shell_integration` in `folder` on a PTY of
+    /// `size` below `restored_text`, which the shell host's terminal of `scrollback` lines parses first, and
     /// feeds the shell's output and the folders it reports into `feed`. Returns the shell's
     /// number and process id.
     ///
@@ -255,6 +256,7 @@ impl Connection {
         scrollback: usize,
         env: &BTreeMap<String, String>,
         restored_text: &[u8],
+        shell_integration: ShellIntegration,
         feed: Feed,
     ) -> anyhow::Result<(ShellId, u32)> {
         let message = |request| ToHost::Open {
@@ -266,6 +268,7 @@ impl Connection {
             size,
             scrollback,
             restored_text: restored_text.to_vec(),
+            shell_integration,
         };
         match self.request(message, Some(feed))? {
             ToWindow::Opened { shell, pid, .. } => Ok((shell, pid)),

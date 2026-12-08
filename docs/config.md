@@ -1,6 +1,6 @@
 # Config
 
-All settings live in `~/.config/ruta/config.toml`, in `$XDG_CONFIG_HOME/ruta/config.toml` when `XDG_CONFIG_HOME` is set and not empty, or in `%APPDATA%\ruta\config.toml` on Windows: the grid size, the keys, the font, the themes, the colors, the editor command, the shell, the `[env]` table, the cursor, `option-as-meta`, `check-for-updates` and `scrollback`. Ruta reloads the file when it changes. The settings sheet, which "Settings" opens with `⌘,` (`Ctrl+Alt+,` on Linux, `Ctrl+,` on Windows), writes the keys it changes into the file and keeps your comments and the order of the keys. It covers the font family, the font size, `theme-mode`, `theme.light`, `theme.dark`, the shell, the editor, `option-as-meta` and `check-for-updates`. "Open the config file" in the palette or the sheet opens the file in the editor.
+All settings live in `~/.config/ruta/config.toml`, in `$XDG_CONFIG_HOME/ruta/config.toml` when `XDG_CONFIG_HOME` is set and not empty, or in `%APPDATA%\ruta\config.toml` on Windows: the grid size, the keys, the font, the themes, the colors, the editor command, the shell, `shell-integration`, the `[env]` table, the cursor, `option-as-meta`, `check-for-updates`, `notify-after-seconds` and `scrollback`. Ruta reloads the file when it changes. The settings sheet, which "Settings" opens with `⌘,` (`Ctrl+Alt+,` on Linux, `Ctrl+,` on Windows), writes the keys it changes into the file and keeps your comments and the order of the keys. It covers the font family, the font size, `theme-mode`, `theme.light`, `theme.dark`, the shell, `shell-integration`, the editor, `option-as-meta`, `check-for-updates` and `notify-after-seconds`. "Open the config file" in the palette or the sheet opens the file in the editor.
 
 `shell` is a program and its arguments, as in `shell = ["C:\\Program Files\\Git\\bin\\bash.exe", "-l"]`. Without it a terminal runs `$SHELL` with `-l` on macOS and Linux, and `pwsh` or else `powershell` on Windows. A change applies to the next new terminal. `editor` is the command that "Open in editor" runs. It may hold `{file}`, `{line}` and `{column}`. Ruta puts the path, quoted for the terminal's shell, in place of `{file}`. It puts the line and the column that the preview marks in place of the other two, or `1` when the preview marks none. A command without `{file}` gets the path appended. Examples:
 
@@ -11,6 +11,18 @@ editor = "code -g {file}:{line}:{column}"  # VS Code
 ```
 
 Another word in braces, such as `{path}`, is a problem of the config file. Without `editor` the shell runs `${EDITOR:-vi}` on macOS and Linux, which gives `vi` when `EDITOR` is unset or empty. On Windows Ruta runs `EDITOR`, or `edit` when `EDITOR` is unset or empty.
+
+`notify-after-seconds` is the run time in whole seconds, from 0 to 86400, from which a command that ends in a terminal without the focus posts a notification and gets the ended mark on the grid. A minimized terminal gets the mark for every command that ends. It is 10 by default, and 0 turns off the notification and the mark on the grid. The settings sheet shows it too.
+
+```toml
+notify-after-seconds = 30
+```
+
+`shell-integration` is `true` by default. It makes zsh, bash and fish on macOS and Linux, and PowerShell on Windows, tell Ruta the exit status of each command, which colors the ended mark. PowerShell and cmd on Windows tell Ruta the shell's folder too. cmd tells no exit status. On macOS and Linux Ruta starts the shell so that it reads a startup file of Ruta's, which reads your own startup files as the shell would. On Windows PowerShell runs a script of Ruta's after your profile, which wraps your prompt. `false` starts each new terminal without it, and a terminal's folder on Windows is then the folder its shell started in. A change applies to the next new terminal. The settings sheet shows it too.
+
+```toml
+shell-integration = false
+```
 
 `scrollback` is the number of lines of scrollback that a terminal keeps, from 0 to 100,000. The default is 10,000. A change applies to the next new terminal, and a running terminal keeps its size.
 
@@ -91,4 +103,4 @@ EDITOR = "hx"
 LANG = "sv_SE.UTF-8"
 ```
 
-The table wins over the variables that Ruta sets itself, such as `TERM=xterm-256color` and `TERM_PROGRAM=ruta`, and a `PATH` in it replaces the `PATH` that Ruta gives its shells. On Windows cmd's shell integration keeps working with a `PROMPT` from the table. A change applies to the next new terminal, and the running shells keep their environment. A value that isn't a string, an empty name and a name with `=` in it are problems of the config file.
+The table wins over the variables that Ruta sets itself, such as `TERM=xterm-256color` and `TERM_PROGRAM=ruta`, and a `PATH` in it replaces the `PATH` that Ruta gives its shells. On Windows cmd's shell integration keeps working with a `PROMPT` from the table, and on macOS and Linux the integration of zsh, bash and fish keeps working with a `ZDOTDIR`, `XDG_DATA_DIRS`, `ENV` or `HISTFILE` from the table. A change applies to the next new terminal, and the running shells keep their environment. A value that isn't a string, an empty name and a name with `=` in it are problems of the config file.

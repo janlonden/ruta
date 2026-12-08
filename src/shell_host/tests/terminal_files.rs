@@ -41,6 +41,7 @@ fn open_and_print(connection: &Connection, terminals: &Path) -> (ShellId, PathBu
             SCROLLBACK,
             &BTreeMap::new(),
             &[],
+            ShellIntegration::On,
             feed,
         )
         .unwrap();

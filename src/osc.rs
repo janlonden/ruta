@@ -1,6 +1,6 @@
-//! The OSC sequences in a terminal's output, for the scanners of the folder reports of shell
-//! integration and of the notification sequences, which alacritty's parser ignores. This
-//! module is in the pure core.
+//! The OSC sequences in a terminal's output, for the scanners of the folder reports and the
+//! OSC 133 marks of shell integration and of the notification sequences, which alacritty's
+//! parser ignores. This module is in the pure core.
 
 const ESCAPE: u8 = 0x1b;
 const BELL: u8 = 0x07;

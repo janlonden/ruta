@@ -348,7 +348,7 @@ fn a_terminal_minimized_into_a_full_bar_raises_the_more_entrys_count_and_brings_
 }
 
 #[test]
-fn the_more_entry_shows_attention_then_ended_then_running_then_idle() {
+fn the_more_entry_shows_attention_then_failed_then_finished_then_running_then_idle() {
     let mark = |marks: &[Mark]| {
         let terminals: Vec<MinimizedTerminal> = marks
             .iter()
@@ -359,12 +359,13 @@ fn the_more_entry_shows_attention_then_ended_then_running_then_idle() {
     };
     assert_eq!(mark(&[Mark::Idle, Mark::Idle]), Some(Mark::Idle));
     assert_eq!(mark(&[Mark::Idle, Mark::Running]), Some(Mark::Running));
+    let failed = Mark::Ended(Ending::Failed);
+    let finished = Mark::Ended(Ending::Finished);
+    assert_eq!(mark(&[Mark::Running, finished, Mark::Idle]), Some(finished));
+    // Among ended terminals the cross of a failed command comes before the check.
+    assert_eq!(mark(&[finished, failed, finished]), Some(failed));
     assert_eq!(
-        mark(&[Mark::Running, Mark::Ended, Mark::Idle]),
-        Some(Mark::Ended)
-    );
-    assert_eq!(
-        mark(&[Mark::Ended, Mark::Attention, Mark::Running]),
+        mark(&[failed, Mark::Attention, Mark::Running]),
         Some(Mark::Attention)
     );
     assert_eq!(mark(&[]), None);
