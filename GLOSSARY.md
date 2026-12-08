@@ -145,7 +145,7 @@ A Markdown file in the **Preview** drawn with its headings, lists, links and ima
 _Avoid_: Markdown preview, formatted view, reader mode
 
 **Context menu**:
-The list that opens at the pointer on a right-click of a **Terminal**'s title, of a minimized terminal in the **Minimized bar**, or of a **Sidebar** entry, and offers the actions for that target.
+The list that opens at the pointer on a right-click of a **Terminal**'s title or text, of a minimized terminal in the **Minimized bar**, or of a **Sidebar** entry, and offers the actions for that target.
 _Avoid_: Popup, dropdown, right-click menu
 
 **Menu bar**:

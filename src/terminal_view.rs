@@ -54,6 +54,14 @@ pub(crate) enum TerminalEvent {
         path: std::path::PathBuf,
         position: Option<crate::position::Position>,
     },
+    /// A right-click in the text asks for the context menu at `position`, in window
+    /// coordinates. `selection` says whether the terminal has a selection, and `link` is the
+    /// link under the pointer.
+    OpenMenu {
+        position: Point<Pixels>,
+        selection: bool,
+        link: Option<crate::menu::TextMenuLink>,
+    },
 }
 
 /// One terminal's shell, its text and the selection.

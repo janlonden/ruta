@@ -26,6 +26,7 @@ use crate::look::{
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, TrialEnd,
     VEIL_OPACITY, WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
 };
+use crate::menu::Menu;
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
 use crate::pty::{Event, Pty};
@@ -501,6 +502,19 @@ impl RutaWindow {
                     TerminalEvent::OpenFile { path, position } => {
                         let target = crate::sidebar::Target::File(path.clone());
                         this.open_preview(target, *position, Opener::Terminal, window, cx);
+                    }
+                    TerminalEvent::OpenMenu {
+                        position,
+                        selection,
+                        link,
+                    } => {
+                        let menu = Menu::for_text(
+                            *selection,
+                            link.clone(),
+                            settings::config(cx),
+                            Platform::current(),
+                        );
+                        this.open_terminal_menu(id, menu, *position, window, cx);
                     }
                 },
             ),

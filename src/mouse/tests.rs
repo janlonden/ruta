@@ -281,9 +281,30 @@ fn a_left_press_outside_a_mouse_mode_selects_and_a_drag_extends_the_selection() 
     assert_eq!(step, Step::CopySelection);
     assert!(!mouse.is_pressed());
     assert_eq!(
-        TextMouse::default().down(Button::Right, 1, (0, 0), NO_KEYS, TermMode::empty()),
+        TextMouse::default().down(Button::Middle, 1, (0, 0), NO_KEYS, TermMode::empty()),
         None
     );
+}
+
+#[test]
+fn a_right_press_opens_the_menu_unless_a_program_in_mouse_mode_gets_it() {
+    let opens = |modifiers, mode| {
+        TextMouse::default()
+            .down(Button::Right, 1, (0, 0), modifiers, mode)
+            .unwrap()
+    };
+    let (mouse, step) = opens(NO_KEYS, TermMode::empty());
+    assert_eq!(step, Step::OpenMenu);
+    assert!(!mouse.is_pressed());
+    let (mouse, step) = opens(SHIFT, SGR);
+    assert_eq!(step, Step::OpenMenu);
+    assert!(!mouse.is_pressed());
+    let (mouse, step) = opens(NO_KEYS, SGR);
+    assert_eq!(written(&step), b"\x1b[<2;1;1M");
+    assert!(mouse.is_pressed());
+    assert!(opens_menu(Button::Right, TermMode::empty(), false));
+    assert!(!opens_menu(Button::Right, SGR, false));
+    assert!(!opens_menu(Button::Left, TermMode::empty(), false));
 }
 
 #[test]

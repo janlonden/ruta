@@ -11,9 +11,12 @@ use gpui::{
 };
 
 use super::RutaWindow;
+use crate::command::Platform;
 use crate::grid::{Direction, TerminalId};
 use crate::look::{self, DROP_TARGET_OPACITY, EDGE_REACH};
+use crate::menu::Menu;
 use crate::pointer::{self, Area, Drag, Moved, Position};
+use crate::settings;
 use crate::shell_quoting;
 use crate::sidebar_view::DraggedEntry;
 
@@ -49,7 +52,8 @@ impl RutaWindow {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                    this.open_terminal_menu(id, event.position, window, cx);
+                    let menu = Menu::for_terminal(settings::config(cx), Platform::current());
+                    this.open_terminal_menu(id, menu, event.position, window, cx);
                     // The window would take the keyboard back from the menu.
                     window.prevent_default();
                 }),

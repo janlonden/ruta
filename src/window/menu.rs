@@ -2,8 +2,8 @@
 //! shell.
 
 use gpui::{
-    AppContext, Context, IntoElement, MouseButton, Pixels, Point, Window, deferred, div,
-    prelude::*, px,
+    AppContext, ClipboardItem, Context, IntoElement, MouseButton, Pixels, Point, Window, deferred,
+    div, prelude::*, px,
 };
 
 use super::{OpenBox, RutaWindow, SubscribedView, sidebar};
@@ -17,6 +17,7 @@ use crate::menu::{self, Choice, Menu};
 use crate::menu_view::{self, MenuEvent, MenuView};
 use crate::pointer::{Area, Position};
 use crate::settings;
+use crate::terminal_view::TerminalView;
 
 /// The menu while it is open.
 pub(super) struct OpenMenu {
@@ -45,17 +46,17 @@ impl RutaWindow {
         }
     }
 
-    /// Opens a right-click on a terminal's title row: the terminal gets the focus, and the
-    /// menu opens at the pointer.
+    /// Opens `menu` for a right-click on a terminal's title row or text: the terminal gets the
+    /// focus, and the menu opens at the pointer.
     pub(super) fn open_terminal_menu(
         &mut self,
         id: TerminalId,
+        menu: Menu,
         position: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.focus_on(id, window, cx);
-        let menu = Menu::for_terminal(settings::config(cx), Platform::current());
         self.show_menu(menu, position, window, cx);
     }
 
@@ -125,6 +126,12 @@ impl RutaWindow {
             Choice::OpenInEditor(path) => self.open_in_editor_at(&path, window, cx),
             Choice::NewTerminalIn(folder) => self.new_terminal_in(&folder, window, cx),
             Choice::Handoff(kind, path) => sidebar::hand_off(kind, &path, cx),
+            Choice::OpenLink(target) => {
+                if let Some(view) = self.focused_view().cloned() {
+                    view.update(cx, |_, cx| TerminalView::open_target(target, cx));
+                }
+            }
+            Choice::CopyLink(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
         }
     }
 
