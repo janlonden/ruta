@@ -1,5 +1,6 @@
 //! What a window and the shell host each make of one read of a shell's output, for each kind of
-//! sequence that the output can hold, and what the shell host sends on to its window.
+//! sequence that the output can hold, what the shell host sends on to its window, and how the
+//! framing finds the sequences across reads.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -8,7 +9,7 @@ use alacritty_terminal::event::Event;
 
 use super::*;
 use crate::images::{self, ReadFile};
-use crate::shell_integration::{CommandReport, ExitStatus};
+use crate::shell_integration::{CommandMark, CommandReport, ExitStatus};
 use crate::testing;
 
 const SIZE: Size = Size {
@@ -349,4 +350,149 @@ fn each_kind_of_sequence_goes_to_the_window_or_the_shell_host_as_the_split_says(
             "the shell host, for {kind}"
         );
     }
+}
+
+/// What a reader framed in reads taken in order.
+#[derive(Debug, Default, PartialEq)]
+struct Framed {
+    marks: Vec<CommandMark>,
+    notifications: Vec<Notification>,
+    folders: Vec<PathBuf>,
+}
+
+fn framed(mut reader: OutputReader, reads: &[&[u8]]) -> Framed {
+    reads
+        .iter()
+        .map(|read| reader.frame(read))
+        .fold(Framed::default(), |all, read| Framed {
+            marks: [all.marks, read.marks].concat(),
+            notifications: all
+                .notifications
+                .into_iter()
+                .chain(read.notification)
+                .collect(),
+            folders: all.folders.into_iter().chain(read.folder).collect(),
+        })
+}
+
+fn window_frames(reads: &[&[u8]]) -> Framed {
+    framed(OutputReader::window(), reads)
+}
+
+fn shell_host_frames(reads: &[&[u8]]) -> Framed {
+    framed(OutputReader::shell_host(), reads)
+}
+
+fn notified(title: &str, body: &str) -> Notification {
+    Notification::Text(text(title, body))
+}
+
+#[test]
+fn a_sequence_split_across_two_reads_is_found_wherever_the_split_falls() {
+    let output: &[u8] =
+        b"out\x1b]133;C\x07text\x1b]777;notify;Title;Body\x1b\\\x1b]133;D;1\x1b\\$ ";
+    let window = Framed {
+        marks: vec![
+            CommandMark::CommandStart,
+            CommandMark::CommandEnd(ExitStatus::Failed(1)),
+        ],
+        notifications: vec![notified("Title", "Body")],
+        ..Framed::default()
+    };
+    for split in 0..=output.len() {
+        let (first, second) = output.split_at(split);
+        assert_eq!(window_frames(&[first, second]), window, "split at {split}");
+    }
+    let output: &[u8] = b"text\x1b]9;9;\"C:\\Users\\jan\"\x1b\\PS> \x1b]9;Done\x07";
+    let shell_host = Framed {
+        notifications: vec![Notification::AsBell],
+        folders: vec![PathBuf::from("C:\\Users\\jan")],
+        ..Framed::default()
+    };
+    for split in 0..=output.len() {
+        let (first, second) = output.split_at(split);
+        assert_eq!(
+            shell_host_frames(&[first, second]),
+            shell_host,
+            "split at {split}"
+        );
+    }
+}
+
+#[test]
+fn a_sequence_ends_at_a_bell_or_at_a_string_terminator() {
+    assert_eq!(
+        window_frames(&[
+            b"\x1b]133;D;2\x07\x1b]133;D;3\x1b\\",
+            b"\x1b]9;bell\x07",
+            b"\x1b]9;string terminator\x1b\\",
+        ]),
+        Framed {
+            marks: vec![
+                CommandMark::CommandEnd(ExitStatus::Failed(2)),
+                CommandMark::CommandEnd(ExitStatus::Failed(3)),
+            ],
+            notifications: vec![notified("", "bell"), notified("", "string terminator")],
+            ..Framed::default()
+        }
+    );
+    assert_eq!(
+        shell_host_frames(&[b"\x1b]7;file:///a\x07", b"\x1b]7;file:///b\x1b\\"]).folders,
+        [PathBuf::from("/a"), PathBuf::from("/b")]
+    );
+}
+
+#[test]
+fn a_read_with_two_notifications_gives_the_first_and_one_with_two_folders_the_last() {
+    assert_eq!(
+        window_frames(&[b"\x1b]9;first\x07\x1b]9;second\x07"]).notifications,
+        [notified("", "first")]
+    );
+    assert_eq!(
+        shell_host_frames(&[
+            b"\x1b]9;9;\"C:\\Users\\jan\"\x1b\\PS> \x1b]7;file:///tmp/a%20b\x07$ "
+        ])
+        .folders,
+        [PathBuf::from("/tmp/a b")]
+    );
+}
+
+#[test]
+fn a_sequence_that_an_escape_cuts_off_gives_nothing_and_the_next_one_is_found() {
+    assert_eq!(
+        shell_host_frames(&[b"\x1b]9;9;C:\\cut\x1b[0m\x1b]9;9;C:\\cut\x1b]9;9;D:\\work\x07"])
+            .folders,
+        [PathBuf::from("D:\\work")]
+    );
+}
+
+#[test]
+fn a_sequence_longer_than_the_framing_keeps_is_found_as_its_kind_says_and_the_next_one_too() {
+    let long_mark = format!("\x1b]133;D;1;{}\x07", "a".repeat(100_000));
+    let long_notification = format!("\x1b]9;{}\x1b\\", "b".repeat(100_000));
+    assert_eq!(
+        window_frames(&[
+            long_mark.as_bytes(),
+            b"\x1b]133;D;2\x07",
+            long_notification.as_bytes(),
+            b"\x1b]9;next\x07",
+        ]),
+        Framed {
+            marks: vec![CommandMark::CommandEnd(ExitStatus::Failed(2))],
+            notifications: vec![notified("", &"b".repeat(1000)), notified("", "next")],
+            ..Framed::default()
+        }
+    );
+    let long_folder = format!("\x1b]9;9;C:\\{}\x07", "a".repeat(100_000));
+    assert_eq!(
+        shell_host_frames(&[long_folder.as_bytes(), b"\x1b]9;9;C:\\short\x07"]).folders,
+        [PathBuf::from("C:\\short")]
+    );
+}
+
+#[test]
+fn text_that_looks_like_a_sequence_without_its_escape_gives_nothing() {
+    let text: &[u8] = b"133;D;1 ] 9;text \x1b[1mbold ] 9;9;C:\\ 7;file:///tmp";
+    assert_eq!(window_frames(&[text]), Framed::default());
+    assert_eq!(shell_host_frames(&[text]), Framed::default());
 }
