@@ -11,6 +11,8 @@ use alacritty_terminal::term::cell::{Cell, Flags, Hyperlink};
 use alacritty_terminal::term::color::{COUNT, Colors};
 use alacritty_terminal::vte::ansi::{Color, CursorShape, CursorStyle, NamedColor, Rgb};
 
+use crate::cursor;
+
 /// What a window that connects rebuilds of the shell host's terminal.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Screens<'a> {
@@ -496,12 +498,12 @@ impl Writer {
             .text("H")
     }
 
-    /// The cursor's shape, unless it is the shape of a new terminal.
+    /// The cursor's shape, unless no program set one, so the window draws the config file's.
     #[must_use]
     fn cursor_style(self, style: CursorStyle) -> Writer {
-        if style == CursorStyle::default() {
+        let Some(style) = cursor::set_by_program(style) else {
             return self;
-        }
+        };
         let number = match style.shape {
             CursorShape::Block | CursorShape::HollowBlock | CursorShape::Hidden => 2,
             CursorShape::Underline => 4,
