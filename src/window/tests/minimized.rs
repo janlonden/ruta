@@ -5,7 +5,7 @@ use gpui::TestAppContext;
 use super::*;
 use crate::actions::{MinimizeTerminal, RenameTerminal, RestoreMinimized};
 use crate::process;
-use crate::status::Mark;
+use crate::status::{Ending, Mark};
 
 #[gpui::test]
 fn cmd_m_minimizes_and_cmd_1_restores_every_rectangle(cx: &mut TestAppContext) {
@@ -87,7 +87,7 @@ fn a_minimized_command_that_is_killed_gets_the_ended_mark_until_restored(cx: &mu
         .unwrap();
     process::terminate_group(group);
     wait_for("the ended mark", &mut cx, |cx| {
-        minimized(&window, cx)[0].mark == Mark::Ended
+        minimized(&window, cx)[0].mark == Mark::Ended(Ending::Finished)
     });
     assert_eq!(minimized(&window, &mut cx)[0].title, "sleep");
 
@@ -223,6 +223,10 @@ mod screenshots {
         Theme::light().ansi[1]
     }
 
+    fn green() -> Rgb {
+        Theme::light().green()
+    }
+
     // The minimized bar is the right end of the toolbar, which is the top 40 pixels. An entry
     // is wider on Linux, where its key is longer. The folder in the middle of the toolbar is
     // dim, so it has none of the colors that the tests look for.
@@ -325,12 +329,42 @@ mod screenshots {
             })
             .unwrap();
         process::terminate_group(group);
+        // `/bin/sh` reports no exit status, so the command counts as finished.
         wait_until("the ended mark", &mut cx, window, |this, _| {
-            this.status(id).unwrap().mark() == Mark::Ended
+            this.status(id).unwrap().mark() == Mark::Ended(Ending::Finished)
         });
         let ended = screenshot(&mut cx, window);
         dump(&ended, "ended");
-        assert!(area_has(&ended, BAR_X, BAR_Y, is(red())));
+        assert!(area_has(&ended, BAR_X, BAR_Y, is(green())));
+        assert!(!area_has(&ended, BAR_X, BAR_Y, is(red())));
         assert!(!area_has(&ended, BAR_X, BAR_Y, is(Theme::light().accent)));
+    }
+
+    #[test]
+    fn the_ended_mark_of_a_failed_command_is_red_in_the_bar() {
+        let (mut cx, window) = screenshot_window(&testing::folder("shot-failed"));
+        let id = window
+            .read_with(&cx, |this, _| this.arrangement().focused())
+            .unwrap()
+            .unwrap();
+        dispatch(&mut cx, window, MinimizeTerminal);
+        // `/bin/sh` gets no shell integration, so the command prints the marks a shell with
+        // integration prints around a command that fails.
+        window
+            .read_with(&cx, |this, cx| {
+                this.terminal(id)
+                    .unwrap()
+                    .read(cx)
+                    .pty()
+                    .write(b"printf '\\033]133;C\\007\\033]133;D;1\\007'\r".to_vec());
+            })
+            .unwrap();
+        wait_until("the ended mark", &mut cx, window, |this, _| {
+            this.status(id).unwrap().mark() == Mark::Ended(Ending::Failed)
+        });
+        let failed = screenshot(&mut cx, window);
+        dump(&failed, "failed");
+        assert!(area_has(&failed, BAR_X, BAR_Y, is(red())));
+        assert!(!area_has(&failed, BAR_X, BAR_Y, is(green())));
     }
 }

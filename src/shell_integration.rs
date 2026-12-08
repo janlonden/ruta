@@ -113,13 +113,6 @@ impl CommandReport {
     }
 
     /// The last command that ended, or `None` before the first `D` mark.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "only the tests read the report until the ended mark uses it"
-        )
-    )]
     pub(crate) fn last_ended(&self) -> Option<EndedCommand> {
         self.last_ended
     }

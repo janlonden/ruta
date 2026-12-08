@@ -2,12 +2,13 @@
 //! `docs/design.md`, sections "Titles and marks" and "Minimized terminals". This module is in
 //! the shell.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use alacritty_terminal::vte::ansi::Rgb;
 use gpui::{
-    AnyElement, App, AsyncWindowContext, Context, Div, Entity, FontWeight, IntoElement,
-    MouseButton, MouseDownEvent, SharedString, Subscription, Task, WeakEntity, Window, div,
-    prelude::*, px,
+    AnyElement, App, AsyncWindowContext, Bounds, Context, Div, Entity, FontWeight, IntoElement,
+    LineCap, LineJoin, MouseButton, MouseDownEvent, PathBuilder, PathStyle, Pixels, SharedString,
+    StrokeOptions, Subscription, Task, WeakEntity, Window, canvas, div, point, prelude::*, px,
 };
 
 use super::{OpenBox, RutaWindow, claude_session};
@@ -16,12 +17,14 @@ use crate::arrangement::Arrangement;
 use crate::colors::Theme;
 use crate::grid::TerminalId;
 use crate::look::{
-    self, BAR_ITEM_GAP, MARK_SIZE, MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, PADDING,
-    PART_GAP, TITLE_ROW_HEIGHT,
+    self, BAR_ITEM_GAP, ENDED_MARK_CHECK, ENDED_MARK_CROSS, ENDED_MARK_SIZE, ENDED_MARK_THICKNESS,
+    MARK_SIZE, MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, PADDING, PART_GAP,
+    TITLE_ROW_HEIGHT,
 };
 use crate::pty::Foreground;
 use crate::rename_field::{RenameEvent, RenameField};
-use crate::status::{Mark, MinimizedTerminal, Status};
+use crate::settings;
+use crate::status::{Ending, Mark, MinimizedTerminal, Poll, Polled, Status};
 use crate::toolbar;
 
 /// How often the window asks for the command in the foreground of each terminal. Nothing
@@ -135,28 +138,47 @@ impl RutaWindow {
         }
     }
 
-    /// Asks each terminal for its command in the foreground once per `STATUS_INTERVAL` until
-    /// the window closes, and updates the titles and marks that changed. A changed folder
-    /// starts a save.
+    /// Asks each terminal for its command in the foreground and the last command its shell
+    /// reported once per `STATUS_INTERVAL` until the window closes, and updates the titles
+    /// and marks that changed. A changed folder starts a save.
     pub(super) fn poll_statuses(window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
         let step = async |this: &WeakEntity<Self>, cx: &mut AsyncWindowContext| {
             let foregrounds = foregrounds(this, cx).await?;
-            let commands: Commands = foregrounds
-                .iter()
-                .map(|(id, foreground)| {
-                    let name = foreground
-                        .as_ref()
-                        .map(|foreground| foreground.name.as_str());
-                    (*id, name)
-                })
-                .collect();
-            let poll = |arrangement: &Arrangement| arrangement.poll(&commands);
             let claude_codes = this.update_in(cx, |this, window, cx| {
+                let polled: Vec<(TerminalId, Polled)> = foregrounds
+                    .iter()
+                    .map(|(id, foreground)| {
+                        let command = foreground
+                            .as_ref()
+                            .map(|foreground| foreground.name.as_str());
+                        let last_ended = this
+                            .terminal(*id)
+                            .and_then(|view| view.read(cx).pty().command_report().last_ended());
+                        (
+                            *id,
+                            Polled {
+                                command,
+                                last_ended,
+                            },
+                        )
+                    })
+                    .collect();
+                // The shell's marks carry the instants of `Instant::now`, so the poll's
+                // instant comes from the same clock.
+                let poll = Poll {
+                    now: Instant::now(),
+                    notify_after: settings::config(cx).notify_after,
+                };
+                let window_active = window.is_window_active();
                 let claude_code = this
                     .arrangement
-                    .new_commands(&commands)
+                    .new_commands(&polled)
                     .any(|(id, command)| this.runs_claude_code(id, command, cx));
-                this.change_arrangement(poll, window, cx);
+                this.change_arrangement(
+                    |arrangement| arrangement.poll(&polled, window_active, poll),
+                    window,
+                    cx,
+                );
                 this.save_after_folder_change(cx);
                 if claude_code {
                     crate::claude_bell::claude_code_started(cx);
@@ -291,9 +313,6 @@ impl RutaWindow {
     }
 }
 
-/// The command in the foreground of each terminal, or `None` for an idle shell.
-type Commands<'a> = Vec<(TerminalId, Option<&'a str>)>;
-
 /// The command in the foreground of each terminal with its process, or `None` for an idle
 /// shell.
 type Foregrounds = Vec<(TerminalId, Option<Foreground>)>;
@@ -336,22 +355,65 @@ async fn foregrounds(
     Ok(ids.into_iter().zip(foregrounds).collect())
 }
 
-/// A dot: hollow when idle, filled with the accent when running, yellow for attention and red
-/// when ended.
-fn render_mark(mark: Mark, theme: &Theme) -> Div {
+/// A terminal's mark. Idle, running and attention are dots: hollow when idle, filled with the
+/// accent when running and yellow for attention. The ended mark is a red cross for a failed
+/// command and a green check for a finished one, drawn as lines so it reads without color.
+fn render_mark(mark: Mark, theme: &Theme) -> AnyElement {
+    let fill = match mark {
+        Mark::Idle => None,
+        Mark::Running => Some(theme.accent),
+        Mark::Attention => Some(theme.yellow()),
+        Mark::Ended(Ending::Failed) => {
+            return render_lines(&ENDED_MARK_CROSS, theme.red()).into_any_element();
+        }
+        Mark::Ended(Ending::Finished) => {
+            return render_lines(&ENDED_MARK_CHECK, theme.green()).into_any_element();
+        }
+    };
     let dot = div()
         .flex_none()
         .size(px(MARK_SIZE))
         .rounded_full()
         .border_1();
-    let fill = match mark {
-        Mark::Idle => None,
-        Mark::Running => Some(theme.accent),
-        Mark::Attention => Some(theme.yellow()),
-        Mark::Ended => Some(theme.red()),
-    };
     match fill {
         Some(color) => dot.bg(look::hsla(color)).border_color(look::hsla(color)),
         None => dot.border_color(look::hsla(theme.dim)),
     }
+    .into_any_element()
+}
+
+/// The polylines of `lines` in `color`, in the box of `ENDED_MARK_SIZE` that stands out of the
+/// place of a dot on each side. The app's font may lack a cross and a check, so they are
+/// lines, as the check of a done task is.
+fn render_lines(lines: &'static [&'static [(f32, f32)]], color: Rgb) -> Div {
+    let color = look::hsla(color);
+    let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        let side = bounds.size.width;
+        let options = StrokeOptions {
+            line_width: ENDED_MARK_THICKNESS,
+            line_cap: LineCap::Round,
+            line_join: LineJoin::Round,
+            ..StrokeOptions::default()
+        };
+        let mut path = PathBuilder::fill().with_style(PathStyle::Stroke(options));
+        for line in lines {
+            let mut points = line
+                .iter()
+                .map(|&(x, y)| bounds.origin + point(side * x, side * y));
+            if let Some(start) = points.next() {
+                path.move_to(start);
+                points.for_each(|to| path.line_to(to));
+            }
+        }
+        // A path that fails to build leaves the place of the mark empty, and the title still
+        // names the command that ended.
+        if let Ok(path) = path.build() {
+            window.paint_path(path, color);
+        }
+    };
+    div()
+        .flex_none()
+        .size(px(ENDED_MARK_SIZE))
+        .mx(px((MARK_SIZE - ENDED_MARK_SIZE) / 2.))
+        .child(canvas(|_, _, _| {}, paint).size_full())
 }

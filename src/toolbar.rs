@@ -2,7 +2,7 @@
 //! "Updates" and "Claude Code's bell": which items show and how wide each one is, from the widths
 //! the items want and the room the window gives. This module is in the pure core.
 
-use crate::status::{Mark, MinimizedTerminal};
+use crate::status::{Ending, Mark, MinimizedTerminal};
 
 /// The widths the toolbar's items take when they have all the room they want, in logical
 /// pixels.
@@ -364,8 +364,9 @@ fn urgency(mark: Mark) -> u8 {
     match mark {
         Mark::Idle => 0,
         Mark::Running => 1,
-        Mark::Ended => 2,
-        Mark::Attention => 3,
+        Mark::Ended(Ending::Finished) => 2,
+        Mark::Ended(Ending::Failed) => 3,
+        Mark::Attention => 4,
     }
 }
 

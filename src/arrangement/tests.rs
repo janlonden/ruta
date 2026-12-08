@@ -6,9 +6,33 @@ use std::collections::BTreeSet;
 use super::*;
 use crate::grid::Split;
 use crate::grid::tests::{Random, check_rules, rect};
+use crate::status::{Poll, Polled};
 
 fn arrangement() -> Arrangement {
     Arrangement::new(GridSize::new(24, 12).unwrap())
+}
+
+/// The arrangement after a poll of an active window that finds the command in the foreground
+/// of each terminal in `commands` and no OSC 133 marks, with the default threshold.
+pub(crate) fn poll_commands(
+    arrangement: &Arrangement,
+    commands: &[(TerminalId, Option<&str>)],
+) -> Option<Arrangement> {
+    let polled: Vec<(TerminalId, Polled)> = commands
+        .iter()
+        .map(|&(id, command)| {
+            let found = Polled {
+                command,
+                last_ended: None,
+            };
+            (id, found)
+        })
+        .collect();
+    let poll = Poll {
+        now: std::time::Instant::now(),
+        notify_after: std::time::Duration::from_secs(10),
+    };
+    arrangement.poll(&polled, true, poll)
 }
 
 #[test]

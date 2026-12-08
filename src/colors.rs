@@ -138,7 +138,7 @@ impl Theme {
         if dim { self.dim } else { self.foreground }
     }
 
-    /// The red of the 16 colors, which marks removed lines, an ended command and a problem.
+    /// The red of the 16 colors, which marks removed lines, a failed command and a problem.
     pub(crate) fn red(&self) -> Rgb {
         self.ansi[NamedColor::Red as usize]
     }
@@ -148,7 +148,7 @@ impl Theme {
         self.ansi[NamedColor::Yellow as usize]
     }
 
-    /// The green of the 16 colors, which marks added lines.
+    /// The green of the 16 colors, which marks added lines and a finished command.
     pub(crate) fn green(&self) -> Rgb {
         self.ansi[NamedColor::Green as usize]
     }
