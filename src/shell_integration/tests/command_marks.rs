@@ -113,26 +113,30 @@ fn report(marks: &[(CommandMark, u64)]) -> CommandReport {
 #[test]
 fn a_terminal_without_marks_has_an_unknown_exit_status_and_no_command() {
     let report = CommandReport::default();
-    assert_eq!(report.exit_status(), ExitStatus::Unknown);
-    assert_eq!(report.running_since(), None);
     assert_eq!(report.last_ended(), None);
+    // No command runs, so a D mark that arrives first has no run time.
+    let ended = report.after(CommandMark::CommandEnd(ExitStatus::Clean), Instant::now());
+    assert_eq!(
+        ended.last_ended().map(|command| command.run_time),
+        Some(None)
+    );
 }
 
 #[test]
 fn a_command_runs_from_its_c_mark_to_its_d_mark_and_keeps_the_exit_status() {
     let running = report(&[(CommandMark::CommandStart, 2)]);
-    assert!(running.running_since().is_some());
+    assert_eq!(running.last_ended(), None);
     let ended = report(&[
         (CommandMark::CommandStart, 2),
         (CommandMark::CommandEnd(ExitStatus::Failed(1)), 9),
         (CommandMark::PromptStart, 9),
         (CommandMark::CommandLineStart, 9),
     ]);
-    assert_eq!(ended.exit_status(), ExitStatus::Failed(1));
-    assert_eq!(ended.running_since(), None);
     assert_eq!(
-        ended.last_ended().map(|command| command.run_time),
-        Some(Some(Duration::from_secs(7)))
+        ended
+            .last_ended()
+            .map(|command| (command.exit_status, command.run_time)),
+        Some((ExitStatus::Failed(1), Some(Duration::from_secs(7))))
     );
 }
 
@@ -143,9 +147,11 @@ fn a_d_mark_without_a_c_mark_sets_the_exit_status_without_a_run_time() {
         (CommandMark::CommandEnd(ExitStatus::Failed(2)), 3),
         (CommandMark::CommandEnd(ExitStatus::Clean), 4),
     ]);
-    assert_eq!(ended.exit_status(), ExitStatus::Clean);
+    // The second D mark ended no command that ran, so the C mark counts only for the first.
     assert_eq!(
-        ended.last_ended().map(|command| command.run_time),
-        Some(None)
+        ended
+            .last_ended()
+            .map(|command| (command.exit_status, command.run_time)),
+        Some((ExitStatus::Clean, None))
     );
 }

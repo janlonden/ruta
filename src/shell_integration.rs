@@ -52,7 +52,7 @@ pub(crate) enum ExitStatus {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct CommandReport {
     /// When the `C` mark of the command that runs now arrived.
-    running_since: Option<Instant>,
+    command_start: Option<Instant>,
     last_ended: Option<EndedCommand>,
 }
 
@@ -74,44 +74,18 @@ impl CommandReport {
         match mark {
             CommandMark::PromptStart | CommandMark::CommandLineStart => self,
             CommandMark::CommandStart => CommandReport {
-                running_since: Some(now),
+                command_start: Some(now),
                 ..self
             },
             CommandMark::CommandEnd(exit_status) => CommandReport {
-                running_since: None,
+                command_start: None,
                 last_ended: Some(EndedCommand {
                     at: now,
-                    run_time: self.running_since.map(|since| now.duration_since(since)),
+                    run_time: self.command_start.map(|start| now.duration_since(start)),
                     exit_status,
                 }),
             },
         }
-    }
-
-    /// The exit status of the last command that ended, `Unknown` before the first.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "only the tests read the report until the ended mark uses it"
-        )
-    )]
-    pub(crate) fn exit_status(&self) -> ExitStatus {
-        self.last_ended
-            .map_or(ExitStatus::Unknown, |command| command.exit_status)
-    }
-
-    /// When the command that runs now started, or `None` when the shell printed no `C` mark
-    /// since its last `D` mark.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "only the tests read the report until the ended mark uses it"
-        )
-    )]
-    pub(crate) fn running_since(&self) -> Option<Instant> {
-        self.running_since
     }
 
     /// The last command that ended, or `None` before the first `D` mark.

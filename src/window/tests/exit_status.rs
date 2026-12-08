@@ -25,7 +25,8 @@ fn exit_status(
                 .read(cx)
                 .pty()
                 .command_report()
-                .exit_status()
+                .last_ended()
+                .map_or(ExitStatus::Unknown, |command| command.exit_status)
         })
         .unwrap()
 }
