@@ -2,13 +2,13 @@
 
 <h1 align="center">Ruta, a terminal grid for coding agents</h1>
 
-<p align="center">Ruta is a desktop app that arranges terminals on a grid and shows the files and git changes of the focused terminal's folder.</p>
+<p align="center">Ruta is a desktop app for running several coding agents side by side. It marks the terminal whose agent waits for you, shows the git changes in the focused terminal's folder, and keeps the agents running when you quit.</p>
 
 <p align="center"><a href="https://janlonden.github.io/ruta/">Website</a> · <a href="https://github.com/janlonden/ruta/releases">Releases</a></p>
 
 ## Install
 
-macOS and Linux (x86_64 and aarch64, glibc 2.35 or newer):
+macOS 12 or newer, and Linux on x86_64 or aarch64 with glibc 2.35 or newer:
 
     curl -fsSL https://github.com/janlonden/ruta/releases/latest/download/install.sh | sh
 
@@ -26,6 +26,7 @@ Windows 11, in PowerShell:
 
 - **Grid.** Each terminal covers a rectangle of whole cells on the grid, and terminals never overlap. Drag a title onto another terminal to swap the two, and drag an edge to resize.
 - **Attention mark.** A terminal whose program rings the bell or sends a notification gets a yellow dot on its title, and a notification when the window isn't active. "Turn on Claude Code's notifications in Ruta" adds a hook to Claude Code's settings, so the dot shows which session waits for you.
+- **Ended mark.** A command that ran at least 10 seconds and ends in a terminal you aren't looking at gives that terminal a green check, or a red cross when the command failed, and posts a notification. `notify-after-seconds` in the config file sets the 10 seconds.
 - **Sidebar.** The sidebar follows the folder of the focused terminal. It shows the file tree, or the changes list with the added and removed lines of each file. It shows folders on this computer, not the folder of an SSH session or a container.
 - **Preview.** A file or a diff from the sidebar opens in the preview, a sheet over the grid. A click with ⌘ or Ctrl on a file path in a terminal's text opens that file too, at the line when the path has one, such as `src/main.rs:42`. A diff shows side by side or unified.
 - **Zoomed and minimized terminals.** A zoomed terminal covers the whole grid while the others keep running. A minimized terminal leaves the grid, its process keeps running, and the minimized bar lists it.
