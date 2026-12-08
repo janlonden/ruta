@@ -17,9 +17,9 @@ pub(crate) struct ProbedShell {
     /// The shell's process id.
     pub(crate) pid: u32,
     /// The folder the shell reported last through shell integration, else the folder it
-    /// started in. Windows answers with it, because PowerShell's `Set-Location` doesn't change
-    /// the working directory of its process (ADR 0005). `None` when no terminal shows the
-    /// shell.
+    /// started in. Only Windows answers with it, because PowerShell's `Set-Location` doesn't
+    /// change the working directory of its process (ADR 0005). `None` when no terminal shows
+    /// the shell.
     pub(crate) told_folder: Option<PathBuf>,
 }
 
@@ -28,8 +28,8 @@ pub(crate) struct ProbedShell {
 pub(crate) struct Answer {
     /// The command in the shell's foreground, or `None` while the shell is idle.
     pub(crate) foreground: Option<Foreground>,
-    /// The working directory of the command in the foreground, else of the shell, else the
-    /// shell's told folder.
+    /// The working directory of the command in the foreground, else of the shell, on macOS and
+    /// Linux. The shell's told folder on Windows.
     pub(crate) folder: Option<PathBuf>,
 }
 

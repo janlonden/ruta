@@ -44,7 +44,8 @@ pub(super) fn folder(processes: &impl Processes, shell: &ProbedShell) -> Option<
 }
 
 /// The working directory of `group`, the process group in the foreground of `shell`'s
-/// terminal, else of the shell, else the shell's told folder.
+/// terminal, else of the shell. A shell whose process is gone has none, and its callers show
+/// the home folder.
 fn folder_with(
     processes: &impl Processes,
     shell: &ProbedShell,
@@ -53,7 +54,6 @@ fn folder_with(
     group
         .and_then(|group| processes.working_directory(group))
         .or_else(|| processes.working_directory(shell.pid))
-        .or_else(|| shell.told_folder.clone())
 }
 
 #[cfg(test)]

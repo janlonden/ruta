@@ -131,13 +131,15 @@ fn a_command_in_another_folder_than_the_shell_that_the_system_wont_tell_leaves_t
     assert_eq!(answer(&hidden, &shell()).folder, Some("/home/jan".into()));
 }
 
+/// The callers show the home folder in place of a folder that the system doesn't tell, as
+/// they did before the process probe.
 #[test]
-fn a_shell_that_is_gone_is_idle_in_its_told_folder() {
+fn a_shell_that_is_gone_is_idle_in_no_folder() {
     assert_eq!(
         answer(&Snapshot(Vec::new()), &shell()),
         Answer {
             foreground: None,
-            folder: Some("/start".into()),
+            folder: None,
         }
     );
 }
