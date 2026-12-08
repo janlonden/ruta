@@ -36,6 +36,10 @@ _Avoid_: Zoom, text size, scale
 The colors of one appearance, light or dark, under a name: the window, the backgrounds of the terminals and of the boxes over the grid, the text, the dim text, the accent, the cursor and the 16 colors. A name can have a theme for light, one for dark, or both, as Catppuccin has Latte and Mocha. The config file names one theme for light and one for dark. Ruta ships its own theme "Ruta" and seven others, and the user adds theme files. The code's `Theme` is one appearance's colors, and a `ThemeFile` holds the themes of one name. While "Choose theme" is open, every window shows the selected theme on trial in place of the config file's.
 _Avoid_: Color scheme, palette, preview (for a theme on trial)
 
+**Theme on trial**:
+The **Theme** that every window shows in place of the config file's: the one selected in "Choose theme" until that box closes or its window goes away, then the one that Enter kept until the config file is read or its write fails. The window whose "Choose theme" selected it owns it, so a close of "Choose theme" in another window leaves it. The code's `ThemeTrial` is one.
+_Avoid_: Preview, preview theme, trial theme
+
 **Minimized terminal**:
 A terminal that is taken out of the grid while its process keeps running.
 _Avoid_: Parked terminal, hidden terminal, background terminal

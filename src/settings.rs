@@ -15,8 +15,9 @@ use crate::actions;
 use crate::command::Platform;
 use crate::config::{self, Config, ConfigError};
 use crate::font_size;
-use crate::look::{self, TrialEnd};
+use crate::look;
 use crate::preview::DiffForm;
+use crate::theme_trial::{self, Change};
 use crate::watch;
 
 /// How long the reload waits after the file changes, because an editor may write it in
@@ -172,7 +173,7 @@ pub(crate) fn apply(result: Result<Config, ConfigError>, cx: &mut App) {
     }
     cx.set_global(settings);
     set_write_problem(None, cx);
-    look::end_trial(TrialEnd::WithReload, cx);
+    theme_trial::change(Change::ConfigRead, cx);
     cx.refresh_windows();
 }
 
@@ -207,7 +208,7 @@ pub(crate) fn write(key: &str, value: impl Into<toml_edit::Value>, cx: &mut App)
             // A theme that Enter in "Choose theme" kept shows until the file is read, which
             // a failed write doesn't start.
             if problem.is_some() {
-                look::end_trial(TrialEnd::WithReload, cx);
+                theme_trial::change(Change::WriteFailed, cx);
             }
             set_write_problem(problem, cx);
         });

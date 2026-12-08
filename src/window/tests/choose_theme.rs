@@ -307,6 +307,22 @@ fn closing_the_window_with_choose_theme_ends_the_theme_on_trial(cx: &mut TestApp
     );
 }
 
+#[gpui::test]
+fn esc_in_choose_theme_of_one_window_leaves_the_theme_that_another_window_selected(
+    cx: &mut TestAppContext,
+) {
+    let (mut first, _, mut second_cx) =
+        two_windows_with_a_theme_on_trial("choose-theme-two-pickers", cx);
+    choose_theme(&mut first);
+    press("down", &mut first);
+    press("down", &mut first);
+    let selected = terminal_background(&mut first);
+    assert_ne!(selected, LATTE);
+    press("escape", &mut second_cx);
+    first.run_until_parked();
+    assert_eq!(terminal_background(&mut first), selected);
+}
+
 /// The screenshot window has the light theme.
 mod screenshots {
     use super::*;

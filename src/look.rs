@@ -18,7 +18,7 @@ use crate::markdown::task::Gap;
 use crate::markdown::{Heading, LargeHeading};
 use crate::preview::PillWidths;
 use crate::themes::{Appearance, ThemeMode};
-use crate::{font_size, settings};
+use crate::{font_size, settings, theme_trial};
 
 /// The height of a line of terminal text, as a multiple of the font size.
 pub(crate) const LINE_HEIGHT: f32 = 1.5;
@@ -351,61 +351,10 @@ struct Dark(bool);
 
 impl Global for Dark {}
 
-/// The theme on trial: the one that "Choose theme" shows in every window in place of the
-/// config file's, and the appearance it belongs to (`docs/design.md`, Choose theme). The
-/// glossary's **Preview** is the file sheet, so this is a trial and not a preview.
-struct ThemeTrial(Option<Trial>);
-
-impl Global for ThemeTrial {}
-
-struct Trial {
-    appearance: Appearance,
-    theme: Theme,
-    ends: TrialEnd,
-}
-
-/// When a theme on trial stops showing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum TrialEnd {
-    /// When "Choose theme" closes, for the selected theme.
-    WithPicker,
-    /// When the config file is read or its write fails, for a theme that Enter kept, so the
-    /// window doesn't show the old theme while the file is written.
-    WithReload,
-}
-
-fn trial(cx: &App) -> Option<&Trial> {
-    cx.try_global::<ThemeTrial>()?.0.as_ref()
-}
-
-/// Shows `theme` for `appearance` in every window until `end_trial` with `ends`.
-pub(crate) fn try_theme(appearance: Appearance, theme: Theme, ends: TrialEnd, cx: &mut App) {
-    set_trial(
-        Some(Trial {
-            appearance,
-            theme,
-            ends,
-        }),
-        cx,
-    );
-}
-
-/// Shows the config file's theme again, if the theme on trial ends at `ends`.
-pub(crate) fn end_trial(ends: TrialEnd, cx: &mut App) {
-    if trial(cx).is_some_and(|trial| trial.ends == ends) {
-        set_trial(None, cx);
-    }
-}
-
-fn set_trial(trial: Option<Trial>, cx: &mut App) {
-    cx.set_global(ThemeTrial(trial));
-    cx.refresh_windows();
-}
-
 /// The colors of the appearance that shows, from the config file, or the theme on trial.
 pub(crate) fn theme(cx: &App) -> &Theme {
-    if let Some(trial) = trial(cx) {
-        return &trial.theme;
+    if let Some((_, theme)) = theme_trial::shown(cx) {
+        return theme;
     }
     let config = settings::config(cx);
     if is_dark(cx) {
@@ -440,8 +389,8 @@ pub(crate) fn has_window_button_font(cx: &App) -> bool {
 /// The appearance that shows: the system's, unless `theme-mode` forces one or the theme on
 /// trial is of the other appearance.
 pub(crate) fn appearance(cx: &App) -> Appearance {
-    if let Some(trial) = trial(cx) {
-        return trial.appearance;
+    if let Some((appearance, _)) = theme_trial::shown(cx) {
+        return appearance;
     }
     let system = match cx.try_global::<Dark>() {
         Some(Dark(true)) => Appearance::Dark,

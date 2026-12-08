@@ -278,12 +278,6 @@ impl<B, P> OverGrid<B, P> {
         self.boxes.as_ref().map(|boxes| &boxes.open)
     }
 
-    /// The open box and the box it took the place of, for a window that goes away.
-    #[must_use]
-    pub(crate) fn into_boxes(self) -> Vec<B> {
-        self.boxes.map_or_default(Boxes::into_closed)
-    }
-
     /// Whether the open box took the place of another, which comes back when it closes.
     pub(crate) fn is_in_place(&self) -> bool {
         self.boxes

@@ -11,8 +11,8 @@ use gpui::{
     Action, AnyElement, AnyView, App, AsyncWindowContext, Bounds, Context, Div, Entity,
     EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent,
     PathPromptOptions, Pixels, Render, SharedString, Subscription, Task, TitlebarOptions,
-    WeakEntity, Window, WindowBounds, WindowOptions, deferred, div, point, prelude::*, px,
-    relative, size,
+    WeakEntity, Window, WindowBounds, WindowId, WindowOptions, deferred, div, point, prelude::*,
+    px, relative, size,
 };
 
 use crate::actions::{MinimizeWindow, Restart, WINDOW_CONTEXT, ZoomWindow, action};
@@ -24,8 +24,8 @@ use crate::grid::{Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove, Keyboard};
 use crate::look::{
     self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_OVER_GRID_TOP,
-    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, TrialEnd,
-    VEIL_OPACITY, WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
+    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, VEIL_OPACITY,
+    WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
 };
 use crate::menu::Menu;
 use crate::over_grid::{KeyboardTo, Opener, OverGrid, Transition, Where};
@@ -41,6 +41,7 @@ use crate::shell_program::{Shell, ShellKind};
 use crate::status::EndedNotification;
 use crate::terminal_view::{TerminalEvent, TerminalView};
 use crate::theme_picker_view::ThemePickerView;
+use crate::theme_trial::{self, Change};
 use crate::welcome_view::WelcomeView;
 use notifications::NotifyingMark;
 
@@ -244,14 +245,12 @@ impl RutaWindow {
             this.see_focused(window, cx);
         });
         // A window that closes closes its terminals, and their notifications go with them. The
-        // release covers every way a window goes away, so a box that was open in it undoes what
-        // it showed outside the window there.
+        // release covers every way a window goes away, so the theme that its "Choose theme"
+        // selected ends there.
         let window_id = window.window_handle().window_id();
         cx.on_release(move |this: &mut Self, cx| {
             this.dismiss_all(window_id, cx);
-            for open in std::mem::take(&mut this.over_grid).into_boxes() {
-                Self::closed(&open, cx);
-            }
+            theme_trial::change(Change::WindowGone(window_id), cx);
         })
         .detach();
         RutaWindow {
@@ -859,8 +858,9 @@ impl RutaWindow {
     ) {
         let (over_grid, outcome) = std::mem::take(&mut self.over_grid).apply(transition, at);
         self.over_grid = over_grid;
+        let window_id = window.window_handle().window_id();
         for closed in &outcome.closed {
-            Self::closed(closed, cx);
+            Self::closed(closed, window_id, cx);
         }
         match outcome.keyboard {
             KeyboardTo::Stay => {}
@@ -902,11 +902,11 @@ impl RutaWindow {
             .keyboard(self.keyboard_at(window, cx).keyboard)
     }
 
-    /// Undoes what `open` showed outside its box: "Choose theme" shows the theme that is
-    /// selected in it.
-    fn closed(open: &OpenBox, cx: &mut App) {
+    /// Undoes what `open` in the window `window_id` showed outside its box: "Choose theme"
+    /// shows the theme that is selected in it.
+    fn closed(open: &OpenBox, window_id: WindowId, cx: &mut App) {
         if let OpenBox::ThemePicker(_) = open {
-            look::end_trial(TrialEnd::WithPicker, cx);
+            theme_trial::change(Change::PickerClosed(window_id), cx);
         }
     }
 
