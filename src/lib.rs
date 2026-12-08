@@ -61,6 +61,7 @@ mod mouse;
 mod notification_sequence;
 pub mod old_program;
 mod osc;
+mod over_grid;
 mod palette;
 mod palette_view;
 mod percent_decoding;
