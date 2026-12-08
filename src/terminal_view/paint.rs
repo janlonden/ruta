@@ -21,7 +21,6 @@ use crate::character_cells::CharacterCellSize;
 use crate::colors::{CharacterCellColors, Highlight, Theme};
 use crate::cursor;
 use crate::joining_characters::{self, Pen, Rect, Shape};
-use crate::locking::lock;
 use crate::look::{
     self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, GLYPH_PLACE_TOLERANCE, HIGHLIGHT_SHARE,
     LINE_HEIGHT, TEXT_LINE_THICKNESS,
@@ -240,10 +239,7 @@ impl Element for TerminalElement {
         let marked_text = view.marked_text.as_str();
         let search = view.search();
         let shown_link = view.shown_link();
-        let term = view.pty.term().clone();
-        let term = term.lock();
-        let held_images = view.pty.images().clone();
-        let held_images = lock(&held_images);
+        let (term, held_images) = view.pty.locked();
         let mut parts: Vec<Part> = Vec::new();
         let content = term.renderable_content();
         let cursor_shape = cursor::drawn_shape(

@@ -4,8 +4,9 @@
 //! shell's output into them in the window's role of the output reader. This module is in the
 //! edge layer.
 
+use std::ops::DerefMut;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
 use alacritty_terminal::event::{Event, EventListener};
@@ -60,7 +61,8 @@ struct Reported {
 }
 
 /// The window's terminal of one shell, which the view reads while the connection's reader
-/// thread writes it. Lock the terminal state before the images, as the reader thread does.
+/// thread writes it. Only `locked` locks the images, after the terminal state, so no two
+/// threads wait on each other.
 pub(crate) struct WindowTerminal {
     term: Arc<FairMutex<Term<Listener>>>,
     images: Arc<Mutex<Images>>,
@@ -96,9 +98,15 @@ impl WindowTerminal {
         &self.term
     }
 
-    /// The images of the terminal. Lock the terminal state before them.
-    pub(crate) fn images(&self) -> &Arc<Mutex<Images>> {
-        &self.images
+    /// The terminal state and its images, locked in that order.
+    pub(crate) fn locked(
+        &self,
+    ) -> (
+        impl DerefMut<Target = Term<Listener>> + '_,
+        MutexGuard<'_, Images>,
+    ) {
+        let term = self.term.lock();
+        (term, lock(&self.images))
     }
 
     /// The last folder that the shell reported through shell integration. Only the shell host
@@ -115,8 +123,8 @@ impl WindowTerminal {
 
     /// Reflows the terminal state and its images to a new size.
     pub(crate) fn resize(&self, size: Size) {
-        let mut term = self.term.lock();
-        output_reader::resize(&mut term, &mut lock(&self.images), size);
+        let (mut term, mut images) = self.locked();
+        output_reader::resize(&mut term, &mut images, size);
     }
 
     /// The scrollback and the screen with their colors and styles, as the shell host writes
@@ -199,11 +207,10 @@ impl Feed {
         self.terminal.listener.send_event(Event::Wakeup);
     }
 
-    /// Parses `bytes` into the terminal state and its images, which it locks in that order.
+    /// Parses `bytes` into the terminal state and its images.
     fn parse<'a>(&mut self, bytes: &'a [u8]) -> ParsedRead<'a> {
-        let mut term = self.terminal.term.lock();
-        self.reader
-            .parse(&mut term, &mut lock(&self.terminal.images), bytes)
+        let (mut term, mut images) = self.terminal.locked();
+        self.reader.parse(&mut term, &mut images, bytes)
     }
 
     /// Ends a synchronized update that timed out, as alacritty's `EventLoop` does.

@@ -2,7 +2,6 @@
 //! iTerm2's inline files.
 
 use super::*;
-use crate::locking::lock;
 
 const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
 const BLUE: Rgb = Rgb { r: 0, g: 0, b: 255 };
@@ -19,8 +18,7 @@ fn display(controls: &str, png: &[u8]) -> String {
 fn cells_with_images(this: &RutaWindow, cx: &App) -> usize {
     let id = this.arrangement().focused().unwrap();
     let pty = this.terminal(id).unwrap().read(cx).pty();
-    let term = pty.term().lock();
-    let images = lock(pty.images());
+    let (term, images) = pty.locked();
     term.renderable_content()
         .display_iter
         .filter(|indexed| images.shown(indexed.cell).is_some())
@@ -117,8 +115,8 @@ fn an_image_draws_once_its_decode_in_the_background_has_finished() {
             let id = this.arrangement().focused().unwrap();
             let pty = this.terminal(id).unwrap().read(cx).pty();
             let output = display("C=1", &testing::png(32, 32, RED));
-            let mut term = pty.term().lock();
-            lock(pty.images()).advance(
+            let (mut term, mut images) = pty.locked();
+            images.advance(
                 &mut Processor::<StdSyncHandler>::new(),
                 &mut term,
                 format!("\x1b[?25l\x1b[2J\x1b[3;3H{output}").as_bytes(),

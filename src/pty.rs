@@ -6,8 +6,9 @@ use std::borrow::Cow;
 use std::cell::Cell;
 #[cfg(unix)]
 use std::ffi::CStr;
+use std::ops::DerefMut;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, MutexGuard};
 
 pub(crate) use alacritty_terminal::event::Event;
 use alacritty_terminal::sync::FairMutex;
@@ -154,9 +155,14 @@ impl Pty {
         self.terminal.term()
     }
 
-    /// The images of the terminal. Lock the terminal state before them.
-    pub(crate) fn images(&self) -> &Arc<Mutex<Images>> {
-        self.terminal.images()
+    /// The terminal state and its images, locked in that order.
+    pub(crate) fn locked(
+        &self,
+    ) -> (
+        impl DerefMut<Target = Term<Listener>> + '_,
+        MutexGuard<'_, Images>,
+    ) {
+        self.terminal.locked()
     }
 
     /// The scrollback and the screen with their colors and styles, as the shell host writes

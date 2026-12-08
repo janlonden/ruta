@@ -80,8 +80,8 @@ fn png() -> Vec<u8> {
 fn window_shows_image(bytes: &[u8], line: i32, column: usize) -> bool {
     let (terminal, _events) = WindowTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
     terminal.feed().advance(bytes);
-    let term = terminal.term().lock();
-    lock(terminal.images())
+    let (term, images) = terminal.locked();
+    images
         .shown(&term.grid()[Line(line)][Column(column)])
         .is_some()
 }

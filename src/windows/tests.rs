@@ -763,8 +763,7 @@ fn cells_with_images(
         .read_with(cx, |this, cx| {
             this.terminal(id).map_or(0, |view| {
                 let pty = view.read(cx).pty();
-                let term = pty.term().lock();
-                let images = crate::locking::lock(pty.images());
+                let (term, images) = pty.locked();
                 term.renderable_content()
                     .display_iter
                     .filter(|indexed| images.shown(indexed.cell).is_some())
