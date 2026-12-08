@@ -58,10 +58,15 @@ jobs:
           lipo -create -output target/universal/ruta \
             target/aarch64-apple-darwin/release/ruta target/x86_64-apple-darwin/release/ruta
       - run: macos/bundle.sh target/universal/ruta
+      # One `-verify_arch` per architecture, because lipo can list them in any order, and the
+      # lipo of the Command Line Tools refuses more than one (docs/facts.md, "macOS").
       - name: Check that the app holds both architectures
         run: |
-          archs=$(lipo -archs target/release/Ruta.app/Contents/MacOS/ruta)
-          [ "$archs" = "x86_64 arm64" ] || { echo "The app's binary has the architectures '$archs', not 'x86_64 arm64'."; exit 1; }
+          binary=target/release/Ruta.app/Contents/MacOS/ruta
+          for arch in x86_64 arm64; do
+            lipo "$binary" -verify_arch "$arch" ||
+              { echo "The app's binary has the architectures '$(lipo -archs "$binary")', without $arch."; exit 1; }
+          done
       - name: Upload Ruta.app
         run: |
           archive=ruta-macos.tar.gz
