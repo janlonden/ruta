@@ -3,9 +3,6 @@
 //! `docs/design.md`, section "Windows and quitting", has the rules. This module is in the
 //! shell.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
-
 use gpui::{App, Bounds, Context, Window};
 
 use super::{RutaWindow, home_folder};
@@ -75,24 +72,6 @@ impl RutaWindow {
             |id| pty(id).and_then(Pty::folder).unwrap_or_else(home_folder),
             |id| pty(id).map(Pty::shell_id),
         )
-    }
-
-    /// Starts a save when the folder of a terminal changed since the last poll, so a crash
-    /// after a `cd` restores the new folder (`docs/design.md`, Windows and quitting). A new
-    /// terminal started its own save when it joined the arrangement.
-    pub(super) fn save_after_folder_change(&mut self, cx: &mut Context<Self>) {
-        let folders: HashMap<TerminalId, PathBuf> = self
-            .terminals
-            .iter()
-            .filter_map(|(&id, terminal)| Some((id, terminal.view.read(cx).pty().folder()?)))
-            .collect();
-        let changed = folders
-            .iter()
-            .any(|(id, folder)| self.folders.get(id).is_some_and(|before| before != folder));
-        self.folders = folders;
-        if changed {
-            crate::windows::save_soon(cx);
-        }
     }
 }
 

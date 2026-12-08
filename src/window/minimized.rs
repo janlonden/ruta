@@ -2,17 +2,13 @@
 //! `docs/design.md`, sections "Titles and marks" and "Minimized terminals". This module is in
 //! the shell.
 
-use std::time::{Duration, Instant};
-
 use alacritty_terminal::vte::ansi::Rgb;
 use gpui::{
-    AnyElement, App, AsyncWindowContext, Bounds, Context, Div, Entity, Focusable, FontWeight,
-    IntoElement, LineCap, LineJoin, MouseButton, MouseDownEvent, PathBuilder, PathStyle, Pixels,
-    SharedString, StrokeOptions, Subscription, Task, WeakEntity, Window, canvas, div, point,
-    prelude::*, px,
+    AnyElement, App, Bounds, Context, Div, Entity, Focusable, FontWeight, IntoElement, LineCap,
+    LineJoin, MouseButton, MouseDownEvent, PathBuilder, PathStyle, Pixels, SharedString,
+    StrokeOptions, Subscription, Window, canvas, div, point, prelude::*, px,
 };
 
-use super::claude_session::{self, runs_claude_code};
 use super::{OpenBox, RutaWindow};
 use crate::actions::{RestoreMinimized, shown_key};
 use crate::arrangement::Arrangement;
@@ -24,15 +20,9 @@ use crate::look::{
     TITLE_ROW_HEIGHT,
 };
 use crate::over_grid::Transition;
-use crate::process_probe::{self, Foreground};
 use crate::rename_field::{RenameEvent, RenameField};
-use crate::settings;
-use crate::status::{Ending, Found, Mark, MinimizedTerminal, Round, Status};
+use crate::status::{Ending, Mark, MinimizedTerminal, Status};
 use crate::toolbar;
-
-/// How often the window asks for the command in the foreground of each terminal. Nothing
-/// signals a change of the foreground process group, so the window polls it.
-pub(crate) const STATUS_INTERVAL: Duration = Duration::from_millis(500);
 
 /// The field that edits a terminal's title, while it is open.
 pub(super) struct Renaming {
@@ -138,59 +128,6 @@ impl RutaWindow {
             return None;
         };
         Some(renaming)
-    }
-
-    /// Asks each terminal for its command in the foreground and the last command its shell
-    /// reported once per `STATUS_INTERVAL` until the window closes, and updates the titles
-    /// and marks that changed. A changed folder starts a save.
-    pub(super) fn poll_statuses(window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
-        let step = async |this: &WeakEntity<Self>, cx: &mut AsyncWindowContext| {
-            let foregrounds = foregrounds(this, cx).await?;
-            let claude_codes = this.update_in(cx, |this, window, cx| {
-                let found: Vec<(TerminalId, Found)> = foregrounds
-                    .iter()
-                    .map(|(id, foreground)| {
-                        let command = foreground
-                            .as_ref()
-                            .map(|foreground| foreground.name.as_str());
-                        let last_ended = this
-                            .terminal(*id)
-                            .and_then(|view| view.read(cx).pty().command_report().last_ended());
-                        (
-                            *id,
-                            Found {
-                                command,
-                                last_ended,
-                            },
-                        )
-                    })
-                    .collect();
-                // The shell's marks carry the instants of `Instant::now`, so the round's
-                // instant comes from the same clock.
-                let round = Round {
-                    now: Instant::now(),
-                    notify_after: settings::config(cx).notify_after,
-                };
-                let window_active = window.is_window_active();
-                let claude_code = this.arrangement.new_commands(&found).any(|(id, _)| {
-                    foregrounds.iter().any(|(other, foreground)| {
-                        *other == id && foreground.as_ref().is_some_and(runs_claude_code)
-                    })
-                });
-                this.change_arrangement(
-                    |arrangement| arrangement.poll(&found, window_active, round),
-                    window,
-                    cx,
-                );
-                this.save_after_folder_change(cx);
-                if claude_code {
-                    crate::claude_notifications::claude_code_started(cx);
-                }
-                claude_session::claude_codes(&foregrounds)
-            })?;
-            claude_session::record_claude_sessions(this, claude_codes, cx).await
-        };
-        Self::every(STATUS_INTERVAL, step, window, cx)
     }
 
     /// Gives the window the focused terminal's title, so that the Window menu, Mission Control
@@ -314,35 +251,6 @@ impl RutaWindow {
             .children(entries)
             .children(more)
     }
-}
-
-/// The command in the foreground of each terminal with its process, or `None` for an idle
-/// shell.
-type Foregrounds = Vec<(TerminalId, Option<Foreground>)>;
-
-/// The command in the foreground of each of the window's terminals, or an error once the
-/// window has closed. The process probe lists every process on the system on Windows, so the
-/// background executor asks it once for all the terminals (`docs/rust-standards.md`,
-/// Ownership and speed).
-async fn foregrounds(
-    this: &WeakEntity<RutaWindow>,
-    cx: &mut AsyncWindowContext,
-) -> anyhow::Result<Foregrounds> {
-    let (ids, shells): (Vec<TerminalId>, Vec<_>) = this.update(cx, |this, cx| {
-        this.terminals
-            .iter()
-            .map(|(&id, terminal)| (id, terminal.view.read(cx).pty().probed_shell()))
-            .unzip()
-    })?;
-    let answers = cx
-        .background_executor()
-        .spawn(async move { process_probe::probe(&shells) })
-        .await;
-    Ok(ids
-        .into_iter()
-        .zip(answers)
-        .map(|(id, answer)| (id, answer.foreground))
-        .collect())
 }
 
 /// A terminal's mark. Idle, running and attention are dots: hollow when idle, filled with the

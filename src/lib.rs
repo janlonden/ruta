@@ -12,8 +12,8 @@
 //!   `shell_host/parsed.rs`, `shell_host/protocol.rs`, `shell_host/protocol/shell_start.rs`,
 //!   `shell_host/screens.rs`, `shell_host/socket.rs`, `shell_host/terminal_file.rs`,
 //!   `shell_integration`, `shell_program`, `shell_quoting`, `sidebar`, `sidebar_width`,
-//!   `status`, `terminal_size`, `theme_picker`, `theme_trial/rules.rs`, `themes`, `toolbar`,
-//!   `update` and `welcome`.
+//!   `status`, `status_poll`, `terminal_size`, `theme_picker`, `theme_trial/rules.rs`,
+//!   `themes`, `toolbar`, `update` and `welcome`.
 //! - The edge does I/O without GPUI: `cancel`, `git`, `local_time`, `locking`, `old_program`,
 //!   `process`, `process_probe`, `pty`, `shell_host`, `watch`, and the files
 //!   `claude_session/file.rs`, `claude_settings/file.rs`, `config/file.rs`,
@@ -93,6 +93,7 @@ mod sidebar_listing;
 mod sidebar_view;
 mod sidebar_width;
 mod status;
+mod status_poll;
 mod terminal_size;
 mod terminal_view;
 mod text_field;

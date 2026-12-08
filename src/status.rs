@@ -1,7 +1,7 @@
 //! A terminal's title and its mark, from `docs/design.md`, section "Titles and marks". This
-//! module is in the pure core. The arrangement keeps one status per terminal, and the window
-//! asks each PTY for the command in the foreground and the last command its shell reported,
-//! and passes them to `Arrangement::poll`.
+//! module is in the pure core. The arrangement keeps one status per terminal, and a round of
+//! `status_poll` passes the command in each terminal's foreground and the last command its
+//! shell reported to `Arrangement::poll`.
 
 use std::time::{Duration, Instant};
 

@@ -41,7 +41,7 @@ impl RutaWindow {
                 .map(str::to_owned),
             folder: pty.folder().unwrap_or_else(home_folder),
             text: pty.text(),
-            claude_session: self.claude_sessions.get(&id).cloned().flatten(),
+            claude_session: self.status_poll.claude_session(id).cloned(),
             closed: SystemTime::now(),
         })
     }

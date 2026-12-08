@@ -39,6 +39,7 @@ use crate::settings_view::SettingsView;
 use crate::shell_host::{RestoredShell, ShellId};
 use crate::shell_program::{Shell, ShellKind};
 use crate::status::EndedNotification;
+use crate::status_poll::StatusPoll;
 use crate::terminal_view::{TerminalEvent, TerminalView};
 use crate::theme_picker_view::ThemePickerView;
 use crate::theme_trial::{self, Change};
@@ -74,11 +75,8 @@ pub(crate) struct RutaWindow {
     /// update pill focuses it while it is open. A terminal with the same rename is not it,
     /// such as one the user renamed or one a launch restored (`docs/design.md`, Updates).
     install_terminal: Option<TerminalId>,
-    /// The folder of each terminal at the last poll, so that a `cd` starts a save.
-    folders: HashMap<TerminalId, PathBuf>,
-    /// The Claude Code session of each terminal that the window last told the shell host, so
-    /// that it tells only a change. A terminal that the window hasn't told yet is missing.
-    claude_sessions: HashMap<TerminalId, Option<crate::claude_session::SessionId>>,
+    /// What the status poll keeps from one round to the next.
+    status_poll: StatusPoll,
     /// The terminals that the close command ended, which "Reopen closed terminal" brings
     /// back. A window keeps them in memory only (`docs/design.md`, Grid and terminals).
     closed_terminals: ClosedTerminals,
@@ -256,8 +254,7 @@ impl RutaWindow {
         RutaWindow {
             problems: problems(&arrangement, None, cx),
             install_terminal: None,
-            folders: HashMap::new(),
-            claude_sessions: HashMap::new(),
+            status_poll: StatusPoll::default(),
             closed_terminals: ClosedTerminals::default(),
             shell_problem: None,
             arrangement,
@@ -1310,6 +1307,7 @@ mod search_in_files;
 mod settings_sheet;
 mod sidebar;
 mod sidebar_edge;
+mod status_poll;
 mod theme_picker;
 mod toolbar;
 mod updates;
@@ -1318,11 +1316,11 @@ mod window_buttons;
 pub(crate) use claude_session::find_claude_sessions;
 #[cfg(all(test, unix))]
 pub(crate) use claude_session::set_claude_sessions_folder;
-#[cfg(all(test, unix))]
-pub(crate) use minimized::STATUS_INTERVAL;
 pub(crate) use notifications::start_notifications;
 #[cfg(test)]
 pub(crate) use sidebar_edge::tests::drag_sidebar_edge;
+#[cfg(all(test, unix))]
+pub(crate) use status_poll::STATUS_INTERVAL;
 
 mod saving;
 mod shell_host;

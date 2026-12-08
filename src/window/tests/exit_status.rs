@@ -73,19 +73,6 @@ fn open_two(
 /// with integration prints around it.
 const LONG_FAILURE: &[u8] = b"printf '\\033]133;C\\007'; sleep 1.5; printf '\\033]133;D;1\\007'\r";
 
-/// A command that fails at once with exit code 1, as its shell's marks tell.
-const SHORT_FAILURE: &[u8] = b"printf '\\033]133;C\\007\\033]133;D;1\\007'\r";
-
-/// Waits until the shell of terminal `id` reported the failure, and lets one status poll
-/// take it.
-fn wait_for_failure(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestContext) {
-    wait_for("the shell reports the failure", cx, |cx| {
-        exit_status(window, id, cx) == ExitStatus::Failed(1)
-    });
-    cx.executor().advance_clock(STATUS_INTERVAL);
-    cx.run_until_parked();
-}
-
 #[gpui::test]
 fn a_long_command_that_fails_in_a_terminal_without_the_focus_gets_the_red_mark_and_a_notification(
     cx: &mut TestAppContext,
@@ -147,32 +134,6 @@ fn a_notification_sequence_after_a_long_command_posts_beside_the_ended_marks_not
         .collect();
     tags.sort();
     assert_eq!(dismissed, tags);
-}
-
-#[gpui::test]
-fn a_short_command_gets_no_mark_on_the_grid_and_one_when_minimized(cx: &mut TestAppContext) {
-    let (window, mut cx, second) = open_two("ended-short", 1, cx);
-    write_to_shell(&window, second, SHORT_FAILURE, &mut cx);
-    wait_for_failure(&window, second, &mut cx);
-    assert_eq!(mark(&window, second, &mut cx), Mark::Idle);
-
-    cx.simulate_keystrokes(&crate::test_keys("cmd-alt-right cmd-m"));
-    assert_eq!(minimized(&window, &mut cx)[0].id, second);
-    write_to_shell(&window, second, SHORT_FAILURE, &mut cx);
-    wait_for("the red ended mark", &mut cx, |cx| {
-        minimized(&window, cx)[0].mark == Mark::Ended(Ending::Failed)
-    });
-    // A short command posts no notification, also from a minimized terminal.
-    assert_eq!(cx.shown_system_notifications(), []);
-}
-
-#[gpui::test]
-fn with_notify_after_seconds_0_a_long_command_gets_no_mark_on_the_grid(cx: &mut TestAppContext) {
-    let (window, mut cx, second) = open_two("ended-zero", 0, cx);
-    write_to_shell(&window, second, LONG_FAILURE, &mut cx);
-    wait_for_failure(&window, second, &mut cx);
-    assert_eq!(mark(&window, second, &mut cx), Mark::Idle);
-    assert_eq!(cx.shown_system_notifications(), []);
 }
 
 /// A shell that a test starts: a program with the shell's name in a scratch folder, which

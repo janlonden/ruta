@@ -60,6 +60,10 @@ _Avoid_: Inactive terminal
 What Ruta asks the system about a batch of shells: the command in each one's foreground with its process and program file, and its folder. On macOS and Linux it asks each shell's terminal for its foreground process group. On Windows one snapshot of the system's processes answers for all the shells, a shell's command is its newest child, and its folder is the one it reported last or started in. The code's `process_probe::probe` is one.
 _Avoid_: Process scan, process watcher, process monitor
 
+**Status poll**:
+What each window does every half second: it asks the **Process probe** about its terminals' shells and reads the session file of each Claude Code it finds. One round turns the answers into the **Titles** and marks that changed, the Claude Code sessions the **Shell host** must hear of, a save after a terminal's folder changed, and whether Claude Code started. The code's `StatusPoll::round` is one round.
+_Avoid_: Status tick, refresh, heartbeat
+
 **Shell host**:
 The `ruta` process that owns the shells and keeps a parsed terminal of each one. A window opens, resizes and ends its shells through it, and gets the state of each shell's terminal when it connects.
 _Avoid_: Daemon, server, mux, backend

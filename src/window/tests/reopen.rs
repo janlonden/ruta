@@ -138,9 +138,11 @@ fn a_reopened_terminal_that_ran_claude_code_types_claude_resume_into_its_new_she
         cx.executor().advance_clock(STATUS_INTERVAL);
         cx.run_until_parked();
         window
-            .read_with(cx, |this, _| this.claude_sessions.get(&second).cloned())
+            .read_with(cx, |this, _| {
+                this.status_poll.claude_session(second).cloned()
+            })
             .unwrap()
-            == Some(session.clone())
+            == session
     });
     cx.simulate_keystrokes(&crate::test_keys("cmd-w"));
     cx.simulate_prompt_answer("Close");

@@ -1,18 +1,16 @@
 //! The Claude Code session of each terminal, which the shell host writes to the terminal's file
 //! so that a launch after a restart resumes it (`docs/design.md`, Windows and quitting). At each
-//! poll the window reads the session file of every Claude Code in a terminal's foreground off
-//! the main thread, and tells the shell host when a terminal's session changed. This module is
-//! in the shell.
+//! round of the status poll the window reads the session file of every Claude Code in a
+//! terminal's foreground off the main thread. This module is in the shell.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use gpui::{App, AsyncWindowContext, Global, WeakEntity};
+use gpui::{App, Global};
 
-use super::RutaWindow;
-use crate::claude_notifications::offer;
 use crate::claude_session::{self, SessionId, file};
 use crate::grid::TerminalId;
-use crate::process_probe::Foreground;
+use crate::process_probe::Answer;
+use crate::status_poll;
 
 /// The folder of Claude Code's session files. Without it the window reads no session, as in
 /// most tests.
@@ -33,72 +31,22 @@ pub(crate) fn set_claude_sessions_folder(folder: PathBuf, cx: &mut App) {
     cx.set_global(SessionsFolder(folder));
 }
 
-/// The process of the Claude Code in each terminal's foreground, or `None` for a terminal
-/// that runs something else or nothing.
-pub(super) type ClaudeCodes = Vec<(TerminalId, Option<u32>)>;
+/// The folder of Claude Code's session files, or `None` when the window reads none.
+pub(super) fn sessions_folder(cx: &App) -> Option<PathBuf> {
+    Some(cx.try_global::<SessionsFolder>()?.0.clone())
+}
 
-/// The process of the Claude Code in the foreground of each terminal of `foregrounds`.
-pub(super) fn claude_codes(foregrounds: &[(TerminalId, Option<Foreground>)]) -> ClaudeCodes {
-    foregrounds
+/// The session of the Claude Code in the foreground of each terminal of `found`, from its
+/// file in `folder`, or `None` for a terminal that runs something else or nothing.
+pub(super) fn read(
+    folder: &Path,
+    found: &[(TerminalId, Answer)],
+) -> Vec<(TerminalId, Option<SessionId>)> {
+    found
         .iter()
-        .map(|(id, foreground)| {
-            let pid = foreground
-                .as_ref()
-                .filter(|foreground| runs_claude_code(foreground))
-                .map(|foreground| foreground.pid);
-            (*id, pid)
+        .map(|(id, answer)| {
+            let session = status_poll::claude_code(answer).and_then(|pid| file::read(folder, pid));
+            (*id, session)
         })
         .collect()
-}
-
-/// Whether `foreground` is Claude Code.
-pub(super) fn runs_claude_code(foreground: &Foreground) -> bool {
-    offer::is_claude_code(&foreground.name, foreground.program.as_deref())
-}
-
-impl RutaWindow {
-    /// Tells the shell host the session of each terminal in `sessions` that differs from the
-    /// one it was told last, and forgets the terminals that closed.
-    fn tell_changed_claude_sessions(
-        &mut self,
-        sessions: Vec<(TerminalId, Option<SessionId>)>,
-        cx: &App,
-    ) {
-        for (id, session) in claude_session::changed_sessions(&self.claude_sessions, &sessions) {
-            if let Some(view) = self.terminal(id) {
-                view.read(cx).pty().record_claude_session(session);
-            }
-        }
-        self.claude_sessions = sessions.into_iter().collect();
-    }
-}
-
-/// Reads the session of each Claude Code in `claude_codes` off the main thread, and tells the
-/// shell host what changed. Claude Code writes its file a moment after it starts, so each
-/// poll reads the file again, which also catches an id that changes while the process runs.
-/// Fails once the window has closed.
-pub(super) async fn record_claude_sessions(
-    this: &WeakEntity<RutaWindow>,
-    claude_codes: ClaudeCodes,
-    cx: &mut AsyncWindowContext,
-) -> anyhow::Result<()> {
-    let Some(folder) = cx.update(|_, cx| Some(cx.try_global::<SessionsFolder>()?.0.clone()))?
-    else {
-        return Ok(());
-    };
-    let sessions = if claude_codes.iter().any(|(_, pid)| pid.is_some()) {
-        cx.background_executor()
-            .spawn(async move {
-                claude_codes
-                    .into_iter()
-                    .map(|(id, pid)| (id, pid.and_then(|pid| file::read(&folder, pid))))
-                    .collect()
-            })
-            .await
-    } else {
-        claude_codes.into_iter().map(|(id, _)| (id, None)).collect()
-    };
-    this.update(cx, |this, cx| {
-        this.tell_changed_claude_sessions(sessions, cx);
-    })
 }

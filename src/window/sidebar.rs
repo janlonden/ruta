@@ -26,8 +26,10 @@ use crate::sidebar::{self, Sidebar, SidebarState, View};
 use crate::sidebar_listing::{Listed, SidebarListing};
 use crate::sidebar_view::{SidebarEvent, SidebarView};
 
-/// How often the window asks the focused terminal for its folder. Nothing signals a `cd`, so
-/// the window polls it.
+/// How often the window asks the process probe for the focused terminal's folder. Nothing
+/// signals a `cd`, so the window polls it. The status poll asks for every terminal's whole
+/// answer half as often, which would slow the sidebar's reaction to a `cd`, so the sidebar
+/// asks for one folder on its own.
 pub(super) const FOLDER_INTERVAL: Duration = Duration::from_millis(250);
 
 /// The handoffs of a test. GPUI's test platform has no file manager and no default apps, and
