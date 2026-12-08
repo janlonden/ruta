@@ -69,6 +69,9 @@ pub(crate) enum Cursor {
     Moves,
     /// It stays where it is (`C=1`).
     Stays,
+    /// It moves past the placement as past text: at the right edge it waits there for the next
+    /// character, which goes on the next line, as iTerm2 leaves it after an inline file.
+    MovesAsText,
 }
 
 /// Whether `hyperlink` is a mark of a placement and not a program's link.
@@ -115,7 +118,12 @@ pub(crate) fn mark<L: EventListener>(
         return;
     }
     let column = start.column.0 + columns as usize;
-    if column >= term.grid().columns() {
+    let last_column = term.grid().last_column();
+    if column > last_column.0 && cursor == Cursor::MovesAsText {
+        let cursor = &mut term.grid_mut().cursor;
+        cursor.point.column = last_column;
+        cursor.input_needs_wrap = true;
+    } else if column >= term.grid().columns() {
         term.linefeed();
         term.carriage_return();
     } else {

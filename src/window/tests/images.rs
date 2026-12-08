@@ -146,3 +146,65 @@ fn raw_pixels_with_zlib_compression_show_as_an_image() {
         "columns {xs:?}"
     );
 }
+
+/// An inline file of iTerm2 with the arguments `arguments` and the contents `file`.
+fn inline_file(arguments: &str, file: &[u8]) -> String {
+    format!(
+        "\x1b]1337;File={arguments}:{}\x07",
+        crate::images::base64_of(file)
+    )
+}
+
+#[test]
+fn inline_files_of_iterm2_show_a_gif_and_a_jpeg_at_their_own_size() {
+    let folder = testing::folder("shot-image-inline");
+    let (mut cx, window) = screenshot_window(&folder);
+    let file = |color: [u8; 3], format: image::ImageFormat| {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::RgbImage::from_pixel(24, 24, image::Rgb(color))
+            .write_to(&mut bytes, format)
+            .unwrap();
+        bytes.into_inner()
+    };
+    let output = [
+        "\x1b[?25l\x1b[2J\x1b[3;3H",
+        &inline_file("inline=1", &file([255, 0, 0], image::ImageFormat::Gif)),
+        "\x1b[3;13H",
+        &inline_file("inline=1", &file([0, 0, 255], image::ImageFormat::Jpeg)),
+        "\x1b[8;1H",
+    ]
+    .concat();
+    std::fs::write(folder.join("image.out"), output).unwrap();
+    window
+        .read_with(&cx, |this, cx| {
+            let id = this.arrangement().focused().unwrap();
+            let pty = this.terminal(id).unwrap().read(cx).pty();
+            pty.write(b"clear; cat image.out\r".to_vec());
+        })
+        .unwrap();
+    wait_until("cat shows both images", &mut cx, window, |this, cx| {
+        cells_with_images(this, cx) > 0
+    });
+    let image = screenshot(&mut cx, window);
+    dump(&image, "image-inline");
+
+    let width = image.width() as f32 / SCALE;
+    let height = image.height() as f32 / SCALE;
+    // JPEG's compression moves a color a few steps.
+    for (name, color) in [("gif", [255, 0, 0]), ("jpeg", [0, 0, 255])] {
+        let (xs, ys) = extent_where(&image, 0.0..width, 0.0..height, |pixel| {
+            [pixel.r, pixel.g, pixel.b]
+                .iter()
+                .zip(color)
+                .all(|(&got, wanted)| got.abs_diff(wanted) <= 16)
+        });
+        assert!(
+            (ys.len() as f32 - 24. * SCALE).abs() <= 1.,
+            "the {name} spans rows {ys:?}"
+        );
+        assert!(
+            (xs.len() as f32 - 24. * SCALE).abs() <= 3.,
+            "the {name} spans columns {xs:?}"
+        );
+    }
+}

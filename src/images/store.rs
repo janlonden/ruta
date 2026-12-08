@@ -30,6 +30,37 @@ pub(crate) enum Format {
     Rgb,
     /// Red, green, blue and alpha, one byte each, row after row.
     Rgba,
+    /// A JPEG file.
+    Jpeg,
+    /// A GIF file with one frame.
+    Gif,
+}
+
+impl Format {
+    /// The number that names the format in the state of a shell host's terminal: Kitty's `f`
+    /// for its formats, and numbers of Ruta's own for the others.
+    pub(crate) fn code(self) -> u32 {
+        match self {
+            Format::Png => 100,
+            Format::Rgb => 24,
+            Format::Rgba => 32,
+            Format::Jpeg => 101,
+            Format::Gif => 102,
+        }
+    }
+
+    /// The format that `code` names, or `None` for a number that names none.
+    pub(crate) fn of_code(code: u32) -> Option<Format> {
+        [
+            Format::Png,
+            Format::Rgb,
+            Format::Rgba,
+            Format::Jpeg,
+            Format::Gif,
+        ]
+        .into_iter()
+        .find(|format| format.code() == code)
+    }
 }
 
 /// An image as a program sent it, before the window decodes it into pixels.
@@ -45,16 +76,20 @@ pub(crate) struct Image {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FileFormat {
     Png,
+    Jpeg,
+    Gif,
     /// Netpbm's PAM, which wraps raw pixels with their size.
     Pam,
 }
 
 impl Image {
-    /// The image as a file that the window decodes: a PNG file as it is, and raw pixels in a
-    /// PAM header.
+    /// The image as a file that the window decodes: a file as it is, and raw pixels in a PAM
+    /// header.
     pub(crate) fn to_file(&self) -> (FileFormat, Vec<u8>) {
         let (depth, kind) = match self.format {
             Format::Png => return (FileFormat::Png, self.bytes.to_vec()),
+            Format::Jpeg => return (FileFormat::Jpeg, self.bytes.to_vec()),
+            Format::Gif => return (FileFormat::Gif, self.bytes.to_vec()),
             Format::Rgb => (3, "RGB"),
             Format::Rgba => (4, "RGB_ALPHA"),
         };

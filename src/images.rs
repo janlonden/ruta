@@ -1,8 +1,9 @@
-//! The images that programs draw in a terminal through Kitty's graphics protocol: the commands
-//! that the output carries, the store of images and placements, the character cells that show
-//! them, and the state that rebuilds them in a window that connects (`docs/design.md`,
-//! Terminal features). The window and the shell host each keep one per terminal, as each keeps
-//! a terminal state. This module is in the pure core, except the file reading of `file.rs`.
+//! The images that programs draw in a terminal through Kitty's graphics protocol and iTerm2's
+//! inline files: the commands that the output carries, the store of images and placements, the
+//! character cells that show them, and the state that rebuilds them in a window that connects
+//! (`docs/design.md`, Terminal features). The window and the shell host each keep one per
+//! terminal, as each keeps a terminal state. This module is in the pure core, except the file
+//! reading of `file.rs`.
 
 use std::borrow::Cow;
 use std::fmt::Write as _;
@@ -11,9 +12,10 @@ use alacritty_terminal::event::EventListener;
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::term::cell::Cell;
 use alacritty_terminal::term::{Term, TermMode};
-use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
+use alacritty_terminal::vte::ansi::{Handler, Processor, StdSyncHandler};
 
-use self::cells::Mark;
+use self::cells::{Cursor, Mark};
+use self::iterm::{InlineFile, Room};
 use self::kitty::{CellSize, Controls, Data, Error};
 use self::scanner::{Kind, Piece, Scanner};
 use self::store::{Drawn, Format, Screen, Source, Store, Stored};
@@ -22,6 +24,8 @@ use crate::pty::Size;
 mod base64;
 mod cells;
 pub(crate) mod file;
+mod headers;
+mod iterm;
 mod kitty;
 mod scanner;
 mod store;
@@ -161,7 +165,7 @@ impl Images {
                 let ran = graphics.run(term, kind, &string, forwarding);
                 replies.extend(ran.reply);
                 if let Some(forward) = forward.as_mut() {
-                    forward.extend_from_slice(b"\x1b_");
+                    forward.extend_from_slice(kind.introducer());
                     forward.extend_from_slice(ran.forward.as_deref().unwrap_or(&string));
                     forward.extend_from_slice(b"\x1b\\");
                 }
@@ -224,11 +228,7 @@ impl Images {
         let mut state = String::new();
         for (key, stored) in store.images() {
             let image = &stored.image;
-            let format = match image.format {
-                Format::Png => 100,
-                Format::Rgb => 24,
-                Format::Rgba => 32,
-            };
+            let format = image.format.code();
             // Writing into a `String` can't fail.
             let _ = write!(
                 state,
@@ -392,6 +392,12 @@ impl Graphics {
                 self.restore(string);
                 Ran::default()
             }
+            (Kind::Osc, _) => {
+                if let Some(command) = string.strip_prefix(b"1337;File=") {
+                    self.run_inline_file(term, command);
+                }
+                Ran::default()
+            }
         }
     }
 
@@ -453,6 +459,50 @@ impl Graphics {
                 forward: None,
             },
         }
+    }
+
+    /// Shows an inline file of iTerm2 at the cursor, `command` after its `File=`. iTerm2 sends
+    /// no reply, so a download (`inline=0`) and a file that holds no PNG, JPEG or GIF draw
+    /// nothing and say nothing.
+    fn run_inline_file<L: EventListener>(&mut self, term: &mut Term<L>, command: &[u8]) {
+        let Some(file) = InlineFile::parse(command).filter(|file| file.inline) else {
+            return;
+        };
+        let Some(image) = base64::decode(file.contents).and_then(iterm::image) else {
+            return;
+        };
+        self.drop_unshown(term);
+        let stored = Stored {
+            image,
+            id: None,
+            number: None,
+            placed: true,
+        };
+        // An image over the limit draws nothing, as it would in Kitty's protocol.
+        let Ok(key) = self.store.insert(stored) else {
+            return;
+        };
+        self.version += 1;
+        // A cursor that waits at the right edge for the next character moves to the next line
+        // first, as that character would.
+        if term.grid().cursor.input_needs_wrap {
+            term.linefeed();
+            term.carriage_return();
+        }
+        let grid = term.grid();
+        let room = Room {
+            columns: grid.columns() as u32,
+            lines: grid.screen_lines() as u32,
+            column: grid.cursor.point.column.0 as u32,
+        };
+        let Some(stored) = self.store.image(key) else {
+            return;
+        };
+        let placement =
+            iterm::placement(&file, &stored.image, key, self.cell, room, screen_of(term));
+        let (columns, rows) = (placement.columns, placement.rows);
+        let placement_key = self.store.place(placement);
+        cells::mark(term, placement_key, columns, rows, Cursor::MovesAsText);
     }
 
     /// Runs the action of `controls` with the whole of its data, and gives the reply.
@@ -685,11 +735,10 @@ impl Graphics {
         let named = |key: u8| Some(unsigned(key)).filter(|&value| value != 0);
         match name {
             b"ruta-image" => {
-                let format = match value(b'f') {
-                    100 => Format::Png,
-                    24 => Format::Rgb,
-                    _ => Format::Rgba,
-                };
+                let format = u32::try_from(value(b'f'))
+                    .ok()
+                    .and_then(Format::of_code)
+                    .unwrap_or(Format::Rgba);
                 let Some(bytes) = base64::decode(data) else {
                     return;
                 };
