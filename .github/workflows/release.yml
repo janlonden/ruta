@@ -59,17 +59,26 @@ jobs:
 
   linux:
     needs: draft
-    # The oldest Ubuntu runner, because the binary needs a glibc at least as new as the one
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            arch: x86_64
+          - runner: ubuntu-22.04-arm
+            arch: aarch64
+    # The oldest Ubuntu runners, because the binary needs a glibc at least as new as the one
     # it was built against.
-    runs-on: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
       - run: linux/install-build-packages.sh
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo build --release --locked
       - name: Upload the binary
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
-          archive=ruta-linux-x86_64.tar.gz
+          archive=ruta-linux-$ARCH.tar.gz
           tar -czf "$archive" -C target/release ruta
           sha256sum "$archive" >"$archive.sha256"
           gh release upload "$TAG" "$archive" "$archive.sha256"

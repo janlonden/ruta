@@ -30,9 +30,11 @@ archive_name() {
         echo ruta-macos-aarch64.tar.gz
         ;;
     Linux)
-        [ "$(uname -m)" = x86_64 ] ||
-            fail "releases exist only for x86_64 on Linux. https://github.com/janlonden/ruta/blob/main/docs/install.md says how to build Ruta from source."
-        echo ruta-linux-x86_64.tar.gz
+        case "$(uname -m)" in
+        x86_64) echo ruta-linux-x86_64.tar.gz ;;
+        aarch64 | arm64) echo ruta-linux-aarch64.tar.gz ;;
+        *) fail "releases exist only for x86_64 and aarch64 on Linux. https://github.com/janlonden/ruta/blob/main/docs/install.md says how to build Ruta from source." ;;
+        esac
         ;;
     *)
         fail "releases exist only for macOS and Linux."

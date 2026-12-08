@@ -8,7 +8,7 @@
 
 ## Install
 
-macOS (Apple Silicon) and Linux (x86_64, glibc 2.35 or newer):
+macOS (Apple Silicon) and Linux (x86_64 and aarch64, glibc 2.35 or newer):
 
     curl -fsSL https://github.com/janlonden/ruta/releases/latest/download/install.sh | sh
 

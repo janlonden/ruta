@@ -1,5 +1,6 @@
-# Runs the gate of docs/rust-standards.md on macOS, Linux and Windows, for each push to main
-# and each pull request. The macOS and Linux runners are the ones release.yml builds on.
+# Runs the gate of docs/rust-standards.md on macOS, Linux on x86_64 and aarch64, and Windows,
+# for each push to main and each pull request. The macOS and Linux runners are the ones
+# release.yml builds on.
 name: Check
 
 on:
@@ -13,10 +14,10 @@ permissions:
 jobs:
   gate:
     strategy:
-      # A failure on one platform doesn't cancel the others, so each run shows all three.
+      # A failure on one platform doesn't cancel the others, so each run shows all four.
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-22.04, windows-latest]
+        os: [macos-15, ubuntu-22.04, ubuntu-22.04-arm, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -44,8 +45,11 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-
+          # The runner's name, because the two Linux runners share runner.os.
+          key: ${{ matrix.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ matrix.os }}-cargo-
+      - if: runner.os != 'Windows'
+        run: ./install-test.sh
       - run: cargo fmt --check
       # `--locked` stops the run when Cargo.lock doesn't match Cargo.toml, as in release.yml.
       # GitHub's bash runs with pipefail, so a step fails when cargo fails, and the log goes to

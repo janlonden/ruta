@@ -44,3 +44,14 @@ The window may lose the keyboard when `vptr` exits. Click it again before typing
 ## What a container can't show
 
 The GPU path (lavapipe draws on the CPU), input methods, the clipboard of a real desktop, the light or dark setting of the desktop (no portal runs here, so the app stays light), window placement by a desktop's window manager, and font rendering with the desktop's fonts.
+
+## Architecture
+
+The image has the architecture of the machine that builds it. On a Mac with Apple Silicon it is aarch64 Linux, which the Mac runs without emulation, so `linux/run.sh cargo test` and the Linux part of `./check.sh` build and test the aarch64 build, the window tests included. `docker image inspect ruta-linux --format '{{.Architecture}}'` prints the image's architecture. To build the image for a given platform:
+
+    docker build --platform linux/arm64 -t ruta-linux linux
+    docker build --platform linux/amd64 -t ruta-linux-amd64 linux
+
+On Apple Silicon an amd64 container runs under Docker Desktop's emulation, and a build of Ruta in it takes several times as long as in the arm64 one. CI's `ubuntu-22.04` job already tests x86_64. `linux/run.sh` names the image `ruta-linux` and the volume `ruta-linux-target`, which holds the aarch64 builds, so the amd64 image needs a `docker run` with a target volume of its own:
+
+    docker run --rm -i --init --platform linux/amd64 --shm-size=1g -v "$PWD":/ruta -v ruta-linux-target-amd64:/target -v ruta-linux-registry:/home/dev/.cargo/registry ruta-linux-amd64 cargo test --locked

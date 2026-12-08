@@ -14,7 +14,8 @@ parts=${*:-mac linux windows}
 failed=''
 
 mac() {
-    cargo fmt --check &&
+    ./install-test.sh &&
+        cargo fmt --check &&
         cargo clippy --locked --all-targets -- -D warnings &&
         cargo test --locked
 }
