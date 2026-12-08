@@ -99,9 +99,21 @@ struct Ended {
     exit_status: ExitStatus,
     /// When the poll saw the command end.
     at: Instant,
-    /// Whether the command ran at least `notify-after-seconds`, so the mark has a
-    /// notification.
-    notifies: bool,
+    notification: Notification,
+}
+
+/// Whether an ended mark has a notification. A command posts one notification, so one that
+/// waits for its exit status shows the mark at once and posts at the next round of the poll
+/// (`docs/design.md`, "Notifications").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Notification {
+    /// The command ran shorter than `notify-after-seconds`.
+    Without,
+    /// The poll saw the command end before its shell's `D` mark arrived, and the next round
+    /// takes the exit status if the mark arrived by then.
+    Waiting,
+    /// The notification may be on screen.
+    Posted,
 }
 
 /// A minimized terminal as the minimized bar and the command palette list it.
@@ -196,7 +208,11 @@ impl Status {
         // last one found.
         let same_command = self.command.as_deref() == found.command
             && (found.command.is_none() || self.seen_running_since.is_some());
-        if same_command && seen_report == self.seen_report {
+        let waiting = self
+            .ended
+            .as_ref()
+            .filter(|ended| ended.notification == Notification::Waiting);
+        if same_command && seen_report == self.seen_report && waiting.is_none() {
             return None;
         }
         let report = found
@@ -210,7 +226,17 @@ impl Status {
                 report.map_or_else(|| self.clone(), |report| self.reported(report, moment))
             }
         };
+        // A round after the one that saw the command end posts the notification that waited
+        // for the exit status, with or without it.
+        let ended = status.ended.map(|ended| match waiting {
+            Some(waiting) if waiting.at == ended.at => Ended {
+                notification: Notification::Posted,
+                ..ended
+            },
+            _ => ended,
+        });
         let status = Status {
+            ended,
             seen_report,
             ..status
         };
@@ -260,7 +286,7 @@ impl Status {
         let run_time = report
             .and_then(|report| report.run_time)
             .unwrap_or(polled_run_time);
-        let exit_status = report.map_or(ExitStatus::Unknown, |report| report.exit_status);
+        let exit_status = report.map(|report| report.exit_status);
         Status {
             ended: self.ending(self.command.clone(), exit_status, run_time, moment),
             command: None,
@@ -293,32 +319,38 @@ impl Status {
             return self.clone();
         };
         Status {
-            ended: self.ending(None, report.exit_status, run_time, moment),
+            ended: self.ending(None, Some(report.exit_status), run_time, moment),
             awaits_report: None,
             ..self.clone()
         }
     }
 
-    /// The ended mark of a command that ran for `run_time` and ended at `moment`, or `None`
-    /// when it gets none. A minimized terminal gets the mark for every command, and one on
-    /// the grid for a command that ran at least the threshold. The focused terminal of the
-    /// active window gets none (`docs/design.md`, "Titles and marks").
+    /// The ended mark of a command that ran for `run_time` and ended at `moment` with
+    /// `exit_status`, `None` until its shell reports it, or `None` when it gets no mark. A
+    /// minimized terminal gets the mark for every command, and one on the grid for a command
+    /// that ran at least the threshold. The focused terminal of the active window gets none
+    /// (`docs/design.md`, "Titles and marks").
     fn ending(
         &self,
         command: Option<String>,
-        exit_status: ExitStatus,
+        exit_status: Option<ExitStatus>,
         run_time: Duration,
         moment: Moment,
     ) -> Option<Ended> {
         let notify_after = moment.round.notify_after;
         let long = !notify_after.is_zero() && run_time >= notify_after;
         let marked = self.minimized || (long && moment.place != Place::Focused);
+        let notification = match (long, exit_status) {
+            (false, _) => Notification::Without,
+            (true, None) => Notification::Waiting,
+            (true, Some(_)) => Notification::Posted,
+        };
         marked.then(|| Ended {
             command,
             title: self.title().to_string(),
-            exit_status,
+            exit_status: exit_status.unwrap_or_default(),
             at: moment.round.now,
-            notifies: long,
+            notification,
         })
     }
 
@@ -401,10 +433,12 @@ impl Status {
         self.attention
     }
 
-    /// The command of the ended mark, while the mark has a notification because the command
-    /// ran at least `notify-after-seconds`.
+    /// The command of the ended mark, while the mark has a notification that may be on
+    /// screen.
     fn notifying_ended(&self) -> Option<&Ended> {
-        self.ended.as_ref().filter(|ended| ended.notifies)
+        self.ended
+            .as_ref()
+            .filter(|ended| ended.notification == Notification::Posted)
     }
 
     /// Whether the ended mark has a notification, which may be on screen.
@@ -413,17 +447,13 @@ impl Status {
     }
 
     /// Whether the ended mark has a notification that `before`, the terminal's status before
-    /// a change, didn't have, such as one with the exit status that arrived after the poll
-    /// saw the command end. Every change of the arrangement asks, a step of an edge drag
-    /// too, so this compares without making the text.
+    /// a change, didn't have. An exit status that arrives later changes the mark and not the
+    /// notification, so a command posts one. Every change of the arrangement asks, a step of
+    /// an edge drag too, so this compares without making the text.
     pub(crate) fn has_new_ended_notification(&self, before: Option<&Status>) -> bool {
-        let shown = |status: &Status| {
-            status
-                .notifying_ended()
-                .map(|ended| (ended.at, ended.exit_status))
-        };
-        let after = shown(self);
-        after.is_some() && before.and_then(shown) != after
+        let posted_at = |status: &Status| status.notifying_ended().map(|ended| ended.at);
+        let after = posted_at(self);
+        after.is_some() && before.and_then(posted_at) != after
     }
 
     /// The text of the notification of the ended mark, while the mark has one.

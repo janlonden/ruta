@@ -443,7 +443,11 @@ fn without_marks_the_run_time_counts_between_the_polls_and_the_exit_status_is_un
     let still = polled(&running, found(Some("sleep"), None), place, clock.round(5.));
     let ended = polled(&still, found(None, None), place, clock.round(10.));
     assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
-    assert_eq!(ended.ended_notification().unwrap().body, "Finished");
+    // The notification waits one round for a D mark.
+    assert_eq!(ended.ended_notification(), None);
+    let next = polled(&ended, found(None, None), place, clock.round(10.5));
+    assert_eq!(next.ended_notification().unwrap().body, "Finished");
+    assert_eq!(next.poll(found(None, None), place, clock.round(11.)), None);
 
     let short = polled(&running, found(None, None), place, clock.round(9.5));
     assert_eq!(short.mark(), Mark::Idle);
@@ -461,14 +465,13 @@ fn a_d_mark_that_arrives_after_the_poll_saw_the_command_end_gives_its_exit_statu
     );
     let ended = polled(&running, found(None, None), place, clock.round(20.));
     assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
-    let first = ended.ended_notification().unwrap();
+    assert_eq!(ended.ended_notification(), None);
 
     let report = clock.reported(Some(0.1), 20.1, ExitStatus::Failed(2));
     let reported = polled(&ended, found(None, Some(report)), place, clock.round(20.5));
     assert_eq!(reported.mark(), Mark::Ended(Ending::Failed));
-    let second = reported.ended_notification().unwrap();
-    assert_eq!(second.body, "Failed with exit code 2");
-    assert_ne!(first, second);
+    let notification = reported.ended_notification().unwrap();
+    assert_eq!(notification.body, "Failed with exit code 2");
 
     // The same report at the next poll changes nothing.
     assert_eq!(

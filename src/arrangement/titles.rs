@@ -27,9 +27,9 @@ pub(crate) struct Effects {
     /// The terminals whose attention mark went away, because the user saw them or they
     /// closed. Their notifications go too.
     pub(crate) dismissed: Vec<TerminalId>,
-    /// The terminals whose ended mark got a notification or a new one, such as one with the
-    /// exit status that arrived after the poll saw the command end. A post replaces the
-    /// terminal's last one.
+    /// The terminals whose ended mark got a notification, one per mark. A post replaces the
+    /// terminal's last one, such as the one of a command that ended between two rounds of the
+    /// poll while the mark of an earlier command was on.
     pub(crate) posted_ended_notifications: Vec<(TerminalId, EndedNotification)>,
     /// The terminals whose ended mark with a notification went away, because the user saw
     /// them, a new command started or they closed.

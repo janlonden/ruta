@@ -7,7 +7,7 @@ use super::*;
 use crate::arrangement::titles::Effects;
 use crate::config::NOTIFY_AFTER;
 use crate::shell_integration::{EndedCommand, ExitStatus};
-use crate::status::{Ending, Found, Mark, Round};
+use crate::status::{EndedNotification, Ending, Found, Mark, Round};
 
 /// Two started terminals side by side, the second one focused.
 fn two_started() -> (Arrangement, TerminalId, TerminalId) {
@@ -288,4 +288,106 @@ fn the_notification_of_the_ended_mark_goes_when_the_terminal_is_seen_or_closes()
         [first]
     );
     assert_eq!(closed.with_ended_notification().count(), 0);
+}
+
+/// The rounds of a poll of an active window that find `found` in terminal `id`, one per entry
+/// of `rounds` at its second from `start`, with each arrangement after a round and the
+/// notifications that the round posted.
+fn rounds(
+    arrangement: &Arrangement,
+    id: TerminalId,
+    start: Instant,
+    rounds: &[(f32, Found)],
+) -> Vec<(Arrangement, Vec<(TerminalId, EndedNotification)>)> {
+    rounds
+        .iter()
+        .scan(arrangement.clone(), |before, &(seconds, found)| {
+            let round = Round {
+                now: start + Duration::from_secs_f32(seconds),
+                notify_after: NOTIFY_AFTER,
+            };
+            let after = before
+                .poll(&[(id, found)], true, round)
+                .unwrap_or_else(|| before.clone());
+            let posted = after.effects_since(before).posted_ended_notifications;
+            *before = after.clone();
+            Some((after, posted))
+        })
+        .collect()
+}
+
+/// What a round finds in an idle terminal whose shell reported a command with `C` and `D`
+/// marks at `started` and `ended` seconds from `start`, with `exit_status`.
+fn reported(start: Instant, started: f32, ended: f32, exit_status: ExitStatus) -> Found<'static> {
+    Found {
+        command: None,
+        last_ended: Some(EndedCommand {
+            at: start + Duration::from_secs_f32(ended),
+            run_time: Some(Duration::from_secs_f32(ended - started)),
+            exit_status,
+        }),
+    }
+}
+
+#[test]
+fn a_d_mark_that_arrives_after_the_poll_saw_the_command_end_gives_one_notification() {
+    let (arrangement, first, _) = two_started();
+    let running = Found {
+        command: Some("make"),
+        last_ended: None,
+    };
+    let idle = Found {
+        command: None,
+        last_ended: None,
+    };
+    let start = Instant::now();
+    let reported = reported(start, 0.1, 20.1, ExitStatus::Failed(2));
+    let after = rounds(
+        &arrangement,
+        first,
+        start,
+        &[
+            (0., running),
+            (20., idle),
+            (20.5, reported),
+            (21., reported),
+        ],
+    );
+    let posted: Vec<_> = after.iter().flat_map(|(_, posted)| posted).collect();
+    assert_eq!(posted.len(), 1);
+    assert_eq!(posted[0].1.body, "Failed with exit code 2");
+    // The mark shows from the round that saw the command end.
+    assert_eq!(
+        after[1].0.status(first).unwrap().mark(),
+        Mark::Ended(Ending::Finished)
+    );
+}
+
+#[test]
+fn without_a_d_mark_by_the_next_round_the_notification_posts_without_the_exit_status() {
+    let (arrangement, first, _) = two_started();
+    let running = Found {
+        command: Some("make"),
+        last_ended: None,
+    };
+    let idle = Found {
+        command: None,
+        last_ended: None,
+    };
+    let start = Instant::now();
+    let late = reported(start, 0.1, 22., ExitStatus::Failed(2));
+    let after = rounds(
+        &arrangement,
+        first,
+        start,
+        &[(0., running), (20., idle), (20.5, idle), (22.5, late)],
+    );
+    let posted: Vec<_> = after.iter().flat_map(|(_, posted)| posted).collect();
+    assert_eq!(posted.len(), 1);
+    assert_eq!(posted[0].1.body, "Finished");
+    // A D mark that arrives later still colors the mark, and posts no second notification.
+    assert_eq!(
+        after[3].0.status(first).unwrap().mark(),
+        Mark::Ended(Ending::Failed)
+    );
 }
