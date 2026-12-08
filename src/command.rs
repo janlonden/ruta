@@ -488,8 +488,8 @@ impl Command {
     /// because GNOME takes Ctrl+Shift+Alt and an arrow, KDE takes Ctrl+Shift+Super and an
     /// arrow, and older Intel graphics drivers on Windows take Ctrl+Alt and an arrow. Windows
     /// has the Linux key unless `on_windows` names another. It does where the Linux key uses
-    /// Super, or Ctrl+Alt with a key that types a character, because Windows reserves most
-    /// chords with the Win key and `AltGr` arrives as Ctrl+Alt (`docs/design.md`, Keyboard).
+    /// Ctrl+Alt with a key that types a character, because `AltGr` arrives as Ctrl+Alt there
+    /// (`docs/design.md`, Keyboard).
     fn describe(self) -> Description {
         match self {
             Command::CommandPalette => Description::new(
@@ -510,14 +510,13 @@ impl Command {
                 "cmd-d",
                 "ctrl-shift-d",
             ),
-            // On Linux, ctrl-shift-d splits side by side.
+            // On Linux and Windows, ctrl-shift-d splits side by side.
             Command::SplitOneAboveTheOther => Description::new(
                 "split-one-above-the-other",
                 "Split one above the other",
                 "cmd-shift-d",
-                "ctrl-shift-super-d",
-            )
-            .on_windows("ctrl-shift-s"),
+                "ctrl-shift-s",
+            ),
             Command::CloseTerminal => {
                 Description::new("close-terminal", "Close terminal", "cmd-w", "ctrl-shift-w")
             }
@@ -718,14 +717,13 @@ impl Command {
                 "cmd-b",
                 "ctrl-shift-b",
             ),
-            // On Linux, ctrl-shift-e distributes evenly.
+            // On Linux and Windows, ctrl-shift-e distributes evenly.
             Command::ShowFileTree => Description::new(
                 "show-file-tree",
                 "Show the file tree",
                 "cmd-shift-e",
-                "ctrl-shift-super-e",
-            )
-            .on_windows("ctrl-shift-l"),
+                "ctrl-shift-l",
+            ),
             Command::ShowChangesList => Description::new(
                 "show-changes-list",
                 "Show the changes list",
@@ -741,10 +739,9 @@ impl Command {
             Command::CloseAllFolders => {
                 Description::new("close-all-folders", "Close all folders", "", "")
             }
-            // On Linux, ctrl-shift-p opens the command palette.
+            // On Linux and Windows, ctrl-shift-p opens the command palette.
             Command::FindFile => {
-                Description::new("find-file", "Find a file", "cmd-p", "ctrl-shift-alt-p")
-                    .on_windows("ctrl-shift-j")
+                Description::new("find-file", "Find a file", "cmd-p", "ctrl-shift-j")
             }
             // On Linux and Windows, ctrl-shift-f finds in the terminal's scrollback.
             Command::SearchInFiles => Description::new(
@@ -753,10 +750,9 @@ impl Command {
                 "cmd-shift-f",
                 "ctrl-shift-h",
             ),
-            // On Linux, ctrl-shift-c copies in the terminal.
+            // On Linux and Windows, ctrl-shift-c copies in the terminal.
             Command::CopyPath => {
-                Description::new("copy-path", "Copy path", "cmd-shift-c", "ctrl-shift-alt-c")
-                    .on_windows("ctrl-shift-y")
+                Description::new("copy-path", "Copy path", "cmd-shift-c", "ctrl-shift-y")
             }
             Command::OpenInEditor => {
                 Description::new("open-in-editor", "Open in editor", "cmd-o", "ctrl-shift-o")
@@ -835,9 +831,8 @@ impl Command {
                 "toggle-markdown-source",
                 "Switch Markdown between rendered and source",
                 "cmd-shift-v",
-                "ctrl-shift-alt-v",
-            )
-            .on_windows("ctrl-shift-r"),
+                "ctrl-shift-r",
+            ),
             Command::ToggleSideBySideDiff => Description::new(
                 "toggle-side-by-side-diff",
                 "Switch a diff between side by side and unified",

@@ -20,7 +20,7 @@ fn the_rows_to_read_show_the_default_keys_of_linux_and_windows() {
             "New terminal Ctrl+Shift+T",
             "Split side by side Ctrl+Shift+D",
             "Move the focus Alt+←↓↑→",
-            "Find a file Ctrl+Shift+Alt+P",
+            "Find a file Ctrl+Shift+J",
             "Open a file path shown in a terminal Ctrl+click",
         ]
     );

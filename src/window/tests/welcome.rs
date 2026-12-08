@@ -75,7 +75,7 @@ fn the_welcome_shows_the_six_things_with_their_keys(cx: &mut TestAppContext) {
             "New terminal Ctrl+Shift+T",
             "Split side by side Ctrl+Shift+D",
             "Move the focus Alt+←↓↑→",
-            "Find a file Ctrl+Shift+Alt+P",
+            "Find a file Ctrl+Shift+J",
             "Open a file path shown in a terminal Ctrl+click",
         ]
     };

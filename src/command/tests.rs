@@ -48,18 +48,13 @@ fn the_linux_defaults_use_ctrl_shift_where_macos_uses_cmd() {
     assert_eq!(key(Command::Quit), "ctrl-shift-q");
 }
 
-/// The keys that Jan approved on 2026-12-02 for the commands whose Linux keys use Super, or
-/// Ctrl+Alt with a key that types a character.
-const WINDOWS_KEYS: [(&str, &str); 14] = [
-    ("split-one-above-the-other", "ctrl-shift-s"),
-    ("show-file-tree", "ctrl-shift-l"),
-    ("find-file", "ctrl-shift-j"),
-    ("copy-path", "ctrl-shift-y"),
+/// The keys that Jan approved on 2026-12-02 for the commands whose Linux keys use Ctrl+Alt
+/// with a key that types a character.
+const WINDOWS_KEYS: [(&str, &str); 9] = [
     ("increase-font-size", "ctrl-="),
     ("decrease-font-size", "ctrl--"),
     ("reset-font-size", "ctrl-0"),
     ("settings", "ctrl-,"),
-    ("toggle-markdown-source", "ctrl-shift-r"),
     ("restore-minimized-1", "alt-1"),
     ("restore-minimized-2", "alt-2"),
     ("restore-minimized-5", "alt-5"),
@@ -68,7 +63,7 @@ const WINDOWS_KEYS: [(&str, &str); 14] = [
 ];
 
 #[test]
-fn windows_has_its_own_keys_where_the_linux_keys_use_super_or_ctrl_alt_with_a_character() {
+fn windows_has_its_own_keys_where_the_linux_keys_use_ctrl_alt_with_a_character() {
     for (name, keys) in WINDOWS_KEYS {
         let command = Command::from_name(name).unwrap();
         assert_eq!(command.default_keys(Platform::Windows), keys, "{name}");
@@ -76,7 +71,7 @@ fn windows_has_its_own_keys_where_the_linux_keys_use_super_or_ctrl_alt_with_a_ch
 }
 
 #[test]
-fn windows_has_the_linux_keys_where_they_use_neither_super_nor_ctrl_alt_with_a_character() {
+fn windows_has_the_linux_keys_where_they_dont_use_ctrl_alt_with_a_character() {
     let own = |command: Command| {
         command.name().starts_with("restore-minimized-")
             || WINDOWS_KEYS.iter().any(|(name, _)| *name == command.name())
@@ -153,14 +148,46 @@ fn no_two_defaults_on_one_platform_share_a_key_where_both_could_run() {
     }
 }
 
+/// "Reopen closed terminal" is rare, so on Linux it may take `ctrl-shift-alt-t`.
 #[test]
-fn on_linux_splitting_one_above_the_other_uses_super_because_ctrl_shift_d_splits_side_by_side() {
-    let mac = |command: Command| command.default_keys(Platform::MacOs);
-    let linux = |command: Command| command.default_keys(Platform::Linux);
-    assert_eq!(mac(Command::SplitSideBySide), "cmd-d");
-    assert_eq!(linux(Command::SplitSideBySide), "ctrl-shift-d");
-    assert_eq!(mac(Command::SplitOneAboveTheOther), "cmd-shift-d");
-    assert_eq!(linux(Command::SplitOneAboveTheOther), "ctrl-shift-super-d");
+fn no_default_on_linux_or_windows_has_three_modifiers_apart_from_reopening_on_linux() {
+    for platform in [Platform::Linux, Platform::Windows] {
+        for command in Command::ALL {
+            if platform == Platform::Linux && command == Command::ReopenClosedTerminal {
+                continue;
+            }
+            let keys = command.default_keys(platform);
+            assert!(
+                strokes(keys)
+                    .iter()
+                    .all(|(modifiers, _)| modifiers.len() < 3),
+                "{platform:?}: {} has {keys}",
+                command.name(),
+            );
+        }
+    }
+}
+
+/// The Ctrl+Shift key of each of these does something else on Linux and Windows, such as
+/// `ctrl-shift-d`, which splits side by side.
+#[test]
+fn linux_and_windows_share_a_ctrl_shift_key_where_the_macos_key_with_ctrl_shift_is_taken() {
+    let expected = [
+        (
+            Command::SplitOneAboveTheOther,
+            "cmd-shift-d",
+            "ctrl-shift-s",
+        ),
+        (Command::ShowFileTree, "cmd-shift-e", "ctrl-shift-l"),
+        (Command::FindFile, "cmd-p", "ctrl-shift-j"),
+        (Command::CopyPath, "cmd-shift-c", "ctrl-shift-y"),
+        (Command::ToggleMarkdownSource, "cmd-shift-v", "ctrl-shift-r"),
+    ];
+    for (command, macos, other) in expected {
+        assert_eq!(command.default_keys(Platform::MacOs), macos);
+        assert_eq!(command.default_keys(Platform::Linux), other);
+        assert_eq!(command.default_keys(Platform::Windows), other);
+    }
 }
 
 #[test]
@@ -240,7 +267,7 @@ fn the_sidebar_has_its_keys_and_showing_ignored_files_has_none() {
     assert_eq!(linux(Command::ToggleSidebar), "ctrl-shift-b");
     assert_eq!(mac(Command::ShowFileTree), "cmd-shift-e");
     // On Linux, ctrl-shift-e distributes evenly.
-    assert_eq!(linux(Command::ShowFileTree), "ctrl-shift-super-e");
+    assert_eq!(linux(Command::ShowFileTree), "ctrl-shift-l");
     assert_eq!(mac(Command::ShowChangesList), "cmd-shift-g");
     assert_eq!(linux(Command::ShowChangesList), "ctrl-shift-g");
     assert_eq!(
@@ -496,7 +523,7 @@ fn switching_markdown_between_rendered_and_source_works_in_the_preview_and_not_t
     let command = Command::from_name("toggle-markdown-source").unwrap();
     assert_eq!(command.default_keys(Platform::MacOs), "cmd-shift-v");
     // Ctrl+Shift+V pastes in a terminal.
-    assert_eq!(command.default_keys(Platform::Linux), "ctrl-shift-alt-v");
+    assert_eq!(command.default_keys(Platform::Linux), "ctrl-shift-r");
     assert_eq!(command.scope(), Scope::Preview);
     assert!(!command.in_palette());
     assert!(!command.runs_in_window());

@@ -98,7 +98,7 @@ fn the_palette_lists_the_splits_with_their_keys() {
     );
     assert_eq!(
         key(labeled(&linux, "Split one above the other")),
-        Some("Ctrl+Shift+Super+D")
+        Some("Ctrl+Shift+S")
     );
 }
 
