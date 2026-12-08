@@ -12,7 +12,7 @@ use super::RutaWindow;
 use crate::claude_notifications::offer;
 use crate::claude_session::{self, SessionId, file};
 use crate::grid::TerminalId;
-use crate::pty::Foreground;
+use crate::process_probe::Foreground;
 
 /// The folder of Claude Code's session files. Without it the window reads no session, as in
 /// most tests.
@@ -37,33 +37,26 @@ pub(crate) fn set_claude_sessions_folder(folder: PathBuf, cx: &mut App) {
 /// that runs something else or nothing.
 pub(super) type ClaudeCodes = Vec<(TerminalId, Option<u32>)>;
 
+/// The process of the Claude Code in the foreground of each terminal of `foregrounds`.
+pub(super) fn claude_codes(foregrounds: &[(TerminalId, Option<Foreground>)]) -> ClaudeCodes {
+    foregrounds
+        .iter()
+        .map(|(id, foreground)| {
+            let pid = foreground
+                .as_ref()
+                .filter(|foreground| runs_claude_code(foreground))
+                .map(|foreground| foreground.pid);
+            (*id, pid)
+        })
+        .collect()
+}
+
+/// Whether `foreground` is Claude Code.
+pub(super) fn runs_claude_code(foreground: &Foreground) -> bool {
+    offer::is_claude_code(&foreground.name, foreground.program.as_deref())
+}
+
 impl RutaWindow {
-    /// The process of the Claude Code in the foreground of each terminal of `foregrounds`.
-    pub(super) fn claude_codes(
-        &self,
-        foregrounds: &[(TerminalId, Option<Foreground>)],
-        cx: &App,
-    ) -> ClaudeCodes {
-        foregrounds
-            .iter()
-            .map(|(id, foreground)| {
-                let pid = foreground
-                    .as_ref()
-                    .filter(|foreground| self.runs_claude_code(*id, &foreground.name, cx))
-                    .map(|foreground| foreground.pid);
-                (*id, pid)
-            })
-            .collect()
-    }
-
-    /// Whether terminal `id`, with `command` in the foreground, runs Claude Code.
-    pub(super) fn runs_claude_code(&self, id: TerminalId, command: &str, cx: &App) -> bool {
-        let program = self
-            .terminal(id)
-            .and_then(|view| view.read(cx).pty().foreground_program());
-        offer::is_claude_code(command, program.as_deref())
-    }
-
     /// Tells the shell host the session of each terminal in `sessions` that differs from the
     /// one it was told last, and forgets the terminals that closed.
     fn tell_changed_claude_sessions(

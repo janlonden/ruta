@@ -81,8 +81,10 @@ fn a_minimized_command_that_is_killed_gets_the_ended_mark_until_restored(cx: &mu
                 .unwrap()
                 .read(cx)
                 .pty()
-                .foreground_process_group()
+                .probe()
+                .foreground
                 .unwrap()
+                .pid as i32
         })
         .unwrap();
     process::terminate_group(group);
@@ -324,8 +326,10 @@ mod screenshots {
                     .unwrap()
                     .read(cx)
                     .pty()
-                    .foreground_process_group()
+                    .probe()
+                    .foreground
                     .unwrap()
+                    .pid as i32
             })
             .unwrap();
         process::terminate_group(group);

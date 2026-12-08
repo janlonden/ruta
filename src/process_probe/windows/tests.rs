@@ -1,4 +1,4 @@
-//! The tests of the choice among a Windows shell's child processes.
+//! The tests of the process probe's rules on Windows, over a snapshot of processes.
 
 use super::*;
 
@@ -98,4 +98,50 @@ fn the_newest_child_of_each_of_several_shells_comes_from_one_list_of_processes()
         newest_live_children(&shells, &processes),
         vec![Some(&processes[2]), None, Some(&processes[4])]
     );
+}
+
+/// A shell of the tests with process id `pid`, which reported `folder`.
+fn probed(pid: u32, folder: &str) -> ProbedShell {
+    ProbedShell {
+        pid,
+        told_folder: Some(folder.into()),
+    }
+}
+
+#[test]
+fn each_shell_answers_with_its_newest_child_without_exe_and_its_told_folder() {
+    let process = |pid, parent, name: &str| Process {
+        pid,
+        parent,
+        child: child(name, Some(1_000 + u64::from(pid))),
+    };
+    let processes = [
+        process(20, 10, "git.exe"),
+        process(21, 10, "PING.EXE"),
+        process(31, 99, "vim.exe"),
+    ];
+    let shells = [probed(10, "C:\\Users\\jan"), probed(11, "D:\\work")];
+    let ping = Answer {
+        foreground: Some(Foreground {
+            name: "PING".into(),
+            pid: 21,
+            program: None,
+        }),
+        folder: Some("C:\\Users\\jan".into()),
+    };
+    let idle = Answer {
+        foreground: None,
+        folder: Some("D:\\work".into()),
+    };
+    assert_eq!(
+        answers(&shells, Some(&processes), |_| Some(SHELL_STARTED)),
+        vec![ping, idle]
+    );
+}
+
+#[test]
+fn without_a_snapshot_every_shell_is_idle_in_its_told_folder() {
+    let answered = answers(&[probed(10, "C:\\Users\\jan")], None, |_| None);
+    assert_eq!(answered[0].foreground, None);
+    assert_eq!(answered[0].folder, Some("C:\\Users\\jan".into()));
 }

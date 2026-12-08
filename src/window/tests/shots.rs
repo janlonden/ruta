@@ -801,8 +801,10 @@ fn stills() {
                 .unwrap()
                 .read(cx)
                 .pty()
-                .foreground_process_group()
+                .probe()
+                .foreground
                 .unwrap()
+                .pid as i32
         })
         .unwrap();
     crate::process::terminate_group(group);

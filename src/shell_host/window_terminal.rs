@@ -100,9 +100,8 @@ impl WindowTerminal {
         &self.images
     }
 
-    /// The last folder that the shell reported through shell integration. macOS and Linux ask
-    /// the system for the folder, so only Windows reads it outside the tests.
-    #[cfg(any(windows, test))]
+    /// The last folder that the shell reported through shell integration. Only the shell host
+    /// of Windows finds and sends one, because macOS and Linux ask the system for the folder.
     pub(crate) fn reported_folder(&self) -> Option<PathBuf> {
         lock(&self.reported).folder.clone()
     }

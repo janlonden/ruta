@@ -1,6 +1,7 @@
 //! These tests start `cmd.exe` on real Windows pseudo consoles. A terminal on Windows is
 //! running while its shell has a child process.
 use super::*;
+use crate::process;
 use crate::shell_host::tests::shared_connection;
 use crate::testing::{self, wait_for, wait_for_showing};
 
@@ -13,17 +14,22 @@ fn cmd() -> Shell {
     }
 }
 
+/// The name of the command in the foreground of `pty`, as the process probe finds it.
+fn foreground_command(pty: &Pty) -> Option<String> {
+    pty.probe().foreground.map(|foreground| foreground.name)
+}
+
 #[test]
 fn a_child_of_the_shell_runs_and_names_the_terminal_until_ctrl_c_stops_it() {
     let start = testing::shell_start(cmd(), &testing::folder("running"), SIZE);
     let (pty, _events) = Pty::spawn(&shared_connection(), start).unwrap();
-    assert!(!pty.has_running_command());
-    assert_eq!(pty.foreground_command(), None);
+    assert!(!pty.probe().is_running());
+    assert_eq!(foreground_command(&pty), None);
     pty.write(b"ping -n 30 127.0.0.1\r".to_vec());
     wait_for("ping runs", || {
-        pty.foreground_command().as_deref() == Some("PING")
+        foreground_command(&pty).as_deref() == Some("PING")
     });
-    assert!(pty.has_running_command());
+    assert!(pty.probe().is_running());
     // A process shows in the snapshot before its startup code joins the console, and the
     // console sends a Ctrl+C only to the processes that have joined. Ping's first line shows
     // that it has.
@@ -31,7 +37,7 @@ fn a_child_of_the_shell_runs_and_names_the_terminal_until_ctrl_c_stops_it() {
     pty.write(vec![0x03]);
     wait_for_showing(
         "Ctrl+C stops ping",
-        || !pty.has_running_command(),
+        || !pty.probe().is_running(),
         || {
             format!(
                 "The children of cmd: {}\nThe screen:\n{}",
@@ -40,5 +46,5 @@ fn a_child_of_the_shell_runs_and_names_the_terminal_until_ctrl_c_stops_it() {
             )
         },
     );
-    assert_eq!(pty.foreground_command(), None);
+    assert_eq!(foreground_command(&pty), None);
 }

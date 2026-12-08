@@ -128,7 +128,7 @@ fn a_reopened_terminal_that_ran_claude_code_types_claude_resume_into_its_new_she
     let pid = window
         .read_with(&cx, |this, cx| {
             let view = this.terminal(second).unwrap().read(cx);
-            view.pty().foreground_process_group().unwrap()
+            view.pty().probe().foreground.unwrap().pid as i32
         })
         .unwrap();
     let file = serde_json::json!({ "pid": pid, "sessionId": SESSION, "kind": "interactive" });

@@ -1,0 +1,60 @@
+//! The process probe's rules on macOS and Linux, over what the system tells of a shell's
+//! terminal and its processes. This module is in the pure core: `Processes` is the system,
+//! which `process_probe` answers with system calls and the tests with a snapshot.
+
+use std::path::PathBuf;
+
+use super::{Answer, Foreground, ProbedShell};
+
+/// What the probe asks the system about processes.
+pub(super) trait Processes {
+    /// The process group in the foreground of the terminal of process `pid`, or `None` once
+    /// the process is gone or has no terminal.
+    fn foreground_group(&self, pid: u32) -> Option<u32>;
+    /// The name of a live process in process group `group`: its leader's, or another
+    /// member's once the leader has exited.
+    fn group_command_name(&self, group: u32) -> Option<String>;
+    /// The program file of process `pid` with its links resolved.
+    fn program_path(&self, pid: u32) -> Option<PathBuf>;
+    /// The working directory of process `pid`.
+    fn working_directory(&self, pid: u32) -> Option<PathBuf>;
+}
+
+/// What `processes` tell of `shell`.
+pub(super) fn answer(processes: &impl Processes, shell: &ProbedShell) -> Answer {
+    let group = processes.foreground_group(shell.pid);
+    // The shell's own process group in the foreground means the shell waits at its prompt.
+    // A shell that replaced itself with `exec` counts as idle too.
+    let foreground = group.filter(|&group| group != shell.pid).and_then(|group| {
+        Some(Foreground {
+            name: processes.group_command_name(group)?,
+            pid: group,
+            program: processes.program_path(group),
+        })
+    });
+    Answer {
+        foreground,
+        folder: folder_with(processes, shell, group),
+    }
+}
+
+/// The folder of `answer`, with fewer questions to the system.
+pub(super) fn folder(processes: &impl Processes, shell: &ProbedShell) -> Option<PathBuf> {
+    folder_with(processes, shell, processes.foreground_group(shell.pid))
+}
+
+/// The working directory of `group`, the process group in the foreground of `shell`'s
+/// terminal, else of the shell, else the shell's told folder.
+fn folder_with(
+    processes: &impl Processes,
+    shell: &ProbedShell,
+    group: Option<u32>,
+) -> Option<PathBuf> {
+    group
+        .and_then(|group| processes.working_directory(group))
+        .or_else(|| processes.working_directory(shell.pid))
+        .or_else(|| shell.told_folder.clone())
+}
+
+#[cfg(test)]
+mod tests;

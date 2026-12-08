@@ -12,7 +12,8 @@ use gpui::{
     prelude::*, px,
 };
 
-use super::{OpenBox, RutaWindow, claude_session};
+use super::claude_session::{self, runs_claude_code};
+use super::{OpenBox, RutaWindow};
 use crate::actions::{RestoreMinimized, shown_key};
 use crate::arrangement::Arrangement;
 use crate::colors::Theme;
@@ -23,7 +24,7 @@ use crate::look::{
     TITLE_ROW_HEIGHT,
 };
 use crate::over_grid::Transition;
-use crate::pty::Foreground;
+use crate::process_probe::{self, Foreground};
 use crate::rename_field::{RenameEvent, RenameField};
 use crate::settings;
 use crate::status::{Ending, Found, Mark, MinimizedTerminal, Round, Status};
@@ -57,7 +58,8 @@ impl RutaWindow {
     pub(super) fn minimize(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
         let command = self
             .terminal(id)
-            .and_then(|view| view.read(cx).pty().foreground_command());
+            .and_then(|view| view.read(cx).pty().probe().foreground)
+            .map(|foreground| foreground.name);
         let minimize = |arrangement: &Arrangement| arrangement.minimize(id, command.as_deref());
         if self.change_arrangement(minimize, window, cx) {
             self.focus_terminal(window, cx);
@@ -170,10 +172,11 @@ impl RutaWindow {
                     notify_after: settings::config(cx).notify_after,
                 };
                 let window_active = window.is_window_active();
-                let claude_code = this
-                    .arrangement
-                    .new_commands(&found)
-                    .any(|(id, command)| this.runs_claude_code(id, command, cx));
+                let claude_code = this.arrangement.new_commands(&found).any(|(id, _)| {
+                    foregrounds.iter().any(|(other, foreground)| {
+                        *other == id && foreground.as_ref().is_some_and(runs_claude_code)
+                    })
+                });
                 this.change_arrangement(
                     |arrangement| arrangement.poll(&found, window_active, round),
                     window,
@@ -183,7 +186,7 @@ impl RutaWindow {
                 if claude_code {
                     crate::claude_notifications::claude_code_started(cx);
                 }
-                this.claude_codes(&foregrounds, cx)
+                claude_session::claude_codes(&foregrounds)
             })?;
             claude_session::record_claude_sessions(this, claude_codes, cx).await
         };
@@ -318,41 +321,28 @@ impl RutaWindow {
 type Foregrounds = Vec<(TerminalId, Option<Foreground>)>;
 
 /// The command in the foreground of each of the window's terminals, or an error once the
-/// window has closed. On Unix each PTY answers with a few system calls on the main thread.
-#[cfg(unix)]
-fn foregrounds(
-    this: &WeakEntity<RutaWindow>,
-    cx: &mut AsyncWindowContext,
-) -> impl Future<Output = anyhow::Result<Foregrounds>> {
-    let foregrounds = this.update(cx, |this, cx| {
-        this.terminals
-            .iter()
-            .map(|(&id, terminal)| (id, terminal.view.read(cx).pty().foreground()))
-            .collect()
-    });
-    std::future::ready(foregrounds)
-}
-
-/// The command in the foreground of each of the window's terminals, or an error once the
-/// window has closed. On Windows the answer lists every process on the system, so the
-/// background executor takes one list for all the terminals (`docs/rust-standards.md`,
+/// window has closed. The process probe lists every process on the system on Windows, so the
+/// background executor asks it once for all the terminals (`docs/rust-standards.md`,
 /// Ownership and speed).
-#[cfg(windows)]
 async fn foregrounds(
     this: &WeakEntity<RutaWindow>,
     cx: &mut AsyncWindowContext,
 ) -> anyhow::Result<Foregrounds> {
-    let (ids, pids): (Vec<TerminalId>, Vec<u32>) = this.update(cx, |this, cx| {
+    let (ids, shells): (Vec<TerminalId>, Vec<_>) = this.update(cx, |this, cx| {
         this.terminals
             .iter()
-            .map(|(&id, terminal)| (id, terminal.view.read(cx).pty().pid()))
+            .map(|(&id, terminal)| (id, terminal.view.read(cx).pty().probed_shell()))
             .unzip()
     })?;
-    let foregrounds = cx
+    let answers = cx
         .background_executor()
-        .spawn(async move { crate::pty::newest_foregrounds(&pids) })
+        .spawn(async move { process_probe::probe(&shells) })
         .await;
-    Ok(ids.into_iter().zip(foregrounds).collect())
+    Ok(ids
+        .into_iter()
+        .zip(answers)
+        .map(|(id, answer)| (id, answer.foreground))
+        .collect())
 }
 
 /// A terminal's mark. Idle, running and attention are dots: hollow when idle, filled with the

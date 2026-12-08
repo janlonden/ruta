@@ -7,17 +7,19 @@
 //!   `file_search`, `file_tree`, `font_size`, `git/parse.rs`, `grid`, `images` except
 //!   `images/file.rs`, `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`,
 //!   `menu`, `mouse`, `notification_sequence`, `osc`, `output_reader`, `over_grid`, `palette`,
-//!   `percent_decoding`, `pointer`, `position`, `preview`, `process/children.rs`, `saved`,
-//!   `search`, `search_in_files`, `settings_sheet`, `shell_host/parsed.rs`,
-//!   `shell_host/protocol.rs`, `shell_host/protocol/shell_start.rs`, `shell_host/screens.rs`,
-//!   `shell_host/socket.rs`, `shell_host/terminal_file.rs`, `shell_integration`,
-//!   `shell_program`, `shell_quoting`, `sidebar`, `sidebar_width`, `status`, `terminal_size`,
-//!   `theme_picker`, `theme_trial/rules.rs`, `themes`, `toolbar`, `update` and `welcome`.
+//!   `percent_decoding`, `pointer`, `position`, `preview`, `process_probe/unix.rs`,
+//!   `process_probe/windows.rs`, `saved`, `search`, `search_in_files`, `settings_sheet`,
+//!   `shell_host/parsed.rs`, `shell_host/protocol.rs`, `shell_host/protocol/shell_start.rs`,
+//!   `shell_host/screens.rs`, `shell_host/socket.rs`, `shell_host/terminal_file.rs`,
+//!   `shell_integration`, `shell_program`, `shell_quoting`, `sidebar`, `sidebar_width`,
+//!   `status`, `terminal_size`, `theme_picker`, `theme_trial/rules.rs`, `themes`, `toolbar`,
+//!   `update` and `welcome`.
 //! - The edge does I/O without GPUI: `cancel`, `git`, `local_time`, `locking`, `old_program`,
-//!   `process`, `pty`, `shell_host`, `watch`, and the files `claude_session/file.rs`,
-//!   `claude_settings/file.rs`, `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`,
-//!   `images/file.rs`, `preview/read.rs`, `saved/file.rs`, `search_in_files/find.rs`,
-//!   `update/program_file.rs` and `update/release.rs`.
+//!   `process`, `process_probe`, `pty`, `shell_host`, `watch`, and the files
+//!   `claude_session/file.rs`, `claude_settings/file.rs`, `config/file.rs`,
+//!   `file_search/find.rs`, `file_tree/read.rs`, `images/file.rs`, `preview/read.rs`,
+//!   `saved/file.rs`, `search_in_files/find.rs`, `update/program_file.rs` and
+//!   `update/release.rs`.
 //! - The shell holds the GPUI views, windows and actions: every other module.
 
 mod actions;
@@ -72,6 +74,7 @@ mod position;
 mod preview;
 mod preview_view;
 mod process;
+mod process_probe;
 mod pty;
 mod rename_field;
 mod saved;

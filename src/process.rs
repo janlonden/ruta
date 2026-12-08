@@ -5,6 +5,9 @@
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
+#[cfg(windows)]
+use crate::process_probe::windows::{Child, Process};
+
 /// `program` as a child process with no input and its errors dropped, such as `git` and
 /// `curl`. Its output is the caller's to take.
 pub(crate) fn background_command(program: &str) -> Command {
@@ -248,32 +251,10 @@ fn live_member_name(pid: &str, group: i32) -> Option<String> {
     (process_group == group && state != "Z").then(|| stat[open + 1..close].to_string())
 }
 
-/// The process id and the file name of the program, such as `PING.EXE`, of the newest live
-/// child of each of the processes `shells`, in their order. An entry is `None` when its shell
-/// has no child or the system won't list the processes. One snapshot of the system's
-/// processes answers for all the shells.
-#[cfg(windows)]
-pub(crate) fn newest_children(shells: &[u32]) -> Vec<Option<(u32, String)>> {
-    let Some(processes) = children_of(shells) else {
-        return vec![None; shells.len()];
-    };
-    let shells: Vec<_> = shells
-        .iter()
-        .map(|&pid| children::ShellProcess {
-            pid,
-            started: started(pid),
-        })
-        .collect();
-    children::newest_live_children(&shells, &processes)
-        .into_iter()
-        .map(|child| child.map(|child| (child.pid, child.child.name.clone())))
-        .collect()
-}
-
 /// The processes whose parent is one of `parents`, in one snapshot of the system's processes,
 /// or `None` when the system won't take the snapshot.
 #[cfg(windows)]
-fn children_of(parents: &[u32]) -> Option<Vec<children::Process>> {
+pub(crate) fn children_of(parents: &[u32]) -> Option<Vec<Process>> {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
@@ -314,10 +295,10 @@ fn children_of(parents: &[u32]) -> Option<Vec<children::Process>> {
                 .iter()
                 .position(|&unit| unit == 0)
                 .unwrap_or(name.len());
-            children::Process {
+            Process {
                 pid: entry.th32ProcessID,
                 parent: entry.th32ParentProcessID,
-                child: children::Child {
+                child: Child {
                     threads: entry.cntThreads,
                     started: started(entry.th32ProcessID),
                     name: String::from_utf16_lossy(&name[..len]),
@@ -352,7 +333,7 @@ pub(crate) fn listed_children(pid: u32) -> String {
 /// When the process `pid` started, in the system's ticks of 100 nanoseconds, or `None` when
 /// it is gone or the system won't say.
 #[cfg(windows)]
-fn started(pid: u32) -> Option<u64> {
+pub(crate) fn started(pid: u32) -> Option<u64> {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use windows_sys::Win32::Foundation::FILETIME;
     use windows_sys::Win32::System::Threading::{
@@ -401,7 +382,5 @@ pub(crate) fn terminate_group(group: i32) {
     unsafe { libc::kill(-group, libc::SIGTERM) };
 }
 
-#[cfg(any(windows, test))]
-mod children;
 #[cfg(all(test, unix))]
 mod tests;

@@ -6,6 +6,7 @@ use alacritty_terminal::term::TermMode;
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 
+use crate::process;
 use crate::pty::hosted::with_local_bin;
 
 use crate::shell_host::tests::shared_connection;
@@ -68,6 +69,16 @@ fn the_env_table_wins_over_the_variables_that_ruta_sets() {
     });
 }
 
+/// Whether the shell of `pty` leads the process group in the foreground of its terminal.
+fn shell_leads_the_foreground_group(pty: &Pty) -> bool {
+    process::foreground_group(pty.pid()) == Some(pty.pid() as i32)
+}
+
+/// The name of the command in the foreground of `pty`, as the process probe finds it.
+fn foreground_command(pty: &Pty) -> Option<String> {
+    pty.probe().foreground.map(|foreground| foreground.name)
+}
+
 #[test]
 fn the_child_pid_is_the_shell_and_leads_the_foreground_group_while_idle() {
     let (pty, _events) = spawn(&testing::folder("pid"), SIZE).unwrap();
@@ -76,25 +87,25 @@ fn the_child_pid_is_the_shell_and_leads_the_foreground_group_while_idle() {
     wait_for("the shell prints its pid", || {
         screen_text(&pty).contains(&expected)
     });
-    assert_eq!(pty.foreground_process_group(), Some(pty.pid() as i32));
-    assert!(!pty.has_running_command());
+    assert!(shell_leads_the_foreground_group(&pty));
+    assert!(!pty.probe().is_running());
 }
 
 #[test]
 fn a_command_in_the_foreground_counts_as_running() {
     let (pty, _events) = spawn(&testing::folder("running"), SIZE).unwrap();
     wait_for("the shell is idle", || {
-        pty.foreground_process_group() == Some(pty.pid() as i32)
+        shell_leads_the_foreground_group(&pty)
     });
     pty.write(b"sleep 5\r".to_vec());
-    wait_for("sleep runs", || pty.has_running_command());
+    wait_for("sleep runs", || pty.probe().is_running());
     // The shell hands the terminal to the new group before the copy of itself in that group
     // becomes `sleep`, and a Ctrl+C in between reaches only the copy.
     wait_for("the shell's copy becomes sleep", || {
-        pty.foreground_command().as_deref() == Some("sleep")
+        foreground_command(&pty).as_deref() == Some("sleep")
     });
     pty.write(vec![0x03]);
-    wait_for("Ctrl+C stops sleep", || !pty.has_running_command());
+    wait_for("Ctrl+C stops sleep", || !pty.probe().is_running());
 }
 
 #[test]
@@ -147,15 +158,15 @@ fn the_login_shell_is_started_as_a_login_shell() {
 fn the_foreground_command_is_named_while_it_runs() {
     let (pty, _events) = spawn(&testing::folder("command"), SIZE).unwrap();
     wait_for("the shell is idle", || {
-        pty.foreground_process_group() == Some(pty.pid() as i32)
+        shell_leads_the_foreground_group(&pty)
     });
-    assert_eq!(pty.foreground_command(), None);
+    assert_eq!(foreground_command(&pty), None);
     pty.write(b"sleep 5\r".to_vec());
     wait_for("sleep runs", || {
-        pty.foreground_command().as_deref() == Some("sleep")
+        foreground_command(&pty).as_deref() == Some("sleep")
     });
     pty.write(vec![0x03]);
-    wait_for("Ctrl+C stops sleep", || pty.foreground_command().is_none());
+    wait_for("Ctrl+C stops sleep", || foreground_command(&pty).is_none());
 }
 
 #[test]
@@ -163,12 +174,12 @@ fn the_foreground_command_is_named_after_its_group_leader_exits() {
     // In a pipeline the first process leads the group, and here it exits first.
     let (pty, _events) = spawn(&testing::folder("pipeline"), SIZE).unwrap();
     pty.write(b"true | sleep 5\r".to_vec());
-    wait_for("the pipeline runs", || pty.has_running_command());
-    let group = pty.foreground_process_group().unwrap();
+    wait_for("the pipeline runs", || pty.probe().is_running());
+    let group = process::foreground_group(pty.pid()).unwrap();
     wait_for("the group leader is gone", || !process::exists(group));
     // The member that runs `sleep` may still be a copy of the shell for a moment.
     wait_for("the command is named sleep", || {
-        pty.foreground_command().as_deref() == Some("sleep")
+        foreground_command(&pty).as_deref() == Some("sleep")
     });
     pty.write(vec![0x03]);
 }
@@ -242,7 +253,7 @@ fn a_command_in_the_foreground_gets_no_window_change_when_its_shell_is_shown_aga
     wait_for("the command sets its trap", || {
         folder.join("trapped").exists()
     });
-    assert!(pty.has_running_command());
+    assert!(pty.probe().is_running());
     let listed = connection
         .list()
         .unwrap()

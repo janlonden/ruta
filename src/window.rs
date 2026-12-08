@@ -391,9 +391,14 @@ impl RutaWindow {
 
     /// How many terminals of this window have a command in the foreground.
     pub(crate) fn running_commands(&self, cx: &App) -> usize {
-        self.terminals
+        let shells: Vec<_> = self
+            .terminals
             .values()
-            .filter(|terminal| terminal.view.read(cx).pty().has_running_command())
+            .map(|terminal| terminal.view.read(cx).pty().probed_shell())
+            .collect();
+        crate::process_probe::probe(&shells)
+            .iter()
+            .filter(|answer| answer.is_running())
             .count()
     }
 

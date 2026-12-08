@@ -9,6 +9,7 @@ use std::sync::Arc;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{App, AsyncApp};
 
+use crate::process_probe::{self, ProbedShell};
 use crate::pty::{FeedEvent, Pty};
 use crate::settings;
 use crate::shell_host::{
@@ -286,8 +287,18 @@ pub(crate) fn running_commands(cx: &App) -> usize {
     connection(cx)
         .and_then(|connection| connection.list().ok())
         .map_or(0, |running| {
-            let pids: Vec<u32> = running.shells.iter().map(|listed| listed.pid).collect();
-            crate::pty::running_commands(&pids)
+            let shells: Vec<ProbedShell> = running
+                .shells
+                .iter()
+                .map(|listed| ProbedShell {
+                    pid: listed.pid,
+                    told_folder: None,
+                })
+                .collect();
+            process_probe::probe(&shells)
+                .iter()
+                .filter(|answer| answer.is_running())
+                .count()
         })
 }
 
