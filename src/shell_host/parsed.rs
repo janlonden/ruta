@@ -187,6 +187,12 @@ impl ParsedTerminal {
         lock(&self.listener.0).title.clone()
     }
 
+    /// How many images the terminal holds.
+    #[cfg(test)]
+    pub(crate) fn image_count(&self) -> usize {
+        self.images.count()
+    }
+
     #[cfg(test)]
     pub(crate) fn term_mut(&mut self) -> &mut Term<Listener> {
         &mut self.term
