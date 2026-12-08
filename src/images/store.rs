@@ -345,7 +345,9 @@ impl Store {
             .filter(|(key, placement)| match (placement.screen, screen) {
                 (Screen::Alternate, Screen::Normal) => true,
                 (Screen::Normal, Screen::Alternate) => false,
-                _ => !shown.contains(key),
+                (Screen::Normal, Screen::Normal) | (Screen::Alternate, Screen::Alternate) => {
+                    !shown.contains(key)
+                }
             })
             .map(|(&key, _)| key)
             .collect();

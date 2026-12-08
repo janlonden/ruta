@@ -349,12 +349,12 @@ impl Writer {
             return self;
         }
         let pen = Pen::of(cell);
-        let pen = match (self.marks, &pen.hyperlink) {
-            (Marks::Dropped, Some(link)) if images::is_mark(link) => Pen {
+        let pen = match self.marks {
+            Marks::Dropped if pen.hyperlink.as_ref().is_some_and(images::is_mark) => Pen {
                 hyperlink: None,
                 ..pen
             },
-            _ => pen,
+            Marks::Dropped | Marks::Kept => pen,
         };
         let mut writer = self.pen(pen);
         writer.out.push(cell.c);
