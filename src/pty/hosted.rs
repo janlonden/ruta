@@ -361,7 +361,11 @@ pub(super) fn open_again_when_redriven<T>(
 
 /// How alacritty starts `shell` in `folder`, with the variables that Ruta gives every shell and,
 /// with `integration`, the shell integration of its program.
-fn tty_options(shell: &Shell, folder: &Path, integration: ShellIntegration) -> tty::Options {
+pub(super) fn tty_options(
+    shell: &Shell,
+    folder: &Path,
+    integration: ShellIntegration,
+) -> tty::Options {
     let mut env = HashMap::from([
         ("TERM".into(), "xterm-256color".into()),
         ("COLORTERM".into(), "truecolor".into()),

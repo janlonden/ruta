@@ -3,6 +3,9 @@
 //! `/bin/sh` gets no shell integration, so most tests print the marks. The tests of shell
 //! integration start zsh, bash and fish with Ruta's startup files, each with a scratch home
 //! folder, and skip a shell that the machine lacks.
+use std::cell::RefCell;
+use std::time::Duration;
+
 use gpui::TestAppContext;
 
 use super::attention::{activate, mark, notifications};
@@ -260,6 +263,67 @@ fn fish_reports_a_failed_and_a_clean_command_and_reads_the_users_config(cx: &mut
     };
     let (window, mut cx, id) = open_shell(fish, "", "from-config", cx);
     assert_failed_then_clean(&window, id, &mut cx);
+}
+
+/// A PowerShell profile whose prompt shows the `$?` and `$LASTEXITCODE` that it reads, as
+/// prompt tools such as oh-my-posh read them.
+const POWERSHELL_PROFILE: (&str, &str) = (
+    ".config/powershell/Microsoft.PowerShell_profile.ps1",
+    "function prompt { $ok = $global:?; $code = $global:LASTEXITCODE; \
+     'ruta-test ok=' + $ok + ' code=' + $code + '> ' }\n",
+);
+
+/// How long a test waits for pwsh, which takes longer than the other shells to start.
+const PWSH_WAIT: Duration = Duration::from_secs(30);
+
+/// Runs the app until the screen of terminal `id` shows `text`, for up to `PWSH_WAIT`.
+fn wait_for_pwsh_text(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    text: &str,
+    cx: &mut VisualTestContext,
+) {
+    let shown = RefCell::new(String::new());
+    testing::wait_up_to(
+        PWSH_WAIT,
+        &format!("the screen shows {text}"),
+        || {
+            cx.run_until_parked();
+            *shown.borrow_mut() = screen_text(window, id, cx);
+            shown.borrow().contains(text)
+        },
+        || format!("the screen shows {:?}", shown.borrow()),
+    );
+}
+
+// The Windows tests of PowerShell start it without a profile, so this test checks the user's
+// prompt. pwsh is on PATH on GitHub's macOS runners.
+#[gpui::test]
+fn pwsh_reports_each_exit_status_and_the_users_prompt_still_reads_the_last_result(
+    cx: &mut TestAppContext,
+) {
+    let Some(pwsh) = shell_in_scratch_home("pwsh", &["-NoLogo"], &[POWERSHELL_PROFILE]) else {
+        return;
+    };
+    let folder = testing::folder("exit-status-pwsh");
+    let (window, mut cx) = open_running(&folder, pwsh, "", |this, _| this, cx);
+    let id = focused(&window, &mut cx);
+    wait_for_pwsh_text(&window, id, "ruta-test ok=True code=>", &mut cx);
+    assert_eq!(exit_status(&window, id, &mut cx), ExitStatus::Unknown);
+    let steps = [
+        (
+            "Get-Item ruta-missing-file",
+            ExitStatus::Failed(1),
+            "ok=False code=>",
+        ),
+        ("sh -c 'exit 3'", ExitStatus::Failed(3), "ok=False code=3>"),
+        ("sh -c 'exit 0'", ExitStatus::Clean, "ok=True code=0>"),
+    ];
+    for (line, expected, prompt) in steps {
+        type_line(line, &mut cx);
+        wait_for_pwsh_text(&window, id, prompt, &mut cx);
+        assert_eq!(exit_status(&window, id, &mut cx), expected, "{line}");
+    }
 }
 
 /// Runs a command that exits with 1 in terminal `id`, then a command after it, and checks that

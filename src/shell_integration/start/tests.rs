@@ -78,6 +78,15 @@ fn powershell_gets_a_script_that_wraps_its_prompt_after_the_profile() {
 }
 
 #[test]
+fn the_powershell_script_prints_the_folder_and_the_osc_133_marks_and_has_no_double_quotes() {
+    let script = Integration::POWERSHELL_SCRIPT;
+    for sequence in ["]9;9;", "]133;A", "]133;C", "]133;D;"] {
+        assert!(script.contains(sequence), "{sequence}");
+    }
+    assert!(!script.contains('"'));
+}
+
+#[test]
 fn cmd_gets_a_prompt_that_reports_the_folder_before_the_users_prompt() {
     assert_eq!(
         for_shell(

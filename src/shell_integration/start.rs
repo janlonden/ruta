@@ -44,16 +44,48 @@ const XDG_DATA_DIRS_DEFAULT: &str = "/usr/local/share:/usr/share";
 
 impl Integration {
     /// The script that PowerShell runs after the profile, with `-NoExit` so that it stays open.
-    /// It wraps the prompt function so that each prompt prints its folder in OSC 9;9 first. A
-    /// provider path that isn't a folder, such as `HKCU:\`, prints nothing. The original prompt
-    /// runs first, because prompt tools read `$?` for the last command's result. The script has
-    /// no double quotes, so the quoting of its argument can't break it.
+    /// It wraps the prompt function so that each prompt prints, before the user's prompt,
+    /// `OSC 133 ; D` with the exit code of the command that ran since the last prompt, then
+    /// `OSC 133 ; A`, then its folder in OSC 9;9. A provider path that isn't a folder, such as
+    /// `HKCU:\`, prints no folder. A prompt after an empty line prints no `D` mark, which
+    /// `Get-History` tells. The exit code is 0 when `$?` holds, 1 for an error of PowerShell's
+    /// own, and else `$LASTEXITCODE`, which only a program sets (`docs/facts.md`, PowerShell).
+    /// The wrapper reads `$?` first and sets it back before the user's prompt runs, because
+    /// prompt tools such as oh-my-posh read it, and it leaves `$LASTEXITCODE` alone. Where
+    /// `PSReadLine` reads the command line, `OSC 133 ; C` follows a line that isn't blank. The
+    /// script has no double quotes, so the quoting of its argument can't break it.
     const POWERSHELL_SCRIPT: &str = "$global:RutaPrompt = $function:prompt; \
+         $global:RutaHistory = -1; \
+         $global:RutaError = $Error | Select-Object -First 1; \
+         if (Test-Path function:PSConsoleHostReadLine) { \
+         $global:RutaReadLine = $function:PSConsoleHostReadLine; \
+         function global:PSConsoleHostReadLine { \
+         $line = & $global:RutaReadLine; \
+         if ($line -match '\\S') { [Console]::Write('{0}]133;C{0}\\' -f [char]27) }; \
+         $line } }; \
          function global:prompt { \
-         $prompt = & $global:RutaPrompt; \
+         $ok = $global:?; \
+         Set-StrictMode -Off; \
+         $exit = $global:LASTEXITCODE; \
+         $history = Get-History -Count 1 | ForEach-Object Id; \
+         $marks = ''; \
+         if ($global:RutaHistory -ne -1 -and $history -ne $global:RutaHistory) { \
+         $last = $Error[0]; \
+         $code = if ($ok) { 0 } \
+         elseif ($null -ne $last -and -not [object]::ReferenceEquals($last, $global:RutaError) \
+         -and $last.FullyQualifiedErrorId -notlike 'NativeCommandError*' \
+         -and $last.FullyQualifiedErrorId -ne 'ProgramExitedWithNonZeroCode') { 1 } \
+         elseif ($exit -is [int] -and $exit -ne 0) { $exit } else { 1 }; \
+         $marks = '{0}]133;D;{1}{0}\\' -f [char]27, $code }; \
+         $global:RutaHistory = $history; \
+         $marks += '{0}]133;A{0}\\' -f [char]27; \
          $location = $executionContext.SessionState.Path.CurrentLocation; \
-         if ($location.Provider.Name -ne 'FileSystem') { return $prompt }; \
-         ('{0}]9;9;{1}{2}{1}{0}\\' -f [char]27, [char]34, $location.ProviderPath) + $prompt }";
+         if ($location.Provider.Name -eq 'FileSystem') { \
+         $marks += '{0}]9;9;{1}{2}{1}{0}\\' -f [char]27, [char]34, $location.ProviderPath }; \
+         if (-not $ok) { Write-Error 'failed' -ErrorAction Ignore }; \
+         $prompt = & $global:RutaPrompt; \
+         $global:RutaError = $Error[0]; \
+         $marks + $prompt }";
 
     /// The prompt that cmd shows when the `PROMPT` variable is unset.
     const CMD_DEFAULT_PROMPT: &str = "$P$G";
