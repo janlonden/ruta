@@ -22,7 +22,7 @@ shape = "bar"
 blink = true
 ```
 
-A change applies at once to every terminal. A program that sets its own cursor, as vim does in insert mode, keeps it until the program resets it. A blinking cursor shows for 530 milliseconds and hides for 530, and starts over at each key. Only the terminal with the keyboard blinks.
+A change applies at once to every terminal. A program that sets its own cursor, as Neovim does in insert mode, keeps it until the program resets it. A blinking cursor shows for 530 milliseconds and hides for 530, and starts over at each key. Only the terminal with the keyboard blinks.
 
 ## Themes
 
