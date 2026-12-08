@@ -155,6 +155,9 @@ pub(crate) const CONFIRMATION_GAP: f32 = 6.;
 pub(crate) const ANSWER_GAP: f32 = 6.;
 /// The extra space above a confirmation's answers.
 pub(crate) const ANSWERS_TOP: f32 = 8.;
+/// The extra space between the welcome's rows to read, its action rows and its note, as above
+/// a confirmation's answers.
+pub(crate) const WELCOME_SPACE: f32 = ANSWERS_TOP;
 /// The corner of a row of the palette, the file search and the context menu, of a
 /// confirmation's answer, of an entry of the sidebar and of a pill in the preview.
 pub(crate) const ENTRY_CORNER_RADIUS: f32 = 6.;

@@ -555,12 +555,23 @@ impl KeyLabel {
     /// The last key, such as `P`.
     #[must_use]
     pub(crate) fn key(&self) -> &str {
-        let start = self
-            .symbol_ends
+        &self.text[self.key_start()..]
+    }
+
+    /// The label with `key` in place of its last key, such as `⌘click` from `⌘A`.
+    #[must_use]
+    pub(crate) fn with_key(mut self, key: &str) -> KeyLabel {
+        self.text.truncate(self.key_start());
+        self.text.push_str(key);
+        self
+    }
+
+    /// Where the last key starts in `text`.
+    fn key_start(&self) -> usize {
+        self.symbol_ends
             .last()
             .copied()
-            .unwrap_or(self.symbols_start);
-        &self.text[start..]
+            .unwrap_or(self.symbols_start)
     }
 }
 

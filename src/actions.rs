@@ -52,6 +52,8 @@ actions!(
         NewWindow,
         /// Shows the app's name and version in a dialog.
         About,
+        /// Shows the welcome box over the grid again.
+        ShowWelcome,
         /// The system's Minimize of the window menu, which minimizes the window.
         MinimizeWindow,
         /// The system's Zoom of the window menu.
@@ -228,6 +230,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::ScrollToTop => Box::new(ScrollToTop),
         Command::ScrollToBottom => Box::new(ScrollToBottom),
         Command::About => Box::new(About),
+        Command::ShowWelcome => Box::new(ShowWelcome),
         Command::Quit => Box::new(Quit),
         Command::EndAllAndQuit => Box::new(EndAllAndQuit),
         Command::NewWindow => Box::new(NewWindow),
