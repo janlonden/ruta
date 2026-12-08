@@ -6,8 +6,6 @@
 use gpui::{AnyView, AppContext, Context, IntoElement, MouseButton, Window, div, prelude::*, px};
 
 use super::{OpenBox, RutaWindow};
-use crate::command::Platform;
-use crate::editor;
 use crate::look::{self, SHEET_MARGIN, VEIL_OPACITY};
 use crate::settings_view::{SettingsEvent, SettingsView};
 
@@ -29,11 +27,10 @@ impl RutaWindow {
     /// Opens the settings sheet over the grid. Its shell and editor without a key in the config
     /// file are the ones a new terminal and "Open in editor" run.
     pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let environment = std::env::var("EDITOR").ok();
-        let editor = editor::default_editor(Platform::current(), environment.as_deref());
+        let editor = super::default_editor();
         let shell = self.shell.clone();
         let returns_to = self.keyboard(window, cx);
-        let view = cx.new(|cx| SettingsView::new(shell, editor, window, cx));
+        let view = cx.new(|cx| SettingsView::new(shell, &editor, window, cx));
         let sheet = Self::open_subscribed_view(
             view,
             window,

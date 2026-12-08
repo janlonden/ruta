@@ -408,11 +408,8 @@ impl RutaWindow {
         let Some(view) = self.terminal(id) else {
             return;
         };
-        let environment = std::env::var("EDITOR").ok();
-        let editor = settings::config(cx)
-            .editor
-            .as_deref()
-            .unwrap_or_else(|| editor::default_editor(Platform::current(), environment.as_deref()));
+        let default = super::default_editor();
+        let editor = settings::config(cx).editor.as_deref().unwrap_or(&default);
         let view = view.read(cx);
         view.pty().write(
             editor::line(editor, path, at, view.shell_kind(), Platform::current()).into_bytes(),

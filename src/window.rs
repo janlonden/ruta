@@ -1109,6 +1109,13 @@ fn keeps_presses(content: Div, buttons: &[MouseButton]) -> Div {
     })
 }
 
+/// The editor command that "Open in editor" runs when the config file names none, with the
+/// `EDITOR` of the app.
+fn default_editor() -> String {
+    let environment = std::env::var("EDITOR").ok();
+    crate::editor::default_editor(Platform::current(), environment.as_deref()).to_string()
+}
+
 /// The home folder from `HOME`, or from `USERPROFILE` on Windows. It is `/` when the variable
 /// is not set.
 pub(crate) fn home_folder() -> PathBuf {
