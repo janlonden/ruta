@@ -28,6 +28,13 @@ fn start(saved_path: &Path, cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWin
     launch(saved_path, cx)
 }
 
+/// Starts the app as its first launch does, with no state file at `saved_path`, so it shows
+/// the welcome.
+fn first_start(saved_path: &Path, cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWindow>> {
+    cx.update(crate::window::connect_to_test_shell_host);
+    launch_with(saved_path, cx)
+}
+
 /// Starts the app as a launch does, with the shell host of the socket `socket`, which another
 /// app of the test may have used before.
 fn start_on(
@@ -39,7 +46,22 @@ fn start_on(
     launch(saved_path, cx)
 }
 
+/// Starts the app as a launch after the first does, so the welcome doesn't take the keyboard
+/// from the terminals. Without a state file at `saved_path` it writes one that records only
+/// that the welcome was seen.
 fn launch(saved_path: &Path, cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWindow>> {
+    if !saved_path.exists() {
+        let seen = saved::Saved {
+            welcome_seen: true,
+            ..saved::Saved::default()
+        };
+        saved::save(saved_path, &seen).unwrap();
+    }
+    launch_with(saved_path, cx)
+}
+
+/// Starts the app with the state file at `saved_path` as it is.
+fn launch_with(saved_path: &Path, cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWindow>> {
     cx.executor().allow_parking();
     cx.update(bind_default_keys);
     cx.update(|cx| start_with(Some(saved_path.to_path_buf()), sh(), cx));
@@ -244,7 +266,14 @@ fn saved_windows(windows: Vec<SavedWindow>, font_size_change: i32) -> saved::Sav
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,
+        welcome_seen: false,
     }
+}
+
+fn welcome_is_open(window: WindowHandle<RutaWindow>, cx: &mut TestAppContext) -> bool {
+    window
+        .read_with(cx, |this, _| this.welcome().is_some())
+        .unwrap()
 }
 
 fn without_bounds(windows: Vec<SavedWindow>) -> Vec<SavedWindow> {
@@ -491,12 +520,52 @@ fn the_first_window_opens_with_the_grid_size_and_font_of_the_config_file(cx: &mu
 #[gpui::test]
 fn a_first_launch_opens_one_window_with_one_terminal(cx: &mut TestAppContext) {
     let path = testing::folder("first").join("windows.json");
-    let windows = start(&path, cx);
+    let windows = first_start(&path, cx);
     assert_eq!(windows.len(), 1);
     let count = windows[0]
         .read_with(cx, |this, _| this.arrangement().grid().terminals().count())
         .unwrap();
     assert_eq!(count, 1);
+}
+
+#[gpui::test]
+fn a_launch_without_a_state_file_shows_the_welcome(cx: &mut TestAppContext) {
+    let path = testing::folder("welcome-first").join("windows.json");
+    let windows = first_start(&path, cx);
+    assert!(welcome_is_open(windows[0], cx));
+}
+
+#[gpui::test]
+fn the_launch_after_the_welcome_showed_does_not_show_it(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("welcome-second").join("windows.json");
+    let windows = first_start(&path, cx_a);
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+    window_cx.run_until_parked();
+    // Saved windows count as seen too, so the file keeps only the record, as after the last
+    // shell exits.
+    let saved = saved::Saved {
+        windows: Vec::new(),
+        ..saved::load(&path)
+    };
+    saved::save(&path, &saved).unwrap();
+
+    let windows = start(&path, cx_b);
+    assert!(!welcome_is_open(windows[0], cx_b));
+}
+
+#[gpui::test]
+fn a_state_file_with_saved_windows_and_no_record_of_the_welcome_does_not_show_it(
+    cx: &mut TestAppContext,
+) {
+    let scratch = testing::folder("welcome-update");
+    let path = scratch.join("windows.json");
+    saved::save(&path, &saved_windows(two_windows(&scratch), 0)).unwrap();
+    let windows = start(&path, cx);
+    assert!(windows.iter().all(|&window| !welcome_is_open(window, cx)));
 }
 
 #[gpui::test]

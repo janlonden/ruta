@@ -86,6 +86,8 @@ pub(crate) enum Command {
     OpenWithDefaultApp,
     /// Shows the app's name and version in a dialog.
     About,
+    /// Shows the welcome box over the grid again.
+    ShowWelcome,
     /// Quits and leaves the shells running in the shell host.
     Quit,
     /// Ends every shell of the shell host and quits.
@@ -247,7 +249,7 @@ const NO_RESTORE: Description = Description::new("", "", "", "");
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 77] = [
+    pub(crate) const ALL: [Command; 78] = [
         Command::CommandPalette,
         Command::NewTerminal,
         Command::NewTerminalInFolder,
@@ -310,6 +312,7 @@ impl Command {
         Command::ShowInFileManager,
         Command::OpenWithDefaultApp,
         Command::About,
+        Command::ShowWelcome,
         Command::Quit,
         Command::EndAllAndQuit,
         Command::PaletteSelectNext,
@@ -444,7 +447,8 @@ impl Command {
             | Command::CloseAllFolders
             | Command::FindFile
             | Command::SearchInFiles
-            | Command::About => Scope::Window,
+            | Command::About
+            | Command::ShowWelcome => Scope::Window,
         }
     }
 
@@ -690,6 +694,9 @@ impl Command {
             // Linux and Windows have no menu bar, so the palette is where they show the
             // version (`docs/design.md`, Command palette).
             Command::About => Description::new("about", "About Ruta", "", ""),
+            // The first launch shows the welcome once, so it needs no key (`docs/design.md`,
+            // Welcome).
+            Command::ShowWelcome => Description::new("show-welcome", "Show welcome", "", ""),
             Command::Quit => Description::new("quit", "Quit", "cmd-q", "ctrl-shift-q"),
             // It ends what a quit keeps, so no key runs it by accident (`docs/design.md`,
             // Windows and quitting).

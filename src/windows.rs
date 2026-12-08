@@ -105,13 +105,30 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     settings::set_sidebar_width(saved.sidebar_width, cx);
     crate::claude_bell::set_declined(saved.claude_bell_declined, cx);
     settings::set_diff_form(saved.diff_form, cx);
+    let shows_welcome = !saved.has_seen_welcome();
     let opened = open_restored(&saved, shell, cx);
     crate::window::remove_left_over_terminal_files(saved.terminal_files(), cx);
     cx.spawn(async move |cx| {
         opened.await;
-        cx.update(ask_to_end_other_version);
+        cx.update(|cx| {
+            if shows_welcome {
+                show_welcome(cx);
+            }
+            ask_to_end_other_version(cx);
+        });
     })
     .detach();
+}
+
+/// Shows the welcome over the grid of the first window, as a first launch does
+/// (`docs/design.md`, Welcome).
+fn show_welcome(cx: &mut App) {
+    let Some(first) = ruta_windows(cx).into_iter().next() else {
+        return;
+    };
+    // The window is open, as the launch just opened it, and a window that closed since has no
+    // grid to show the welcome on.
+    first.update(cx, RutaWindow::show_welcome).ok();
 }
 
 /// Asks whether to end the shell host that speaks another protocol version, which no window
@@ -177,6 +194,9 @@ fn open_new_window(shell: Shell, cx: &mut App) {
             diff_form: settings::diff_form(cx),
             sidebar_width: settings::sidebar_width(cx),
             shell_host: shell_host_id(cx),
+            // A launch shows the welcome when the file has no record of it, so every save after
+            // the launch records it as seen.
+            welcome_seen: true,
         };
         open_restored(&saved, shell, cx).detach();
         return;

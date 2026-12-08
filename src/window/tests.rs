@@ -59,6 +59,7 @@ mod text_lines;
 mod text_preview;
 mod toolbar;
 mod updates;
+mod welcome;
 mod zoom;
 
 /// Opens a window in `folder` with the default settings.

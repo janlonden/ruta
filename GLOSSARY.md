@@ -109,7 +109,7 @@ The list over the **Grid** that finds the lines with a plain-text query in the f
 _Avoid_: Grep, find in files, global search
 
 **Box over the grid**:
-One of ten things the window draws over the **Grid**. On every platform these are the **Command palette**, the **File search**, the **Search in files**, the **Context menu**, the field that renames a **Terminal**, the **Settings sheet** and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's bell, and the "About Ruta" dialog. The first six have the keyboard while they are open. Opening one of those six closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
+One of eleven things the window draws over the **Grid**. On every platform these are the **Command palette**, the **File search**, the **Search in files**, the **Context menu**, the field that renames a **Terminal**, the **Settings sheet**, the **Welcome** and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's bell, and the "About Ruta" dialog. The first seven have the keyboard while they are open. Opening one of those seven closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
 _Avoid_: Popup, modal, overlay
 
 **Sidebar**:
@@ -135,6 +135,10 @@ _Avoid_: Viewer, popup
 **Settings sheet**:
 The sheet over the middle of the **Grid**, drawn like the **Preview**'s over the same veil, that lists the common keys of the config file with their values, finds them by a typed query, and writes a changed value into the file. "Settings" opens it. It is a **Box over the grid**, so Esc closes it and gives the keyboard back.
 _Avoid_: Settings window, preferences, options
+
+**Welcome**:
+The box over the **Grid**, in the shape of the **Command palette**, that the first launch shows once: six things that matter most, each with its key from the config file, then "Open settings" and "Close". "Show welcome" in the palette shows it again. It is a **Box over the grid**, so Esc closes it and gives the keyboard back.
+_Avoid_: Onboarding, first-run screen, tour, splash
 
 **Rendered Markdown**:
 A Markdown file in the **Preview** drawn with its headings, lists, links and images instead of its source text. A diff of a Markdown file is never rendered.

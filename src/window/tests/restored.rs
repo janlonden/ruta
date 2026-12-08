@@ -34,6 +34,7 @@ fn restored_window(folder: &Path, text: &[u8]) -> (HeadlessAppContext, WindowHan
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: Some(host),
+        welcome_seen: false,
     };
     // No shell host knows the saved shell, as after a reboot.
     let window = saved

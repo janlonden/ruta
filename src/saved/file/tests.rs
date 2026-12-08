@@ -18,6 +18,7 @@ fn saved_windows_load_back_the_same() {
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,
+        welcome_seen: false,
     };
     save(&path, &saved).unwrap();
     assert_eq!(load(&path), saved);
@@ -33,6 +34,7 @@ fn the_font_size_change_is_saved_with_no_windows() {
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,
+        welcome_seen: false,
     };
     save(&path, &saved).unwrap();
     assert_eq!(load(&path).font_size_change, 5);
@@ -54,6 +56,27 @@ fn a_file_without_a_font_size_change_loads_with_the_change_0() {
     assert_eq!(saved.sidebar_width, None);
 }
 
+/// Files from before the welcome, from a user who updates.
+#[test]
+fn a_file_with_windows_and_no_record_of_the_welcome_has_seen_it() {
+    let path = testing::folder("welcome-update-file").join("windows.json");
+    let text = r#"{"windows": [{"bounds": null, "grid": {"columns": 24, "rows": 12},
+        "terminals": [{"rect": {"x": 0, "y": 0, "width": 24, "height": 12},
+        "folder": "/tmp", "name": null}], "minimized": [], "focused": 0}]}"#;
+    std::fs::write(&path, text).unwrap();
+    assert!(load(&path).has_seen_welcome());
+}
+
+#[test]
+fn a_file_without_windows_has_seen_the_welcome_only_with_the_record() {
+    let path = testing::folder("welcome-record").join("windows.json");
+    std::fs::write(&path, r#"{"windows": []}"#).unwrap();
+    assert!(!load(&path).has_seen_welcome());
+    std::fs::write(&path, r#"{"windows": [], "welcome_seen": true}"#).unwrap();
+    assert!(load(&path).has_seen_welcome());
+    assert!(!load(&path.with_file_name("missing.json")).has_seen_welcome());
+}
+
 #[test]
 fn the_form_of_a_diff_is_saved_with_no_windows() {
     let path = testing::folder("diff-form").join("windows.json");
@@ -64,6 +87,7 @@ fn the_form_of_a_diff_is_saved_with_no_windows() {
         diff_form: DiffForm::SideBySide,
         sidebar_width: None,
         shell_host: None,
+        welcome_seen: false,
     };
     save(&path, &saved).unwrap();
     assert_eq!(load(&path).diff_form, DiffForm::SideBySide);
@@ -79,6 +103,7 @@ fn the_sidebar_width_is_saved_with_no_windows() {
         diff_form: DiffForm::Unified,
         sidebar_width: Some(42),
         shell_host: None,
+        welcome_seen: false,
     };
     save(&path, &saved).unwrap();
     assert_eq!(load(&path).sidebar_width, Some(42));
@@ -94,6 +119,7 @@ fn the_answer_not_now_to_claude_codes_bell_is_saved_with_no_windows() {
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,
+        welcome_seen: false,
     };
     save(&path, &saved).unwrap();
     assert!(load(&path).claude_bell_declined);
@@ -114,6 +140,7 @@ fn a_window_without_terminals_is_not_loaded() {
             diff_form: DiffForm::Unified,
             sidebar_width: None,
             shell_host: None,
+            welcome_seen: false,
         },
     )
     .unwrap();
@@ -176,6 +203,7 @@ fn a_write_cut_off_midway_leaves_the_old_file_whole() {
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,
+        welcome_seen: false,
     };
     save(&path, &old).unwrap();
     let new = Saved {
@@ -185,6 +213,7 @@ fn a_write_cut_off_midway_leaves_the_old_file_whole() {
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,
+        welcome_seen: false,
     };
     let text = serde_json::to_string_pretty(&new).unwrap();
     std::fs::write(partial_path(&path), &text[..text.len() / 2]).unwrap();
@@ -205,6 +234,7 @@ fn a_write_of_windows_taken_earlier_does_not_replace_a_later_one() {
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,
+        welcome_seen: false,
     };
     let earlier = Saved {
         windows: vec![],
@@ -213,6 +243,7 @@ fn a_write_of_windows_taken_earlier_does_not_replace_a_later_one() {
         diff_form: DiffForm::Unified,
         sidebar_width: None,
         shell_host: None,
+        welcome_seen: false,
     };
     writer.write(&later, 2).unwrap();
     writer.write(&earlier, 1).unwrap();

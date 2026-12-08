@@ -129,7 +129,8 @@ impl RutaWindow {
             | OpenBox::FileSearch(_)
             | OpenBox::SearchInFiles(_)
             | OpenBox::Menu(_)
-            | OpenBox::Settings(_) => None,
+            | OpenBox::Settings(_)
+            | OpenBox::Welcome(_) => None,
         }
     }
 
