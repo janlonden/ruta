@@ -631,6 +631,22 @@ pub(crate) fn key_label_width(label: &KeyLabel, window: &Window, cx: &App) -> f3
     width(label.plain(), FontWeight::NORMAL) + symbols + width(label.key(), FontWeight::MEDIUM)
 }
 
+/// One of a few options in a row, such as "Light" and "Dark" in "Choose theme" or `on` and
+/// `off` in the settings sheet: the current one in the text color and medium weight, and the
+/// others dim.
+pub(crate) fn option_label(is_current: bool, theme: &Theme) -> Div {
+    let label = div().text_color(hsla(if is_current {
+        theme.foreground
+    } else {
+        theme.dim
+    }));
+    if is_current {
+        label.font_weight(FontWeight::MEDIUM)
+    } else {
+        label
+    }
+}
+
 /// The widths of a pill with `label` and `key`, as `pill` draws it.
 pub(crate) fn pill_widths(
     label: &str,

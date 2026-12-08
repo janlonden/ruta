@@ -4,8 +4,8 @@
 //! Enter keeps through `settings::write`. The window closes it on its events.
 
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement, MouseButton,
-    Render, SharedString, Window, div, prelude::*, px,
+    App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, Render,
+    SharedString, Window, div, prelude::*, px,
 };
 
 use crate::actions::OtherAppearance;
@@ -121,17 +121,10 @@ impl ThemePickerView {
                 Appearance::Light => "Light",
                 Appearance::Dark => "Dark",
             };
-            let is_shown = appearance == shown;
-            div()
+            look::option_label(appearance == shown, theme)
                 .id(label)
                 .debug_selector(move || format!("theme-appearance-{}", appearance.name()))
                 .cursor_pointer()
-                .text_color(look::hsla(if is_shown {
-                    theme.foreground
-                } else {
-                    theme.dim
-                }))
-                .when(is_shown, |label| label.font_weight(FontWeight::MEDIUM))
                 .child(label)
                 .on_mouse_down(
                     MouseButton::Left,

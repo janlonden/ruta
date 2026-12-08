@@ -15,11 +15,11 @@ use crate::actions::{Confirm, Dismiss, PALETTE_CONTEXT, SelectNext, SelectPrevio
 use crate::colors::Theme;
 use crate::command::{Command, Platform};
 use crate::list::{Key, List, Reply};
-use crate::list_view::QueryField;
+use crate::list_view::{QueryField, note_row, query_line};
 use crate::look::{
     self, ENTRY_CORNER_RADIUS, LINE_HEIGHT, LIST_PADDING, PALETTE_WIDTH,
-    PREVIEW_ACTIONS_ROW_HEIGHT, QUERY_PADDING_BOTTOM, QUERY_PADDING_TOP, QUERY_PADDING_X, ROW_GAP,
-    ROW_HEIGHT, ROW_PADDING, SETTINGS_ABOUT_LINES,
+    PREVIEW_ACTIONS_ROW_HEIGHT, QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING,
+    SETTINGS_ABOUT_LINES,
 };
 use crate::settings::{self, Settings};
 use crate::settings_sheet::{
@@ -346,16 +346,12 @@ fn render_value(value: &Value, selected: bool, theme: &Theme, cx: &App) -> Div {
         .gap(px(ROW_GAP))
         .min_w_0();
     match &value.shown {
-        Shown::Choice { options, current } if selected => {
-            line.children(options.iter().enumerate().map(|(index, option)| {
-                div()
-                    .text_color(color(index == *current))
-                    .when(index == *current, |label| {
-                        label.font_weight(FontWeight::MEDIUM)
-                    })
-                    .child(*option)
-            }))
-        }
+        Shown::Choice { options, current } if selected => line.children(
+            options
+                .iter()
+                .enumerate()
+                .map(|(index, option)| look::option_label(index == *current, theme).child(*option)),
+        ),
         Shown::Choice { options, current } => line.child(
             div()
                 .text_color(color(!value.is_default))
@@ -443,18 +439,7 @@ impl Render for SettingsView {
             .max_h_full()
             .flex()
             .flex_col()
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(ROW_GAP))
-                    .px(px(QUERY_PADDING_X))
-                    .pt(px(QUERY_PADDING_TOP))
-                    .pb(px(QUERY_PADDING_BOTTOM))
-                    .child(div().flex_1().min_w_0().child(self.query.field(cx)))
-                    .child(close),
-            )
+            .child(query_line(&self.query, Some(close.into_any_element()), cx).flex_none())
             .child(
                 div()
                     .id("settings-rows")
@@ -464,15 +449,7 @@ impl Render for SettingsView {
                     .overflow_y_scroll()
                     .p(px(LIST_PADDING))
                     .when(rows.is_empty(), |list| {
-                        list.child(
-                            div()
-                                .h(px(look::scaled(ROW_HEIGHT, cx)))
-                                .px(px(ROW_PADDING))
-                                .flex()
-                                .items_center()
-                                .text_color(look::hsla(theme.dim))
-                                .child("No setting matches"),
-                        )
+                        list.child(note_row("No setting matches".into(), &theme, cx))
                     })
                     .children(rows),
             )

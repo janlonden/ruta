@@ -280,8 +280,7 @@ pub(crate) fn frame_with(
     theme: &Theme,
     cx: &mut App,
 ) -> Div {
-    let query_line = query.field(cx);
-    let dim = |text: SharedString| div().text_color(look::hsla(theme.dim)).child(text);
+    let query_line = query_line(query, beside, cx);
     look::box_over_grid(cx)
         .key_context(PALETTE_CONTEXT)
         .map(text_field::with_field_events)
@@ -289,29 +288,37 @@ pub(crate) fn frame_with(
         .max_w_full()
         .flex()
         .flex_col()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(ROW_GAP))
-                .px(px(QUERY_PADDING_X))
-                .pt(px(QUERY_PADDING_TOP))
-                .pb(px(QUERY_PADDING_BOTTOM))
-                .child(div().flex_1().min_w_0().child(query_line))
-                .children(beside.map(|beside| div().flex_none().whitespace_nowrap().child(beside))),
-        )
+        .child(query_line)
         .child(
             div()
                 .flex()
                 .flex_col()
                 .p(px(LIST_PADDING))
                 .children(rows)
-                .children(notes.into_iter().map(|note| {
-                    dim(note)
-                        .h(px(look::scaled(ROW_HEIGHT, cx)))
-                        .px(px(ROW_PADDING))
-                        .flex()
-                        .items_center()
-                })),
+                .children(notes.into_iter().map(|note| note_row(note, theme, cx))),
         )
+}
+
+/// The query field of a box over the grid, with `beside` at its right.
+pub(crate) fn query_line(query: &QueryField, beside: Option<AnyElement>, cx: &mut App) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(ROW_GAP))
+        .px(px(QUERY_PADDING_X))
+        .pt(px(QUERY_PADDING_TOP))
+        .pb(px(QUERY_PADDING_BOTTOM))
+        .child(div().flex_1().min_w_0().child(query.field(cx)))
+        .children(beside.map(|beside| div().flex_none().whitespace_nowrap().child(beside)))
+}
+
+/// A dim line with the height of a row in place of the rows, such as "No theme matches".
+pub(crate) fn note_row(note: SharedString, theme: &Theme, cx: &App) -> Div {
+    div()
+        .text_color(look::hsla(theme.dim))
+        .child(note)
+        .h(px(look::scaled(ROW_HEIGHT, cx)))
+        .px(px(ROW_PADDING))
+        .flex()
+        .items_center()
 }

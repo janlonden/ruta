@@ -23,8 +23,8 @@ use crate::grid::{Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove, Keyboard, Opener};
 use crate::look::{
     self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_OVER_GRID_TOP,
-    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, TrialEnd, WINDOW_BUTTONS_X,
-    WINDOW_BUTTONS_Y,
+    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, TrialEnd,
+    VEIL_OPACITY, WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
 };
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
@@ -950,6 +950,19 @@ impl RutaWindow {
         cx: &Context<Self>,
     ) -> Div {
         Self::closing_layer(buttons, close, cx).child(keeps_presses(content, buttons))
+    }
+
+    /// The veil over the grid behind a sheet, the preview's or the settings sheet's, with the
+    /// sheet's margin. A press of one of `buttons` on it runs `close`.
+    fn veil(
+        buttons: &[MouseButton],
+        close: fn(&mut Self, &mut Window, &mut Context<Self>),
+        cx: &Context<Self>,
+    ) -> Div {
+        let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
+        Self::closing_layer(buttons, close, cx)
+            .bg(veil)
+            .p(px(SHEET_MARGIN))
     }
 
     /// A layer over the whole window where a press of one of `buttons` runs `close`. Content

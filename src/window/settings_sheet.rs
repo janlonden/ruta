@@ -3,10 +3,9 @@
 //! gives the keyboard back to where it was, and the window draws it as a sheet over a veil, as
 //! it draws the preview. "Choose theme" from a row of the sheet takes the sheet's place.
 
-use gpui::{AnyView, AppContext, Context, IntoElement, MouseButton, Window, div, prelude::*, px};
+use gpui::{AnyView, AppContext, Context, IntoElement, MouseButton, Window, div, prelude::*};
 
 use super::{OpenBox, RutaWindow};
-use crate::look::{self, SHEET_MARGIN, VEIL_OPACITY};
 use crate::settings_view::{SettingsEvent, SettingsView};
 
 impl RutaWindow {
@@ -58,12 +57,9 @@ impl RutaWindow {
             (None, None) => return None,
         };
         let buttons = [MouseButton::Left];
-        let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
         let sheet = div().max_h_full().flex().child(view);
         Some(
-            Self::closing_layer(&buttons, Self::close_box, cx)
-                .bg(veil)
-                .p(px(SHEET_MARGIN))
+            Self::veil(&buttons, Self::close_box, cx)
                 .flex()
                 .justify_center()
                 .items_start()
