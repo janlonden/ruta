@@ -484,11 +484,13 @@ impl Command {
     }
 
     /// The name, the label, and the default keys on macOS, Linux and Windows. Linux uses
-    /// Ctrl+Shift where macOS uses Cmd. Focusing and swapping use Alt and the arrows there,
-    /// because GNOME takes Ctrl+Shift+Alt and an arrow, KDE takes Ctrl+Shift+Super and an
-    /// arrow, and older Intel graphics drivers on Windows take Ctrl+Alt and an arrow. Windows
-    /// has the Linux key unless `on_windows` names another. It does where the Linux key uses
-    /// Ctrl+Alt with a key that types a character, because `AltGr` arrives as Ctrl+Alt there
+    /// Ctrl+Shift where macOS uses Cmd. On Linux and Windows, Alt and an arrow moves the
+    /// focus. On Linux and Windows, Shift+Alt and an arrow swaps the focused terminal with its
+    /// neighbour. The systems take the arrow keys with more modifiers. GNOME takes
+    /// Ctrl+Shift+Alt and an arrow. KDE takes Ctrl+Shift+Super and an arrow. Older Intel
+    /// graphics drivers on Windows take Ctrl+Alt and an arrow. Windows has the Linux key unless
+    /// `on_windows` names another. `on_windows` names another where the Linux key uses Ctrl+Alt
+    /// with a key that types a character, because Windows reports `AltGr` as Ctrl+Alt
     /// (`docs/design.md`, Keyboard).
     fn describe(self) -> Description {
         match self {
