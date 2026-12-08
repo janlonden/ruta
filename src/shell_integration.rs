@@ -20,9 +20,18 @@ pub(crate) use start::Integration;
 #[cfg(any(windows, test))]
 /// Finds the folders that shell integration prints in a terminal's output, which arrives in
 /// reads of any length.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FolderScanner {
     sequences: Sequences,
+}
+
+#[cfg(any(windows, test))]
+impl Default for FolderScanner {
+    fn default() -> FolderScanner {
+        FolderScanner {
+            sequences: Sequences::keeping(&[b"7", b"9"]),
+        }
+    }
 }
 
 #[cfg(any(windows, test))]

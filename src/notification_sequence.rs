@@ -12,10 +12,19 @@ const MOST_WAITING_NOTIFICATIONS: usize = 16;
 
 /// Finds the notifications that programs send in a terminal's output, which arrives in reads
 /// of any length, and keeps `T` of each one's text.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct NotificationScanner<T = NotificationText> {
     sequences: Sequences,
     waiting: Waiting<T>,
+}
+
+impl<T> Default for NotificationScanner<T> {
+    fn default() -> NotificationScanner<T> {
+        NotificationScanner {
+            sequences: Sequences::keeping(&[b"9", b"777", b"99"]),
+            waiting: Waiting::default(),
+        }
+    }
 }
 
 /// What a `NotificationScanner` keeps of a notification's text.
