@@ -645,6 +645,13 @@ fn font_fallbacks_keep_their_order_and_are_empty_by_default() {
 }
 
 #[test]
+fn ligatures_are_on_by_default_and_the_file_can_turn_them_off() {
+    assert!(parse("").unwrap().ligatures);
+    assert!(!parse("[font]\nligatures = false\n").unwrap().ligatures);
+    assert!(parse("[font]\nligatures = true\n").unwrap().ligatures);
+}
+
+#[test]
 fn option_as_meta_sets_the_option_key_and_is_off_by_default() {
     assert_eq!(parse("").unwrap().option_key, OptionKey::Character);
     let config = parse("option-as-meta = true\n").unwrap();

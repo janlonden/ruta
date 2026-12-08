@@ -18,6 +18,8 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, toml_edit, the three platforms a
 - The app uses `NullHttpClient`, so GPUI itself makes no request.
 - `App::shutdown` calls each `on_app_quit` handler before it clears the windows, so the synchronous part of a handler runs while every window and view is alive, and a view that a quit drops is dropped after it.
 - `on_reopen`, the Dock icon click of a running macOS app, is a method of `Application` and not of `App`, so `main.rs` registers it before `run`.
+- A font's `liga` and `calt` ligatures form inside one text run with no `FontFeatures` set, so they formed inside a terminal's segment before the `font.ligatures` key. Checked on 2026-12-08 on macOS with the test font of `src/window/tests/ligatures`, whose `!=` is a `calt` ligature in the style of Fira Code and JetBrains Mono, one glyph per character. Its `->` is a `liga` ligature of one glyph for two characters, and `shape_line` with a forced width (`apply_force_width_to_layout` in `text_system/line_layout.rs`) puts glyph N at N times the width, so it put the glyph after that ligature one character cell too far left. `paint.rs` places each glyph by the character it starts at. The forced width leaves a glyph within 1 pixel of the place where the font put it.
+- `FontFeatures::disable_ligatures()` turns off only `calt`. `ShapedLine` derefs mutably to its `Arc<LineLayout>`, and every field of `LineLayout`, `ShapedRun` and `ShapedGlyph` is public, so a caller can move glyphs of a shaped line.
 
 ## GPUI's test platform
 
