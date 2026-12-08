@@ -178,7 +178,7 @@ impl TerminalView {
     }
 
     /// The width of a character cell in logical pixels, from the last paint.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn character_cell_width(&self) -> f32 {
         self.character_cell.width
     }
