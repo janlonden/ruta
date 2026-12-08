@@ -48,6 +48,9 @@ pub(crate) enum Step {
     },
     /// A right-click opens the context menu at the pointer.
     OpenMenu,
+    /// A middle click pastes the primary selection, which only Linux has, as a paste of the
+    /// clipboard (`docs/design.md`, Terminal features).
+    PastePrimary,
 }
 
 impl TextMouse {
@@ -86,9 +89,7 @@ impl TextMouse {
         }
     }
 
-    /// A button going down in `character_cell`, the `click_count`th click in a row. Returns
-    /// `None` when the press doesn't belong to the text: the middle button outside a mouse
-    /// mode.
+    /// A button going down in `character_cell`, the `click_count`th click in a row.
     #[must_use]
     pub(crate) fn down(
         &self,
@@ -97,24 +98,25 @@ impl TextMouse {
         character_cell: (usize, usize),
         modifiers: Modifiers,
         mode: TermMode,
-    ) -> Option<(TextMouse, Step)> {
-        if opens_menu(button, mode, modifiers.shift) {
-            return Some((*self, Step::OpenMenu));
-        }
-        let press = press(button, mode, modifiers.shift)?;
-        let pressed = TextMouse {
-            press: Some(press),
+    ) -> (TextMouse, Step) {
+        let pressed = |reported| TextMouse {
+            press: Some(Press { button, reported }),
             ..*self
         };
-        Some(if press.reported {
-            pressed.report(ReportKind::Press(button), character_cell, modifiers, mode)
-        } else {
-            let select = Step::Select {
-                click_count,
-                shift: modifiers.shift,
-            };
-            (pressed, select)
-        })
+        match press(button, mode, modifiers.shift) {
+            PressKind::Report => {
+                pressed(true).report(ReportKind::Press(button), character_cell, modifiers, mode)
+            }
+            PressKind::Select => {
+                let select = Step::Select {
+                    click_count,
+                    shift: modifiers.shift,
+                };
+                (pressed(false), select)
+            }
+            PressKind::OpenMenu => (*self, Step::OpenMenu),
+            PressKind::PastePrimary => (*self, Step::PastePrimary),
+        }
     }
 
     /// A move of the mouse to `character_cell` with `held` buttons down.
@@ -283,7 +285,7 @@ fn goes_to_program(mode: TermMode, shift: bool) -> bool {
 /// Whether a press of `button` in the text opens the context menu: a right-click, unless a
 /// program in mouse mode gets it (`docs/design.md`, Mouse).
 pub(crate) fn opens_menu(button: Button, mode: TermMode, shift: bool) -> bool {
-    button == Button::Right && !goes_to_program(mode, shift)
+    press(button, mode, shift) == PressKind::OpenMenu
 }
 
 /// A mouse button that went down in the text, and whether the press went to the program as a
@@ -296,19 +298,29 @@ struct Press {
     reported: bool,
 }
 
-/// The press that a button going down in the text starts: a report to a program in mouse
-/// mode, or a left press that selects. `None` when the press doesn't belong to the text.
-fn press(button: Button, mode: TermMode, shift: bool) -> Option<Press> {
+/// What a button going down in the text does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PressKind {
+    /// The press goes to a program in mouse mode, and so do the moves and the release.
+    Report,
+    /// A left press starts a selection.
+    Select,
+    OpenMenu,
+    PastePrimary,
+}
+
+/// What a press of `button` in the text does. A program in mouse mode gets every button
+/// while Shift is up. Otherwise the left button selects, the right one opens the context menu
+/// and the middle one pastes the primary selection (`docs/design.md`, Mouse).
+fn press(button: Button, mode: TermMode, shift: bool) -> PressKind {
     if goes_to_program(mode, shift) {
-        return Some(Press {
-            button,
-            reported: true,
-        });
+        return PressKind::Report;
     }
-    (button == Button::Left).then_some(Press {
-        button,
-        reported: false,
-    })
+    match button {
+        Button::Left => PressKind::Select,
+        Button::Middle => PressKind::PastePrimary,
+        Button::Right => PressKind::OpenMenu,
+    }
 }
 
 /// What a move or a release of the mouse does in the text.

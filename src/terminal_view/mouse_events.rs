@@ -22,9 +22,8 @@ pub(super) struct EdgeScroll {
 
 impl TerminalView {
     /// Handles a press in the text, at `position` relative to its top left corner. Returns
-    /// whether the press belongs to this terminal: a left press with the link modifier that
-    /// opens a link, a report to a program in mouse mode, a left press that selects, or a
-    /// right-click that opens the context menu.
+    /// whether the press belongs to this terminal, which a press of the left, middle or right
+    /// button does.
     pub(super) fn mouse_down(
         &mut self,
         position: Point<Pixels>,
@@ -42,12 +41,9 @@ impl TerminalView {
         }
         let mode = *self.pty.term().lock().mode();
         let character_cell = self.character_cell_at(position);
-        let Some((mouse, step)) =
+        let (mouse, step) =
             self.mouse
-                .down(button, event.click_count, character_cell, modifiers, mode)
-        else {
-            return false;
-        };
+                .down(button, event.click_count, character_cell, modifiers, mode);
         self.mouse = mouse;
         self.take_step(step, position, cx);
         true
@@ -141,6 +137,11 @@ impl TerminalView {
             }
             Step::CopySelection => self.copy_selection(cx),
             Step::OpenMenu => self.open_menu(position, cx),
+            #[cfg(target_os = "linux")]
+            Step::PastePrimary => self.paste_primary(cx),
+            // Only Linux has a primary selection.
+            #[cfg(not(target_os = "linux"))]
+            Step::PastePrimary => {}
             Step::Scrollback { lines, drag } => {
                 self.pty.term().lock().scroll_display(Scroll::Delta(lines));
                 if drag {

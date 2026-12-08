@@ -135,16 +135,16 @@ const REPORTED: Press = Press {
 
 #[test]
 fn a_press_goes_to_a_program_in_mouse_mode_and_otherwise_a_left_press_selects() {
+    assert_eq!(press(Button::Right, SGR, false), PressKind::Report);
+    assert_eq!(press(Button::Left, SGR, true), PressKind::Select);
     assert_eq!(
-        press(Button::Right, SGR, false),
-        Some(Press {
-            button: Button::Right,
-            reported: true
-        })
+        press(Button::Left, TermMode::empty(), false),
+        PressKind::Select
     );
-    assert_eq!(press(Button::Left, SGR, true), Some(LEFT));
-    assert_eq!(press(Button::Left, TermMode::empty(), false), Some(LEFT));
-    assert_eq!(press(Button::Right, TermMode::empty(), false), None);
+    assert_eq!(
+        press(Button::Right, TermMode::empty(), false),
+        PressKind::OpenMenu
+    );
 }
 
 #[test]
@@ -237,9 +237,7 @@ fn written(step: &Step) -> &[u8] {
 
 #[test]
 fn a_drag_in_a_program_with_mouse_mode_reports_the_press_each_new_character_cell_and_the_release() {
-    let (mouse, step) = TextMouse::default()
-        .down(Button::Left, 1, (4, 2), NO_KEYS, DRAG)
-        .unwrap();
+    let (mouse, step) = TextMouse::default().down(Button::Left, 1, (4, 2), NO_KEYS, DRAG);
     assert_eq!(written(&step), b"\x1b[<0;5;3M");
     assert!(mouse.is_pressed());
     let (mouse, step) = mouse.moved(Held::Left, (4, 2), NO_KEYS, DRAG);
@@ -255,19 +253,16 @@ fn a_drag_in_a_program_with_mouse_mode_reports_the_press_each_new_character_cell
 
 #[test]
 fn a_new_press_in_the_character_cell_of_the_last_release_is_reported_again() {
-    let (mouse, _) = TextMouse::default()
-        .down(Button::Left, 1, (1, 1), NO_KEYS, DRAG)
-        .unwrap();
+    let (mouse, _) = TextMouse::default().down(Button::Left, 1, (1, 1), NO_KEYS, DRAG);
     let (mouse, _) = mouse.up(Button::Left, (1, 1), NO_KEYS, DRAG);
-    let (_, step) = mouse.down(Button::Left, 1, (1, 1), NO_KEYS, DRAG).unwrap();
+    let (_, step) = mouse.down(Button::Left, 1, (1, 1), NO_KEYS, DRAG);
     assert_eq!(written(&step), b"\x1b[<0;2;2M");
 }
 
 #[test]
 fn a_left_press_outside_a_mouse_mode_selects_and_a_drag_extends_the_selection() {
-    let (mouse, step) = TextMouse::default()
-        .down(Button::Left, 2, (0, 0), NO_KEYS, TermMode::empty())
-        .unwrap();
+    let (mouse, step) =
+        TextMouse::default().down(Button::Left, 2, (0, 0), NO_KEYS, TermMode::empty());
     assert_eq!(
         step,
         Step::Select {
@@ -280,19 +275,12 @@ fn a_left_press_outside_a_mouse_mode_selects_and_a_drag_extends_the_selection() 
     let (mouse, step) = mouse.up(Button::Left, (3, 0), NO_KEYS, TermMode::empty());
     assert_eq!(step, Step::CopySelection);
     assert!(!mouse.is_pressed());
-    assert_eq!(
-        TextMouse::default().down(Button::Middle, 1, (0, 0), NO_KEYS, TermMode::empty()),
-        None
-    );
 }
 
 #[test]
 fn a_right_press_opens_the_menu_unless_a_program_in_mouse_mode_gets_it() {
-    let opens = |modifiers, mode| {
-        TextMouse::default()
-            .down(Button::Right, 1, (0, 0), modifiers, mode)
-            .unwrap()
-    };
+    let opens =
+        |modifiers, mode| TextMouse::default().down(Button::Right, 1, (0, 0), modifiers, mode);
     let (mouse, step) = opens(NO_KEYS, TermMode::empty());
     assert_eq!(step, Step::OpenMenu);
     assert!(!mouse.is_pressed());
@@ -308,34 +296,41 @@ fn a_right_press_opens_the_menu_unless_a_program_in_mouse_mode_gets_it() {
 }
 
 #[test]
+fn a_middle_press_pastes_the_primary_selection_unless_a_program_in_mouse_mode_gets_it() {
+    let pastes =
+        |modifiers, mode| TextMouse::default().down(Button::Middle, 1, (0, 0), modifiers, mode);
+    let (mouse, step) = pastes(NO_KEYS, TermMode::empty());
+    assert_eq!(step, Step::PastePrimary);
+    assert!(!mouse.is_pressed());
+    let (mouse, step) = pastes(SHIFT, SGR);
+    assert_eq!(step, Step::PastePrimary);
+    assert!(!mouse.is_pressed());
+    let (mouse, step) = pastes(NO_KEYS, SGR);
+    assert_eq!(written(&step), b"\x1b[<1;1;1M");
+    assert!(mouse.is_pressed());
+}
+
+#[test]
 fn a_press_with_shift_selects_and_copies_also_in_a_program_with_mouse_mode() {
-    let (mouse, _) = TextMouse::default()
-        .down(Button::Left, 1, (0, 0), SHIFT, SGR)
-        .unwrap();
+    let (mouse, _) = TextMouse::default().down(Button::Left, 1, (0, 0), SHIFT, SGR);
     let (_, step) = mouse.up(Button::Left, (3, 0), SHIFT, SGR);
     assert_eq!(step, Step::CopySelection);
     // A release of another button leaves the press as it was.
-    let (mouse, _) = TextMouse::default()
-        .down(Button::Left, 1, (0, 0), NO_KEYS, TermMode::empty())
-        .unwrap();
+    let (mouse, _) = TextMouse::default().down(Button::Left, 1, (0, 0), NO_KEYS, TermMode::empty());
     let (_, step) = mouse.up(Button::Right, (3, 0), NO_KEYS, TermMode::empty());
     assert_eq!(step, Step::Nothing);
 }
 
 #[test]
 fn a_move_with_no_button_held_ends_a_press_whose_release_went_elsewhere() {
-    let (mouse, _) = TextMouse::default()
-        .down(Button::Left, 1, (1, 1), NO_KEYS, DRAG)
-        .unwrap();
+    let (mouse, _) = TextMouse::default().down(Button::Left, 1, (1, 1), NO_KEYS, DRAG);
     let (mouse, step) = mouse.moved(Held::Nothing, (9, 9), NO_KEYS, DRAG);
     assert_eq!(written(&step), b"\x1b[<0;10;10m");
     assert!(!mouse.is_pressed());
 
     // A press that selected has no release to report, also when the program has asked for
     // the mouse since. It copies its selection.
-    let (mouse, _) = TextMouse::default()
-        .down(Button::Left, 1, (1, 1), NO_KEYS, TermMode::empty())
-        .unwrap();
+    let (mouse, _) = TextMouse::default().down(Button::Left, 1, (1, 1), NO_KEYS, TermMode::empty());
     let (mouse, step) = mouse.moved(Held::Nothing, (9, 9), NO_KEYS, SGR);
     assert_eq!(step, Step::CopySelection);
     assert!(!mouse.is_pressed());
@@ -385,7 +380,6 @@ fn the_wheel_goes_to_a_program_in_mouse_mode_once_per_line() {
 fn selecting(mode: TermMode) -> TextMouse {
     TextMouse::default()
         .down(Button::Left, 1, (1, 1), NO_KEYS, mode)
-        .unwrap()
         .0
 }
 

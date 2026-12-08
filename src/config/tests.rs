@@ -645,6 +645,13 @@ fn font_fallbacks_keep_their_order_and_are_empty_by_default() {
 }
 
 #[test]
+fn ligatures_are_on_by_default_and_the_file_can_turn_them_off() {
+    assert!(parse("").unwrap().ligatures);
+    assert!(!parse("[font]\nligatures = false\n").unwrap().ligatures);
+    assert!(parse("[font]\nligatures = true\n").unwrap().ligatures);
+}
+
+#[test]
 fn option_as_meta_sets_the_option_key_and_is_off_by_default() {
     assert_eq!(parse("").unwrap().option_key, OptionKey::Character);
     let config = parse("option-as-meta = true\n").unwrap();
@@ -720,6 +727,38 @@ fn check_for_updates_is_on_by_default_and_the_file_can_turn_it_off() {
         parse("check-for-updates = true\n")
             .unwrap()
             .check_for_updates
+    );
+}
+
+#[test]
+fn the_env_table_holds_the_variables_of_every_new_shell_and_is_empty_by_default() {
+    assert!(parse("").unwrap().env.is_empty());
+    let config = parse("[env]\nEDITOR = \"hx\"\nLANG = \"sv_SE.UTF-8\"\n").unwrap();
+    assert_eq!(
+        config.env,
+        BTreeMap::from([
+            ("EDITOR".to_string(), "hx".to_string()),
+            ("LANG".to_string(), "sv_SE.UTF-8".to_string()),
+        ])
+    );
+}
+
+#[test]
+fn a_variable_of_the_env_table_that_is_not_a_string_is_refused() {
+    assert_eq!(
+        problems("[env]\nLINES = 40\n"),
+        ["env.LINES must be a string, not 40"]
+    );
+}
+
+#[test]
+fn a_variable_of_the_env_table_without_a_name_or_with_an_equals_sign_in_it_is_refused() {
+    assert_eq!(
+        problems("[env]\n\"\" = \"yes\"\n\"A=B\" = \"yes\"\n"),
+        [
+            "env: a variable needs a name, as in EDITOR = \"hx\"",
+            "env: A=B is not a variable's name, because a name holds no =",
+        ]
     );
 }
 

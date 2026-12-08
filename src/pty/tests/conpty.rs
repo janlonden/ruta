@@ -1,6 +1,8 @@
 //! These tests start `cmd.exe` on real Windows pseudo consoles. A terminal on Windows is
 //! running while its shell has a child process.
 
+use std::collections::BTreeMap;
+
 use super::*;
 use crate::shell_host::tests::shared_connection;
 use crate::testing::{self, wait_for, wait_for_showing};
@@ -22,6 +24,7 @@ fn a_child_of_the_shell_runs_and_names_the_terminal_until_ctrl_c_stops_it() {
         &testing::folder("running"),
         SIZE,
         crate::config::SCROLLBACK_LINES,
+        &BTreeMap::new(),
         &[],
     )
     .unwrap();
