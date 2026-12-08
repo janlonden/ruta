@@ -227,6 +227,12 @@ impl Pty {
         &self.term
     }
 
+    /// The scrollback and the screen with their colors and styles, as the shell host writes
+    /// them to the terminal's file, which a window keeps of a terminal that it closes.
+    pub(crate) fn text(&self) -> Vec<u8> {
+        crate::shell_host::text_of(&mut self.term.lock())
+    }
+
     /// The size the PTY has, which the view's last paint set.
     pub(crate) fn size(&self) -> Size {
         self.size

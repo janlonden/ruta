@@ -46,6 +46,7 @@ mod menu;
 mod minimized;
 mod mouse;
 mod reload;
+mod reopen;
 mod restored;
 mod search;
 mod search_in_files;

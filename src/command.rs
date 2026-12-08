@@ -16,6 +16,8 @@ pub(crate) enum Command {
     SplitSideBySide,
     SplitOneAboveTheOther,
     CloseTerminal,
+    /// Brings back the terminal that the close command ended last in the window.
+    ReopenClosedTerminal,
     Focus(Direction),
     /// Swaps the focused terminal with its neighbour.
     Swap(Direction),
@@ -253,13 +255,14 @@ const NO_RESTORE: Description = Description::new("", "", "", "");
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 80] = [
+    pub(crate) const ALL: [Command; 81] = [
         Command::CommandPalette,
         Command::NewTerminal,
         Command::NewTerminalInFolder,
         Command::SplitSideBySide,
         Command::SplitOneAboveTheOther,
         Command::CloseTerminal,
+        Command::ReopenClosedTerminal,
         Command::Focus(Direction::Left),
         Command::Focus(Direction::Down),
         Command::Focus(Direction::Up),
@@ -432,6 +435,7 @@ impl Command {
             | Command::SplitSideBySide
             | Command::SplitOneAboveTheOther
             | Command::CloseTerminal
+            | Command::ReopenClosedTerminal
             | Command::Focus(_)
             | Command::Swap(_)
             | Command::Resize(_)
@@ -515,6 +519,9 @@ impl Command {
             .on_windows("ctrl-shift-s"),
             Command::CloseTerminal => {
                 Description::new("close-terminal", "Close terminal", "cmd-w", "ctrl-shift-w")
+            }
+            Command::ReopenClosedTerminal => {
+                Description::new("reopen-closed-terminal", "Reopen closed terminal", "", "")
             }
             Command::Focus(direction) => match direction {
                 Direction::Left => Description::new(

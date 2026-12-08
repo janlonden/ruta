@@ -8,7 +8,6 @@ use gpui::{
 
 use super::{OpenBox, RutaWindow, SubscribedView, sidebar};
 use crate::actions::action;
-use crate::arrangement::Arrangement;
 use crate::command::Platform;
 use crate::confirmation_view::ask_before_ending;
 use crate::grid::TerminalId;
@@ -139,7 +138,7 @@ impl RutaWindow {
             .terminal(id)
             .is_some_and(|view| view.read(cx).pty().has_running_command());
         if !running {
-            self.remove_terminal(id, Arrangement::close, window, cx);
+            self.close_terminal(id, window, cx);
             return;
         }
         let close = ask_before_ending(
@@ -153,7 +152,7 @@ impl RutaWindow {
             if close.await {
                 // The update fails only once the window is closed, which ends the terminal too.
                 this.update_in(cx, |this, window, cx| {
-                    this.remove_terminal(id, Arrangement::close, window, cx);
+                    this.close_terminal(id, window, cx);
                 })
                 .ok();
             }

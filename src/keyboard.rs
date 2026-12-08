@@ -115,6 +115,7 @@ pub(crate) fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::SplitSideBySide
         | Command::SplitOneAboveTheOther
         | Command::CloseTerminal
+        | Command::ReopenClosedTerminal
         | Command::Swap(_)
         | Command::Resize(_)
         | Command::DistributeEvenly
