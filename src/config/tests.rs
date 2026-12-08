@@ -305,8 +305,8 @@ fn the_same_key_is_found_whatever_the_order_of_its_modifiers() {
         vec!["keys: focus-left and distribute-evenly both have alt-cmd-left"]
     );
     assert_eq!(
-        problems("[keys]\ndistribute-evenly = \"cmd-T\"\nnew-terminal = \"cmd-shift-t\"\n"),
-        vec!["keys: new-terminal and distribute-evenly both have cmd-T"]
+        problems("[keys]\ndistribute-evenly = \"cmd-U\"\nnew-terminal = \"cmd-shift-u\"\n"),
+        vec!["keys: new-terminal and distribute-evenly both have cmd-U"]
     );
 }
 

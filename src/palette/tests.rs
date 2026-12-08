@@ -103,6 +103,23 @@ fn the_palette_lists_the_splits_with_their_keys() {
 }
 
 #[test]
+fn the_palette_lists_reopen_closed_terminal_with_its_key() {
+    let label = "Reopen closed terminal";
+    let macos = entries(&defaults(), Platform::MacOs, &[], None, false);
+    assert_eq!(key(labeled(&macos, label)), Some("⇧⌘T"));
+    let linux = entries_for_linux();
+    assert_eq!(key(labeled(&linux, label)), Some("Ctrl+Shift+Alt+T"));
+    let windows = entries(
+        &Config::defaults(Platform::Windows),
+        Platform::Windows,
+        &[],
+        None,
+        false,
+    );
+    assert_eq!(key(labeled(&windows, label)), Some("Ctrl+Shift+U"));
+}
+
+#[test]
 fn the_palette_on_windows_shows_the_windows_keys() {
     let minimized = [minimized(3, "npm run dev")];
     let windows = entries(
