@@ -607,8 +607,8 @@ fn windows_file_path(app_data: Option<OsString>) -> PathBuf {
 
 /// The config file's path from the values of `HOME` and `XDG_CONFIG_HOME`.
 fn file_path(home: Option<OsString>, config_home: Option<OsString>) -> PathBuf {
-    // The XDG spec says to ignore a relative path. On Linux a path with a root is absolute.
-    // `is_absolute` also wants a drive on Windows, and the rule is tested there too.
+    // The XDG spec says to ignore a relative path. On macOS and Linux a path with a root is
+    // absolute. `is_absolute` also wants a drive on Windows, and the rule is tested there too.
     let folder = match config_home.filter(|folder| Path::new(folder).has_root()) {
         Some(folder) => PathBuf::from(folder),
         None => PathBuf::from(home.unwrap_or_else(|| "/".into())).join(".config"),
