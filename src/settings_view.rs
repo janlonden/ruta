@@ -3,6 +3,8 @@
 //! clicks, writes a changed value through `settings::write`, and emits what the window carries
 //! out: closing the sheet and opening the config file.
 
+use std::sync::Arc;
+
 use gpui::{
     App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement,
     MouseButton, Render, SharedString, Stateful, Subscription, Window, div, prelude::*, px,
@@ -19,7 +21,7 @@ use crate::look::{
     PREVIEW_ACTIONS_ROW_HEIGHT, QUERY_PADDING_BOTTOM, QUERY_PADDING_TOP, QUERY_PADDING_X, ROW_GAP,
     ROW_HEIGHT, ROW_PADDING, SETTINGS_ABOUT_LINES,
 };
-use crate::settings;
+use crate::settings::{self, Settings};
 use crate::settings_sheet::{
     self, Commit, Defaults, OPEN_CONFIG_ABOUT, Row, Setting, Sheet, Shown, Step, Value,
 };
@@ -44,6 +46,17 @@ pub(crate) struct SettingsView {
     editing: Option<Editing>,
     /// Why the sheet didn't write the last text typed into a row, until that row writes.
     refused: Option<(Setting, String)>,
+    /// The value and the problem of each setting, made when the sheet opens and again when the
+    /// settings or a refused text change, so a frame draws them without making them.
+    drawn: Vec<Drawn>,
+    _settings: Subscription,
+}
+
+/// A setting's value and problem, as the sheet draws them.
+struct Drawn {
+    setting: Setting,
+    value: Value,
+    problem: Option<SharedString>,
 }
 
 /// The text field of a row while it is edited.
@@ -76,13 +89,53 @@ impl SettingsView {
             window,
             cx,
         );
-        SettingsView {
+        let settings = cx.observe_global::<Settings>(|view: &mut Self, cx| {
+            view.redraw(cx);
+        });
+        let mut view = SettingsView {
             sheet: Sheet::new(platform),
             query,
             defaults: Defaults::new(shell, editor),
             editing: None,
             refused: None,
-        }
+            drawn: Vec::new(),
+            _settings: settings,
+        };
+        view.redraw(cx);
+        view
+    }
+
+    /// Makes the value and the problem of each setting again from the settings and the
+    /// refused text, and draws them.
+    fn redraw(&mut self, cx: &mut Context<Self>) {
+        let config = settings::config(cx);
+        let problems = settings::problems(cx);
+        let refused = self.refused.as_ref();
+        self.drawn = Setting::ALL
+            .into_iter()
+            .map(|setting| {
+                let problem = match refused {
+                    Some((refused, problem)) if *refused == setting => Some(problem.as_str()),
+                    Some(_) | None => settings_sheet::problem(setting, problems),
+                };
+                Drawn {
+                    setting,
+                    value: settings_sheet::value(setting, config, &self.defaults),
+                    problem: problem.map(|problem| SharedString::from(problem.to_string())),
+                }
+            })
+            .collect();
+        cx.notify();
+    }
+
+    /// Records why the sheet didn't write the text typed into a row, or that it wrote one.
+    fn refuse(&mut self, refused: Option<(Setting, String)>, cx: &mut Context<Self>) {
+        self.refused = refused;
+        self.redraw(cx);
+    }
+
+    fn drawn(&self, setting: Setting) -> Option<&Drawn> {
+        self.drawn.iter().find(|drawn| drawn.setting == setting)
     }
 
     /// The rows that match the query, and the selected one.
@@ -99,15 +152,9 @@ impl SettingsView {
 
     /// The problem shown next to the row of `setting`: why the sheet didn't write the text
     /// typed into it, or the config check's problem with its key.
-    pub(crate) fn problem<'a>(&'a self, setting: Setting, cx: &'a App) -> Option<&'a str> {
-        match &self.refused {
-            Some((refused, problem)) if *refused == setting => Some(problem),
-            Some(_) | None => settings_sheet::problem(setting, settings::problems(cx)),
-        }
-    }
-
-    fn value(&self, setting: Setting, cx: &App) -> Value {
-        settings_sheet::value(setting, settings::config(cx), &self.defaults)
+    #[cfg(all(test, unix))]
+    pub(crate) fn problem(&self, setting: Setting) -> Option<&str> {
+        self.drawn(setting)?.problem.as_deref()
     }
 
     /// Replaces the sheet with the one that `change` returns. The sheet is lent out for the
@@ -141,7 +188,7 @@ impl SettingsView {
     fn enter(&mut self, row: Row, window: &mut Window, cx: &mut Context<Self>) {
         match settings_sheet::enter(row, settings::config(cx)) {
             Step::Write(setting, written) => {
-                self.refused = None;
+                self.refuse(None, cx);
                 settings::write(setting.key(), written, cx);
             }
             Step::Edit(setting) => self.open_field(setting, window, cx),
@@ -154,7 +201,9 @@ impl SettingsView {
     /// Puts a text field with the value of `setting` in its row, with the text selected so
     /// typing replaces it, and gives it the keyboard.
     fn open_field(&mut self, setting: Setting, window: &mut Window, cx: &mut Context<Self>) {
-        let shown = self.value(setting, cx).as_text().to_string();
+        let shown = self
+            .drawn(setting)
+            .map_or_else(String::new, |drawn| drawn.value.as_text().to_string());
         let input = text_field::new(&shown, "", window, cx);
         input.update(cx, |input, cx| {
             input.select_all(window, cx);
@@ -183,10 +232,10 @@ impl SettingsView {
         match settings_sheet::commit(editing.setting, &typed, &editing.shown) {
             Commit::Unchanged => {}
             Commit::Write(written) => {
-                self.refused = None;
+                self.refuse(None, cx);
                 settings::write(editing.setting.key(), written, cx);
             }
-            Commit::Refused(problem) => self.refused = Some((editing.setting, problem)),
+            Commit::Refused(problem) => self.refuse(Some((editing.setting, problem)), cx),
         }
         self.query.focus_handle(cx).focus(window, cx);
         cx.notify();
@@ -205,10 +254,11 @@ impl SettingsView {
     fn render_row(
         &self,
         index: usize,
-        setting: Setting,
+        drawn: &Drawn,
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let setting = drawn.setting;
         let selected = index == self.sheet.selected_index();
         let shown = match self
             .editing
@@ -220,7 +270,7 @@ impl SettingsView {
                 .min_w_0()
                 .text_color(look::hsla(theme.foreground))
                 .child(text_field::input(&editing.input, cx)),
-            None => render_value(&self.value(setting, cx), selected, theme, cx),
+            None => render_value(&drawn.value, selected, theme, cx),
         };
         let line = div()
             .flex()
@@ -230,11 +280,11 @@ impl SettingsView {
             .h(px(look::scaled(ROW_HEIGHT, cx)))
             .child(div().flex_none().child(setting.label()))
             .child(div().flex_1().min_w_0().flex().justify_end().child(shown));
-        let problem = self.problem(setting, cx).map(|problem| {
+        let problem = drawn.problem.clone().map(|problem| {
             div()
                 .pb(px(LIST_PADDING))
                 .text_color(look::hsla(theme.red()))
-                .child(SharedString::from(problem.to_string()))
+                .child(problem)
         });
         let fill = look::selection(theme, theme.terminal_background);
         div()
@@ -306,10 +356,10 @@ fn render_value(value: &Value, selected: bool, theme: &Theme, cx: &App) -> Div {
                     .child(*option)
             }))
         }
-        Shown::Choice { .. } => line.child(
+        Shown::Choice { options, current } => line.child(
             div()
                 .text_color(color(!value.is_default))
-                .child(SharedString::from(value.as_text().to_string())),
+                .child(options.get(*current).copied().unwrap_or_default()),
         ),
         Shown::Text(text) => {
             let key = selected
@@ -320,7 +370,7 @@ fn render_value(value: &Value, selected: bool, theme: &Theme, cx: &App) -> Div {
                     .min_w_0()
                     .truncate()
                     .text_color(color(!value.is_default))
-                    .child(SharedString::from(text.clone())),
+                    .child(SharedString::from(Arc::clone(text))),
             )
             .children(key.map(|key| look::key_label(&key, theme, cx)))
         }
@@ -349,12 +399,10 @@ impl Render for SettingsView {
             .iter()
             .enumerate()
             .filter_map(|(index, row)| match row {
-                Row::Setting(setting) => Some((index, *setting)),
+                Row::Setting(setting) => Some((index, self.drawn(*setting)?)),
                 Row::OpenConfig => None,
             })
-            .collect::<Vec<_>>()
-            .into_iter()
-            .map(|(index, setting)| self.render_row(index, setting, &theme, cx))
+            .map(|(index, drawn)| self.render_row(index, drawn, &theme, cx))
             .collect();
         let dismiss = palette_key(Command::PaletteDismiss, cx);
         let close = look::pill("Close", dismiss.as_ref(), &theme, cx)

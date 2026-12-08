@@ -30,7 +30,7 @@ fn problem_of(
     window
         .read_with(cx, |this, cx| {
             let view = this.settings_sheet().unwrap().read(cx);
-            view.problem(setting, cx).map(str::to_string)
+            view.problem(setting).map(str::to_string)
         })
         .unwrap()
 }

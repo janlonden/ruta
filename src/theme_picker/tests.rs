@@ -17,11 +17,7 @@ fn config(text: &str) -> Config {
 }
 
 fn names(picker: &ThemePicker) -> Vec<&str> {
-    picker
-        .matches()
-        .iter()
-        .map(|entry| entry.name.as_str())
-        .collect()
+    picker.matches().iter().map(|entry| &*entry.name).collect()
 }
 
 fn selected(picker: &ThemePicker) -> &str {
@@ -145,14 +141,15 @@ fn a_row_names_the_users_file_and_the_theme_in_use() {
         Appearance::Light,
         Appearance::Light,
     );
-    let notes: Vec<Option<String>> = picker.matches().iter().map(|entry| entry.note()).collect();
+    let notes: Vec<Option<&str>> = picker
+        .matches()
+        .iter()
+        .map(|entry| entry.note.as_deref())
+        .collect();
     assert_eq!(notes[0], None);
-    assert_eq!(
-        notes.last().unwrap().as_deref(),
-        Some("paper.toml · in use")
-    );
+    assert_eq!(*notes.last().unwrap(), Some("paper.toml · in use"));
     let ruta = ThemePicker::new(&config(""), Appearance::Light, Appearance::Light);
-    assert_eq!(ruta.matches()[0].note().as_deref(), Some("in use"));
+    assert_eq!(ruta.matches()[0].note.as_deref(), Some("in use"));
 }
 
 #[test]

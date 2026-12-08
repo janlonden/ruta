@@ -3,7 +3,7 @@
 //! This module is in the pure core. A row is a key of the config file, and a later key gets
 //! its row by a variant of `Setting` and an arm in each `match` on it.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use crate::command::Platform;
 use crate::config::{self, Config};
@@ -37,7 +37,7 @@ struct Description {
 
 impl Setting {
     /// Every setting, in the order of the sheet's rows.
-    const ALL: [Setting; 9] = [
+    pub(crate) const ALL: [Setting; 9] = [
         Setting::FontFamily,
         Setting::FontSize,
         Setting::ThemeMode,
@@ -258,7 +258,8 @@ impl List for Sheet {
 /// What a row shows at its right.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Shown {
-    Text(String),
+    /// The text in an `Arc`, which the sheet draws on every frame without a copy.
+    Text(Arc<str>),
     /// A value of a few, as the file writes them, and the current one. Enter writes the next.
     Choice {
         options: Vec<&'static str>,
@@ -288,7 +289,7 @@ pub(crate) struct Value {
 impl Value {
     pub(crate) fn text(text: &str, is_default: bool) -> Value {
         Value {
-            shown: Shown::Text(text.to_string()),
+            shown: Shown::Text(text.into()),
             is_default,
         }
     }

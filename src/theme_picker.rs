@@ -4,29 +4,37 @@
 //! keeps the selected theme of each appearance.
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use crate::config::Config;
 use crate::list::{List, Query, Scroll, Selection};
 use crate::themes::Appearance;
 
-/// One theme in a list.
+/// One theme in a list. The view draws its name and note on every frame, so they are in an
+/// `Arc` that it takes without a copy.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Entry {
     /// The name, as `theme.light` and `theme.dark` write it.
-    pub(crate) name: String,
-    /// Whether the theme is one of the user's theme files.
-    is_own: bool,
+    pub(crate) name: Arc<str>,
+    /// The dim text at the right of the row: the user's theme file and "in use".
+    pub(crate) note: Option<Arc<str>>,
     /// Whether the config file names the theme for its appearance.
     in_use: bool,
 }
 
 impl Entry {
-    /// The dim text at the right of the row: the user's theme file and "in use".
-    pub(crate) fn note(&self) -> Option<String> {
-        let file = self.is_own.then(|| format!("{}.toml", self.name));
-        let in_use = self.in_use.then(|| "in use".to_string());
-        let parts: Vec<String> = file.into_iter().chain(in_use).collect();
-        (!parts.is_empty()).then(|| parts.join(" · "))
+    fn new(name: &str, is_own: bool, in_use: bool) -> Entry {
+        let file = is_own.then(|| format!("{name}.toml"));
+        let parts: Vec<&str> = file
+            .as_deref()
+            .into_iter()
+            .chain(in_use.then_some("in use"))
+            .collect();
+        Entry {
+            name: name.into(),
+            note: (!parts.is_empty()).then(|| parts.join(" · ").into()),
+            in_use,
+        }
     }
 }
 
@@ -43,11 +51,7 @@ impl Themes {
         let entries = config
             .theme_names(appearance)
             .into_iter()
-            .map(|name| Entry {
-                name: name.to_string(),
-                is_own: config.is_own_theme(name, appearance),
-                in_use: name == in_use,
-            })
+            .map(|name| Entry::new(name, config.is_own_theme(name, appearance), name == in_use))
             .collect();
         Themes {
             entries,
@@ -60,7 +64,7 @@ impl Themes {
         self.entries
             .iter()
             .find(|entry| entry.in_use)
-            .map(|entry| entry.name.as_str())
+            .map(|entry| &*entry.name)
     }
 }
 
@@ -203,7 +207,7 @@ impl ThemePicker {
         let selected = &picker.themes(appearance).selected;
         let index = matches
             .iter()
-            .position(|entry| entry.name == *selected)
+            .position(|entry| *entry.name == **selected)
             .unwrap_or_default();
         let selection = Selection::default().relocated(index, matches.len());
         ThemePicker {
@@ -229,7 +233,7 @@ impl ThemePicker {
         let Some(name) = self
             .matches()
             .get(self.selection.index())
-            .map(|entry| entry.name.clone())
+            .map(|entry| entry.name.to_string())
         else {
             return self;
         };

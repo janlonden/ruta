@@ -213,7 +213,7 @@ impl Render for ThemePickerView {
         let selected = self.picker.selected_index();
         let rows = shown_rows(&matches, self.picker.shown())
             .map(|(index, entry)| {
-                let note = entry.note().map(|note| {
+                let note = entry.note.clone().map(|note| {
                     div()
                         .flex_none()
                         .text_color(look::hsla(theme.dim))
