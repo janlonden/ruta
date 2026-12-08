@@ -5,10 +5,15 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use gpui::{App, Bounds, Pixels, RenderImage, Window, point, px, size};
+use gpui::{
+    App, AppContext as _, Bounds, Context, Pixels, RenderImage, SvgRenderer, Window, point, px,
+    size,
+};
 
 use crate::character_cells::CharacterCellSize;
 use crate::images::{self, Area, FileFormat, Image, ImageKey, Images, PlacementKey, Shown};
+
+use super::TerminalView;
 
 /// Below this z-index an image goes under the backgrounds of the character cells too, as in
 /// Kitty's protocol.
@@ -19,9 +24,17 @@ const UNDER_BACKGROUNDS: i32 = i32::MIN / 2;
 pub(super) struct Decodes {
     /// The version of the images that the keys below were checked against.
     version: Option<u64>,
-    /// The decode of each image, or `None` for an image that GPUI can't decode, which then
-    /// draws nothing and isn't tried again.
-    decoded: HashMap<ImageKey, Option<Arc<RenderImage>>>,
+    decoded: HashMap<ImageKey, Decode>,
+}
+
+/// GPUI's decode of one image. An image draws nothing until its decode has finished, as the
+/// preview's body is empty until then (`docs/design.md`, Look).
+enum Decode {
+    /// The decode runs on the background executor.
+    Running,
+    /// The decode, or `None` for an image that GPUI can't decode, which then draws nothing and
+    /// isn't tried again.
+    Done(Option<Arc<RenderImage>>),
 }
 
 /// A character cell that shows part of an image.
@@ -95,9 +108,14 @@ pub(super) struct Layers {
 }
 
 impl Decodes {
-    /// Decodes the images that `wanted` misses, and drops the decodes and the textures of the
-    /// images that the terminal no longer holds.
-    pub(super) fn update(&mut self, wanted: Wanted, window: &mut Window, cx: &mut App) {
+    /// Starts the decodes of the images that `wanted` misses, and drops the decodes and the
+    /// textures of the images that the terminal no longer holds.
+    pub(super) fn update(
+        &mut self,
+        wanted: Wanted,
+        window: &mut Window,
+        cx: &mut Context<TerminalView>,
+    ) {
         if let Some((version, held)) = wanted.held {
             let gone: Vec<ImageKey> = self
                 .decoded
@@ -106,20 +124,43 @@ impl Decodes {
                 .copied()
                 .collect();
             for key in gone {
-                if let Some(Some(data)) = self.decoded.remove(&key) {
+                if let Some(Decode::Done(Some(data))) = self.decoded.remove(&key) {
                     cx.drop_image(data, Some(window));
                 }
             }
             self.version = Some(version);
         }
         for (key, image) in wanted.missing {
-            self.decoded.insert(key, decode(&image, cx));
+            self.decoded.insert(key, Decode::Running);
+            let svg_renderer = cx.svg_renderer();
+            let decoding = cx.background_spawn(async move { decode(&image, svg_renderer) });
+            cx.spawn(async move |view, cx| {
+                let decoded = decoding.await;
+                // A terminal that closed has dropped its decodes, and this one with them.
+                let _ = view.update(cx, |view, cx| {
+                    view.decodes.finish(key, decoded);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+    }
+
+    /// Keeps the finished decode of the image `key`. An image that left the terminal while
+    /// its decode ran has no entry any longer, and its decode is dropped.
+    fn finish(&mut self, key: ImageKey, decoded: Option<Arc<RenderImage>>) {
+        if let Some(decode) = self.decoded.get_mut(&key) {
+            *decode = Decode::Done(decoded);
         }
     }
 
     /// Drops the textures of every decode, for a terminal that closes.
     pub(super) fn drop_all(&mut self, cx: &mut App) {
-        for data in self.decoded.drain().filter_map(|(_, data)| data) {
+        let done = self.decoded.drain().filter_map(|(_, decode)| match decode {
+            Decode::Done(data) => data,
+            Decode::Running => None,
+        });
+        for data in done {
             cx.drop_image(data, None);
         }
     }
@@ -146,7 +187,7 @@ impl Decodes {
                 })
                 .count();
             start += length;
-            let Some(Some(data)) = self.decoded.get(&first.key) else {
+            let Some(Decode::Done(Some(data))) = self.decoded.get(&first.key) else {
                 continue;
             };
             let cell_origin = (
@@ -213,8 +254,9 @@ fn bounds(area: Area) -> Bounds<Pixels> {
     )
 }
 
-/// GPUI's decode of `image`, or `None` when GPUI can't decode it.
-fn decode(image: &Image, cx: &App) -> Option<Arc<RenderImage>> {
+/// GPUI's decode of `image`, or `None` when GPUI can't decode it. It runs on the background
+/// executor, because a large image takes long to decode.
+fn decode(image: &Image, svg_renderer: SvgRenderer) -> Option<Arc<RenderImage>> {
     let (format, bytes) = image.to_file();
     let format = match format {
         FileFormat::Png => gpui::ImageFormat::Png,
@@ -223,6 +265,6 @@ fn decode(image: &Image, cx: &App) -> Option<Arc<RenderImage>> {
         FileFormat::Pam => gpui::ImageFormat::Pnm,
     };
     gpui::Image::from_bytes(format, bytes)
-        .to_image_data(cx.svg_renderer())
+        .to_image_data(svg_renderer)
         .ok()
 }

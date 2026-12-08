@@ -100,6 +100,45 @@ fn an_image_at_four_by_two_character_cells_covers_the_text_under_it_at_a_positiv
     assert!(text > 0, "the text over the blue image doesn't show");
 }
 
+#[test]
+fn an_image_draws_once_its_decode_in_the_background_has_finished() {
+    let folder = testing::folder("shot-image-decode");
+    let (mut cx, window) = screenshot_window(&folder);
+    let red_pixels = |image: &RgbaImage| {
+        image
+            .pixels()
+            .filter(|pixel| pixel.0[..3] == [255, 0, 0])
+            .count()
+    };
+    // The image goes straight into the terminal, so that no frame is drawn between its
+    // arrival and the frame below.
+    window
+        .read_with(&cx, |this, cx| {
+            let id = this.arrangement().focused().unwrap();
+            let pty = this.terminal(id).unwrap().read(cx).pty();
+            let output = display("C=1", &testing::png(32, 32, RED));
+            let mut term = pty.term().lock();
+            lock(pty.images()).advance(
+                &mut Processor::<StdSyncHandler>::new(),
+                &mut term,
+                format!("\x1b[?25l\x1b[2J\x1b[3;3H{output}").as_bytes(),
+                crate::images::Forwarding::Off,
+            );
+        })
+        .unwrap();
+    cx.update_window(window.into(), |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    })
+    .unwrap();
+    let before = screenshot(&mut cx, window);
+    assert_eq!(red_pixels(&before), 0, "the frame waited for the decode");
+
+    repaint(&mut cx, window);
+    let after = screenshot(&mut cx, window);
+    assert!(red_pixels(&after) > 0, "the decoded image doesn't show");
+}
+
 /// Whether two colors are within a step of rounding of each other.
 fn near_rgb(one: Rgb, other: Rgb) -> bool {
     one.r.abs_diff(other.r) <= 2 && one.g.abs_diff(other.g) <= 2 && one.b.abs_diff(other.b) <= 2
