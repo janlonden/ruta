@@ -16,6 +16,10 @@ use crate::grid::TerminalId;
 
 pub(crate) mod file;
 
+/// The Claude Code session of each of a window's terminals, or `None` for a terminal whose
+/// foreground runs no Claude Code with a session file.
+pub(crate) type TerminalSessions = Vec<(TerminalId, Option<SessionId>)>;
+
 /// The key of a session file that holds the session's id.
 const SESSION_ID: &str = "sessionId";
 

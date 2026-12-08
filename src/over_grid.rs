@@ -92,7 +92,7 @@ pub(crate) enum Transition<B, P> {
 
 /// Where the keyboard is outside the boxes, and whether the sidebar is shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Where {
+pub(crate) struct KeyboardAt {
     /// The part that has the keyboard, `Keyboard::Grid` while a box has it.
     pub(crate) keyboard: Keyboard,
     pub(crate) sidebar_shown: bool,
@@ -137,7 +137,7 @@ impl<B> Outcome<B> {
 impl<B, P> OverGrid<B, P> {
     /// The state after `transition`, with `at` where the keyboard is, and what the window does.
     #[must_use]
-    pub(crate) fn apply(self, transition: Transition<B, P>, at: Where) -> (Self, Outcome<B>) {
+    pub(crate) fn apply(self, transition: Transition<B, P>, at: KeyboardAt) -> (Self, Outcome<B>) {
         match transition {
             Transition::OpenBox(open) => self.open_new_box(open, at),
             Transition::OpenBoxInPlace(open) => match self.boxes {
@@ -200,7 +200,7 @@ impl<B, P> OverGrid<B, P> {
                 if state.preview.is_none() || !closes_preview(command, keyboard) {
                     return (state, closing);
                 }
-                let (state, outcome) = state.close_preview(Where { keyboard, ..at });
+                let (state, outcome) = state.close_preview(KeyboardAt { keyboard, ..at });
                 (state, Outcome::new(outcome.keyboard, closing.closed))
             }
             Transition::TerminalLeaves => {
@@ -224,7 +224,7 @@ impl<B, P> OverGrid<B, P> {
 
     /// Opens `open` and closes the boxes that were open. The keyboard returns where the first
     /// box of the run opened from.
-    fn open_new_box(self, open: B, at: Where) -> (Self, Outcome<B>) {
+    fn open_new_box(self, open: B, at: KeyboardAt) -> (Self, Outcome<B>) {
         let returns_to = self.keyboard(at.keyboard);
         let closed = self.boxes.map_or_default(Boxes::into_closed);
         let state = OverGrid {
@@ -239,7 +239,7 @@ impl<B, P> OverGrid<B, P> {
     }
 
     /// Closes the open box with the box it took the place of, and gives the keyboard back.
-    fn close_boxes(self, at: Where) -> (Self, Outcome<B>) {
+    fn close_boxes(self, at: KeyboardAt) -> (Self, Outcome<B>) {
         let Some(boxes) = self.boxes else {
             return (self, Outcome::stay());
         };
@@ -253,7 +253,7 @@ impl<B, P> OverGrid<B, P> {
 
     /// Closes the preview. The keyboard goes to the sidebar or the focused terminal, as
     /// `returns_to_sidebar` says, and stays in a box that is open over the preview.
-    fn close_preview(self, at: Where) -> (Self, Outcome<B>) {
+    fn close_preview(self, at: KeyboardAt) -> (Self, Outcome<B>) {
         let Some(preview) = self.preview else {
             return (self, Outcome::stay());
         };
@@ -309,7 +309,7 @@ impl<B, P> OverGrid<B, P> {
 /// Whether the sidebar gets the keyboard when the preview closes: the sidebar has it already,
 /// or the preview opened from it and the sidebar is still shown. Otherwise the focused terminal
 /// gets it. A command that closes the preview from the sidebar then runs from the sidebar.
-fn returns_to_sidebar(at: Where, opener: Opener) -> bool {
+fn returns_to_sidebar(at: KeyboardAt, opener: Opener) -> bool {
     match (at.keyboard, opener) {
         (
             Keyboard::Sidebar,

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use gpui::{AsyncWindowContext, Context, Task, WeakEntity, Window};
 
 use super::{RutaWindow, claude_session};
-use crate::claude_session::SessionId;
+use crate::claude_session::TerminalSessions;
 use crate::grid::TerminalId;
 use crate::process_probe::{self, Answer};
 use crate::settings;
@@ -18,13 +18,10 @@ use crate::status_poll::Probed;
 /// signals a change of the foreground process group, so the window polls it.
 pub(crate) const STATUS_INTERVAL: Duration = Duration::from_millis(500);
 
-/// What the background executor found of the window's terminals: the probe's answer for
-/// each, and the Claude Code session read of each, or `None` when the window reads no session
-/// files.
-type Found = (
-    Vec<(TerminalId, Answer)>,
-    Option<Vec<(TerminalId, Option<SessionId>)>>,
-);
+/// What a round of the status poll takes from the background executor: the probe's answer for
+/// each of the window's terminals, and the Claude Code session read of each, or `None` when the
+/// window reads no session files.
+type RoundInput = (Vec<(TerminalId, Answer)>, Option<TerminalSessions>);
 
 impl RutaWindow {
     /// Takes a round of the status poll once per `STATUS_INTERVAL` until the window closes.
@@ -43,7 +40,7 @@ impl RutaWindow {
     fn take_round(
         &mut self,
         found: Vec<(TerminalId, Answer)>,
-        sessions: Option<Vec<(TerminalId, Option<SessionId>)>>,
+        sessions: Option<TerminalSessions>,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
@@ -63,7 +60,7 @@ impl RutaWindow {
             now: Instant::now(),
             notify_after: settings::config(cx).notify_after,
         };
-        let (poll, changes) = std::mem::take(&mut self.status_poll).round(
+        let (poll, changes) = std::mem::take(&mut self.status_poll).take_round(
             &self.arrangement,
             &probed,
             sessions,
@@ -97,7 +94,7 @@ impl RutaWindow {
 async fn probe(
     this: &WeakEntity<RutaWindow>,
     cx: &mut AsyncWindowContext,
-) -> anyhow::Result<Found> {
+) -> anyhow::Result<RoundInput> {
     let (ids, shells, sessions_folder) = this.update(cx, |this, cx| {
         let (ids, shells): (Vec<TerminalId>, Vec<_>) = this
             .terminals

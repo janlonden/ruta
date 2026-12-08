@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use crate::arrangement::Arrangement;
 use crate::claude_notifications::offer;
-use crate::claude_session::{self, SessionId};
+use crate::claude_session::{self, SessionId, TerminalSessions};
 use crate::grid::TerminalId;
 use crate::process_probe::Answer;
 use crate::shell_integration::EndedCommand;
@@ -40,7 +40,7 @@ pub(crate) struct Changes {
     /// The arrangement with the titles and marks that changed, or `None` when none did.
     pub(crate) arrangement: Option<Arrangement>,
     /// The terminals whose Claude Code session the shell host must hear of, with the session.
-    pub(crate) sessions: Vec<(TerminalId, Option<SessionId>)>,
+    pub(crate) sessions: TerminalSessions,
     /// Whether a terminal's folder changed since the last round, so that a crash after a `cd`
     /// restores the new folder.
     pub(crate) save: bool,
@@ -54,11 +54,11 @@ impl StatusPoll {
     /// when the window reads no session files. `window_active` says whether the window is the
     /// active window.
     #[must_use]
-    pub(crate) fn round(
+    pub(crate) fn take_round(
         self,
         arrangement: &Arrangement,
         probed: &[Probed],
-        sessions: Option<Vec<(TerminalId, Option<SessionId>)>>,
+        sessions: Option<TerminalSessions>,
         window_active: bool,
         round: Round,
     ) -> (StatusPoll, Changes) {

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use gpui::{App, Global};
 
-use crate::claude_session::{self, SessionId, file};
+use crate::claude_session::{self, TerminalSessions, file};
 use crate::grid::TerminalId;
 use crate::process_probe::Answer;
 use crate::status_poll;
@@ -38,10 +38,7 @@ pub(super) fn sessions_folder(cx: &App) -> Option<PathBuf> {
 
 /// The session of the Claude Code in the foreground of each terminal of `found`, from its
 /// file in `folder`, or `None` for a terminal that runs something else or nothing.
-pub(super) fn read(
-    folder: &Path,
-    found: &[(TerminalId, Answer)],
-) -> Vec<(TerminalId, Option<SessionId>)> {
+pub(super) fn read(folder: &Path, found: &[(TerminalId, Answer)]) -> TerminalSessions {
     found
         .iter()
         .map(|(id, answer)| {

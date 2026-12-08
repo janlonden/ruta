@@ -28,7 +28,7 @@ use crate::look::{
     WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
 };
 use crate::menu::Menu;
-use crate::over_grid::{KeyboardTo, Opener, OverGrid, Transition, Where};
+use crate::over_grid::{KeyboardAt, KeyboardTo, Opener, OverGrid, Transition};
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
 use crate::preview_view::PreviewView;
@@ -864,7 +864,7 @@ impl RutaWindow {
     fn apply_over_grid(
         &mut self,
         transition: Transition<OpenBox, SubscribedView<PreviewView>>,
-        at: Where,
+        at: KeyboardAt,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -894,7 +894,7 @@ impl RutaWindow {
     }
 
     /// Where the keyboard is outside the boxes over the grid, and whether the sidebar is shown.
-    fn keyboard_at(&self, window: &Window, cx: &Context<Self>) -> Where {
+    fn keyboard_at(&self, window: &Window, cx: &Context<Self>) -> KeyboardAt {
         let keyboard = if self.preview_has_keyboard(window, cx) {
             Keyboard::Preview
         } else if self.sidebar_has_keyboard(window, cx) {
@@ -902,7 +902,7 @@ impl RutaWindow {
         } else {
             Keyboard::Grid
         };
-        Where {
+        KeyboardAt {
             keyboard,
             sidebar_shown: self.sidebar_state(cx).shown,
         }

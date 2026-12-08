@@ -60,7 +60,9 @@ fn rounds(
         .iter()
         .map(|(seconds, probed)| {
             let round = at(start, *seconds);
-            let (next, changes) = poll.clone().round(&arrangement, probed, None, true, round);
+            let (next, changes) = poll
+                .clone()
+                .take_round(&arrangement, probed, None, true, round);
             poll = next;
             if let Some(changed) = &changes.arrangement {
                 arrangement = changed.clone();
@@ -175,7 +177,7 @@ fn the_shell_host_hears_of_a_terminals_claude_code_session_only_when_it_changes(
     let session = SessionId::new("4f1c-a2");
     let probed = [probed(first, Some("claude")), probed(second, None)];
     let take = |poll: StatusPoll, sessions: Option<Vec<(TerminalId, Option<SessionId>)>>| {
-        poll.round(&arrangement, &probed, sessions, true, at(Instant::now(), 0))
+        poll.take_round(&arrangement, &probed, sessions, true, at(Instant::now(), 0))
     };
     let read = vec![(first, session.clone()), (second, None)];
 

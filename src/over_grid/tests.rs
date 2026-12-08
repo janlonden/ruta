@@ -16,15 +16,15 @@ enum Kind {
 type State = OverGrid<Kind, &'static str>;
 
 /// The keyboard in `keyboard` with the sidebar shown.
-fn at(keyboard: Keyboard) -> Where {
-    Where {
+fn at(keyboard: Keyboard) -> KeyboardAt {
+    KeyboardAt {
         keyboard,
         sidebar_shown: true,
     }
 }
 
 /// The state after `steps` from nothing over the grid, and the outcome of the last step.
-fn run(steps: Vec<(Transition<Kind, &'static str>, Where)>) -> (State, Outcome<Kind>) {
+fn run(steps: Vec<(Transition<Kind, &'static str>, KeyboardAt)>) -> (State, Outcome<Kind>) {
     steps.into_iter().fold(
         (State::default(), Outcome::stay()),
         |(state, _), (transition, at)| state.apply(transition, at),
@@ -32,7 +32,7 @@ fn run(steps: Vec<(Transition<Kind, &'static str>, Where)>) -> (State, Outcome<K
 }
 
 /// A box has the keyboard, so GPUI has it in none of the parts.
-fn in_box() -> Where {
+fn in_box() -> KeyboardAt {
     at(Keyboard::Grid)
 }
 
@@ -110,7 +110,7 @@ fn esc_in_the_preview_of_the_sidebar_gives_the_keyboard_back_to_the_shown_sideba
         (Transition::ClosePreview, at(Keyboard::Preview)),
     ]);
     assert_eq!(outcome.keyboard, KeyboardTo::SidebarSelecting);
-    let hidden = Where {
+    let hidden = KeyboardAt {
         keyboard: Keyboard::Preview,
         sidebar_shown: false,
     };
@@ -161,7 +161,7 @@ fn a_box_whose_part_closed_in_the_meantime_gives_the_keyboard_to_the_focused_ter
         (Transition::CloseBox, in_box()),
     ]);
     assert_eq!(outcome.keyboard, KeyboardTo::Terminal);
-    let hidden = Where {
+    let hidden = KeyboardAt {
         keyboard: Keyboard::Grid,
         sidebar_shown: false,
     };
@@ -419,7 +419,7 @@ fn a_terminal_that_takes_the_keyboard_closes_the_box_and_the_preview() {
 }
 
 /// "Choose theme" in the settings sheet's place, with the sheet opened from the sidebar.
-fn theme_picker_in_sheet() -> Vec<(Transition<Kind, &'static str>, Where)> {
+fn theme_picker_in_sheet() -> Vec<(Transition<Kind, &'static str>, KeyboardAt)> {
     vec![
         (Transition::OpenBox(Kind::Settings), at(Keyboard::Sidebar)),
         (Transition::OpenBoxInPlace(Kind::ThemePicker), in_box()),
