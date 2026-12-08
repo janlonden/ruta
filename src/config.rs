@@ -20,12 +20,13 @@ use crate::grid::GridSize;
 use crate::keys::OptionKey;
 use crate::shell_program::Shell;
 
+pub(crate) mod edit;
 mod file;
 
 #[cfg(windows)]
 pub(crate) use file::is_program;
 pub use file::path;
-pub(crate) use file::{load, make_folder};
+pub(crate) use file::{load, make_folder, write};
 
 /// The columns of the grid when the config file sets none.
 pub(crate) const COLUMNS: u16 = 24;

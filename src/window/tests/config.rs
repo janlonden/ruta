@@ -586,3 +586,78 @@ mod screenshots {
         assert!(theme.box_background.r > theme.terminal_background.r);
     }
 }
+
+#[gpui::test]
+fn a_written_setting_applies_at_once(cx: &mut TestAppContext) {
+    let folder = testing::folder("write");
+    let path = folder.join("ruta").join("config.toml");
+    let (window, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
+    cx.run_until_parked();
+
+    cx.update(|_, cx| settings::write("grid.columns", 30, cx));
+    wait_for("the new grid size", &mut cx, |cx| {
+        grid_size(&window, cx) == (30, 12)
+    });
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "[grid]\ncolumns = 30\n"
+    );
+}
+
+#[gpui::test]
+fn a_setting_that_cant_be_written_says_why_under_the_config_files_heading(cx: &mut TestAppContext) {
+    let folder = testing::folder("write-refused");
+    let path = folder.join("config.toml");
+    std::fs::write(&path, "[font\n").unwrap();
+    let (window, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::set_config_path(path.clone(), cx));
+
+    cx.update(|_, cx| settings::write("font.size", 14.0, cx));
+    wait_for("the problem", &mut cx, |cx| {
+        !problems(&window, cx).is_empty()
+    });
+    assert_eq!(
+        problem_headings(&window, &mut cx),
+        vec![format!(
+            "{} has a problem, so the last good settings stay:",
+            path.display()
+        )]
+    );
+    assert_eq!(
+        problems(&window, &mut cx),
+        vec!["Ruta didn't write font.size: the file isn't valid TOML"]
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "[font\n");
+
+    std::fs::write(&path, "[font]\n").unwrap();
+    cx.update(|_, cx| settings::write("font.size", 14.0, cx));
+    wait_for("the problem goes", &mut cx, |cx| {
+        problems(&window, cx).is_empty()
+    });
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "[font]\nsize = 14.0\n"
+    );
+}
+
+#[gpui::test]
+fn writes_of_one_key_in_a_row_leave_the_last_value(cx: &mut TestAppContext) {
+    let folder = testing::folder("write-order");
+    let path = folder.join("config.toml");
+    let (_, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| {
+        settings::set_config_path(path.clone(), cx);
+        for lines in [1000, 2000, 3000, 4000] {
+            settings::write("scrollback", lines, cx);
+        }
+    });
+    wait_for("the last value", &mut cx, |_| {
+        std::fs::read_to_string(&path).is_ok_and(|text| text == "scrollback = 4000\n")
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "scrollback = 4000\n"
+    );
+}
