@@ -110,6 +110,26 @@ struct Terminal {
     _subscriptions: [Subscription; 2],
 }
 
+/// How a terminal leaves the arrangement: `Arrangement::close` or `Arrangement::exit`.
+type TakeOut = fn(&Arrangement, TerminalId) -> Option<Arrangement>;
+
+/// What the window starts a new shell with. The config file adds the rest of its shell start
+/// in `shell_host::spawn`.
+struct NewShell<'a> {
+    folder: &'a Path,
+    shell: Shell,
+    /// The restored text above the shell, and the Claude Code session it resumes.
+    restored: RestoredShell,
+}
+
+/// A shell that runs, before a terminal shows it.
+struct ShellToShow {
+    pty: Pty,
+    events: UnboundedReceiver<FeedEvent>,
+    /// The program, for the terminal's first title and the reading of dropped paths.
+    shell: Shell,
+}
+
 /// The palette, the file search, the search in files, the context menu, the rename field, the
 /// settings sheet, "Choose theme" or the welcome while it is open. These are the boxes over the
 /// grid that have the keyboard until they close, and `OverGrid` says when they open and close.
@@ -349,6 +369,14 @@ impl RutaWindow {
         cx.notify();
     }
 
+    /// The terminals that have a view, in the order of their ids.
+    #[cfg(test)]
+    pub(crate) fn terminals_with_views(&self) -> Vec<TerminalId> {
+        let mut ids: Vec<TerminalId> = self.terminals.keys().copied().collect();
+        ids.sort_unstable();
+        ids
+    }
+
     /// The view of terminal `id`, on the grid or minimized.
     pub(crate) fn terminal(&self, id: TerminalId) -> Option<&Entity<TerminalView>> {
         self.terminals.get(&id).map(|terminal| &terminal.view)
@@ -422,7 +450,7 @@ impl RutaWindow {
     }
 
     /// Adds a terminal that splits the focused one, and runs `shell` in it, or the shell that
-    /// `start_shell` picks when `shell` is `None`.
+    /// `shell_to_run` picks when `shell` is `None`.
     fn split_terminal(
         &mut self,
         split: Split,
@@ -431,110 +459,79 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<TerminalId> {
-        let (arrangement, id) = self.arrangement.split(split).ok()?;
-        let started = self.open_placed(
-            arrangement,
-            id,
+        let (placed, id) = self.arrangement.split(split).ok()?;
+        let start = NewShell {
             folder,
-            shell,
-            None,
-            &RestoredShell::default(),
-            window,
-            cx,
-        );
-        started.then_some(id)
+            shell: self.shell_to_run(shell, cx),
+            restored: RestoredShell::default(),
+        };
+        self.open_placed(&placed, id, start, None, window, cx)
+            .then_some(id)
     }
 
-    /// Takes `arrangement`, which has placed the new terminal `id`, and starts its shell as
-    /// `start_shell` does. The new terminal takes the keyboard. Says whether the shell started.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "GPUI's window and context come on top of the terminal's parts"
-    )]
+    /// Starts the shell of `start` and shows it in terminal `id`, which `placed` has placed,
+    /// with `name` as its rename. The new terminal takes the keyboard. Says whether the shell
+    /// started.
     fn open_placed(
         &mut self,
-        arrangement: Arrangement,
+        placed: &Arrangement,
         id: TerminalId,
-        folder: &Path,
-        shell: Option<&Shell>,
+        start: NewShell,
         name: Option<&str>,
-        restored: &RestoredShell,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        self.set_arrangement(arrangement, window, cx);
-        let started = self.start_shell(id, folder, shell, name, restored, window, cx);
+        let started = self.start_shell(start, cx);
+        let opened = started.is_some();
+        if let Some(started) = started {
+            self.add_terminal(placed, id, started, name, window, cx);
+        }
         // The config file's terminal opens after a task, so a box may have opened in the
         // meantime, and it closes rather than stay drawn without the keyboard.
         self.change_over_grid(Transition::TerminalTakesKeyboard, window, cx);
-        started
+        opened
     }
 
-    /// Starts the shell of a terminal that the arrangement already has, with `name` as its
-    /// rename, below the restored text of `restored`. A Claude Code session that `restored`
-    /// names is resumed in the new shell, with a line typed as the user would type it, so that
-    /// it shows in the shell's history (`docs/design.md`, Windows and quitting).
-    /// The shell is `shell`, else the config file's, else the window's. When the shell can't
-    /// start, the terminal leaves the arrangement and the problems box says why. Says whether
-    /// the shell started.
-    // The arguments are the parts of a terminal that `from_saved`, a split and a reopen each
-    // have.
-    #[allow(clippy::too_many_arguments)]
-    fn start_shell(
-        &mut self,
-        id: TerminalId,
-        folder: &Path,
-        shell: Option<&Shell>,
-        name: Option<&str>,
-        restored_shell: &RestoredShell,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let shell = self.shell_to_run(shell, cx);
-        let (pty, events) =
-            match shell_host::spawn(&shell, folder, &restored_shell.restored_text, cx) {
-                Ok(spawned) => spawned,
-                Err(error) => {
-                    let problem = format!(
-                        "{} can't start in {}: {error:#}",
-                        shell.program,
-                        folder.display()
-                    );
-                    self.set_shell_problem(Some(problem), cx);
-                    self.change_arrangement(|arrangement| arrangement.close(id), window, cx);
-                    return false;
-                }
-            };
+    /// Starts the shell of `start`, below its restored text. A Claude Code session that the
+    /// restored shell names is resumed in the new shell, with a line typed as the user would
+    /// type it, so that it shows in the shell's history (`docs/design.md`, Windows and
+    /// quitting). When the shell can't start, the problems box says why, and the window's
+    /// terminals stay as they were because none of them has changed yet.
+    fn start_shell(&mut self, start: NewShell, cx: &mut Context<Self>) -> Option<ShellToShow> {
+        let NewShell {
+            folder,
+            shell,
+            restored,
+        } = start;
+        let (pty, events) = match shell_host::spawn(&shell, folder, &restored.restored_text, cx) {
+            Ok(spawned) => spawned,
+            Err(error) => {
+                let problem = format!(
+                    "{} can't start in {}: {error:#}",
+                    shell.program,
+                    folder.display()
+                );
+                self.set_shell_problem(Some(problem), cx);
+                return None;
+            }
+        };
         self.set_shell_problem(None, cx);
         // The shell has started, and it reads the line once it shows its prompt.
-        if let Some(session) = &restored_shell.claude_session {
+        if let Some(session) = &restored.claude_session {
             pty.write(
                 crate::claude_session::resume_line(session, Platform::current()).into_bytes(),
             );
         }
-        self.add_terminal(id, pty, events, &shell, name, window, cx);
-        true
+        Some(ShellToShow { pty, events, shell })
     }
 
-    /// Shows `hosted`, a shell that runs in the shell host, in terminal `id` with `name` as its
-    /// rename. A shell that ended since the launch listed it takes the terminal out, as an exit
-    /// does. The title and the reading of dropped paths come from the shell a new terminal
-    /// runs, because the shell host doesn't say which program it started.
-    pub(super) fn show_hosted_shell(
-        &mut self,
-        id: TerminalId,
-        hosted: ShellId,
-        saved_folder: &Path,
-        name: Option<&str>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some((pty, events)) = shell_host::attach(hosted, saved_folder, cx) else {
-            self.change_arrangement(|arrangement| arrangement.exit(id), window, cx);
-            return;
-        };
+    /// `hosted`, a shell that runs in the shell host, or `None` when it ended since the launch
+    /// listed it. The title and the reading of dropped paths come from the shell a new
+    /// terminal runs, because the shell host doesn't say which program it started.
+    fn attach_shell(&self, hosted: ShellId, saved_folder: &Path, cx: &App) -> Option<ShellToShow> {
+        let (pty, events) = shell_host::attach(hosted, saved_folder, cx)?;
         let shell = self.shell_to_run(None, cx);
-        self.add_terminal(id, pty, events, &shell, name, window, cx);
+        Some(ShellToShow { pty, events, shell })
     }
 
     /// `shell`, else the config file's shell, else the window's.
@@ -545,24 +542,26 @@ impl RutaWindow {
             .clone()
     }
 
-    /// Puts the view of a shell that runs on `pty` in terminal `id`, which the arrangement
-    /// already has, with `name` as its rename.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "GPUI's window and context come on top of the terminal's parts"
-    )]
+    /// Shows `started` in terminal `id` of `placed`, with `name` as its rename. The view and
+    /// the arrangement with the started terminal come in together, and this is the only place
+    /// where a terminal gets a view, so the two records always name the same terminals.
     fn add_terminal(
         &mut self,
+        placed: &Arrangement,
         id: TerminalId,
-        pty: Pty,
-        events: UnboundedReceiver<FeedEvent>,
-        shell: &Shell,
+        started: ShellToShow,
         name: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let ShellToShow { pty, events, shell } = started;
+        let Some(arrangement) = placed.started(id, shell.name(), name) else {
+            // Every caller placed `id`. A shell that no terminal shows would run unseen, so
+            // it ends.
+            pty.hang_up();
+            return;
+        };
         let shell_kind = ShellKind::of_program(&shell.program);
-        let shell_name = shell.name().to_string();
         let view = cx.new(|cx| TerminalView::new(pty, shell_kind, events, window, cx));
         let focus_handle = view.read(cx).focus_handle(cx);
         let subscriptions = [
@@ -617,11 +616,7 @@ impl RutaWindow {
                 _subscriptions: subscriptions,
             },
         );
-        self.change_arrangement(
-            |arrangement| arrangement.started(id, &shell_name, name),
-            window,
-            cx,
-        );
+        self.set_arrangement(arrangement, window, cx);
     }
 
     /// Takes terminal `id` out of the window. `take_out` is `Arrangement::close` for a close
@@ -630,22 +625,39 @@ impl RutaWindow {
     fn remove_terminal(
         &mut self,
         id: TerminalId,
-        take_out: fn(&Arrangement, TerminalId) -> Option<Arrangement>,
+        take_out: TakeOut,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.change_arrangement(|arrangement| take_out(arrangement, id), window, cx);
-        if let Some(terminal) = self.terminals.remove(&id) {
-            // The last painted frame keeps the view alive until the next frame, so the PTY
-            // would only drop then.
-            terminal.view.read(cx).pty().hang_up();
-        }
+        self.take_out_terminal(id, take_out, window, cx);
         if self.arrangement.is_empty() {
             window.remove_window();
             return;
         }
         self.change_over_grid(Transition::TerminalLeaves, window, cx);
         self.follow_focus(window, cx);
+    }
+
+    /// Takes terminal `id` out of the arrangement with `take_out` and drops its view. This is
+    /// the only place where a terminal loses its view, so the two records always name the same
+    /// terminals.
+    fn take_out_terminal(
+        &mut self,
+        id: TerminalId,
+        take_out: TakeOut,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let arrangement = take_out(&self.arrangement, id);
+        let terminal = self.terminals.remove(&id);
+        if let Some(arrangement) = arrangement {
+            self.set_arrangement(arrangement, window, cx);
+        }
+        if let Some(terminal) = terminal {
+            // The last painted frame keeps the view alive until the next frame, so the PTY
+            // would only drop then.
+            terminal.view.read(cx).pty().hang_up();
+        }
     }
 
     /// Gives the keyboard to the terminal the arrangement has focused.

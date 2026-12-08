@@ -442,6 +442,27 @@ fn a_changed_config_clears_the_problem_of_a_shell_that_cant_start(cx: &mut TestA
 }
 
 #[gpui::test]
+fn a_shell_that_cant_start_leaves_the_terminals_as_they_were(cx: &mut TestAppContext) {
+    let folder = testing::folder("no-shell-records");
+    let (window, mut cx) = open_without_sidebar(&folder, cx);
+    press("cmd-t", &mut cx);
+    change_config(r#"shell = ["/nowhere/sh"]"#, &mut cx);
+    let records = |cx: &mut VisualTestContext| {
+        window
+            .read_with(cx, |this, _| {
+                (this.arrangement().clone(), this.terminals_with_views())
+            })
+            .unwrap()
+    };
+    let before = records(&mut cx);
+    assert_eq!(before.1, vec![TerminalId(1), TerminalId(2)]);
+
+    press("cmd-t", &mut cx);
+    assert_eq!(problems(&window, &mut cx).len(), 1);
+    assert_eq!(records(&mut cx), before);
+}
+
+#[gpui::test]
 fn a_font_size_command_keeps_the_problem_of_a_shell_that_cant_start(cx: &mut TestAppContext) {
     let folder = testing::folder("no-shell-font-size");
     let (window, mut cx) = open_without_sidebar(&folder, cx);

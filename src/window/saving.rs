@@ -5,7 +5,8 @@
 
 use gpui::{App, Bounds, Context, Window};
 
-use super::{RutaWindow, home_folder};
+use super::{NewShell, RutaWindow, TakeOut, home_folder};
+use crate::arrangement::Arrangement;
 use crate::confirmation_view::ask_before_ending;
 use crate::ending::Close;
 use crate::grid::TerminalId;
@@ -27,14 +28,27 @@ impl RutaWindow {
     ) -> Self {
         let mut this = RutaWindow::with_arrangement(shell, restored.arrangement, window, cx);
         for terminal in restored.terminals {
-            let name = terminal.name.as_deref();
-            let file = terminal.terminal_file.as_deref();
             let folder = &terminal.folder;
-            if let Some(hosted) = terminal.shell {
-                this.show_hosted_shell(terminal.id, hosted, folder, name, window, cx);
+            // A shell that ended since the launch listed it takes its terminal out, as an exit
+            // does.
+            let (started, take_out): (_, TakeOut) = if let Some(hosted) = terminal.shell {
+                (this.attach_shell(hosted, folder, cx), Arrangement::exit)
             } else {
-                let restored = super::shell_host::take_restored_shell(file, cx);
-                this.start_shell(terminal.id, folder, None, name, &restored, window, cx);
+                let file = terminal.terminal_file.as_deref();
+                let start = NewShell {
+                    folder,
+                    shell: this.shell_to_run(None, cx),
+                    restored: super::shell_host::take_restored_shell(file, cx),
+                };
+                (this.start_shell(start, cx), Arrangement::close)
+            };
+            match started {
+                Some(started) => {
+                    let placed = this.arrangement.clone();
+                    let name = terminal.name.as_deref();
+                    this.add_terminal(&placed, terminal.id, started, name, window, cx);
+                }
+                None => this.take_out_terminal(terminal.id, take_out, window, cx),
             }
         }
         this.change_sidebar(|current| current.set_state(sidebar), cx);

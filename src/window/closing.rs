@@ -6,7 +6,7 @@ use std::time::SystemTime;
 
 use gpui::{App, Context, Window};
 
-use super::{RutaWindow, home_folder};
+use super::{NewShell, RutaWindow, home_folder};
 use crate::arrangement::Arrangement;
 use crate::closed_terminals::ClosedTerminal;
 use crate::grid::TerminalId;
@@ -66,16 +66,11 @@ impl RutaWindow {
             restored_text: closed.reopened_text(utc_offset),
             claude_session: closed.claude_session,
         };
-        let name = closed.name.as_deref();
-        self.open_placed(
-            arrangement,
-            id,
-            &closed.folder,
-            None,
-            name,
-            &restored,
-            window,
-            cx,
-        );
+        let start = NewShell {
+            folder: &closed.folder,
+            shell: self.shell_to_run(None, cx),
+            restored,
+        };
+        self.open_placed(&arrangement, id, start, closed.name.as_deref(), window, cx);
     }
 }
