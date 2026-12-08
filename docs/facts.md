@@ -125,6 +125,20 @@ What the shell integration of ADR 0013 relies on. Checked on 2026-12-08 with zsh
 - fish 4.0.2 prints `OSC 133 ; A ; special_key=1` at each prompt, `OSC 133 ; C ; cmdline_url=<the command line, percent-encoded>` before a command and `OSC 133 ; D ; <code>` after it. fish's docs (https://fishshell.com/docs/current/terminal-compatibility.html) list `B` too, which fish 4.3 added. fish 4.0.6 added the feature flag `no-mark-prompt` that turns the marks off (`set -Ua fish_features no-mark-prompt`, fish's CHANGELOG). `status test-feature` returning 1 for a feature that is off and 2 for one that fish doesn't know is from fish's docs and not checked.
 - An unset variable inside a word in fish, as in `[$RUTA_X]`, makes the whole word empty, because fish expands a word with an empty list to nothing.
 
+## PowerShell
+
+What the prompt script of `Integration::POWERSHELL_SCRIPT` relies on. Checked on 2026-12-08 with pwsh 7.4.2 and PSReadLine 2.3.5 in the image `mcr.microsoft.com/powershell` (Linux on amd64), started in a PTY with `-NoLogo -NoExit -Command` and the script, with a profile whose prompt shows the `$?` and `$LASTEXITCODE` it reads. pwsh on Windows and Windows PowerShell 5.1 are not checked by hand. The window tests in `src/windows/tests/shell_integration.rs` run both in CI.
+
+- At the start of the function `prompt`, `$global:?` is the result of the last command line. Every statement after it sets `$?` again.
+- `Write-Error <text> -ErrorAction Ignore` sets `$?` to false and adds nothing to `$Error`, so a wrapper can hand the prompt it wraps the `$?` it read. A wrapped prompt in the style of oh-my-posh's, which reads `$?`, `$LASTEXITCODE`, `$Error[0]` and `Get-History`, showed the same result with the wrapper as without it. VS Code's shell integration sets `$?` back the same way.
+- A program that exits with a nonzero code sets `$?` to false and `$LASTEXITCODE` to the code. A cmdlet that fails sets `$?` to false and leaves `$LASTEXITCODE` as the last program left it. A cmdlet that fails with `-ErrorAction Ignore` adds nothing to `$Error` either, so the script reports the last program's code for it.
+- With `$PSNativeCommandUseErrorActionPreference = $true`, a program's nonzero exit adds an error to `$Error` whose `FullyQualifiedErrorId` is `ProgramExitedWithNonZeroCode`, and `$LASTEXITCODE` still holds the code. The script also counts an error whose id starts with `NativeCommandError` as a program's: Windows PowerShell 5.1 shows that id for a line that a program writes to stderr under `2>&1`. That case is not checked.
+- A blank command line adds no entry to `Get-History`, and `$?` keeps the value of the command before it. The script of `-NoExit -Command` is in `Get-History` by the first prompt, so the first prompt's entry can't tell that a command ran.
+- PSReadLine is loaded when the script of `-NoExit -Command` runs, so the script can wrap `PSConsoleHostReadLine`, which returns the command line after Enter. Whether Windows PowerShell 5.1 has PSReadLine loaded by then is not checked, and the script prints no `C` mark without it.
+- `Set-StrictMode` in the profile applies in a function that the script of `-Command` defines. Under `-Version Latest`, reading `$LASTEXITCODE` before any program ran throws, and PowerShell then shows its fallback prompt `PS>`. The script turns strict mode off in its prompt after it reads `$?`, as VS Code's does.
+- Ctrl+C on a program gives `$LASTEXITCODE` 130 on Linux.
+- .NET in an amd64 container on an Apple Silicon Mac crashes now and then under emulation unless `DOTNET_EnableWriteXorExecute=0` is set.
+
 ## The end of a session
 
 What the shell host, a process without a window that a GUI app started and that outlived it, gets before a logout or a shutdown. Gathered from the sources named on 2026-12-07. Nobody has logged out or shut down a machine to check it.

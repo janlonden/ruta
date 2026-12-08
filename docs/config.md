@@ -18,7 +18,7 @@ Another word in braces, such as `{path}`, is a problem of the config file. Witho
 notify-after-seconds = 30
 ```
 
-`shell-integration` is `true` by default. It makes zsh, bash and fish on macOS and Linux tell Ruta the exit status of each command, which colors the ended mark, and PowerShell and cmd on Windows tell Ruta the shell's folder. Ruta starts the shell so that it reads a startup file of Ruta's, which reads your own startup files as the shell would. `false` starts each new terminal without it. A change applies to the next new terminal. The settings sheet shows it too.
+`shell-integration` is `true` by default. It makes zsh, bash and fish on macOS and Linux, and PowerShell on Windows, tell Ruta the exit status of each command, which colors the ended mark. PowerShell and cmd on Windows tell Ruta the shell's folder too. cmd tells no exit status. On macOS and Linux Ruta starts the shell so that it reads a startup file of Ruta's, which reads your own startup files as the shell would. On Windows PowerShell runs a script of Ruta's after your profile, which wraps your prompt. `false` starts each new terminal without it, and a terminal's folder on Windows is then the folder its shell started in. A change applies to the next new terminal. The settings sheet shows it too.
 
 ```toml
 shell-integration = false
