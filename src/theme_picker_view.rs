@@ -15,7 +15,7 @@ use crate::list::{List, Scroll, shown_rows};
 use crate::list_view::{ListView, QueryField, frame_with, row_on, with_list_keys, with_wheel};
 use crate::look::{self, ROW_GAP, TrialEnd};
 use crate::settings;
-use crate::theme_picker::{Kept, ThemePicker};
+use crate::theme_picker::{self, Kept, ThemePicker};
 use crate::themes::Appearance;
 
 /// What "Choose theme" asks of the window, which closes it on either.
@@ -35,10 +35,8 @@ pub(crate) fn keep(kept: &Kept, window_appearance: Appearance, cx: &mut App) {
     for (appearance, name) in kept {
         settings::write(appearance.theme_key(), name.as_str(), cx);
     }
-    let theme = kept
-        .first()
-        .filter(|(appearance, _)| *appearance == window_appearance)
-        .and_then(|(appearance, name)| settings::config(cx).theme(name, *appearance));
+    let theme = theme_picker::shown_after(kept, window_appearance)
+        .and_then(|(appearance, name)| settings::config(cx).theme(name, appearance));
     if let Some(theme) = theme {
         look::try_theme(window_appearance, theme, TrialEnd::WithReload, cx);
     }

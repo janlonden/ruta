@@ -68,6 +68,18 @@ impl Themes {
 /// selected name. The appearance that the window shows comes first.
 pub(crate) type Kept = Vec<(Appearance, String)>;
 
+/// The theme in `kept` that the window shows once the picker closes: the one of
+/// `window_appearance`, the appearance that the window showed when the picker opened. It stays
+/// on trial until the config file that names it is read.
+pub(crate) fn shown_after(
+    kept: &Kept,
+    window_appearance: Appearance,
+) -> Option<(Appearance, &str)> {
+    kept.iter()
+        .find(|(appearance, _)| *appearance == window_appearance)
+        .map(|(appearance, name)| (*appearance, name.as_str()))
+}
+
 /// The two lists, the one that shows, its query and its selection.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ThemePicker {

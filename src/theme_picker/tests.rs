@@ -160,3 +160,21 @@ fn a_click_selects_the_row_under_the_pointer() {
     let picker = ThemePicker::new(&config(""), Appearance::Light, Appearance::Light).select(2);
     assert_eq!(picker.on_trial(), (Appearance::Light, "Dracula"));
 }
+
+#[test]
+fn after_enter_the_window_shows_the_kept_theme_of_its_own_appearance() {
+    let both = vec![
+        (Appearance::Dark, "Nord".to_string()),
+        (Appearance::Light, "Dracula".to_string()),
+    ];
+    assert_eq!(
+        shown_after(&both, Appearance::Light),
+        Some((Appearance::Light, "Dracula"))
+    );
+    assert_eq!(
+        shown_after(&both, Appearance::Dark),
+        Some((Appearance::Dark, "Nord"))
+    );
+    let dark = vec![(Appearance::Dark, "Nord".to_string())];
+    assert_eq!(shown_after(&dark, Appearance::Light), None);
+}
