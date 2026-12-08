@@ -38,6 +38,7 @@ fn the_sheet_lists_each_setting_then_the_config_file() {
             "Theme for light",
             "Theme for dark",
             "Shell",
+            "Shell integration",
             "Option as Meta",
             "Editor",
             "Check for updates",
@@ -112,6 +113,10 @@ fn enter_on_a_switch_writes_the_other_value() {
         enter(Row::Setting(Setting::OptionAsMeta), &config),
         Step::Write(Setting::OptionAsMeta, Written::Bool(true))
     );
+    assert_eq!(
+        enter(Row::Setting(Setting::ShellIntegration), &config),
+        Step::Write(Setting::ShellIntegration, Written::Bool(false))
+    );
 }
 
 #[test]
@@ -179,6 +184,7 @@ fn a_value_the_file_leaves_out_shows_the_default_dim() {
     assert_eq!(shown(Setting::Editor), Value::text("${EDITOR:-vi}", true));
     assert_eq!(shown(Setting::OptionAsMeta), Value::switch(false, true));
     assert_eq!(shown(Setting::CheckForUpdates), Value::switch(true, true));
+    assert_eq!(shown(Setting::ShellIntegration), Value::switch(true, true));
     assert_eq!(
         shown(Setting::ThemeMode),
         Value::choice(&["system", "light", "dark"], 0, true)

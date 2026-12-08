@@ -187,7 +187,7 @@ fn feed() -> (Feed, Arc<FairMutex<Term<Listener>>>) {
 fn open(connection: &Connection) -> (ShellId, u32) {
     let (feed, _) = feed();
     connection
-        .open(&sh(), &testing::folder("shell"), SIZE, &[], feed)
+        .open(&sh(), &testing::folder("shell"), SIZE, &[], true, feed)
         .unwrap()
 }
 
@@ -259,7 +259,7 @@ fn a_shell_that_cant_start_says_why() {
         args: vec![],
     };
     let error = connection()
-        .open(&shell, &testing::folder("missing"), SIZE, &[], feed)
+        .open(&shell, &testing::folder("missing"), SIZE, &[], true, feed)
         .unwrap_err();
     assert!(format!("{error:#}").contains("/no/such/shell"), "{error:#}");
 }
@@ -287,7 +287,7 @@ fn arrived(events: &mut UnboundedReceiver<Event>) -> Vec<Event> {
 fn type_and_disconnect(socket: &Path, folder: &Path, command: &[u8], shown: &str) -> ShellId {
     let first = Connection::connect(socket).unwrap();
     let (feed, term) = feed();
-    let (shell, _) = first.open(&sh(), folder, SIZE, &[], feed).unwrap();
+    let (shell, _) = first.open(&sh(), folder, SIZE, &[], true, feed).unwrap();
     first.input(shell, command);
     wait_for("the first window shows the output", || {
         screen(&term.lock()).contains(shown)

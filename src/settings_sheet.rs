@@ -29,6 +29,7 @@ pub(crate) enum Setting {
     ThemeLight,
     ThemeDark,
     Shell,
+    ShellIntegration,
     OptionAsMeta,
     Editor,
     CheckForUpdates,
@@ -45,13 +46,14 @@ struct Description {
 
 impl Setting {
     /// Every setting, in the order of the sheet's rows.
-    pub(crate) const ALL: [Setting; 10] = [
+    pub(crate) const ALL: [Setting; 11] = [
         Setting::FontFamily,
         Setting::FontSize,
         Setting::ThemeMode,
         Setting::ThemeLight,
         Setting::ThemeDark,
         Setting::Shell,
+        Setting::ShellIntegration,
         Setting::OptionAsMeta,
         Setting::Editor,
         Setting::CheckForUpdates,
@@ -83,6 +85,7 @@ impl Setting {
             | Setting::ThemeLight
             | Setting::ThemeDark
             | Setting::Shell
+            | Setting::ShellIntegration
             | Setting::Editor
             | Setting::CheckForUpdates
             | Setting::NotifyAfterSeconds => true,
@@ -122,6 +125,12 @@ impl Setting {
                 key: config::SHELL,
                 label: "Shell",
                 about: "A program and its arguments. A change applies to the next new terminal.",
+            },
+            Setting::ShellIntegration => Description {
+                key: config::SHELL_INTEGRATION,
+                label: "Shell integration",
+                about: "Whether a new terminal's shell tells Ruta each command's exit status, and \
+                        its folder on Windows. A change applies to the next new terminal.",
             },
             Setting::OptionAsMeta => Description {
                 key: config::OPTION_AS_META,

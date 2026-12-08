@@ -31,6 +31,7 @@ pub(crate) fn enter(row: Row, config: &Config) -> Step {
         }
         Setting::OptionAsMeta => Written::Bool(config.option_key != OptionKey::Meta),
         Setting::CheckForUpdates => Written::Bool(!config.check_for_updates),
+        Setting::ShellIntegration => Written::Bool(!config.shell_integration),
         Setting::ThemeLight => return Step::ChooseTheme(Appearance::Light),
         Setting::ThemeDark => return Step::ChooseTheme(Appearance::Dark),
         Setting::FontFamily
@@ -72,6 +73,7 @@ pub(crate) fn commit(setting: Setting, typed: &str, shown: &str) -> Commit {
         | Setting::ThemeLight
         | Setting::ThemeDark
         | Setting::OptionAsMeta
+        | Setting::ShellIntegration
         | Setting::CheckForUpdates => Commit::Unchanged,
     }
 }

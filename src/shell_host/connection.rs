@@ -248,6 +248,7 @@ impl Connection {
         folder: &Path,
         size: Size,
         restored_text: &[u8],
+        shell_integration: bool,
         feed: Feed,
     ) -> anyhow::Result<(ShellId, u32)> {
         let message = |request| ToHost::Open {
@@ -257,6 +258,7 @@ impl Connection {
             folder: folder.to_path_buf(),
             size,
             restored_text: restored_text.to_vec(),
+            shell_integration,
         };
         match self.request(message, Some(feed))? {
             ToWindow::Opened { shell, pid, .. } => Ok((shell, pid)),

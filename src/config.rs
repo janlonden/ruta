@@ -36,6 +36,7 @@ pub(crate) const THEME_MODE: &str = "theme-mode";
 pub(crate) const FONT_FAMILY: &str = "font.family";
 pub(crate) const FONT_SIZE: &str = "font.size";
 pub(crate) const SHELL: &str = "shell";
+pub(crate) const SHELL_INTEGRATION: &str = "shell-integration";
 pub(crate) const OPTION_AS_META: &str = "option-as-meta";
 pub(crate) const EDITOR: &str = "editor";
 pub(crate) const CHECK_FOR_UPDATES: &str = "check-for-updates";
@@ -129,6 +130,9 @@ pub(crate) struct Config {
     /// The program that a new terminal runs, with its arguments. `None` means the login
     /// shell, which `Shell::login` finds.
     pub(crate) shell: Option<Shell>,
+    /// Whether a new terminal's shell starts with shell integration, from `shell-integration`
+    /// (`docs/design.md`, Terminal features).
+    pub(crate) shell_integration: bool,
     /// Whether an Installed Ruta looks for an Update, from `check-for-updates`
     /// (`docs/design.md`, Updates).
     pub(crate) check_for_updates: bool,
@@ -179,6 +183,7 @@ impl Config {
             editor: None,
             option_key: OptionKey::Character,
             shell: None,
+            shell_integration: true,
             check_for_updates: true,
             notify_after: NOTIFY_AFTER,
             keys: Command::ALL
@@ -350,6 +355,9 @@ impl Config {
                 }
                 None => problems.push(SHELL_WITHOUT_PROGRAM.into()),
             }
+        }
+        if let Some(shell_integration) = file.shell_integration {
+            config.shell_integration = shell_integration;
         }
         if file.option_as_meta == Some(true) {
             config.option_key = OptionKey::Meta;
@@ -955,6 +963,8 @@ struct File {
     keys: Option<BTreeMap<String, String>>,
     editor: Option<String>,
     shell: Option<Vec<String>>,
+    #[serde(rename = "shell-integration")]
+    shell_integration: Option<bool>,
     #[serde(rename = "option-as-meta")]
     option_as_meta: Option<bool>,
     #[serde(rename = "check-for-updates")]
@@ -982,6 +992,7 @@ impl File {
                 theme.is_some_and(|theme| theme.dark.is_some()),
             ),
             (SHELL, self.shell.is_some()),
+            (SHELL_INTEGRATION, self.shell_integration.is_some()),
             (OPTION_AS_META, self.option_as_meta.is_some()),
             (EDITOR, self.editor.is_some()),
             (CHECK_FOR_UPDATES, self.check_for_updates.is_some()),

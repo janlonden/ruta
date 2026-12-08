@@ -633,6 +633,14 @@ fn option_as_meta_sets_the_option_key_and_is_off_by_default() {
 }
 
 #[test]
+fn shell_integration_is_on_by_default_and_the_file_can_turn_it_off() {
+    assert!(parse("").unwrap().shell_integration);
+    let off = parse("shell-integration = false\n").unwrap();
+    assert!(!off.shell_integration);
+    assert!(off.sets(SHELL_INTEGRATION));
+}
+
+#[test]
 fn check_for_updates_is_on_by_default_and_the_file_can_turn_it_off() {
     assert!(parse("").unwrap().check_for_updates);
     assert!(

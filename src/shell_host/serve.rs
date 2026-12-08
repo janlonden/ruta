@@ -20,7 +20,7 @@ use super::terminal_file::{self, Occasion, TerminalFile};
 use super::{Frames, Stream, StreamListener};
 use crate::claude_session::SessionId;
 use crate::pty::Size;
-use crate::pty::hosted::{self, PtyControl, ShellOutput};
+use crate::pty::hosted::{self, PtyControl, ShellIntegration, ShellOutput};
 #[cfg(any(windows, test))]
 use crate::shell_integration::FolderScanner;
 use crate::shell_program::Shell;
@@ -440,9 +440,18 @@ impl Host {
                 folder,
                 size,
                 restored_text,
+                shell_integration,
             } => {
                 let shell = Shell { program, args };
-                self.open(window, request, &shell, &folder, size, &restored_text);
+                self.open(
+                    window,
+                    request,
+                    &shell,
+                    &folder,
+                    size,
+                    &restored_text,
+                    shell_integration,
+                );
             }
             ToHost::Input { shell, bytes } => {
                 if let Some(shell) = self.lock().shells.get(&shell) {
@@ -524,8 +533,12 @@ impl Host {
         }
     }
 
-    /// Starts a shell whose output goes to `window`, below `restored_text`, and tells the
-    /// window.
+    /// Starts a shell whose output goes to `window`, below `restored_text`, with shell
+    /// integration when `shell_integration` is set, and tells the window.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the parts of `ToHost::Open` come on top of the window"
+    )]
     fn open(
         self: &Arc<Host>,
         window: WindowId,
@@ -534,17 +547,24 @@ impl Host {
         folder: &Path,
         size: Size,
         restored_text: &[u8],
+        shell_integration: bool,
     ) {
-        let (hosted, control) =
-            match hosted::spawn(shell, folder, size, self.startup_files.as_deref()) {
-                Ok(spawned) => spawned,
-                Err(error) => {
-                    let problem = format!("{error:#}");
-                    self.lock()
-                        .send(window, &ToWindow::NotOpened { request, problem });
-                    return;
-                }
-            };
+        let integration = if shell_integration {
+            ShellIntegration::On {
+                startup_files: self.startup_files.as_deref(),
+            }
+        } else {
+            ShellIntegration::Off
+        };
+        let (hosted, control) = match hosted::spawn(shell, folder, size, integration) {
+            Ok(spawned) => spawned,
+            Err(error) => {
+                let problem = format!("{error:#}");
+                self.lock()
+                    .send(window, &ToWindow::NotOpened { request, problem });
+                return;
+            }
+        };
         let pid = hosted.pid();
         let mut parsed = ParsedTerminal::new(size);
         // The window shows the text too, and the shell's first output starts the write of the

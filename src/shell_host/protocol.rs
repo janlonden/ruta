@@ -18,7 +18,7 @@ use crate::pty::Size;
 /// and the hello tells them so (`docs/design.md`, Updates). Change it with every change to the
 /// messages, because a restart after an update keeps the shell host only when the version
 /// stays.
-pub(crate) const VERSION: u32 = 4;
+pub(crate) const VERSION: u32 = 5;
 
 /// Whether a program that printed `printed` for the flag `--protocol-version`, or failed to
 /// (`None`), speaks `VERSION`, so that a restart into it keeps the shells (`docs/design.md`,
@@ -86,7 +86,8 @@ pub(crate) enum ToHost {
     /// `ToWindow::Opened` or `ToWindow::NotOpened`, and the shell's output goes to this window.
     /// The shell host's terminal parses `restored_text` before the shell's output: the text
     /// that a terminal shows above its new shell after a restart, which the window's terminal
-    /// shows too. It is empty for every other new shell.
+    /// shows too. It is empty for every other new shell. The shell starts with shell
+    /// integration when `shell_integration` is set (`docs/design.md`, Terminal features).
     Open {
         request: RequestId,
         program: String,
@@ -94,6 +95,7 @@ pub(crate) enum ToHost {
         folder: PathBuf,
         size: Size,
         restored_text: Vec<u8>,
+        shell_integration: bool,
     },
     /// Bytes for the shell, as if typed.
     Input { shell: ShellId, bytes: Vec<u8> },
@@ -230,6 +232,7 @@ impl ToHost {
                 folder,
                 size,
                 restored_text,
+                shell_integration,
             } => args
                 .iter()
                 .fold(
@@ -242,7 +245,8 @@ impl ToHost {
                 )
                 .path(folder)
                 .size(*size)
-                .bytes(restored_text),
+                .bytes(restored_text)
+                .number(u32::from(*shell_integration)),
             ToHost::Input { shell, bytes } => frame.input(*shell, bytes),
             ToHost::Resize { shell, size } => frame.kind(RESIZE).shell(*shell).size(*size),
             ToHost::End { shell } => frame.kind(END).shell(*shell),
@@ -276,7 +280,8 @@ impl ToHost {
                 let (args, fields) = fields.list(count, Fields::string)?;
                 let (folder, fields) = fields.path()?;
                 let (size, fields) = fields.size()?;
-                let (restored_text, rest) = fields.bytes()?;
+                let (restored_text, fields) = fields.bytes()?;
+                let (shell_integration, rest) = fields.flag()?;
                 let open = ToHost::Open {
                     request,
                     program,
@@ -284,6 +289,7 @@ impl ToHost {
                     folder,
                     size,
                     restored_text: restored_text.to_vec(),
+                    shell_integration,
                 };
                 (open, rest)
             }

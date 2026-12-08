@@ -183,7 +183,8 @@ pub(crate) struct Pty {
 
 impl Pty {
     /// Opens `shell` in `folder` on a new PTY of `size` in the shell host of `connection`,
-    /// and returns the PTY with the receiver of its events. The terminal shows
+    /// with shell integration when `shell_integration` is set, and returns the PTY with the
+    /// receiver of its events. The terminal shows
     /// `restored_text` above the shell's output, and so does the shell host's terminal, so a
     /// later launch that attaches the shell shows it too.
     ///
@@ -197,11 +198,13 @@ impl Pty {
         folder: &Path,
         size: Size,
         restored_text: &[u8],
+        shell_integration: bool,
     ) -> anyhow::Result<(Pty, UnboundedReceiver<Event>)> {
         let (mut feed, events) = Feed::new(size);
         feed.advance(restored_text);
         let shown = Shown::of(&feed);
-        let (shell, pid) = connection.open(shell, folder, size, restored_text, feed)?;
+        let (shell, pid) =
+            connection.open(shell, folder, size, restored_text, shell_integration, feed)?;
         let listed = ListedShell { shell, pid, size };
         Ok((shown.into_pty(connection, &listed, folder), events))
     }

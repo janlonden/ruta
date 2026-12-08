@@ -20,6 +20,7 @@ fn every_message_to_the_host() -> Vec<ToHost> {
             size: SIZE,
             restored_text: b"\x1b[31m$ ls\x1b[0m\r\n\x1b[90mRestored from 4 Dec 17:42\x1b[0m\r\n"
                 .to_vec(),
+            shell_integration: true,
         },
         ToHost::Open {
             request: RequestId(u32::MAX),
@@ -28,6 +29,7 @@ fn every_message_to_the_host() -> Vec<ToHost> {
             folder: PathBuf::from("/"),
             size: SIZE,
             restored_text: Vec::new(),
+            shell_integration: false,
         },
         ToHost::Input {
             shell: ShellId(7),
@@ -181,6 +183,7 @@ fn a_folder_that_is_not_utf8_round_trips() {
         folder,
         size: SIZE,
         restored_text: Vec::new(),
+        shell_integration: true,
     };
     assert_eq!(ToHost::decode(body(&message.encode())), Some(message));
 }

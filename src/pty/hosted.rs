@@ -94,8 +94,18 @@ enum Finish {
     Ended,
 }
 
-/// Starts `shell` in `folder` on a new PTY of `size`, with the shell integration of its
-/// program, for which zsh, bash and fish read the startup files in `startup_files`.
+/// What a new shell gets of shell integration (`docs/design.md`, Terminal features).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShellIntegration<'a> {
+    /// None, from `shell-integration = false`.
+    Off,
+    /// The shell integration of the shell's program. zsh, bash and fish read the startup files
+    /// in `startup_files`, and get none without them: on Windows, and when the shell host
+    /// couldn't write them.
+    On { startup_files: Option<&'a Path> },
+}
+
+/// Starts `shell` in `folder` on a new PTY of `size`, with `integration`.
 ///
 /// # Errors
 ///
@@ -105,12 +115,12 @@ pub(crate) fn spawn(
     shell: &Shell,
     folder: &Path,
     size: Size,
-    startup_files: Option<&Path>,
+    integration: ShellIntegration,
 ) -> anyhow::Result<(HostedPty, PtyControl)> {
     // The shell host may have started in a new process group, whose processes ignore Ctrl+C.
     #[cfg(windows)]
     crate::process::pass_ctrl_c_to_children();
-    let options = tty_options(shell, folder, startup_files);
+    let options = tty_options(shell, folder, integration);
     let pty = open_again_when_redriven(|| tty::new(&options, size.into(), 0))
         // alacritty's error names the program on macOS and Linux, and not on Windows, where
         // ConPTY gives only the system's error.
@@ -348,9 +358,9 @@ pub(super) fn open_again_when_redriven<T>(
     }
 }
 
-/// How alacritty starts `shell` in `folder`, with the variables that Ruta gives every shell and
-/// the shell integration of its program.
-fn tty_options(shell: &Shell, folder: &Path, startup_files: Option<&Path>) -> tty::Options {
+/// How alacritty starts `shell` in `folder`, with the variables that Ruta gives every shell and,
+/// with `integration`, the shell integration of its program.
+fn tty_options(shell: &Shell, folder: &Path, integration: ShellIntegration) -> tty::Options {
     let mut env = HashMap::from([
         ("TERM".into(), "xterm-256color".into()),
         ("COLORTERM".into(), "truecolor".into()),
@@ -359,7 +369,10 @@ fn tty_options(shell: &Shell, folder: &Path, startup_files: Option<&Path>) -> tt
     if let Some(path) = path_for_shells() {
         env.insert("PATH".into(), path);
     }
-    let shell = &with_integration(shell, startup_files, &mut env);
+    let shell = &match integration {
+        ShellIntegration::On { startup_files } => with_integration(shell, startup_files, &mut env),
+        ShellIntegration::Off => shell.clone(),
+    };
     tty::Options {
         // On macOS, alacritty_terminal starts a shell of `None` through `/usr/bin/login`,
         // and the child pid would then be login's, not the shell's.

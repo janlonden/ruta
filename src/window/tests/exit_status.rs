@@ -261,3 +261,35 @@ fn fish_reports_a_failed_and_a_clean_command_and_reads_the_users_config(cx: &mut
     let (window, mut cx, id) = open_shell(fish, "", "from-config", cx);
     assert_failed_then_clean(&window, id, &mut cx);
 }
+
+/// Runs a command that exits with 1 in terminal `id`, then a command after it, and checks that
+/// the terminal's exit status is still unknown once the second command's output shows.
+fn assert_unknown_after_a_failed_command(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) {
+    type_line("sh -c 'exit 1'", cx);
+    // The quotes keep the typed line from holding the text that the output shows.
+    type_line(r#"echo after-""done"#, cx);
+    wait_for("the second command's output shows", cx, |cx| {
+        screen_text(window, id, cx).contains("after-done")
+    });
+    assert_eq!(exit_status(window, id, cx), ExitStatus::Unknown);
+}
+
+// fish 4.0 and later print the marks themselves, so fish has no such test.
+#[gpui::test]
+fn without_shell_integration_a_failed_command_in_zsh_or_bash_leaves_the_exit_status_unknown(
+    cx: &mut TestAppContext,
+) {
+    let shells = [
+        shell_in_scratch_home("zsh", &["-l"], &ZSH_FILES).map(|zsh| (zsh, "from-zdotdir")),
+        shell_in_scratch_home("bash", &[], &[(".bashrc", "ruta_test=from-bashrc\n")])
+            .map(|bash| (bash, "from-bashrc")),
+    ];
+    for (shell, startup_mark) in shells.into_iter().flatten() {
+        let (window, mut cx, id) = open_shell(shell, "shell-integration = false", startup_mark, cx);
+        assert_unknown_after_a_failed_command(&window, id, &mut cx);
+    }
+}
