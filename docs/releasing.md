@@ -25,4 +25,4 @@ When a build fails, delete the draft release and the tag on GitHub, fix the prob
 
 Push `gh-pages` only after you have looked at `site/shots/ruta.gif`, because the agents' answers differ on each run. `publish.sh` stops when `site/index.html` names another version than `Cargo.toml`.
 
-`site/claude-waits.png` is the one image in `main`: a frame of the 0.6.0 GIF where a real Claude Code session waits with the yellow dot, and the page rings that dot. A new GIF doesn't replace it, because which agent finishes first differs on each run. Replace it by hand when Ruta's window looks different, and move the ring's `left` and `top` in `site/index.html` to the dot.
+`site/claude-waits.png` is the one screenshot in `main`: a frame of the 0.6.0 GIF where a real Claude Code session waits with the yellow dot, and the page rings that dot. A new GIF doesn't replace it, because which agent finishes first differs on each run. Replace it by hand when Ruta's window looks different, and move the ring's `left` and `top` in `site/index.html` to the dot.

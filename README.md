@@ -1,4 +1,4 @@
-<p align="center"><img src="macos/icon.svg" width="96" height="96" alt="The Ruta app icon"></p>
+<p align="center"><img src="site/logo.svg" width="96" height="96" alt="The Ruta logo"></p>
 
 <h1 align="center">Ruta, a terminal grid for coding agents</h1>
 

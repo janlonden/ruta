@@ -34,7 +34,7 @@ index=$(mktemp)
 trap 'rm -rf "$build" "$index"' EXIT
 mkdir "$build/images"
 cp "$root/site/index.html" "$root/site/style.css" "$build/"
-cp "$root/macos/icon.svg" "$root/site/claude-waits.png" "$build/images/"
+cp "$root/macos/icon.svg" "$root/site/logo.svg" "$root/site/claude-waits.png" "$build/images/"
 for image in $images; do
     cp "$shots/$image" "$build/images/"
 done

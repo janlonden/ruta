@@ -23,6 +23,8 @@ macOS stores the answer against the ad hoc signature, which changes with each bu
 
 `icon.png` is `icon.svg` at 1024 pixels, drawn by a browser. `bundle.sh` scales it with `sips` to the ten files of an iconset, and `iconutil` packs them into `Contents/Resources/Ruta.icns`, which `Info.plist` names. Both tools are part of macOS. `sips` can draw `icon.svg` too, but it leaves out the shadow under the lines.
 
+`site/logo.svg` has the same lines without the plate, for the site and the README. A change to the lines of `icon.svg` goes into `site/logo.svg` too.
+
 A change to `icon.svg` needs a new `icon.png`. Draw the SVG file on a canvas of 1024 by 1024 pixels in a browser and save the canvas as a PNG file.
 
 A new `icon.png` needs a new `windows/icon.ico`. `windows/README.md` says how to make it.
