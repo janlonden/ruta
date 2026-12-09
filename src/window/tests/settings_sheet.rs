@@ -268,6 +268,19 @@ fn a_click_on_a_row_acts_on_it_as_enter_does(cx: &mut TestAppContext) {
     });
 }
 
+#[gpui::test]
+fn the_longest_explanation_ends_above_the_pill_that_opens_the_config_file(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open(&testing::folder("settings-explanation"), cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
+    cx.simulate_input("notify");
+    let explanation = bounds("settings-explanation", &mut cx);
+    let pill = bounds("settings-open-config", &mut cx);
+    assert!(
+        explanation.bottom() <= pill.top(),
+        "{explanation:?} ends above {pill:?}"
+    );
+}
+
 /// The screenshot window has the light theme.
 mod screenshots {
     use super::*;

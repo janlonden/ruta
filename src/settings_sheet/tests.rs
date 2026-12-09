@@ -345,3 +345,42 @@ fn notify_after_seconds_shows_its_seconds_and_writes_a_whole_number() {
         Commit::Refused("notify-after-seconds must be a whole number, not 1.5".into())
     );
 }
+
+/// How many lines `text` takes when it wraps at spaces into lines of `width` characters.
+fn wrapped_lines(text: &str, width: usize) -> usize {
+    let (lines, _) = text.split(' ').fold((1, 0), |(lines, used), word| {
+        let len = word.chars().count();
+        match used {
+            0 => (lines, len),
+            _ if used + 1 + len <= width => (lines, used + 1 + len),
+            _ => (lines + 1, len),
+        }
+    });
+    lines
+}
+
+#[test]
+fn each_explanation_fits_under_its_key_in_the_sheets_room() {
+    // A monospace glyph is about 0.6 of the font size wide. The sheet's width grows with the
+    // font size, so the count of characters per line is the same at every size.
+    let inner = crate::look::PALETTE_WIDTH - 2. * crate::look::QUERY_PADDING_X;
+    let width = (inner / (crate::font_size::DEFAULT * 0.6)) as usize;
+    // The key takes the first line of the room.
+    let room = crate::look::SETTINGS_EXPLANATION_LINES as usize - 1;
+    let explanations = Setting::ALL
+        .iter()
+        .map(|setting| setting.explanation())
+        .chain([OPEN_CONFIG_EXPLANATION]);
+    for explanation in explanations {
+        assert!(
+            wrapped_lines(explanation, width) <= room,
+            "{explanation:?} fits in {room} lines of {width} characters"
+        );
+    }
+}
+
+#[test]
+fn a_text_wraps_at_the_last_space_that_fits() {
+    assert_eq!(wrapped_lines("one two three", 7), 2);
+    assert_eq!(wrapped_lines("one two three", 13), 1);
+}

@@ -19,11 +19,11 @@ use crate::list_view::{QueryField, note_row, query_line};
 use crate::look::{
     self, ENTRY_CORNER_RADIUS, LINE_HEIGHT, LIST_PADDING, PALETTE_WIDTH,
     PREVIEW_ACTIONS_ROW_HEIGHT, QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING,
-    SETTINGS_ABOUT_LINES,
+    SETTINGS_EXPLANATION_LINES,
 };
 use crate::settings::{self, Settings};
 use crate::settings_sheet::{
-    self, Commit, Defaults, OPEN_CONFIG_ABOUT, Row, Setting, Sheet, Shown, Step, Value,
+    self, Commit, Defaults, OPEN_CONFIG_EXPLANATION, Row, Setting, Sheet, Shown, Step, Value,
 };
 use crate::shell_program::Shell;
 use crate::text_field;
@@ -309,27 +309,31 @@ impl SettingsView {
             )
     }
 
-    /// The line under the list that names the selected row's key and explains it. It keeps
-    /// its height as the selection moves, so the sheet doesn't change size.
-    fn render_about(&self, theme: &Theme, cx: &App) -> Div {
-        let about = div()
+    /// The explanation under the list, which names the selected row's key and explains it.
+    /// Its room for text keeps the sheet's height as the selection moves. It grows past that
+    /// room only when the sheet is too narrow for the text, so the text never runs under the
+    /// pill below it.
+    fn render_explanation(&self, theme: &Theme, cx: &App) -> Div {
+        let room = look::font_size(cx) * LINE_HEIGHT * SETTINGS_EXPLANATION_LINES;
+        let explanation = div()
             .flex_none()
             .px(px(QUERY_PADDING_X))
             .pt(px(LIST_PADDING))
-            .h(px(look::font_size(cx) * LINE_HEIGHT * SETTINGS_ABOUT_LINES))
+            .min_h(px(room + LIST_PADDING))
             .text_color(look::hsla(theme.dim));
         match self.sheet.selected() {
-            Row::Setting(setting) => about.child(
+            Row::Setting(setting) => explanation.child(
                 div()
+                    .debug_selector(|| "settings-explanation".into())
                     .child(
                         div()
                             .text_color(look::hsla(theme.foreground))
                             .font_weight(FontWeight::MEDIUM)
                             .child(setting.key()),
                     )
-                    .child(setting.about()),
+                    .child(setting.explanation()),
             ),
-            Row::OpenConfig => about.child(OPEN_CONFIG_ABOUT),
+            Row::OpenConfig => explanation.child(OPEN_CONFIG_EXPLANATION),
         }
     }
 }
@@ -453,7 +457,7 @@ impl Render for SettingsView {
                     })
                     .children(rows),
             )
-            .child(self.render_about(&theme, cx))
+            .child(self.render_explanation(&theme, cx))
             .child(
                 div()
                     .flex()

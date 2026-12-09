@@ -36,12 +36,12 @@ pub(crate) enum Setting {
     NotifyAfterSeconds,
 }
 
-/// A setting's key in the config file, its label in the sheet, and the line that explains it
-/// under the list.
+/// A setting's key in the config file, its label in the sheet, and its explanation under the
+/// list.
 struct Description {
     key: &'static str,
     label: &'static str,
-    about: &'static str,
+    explanation: &'static str,
 }
 
 impl Setting {
@@ -70,9 +70,9 @@ impl Setting {
         self.describe().label
     }
 
-    /// The line under the list that explains the setting while its row is selected.
-    pub(crate) fn about(self) -> &'static str {
-        self.describe().about
+    /// The explanation under the list that explains the setting while its row is selected.
+    pub(crate) fn explanation(self) -> &'static str {
+        self.describe().explanation
     }
 
     /// Whether the setting does anything on `platform`. Only macOS has an Option key.
@@ -97,68 +97,68 @@ impl Setting {
             Setting::FontFamily => Description {
                 key: config::FONT_FAMILY,
                 label: "Font",
-                about: "The one monospace font that draws everything.",
+                explanation: "The one monospace font that draws everything.",
             },
             Setting::FontSize => Description {
                 key: config::FONT_SIZE,
                 label: "Font size",
-                about: &FONT_SIZE_ABOUT,
+                explanation: &FONT_SIZE_EXPLANATION,
             },
             Setting::ThemeMode => Description {
                 key: config::THEME_MODE,
                 label: "Appearance",
-                about: "system follows the system's light or dark, and light and dark force one.",
+                explanation: "system follows the system's light or dark, and light and dark force one.",
             },
             Setting::ThemeLight => Description {
                 key: Appearance::Light.theme_key(),
                 label: "Theme for light",
-                about: "The colors while light shows. Enter opens the list of themes, and the \
+                explanation: "The colors while light shows. Enter opens the list of themes, and the \
                         window shows each one as it is selected.",
             },
             Setting::ThemeDark => Description {
                 key: Appearance::Dark.theme_key(),
                 label: "Theme for dark",
-                about: "The colors while dark shows. Enter opens the list of themes, and the \
+                explanation: "The colors while dark shows. Enter opens the list of themes, and the \
                         window shows each one as it is selected.",
             },
             Setting::Shell => Description {
                 key: config::SHELL,
                 label: "Shell",
-                about: "A program and its arguments. A change applies to the next new terminal.",
+                explanation: "A program and its arguments. A change applies to the next new terminal.",
             },
             Setting::ShellIntegration => Description {
                 key: config::SHELL_INTEGRATION,
                 label: "Shell integration",
-                about: "Whether a new terminal's shell tells Ruta each command's exit status, and \
+                explanation: "Whether a new terminal's shell tells Ruta each command's exit status, and \
                         its folder on Windows. A change applies to the next new terminal.",
             },
             Setting::OptionAsMeta => Description {
                 key: config::OPTION_AS_META,
                 label: "Option as Meta",
-                about: "Option and a key send ESC and the key, as Alt does on Linux.",
+                explanation: "Option and a key send ESC and the key, as Alt does on Linux.",
             },
             Setting::Editor => Description {
                 key: config::EDITOR,
                 label: "Editor",
-                about: "The command of \"Open in editor\". {file}, {line} and {column} stand for \
+                explanation: "The command of \"Open in editor\". {file}, {line} and {column} stand for \
                         the place to open.",
             },
             Setting::CheckForUpdates => Description {
                 key: config::CHECK_FOR_UPDATES,
                 label: "Check for updates",
-                about: "Whether an installed Ruta looks for a new release.",
+                explanation: "Whether an installed Ruta looks for a new release.",
             },
             Setting::NotifyAfterSeconds => Description {
                 key: config::NOTIFY_AFTER_SECONDS,
                 label: "Notify after seconds",
-                about: &NOTIFY_AFTER_ABOUT,
+                explanation: &NOTIFY_AFTER_EXPLANATION,
             },
         }
     }
 }
 
-/// The line under the list while the row of the font size is selected.
-static FONT_SIZE_ABOUT: LazyLock<String> = LazyLock::new(|| {
+/// The explanation under the list while the row of the font size is selected.
+static FONT_SIZE_EXPLANATION: LazyLock<String> = LazyLock::new(|| {
     format!(
         "In pixels, from {} to {}. The font size keys change it on top of this.",
         font_size::MIN,
@@ -166,17 +166,17 @@ static FONT_SIZE_ABOUT: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
-/// The line under the list while the row of `notify-after-seconds` is selected.
-static NOTIFY_AFTER_ABOUT: LazyLock<String> = LazyLock::new(|| {
+/// The explanation under the list while the row of `notify-after-seconds` is selected.
+static NOTIFY_AFTER_EXPLANATION: LazyLock<String> = LazyLock::new(|| {
     format!(
         "Whole seconds up to {}. A command that ran this long and ends in a terminal without \
-         the focus posts a notification and gets the ended mark on the grid. 0 turns both off.",
+         the focus notifies and gets the ended mark. 0 is off.",
         config::NOTIFY_AFTER_MAX_SECONDS
     )
 });
 
-/// The line under the list while the row of the config file is selected.
-pub(crate) const OPEN_CONFIG_ABOUT: &str =
+/// The explanation under the list while the row of the config file is selected.
+pub(crate) const OPEN_CONFIG_EXPLANATION: &str =
     "The keys, the colors, the grid size and the font's fallbacks are set in the file.";
 
 /// A row of the sheet.
@@ -227,7 +227,7 @@ impl Sheet {
             .into_iter()
             .filter(|setting| setting.applies_on(self.platform))
             .filter(|setting| {
-                [setting.label(), setting.key(), setting.about()]
+                [setting.label(), setting.key(), setting.explanation()]
                     .iter()
                     .any(|text| text.to_lowercase().contains(&query))
             })
