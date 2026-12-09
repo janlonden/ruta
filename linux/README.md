@@ -1,6 +1,6 @@
 # Linux in a container
 
-`Dockerfile` builds a Debian image with Rust, GPUI's build dependencies, Mesa's software Vulkan driver (lavapipe), Xvfb, sway, and tools that type keys and take screenshots. It runs Ruta under X11 and Wayland without a screen. The container mounts only this checkout. The cargo target folder and the crate registry live in the Docker volumes `ruta-linux-target` and `ruta-linux-registry`, so they stay apart from the host's `target/`.
+`Dockerfile` builds a Debian image with Rust, GPUI's build dependencies, Mesa's software Vulkan driver (lavapipe), Xvfb, sway, and tools that type keys and take screenshots. It runs Ruta under X11 and Wayland without a screen. The container mounts only this checkout. The cargo target folder and the crate registry live in Docker volumes, so they stay apart from the host's `target/`. Every checkout shares the registry volume `ruta-linux-registry`. The target volume is one per checkout, so a build in one git worktree never tests or overwrites the build of another: the main checkout uses `ruta-linux-target`, and a worktree uses `ruta-linux-target-<folder>`, after the name of its folder. `RUTA_LINUX_TARGET=<volume>` gives `linux/run.sh` another volume. A new target volume builds GPUI from the start, which takes a few minutes. After you remove a worktree, remove its volume with `docker volume rm ruta-linux-target-<folder>`.
 
 ## Build and test
 
@@ -52,6 +52,6 @@ The image has the architecture of the machine that builds it. On a Mac with Appl
     docker build --platform linux/arm64 -t ruta-linux linux
     docker build --platform linux/amd64 -t ruta-linux-amd64 linux
 
-On Apple Silicon an amd64 container runs under Docker Desktop's emulation, and a build of Ruta in it takes several times as long as in the arm64 one. CI's `ubuntu-22.04` job already tests x86_64. `linux/run.sh` names the image `ruta-linux` and the volume `ruta-linux-target`, which holds the aarch64 builds, so the amd64 image needs a `docker run` with a target volume of its own:
+On Apple Silicon an amd64 container runs under Docker Desktop's emulation, and a build of Ruta in it takes several times as long as in the arm64 one. CI's `ubuntu-22.04` job already tests x86_64. `linux/run.sh` names the image `ruta-linux`, and its target volumes hold aarch64 builds, so the amd64 image needs a `docker run` with a target volume of its own:
 
     docker run --rm -i --init --platform linux/amd64 --shm-size=1g -v "$PWD":/ruta -v ruta-linux-target-amd64:/target -v ruta-linux-registry:/home/dev/.cargo/registry ruta-linux-amd64 cargo test --locked
