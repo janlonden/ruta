@@ -54,6 +54,8 @@ impl SessionId {
 
 /// The id of the session in the text of a session file, or `None` when the text isn't a JSON
 /// object with a `sessionId` that `SessionId::new` takes.
+// Any JSON value but a string holds no id.
+#[allow(clippy::wildcard_enum_match_arm)]
 pub(crate) fn session_id(text: &str) -> Option<SessionId> {
     match serde_json::from_str::<Value>(text).ok()?.get(SESSION_ID)? {
         Value::String(id) => SessionId::new(id),

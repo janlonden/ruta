@@ -353,6 +353,8 @@ impl MarkdownPlugin for AltText {
         node: &markdown_ast::Node,
         _: &MarkdownParseContext<'_>,
     ) -> Option<MarkdownNode> {
+        // Every node of the markdown crate's Node but the two images is left to GPUI Kit.
+        #[allow(clippy::wildcard_enum_match_arm)]
         let (url, alt) = match node {
             markdown_ast::Node::Image(image) => (image.url.as_str(), &image.alt),
             markdown_ast::Node::ImageReference(reference) => (

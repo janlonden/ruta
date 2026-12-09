@@ -217,6 +217,8 @@ impl Theme {
         })
     }
 
+    // alacritty's NamedColor numbers the ANSI colors and the dim ones, so two arms cover them.
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn named(&self, name: NamedColor) -> Rgb {
         match name {
             NamedColor::Foreground | NamedColor::BrightForeground => self.foreground,

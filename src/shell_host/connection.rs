@@ -261,7 +261,17 @@ impl Connection {
         match self.request(message, Some(state_writer))? {
             ToWindow::Opened { shell, pid, .. } => Ok((shell, pid)),
             ToWindow::NotOpened { problem, .. } => bail!(problem),
-            other => bail!("the shell host answered the open with {other:?}"),
+            other @ (ToWindow::Hello { .. }
+            | ToWindow::Shells { .. }
+            | ToWindow::Output { .. }
+            | ToWindow::Ended { .. }
+            | ToWindow::NotAttached { .. }
+            | ToWindow::Replay { .. }
+            | ToWindow::Folder { .. }
+            | ToWindow::HandedOver { .. }
+            | ToWindow::OpenWindow) => {
+                bail!("the shell host answered the open with {other:?}")
+            }
         }
     }
 
@@ -321,10 +331,11 @@ impl Connection {
     ///
     /// Returns the error of the connection when the shell host doesn't answer.
     pub(crate) fn list(&self) -> anyhow::Result<RunningShells> {
-        match self.request(|request| ToHost::List { request }, None)? {
-            ToWindow::Shells { running, .. } => Ok(running),
-            other => bail!("the shell host answered the list with {other:?}"),
-        }
+        let answer = self.request(|request| ToHost::List { request }, None)?;
+        let ToWindow::Shells { running, .. } = answer else {
+            bail!("the shell host answered the list with {answer:?}")
+        };
+        Ok(running)
     }
 
     /// Rebuilds the shell host's terminal of `shell` in `state`, a new output state of the
@@ -340,7 +351,17 @@ impl Connection {
         match self.request(message, Some(state.state_writer()))? {
             ToWindow::Replay { .. } => Ok(true),
             ToWindow::NotAttached { .. } => Ok(false),
-            other => bail!("the shell host answered the attach with {other:?}"),
+            other @ (ToWindow::Hello { .. }
+            | ToWindow::Opened { .. }
+            | ToWindow::NotOpened { .. }
+            | ToWindow::Shells { .. }
+            | ToWindow::Output { .. }
+            | ToWindow::Ended { .. }
+            | ToWindow::Folder { .. }
+            | ToWindow::HandedOver { .. }
+            | ToWindow::OpenWindow) => {
+                bail!("the shell host answered the attach with {other:?}")
+            }
         }
     }
 
@@ -351,10 +372,11 @@ impl Connection {
     ///
     /// Returns the error of the connection when the shell host doesn't answer.
     pub(crate) fn hand_over(&self) -> anyhow::Result<bool> {
-        match self.request(|request| ToHost::HandOver { request }, None)? {
-            ToWindow::HandedOver { handed, .. } => Ok(handed),
-            other => bail!("the shell host answered the hand-over with {other:?}"),
-        }
+        let answer = self.request(|request| ToHost::HandOver { request }, None)?;
+        let ToWindow::HandedOver { handed, .. } = answer else {
+            bail!("the shell host answered the hand-over with {answer:?}")
+        };
+        Ok(handed)
     }
 
     /// The asks of a later launch to open a new window. Only the first call gets them.

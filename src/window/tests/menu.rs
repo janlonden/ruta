@@ -291,6 +291,8 @@ fn the_menu_bar_lists_the_commands_and_the_minimized_terminals(cx: &mut TestAppC
             .unwrap()
             .into_iter()
             .map(|menu| {
+                // The test reads only the actions of GPUI's menu items.
+                #[allow(clippy::wildcard_enum_match_arm)]
                 let items = menu
                     .items
                     .iter()
@@ -332,6 +334,8 @@ fn the_window_menu_follows_a_title_that_a_minimized_program_sets(cx: &mut TestAp
     if !cfg!(target_os = "macos") {
         return;
     }
+    // The test reads only the actions of GPUI's menu items.
+    #[allow(clippy::wildcard_enum_match_arm)]
     let restore_items = |cx: &mut VisualTestContext| -> Vec<String> {
         cx.update(|_, cx| cx.get_menus())
             .unwrap()

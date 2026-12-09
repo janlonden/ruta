@@ -5,6 +5,8 @@ use gpui::MenuItem;
 use super::*;
 
 /// The names of a menu's actions, with `-` for a separator.
+// The menus have no submenu and no system menu of GPUI's MenuItem.
+#[allow(clippy::wildcard_enum_match_arm)]
 fn names(menu: &Menu) -> Vec<String> {
     menu.items
         .iter()
@@ -76,6 +78,8 @@ fn the_menus_are_the_ones_the_design_lists() {
 #[test]
 fn an_item_runs_the_action_of_its_command() {
     let menus = menus(&[]);
+    // The test reads only the actions of GPUI's menu items.
+    #[allow(clippy::wildcard_enum_match_arm)]
     let action_of = |menu: usize, label: &str| {
         menus[menu]
             .items

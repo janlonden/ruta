@@ -33,6 +33,8 @@ The hook `.githooks/pre-commit` runs rustfmt on the staged Rust files of every c
 | `too_many_lines` | A `match` over every command is long and flat, and splitting it adds names for nothing. |
 | `must_use_candidate` | It asks for the attribute on every getter. The rule below puts `#[must_use]` where it matters. |
 
+It also sets `wildcard_enum_match_arm` of the restriction group to warn, which checks that a `match` on one of our own enums lists every variant. A `match` on another crate's enum, such as GPUI's, alacritty's or the markdown crate's, allows that lint on the statement or the function that holds it. Clippy ignores an `allow` on a single arm.
+
 A new `allow` needs a reason in the table above. An `allow` on a single item needs a comment that gives the reason.
 
 ## Functional core, imperative shell
@@ -62,7 +64,7 @@ The rules for the shell:
 - Use iterator chains (`map`, `filter`, `fold`, `flat_map`, `zip`, `any`, `all`, `find_map`, `collect`) for transforming data. Do not write an index loop with `i` when an iterator expresses it.
 - A `for` loop is for side effects: sending a message, painting a cell, pushing into a GPUI list. It does not build a value by mutating an outer variable. Use `collect` or `fold` for that.
 - Use `Option` and `Result` combinators (`map`, `and_then`, `ok_or`, `unwrap_or_else`, `is_some_and`) and `?` over nested `match`. Use `let ... else` for an early return. Use `match` when the cases are the point.
-- A `match` on one of our own enums lists every variant. A `_` arm hides the next variant that someone adds.
+- A `match` on one of our own enums lists every variant. A `_` arm hides the next variant that someone adds. Clippy's `wildcard_enum_match_arm` checks it.
 - Prefer early returns to deep nesting. Three levels of indentation in one function means it is two functions.
 
 ## Errors

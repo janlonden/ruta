@@ -118,10 +118,11 @@ fn a_changed_text_file_shows_its_diff_and_a_changed_image_shows_the_image() {
     write_bytes(&repo, "shot.png", b"\x89PNG\0");
     let changes = git::status(&repo).changes;
     assert_eq!(changes[0].area, Area::Unstaged);
-    match load(&Target::Change(changes[0].clone()), &repo, Load::Open) {
-        Preview::Diff(text) => assert!(text.contains("+b\n"), "{text}"),
-        other => panic!("{other:?}"),
-    }
+    let preview = load(&Target::Change(changes[0].clone()), &repo, Load::Open);
+    let Preview::Diff(text) = &preview else {
+        panic!("{preview:?}")
+    };
+    assert!(text.contains("+b\n"), "{text}");
     assert_eq!(
         load(&Target::Change(changes[1].clone()), &repo, Load::Open),
         Preview::Image(repo.join("shot.png"))
@@ -133,8 +134,9 @@ fn a_changed_markdown_file_shows_its_diff_and_not_rendered_markdown() {
     let repo = testing::repo("preview-markdown-change", &[("README.md", "# A\n")]);
     write(&repo, "README.md", "# A\n\nB\n");
     let changes = git::status(&repo).changes;
-    match load(&Target::Change(changes[0].clone()), &repo, Load::Open) {
-        Preview::Diff(text) => assert!(text.contains("+B\n"), "{text}"),
-        other => panic!("{other:?}"),
-    }
+    let preview = load(&Target::Change(changes[0].clone()), &repo, Load::Open);
+    let Preview::Diff(text) = &preview else {
+        panic!("{preview:?}")
+    };
+    assert!(text.contains("+B\n"), "{text}");
 }

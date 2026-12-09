@@ -970,6 +970,8 @@ fn spoken_list(names: &[&str], conjunction: &str) -> String {
 }
 
 /// The number that `value` holds, an integer or a float.
+// Every other TOML value is no number.
+#[allow(clippy::wildcard_enum_match_arm)]
 fn number(value: &toml::Value) -> Option<f64> {
     match value {
         toml::Value::Integer(whole) => Some(*whole as f64),
@@ -986,6 +988,8 @@ fn notify_after(value: &toml::Value) -> Option<Duration> {
 }
 
 /// `value` as a problem quotes it: a string's text, and anything else as TOML writes it.
+// TOML writes every value but a string the way the user wrote it.
+#[allow(clippy::wildcard_enum_match_arm)]
 fn as_written(value: &toml::Value) -> String {
     match value {
         toml::Value::String(text) => text.clone(),
@@ -995,6 +999,8 @@ fn as_written(value: &toml::Value) -> String {
 
 /// The variables of the `[env]` table that are a name and a string, and the problem with each
 /// variable that isn't.
+// Every TOML value but a string is the same problem.
+#[allow(clippy::wildcard_enum_match_arm)]
 fn env(table: BTreeMap<String, toml::Value>) -> (BTreeMap<String, String>, Vec<String>) {
     table.into_iter().fold(
         (BTreeMap::new(), Vec::new()),

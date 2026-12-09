@@ -557,7 +557,15 @@ fn serve_late_answers_in_thread(socket: &Path) -> JoinHandle<()> {
                         stream.write_all(&hello.encode()).unwrap();
                     }
                     ToHost::List { request } => lists.push(request),
-                    _ => {}
+                    ToHost::Open { .. }
+                    | ToHost::Input { .. }
+                    | ToHost::Resize { .. }
+                    | ToHost::End { .. }
+                    | ToHost::EndAll
+                    | ToHost::Attach { .. }
+                    | ToHost::HandOver { .. }
+                    | ToHost::Detach { .. }
+                    | ToHost::ClaudeSession { .. } => {}
                 }
             }
             if let [first, second] = lists[..] {

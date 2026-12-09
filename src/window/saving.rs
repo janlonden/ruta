@@ -65,6 +65,8 @@ impl RutaWindow {
     pub(crate) fn saved(&self, window: &Window, cx: &App) -> SavedWindow {
         // GPUI opens a window with its content size but reports the size of its frame, which
         // includes the title bar. The window would grow by that much on every launch.
+        // Any other kind of GPUI's WindowBounds is saved as GPUI gives it.
+        #[allow(clippy::wildcard_enum_match_arm)]
         let bounds = match window.window_bounds() {
             gpui::WindowBounds::Windowed(frame) => Bounds {
                 origin: frame.origin,

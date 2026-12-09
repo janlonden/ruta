@@ -19,6 +19,8 @@ module_name_repetitions = "allow"
 too_many_lines = "allow"
 # It asks for the attribute on every getter. `#[must_use]` goes by hand on the pure core functions that return a changed value.
 must_use_candidate = "allow"
+# From the restriction group. A match on one of our own enums lists every variant, so a `_` arm doesn't hide the next variant that someone adds. A match on another crate's enum allows it where it stands, with the reason.
+wildcard_enum_match_arm = "warn"
 
 [profile.release]
 lto = "thin"

@@ -31,7 +31,9 @@ impl Images {
             return Images::default();
         };
         let nodes = nodes(&root);
-        // CommonMark uses the first definition of a name.
+        // CommonMark uses the first definition of a name. Each of these picks one kind of
+        // node from the markdown crate's Node.
+        #[allow(clippy::wildcard_enum_match_arm)]
         let definitions = nodes
             .iter()
             .filter_map(|node| match node {
@@ -44,6 +46,7 @@ impl Images {
                 definitions.entry(identifier).or_insert(url);
                 definitions
             });
+        #[allow(clippy::wildcard_enum_match_arm)]
         let referenced: HashMap<String, String> = nodes
             .iter()
             .filter_map(|node| match node {
@@ -54,6 +57,7 @@ impl Images {
                 _ => None,
             })
             .collect();
+        #[allow(clippy::wildcard_enum_match_arm)]
         let files = nodes
             .iter()
             .filter_map(|node| match node {

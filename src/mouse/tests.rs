@@ -238,10 +238,10 @@ const SHIFT: Modifiers = Modifiers {
 };
 
 fn written(step: &Step) -> &[u8] {
-    match step {
-        Step::Write(bytes) => bytes,
-        other => panic!("expected bytes, got {other:?}"),
-    }
+    let Step::Write(bytes) = step else {
+        panic!("expected bytes, got {step:?}")
+    };
+    bytes
 }
 
 #[test]

@@ -78,6 +78,8 @@ pub(crate) fn task_list(node: &Node, source: &str) -> Option<TaskList> {
     let Node::List(list) = node else {
         return None;
     };
+    // A list holds only list items, but the markdown crate's Node doesn't say so.
+    #[allow(clippy::wildcard_enum_match_arm)]
     let items: Vec<&ListItem> = list
         .children
         .iter()
@@ -171,6 +173,8 @@ fn without_indent(line: &str, indent: usize) -> &str {
 }
 
 /// The text of `node` without its Markdown, with a line for each block in it.
+// Every node of the markdown crate's Node but the three that hold blocks prints as its text.
+#[allow(clippy::wildcard_enum_match_arm)]
 fn plain_text(node: &Node) -> String {
     match node {
         Node::List(_) | Node::ListItem(_) | Node::Blockquote(_) => node

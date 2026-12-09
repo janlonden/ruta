@@ -62,6 +62,8 @@ impl Listener {
 }
 
 impl EventListener for Listener {
+    // alacritty's Event has many variants for a window, and the shell host has no window.
+    #[allow(clippy::wildcard_enum_match_arm)]
     fn send_event(&self, event: Event) {
         match event {
             Event::Title(title) => lock(&self.0).title = Some(title),
