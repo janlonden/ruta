@@ -16,7 +16,7 @@ cargo test
 
 The workflow `.github/workflows/check.yml` runs the gate on macOS, Linux on x86_64 and aarch64, and Windows for each push to `main` and each pull request. On Windows the screenshot tests and most window tests are `cfg(unix)`, so the gate there runs the core tests, the tests that need no POSIX shell, and the window tests of `src/windows/tests.rs`, which type `cmd.exe` commands there, and PowerShell commands in `src/windows/tests/shell_integration.rs`. When clippy or a test fails there, `.github/annotate.sh` turns the failure into annotations, which the public API serves at `api.github.com/repos/janlonden/ruta/check-runs/<job id>/annotations` without a login. The job's log needs one.
 
-`./check.sh` runs the same on the Mac: the gate, the gate in the Linux container of `linux/README.md`, and clippy for the Windows target. Run it before a push to `main`. The Windows tests run only in CI.
+`./check.sh` runs the same on the Mac: the gate, the gate in the Linux container of `linux/README.md`, and clippy for the Windows target. Run it before a push to `main`. The Windows tests run only in CI. Each `cargo test` in it stops after 15 minutes, so a test that hangs fails the gate. Only one Linux part runs at a time on the machine, and a second one waits for it.
 
 `install-test.sh` runs `install.sh` with fake `uname` and `curl` and checks which archive it asks for on each machine. With a fake `curl` that serves small archives, it checks that a Mac run installs `Ruta.app` and a Linux run installs the binary and the desktop entry. It runs a copy of `install.sh` whose `/Applications` is a folder of the test, so it never writes to the real one. The macOS and Linux jobs of `check.yml` run it, and so does the `mac` part of `./check.sh`.
 
