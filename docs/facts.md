@@ -40,6 +40,7 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, toml_edit, the three platforms a
 - `App::quit` does nothing on the test platform, so `on_app_quit` handlers run only from `TestAppContext::quit` and the test's teardown. `VisualTestContext::simulate_close` calls the window's should-close handler and returns its answer, and doesn't remove the window.
 - A `#[gpui::test]` function with two `TestAppContext` arguments gets two apps on one executor, which can stand for a quit and a new launch.
 - On Windows `current_headless_renderer` returns `None` and `DirectWriteTextSystem` is `pub(crate)`, so screenshot tests can't run there.
+- `simulate_keystrokes` and `simulate_input` call `Window::dispatch_keystroke`, which sends a key to the key bindings and then its character to the input handler. The macOS window takes another path first (`handle_key_event` in `gpui-pre-macos-0.3.15/src/window.rs`): a key with no character and no Ctrl, Fn or Cmd, such as an arrow or Escape, and every key while text is composed, goes to the macOS input context, which calls `insert_text` or `do_command_by_selector`, and only that call reaches the key bindings. The test platform skips that path, so a key test of a text field can pass while the same key fails in the real app.
 
 ## GPUI Kit (gpui-component and gpui-base 0.12.0)
 
@@ -58,6 +59,7 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, toml_edit, the three platforms a
 - `Editor::appearance(false)` drops the box, border and focus ring. The gutter has its own background, `Theme::highlight_theme.style.editor_gutter_background`. `EditorState::line_number(false)` hides the numbers and is read only when the editor is made. `EditorState::row_bounds(row)` divided by the line height gives how many rows a line wraps onto.
 - Kit's list stops the wheel event, so a wheel listener around `TextView` runs only beside the list. `ScrollBounce` turns a wheel line into `window.line_height()` at event time.
 - Among the views Ruta draws, only Kit's diff reads `colors.muted`.
+- Kit's text field binds its keys in `init` of `gpui-base-0.12.0/src/input/base/state.rs`, in the key context `Input`. Many bindings sit behind `#[cfg(target_os = ..)]`: deleting the previous word is `alt-backspace` on macOS and `ctrl-backspace` elsewhere, and `ctrl-home` and `ctrl-end` exist only off macOS. A key test on the Mac checks only the macOS bindings.
 
 ## alacritty_terminal 0.26 and vte 0.15
 
