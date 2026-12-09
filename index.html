@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ruta, a terminal grid for coding agents</title>
+<meta name="description" content="Ruta is a desktop app for running several coding agents side by side. It marks the terminal whose agent waits for you, shows the git changes in the focused terminal's folder, and keeps the agents running when you quit.">
+<link rel="canonical" href="https://janlonden.github.io/ruta/">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Ruta">
+<meta property="og:title" content="Ruta, a terminal grid for coding agents">
+<meta property="og:description" content="Ruta is a desktop app for running several coding agents side by side. It marks the terminal whose agent waits for you, shows the git changes in the focused terminal's folder, and keeps the agents running when you quit.">
+<meta property="og:url" content="https://janlonden.github.io/ruta/">
+<meta property="og:image" content="https://janlonden.github.io/ruta/images/share.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="The Ruta icon, the phrase and four terminals on the grid.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Ruta, a terminal grid for coding agents">
+<meta name="twitter:description" content="Ruta is a desktop app for running several coding agents side by side. It marks the terminal whose agent waits for you, shows the git changes in the focused terminal's folder, and keeps the agents running when you quit.">
+<meta name="twitter:image" content="https://janlonden.github.io/ruta/images/share.png">
+<meta name="twitter:image:alt" content="The Ruta icon, the phrase and four terminals on the grid.">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body id="top">
+<header class="top">
+<div class="wrap">
+<a class="brand" href="#top"><svg class="logo" viewBox="100 100 624 624" aria-hidden="true"><use href="images/logo.svg#lines"/><use class="logo-cur" href="images/logo.svg#cursor"/></svg>Ruta</a>
+<nav aria-label="Links"><a class="wide" href="#features">Features</a><a href="#before">Before you install</a><a href="https://github.com/janlonden/ruta">GitHub<svg class="ext" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 7.5l5-5M3.5 2.5h4v4"/></svg></a></nav>
+</div>
+</header>
+
+<main>
+<section class="hero">
+<div class="hero-copy wrap">
+<h1>Ruta, a terminal grid for coding agents</h1>
+<p class="pitch">Ruta is a desktop app for running several coding agents side by side. It marks the terminal whose agent waits for you, shows the git changes in the focused terminal's folder, and keeps the agents running when you quit.</p>
+<div class="install" id="install">
+<div>
+<p>macOS and Linux</p>
+<div class="cmd"><span class="ps" aria-hidden="true">$</span><code id="install-sh"><span class="sx-cmd">curl</span> <span class="sx-flag">-fsSL</span> <span class="sx-url">https://github.com/<wbr>janlonden/<wbr>ruta/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.sh</span> <span class="sx-op">|</span> <span class="sx-cmd">sh</span></code><button type="button" class="copy" data-copy="install-sh" aria-label="Copy the install command for macOS and Linux" hidden><svg class="ico-copy" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg><span>Copy</span></button></div>
+</div>
+<div>
+<p>Windows, in PowerShell</p>
+<div class="cmd"><span class="ps" aria-hidden="true">&gt;</span><code id="install-ps1"><span class="sx-cmd">irm</span> <span class="sx-url">https://github.com/<wbr>janlonden/<wbr>ruta/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.ps1</span> <span class="sx-op">|</span> <span class="sx-cmd">iex</span></code><button type="button" class="copy" data-copy="install-ps1" aria-label="Copy the install command for Windows" hidden><svg class="ico-copy" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg><span>Copy</span></button></div>
+</div>
+</div>
+<p class="visually-hidden" id="copy-status" role="status"></p>
+<p class="hero-links"><a class="ver" href="https://github.com/janlonden/ruta/releases/tag/v0.6.1" title="Release notes">Version 0.6.1</a><a href="https://github.com/janlonden/ruta">Open source on GitHub<svg class="ext" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 7.5l5-5M3.5 2.5h4v4"/></svg></a><a href="#before">Before you install</a></p>
+</div>
+
+</section>
+
+<figure class="demo">
+<div class="window"><img src="images/ruta.gif" alt="Four terminals on Ruta's grid. Two of them run Claude Code. One finishes and its title gets a yellow dot. The changes list shows its edits, a diff opens over the terminals, and a drag of a title swaps two terminals." width="960" height="611" loading="lazy" decoding="async"></div>
+</figure>
+
+<p class="contrast narrow"><b>Ruta is a terminal app of its own,</b> so the file tree, the diffs and the notifications are part of its window.</p>
+
+<section class="chapter" id="features" aria-labelledby="c1">
+<div class="wrap">
+<figure style="--fx: 25%; --fy: 55%">
+<div class="shot frame">
+<img src="images/claude-waits.png" alt="Four terminals on the grid. A Claude Code session at the bottom left has finished its answer, and its title has a yellow dot." width="960" height="611" loading="lazy" decoding="async">
+<span class="ring" style="left: 25.1%; top: 55.2%" aria-hidden="true"></span>
+</div>
+</figure>
+<div class="text">
+<h2 id="c1">See which agent waits for you</h2>
+<p>When an agent stops and waits, its terminal gets a yellow dot<span class="im dot" aria-hidden="true"></span> and you get a notification.</p>
+<p class="note">Claude Code needs a hook to report that it waits, and Ruta offers to add it. Other agents get the dot when they ring the bell or send a notification.</p>
+</div>
+</div>
+</section>
+<section class="chapter flip" id="changes" aria-labelledby="c2">
+<div class="wrap">
+<figure style="--fx: 45%; --fy: 45%">
+<div class="shot">
+<picture>
+<source srcset="images/preview-diff-dark.png" media="(prefers-color-scheme: dark)">
+<img src="images/preview-diff-light.png" alt="The sidebar lists four changed files with their added and removed lines. The diff of src/routes.rs is open over the terminals." width="2424" height="1624" loading="lazy" decoding="async">
+</picture>
+</div>
+</figure>
+<div class="text">
+<h2 id="c2">See what changed in each agent's repo</h2>
+<p>The sidebar lists the changed files<span class="im-diff" aria-hidden="true"><span class="a">+12</span> <span class="d">−1</span></span> in the focused terminal's git repo. Open one to see its diff.</p>
+</div>
+</div>
+</section>
+<section class="chapter" id="ended" aria-labelledby="c3">
+<div class="wrap">
+<figure style="--fx: 76%; --fy: 8%">
+<div class="shot">
+<picture>
+<source srcset="images/ended-mark-dark.png" media="(prefers-color-scheme: dark)">
+<img src="images/ended-mark-light.png" alt="Two terminals on the grid and two minimized in the toolbar. The minimized lantern serve has a red cross." width="2424" height="1624" loading="lazy" decoding="async">
+</picture>
+<span class="ring red" style="left: 76.4%; top: 7.4%" aria-hidden="true"></span>
+</div>
+</figure>
+<div class="text">
+<h2 id="c3">Know when a long command ends</h2>
+<p>A long command that ends in a terminal you aren't looking at gets a green check<svg class="im ok" viewBox="0 0 9 7" aria-hidden="true"><path d="M1 3.6l2.3 2.3L8 1"/></svg> or a red cross<svg class="im fail" viewBox="0 0 9 7" aria-hidden="true"><path d="M1.5 0.5l6 6m0-6l-6 6"/></svg>.</p>
+</div>
+</div>
+</section>
+<section class="chapter text-only" id="quit" aria-labelledby="c4">
+<div class="wrap">
+<div class="text">
+<h2 id="c4">Quit Ruta and the agents keep running</h2>
+<p>Quit Ruta and every agent keeps running<span class="im run" aria-hidden="true"></span>. The next launch shows each terminal as you left it.</p>
+</div>
+</div>
+</section>
+<section class="chapter flip" id="keys" aria-labelledby="c5">
+<div class="wrap">
+<figure style="--fx: 50%; --fy: 38%">
+<div class="shot">
+<picture>
+<source srcset="images/command-palette-dark.png" media="(prefers-color-scheme: dark)">
+<img src="images/command-palette-light.png" alt="The command palette over the grid lists commands such as New terminal, Split side by side and Focus left, each with its key." width="2424" height="1624" loading="lazy" decoding="async">
+</picture>
+</div>
+</figure>
+<div class="text">
+<h2 id="c5">Drive the grid with keys</h2>
+<p>Split, swap, resize and zoom terminals with keys. The command palette lists every command.</p>
+<div class="play">
+<div class="play-frame" id="play-frame" aria-hidden="true">
+<div class="pwin" id="pwin"><span class="lights"><i></i><i></i><i></i></span><span class="where"><span>~/code/lantern</span><span>main</span></span><div class="pgrid" id="pgrid"></div></div>
+</div>
+<div class="play-keys" role="group" aria-label="Grid commands" hidden>
+<button type="button" data-act="side">Split side by side <kbd data-keys="side"><span class="m">⌘</span>D</kbd></button>
+<button type="button" data-act="stack">Split one above the other <kbd data-keys="stack"><span class="m">⇧⌘</span>D</kbd></button>
+<button type="button" data-act="zoom" aria-pressed="false">Zoom <kbd data-keys="zoom"><span class="m">⇧⌘</span>↩</kbd></button>
+<button type="button" data-act="close">Close terminal <kbd data-keys="close"><span class="m">⌘</span>W</kbd></button>
+</div>
+<p class="play-hint">Click a terminal to focus it.</p>
+<p class="visually-hidden" id="play-status" role="status"></p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="trust" id="before" aria-labelledby="before-h">
+<div class="wrap">
+<h2 id="before-h">Before you install</h2>
+<dl>
+<div><dt>What it runs on</dt><dd>macOS 12 or newer, Linux on <code>x86_64</code> or <code>aarch64</code> (<code>glibc 2.35</code> or newer), and Windows 11.</dd></div>
+<div><dt>The macOS signature</dt><dd>Apple hasn't notarized the app. Installed with the install command, it opens without a warning.</dd></div>
+<div><dt>Updates</dt><dd>Ruta checks GitHub for a new release once a day and offers to install it. <a href="https://github.com/janlonden/ruta/blob/main/docs/install.md">How to uninstall<svg class="ext" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 7.5l5-5M3.5 2.5h4v4"/></svg></a>.</dd></div>
+</dl>
+<h2 class="again">Install</h2>
+<div class="install" id="install-again">
+<div>
+<p>macOS and Linux</p>
+<div class="cmd"><span class="ps" aria-hidden="true">$</span><code id="install-sh-2"><span class="sx-cmd">curl</span> <span class="sx-flag">-fsSL</span> <span class="sx-url">https://github.com/<wbr>janlonden/<wbr>ruta/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.sh</span> <span class="sx-op">|</span> <span class="sx-cmd">sh</span></code><button type="button" class="copy" data-copy="install-sh-2" aria-label="Copy the install command for macOS and Linux" hidden><svg class="ico-copy" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg><span>Copy</span></button></div>
+</div>
+<div>
+<p>Windows, in PowerShell</p>
+<div class="cmd"><span class="ps" aria-hidden="true">&gt;</span><code id="install-ps1-2"><span class="sx-cmd">irm</span> <span class="sx-url">https://github.com/<wbr>janlonden/<wbr>ruta/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.ps1</span> <span class="sx-op">|</span> <span class="sx-cmd">iex</span></code><button type="button" class="copy" data-copy="install-ps1-2" aria-label="Copy the install command for Windows" hidden><svg class="ico-copy" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg><span>Copy</span></button></div>
+</div>
+</div>
+</div>
+</section>
+</main>
+
+<footer>
+<div class="wrap">
+<span class="sign"><svg class="logo" viewBox="100 100 624 624" aria-hidden="true"><use href="images/logo.svg#lines"/><use href="images/logo.svg#cursor"/></svg>Ruta 0.6.1, MIT or Apache 2.0</span>
+<nav aria-label="Footer"><a href="https://github.com/janlonden/ruta">GitHub<svg class="ext" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 7.5l5-5M3.5 2.5h4v4"/></svg></a><a href="https://github.com/janlonden/ruta/releases">Releases<svg class="ext" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 7.5l5-5M3.5 2.5h4v4"/></svg></a><a href="https://github.com/janlonden/ruta/blob/main/docs/install.md">Install<svg class="ext" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 7.5l5-5M3.5 2.5h4v4"/></svg></a></nav>
+</div>
+</footer>
+
+<script>
+// Keys show as the reader's platform types them: Ruta's macOS defaults on a Mac, its Linux and Windows defaults elsewhere.
+var MAC = /Mac|iPhone|iPad/.test(navigator.platform || "");
+(function () {
+  var KEYS = {
+    side: ["⌘", "D", "Ctrl+Shift+", "D"], stack: ["⇧⌘", "D", "Ctrl+Shift+", "S"],
+    zoom: ["⇧⌘", "↩", "Ctrl+Shift+", "Enter"], close: ["⌘", "W", "Ctrl+Shift+", "W"]
+  };
+  document.documentElement.classList.toggle("mac", MAC);
+  document.querySelectorAll("kbd[data-keys]").forEach(function (k) {
+    var d = KEYS[k.dataset.keys], i = MAC ? 0 : 2;
+    k.innerHTML = '<span class="m">' + d[i] + "</span>" + d[i + 1];
+  });
+})();
+
+// The copy buttons.
+(function () {
+  if (!navigator.clipboard) return;
+  var status = document.getElementById("copy-status");
+  document.querySelectorAll("button[data-copy]").forEach(function (button) {
+    var label = button.getAttribute("aria-label");
+    var text = button.querySelector("span");
+    var timer;
+    button.insertAdjacentHTML("afterbegin", '<svg class="ok" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="M3 8.5l3.2 3.2L13 4.5"/></svg>');
+    button.hidden = false;
+    button.addEventListener("click", function () {
+      var command = document.getElementById(button.dataset.copy).textContent;
+      navigator.clipboard.writeText(command).then(function () {
+        text.textContent = "Copied";
+        button.setAttribute("aria-label", "Copied");
+        button.classList.add("copied");
+        status.textContent = "Copied the command.";
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          text.textContent = "Copy";
+          button.setAttribute("aria-label", label);
+          button.classList.remove("copied");
+          status.textContent = "";
+        }, 2000);
+      }, function () {
+        // The browser refused the clipboard, so the command is selected for a copy by hand.
+        getSelection().selectAllChildren(document.getElementById(button.dataset.copy));
+      });
+    });
+  });
+})();
+
+// A small model of Ruta's grid: 24 by 12 cells, terminals on whole cells that never overlap.
+var RUTA = (function () {
+  var COLS = 24, ROWS = 12, RM = matchMedia("(prefers-reduced-motion: reduce)");
+  function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+
+  function gridModel(root, G) {
+    var CW = G.w / COLS, RH = G.h / ROWS;
+    function box(c) { return { x: G.x + c.c * CW + 3, y: G.y + c.r * RH + 3, w: c.w * CW - 6, h: c.h * RH - 6 }; }
+    var m = { terms: [], focused: null, box: box };
+    m.focus = function (t) { m.terms.forEach(function (x) { x.focus(x === t); }); m.focused = t; };
+    function Term(cells, title) {
+      this.el = el("div", "t");
+      this.inner = el("div", "t-in");
+      this.title = el("div", "t-title");
+      this.mark = el("i", "mk");
+      this.name = el("span", null);
+      this.body = el("div", "t-body");
+      this.title.append(this.mark, this.name);
+      this.inner.append(this.title, this.body);
+      this.el.append(this.inner);
+      root.append(this.el);
+      this.cells = cells;
+      this.setTitle(title || "zsh");
+      this.place(box(cells));
+    }
+    // The box the terminal is drawn at this frame, mid-move included, so a click during a move starts from where the reader sees it.
+    Term.prototype.drawn = function () {
+      var c = getComputedStyle(this.el);
+      return { x: parseFloat(c.left), y: parseFloat(c.top), w: parseFloat(c.width), h: parseFloat(c.height) };
+    };
+    Term.prototype.place = function (b) {
+      if (this.anim) this.anim.cancel();
+      var s = this.el.style;
+      s.left = b.x + "px"; s.top = b.y + "px"; s.width = b.w + "px"; s.height = b.h + "px";
+      this.b = b;
+      this.trim(b);
+    };
+    // Draws the terminal at box b. The new move replaces a running one, and the end state is set at once, so no late finish can undo a newer command.
+    Term.prototype.show = function (b, dur) {
+      var a = this.drawn();
+      this.place(b);
+      if (a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h) return Promise.resolve();
+      function kf(r) { return { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" }; }
+      this.anim = this.el.animate([kf(a), kf(b)], { duration: RM.matches ? 1 : dur || 520, easing: "cubic-bezier(.2,.8,.2,1)" });
+      return this.anim.finished.catch(function () {});
+    };
+    Term.prototype.moveTo = function (cells, dur) {
+      this.cells = cells;
+      return this.show(box(cells), dur);
+    };
+    Term.prototype.rows = function (b) { return Math.max(1, Math.floor((b.h - 32) / 16)); };
+    Term.prototype.trim = function (b) { var n = this.rows(b || this.b); while (this.body.children.length > n) this.body.firstChild.remove(); };
+    Term.prototype.line = function (html) { var d = el("div", null, html || ""); this.body.append(d); this.trim(); return d; };
+    Term.prototype.setTitle = function (t) { this.name.textContent = t; };
+    Term.prototype.focus = function (on) { this.el.classList.toggle("focus", on); };
+
+    // The demo keeps its splits as a tree: each split node holds the two halves. A close hands the space back to the other half,
+    // so the grid never gets a hole. Ruta's own grid lets neighbours grow instead, which can leave one, and its next new terminal fills it.
+    m.root = null;
+    m.start = function (title) {
+      var t = new Term({ c: 0, r: 0, w: COLS, h: ROWS }, title);
+      m.terms = [t]; m.root = { t: t }; m.focus(t);
+      return t;
+    };
+    function layout(node, c) {
+      if (node.t) { node.c = c; return; }
+      if (node.side) { var w = Math.floor(c.w / 2); layout(node.a, { c: c.c, r: c.r, w: w, h: c.h }); layout(node.b, { c: c.c + w, r: c.r, w: c.w - w, h: c.h }); }
+      else { var h = Math.floor(c.h / 2); layout(node.a, { c: c.c, r: c.r, w: c.w, h: h }); layout(node.b, { c: c.c, r: c.r + h, w: c.w, h: c.h - h }); }
+    }
+    function leaves(node, out) { if (node.t) out.push(node); else { leaves(node.a, out); leaves(node.b, out); } return out; }
+    function path(node, t) { if (node.t) return node.t === t ? [node] : null; var p = path(node.a, t) || path(node.b, t); return p ? [node].concat(p) : null; }
+    function same(a, b) { return a && a.c === b.c && a.r === b.r && a.w === b.w && a.h === b.h; }
+    // Lays the tree out on the grid and moves each terminal whose cells changed. A terminal already headed for its cells keeps its move.
+    function apply() {
+      layout(m.root, { c: 0, r: 0, w: COLS, h: ROWS });
+      leaves(m.root, []).forEach(function (l) { if (!same(l.t.cells, l.c) || !same(l.t.b, box(l.c))) l.t.moveTo(l.c); });
+    }
+
+    // Splits the focused terminal in half. The focused terminal keeps the left or top half; the new one takes the other half and the focus.
+    m.split = function (t, sideBySide, title) {
+      var c = t.cells;
+      if (sideBySide ? Math.floor(c.w / 2) < 4 : Math.floor(c.h / 2) < 2) return null;
+      var p = path(m.root, t), leaf = p[p.length - 1];
+      var n = new Term(c, title);
+      var nb = box(c);
+      // The new terminal starts as a sliver at the far edge and opens from there.
+      n.place(sideBySide ? { x: nb.x + nb.w, y: nb.y, w: 0, h: nb.h } : { x: nb.x, y: nb.y + nb.h, w: nb.w, h: 0 });
+      n.cells = null;
+      leaf.side = sideBySide; leaf.a = { t: t }; leaf.b = { t: n }; delete leaf.t;
+      apply();
+      m.terms.push(n);
+      m.focus(n);
+      return n;
+    };
+    // Closes a terminal. The other half of its split takes its space, and the first terminal there gets the focus.
+    m.close = function (t) {
+      var p = path(m.root, t), parent = p[p.length - 2], gp = p[p.length - 3];
+      var other = parent.a.t === t ? parent.b : parent.a;
+      if (!gp) m.root = other; else if (gp.a === parent) gp.a = other; else gp.b = other;
+      m.terms = m.terms.filter(function (x) { return x !== t; });
+      t.el.classList.add("out");
+      setTimeout(function () { t.el.remove(); }, 400);
+      apply();
+      return leaves(other, [])[0].t;
+    };
+
+    m.Term = Term;
+    return m;
+  }
+  return { gridModel: gridModel, RM: RM };
+})();
+
+// The grid in chapter 5. Each button runs the command of its label on the focused terminal, and a click on a terminal focuses it.
+(function () {
+  var frame = document.getElementById("play-frame");
+  var pwin = document.getElementById("pwin");
+  var pgrid = document.getElementById("pgrid");
+  var keys = document.querySelector(".play-keys");
+  var status = document.getElementById("play-status");
+  function fit() { pwin.style.setProperty("--s", frame.clientWidth / 520); }
+  fit();
+  new ResizeObserver(fit).observe(frame);
+  var M = RUTA.gridModel(pgrid, { x: 6, y: 30, w: 508, h: 294 });
+  var FULL = { c: 0, r: 0, w: 24, h: 12 };
+  var zoomBtn = keys.querySelector('[data-act="zoom"]');
+  var closeBtn = keys.querySelector('[data-act="close"]');
+  var zoomed = null;
+  function add(t) {
+    t.line('<span class="c-acc">lantern</span> $ <span class="blk"></span>');
+    t.el.addEventListener("click", function () { if (M.terms.indexOf(t) < 0) return; unzoom(); M.focus(t); });
+  }
+  function unzoom() {
+    if (!zoomed) return;
+    var z = zoomed; zoomed = null;
+    pgrid.classList.remove("zoomed");
+    zoomBtn.setAttribute("aria-pressed", "false");
+    z.show(M.box(z.cells)).then(function () { if (z !== zoomed) z.el.classList.remove("zt"); });
+  }
+  function refuse() {
+    if (RUTA.RM.matches || !M.focused) return;
+    M.focused.inner.animate({ transform: ["translateX(0)", "translateX(-6px)", "translateX(5px)", "translateX(-3px)", "translateX(0)"] }, { duration: 320 });
+  }
+  function say(name) {
+    var n = M.terms.length;
+    status.textContent = name + ": " + n + (n === 1 ? " terminal" : " terminals") + (zoomed ? ", one zoomed" : "") + ".";
+    closeBtn.setAttribute("aria-disabled", n < 2);
+  }
+  add(M.start());
+  keys.hidden = false;
+  closeBtn.setAttribute("aria-disabled", "true");
+  keys.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    var act = b.dataset.act, name = b.firstChild.textContent.trim();
+    if (act === "side" || act === "stack") {
+      unzoom();
+      var n = M.split(M.focused, act === "side");
+      if (n) add(n); else return refuse();
+    } else if (act === "zoom") {
+      if (zoomed) unzoom();
+      else {
+        // A zoom draws the terminal over the grid and keeps its cells, as Ruta does.
+        var z = zoomed = M.focused;
+        z.el.classList.add("zt");
+        pgrid.classList.add("zoomed");
+        z.show(M.box(FULL));
+        b.setAttribute("aria-pressed", "true");
+      }
+    } else if (act === "close") {
+      if (M.terms.length < 2) return refuse();
+      unzoom();
+      M.focus(M.close(M.focused));
+    }
+    say(name);
+  });
+})();
+
+// The rings on the stills pulse only while their chapter is on screen.
+(function () {
+  var io = new IntersectionObserver(function (es) { es.forEach(function (e) { e.target.classList.toggle("on", e.isIntersecting); }); });
+  document.querySelectorAll(".chapter").forEach(function (c) { io.observe(c); });
+})();
+
+// A still that hasn't loaded yet waits hidden, then fades in.
+document.querySelectorAll("img[loading=lazy]").forEach(function (img) {
+  if (img.complete) return;
+  img.classList.add("wait");
+  function done() { img.classList.remove("wait"); }
+  img.addEventListener("load", done, { once: true });
+  img.addEventListener("error", done, { once: true });
+});
+
+// While the reader is on another tab, this tab's icon gets Ruta's yellow dot, the way a waiting terminal does.
+(function () {
+  var link = document.querySelector('link[rel="icon"]');
+  if (!link || !window.fetch) return;
+  var plain = link.href, dotted = null;
+  fetch(plain).then(function (r) { return r.text(); }).then(function (svg) {
+    dotted = "data:image/svg+xml," + encodeURIComponent(svg.replace("</svg>", '<circle cx="840" cy="184" r="150" fill="#f5c542" stroke="#151516" stroke-width="44"/></svg>'));
+  }, function () {});
+  document.addEventListener("visibilitychange", function () { if (dotted) link.href = document.hidden ? dotted : plain; });
+})();
+</script>
+</body>
+</html>
