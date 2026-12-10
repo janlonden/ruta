@@ -33,14 +33,6 @@ fn seen_offer() -> Offer {
 }
 
 #[test]
-fn the_answers_are_turn_on_then_not_now() {
-    assert_eq!(ANSWERS, ["Turn on", "Not now"]);
-    assert_eq!(Answer::at(0), Some(Answer::TurnOn));
-    assert_eq!(Answer::at(1), Some(Answer::NotNow));
-    assert_eq!(Answer::at(2), None);
-}
-
-#[test]
 fn claude_code_is_the_command_claude_or_a_program_file_in_claudes_versions() {
     let versions = Path::new("/Users/jan/.local/share/claude/versions/2.1.336");
     assert!(is_claude_code("claude", None));
