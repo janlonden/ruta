@@ -5,7 +5,7 @@
 #
 # Usage: macos/bundle.sh [binary]
 #
-# Given a binary, such as the universal one that the release workflow joins with lipo, the
+# Given a binary, such as the Apple Silicon or the Intel build of the release workflow, the
 # script wraps that binary and builds nothing.
 set -eu
 

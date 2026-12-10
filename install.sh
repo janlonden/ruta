@@ -20,12 +20,17 @@ fail() {
     exit 1
 }
 
-# The archive of this machine's platform. The macOS archive holds an app for Apple Silicon
-# and Intel.
+# The archive of this machine's platform. On macOS the hardware decides, and not `uname -m`,
+# which prints x86_64 in a shell under Rosetta on Apple Silicon. An Intel Mac lacks the key
+# hw.optional.arm64, so sysctl fails there.
 archive_name() {
     case "$(uname -s)" in
     Darwin)
-        echo ruta-macos.tar.gz
+        if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then
+            echo ruta-macos-arm64.tar.gz
+        else
+            echo ruta-macos-x86_64.tar.gz
+        fi
         ;;
     Linux)
         case "$(uname -m)" in
@@ -113,7 +118,7 @@ main() {
     trap 'rm -rf "$folder"' EXIT
     download "$archive" "$folder"
     case "$archive" in
-    ruta-macos.tar.gz) install_macos "$folder" ;;
+    ruta-macos-*) install_macos "$folder" ;;
     ruta-linux-*) install_linux "$folder" ;;
     *) fail "install.sh has no install step for $archive. Nothing was installed." ;;
     esac

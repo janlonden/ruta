@@ -2,7 +2,7 @@
 
 macOS posts notifications only for an app bundle. `bundle.sh` builds the release binary and writes `target/release/Ruta.app` around it, with the bundle identifier `io.github.janlonden.ruta`, the name "Ruta" and the icon. It signs the bundle ad hoc with `codesign --force -s -`, which needs no certificate and no Apple account. `docs/adr/0003-a-local-app-bundle-for-notifications-on-macos.md` has the reasons.
 
-Given a binary, `bundle.sh` wraps that one and builds nothing. The release workflow gives it the universal binary that `lipo` joins from the Apple Silicon and the Intel build.
+Given a binary, `bundle.sh` wraps that one and builds nothing. The release workflow gives it the Apple Silicon build and then the Intel build, and packs each app in an archive of its own.
 
 ## Build and start
 

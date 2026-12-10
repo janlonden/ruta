@@ -51,28 +51,27 @@ jobs:
       # has the dependencies that the gate tested. The runner has Apple Silicon and builds the
       # Intel binary as a cross build, which needs no other toolchain on macOS.
       - run: cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
-      # One universal binary in the app runs on both kinds of Mac, so the release has one
-      # macOS archive and install.sh needs no check of the hardware.
-      - run: |
-          mkdir -p target/universal
-          lipo -create -output target/universal/ruta \
-            target/aarch64-apple-darwin/release/ruta target/x86_64-apple-darwin/release/ruta
-      - run: macos/bundle.sh target/universal/ruta
-      # One `-verify_arch` per architecture, because lipo can list them in any order, and the
-      # lipo of the Command Line Tools refuses more than one (docs/facts.md, "macOS").
-      - name: Check that the app holds both architectures
+      # Each kind of Mac gets an archive with an app of its own architecture, so no Mac
+      # downloads the code of the other (docs/adr/0014-one-macos-archive-for-each-kind-of-mac.md).
+      # bundle.sh writes target/release/Ruta.app over the last one, so each app is packed before
+      # the next is bundled.
+      - name: Bundle and pack an app for each kind of Mac
         run: |
           binary=target/release/Ruta.app/Contents/MacOS/ruta
-          for arch in x86_64 arm64; do
+          for arch in arm64 x86_64; do
+            # Rust names Apple Silicon aarch64, where lipo and the archive's name say arm64.
+            target=$(echo "$arch" | sed 's/arm64/aarch64/')-apple-darwin
+            macos/bundle.sh "target/$target/release/ruta"
             lipo "$binary" -verify_arch "$arch" ||
-              { echo "The app's binary has the architectures '$(lipo -archs "$binary")', without $arch."; exit 1; }
+              { echo "The app for $arch has a binary of '$(lipo -archs "$binary")'."; exit 1; }
+            archive=ruta-macos-$arch.tar.gz
+            tar -czf "$archive" -C target/release Ruta.app
+            shasum -a 256 "$archive" >"$archive.sha256"
           done
-      - name: Upload Ruta.app
+      - name: Upload the apps
         run: |
-          archive=ruta-macos.tar.gz
-          tar -czf "$archive" -C target/release Ruta.app
-          shasum -a 256 "$archive" >"$archive.sha256"
-          gh release upload "$TAG" "$archive" "$archive.sha256"
+          gh release upload "$TAG" ruta-macos-arm64.tar.gz ruta-macos-arm64.tar.gz.sha256 \
+            ruta-macos-x86_64.tar.gz ruta-macos-x86_64.tar.gz.sha256
 
   linux:
     needs: draft

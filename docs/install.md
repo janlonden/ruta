@@ -8,7 +8,7 @@ On macOS the script puts `Ruta.app` in `/Applications`, or in `~/Applications` w
 
 The app has an ad-hoc signature and Apple hasn't notarized it. The script downloads it with curl, which doesn't mark the file as downloaded, so macOS opens it without a warning. `docs/adr/0004-releases-with-an-install-script.md` has the reasons for this setup.
 
-The app needs macOS 12 or newer. It holds one binary for Apple Silicon and one for Intel, and macOS starts the one for its processor. Jan tests Ruta only on Apple Silicon, so the Intel build is built and untested.
+The app needs macOS 12 or newer. The script installs the app for your Mac's processor, Apple Silicon or Intel, also when the shell runs under Rosetta. An app copied from an Apple Silicon Mac doesn't start on an Intel Mac. Jan tests Ruta only on Apple Silicon, so the Intel build is built and untested.
 
 On Windows 11, in PowerShell:
 
