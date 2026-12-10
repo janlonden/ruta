@@ -49,18 +49,18 @@ fn a_d_mark_with_code_1_makes_the_exit_status_failed_and_code_0_makes_it_clean(
     });
 }
 
-/// Opens a window whose ended mark on the grid takes a command of `notify_after_seconds`,
-/// with two terminals side by side and the first one focused. Returns the second one.
+/// Opens a window whose ended mark on the grid takes a command of `NOTIFY_AFTER`, with two
+/// terminals side by side and the first one focused. Returns the second one.
 fn open_two(
     name: &str,
-    notify_after_seconds: u64,
     cx: &mut TestAppContext,
 ) -> (WindowHandle<RutaWindow>, VisualTestContext, TerminalId) {
     let (window, mut cx) = open(&testing::folder(name), cx);
-    change_config(
-        &format!("notify-after-seconds = {notify_after_seconds}\n"),
-        &mut cx,
-    );
+    // The config file takes whole seconds, so the threshold goes into the config directly.
+    let mut config = Config::parse("", Platform::current()).unwrap();
+    config.notify_after = NOTIFY_AFTER;
+    cx.update(|_, cx| settings::apply(Ok(config), cx));
+    cx.run_until_parked();
     activate(&window, &mut cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
     let second = focused(&window, &mut cx);
@@ -69,15 +69,18 @@ fn open_two(
     (window, cx, second)
 }
 
-/// A command that runs `sleep 1.5` and fails with exit code 1, between the marks that a shell
-/// with integration prints around it.
-const LONG_FAILURE: &[u8] = b"printf '\\033]133;C\\007'; sleep 1.5; printf '\\033]133;D;1\\007'\r";
+/// The run time from which a command in a window of `open_two` is long.
+const NOTIFY_AFTER: Duration = Duration::from_millis(100);
+
+/// A command that runs `sleep 0.6`, half a second longer than `NOTIFY_AFTER`, and fails with
+/// exit code 1, between the marks that a shell with integration prints around it.
+const LONG_FAILURE: &[u8] = b"printf '\\033]133;C\\007'; sleep 0.6; printf '\\033]133;D;1\\007'\r";
 
 #[gpui::test]
 fn a_long_command_that_fails_in_a_terminal_without_the_focus_gets_the_red_mark_and_a_notification(
     cx: &mut TestAppContext,
 ) {
-    let (window, mut cx, second) = open_two("ended-long", 1, cx);
+    let (window, mut cx, second) = open_two("ended-long", cx);
     write_to_shell(&window, second, LONG_FAILURE, &mut cx);
     wait_for("the red ended mark", &mut cx, |cx| {
         mark(&window, second, cx) == Mark::Ended(Ending::Failed)
@@ -98,12 +101,12 @@ fn a_long_command_that_fails_in_a_terminal_without_the_focus_gets_the_red_mark_a
 fn a_notification_sequence_after_a_long_command_posts_beside_the_ended_marks_notification(
     cx: &mut TestAppContext,
 ) {
-    let (window, mut cx, second) = open_two("ended-and-osc-777", 1, cx);
+    let (window, mut cx, second) = open_two("ended-and-osc-777", cx);
     cx.deactivate_window();
     write_to_shell(
         &window,
         second,
-        b"printf '\\033]133;C\\007'; sleep 1.5; printf '\\033]133;D;1\\007'; \
+        b"printf '\\033]133;C\\007'; sleep 0.6; printf '\\033]133;D;1\\007'; \
           printf '\\033]777;notify;Gemini CLI;Waiting for you\\007'\r",
         &mut cx,
     );
