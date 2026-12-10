@@ -140,7 +140,7 @@ fn a_variable_of_the_env_table_reaches_the_next_new_terminal_only(cx: &mut TestA
     let second = focused(&window, &mut cx);
     assert_ne!(first, second);
     // The typed line shows `$(printenv RUTA_TEST)` itself, so only the output has `<yes>`.
-    type_line("echo \"<$(printenv RUTA_TEST)>\"", &mut cx);
+    testing::type_line_at_once("echo \"<$(printenv RUTA_TEST)>\"", &mut cx);
     wait_for("printenv prints the variable", &mut cx, |cx| {
         screen_text(&window, second, cx).contains("<yes>")
     });
@@ -519,7 +519,7 @@ fn a_command_bound_to_an_editing_key_wins_over_the_bytes(cx: &mut TestAppContext
 
     cx.simulate_keystrokes(&crate::test_keys("cmd-alt-left"));
     assert_eq!(focused(&window, &mut cx), first);
-    type_line("after", &mut cx);
+    testing::type_line_at_once("after", &mut cx);
     wait_for("cat prints the line", &mut cx, |cx| {
         screen_text(&window, first, cx).contains("after")
     });

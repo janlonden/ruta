@@ -26,7 +26,7 @@ pub(super) fn run(
     id: TerminalId,
     cx: &mut VisualTestContext,
 ) {
-    type_line(&format!("clear; {command}"), cx);
+    testing::type_line_at_once(&format!("clear; {command}"), cx);
     wait_for("the shell prints the line", cx, |cx| {
         screen_text(window, id, cx).starts_with(shown)
     });
@@ -102,7 +102,7 @@ fn a_click_with_the_link_modifier_in_mouse_mode_opens_the_link_and_reports_nothi
         &mut cx,
     );
     // The program clears nothing, so the URL stays on the first line.
-    type_line(
+    testing::type_line_at_once(
         "sh -c 'stty -echo -icanon; printf \"\\033[?1000h\\033[?1006h\"; exec cat -v'",
         &mut cx,
     );

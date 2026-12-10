@@ -1,6 +1,6 @@
-//! What the tests of every area share: scratch folders, git repos, the shell they start and
-//! the wait for something that a shell, git or a file watcher makes true. This module is
-//! compiled only for tests.
+//! What the tests of every area share: scratch folders, git repos, the shell they start, the
+//! wait for something that a shell, git or a file watcher makes true, and a line typed into a
+//! window at once. This module is compiled only for tests.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 #[cfg(unix)]
 use alacritty_terminal::vte::ansi::Rgb;
+
+use gpui::{Keystroke, VisualTestContext};
 
 use crate::shell_host::ShellStart;
 use crate::shell_integration::ShellIntegration;
@@ -294,6 +296,32 @@ pub(crate) fn png(width: u32, height: u32, color: Rgb) -> Vec<u8> {
         .write_to(&mut bytes, image::ImageFormat::Png)
         .unwrap();
     bytes.into_inner()
+}
+
+/// Types `text` into the view that has the keyboard as one input event, as an input method
+/// commits its text. The window draws once for the text instead of once per character, so a
+/// test whose check doesn't depend on single keys types its lines this way.
+pub(crate) fn type_at_once(text: &str, cx: &mut VisualTestContext) {
+    // A keystroke with an empty key matches no binding and sends no bytes from a terminal's
+    // key handler, so GPUI hands its text to the input handler. `simulate_input` sends such
+    // empty keys too, at both ends of its text.
+    cx.update(|window, cx| {
+        window.dispatch_keystroke(
+            Keystroke {
+                modifiers: gpui::Modifiers::default(),
+                key: String::new(),
+                key_char: Some(text.into()),
+            },
+            cx,
+        )
+    });
+    cx.run_until_parked();
+}
+
+/// Types `line` at once into the view that has the keyboard and presses Enter.
+pub(crate) fn type_line_at_once(line: &str, cx: &mut VisualTestContext) {
+    type_at_once(line, cx);
+    cx.simulate_keystrokes(&crate::test_keys("enter"));
 }
 
 #[cfg(unix)]

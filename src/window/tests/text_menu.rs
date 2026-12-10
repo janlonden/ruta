@@ -24,7 +24,7 @@ fn copy_in_the_menu_of_the_text_copies_the_selection(cx: &mut TestAppContext) {
     // No `clear` before the command: the `clear` of Linux's ncurses erases the scrollback
     // after the screen (`CSI 3 J` last), and the one of macOS before it, so the copied text
     // would start with the output line only on Linux.
-    type_line("echo copy-$((6*7))", &mut cx);
+    testing::type_line_at_once("echo copy-$((6*7))", &mut cx);
     wait_for("the shell prints the line", &mut cx, |cx| {
         screen_text(&window, id, cx).contains("copy-42")
     });

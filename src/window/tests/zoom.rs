@@ -30,7 +30,7 @@ fn cmd_shift_enter_fills_the_grid_with_the_focused_terminal_and_brings_the_grid_
     assert_eq!(columns_and_rows(&window, first, &mut cx), first_size);
     assert!(has_keyboard(&window, second, &mut cx));
 
-    type_line("stty size", &mut cx);
+    testing::type_line_at_once("stty size", &mut cx);
     let expected = format!("{} {}", whole.1, whole.0);
     wait_for("the shell reports the zoomed size", &mut cx, |cx| {
         screen_text(&window, second, cx).contains(&expected)

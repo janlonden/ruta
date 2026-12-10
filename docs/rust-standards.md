@@ -132,6 +132,7 @@ The code is fast by construction, and no benchmarks check it. These rules are ch
 - A pure core function has plain unit tests with no GPUI. A property of the core that must hold for all inputs (rectangles never overlap) has a test that checks many inputs.
 - A test of many generated cases takes its count from `testing::cases`, which gives a small count by default and the full count when `RUTA_TEST_CASES=all` is set, as CI sets it.
 - A behavior of the app has a window test with simulated events. A window test drives the app the way a user does: a key, a click, a drag.
+- A window draws again after each typed key, so a test types a line as one input event with `testing::type_line_at_once`, as an input method commits text. A test of what typed keys do types key by key with `type_line` or `simulate_input`: the keys of a terminal, the fields, find, the palette and the sidebar's letter jump.
 - A test name is a sentence about behavior, such as `a_resize_moves_every_terminal_that_shares_the_edge`. It does not name the function.
 - A refactor keeps every test and its meaning. A test is rewritten only to remove repetition or to follow a rename, and it never gets weaker.
 - The one exception is a test that is deleted. A test may be deleted only when one of these rules holds, and the body of the commit that deletes it names the rule:

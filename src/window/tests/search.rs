@@ -19,7 +19,7 @@ fn print_three_matches(
     id: TerminalId,
     cx: &mut VisualTestContext,
 ) {
-    type_line(
+    testing::type_line_at_once(
         "for n in 1 2 3; do printf 'fou%s %s\\n' nd $n; seq 1 100; done; echo done-$((6*7))",
         cx,
     );
@@ -244,7 +244,7 @@ fn output_while_the_row_is_open_counts_new_matches_and_keeps_the_current_one(
     let id = focused(&window, &mut cx);
     print_three_matches(&window, id, &mut cx);
     // The shell prints a fourth match and 50 lines after it once it reads a line.
-    type_line("read x; printf 'fou%s 4\\n' nd; seq 1 50", &mut cx);
+    testing::type_line_at_once("read x; printf 'fou%s 4\\n' nd; seq 1 50", &mut cx);
     press("cmd-f", &mut cx);
     cx.simulate_input("found ");
     press("enter", &mut cx);
@@ -289,7 +289,7 @@ fn output_during_the_pause_after_a_search_is_found_when_the_pause_ends(cx: &mut 
     print_three_matches(&window, id, &mut cx);
     // Once the shell reads a line, it prints a line, which starts the pause, and a fourth match
     // after a wait.
-    type_line(
+    testing::type_line_at_once(
         "read x; echo first; sleep 0.3; printf 'fou%s 4\\n' nd",
         &mut cx,
     );
@@ -333,7 +333,7 @@ fn on_the_alternate_screen_the_search_covers_the_screen_only(cx: &mut TestAppCon
     let id = focused(&window, &mut cx);
     print_three_matches(&window, id, &mut cx);
     // A fourth match on the alternate screen, which stays while the shell waits for a line.
-    type_line("printf '\\033[?1049hfou%s 4\\n' nd; read x", &mut cx);
+    testing::type_line_at_once("printf '\\033[?1049hfou%s 4\\n' nd; read x", &mut cx);
     wait_for("the shell prints on the alternate screen", &mut cx, |cx| {
         screen_text(&window, id, cx).contains("found 4")
     });
@@ -513,7 +513,7 @@ fn cmd_f_in_the_open_row_selects_the_query_so_typing_replaces_it(cx: &mut TestAp
 fn the_link_modifier_shows_no_link_while_the_search_row_has_the_keyboard(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("find-link"), cx);
     let id = focused(&window, &mut cx);
-    type_line("clear; echo https://example.com/$((6*7))", &mut cx);
+    testing::type_line_at_once("clear; echo https://example.com/$((6*7))", &mut cx);
     wait_for("the shell prints the URL", &mut cx, |cx| {
         screen_text(&window, id, cx).starts_with("https://example.com/42")
     });

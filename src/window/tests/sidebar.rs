@@ -60,7 +60,7 @@ fn running_cd_in_a_terminal_moves_the_sidebar_to_the_new_folder(cx: &mut TestApp
     wait_for("the sidebar shows the first repo", &mut cx, |cx| {
         entries(&window, cx) == ["first.txt"]
     });
-    type_line(&format!("cd '{}'", second.join("src").display()), &mut cx);
+    testing::type_line_at_once(&format!("cd '{}'", second.join("src").display()), &mut cx);
     wait_for("the sidebar shows the second repo's root", &mut cx, |cx| {
         root(&window, cx) == Some(second.clone()) && entries(&window, cx) == ["src"]
     });
@@ -74,7 +74,7 @@ fn focusing_a_terminal_in_another_worktree_shows_its_tree_and_changes(cx: &mut T
     write(&repo, "b.txt", "b\n");
     let (window, mut cx) = open(&repo, cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
-    type_line(&format!("cd '{}'", worktree.display()), &mut cx);
+    testing::type_line_at_once(&format!("cd '{}'", worktree.display()), &mut cx);
     wait_for("the sidebar shows the worktree's tree", &mut cx, |cx| {
         root(&window, cx) == Some(worktree.clone()) && entries(&window, cx) == ["a.txt"]
     });
@@ -114,7 +114,7 @@ fn the_toolbar_shows_the_branch_and_follows_a_switch_and_a_folder_outside_a_repo
     wait_for("the toolbar shows the short hash", &mut cx, |cx| {
         branch(cx) == Some(short.clone())
     });
-    type_line(&format!("cd '{}'", outside.display()), &mut cx);
+    testing::type_line_at_once(&format!("cd '{}'", outside.display()), &mut cx);
     wait_for(
         "the toolbar shows no branch outside a repo",
         &mut cx,

@@ -56,7 +56,7 @@ fn a_minimized_command_that_is_killed_gets_the_ended_mark_until_restored(cx: &mu
     let first = focused(&window, &mut cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
     let server = focused(&window, &mut cx);
-    type_line("sleep 30", &mut cx);
+    testing::type_line_at_once("sleep 30", &mut cx);
     wait_for("the title names the command", &mut cx, |cx| {
         window
             .read_with(cx, |this, _| {
@@ -154,11 +154,11 @@ fn osc_0_sets_the_title_and_a_popped_reset_brings_back_the_shells_name(cx: &mut 
     let id = focused(&window, &mut cx);
     // CSI 22 t pushes the title the program had, none, and CSI 23 t pops it again, which
     // alacritty reports as a reset of the title.
-    type_line(r"printf '\033[22t\033]0;hello\007'", &mut cx);
+    testing::type_line_at_once(r"printf '\033[22t\033]0;hello\007'", &mut cx);
     wait_for("OSC 0 sets the title", &mut cx, |cx| {
         title(&window, id, cx) == "hello"
     });
-    type_line(r"printf '\033[23t'", &mut cx);
+    testing::type_line_at_once(r"printf '\033[23t'", &mut cx);
     wait_for("the reset brings back the shell's name", &mut cx, |cx| {
         title(&window, id, cx) == "sh" && cx.window_title().as_deref() == Some("sh")
     });
@@ -183,7 +183,7 @@ fn a_title_the_program_sets_titles_the_terminal_and_the_window_follows_the_focus
     let (window, mut cx) = open(&testing::folder("program-title"), cx);
     let first = focused(&window, &mut cx);
     let title = |cx: &mut VisualTestContext| title(&window, first, cx);
-    type_line(r"printf '\033]2;hello\007'", &mut cx);
+    testing::type_line_at_once(r"printf '\033]2;hello\007'", &mut cx);
     wait_for("the program's title shows", &mut cx, |cx| {
         title(cx) == "hello" && cx.window_title().as_deref() == Some("hello")
     });
@@ -208,7 +208,7 @@ fn a_title_the_program_sets_titles_the_terminal_and_the_window_follows_the_focus
 
     cx.dispatch_action(RenameTerminal);
     cx.simulate_keystrokes(&crate::test_keys("backspace backspace backspace enter"));
-    type_line(r"printf '\033]2;\007'", &mut cx);
+    testing::type_line_at_once(r"printf '\033]2;\007'", &mut cx);
     wait_for(
         "an empty title from the program brings back the shell's name",
         &mut cx,

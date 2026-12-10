@@ -39,11 +39,11 @@ fn a_d_mark_with_code_1_makes_the_exit_status_failed_and_code_0_makes_it_clean(
     let (window, mut cx) = open(&folder, cx);
     let id = focused(&window, &mut cx);
     assert_eq!(exit_status(&window, id, &mut cx), ExitStatus::Unknown);
-    type_line(r"printf '\033]133;D;1\007'", &mut cx);
+    testing::type_line_at_once(r"printf '\033]133;D;1\007'", &mut cx);
     wait_for("the terminal's exit status is failed", &mut cx, |cx| {
         exit_status(&window, id, cx) == ExitStatus::Failed(1)
     });
-    type_line(r"printf '\033]133;D;0\033\\'", &mut cx);
+    testing::type_line_at_once(r"printf '\033]133;D;0\033\\'", &mut cx);
     wait_for("the terminal's exit status is clean", &mut cx, |cx| {
         exit_status(&window, id, cx) == ExitStatus::Clean
     });
@@ -193,7 +193,7 @@ fn open_shell(
     let folder = testing::folder("exit-status-shell");
     let (window, mut cx) = open_running(&folder, shell, config, |this, _| this, cx);
     let id = focused(&window, &mut cx);
-    type_line(r#"echo "seen-$ruta_test""#, &mut cx);
+    testing::type_line_at_once(r#"echo "seen-$ruta_test""#, &mut cx);
     let seen = format!("seen-{startup_mark}");
     wait_for("the user's startup file has run", &mut cx, |cx| {
         screen_text(&window, id, cx).contains(&seen)
@@ -208,11 +208,11 @@ fn assert_failed_then_clean(
     id: TerminalId,
     cx: &mut VisualTestContext,
 ) {
-    type_line("sh -c 'exit 1'", cx);
+    testing::type_line_at_once("sh -c 'exit 1'", cx);
     wait_for("the terminal's exit status is failed", cx, |cx| {
         exit_status(window, id, cx) == ExitStatus::Failed(1)
     });
-    type_line("true", cx);
+    testing::type_line_at_once("true", cx);
     wait_for("the terminal's exit status is clean", cx, |cx| {
         exit_status(window, id, cx) == ExitStatus::Clean
     });
@@ -324,7 +324,7 @@ fn pwsh_reports_each_exit_status_and_the_users_prompt_still_reads_the_last_resul
         ("sh -c 'exit 0'", ExitStatus::Clean, "ok=True code=0>"),
     ];
     for (line, expected, prompt) in steps {
-        type_line(line, &mut cx);
+        testing::type_line_at_once(line, &mut cx);
         wait_for_pwsh_text(&window, id, prompt, &mut cx);
         assert_eq!(exit_status(&window, id, &mut cx), expected, "{line}");
     }
@@ -337,9 +337,9 @@ fn assert_unknown_after_a_failed_command(
     id: TerminalId,
     cx: &mut VisualTestContext,
 ) {
-    type_line("sh -c 'exit 1'", cx);
+    testing::type_line_at_once("sh -c 'exit 1'", cx);
     // The quotes keep the typed line from holding the text that the output shows.
-    type_line(r#"echo after-""done"#, cx);
+    testing::type_line_at_once(r#"echo after-""done"#, cx);
     wait_for("the second command's output shows", cx, |cx| {
         screen_text(window, id, cx).contains("after-done")
     });

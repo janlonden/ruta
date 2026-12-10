@@ -173,7 +173,7 @@ fn a_drag_that_starts_in_the_text_selects_even_across_an_edge(cx: &mut TestAppCo
     cx.simulate_keystrokes(&crate::test_keys("cmd-t cmd-alt-left"));
     let left = focused(&window, &mut cx);
     let before = rect_of(&window, left, &mut cx);
-    type_line("clear; echo select-$((6*7))", &mut cx);
+    testing::type_line_at_once("clear; echo select-$((6*7))", &mut cx);
     wait_for("the shell prints the line", &mut cx, |cx| {
         screen_text(&window, left, cx).starts_with("select-42")
     });
@@ -193,7 +193,7 @@ pub(super) fn print_numbers(
     id: TerminalId,
     cx: &mut VisualTestContext,
 ) {
-    type_line("clear; seq 1 $((150*2))", cx);
+    testing::type_line_at_once("clear; seq 1 $((150*2))", cx);
     wait_for("seq prints its last line", cx, |cx| {
         screen_text(window, id, cx).contains("300")
     });
@@ -314,10 +314,10 @@ pub(super) fn start_mouse_program(
     id: TerminalId,
     cx: &mut VisualTestContext,
 ) {
-    cx.simulate_input(
+    testing::type_line_at_once(
         "sh -c 'clear; stty -echo -icanon; printf \"\\033[?1000h\\033[?1006h\"; exec cat -v'",
+        cx,
     );
-    cx.simulate_keystrokes(&crate::test_keys("enter"));
     wait_for("the program turns on mouse mode", cx, |cx| {
         read_term(window, id, cx, |term| {
             term.mode()
@@ -371,7 +371,7 @@ fn shift_drag_selects_in_a_program_with_mouse_mode(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("shift"), cx);
     let id = focused(&window, &mut cx);
     start_mouse_program(&window, id, &mut cx);
-    cx.simulate_input("abc");
+    testing::type_at_once("abc", &mut cx);
     wait_for("cat prints what it reads", &mut cx, |cx| {
         screen_text(&window, id, cx).starts_with("abc")
     });
@@ -485,7 +485,7 @@ pub(super) fn two_terminals(
 fn the_first_click_on_an_unfocused_terminal_only_focuses_it(cx: &mut TestAppContext) {
     let (window, mut cx, left) = two_terminals("first-click", cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-alt-left"));
-    cx.simulate_input("clear; echo first-$((6*7))");
+    testing::type_at_once("clear; echo first-$((6*7))", &mut cx);
     cx.simulate_keystrokes(&crate::test_keys("enter cmd-alt-right"));
     wait_for("the shell prints the line", &mut cx, |cx| {
         screen_text(&window, left, cx).starts_with("first-42")
@@ -574,7 +574,7 @@ fn a_middle_click_pastes_the_text_that_a_drag_selected_in_another_terminal(
     let right = focused(&window, &mut cx);
     start_cat(&window, right, &mut cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-alt-left"));
-    type_line("clear; echo hello", &mut cx);
+    testing::type_line_at_once("clear; echo hello", &mut cx);
     wait_for("the shell prints the line", &mut cx, |cx| {
         screen_text(&window, left, cx).starts_with("hello")
     });

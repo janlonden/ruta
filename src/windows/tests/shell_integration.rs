@@ -107,7 +107,7 @@ fn assert_powershell_reports_each_exit_status(program: &str, cx: &mut TestAppCon
         ("Get-Item ruta-missing-file", ExitStatus::Failed(1)),
     ];
     for (line, expected) in steps {
-        type_line(window, line, cx);
+        type_line_at_once(window, line, cx);
         wait_for_powershell(
             &format!("{line} reports {expected:?}"),
             window,
@@ -140,15 +140,15 @@ fn without_shell_integration_set_location_leaves_the_folder_where_powershell_sta
     let target = testing::folder("powershell-off-target");
     let shell = powershell(&Shell::login().program);
     let (window, id) = start_in(&start, shell, "shell-integration = false", cx);
-    type_line(window, "cmd /c exit 3", cx);
-    type_line(
+    type_line_at_once(window, "cmd /c exit 3", cx);
+    type_line_at_once(
         window,
         &format!("Set-Location -LiteralPath '{}'", target.display()),
         cx,
     );
     // The output holds `after-both` and the typed line doesn't. It shows after the prompts
     // that follow the two commands, which would report the exit code and the new folder.
-    type_line(window, "'after-' + 'both'", cx);
+    type_line_at_once(window, "'after-' + 'both'", cx);
     wait_for_powershell("the third line's output shows", window, id, cx, |cx| {
         screen(window, id, cx).contains("after-both")
     });

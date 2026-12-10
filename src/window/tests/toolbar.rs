@@ -54,7 +54,7 @@ fn crowded_window(
     for title in LONG_TITLES {
         press("cmd-t", &mut cx);
         cx.dispatch_action(RenameTerminal);
-        cx.simulate_input(title);
+        testing::type_at_once(title, &mut cx);
         cx.simulate_keystrokes("enter");
         cx.dispatch_action(MinimizeTerminal);
     }

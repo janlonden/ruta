@@ -176,7 +176,9 @@ fn about_dialog() -> (String, String) {
     )
 }
 
-/// Types a line into the view that has the keyboard and presses Enter.
+/// Types a line key by key into the view that has the keyboard and presses Enter, so the
+/// window handles and draws each character. Tests that don't check single keys use
+/// `testing::type_line_at_once`.
 fn type_line(line: &str, cx: &mut VisualTestContext) {
     cx.simulate_input(line);
     cx.simulate_keystrokes(&crate::test_keys("enter"));
@@ -187,7 +189,7 @@ fn type_line(line: &str, cx: &mut VisualTestContext) {
 /// still go through the line editing. `sh -c` runs the commands without job control, because
 /// under load the shell's job control may fail to make a new process group and print an error.
 fn start_cat(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTestContext) {
-    type_line(
+    testing::type_line_at_once(
         "sh -c 'stty -echo -icanon; echo cat-$((6*7)); exec cat -v'",
         cx,
     );

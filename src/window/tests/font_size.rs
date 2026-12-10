@@ -125,7 +125,7 @@ fn a_larger_font_gives_a_terminal_fewer_columns_and_rows_and_its_shell_the_new_s
         .unwrap();
     assert_eq!(rect_before, rect_after);
 
-    type_line("stty size", &mut cx);
+    testing::type_line_at_once("stty size", &mut cx);
     let expected = format!("{new_rows} {new_columns}");
     wait_for("the shell reports the new size", &mut cx, |cx| {
         screen_text(&window, id, cx).contains(&expected)

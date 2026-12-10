@@ -23,7 +23,7 @@ fn print_on_signal(folder: &Path, commands: &str, cx: &mut VisualTestContext) {
         .status()
         .unwrap();
     assert!(made.success());
-    type_line(
+    testing::type_line_at_once(
         &format!("read line < bell; {commands}; echo rang-$((6*7))"),
         cx,
     );
@@ -280,7 +280,7 @@ fn closing_a_terminal_with_the_attention_mark_removes_its_notification(cx: &mut 
     let posted = notifications(&cx);
     assert_eq!(posted.len(), 1);
 
-    type_line("exit", &mut cx);
+    testing::type_line_at_once("exit", &mut cx);
     wait_for("the terminal closes", &mut cx, |cx| {
         rects(&window, cx).len() == 1
     });

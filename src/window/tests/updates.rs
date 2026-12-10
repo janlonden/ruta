@@ -198,7 +198,7 @@ fn a_terminal_the_user_renamed_update_ruta_is_not_the_install_terminal(cx: &mut 
     install_into(&folder, &mut cx);
     let renamed = focused(&window, &mut cx);
     cx.dispatch_action(RenameTerminal);
-    type_line("Update Ruta", &mut cx);
+    testing::type_line_at_once("Update Ruta", &mut cx);
     assert_eq!(title(&window, renamed, &mut cx), "Update Ruta");
 
     click("update-pill", 1, &mut cx);

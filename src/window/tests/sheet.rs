@@ -318,7 +318,7 @@ fn a_click_on_the_veil_closes_a_preview_from_a_link_and_the_terminal_has_the_key
     let (window, mut cx) = open_without_sidebar(&repo, cx);
     cx.simulate_resize(size(px(1600.), px(800.)));
     let id = focused(&window, &mut cx);
-    type_line("clear; echo a.tx''t", &mut cx);
+    testing::type_line_at_once("clear; echo a.tx''t", &mut cx);
     wait_for("the shell prints the path", &mut cx, |cx| {
         screen_text(&window, id, cx).starts_with("a.txt")
     });

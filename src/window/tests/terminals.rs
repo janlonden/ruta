@@ -120,7 +120,7 @@ fn print_first_line(
     id: TerminalId,
     cx: &mut VisualTestContext,
 ) {
-    type_line(&format!("clear; echo {word}-$((6*7))"), cx);
+    testing::type_line_at_once(&format!("clear; echo {word}-$((6*7))"), cx);
     let line = format!("{word}-42");
     wait_for("the shell prints the line", cx, |cx| {
         screen_text(window, id, cx).starts_with(&line)
@@ -138,7 +138,7 @@ fn cmd_a_selects_the_scrollback_and_the_screen_and_cmd_c_copies_it(cx: &mut Test
     let (window, mut cx) = open_without_sidebar(&testing::folder("select-all"), cx);
     let id = focused(&window, &mut cx);
     // The typed command holds "300" too, so the test waits for a text that only the output has.
-    type_line("seq 1 300; echo done-$((6*7))", &mut cx);
+    testing::type_line_at_once("seq 1 300; echo done-$((6*7))", &mut cx);
     wait_for("the shell prints the last number", &mut cx, |cx| {
         screen_text(&window, id, cx).contains("done-42")
     });
@@ -168,7 +168,7 @@ pub(super) fn history_size(
 fn cmd_k_drops_the_scrollback_and_the_lines_above_the_prompt(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("clear-scrollback"), cx);
     let id = focused(&window, &mut cx);
-    type_line("seq 1 300; echo done-$((1+1))", &mut cx);
+    testing::type_line_at_once("seq 1 300; echo done-$((1+1))", &mut cx);
     wait_for("the shell prints the last line", &mut cx, |cx| {
         screen_text(&window, id, cx).contains("done-2")
     });
@@ -179,7 +179,7 @@ fn cmd_k_drops_the_scrollback_and_the_lines_above_the_prompt(cx: &mut TestAppCon
     assert!(!screen_text(&window, id, &mut cx).contains("done-2"));
 
     // The prompt is on the first line now, so a short output scrolls nothing back in.
-    type_line("echo after-$((2+2))", &mut cx);
+    testing::type_line_at_once("echo after-$((2+2))", &mut cx);
     wait_for("the shell runs the next command", &mut cx, |cx| {
         screen_text(&window, id, cx).contains("after-4")
     });
@@ -190,7 +190,7 @@ fn cmd_k_drops_the_scrollback_and_the_lines_above_the_prompt(cx: &mut TestAppCon
 fn cmd_k_leaves_a_program_on_the_alternate_screen_alone(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("clear-alternate"), cx);
     let id = focused(&window, &mut cx);
-    type_line(
+    testing::type_line_at_once(
         r"sh -c 'printf \\033[?1049h; stty -echo -icanon; echo cat-$((6*7)); exec cat -v'",
         &mut cx,
     );
@@ -198,7 +198,7 @@ fn cmd_k_leaves_a_program_on_the_alternate_screen_alone(cx: &mut TestAppContext)
         screen_text(&window, id, cx).contains("cat-42")
     });
     cx.simulate_keystrokes(&crate::test_keys("cmd-k"));
-    type_line("after", &mut cx);
+    testing::type_line_at_once("after", &mut cx);
     wait_for("cat prints what it read", &mut cx, |cx| {
         screen_text(&window, id, cx).contains("after")
     });
@@ -221,7 +221,7 @@ fn scrolled(
 fn shift_page_up_cmd_home_and_cmd_end_scroll_the_scrollback(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("scroll-keys"), cx);
     let id = focused(&window, &mut cx);
-    type_line("seq 1 300; echo done-$((1+1))", &mut cx);
+    testing::type_line_at_once("seq 1 300; echo done-$((1+1))", &mut cx);
     wait_for("the shell prints the last line", &mut cx, |cx| {
         screen_text(&window, id, cx).contains("done-2")
     });
@@ -322,7 +322,7 @@ fn a_split_starts_in_the_focused_terminals_folder(cx: &mut TestAppContext) {
     let inner = folder.join("inner");
     std::fs::create_dir_all(&inner).unwrap();
     let (window, mut cx) = open_without_sidebar(&folder, cx);
-    type_line("cd inner", &mut cx);
+    testing::type_line_at_once("cd inner", &mut cx);
     let first = focused(&window, &mut cx);
     wait_for("the shell changes folder", &mut cx, |cx| {
         window
@@ -350,7 +350,7 @@ fn a_new_terminal_starts_in_the_focused_terminals_folder(cx: &mut TestAppContext
     let inner = folder.join("inner");
     std::fs::create_dir_all(&inner).unwrap();
     let (window, mut cx) = open_without_sidebar(&folder, cx);
-    type_line("cd inner", &mut cx);
+    testing::type_line_at_once("cd inner", &mut cx);
     let first = focused(&window, &mut cx);
     wait_for("the shell changes folder", &mut cx, |cx| {
         window
@@ -530,7 +530,7 @@ fn a_terminal_closes_when_its_shell_exits(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("exit"), cx);
     let first = focused(&window, &mut cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
-    type_line("exit", &mut cx);
+    testing::type_line_at_once("exit", &mut cx);
     wait_for("the terminal closes", &mut cx, |cx| {
         rects(&window, cx) == vec![(first, rect(0, 0, 24, 12))]
     });
@@ -542,7 +542,7 @@ fn closing_a_terminal_with_a_running_command_asks_first(cx: &mut TestAppContext)
     let (window, mut cx) = open_without_sidebar(&testing::folder("confirm"), cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
     let second = focused(&window, &mut cx);
-    type_line("sleep 30", &mut cx);
+    testing::type_line_at_once("sleep 30", &mut cx);
     wait_for("sleep runs", &mut cx, |cx| {
         window
             .read_with(cx, RutaWindow::has_running_command)
@@ -714,7 +714,7 @@ fn a_program_that_asks_for_the_primary_device_attributes_learns_that_ruta_draws_
     let (window, mut cx) = open_without_sidebar(&testing::folder("device-attributes"), cx);
     let id = focused(&window, &mut cx);
     // Attribute 4 of the reply to DA1 is sixel graphics.
-    type_line(
+    testing::type_line_at_once(
         r"sh -c 'stty -echo -icanon; printf '\''\033[c'\''; exec cat -v'",
         &mut cx,
     );
@@ -728,7 +728,7 @@ fn a_program_that_asks_for_the_text_area_size_in_pixels_gets_a_reply(cx: &mut Te
     let (window, mut cx) = open_without_sidebar(&testing::folder("text-area-size"), cx);
     let id = focused(&window, &mut cx);
     // `cat -v` prints the reply that CSI 14 t puts in the input, as `^[[4;<height>;<width>t`.
-    type_line(
+    testing::type_line_at_once(
         r"sh -c 'stty -echo -icanon; printf '\''\033[14t'\''; exec cat -v'",
         &mut cx,
     );

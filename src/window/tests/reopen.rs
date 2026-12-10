@@ -36,7 +36,7 @@ fn all_lines(
 /// Renames the focused terminal `name`.
 fn rename(name: &str, cx: &mut VisualTestContext) {
     cx.dispatch_action(RenameTerminal);
-    type_line(name, cx);
+    testing::type_line_at_once(name, cx);
 }
 
 #[gpui::test]
@@ -51,12 +51,12 @@ fn a_reopened_terminal_has_its_rectangle_rename_folder_and_old_output_over_a_new
     cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
     let second = focused(&window, &mut cx);
     rename("api", &mut cx);
-    type_line("cd inner", &mut cx);
+    testing::type_line_at_once("cd inner", &mut cx);
     wait_for("the shell changes folder", &mut cx, |cx| {
         folder_of(&window, second, cx).as_ref() == Some(&inner)
     });
     // The marker scrolls into the scrollback, which the reopened terminal shows too.
-    type_line(
+    testing::type_line_at_once(
         "echo marker-$((6*7)); seq 1 100; echo end-$((6*7))",
         &mut cx,
     );
@@ -79,7 +79,7 @@ fn a_reopened_terminal_has_its_rectangle_rename_folder_and_old_output_over_a_new
     wait_for("the new shell starts in the folder", &mut cx, |cx| {
         folder_of(&window, reopened, cx).as_ref() == Some(&inner)
     });
-    type_line("echo after-$((6*7))", &mut cx);
+    testing::type_line_at_once("echo after-$((6*7))", &mut cx);
     wait_for("the new shell runs a command", &mut cx, |cx| {
         screen_text(&window, reopened, cx).contains("after-42")
     });
@@ -102,7 +102,7 @@ fn a_shell_that_exits_leaves_nothing_to_reopen(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("reopen-exit"), cx);
     let first = focused(&window, &mut cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
-    type_line("exit", &mut cx);
+    testing::type_line_at_once("exit", &mut cx);
     wait_for("the terminal closes", &mut cx, |cx| {
         rects(&window, cx) == vec![(first, rect(0, 0, 24, 12))]
     });
