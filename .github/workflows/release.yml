@@ -23,13 +23,14 @@ env:
   # Each archive's budget and the budget of what it unpacks to, in MB of 1,024 KB of 1,024
   # bytes. Each build job checks its archives before it uploads them and fails when one goes
   # over: .github/check-budget.sh on macOS and Linux, and its own step on Windows, which counts
-  # the bytes of ruta.exe. The budgets were set on 2026-12-10. The Apple Silicon ones are the
-  # goals of an 8 MB download and a 20 MB app. Each other one is the size in
-  # docs/performance.md, rounded up to the next whole MB. No Mac can build the Linux x86_64 and
-  # Windows releases, so their sizes came from 0.6.1's: its Linux x86_64 binary stripped, and
-  # its ruta.exe and zip.
+  # the bytes of ruta.exe. The budgets were set on 2026-12-10. The Apple Silicon download's is
+  # the goal of 8 MB. Its app's is 22 MB, above the goal of 20 MB, because the 21.8 MB app of
+  # 0.7.0 can't get smaller without a GPUI feature upstream (docs/performance.md, Size). Each
+  # other one is the size in docs/performance.md, rounded up to the next whole MB. No Mac can
+  # build the Linux x86_64 and Windows releases, so their sizes came from 0.6.1's: its Linux
+  # x86_64 binary stripped, and its ruta.exe and zip.
   BUDGETS: |
-    ruta-macos-arm64.tar.xz    8 20
+    ruta-macos-arm64.tar.xz    8 22
     ruta-macos-x86_64.tar.xz   8 24
     ruta-linux-x86_64.tar.gz  18 43
     ruta-linux-aarch64.tar.gz 17 38
