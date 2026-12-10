@@ -39,7 +39,7 @@ pub(crate) struct Connection {
     /// The asks of a second launch to open a new window, until the app takes them.
     window_requests: Mutex<Option<UnboundedReceiver<()>>>,
     /// How long a request waits for its answer.
-    patience: Duration,
+    pub(super) patience: Duration,
 }
 
 /// The answers to requests, and the number of the next request.

@@ -90,12 +90,29 @@ pub fn print_version() {
 /// restart into it keeps the shells (`docs/design.md`, Updates). It runs the program with
 /// `VERSION_FLAG` and blocks until it exits, for up to `VERSION_PATIENCE`.
 pub(crate) fn program_speaks_this_version(program: &Path) -> bool {
-    program_speaks_this_version_within(program, VERSION_PATIENCE)
+    VersionCheck::of(program).speaks_this_version()
 }
 
-/// `program_speaks_this_version` with a wait of `patience` in place of `VERSION_PATIENCE`.
-fn program_speaks_this_version_within(program: &Path, patience: Duration) -> bool {
-    protocol::speaks_this_version(printed_version(program, patience).as_deref())
+/// A run of the program file `program` with `VERSION_FLAG`, which waits up to `patience` for
+/// it to exit.
+struct VersionCheck<'a> {
+    program: &'a Path,
+    patience: Duration,
+}
+
+impl<'a> VersionCheck<'a> {
+    /// The check of `program` that a restart runs, which waits `VERSION_PATIENCE`.
+    fn of(program: &'a Path) -> VersionCheck<'a> {
+        VersionCheck {
+            program,
+            patience: VERSION_PATIENCE,
+        }
+    }
+
+    /// Whether the program prints this Ruta's protocol version and exits within the patience.
+    fn speaks_this_version(&self) -> bool {
+        protocol::speaks_this_version(printed_version(self.program, self.patience).as_deref())
+    }
 }
 
 /// What `program` prints for `VERSION_FLAG`, or `None` when it can't start, fails or takes
@@ -157,9 +174,23 @@ fn printed_version(program: &Path, patience: Duration) -> Option<Vec<u8>> {
 pub fn run(socket: &Path) -> anyhow::Result<()> {
     #[cfg(unix)]
     crate::process::start_session();
-    let terminals = terminals_folder()?;
+    serve_on(socket, &terminals_folder()?, session_end::watch)
+}
+
+/// The shell host of the app on `socket`, which `run` runs after it has started a session of
+/// its own. It writes the file of each terminal to `terminals` once the terminal's output has
+/// stopped for `QUIET`, and hands `watch` what writes every terminal at the end of the session.
+///
+/// # Errors
+///
+/// As `run`.
+fn serve_on(
+    socket: &Path,
+    terminals: &Path,
+    watch: impl FnOnce(serve::SessionEnd),
+) -> anyhow::Result<()> {
     if let Some(listener) = serve::bind(socket)? {
-        serve::serve(&listener, socket, &terminals, QUIET, session_end::watch);
+        serve::serve(&listener, socket, terminals, QUIET, watch);
     }
     Ok(())
 }

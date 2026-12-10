@@ -680,6 +680,22 @@ fn the_version_flag_asks_for_the_protocol_version() {
     ));
 }
 
+/// The design's 5 seconds that a restart waits for the new program (`docs/design.md`,
+/// Updates), read from the check that a restart runs, without waiting it out.
+#[test]
+fn a_restart_waits_5_seconds_for_the_new_program_to_print_its_version() {
+    let check = VersionCheck::of(Path::new("/no/such/program"));
+    assert_eq!(check.patience, Duration::from_secs(5));
+}
+
+#[test]
+fn a_connection_of_the_app_waits_the_patience_for_the_hello_and_each_answer() {
+    let socket = new_socket();
+    serve_in_thread(&socket);
+    let connection = Connection::connect(&socket).unwrap();
+    assert_eq!(connection.patience, PATIENCE);
+}
+
 #[test]
 fn a_program_of_this_version_speaks_it() {
     assert!(program_speaks_this_version(&program_of_this_version()));
@@ -705,7 +721,11 @@ fn a_program_whose_output_stays_open_speaks_its_version_within_the_patience() {
     ));
     let patience = Duration::from_millis(250);
     let start = Instant::now();
-    assert!(program_speaks_this_version_within(&program, patience));
+    let check = VersionCheck {
+        program: &program,
+        patience,
+    };
+    assert!(check.speaks_this_version());
     assert!(start.elapsed() < patience + Duration::from_secs(2));
 }
 

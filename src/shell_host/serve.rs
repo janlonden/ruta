@@ -666,3 +666,6 @@ impl ShellOutput for HostedOutput {
         self.host.exited(self.id);
     }
 }
+
+#[cfg(test)]
+mod tests;
