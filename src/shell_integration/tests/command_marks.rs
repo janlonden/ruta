@@ -11,14 +11,6 @@ fn marks(sequences: &[&[u8]]) -> Vec<CommandMark> {
 }
 
 #[test]
-fn a_d_mark_with_a_nonzero_code_reports_a_failed_command() {
-    assert_eq!(
-        marks(&[b"133;D;1"]),
-        [CommandMark::CommandEnd(ExitStatus::Failed(1))]
-    );
-}
-
-#[test]
 fn each_kind_of_mark_is_reported() {
     assert_eq!(
         marks(&[b"133;A", b"133;B", b"133;C", b"133;D;1"]),
