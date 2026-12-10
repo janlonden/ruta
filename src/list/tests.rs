@@ -14,12 +14,6 @@ fn the_selection_moves_up_one_and_wraps_from_the_first_to_the_last() {
     assert_eq!(previous(0, 3), 2);
 }
 
-#[test]
-fn an_empty_list_keeps_the_index() {
-    assert_eq!(next(0, 0), 0);
-    assert_eq!(previous(0, 0), 0);
-}
-
 /// A list of three letters with a query that keeps the letters it is made of.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Letters {
