@@ -22,9 +22,9 @@ must_use_candidate = "allow"
 # From the restriction group. A match on one of our own enums lists every variant, so a `_` arm doesn't hide the next variant that someone adds. A match on another crate's enum allows it where it stands, with the reason.
 wildcard_enum_match_arm = "warn"
 
-# The window and screenshot tests spend most of their time in GPUI's layout and text code and in
-# alacritty_terminal's parser. `"*"` matches the dependencies and not Ruta, so an edit in `src`
-# rebuilds as fast as without it.
+# Builds the dependencies, GPUI and alacritty_terminal among them, with optimizations, because
+# the tests run their code: the test run took 20 s with it and 26 s without when it came in.
+# `"*"` matches the dependencies and not Ruta, so an edit in `src` rebuilds as fast as without it.
 [profile.dev.package."*"]
 opt-level = 2
 
