@@ -33,6 +33,12 @@ fn host_writing_files(quiet: Duration) -> (Arc<Connection>, PathBuf, SessionEnd)
 /// Opens a shell through `connection`, has it print `marker-42`, and waits until the window's
 /// output state shows it. Returns the shell and its file, which may not exist yet.
 fn open_and_print(connection: &Connection, terminals: &Path) -> (ShellId, PathBuf) {
+    let (shell, file, _) = open_and_print_at(connection, terminals);
+    (shell, file)
+}
+
+/// `open_and_print`, which also returns when it sent the input that prints the marker.
+fn open_and_print_at(connection: &Connection, terminals: &Path) -> (ShellId, PathBuf, Instant) {
     let state = output_state();
     let (shell, _) = connection
         .open(
@@ -40,12 +46,13 @@ fn open_and_print(connection: &Connection, terminals: &Path) -> (ShellId, PathBu
             &state,
         )
         .unwrap();
+    let sent = Instant::now();
     connection.input(shell, PRINT_MARKER);
     wait_for("the window shows the output", || {
         screen(&state.term().lock()).contains("marker-42")
     });
     let host = connection.list().unwrap().host;
-    (shell, terminals.join(file_name(host, shell)))
+    (shell, terminals.join(file_name(host, shell)), sent)
 }
 
 /// The text in the file at `path`, once the file exists and holds the marker.
@@ -100,15 +107,15 @@ fn assert_only_the_user_can_open(path: &Path, _: u32) {
 fn a_terminals_file_is_written_a_while_after_its_output_stops_and_only_its_user_can_open_it() {
     let quiet = Duration::from_millis(250);
     let (connection, terminals, _) = host_writing_files(quiet);
-    let (_, file) = open_and_print(&connection, &terminals);
-    let shown = Instant::now();
+    let (_, file, sent) = open_and_print_at(&connection, &terminals);
     wait_for_marker_in(&file);
-    // The shell host had the output before the window showed it, and a busy machine can show
-    // it late.
+    // The output with the marker arrives after the input that prints it, so the file is
+    // written no sooner than `quiet` after the input. The time the window shows the output
+    // would need slack, because a busy machine shows it late.
     assert!(
-        shown.elapsed() + Duration::from_millis(100) >= quiet,
+        sent.elapsed() >= quiet,
         "written after {:?}",
-        shown.elapsed()
+        sent.elapsed()
     );
     assert_only_the_user_can_open(&terminals, 0o700);
     assert_only_the_user_can_open(&file, 0o600);
