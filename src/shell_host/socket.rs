@@ -45,7 +45,7 @@ pub(crate) fn pipe(program: &Path, sid: &str) -> PathBuf {
 /// The security descriptor, in the system's SDDL, of a named pipe that only the user `sid`
 /// can open: one entry that gives that user every right, and no rights inherited from
 /// elsewhere (ADR 0008).
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 pub(crate) fn pipe_security(sid: &str) -> String {
     format!("D:P(A;;GA;;;{sid})")
 }
@@ -53,7 +53,7 @@ pub(crate) fn pipe_security(sid: &str) -> String {
 /// The security descriptor, in the system's SDDL, of a folder that only the user `sid` can
 /// open: one entry that gives that user every right to the folder and to the folders and files
 /// made in it, and no rights inherited from elsewhere.
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 pub(crate) fn folder_security(sid: &str) -> String {
     format!("D:P(A;OICI;FA;;;{sid})")
 }

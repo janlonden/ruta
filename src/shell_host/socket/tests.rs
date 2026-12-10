@@ -71,3 +71,19 @@ fn each_user_has_their_own_pipe_for_the_same_program() {
         pipe(program, "S-1-5-21-1004336348-1177238915-682003330-1002")
     );
 }
+
+#[test]
+fn only_the_given_user_may_open_the_pipe() {
+    assert_eq!(
+        pipe_security(SID),
+        "D:P(A;;GA;;;S-1-5-21-1004336348-1177238915-682003330-1001)"
+    );
+}
+
+#[test]
+fn only_the_given_user_may_open_a_private_folder_and_what_is_made_in_it() {
+    assert_eq!(
+        folder_security(SID),
+        "D:P(A;OICI;FA;;;S-1-5-21-1004336348-1177238915-682003330-1001)"
+    );
+}
