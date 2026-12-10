@@ -19,6 +19,35 @@ fn every_command_has_its_own_name_and_is_found_by_it() {
     assert_eq!(Command::from_name("New terminal"), None);
 }
 
+#[test]
+fn the_macos_defaults_are_the_keys_in_the_design() {
+    let key = |command: Command| command.default_keys(Platform::MacOs);
+    assert_eq!(key(Command::CommandPalette), "cmd-shift-p");
+    assert_eq!(key(Command::NewTerminal), "cmd-t");
+    assert_eq!(key(Command::CloseTerminal), "cmd-w");
+    assert_eq!(key(Command::Focus(Direction::Left)), "cmd-alt-left");
+    assert_eq!(key(Command::Focus(Direction::Down)), "cmd-alt-down");
+    assert_eq!(key(Command::Swap(Direction::Up)), "cmd-alt-shift-up");
+    assert_eq!(key(Command::Resize(Direction::Right)), "cmd-ctrl-right");
+    assert_eq!(key(Command::DistributeEvenly), "cmd-e");
+    assert_eq!(key(Command::Copy), "cmd-c");
+    assert_eq!(key(Command::Paste), "cmd-v");
+    assert_eq!(key(Command::Quit), "cmd-q");
+}
+
+#[test]
+fn the_linux_defaults_use_ctrl_shift_where_macos_uses_cmd() {
+    let key = |command: Command| command.default_keys(Platform::Linux);
+    assert_eq!(key(Command::CommandPalette), "ctrl-shift-p");
+    assert_eq!(key(Command::NewTerminal), "ctrl-shift-t");
+    assert_eq!(key(Command::CloseTerminal), "ctrl-shift-w");
+    assert_eq!(key(Command::Resize(Direction::Right)), "ctrl-shift-right");
+    assert_eq!(key(Command::DistributeEvenly), "ctrl-shift-e");
+    assert_eq!(key(Command::Copy), "ctrl-shift-c");
+    assert_eq!(key(Command::Paste), "ctrl-shift-v");
+    assert_eq!(key(Command::Quit), "ctrl-shift-q");
+}
+
 /// The keys that Jan approved on 2026-12-02 and 2026-12-08 for the commands whose Linux keys
 /// use Ctrl+Alt with a key that types a character.
 const WINDOWS_KEYS: [(&str, &str); 10] = [
@@ -33,6 +62,14 @@ const WINDOWS_KEYS: [(&str, &str); 10] = [
     ("restore-minimized-8", "alt-8"),
     ("restore-minimized-9", "alt-9"),
 ];
+
+#[test]
+fn windows_has_its_own_keys_where_the_linux_keys_use_ctrl_alt_with_a_character() {
+    for (name, keys) in WINDOWS_KEYS {
+        let command = Command::from_name(name).unwrap();
+        assert_eq!(command.default_keys(Platform::Windows), keys, "{name}");
+    }
+}
 
 #[test]
 fn windows_has_the_linux_keys_where_they_dont_use_ctrl_alt_with_a_character() {
