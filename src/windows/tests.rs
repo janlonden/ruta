@@ -1524,7 +1524,7 @@ fn a_launch_that_finds_a_shell_host_of_another_version_restarts_once_it_has_ende
     assert_eq!(message, "Restarting ends 3 terminals.");
     window_cx.simulate_prompt_answer("Restart");
     window_cx.run_until_parked();
-    assert!(host.is_finished());
+    testing::wait_for("the shell host exits", || host.is_finished());
     // The launch after the restart opens the saved windows, whose terminals couldn't start
     // here, with new shells.
     assert_eq!(saved::load(&path), saved.without_shells());
