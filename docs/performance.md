@@ -15,9 +15,9 @@ Measure on Jan's Mac (Apple Silicon, 12 cores). Run each measurement twice and k
 | Release | Test run | Edit to test binary | Edit to result | Full check | Tests |
 | --- | --- | --- | --- | --- | --- |
 | 0.6.1 | 22 s (107 s user, 27 s sys) | 2 to 3 s | not measured yet | not measured yet | 1,809 passed, 2 ignored |
-| 0.7.0 | 15 s (56 s user, 33 s sys) | 2.6 s | 19 s | 36 s | 1,775 passed, 2 ignored |
+| 0.7.0 | 15 s (54 s user, 32 s sys) | 2.3 s | 19 s | 31 s | 1,781 passed, 2 ignored |
 
-The 0.6.1 row was measured at commit 5c1f738, seven commits after the tag `v0.6.1`. The 0.7.0 test numbers were measured on the branch `fast-tests` before the release, while Finder used one core of the Mac the whole time. The same build ran in 12.7 to 13.6 s on a quieter machine earlier that day.
+The 0.6.1 row was measured at commit 5c1f738, seven commits after the tag `v0.6.1`. The 0.7.0 test numbers were measured on the branch `fast-tests-review` at 9880ced before the release, while Finder used one core of the Mac the whole time. Commit 04c754b, before 8b272f4 shortened the two tests of a long command, ran in 12.7 to 13.6 s on a quieter machine earlier that day. The full check of 0.7.0 is the second of two runs, with nothing to build. The fast-tests track set two goals for 0.7.0 and missed both: a test run under 5 s (measured 15 s) and an edit to a passing result under 8 s (measured 19 s).
 
 ## Size
 
