@@ -62,3 +62,23 @@ With `RUTA_BENCH` set to the path of a file, the app writes the end of its first
 | 0.7.0 before the speed track | 167 ms | not measured yet | 1.04 s | 0.15 % | -0.2 MB | 0.55 ms |
 
 The 0.6.1 row was measured with `bench.sh` on the tag `v0.6.1` with the commit that added the bench applied on top, in a separate worktree, right before the 0.7.0 row, because 0.6.1 has no `RUTA_BENCH` and no test that drags the edge. The 0.7.0 row was measured with `bench.sh` on the branch `speed-01` before the speed track changed any code. In both rows the memory per terminal is below zero, because one terminal on the whole grid holds about as many character cells as eight terminals that share it, and a terminal at its prompt has no scrollback yet. What a terminal costs beyond its character cells is smaller than the difference between two launches.
+
+### Ruta beside Ghostty and Alacritty
+
+Ghostty and Alacritty were measured once, on 2026-12-10, with Ruta in the same table so the three compare. Each competitor is its latest official release for macOS, run from a copy outside `/Applications`. Ruta is a release build of the branch `speed-02` at 966185a, the code of the row "0.7.0 before the speed track". The Mac has an Apple M6 with 12 cores and macOS 27.2.1. A script followed the method of `bench.sh` wherever the app allowed it: a `HOME` of its own for each launch under `/tmp`, a config file whose command runs the measuring script, one window of about 1,200 by 800 points at the same place, a launch that warms the disk cache, and the median of three runs.
+
+| App | Version | 8 shells as | Launch | Latency | Throughput | Idle CPU | Memory per terminal | Resident with 1 terminal | Terminal size, 1 shell and each of 8 | Frame time |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Ruta | 0.7.0 before the speed track | 8 terminals on one window's grid, two columns of four | 115 ms | by hand | 1.04 s | 0.15 % | -0.2 MB | 118 MB | 156 x 39, 76 x 7 | by hand |
+| Ghostty | 1.4.0 | 8 tabs in one window | 118 ms | by hand | 0.39 s | 0.23 % | 6.1 MB | 120 MB | 148 x 45, 148 x 42 | by hand |
+| Ghostty | 1.4.0 | 8 splits in one window, two columns of four | 118 ms | by hand | 0.39 s | 0.18 % | 7.2 MB | 120 MB | 148 x 45, 73 x 11 | by hand |
+| Alacritty | 0.17.0 | 8 windows | 129 ms | by hand | 1.07 s | 0.02 % | 4.7 MB | 101 MB | 184 x 59, 184 x 59 | no splits |
+
+A terminal size is columns by rows. The two Ghostty rows share their launch, throughput and 1-terminal numbers, because only the 8 shells differ.
+
+- **Launch** is the time from the start of the process to the start time that the script in the first shell writes, because neither competitor writes a first-frame time. So Ruta's launch here is not the Launch of the table above. Ghostty on macOS starts every command through `/usr/bin/login` and `bash`, and its time includes them.
+- **Latency** and **Frame time** are measured by hand, as `.scratch/checks-by-hand/issues/02-key-to-pixel-latency.md` and `03-frame-time-while-dragging-an-edge.md` say. Ruta's frame time from `bench.sh` comes from the test platform and doesn't compare with an app on screen, and no script from this machine's terminals can drag an edge in a real window. Alacritty has no splits, so it has no edge to drag.
+- **Throughput** is the bench's: the terminal's shell is a script that waits 2 s, then takes the time around `cat` of 100 MB of lines of 100 bytes.
+- **Idle CPU** and **Memory per terminal** are the bench's, with the 8 shells of the column "8 shells as" at a zsh prompt. They count Ruta's app and shell host, and Ghostty's and Alacritty's one process. No row counts the shells. The first shell made the other 7: Ghostty's through its AppleScript commands `new tab` and `split`, with the action `equalize_splits` at the end, and Alacritty's with `alacritty msg create-window`. Ghostty accepts the AppleScript from its own shell only when LaunchServices started it, so its launches with 1 and with 8 shells for these two columns used `open -n`, and its launch time comes from a direct start as the others'.
+- **Resident with 1 terminal** is the resident memory that Memory per terminal subtracts, for scale.
+- Each app keeps its defaults apart from the window and the command: Ghostty blinks the cursor, and Ruta and Alacritty don't. Ghostty's copy had a bundle id of its own, because Ghostty writes its preferences to the real `~/Library/Preferences` even when `HOME` and `CFFIXED_USER_HOME` point elsewhere.
