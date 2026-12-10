@@ -20,8 +20,8 @@ fn seconds(seconds: f64) -> Duration {
 #[test]
 fn a_terminal_whose_file_has_all_its_output_is_not_due_on_the_clock() {
     let now = Instant::now();
-    assert!(!is_due(None, Occasion::At(now)));
-    assert!(!is_due(None, Occasion::At(now + seconds(60.0))));
+    assert!(!is_due(None, Occasion::At(now), QUIET));
+    assert!(!is_due(None, Occasion::At(now + seconds(60.0)), QUIET));
 }
 
 #[test]
@@ -32,7 +32,7 @@ fn a_terminal_is_not_due_while_its_output_keeps_arriving() {
         let last_output = start + seconds(2.0) * step;
         let check = last_output + seconds(1.9);
         assert!(
-            !is_due(Some(last_output), Occasion::At(check)),
+            !is_due(Some(last_output), Occasion::At(check), QUIET),
             "step {step}"
         );
     }
@@ -43,15 +43,18 @@ fn a_terminal_is_due_5_seconds_after_its_output_stops() {
     let last_output = Instant::now();
     assert!(!is_due(
         Some(last_output),
-        Occasion::At(last_output + seconds(4.99))
+        Occasion::At(last_output + seconds(4.99)),
+        QUIET
     ));
     assert!(is_due(
         Some(last_output),
-        Occasion::At(last_output + seconds(5.0))
+        Occasion::At(last_output + seconds(5.0)),
+        QUIET
     ));
     assert!(is_due(
         Some(last_output),
-        Occasion::At(last_output + seconds(60.0))
+        Occasion::At(last_output + seconds(60.0)),
+        QUIET
     ));
 }
 
@@ -67,7 +70,7 @@ fn the_signal_of_a_logout_makes_every_terminal_due_at_once() {
     ];
     let due: Vec<bool> = terminals
         .iter()
-        .map(|&last_output| is_due(last_output, Occasion::SessionEnds))
+        .map(|&last_output| is_due(last_output, Occasion::SessionEnds, QUIET))
         .collect();
     assert_eq!(due, [true, true, true, true]);
 }
@@ -76,8 +79,8 @@ fn the_signal_of_a_logout_makes_every_terminal_due_at_once() {
 fn the_next_write_is_5_seconds_after_the_oldest_unwritten_output() {
     let start = Instant::now();
     let terminals = [None, Some(start + seconds(3.0)), Some(start + seconds(1.0))];
-    assert_eq!(next_due(terminals), Some(start + seconds(6.0)));
-    assert_eq!(next_due([None, None]), None);
+    assert_eq!(next_due(terminals, QUIET), Some(start + seconds(6.0)));
+    assert_eq!(next_due([None, None], QUIET), None);
 }
 
 #[test]

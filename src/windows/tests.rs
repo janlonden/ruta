@@ -866,12 +866,22 @@ fn a_launch_on_a_new_shell_host_restores_the_terminals_with_new_shells_in_their_
 }
 
 /// A shell host in a thread of the test that writes its terminal files in the folder of the
-/// saved windows at `saved_path`, as every shell host of the user does. It returns the socket
-/// and what writes every terminal at the signal of a logout.
+/// saved windows at `saved_path`, as every shell host of the user does, after the app's wait.
+/// It returns the socket and what writes every terminal at the signal of a logout.
 fn shell_host_next_to(saved_path: &Path) -> (PathBuf, impl Fn()) {
+    shell_host_next_to_writing_after(saved_path, crate::shell_host::QUIET)
+}
+
+/// `shell_host_next_to` with a shell host that writes the file of a terminal once its output
+/// has stopped for `quiet`.
+fn shell_host_next_to_writing_after(
+    saved_path: &Path,
+    quiet: std::time::Duration,
+) -> (PathBuf, impl Fn()) {
     let socket = crate::shell_host::tests::new_socket();
     let terminals = saved_path.parent().unwrap().join("terminals");
-    let session_end = crate::shell_host::tests::serve_in_thread_writing_to(&socket, &terminals);
+    let session_end =
+        crate::shell_host::tests::serve_in_thread_writing_to(&socket, &terminals, quiet);
     (socket, move || session_end.write_every_terminal())
 }
 
@@ -1078,12 +1088,10 @@ fn a_launch_after_end_all_terminals_and_quit_shows_empty_terminals(
     cx_b: &mut TestAppContext,
 ) {
     let path = testing::folder("end-all-files").join("windows.json");
-    let (socket, _) = shell_host_next_to(&path);
+    let (socket, _) = shell_host_next_to_writing_after(&path, crate::shell_host::tests::TEST_QUIET);
     let windows = start_on(&socket, &path, cx_a);
     let saved = print(windows[0], "saved", cx_a);
-    // The shell host writes a terminal 5 seconds after its output stops.
-    testing::wait_up_to(
-        std::time::Duration::from_secs(15),
+    testing::wait_for_showing(
         "the shell host writes the terminal",
         || terminal_files(&path).len() == 1,
         || format!("{:?}", terminal_files(&path)),

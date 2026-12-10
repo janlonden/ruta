@@ -10,10 +10,10 @@ use serde::{Deserialize, Serialize};
 use super::protocol::{HostId, STATE_PART, ShellId};
 use crate::claude_session::SessionId;
 
-/// How long a terminal's output must stop before the shell host writes its file, so that a
-/// power loss loses at most the last 5 seconds of a busy terminal (`docs/design.md`, Windows
-/// and quitting).
-const QUIET: Duration = Duration::from_secs(5);
+/// How long a terminal's output must stop before the shell host of the app writes its file, so
+/// that a power loss loses at most the last 5 seconds of a busy terminal (`docs/design.md`,
+/// Windows and quitting).
+pub(crate) const QUIET: Duration = Duration::from_secs(5);
 
 /// The most bytes of saved text that a new terminal shows, so that `ToHost::Open` with the text
 /// fits in a frame.
@@ -33,27 +33,31 @@ pub(crate) enum Occasion {
     SessionEnds,
 }
 
-/// Whether a terminal is due for a write. `last_output` is when the last output that its file
-/// lacks arrived, or `None` when the file has all of it. At the signal of a logout or a
-/// shutdown every terminal is due, so that each has a file when the system ends its shell,
-/// even one whose file has gone since its last write.
+/// Whether a terminal is due for a write, once its output has stopped for `quiet`.
+/// `last_output` is when the last output that its file lacks arrived, or `None` when the file
+/// has all of it. At the signal of a logout or a shutdown every terminal is due, so that each
+/// has a file when the system ends its shell, even one whose file has gone since its last
+/// write.
 #[must_use]
-pub(crate) fn is_due(last_output: Option<Instant>, occasion: Occasion) -> bool {
+pub(crate) fn is_due(last_output: Option<Instant>, occasion: Occasion, quiet: Duration) -> bool {
     match occasion {
-        Occasion::At(now) => last_output.is_some_and(|last_output| now >= last_output + QUIET),
+        Occasion::At(now) => last_output.is_some_and(|last_output| now >= last_output + quiet),
         Occasion::SessionEnds => true,
     }
 }
 
 /// When the first of the terminals whose files lack the output that arrived at `last_outputs`
-/// is due for a write.
+/// is due for a write, once its output has stopped for `quiet`.
 #[must_use]
-pub(crate) fn next_due(last_outputs: impl IntoIterator<Item = Option<Instant>>) -> Option<Instant> {
+pub(crate) fn next_due(
+    last_outputs: impl IntoIterator<Item = Option<Instant>>,
+    quiet: Duration,
+) -> Option<Instant> {
     last_outputs
         .into_iter()
         .flatten()
         .min()
-        .map(|oldest| oldest + QUIET)
+        .map(|oldest| oldest + quiet)
 }
 
 /// The name of the file of the shell `shell` of the shell host `host` in the folder

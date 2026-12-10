@@ -7,7 +7,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Context;
 
@@ -68,12 +68,14 @@ pub(crate) fn bind(pipe: &Path) -> anyhow::Result<Option<StreamListener>> {
 
 /// Answers the windows that connect to `listener` until the last shell has ended and no window
 /// is connected, and then removes the socket at `socket`. A named pipe goes away with its
-/// listener. It writes the file of each terminal to the folder `terminals`, and hands `watch`
-/// what writes every terminal at the end of the session.
+/// listener. It writes the file of each terminal to the folder `terminals` once the terminal's
+/// output has stopped for `quiet`, and hands `watch` what writes every terminal at the end of
+/// the session.
 pub(crate) fn serve(
     listener: &StreamListener,
     socket: &Path,
     terminals: &Path,
+    quiet: Duration,
     watch: impl FnOnce(SessionEnd),
 ) {
     let host = Arc::new(Host {
@@ -82,6 +84,7 @@ pub(crate) fn serve(
         socket: socket.to_path_buf(),
         startup_files: write_startup_files(socket),
         terminals: terminals.to_path_buf(),
+        quiet,
         disk: Mutex::new(()),
         output_waits: Condvar::new(),
     });
@@ -160,6 +163,8 @@ struct Host {
     startup_files: Option<PathBuf>,
     /// The folder of the terminal files.
     terminals: PathBuf,
+    /// How long a terminal's output must stop before the shell host writes its file.
+    quiet: Duration,
     /// Held while the terminal files are written or removed, so that a write that took a
     /// terminal's text before its shell ended is on disk before the removal of its file.
     disk: Mutex<()>,
@@ -280,6 +285,7 @@ impl Host {
                     .shells
                     .values()
                     .map(|shell| shell.last_unwritten_output),
+                self.quiet,
             );
             registry = match due {
                 Some(due) if due <= now => {
@@ -310,7 +316,9 @@ impl Host {
             let files: Vec<(ShellId, TerminalFile)> = registry
                 .shells
                 .iter_mut()
-                .filter(|(_, shell)| terminal_file::is_due(shell.last_unwritten_output, occasion))
+                .filter(|(_, shell)| {
+                    terminal_file::is_due(shell.last_unwritten_output, occasion, self.quiet)
+                })
                 .map(|(&id, shell)| {
                     let file = TerminalFile {
                         saved,

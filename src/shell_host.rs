@@ -38,7 +38,7 @@ pub(crate) use other_version::{OtherVersion, end_shell_host};
 pub(crate) use output_state::{FeedEvent, Listener, OutputState};
 pub(crate) use protocol::{HostId, ListedShell, RunningShells, ShellId, ShellStart};
 use terminal_file::TerminalFile;
-pub(crate) use terminal_file::{above_new_shell, dim_line, file_name, local_day_and_minute};
+pub(crate) use terminal_file::{QUIET, above_new_shell, dim_line, file_name, local_day_and_minute};
 
 /// The flag that makes `ruta` the shell host, followed by the socket's path, or the named
 /// pipe's name on Windows.
@@ -90,12 +90,17 @@ pub fn print_version() {
 /// restart into it keeps the shells (`docs/design.md`, Updates). It runs the program with
 /// `VERSION_FLAG` and blocks until it exits, for up to `VERSION_PATIENCE`.
 pub(crate) fn program_speaks_this_version(program: &Path) -> bool {
-    protocol::speaks_this_version(printed_version(program).as_deref())
+    program_speaks_this_version_within(program, VERSION_PATIENCE)
+}
+
+/// `program_speaks_this_version` with a wait of `patience` in place of `VERSION_PATIENCE`.
+fn program_speaks_this_version_within(program: &Path, patience: Duration) -> bool {
+    protocol::speaks_this_version(printed_version(program, patience).as_deref())
 }
 
 /// What `program` prints for `VERSION_FLAG`, or `None` when it can't start, fails or takes
-/// longer than `VERSION_PATIENCE`.
-fn printed_version(program: &Path) -> Option<Vec<u8>> {
+/// longer than `patience`.
+fn printed_version(program: &Path, patience: Duration) -> Option<Vec<u8>> {
     let mut child = Command::new(program)
         .arg(VERSION_FLAG)
         .stdin(Stdio::null())
@@ -121,7 +126,7 @@ fn printed_version(program: &Path) -> Option<Vec<u8>> {
     });
     loop {
         match child.try_wait() {
-            Ok(None) if start.elapsed() < VERSION_PATIENCE => {
+            Ok(None) if start.elapsed() < patience => {
                 std::thread::sleep(VERSION_INTERVAL);
             }
             Ok(Some(status)) if status.success() => break,
@@ -136,7 +141,7 @@ fn printed_version(program: &Path) -> Option<Vec<u8>> {
     }
     let mut printed = Vec::new();
     // The reader ends the channel at the end of the output.
-    while let Ok(bytes) = read.recv_timeout(VERSION_PATIENCE.saturating_sub(start.elapsed())) {
+    while let Ok(bytes) = read.recv_timeout(patience.saturating_sub(start.elapsed())) {
         printed.extend(bytes);
     }
     Some(printed)
@@ -154,7 +159,7 @@ pub fn run(socket: &Path) -> anyhow::Result<()> {
     crate::process::start_session();
     let terminals = terminals_folder()?;
     if let Some(listener) = serve::bind(socket)? {
-        serve::serve(&listener, socket, &terminals, session_end::watch);
+        serve::serve(&listener, socket, &terminals, QUIET, session_end::watch);
     }
     Ok(())
 }

@@ -4,10 +4,10 @@
 use std::time::Duration;
 
 use super::super::serve::SessionEnd;
-use super::super::terminal_file::{TerminalFile, file_name};
+use super::super::terminal_file::{QUIET, TerminalFile, file_name};
 use super::*;
 use crate::claude_session::SessionId;
-use crate::testing::wait_up_to;
+use crate::testing::wait_for_showing;
 
 /// A command that prints `marker-42`, which the command line itself doesn't show.
 const PRINT_MARKER: &[u8] = if cfg!(windows) {
@@ -16,12 +16,13 @@ const PRINT_MARKER: &[u8] = if cfg!(windows) {
     b"printf 'marker-%s\\n' 42\r"
 };
 
-/// A shell host in a thread that writes its terminal files to a new folder, a connection to
-/// it, the folder, and what tells it that the session ends.
-fn host_writing_files() -> (Arc<Connection>, PathBuf, SessionEnd) {
+/// A shell host in a thread that writes the file of a terminal to a new folder once its output
+/// has stopped for `quiet`, a connection to it, the folder, and what tells it that the session
+/// ends.
+fn host_writing_files(quiet: Duration) -> (Arc<Connection>, PathBuf, SessionEnd) {
     let socket = new_socket();
     let terminals = testing::folder("files").join("terminals");
-    let session_end = serve_in_thread_writing_to(&socket, &terminals);
+    let session_end = serve_in_thread_writing_to(&socket, &terminals, quiet);
     (
         Connection::connect(&socket).unwrap(),
         terminals,
@@ -50,8 +51,7 @@ fn open_and_print(connection: &Connection, terminals: &Path) -> (ShellId, PathBu
 /// The text in the file at `path`, once the file exists and holds the marker.
 fn wait_for_marker_in(path: &Path) -> String {
     let mut text = String::new();
-    wait_up_to(
-        Duration::from_secs(15),
+    wait_for_showing(
         "the shell host writes the file with the output",
         || {
             text = std::fs::read(path)
@@ -97,14 +97,16 @@ fn assert_only_the_user_can_open(path: &Path, _: u32) {
 }
 
 #[test]
-fn a_terminals_file_is_written_5_seconds_after_its_output_stops_and_only_its_user_can_open_it() {
-    let (connection, terminals, _) = host_writing_files();
+fn a_terminals_file_is_written_a_while_after_its_output_stops_and_only_its_user_can_open_it() {
+    let quiet = Duration::from_millis(250);
+    let (connection, terminals, _) = host_writing_files(quiet);
     let (_, file) = open_and_print(&connection, &terminals);
     let shown = Instant::now();
     wait_for_marker_in(&file);
-    // The shell host had the output before the window showed it.
+    // The shell host had the output before the window showed it, and a busy machine can show
+    // it late.
     assert!(
-        shown.elapsed() >= Duration::from_millis(4500),
+        shown.elapsed() + Duration::from_millis(100) >= quiet,
         "written after {:?}",
         shown.elapsed()
     );
@@ -114,7 +116,7 @@ fn a_terminals_file_is_written_5_seconds_after_its_output_stops_and_only_its_use
 
 #[test]
 fn a_shell_that_exits_or_that_its_window_ends_takes_its_file_with_it() {
-    let (connection, terminals, _) = host_writing_files();
+    let (connection, terminals, _) = host_writing_files(TEST_QUIET);
     let (exiting, exiting_file) = open_and_print(&connection, &terminals);
     let (ended, ended_file) = open_and_print(&connection, &terminals);
     wait_for_marker_in(&exiting_file);
@@ -128,7 +130,7 @@ fn a_shell_that_exits_or_that_its_window_ends_takes_its_file_with_it() {
 
 #[test]
 fn ending_every_shell_removes_every_file() {
-    let (connection, terminals, _) = host_writing_files();
+    let (connection, terminals, _) = host_writing_files(TEST_QUIET);
     let (_, first) = open_and_print(&connection, &terminals);
     let (_, second) = open_and_print(&connection, &terminals);
     wait_for_marker_in(&first);
@@ -139,7 +141,8 @@ fn ending_every_shell_removes_every_file() {
 
 #[test]
 fn the_end_of_the_session_writes_every_terminal_at_once_and_keeps_the_files() {
-    let (connection, terminals, session_end) = host_writing_files();
+    // With the app's wait, no file is written before the end of the session.
+    let (connection, terminals, session_end) = host_writing_files(QUIET);
     let (shell, file) = open_and_print(&connection, &terminals);
     let (_, other) = open_and_print(&connection, &terminals);
     session_end.write_every_terminal();
@@ -162,7 +165,7 @@ fn the_end_of_the_session_writes_every_terminal_at_once_and_keeps_the_files() {
 
 #[test]
 fn the_end_of_the_session_writes_a_terminal_whose_file_had_all_its_output() {
-    let (connection, terminals, session_end) = host_writing_files();
+    let (connection, terminals, session_end) = host_writing_files(TEST_QUIET);
     let (_, file) = open_and_print(&connection, &terminals);
     wait_for_marker_in(&file);
     std::fs::remove_file(&file).unwrap();
@@ -183,7 +186,7 @@ fn claude_session_in(path: &Path, session_end: &SessionEnd) -> Option<SessionId>
 
 #[test]
 fn the_file_records_the_claude_code_session_that_the_window_last_named() {
-    let (connection, terminals, session_end) = host_writing_files();
+    let (connection, terminals, session_end) = host_writing_files(TEST_QUIET);
     let (shell, file) = open_and_print(&connection, &terminals);
     let id = SessionId::new("83dbcdc2-77e6-4905-acf2-3eb2563223cd");
     connection.record_claude_session(shell, id.as_ref());

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
@@ -38,6 +38,8 @@ pub(crate) struct Connection {
     state_writers: Arc<StateWriters>,
     /// The asks of a second launch to open a new window, until the app takes them.
     window_requests: Mutex<Option<UnboundedReceiver<()>>>,
+    /// How long a request waits for its answer.
+    patience: Duration,
 }
 
 /// The answers to requests, and the number of the next request.
@@ -192,10 +194,23 @@ impl Connection {
     /// Returns the error of the socket, or `OtherVersion` when the shell host speaks another
     /// version.
     pub(crate) fn connect(socket: &Path) -> anyhow::Result<Arc<Connection>> {
+        Connection::connect_with_patience(socket, PATIENCE)
+    }
+
+    /// `connect` with a connection that waits up to `patience` for the shell host's hello and
+    /// for each answer, in place of `PATIENCE`.
+    ///
+    /// # Errors
+    ///
+    /// As `connect`.
+    pub(crate) fn connect_with_patience(
+        socket: &Path,
+        patience: Duration,
+    ) -> anyhow::Result<Arc<Connection>> {
         let mut stream = Stream::connect(socket)
             .with_context(|| format!("connecting to the shell host at {}", socket.display()))?;
         stream.write_all(&ToHost::Hello { version: VERSION }.encode())?;
-        stream.set_read_timeout(Some(PATIENCE))?;
+        stream.set_read_timeout(Some(patience))?;
         let mut frames = Frames::default();
         let mut hello = None;
         while hello.is_none() {
@@ -238,6 +253,7 @@ impl Connection {
             }),
             state_writers,
             window_requests: Mutex::new(Some(window_requested)),
+            patience,
         }))
     }
 
@@ -384,8 +400,8 @@ impl Connection {
         lock(&self.window_requests).take()
     }
 
-    /// Sends the message that `message` makes with the request's number, and waits up to
-    /// `PATIENCE` for its answer. `state_writer` writes the output state of the shell that the answer
+    /// Sends the message that `message` makes with the request's number, and waits up to the
+    /// connection's patience for its answer. `state_writer` writes the output state of the shell that the answer
     /// names. An answer to an earlier request that stopped waiting is dropped. The callers
     /// match the kinds of answer that their request gets and name the rest `other`, because
     /// listing every kind of message there would bury the two that can come.
@@ -415,7 +431,7 @@ impl Connection {
             .context("the connection to the shell host is closed")?
             .write_all(&message.encode())
             .context("writing to the shell host")?;
-        let deadline = Instant::now() + PATIENCE;
+        let deadline = Instant::now() + self.patience;
         loop {
             let answer = answers
                 .recv_timeout(deadline.saturating_duration_since(Instant::now()))

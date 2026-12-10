@@ -32,6 +32,10 @@ const SIZE: Size = Size {
 
 const SCROLLBACK: usize = crate::config::SCROLLBACK_LINES;
 
+/// How long the shell hosts of the tests that wait for a terminal's file wait after its output
+/// stops, so that the tests don't wait out the app's `terminal_file::QUIET`.
+pub(crate) const TEST_QUIET: Duration = Duration::from_millis(50);
+
 /// A socket in a new folder of its own.
 #[cfg(unix)]
 pub(crate) fn new_socket() -> PathBuf {
@@ -48,22 +52,29 @@ pub(crate) fn new_socket() -> PathBuf {
 }
 
 /// Starts a shell host in a thread on `socket`, and returns the thread, which ends when the
-/// shell host does. It writes its terminal files to a new folder.
+/// shell host does. It writes its terminal files to a new folder, after the app's wait.
 pub(crate) fn serve_in_thread(socket: &Path) -> JoinHandle<()> {
     let terminals = testing::folder("terminals");
     let listener = serve::bind(socket).unwrap().unwrap();
     let socket = socket.to_path_buf();
-    std::thread::spawn(move || serve::serve(&listener, &socket, &terminals, |_| {}))
+    std::thread::spawn(move || {
+        serve::serve(&listener, &socket, &terminals, terminal_file::QUIET, |_| {});
+    })
 }
 
-/// Starts a shell host in a thread on `socket` that writes its terminal files to `terminals`,
-/// and returns what tells it that the session ends.
-pub(crate) fn serve_in_thread_writing_to(socket: &Path, terminals: &Path) -> serve::SessionEnd {
+/// Starts a shell host in a thread on `socket` that writes the file of a terminal to
+/// `terminals` once its output has stopped for `quiet`, and returns what tells it that the
+/// session ends.
+pub(crate) fn serve_in_thread_writing_to(
+    socket: &Path,
+    terminals: &Path,
+    quiet: Duration,
+) -> serve::SessionEnd {
     let listener = serve::bind(socket).unwrap().unwrap();
     let (socket, terminals) = (socket.to_path_buf(), terminals.to_path_buf());
     let (sender, session_end) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        serve::serve(&listener, &socket, &terminals, |session_end| {
+        serve::serve(&listener, &socket, &terminals, quiet, |session_end| {
             sender.send(session_end).unwrap();
         });
     });
@@ -596,7 +607,8 @@ fn serve_late_answers_in_thread(socket: &Path) -> JoinHandle<()> {
 fn an_answer_that_comes_after_the_wait_answers_no_later_request() {
     let socket = new_socket();
     serve_late_answers_in_thread(&socket);
-    let connection = Connection::connect(&socket).unwrap();
+    let connection =
+        Connection::connect_with_patience(&socket, Duration::from_millis(200)).unwrap();
     assert!(connection.list().is_err());
     assert_eq!(connection.list().unwrap().shells, vec![]);
 }
@@ -691,9 +703,10 @@ fn a_program_whose_output_stays_open_speaks_its_version_within_the_patience() {
         "#!/bin/sh\nprintf '{}\\n'\nsleep 30 &\nexit 0\n",
         protocol::VERSION
     ));
+    let patience = Duration::from_millis(250);
     let start = Instant::now();
-    assert!(program_speaks_this_version(&program));
-    assert!(start.elapsed() < VERSION_PATIENCE + Duration::from_secs(2));
+    assert!(program_speaks_this_version_within(&program, patience));
+    assert!(start.elapsed() < patience + Duration::from_secs(2));
 }
 
 #[test]
