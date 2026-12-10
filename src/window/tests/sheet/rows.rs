@@ -269,9 +269,8 @@ fn a_click_on_open_in_editor_opens_the_previewed_file_with_the_keyboard_in_the_p
     cx: &mut TestAppContext,
 ) {
     let (window, mut cx, repo) = window_with_markdown("rows-editor", cx);
-    let mut config = Config::defaults(Platform::current());
-    config.editor = Some("sh -c 'basename \"$1\" >> opened' editor".into());
-    cx.update(|_, cx| settings::apply(Ok(config), cx));
+    let editor = "sh -c 'basename \"$1\" >> opened' editor";
+    apply_config_with(|config| config.editor = Some(editor.into()), &mut cx);
     let opened = |times: usize| {
         std::fs::read_to_string(repo.join("opened"))
             .is_ok_and(|text| text == "a.md\n".repeat(times))

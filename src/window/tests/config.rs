@@ -238,12 +238,9 @@ fn opening_the_config_file_runs_the_editor_on_it_and_makes_its_folder(cx: &mut T
     let folder = scratch.join("ruta");
     let path = folder.join("config.toml");
     let (window, mut cx) = open(&scratch, cx);
-    let mut config = Config::defaults(Platform::current());
-    config.editor = Some("sh -c 'basename \"$1\" > opened' editor".into());
-    cx.update(|_, cx| {
-        settings::set_config_path(path.clone(), cx);
-        settings::apply(Ok(config), cx);
-    });
+    cx.update(|_, cx| settings::set_config_path(path.clone(), cx));
+    let editor = "sh -c 'basename \"$1\" > opened' editor";
+    apply_config_with(|config| config.editor = Some(editor.into()), &mut cx);
     assert!(!folder.exists());
 
     cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
@@ -266,12 +263,9 @@ fn the_editor_starts_in_the_home_folder_when_the_config_folder_cant_be_made(
     let path = scratch.join("blocked").join("ruta").join("config.toml");
     let where_file = scratch.join("where");
     let (window, mut cx) = open(&scratch, cx);
-    let mut config = Config::defaults(Platform::current());
-    config.editor = Some(format!("sh -c 'pwd > {}' editor", where_file.display()));
-    cx.update(|_, cx| {
-        settings::set_config_path(path.clone(), cx);
-        settings::apply(Ok(config), cx);
-    });
+    cx.update(|_, cx| settings::set_config_path(path.clone(), cx));
+    let editor = format!("sh -c 'pwd > {}' editor", where_file.display());
+    apply_config_with(|config| config.editor = Some(editor), &mut cx);
 
     cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
     type_line("open the config file", &mut cx);

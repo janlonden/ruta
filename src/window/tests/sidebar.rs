@@ -578,9 +578,8 @@ fn copy_path_puts_the_previewed_file_on_the_clipboard(cx: &mut TestAppContext) {
 fn open_in_editor_runs_the_editor_command_in_a_new_terminal(cx: &mut TestAppContext) {
     let repo = testing::repo("files-editor", &[("a.txt", "a\n")]);
     let (window, mut cx) = open(&repo, cx);
-    let mut config = Config::defaults(Platform::current());
-    config.editor = Some("sh -c 'basename \"$1\" > opened' editor".into());
-    cx.update(|_, cx| settings::apply(Ok(config), cx));
+    let editor = "sh -c 'basename \"$1\" > opened' editor";
+    apply_config_with(|config| config.editor = Some(editor.into()), &mut cx);
     open_text_preview(&window, &["a.txt"], &mut cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-o"));
     let terminals = window

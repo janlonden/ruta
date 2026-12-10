@@ -56,11 +56,8 @@ fn open_two(
     cx: &mut TestAppContext,
 ) -> (WindowHandle<RutaWindow>, VisualTestContext, TerminalId) {
     let (window, mut cx) = open(&testing::folder(name), cx);
-    // The config file takes whole seconds, so the threshold goes into the config directly.
-    let mut config = Config::parse("", Platform::current()).unwrap();
-    config.notify_after = NOTIFY_AFTER;
-    cx.update(|_, cx| settings::apply(Ok(config), cx));
-    cx.run_until_parked();
+    // The config file takes whole seconds.
+    apply_config_with(|config| config.notify_after = NOTIFY_AFTER, &mut cx);
     activate(&window, &mut cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
     let second = focused(&window, &mut cx);

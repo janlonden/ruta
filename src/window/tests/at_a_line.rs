@@ -124,11 +124,8 @@ fn open_in_editor_from_a_preview_opened_at_a_line_passes_the_line_and_the_column
     let repo = testing::repo("at-a-line-editor", &[("src/grid.rs", &numbered_lines(""))]);
     let (window, mut cx) = open_without_sidebar(&repo, cx);
     cx.simulate_resize(size(px(1200.), px(800.)));
-    let mut config = Config::defaults(Platform::current());
-    config.editor = Some(
-        r#"sh -c 'echo "$1" > "$(dirname "$2")/opened"' editor {line}:{column} {file}"#.into(),
-    );
-    cx.update(|_, cx| settings::apply(Ok(config), cx));
+    let editor = r#"sh -c 'echo "$1" > "$(dirname "$2")/opened"' editor {line}:{column} {file}"#;
+    apply_config_with(|config| config.editor = Some(editor.into()), &mut cx);
 
     open_link("src/grid.rs:42:7", &window, &mut cx);
     press("cmd-o", &mut cx);

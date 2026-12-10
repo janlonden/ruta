@@ -236,12 +236,9 @@ fn the_last_row_of_the_sheet_opens_the_config_file(cx: &mut TestAppContext) {
     let scratch = testing::folder("settings-open-config");
     let folder = scratch.join("ruta");
     let (window, mut cx) = open(&scratch, cx);
-    let mut config = Config::defaults(Platform::current());
-    config.editor = Some("sh -c 'basename \"$1\" > opened' editor".into());
-    cx.update(|_, cx| {
-        settings::set_config_path(folder.join("config.toml"), cx);
-        settings::apply(Ok(config), cx);
-    });
+    cx.update(|_, cx| settings::set_config_path(folder.join("config.toml"), cx));
+    let editor = "sh -c 'basename \"$1\" > opened' editor";
+    apply_config_with(|config| config.editor = Some(editor.into()), &mut cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
     // Up from the first row wraps around to the last.
     cx.simulate_keystrokes(&crate::test_keys("up"));

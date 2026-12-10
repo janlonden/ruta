@@ -141,6 +141,15 @@ fn change_config(text: &str, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
+/// Applies the defaults with the fields that `change` sets, as if the config file had just
+/// changed to set them.
+fn apply_config_with(change: impl FnOnce(&mut Config), cx: &mut VisualTestContext) {
+    let mut config = Config::defaults(Platform::current());
+    change(&mut config);
+    cx.update(|_, cx| settings::apply(Ok(config), cx));
+    cx.run_until_parked();
+}
+
 /// The lines of the problems box over the bottom of the grid.
 fn problems(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<String> {
     window
