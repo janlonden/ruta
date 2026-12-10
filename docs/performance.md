@@ -8,13 +8,16 @@ Measure on Jan's Mac (Apple Silicon, 12 cores). Run each measurement twice and k
 
 - **Test run** is the wall time of one run of the test binary, with its user and sys time: `/usr/bin/time -p <test binary>` after a warm build. `docs/rust-standards.md`, Tests, says how to find the test binary.
 - **Edit to test binary** is the wall time of `cargo test --no-run` after a one-line edit in `src`, with the rest of the build warm.
+- **Edit to result** is the wall time of `cargo test` after a one-line edit in `src`: the build and the run of every test binary.
+- **Full check** is the wall time of `./check.sh` with all three parts and a warm build, the Linux volume included.
 - **Tests** is the count that libtest's summary line reports, passed and ignored.
 
-| Release | Test run | Edit to test binary | Tests |
-| --- | --- | --- | --- |
-| 0.6.1 | 22 s (107 s user, 27 s sys) | 2 to 3 s | 1,809 passed, 2 ignored |
+| Release | Test run | Edit to test binary | Edit to result | Full check | Tests |
+| --- | --- | --- | --- | --- | --- |
+| 0.6.1 | 22 s (107 s user, 27 s sys) | 2 to 3 s | not measured yet | not measured yet | 1,809 passed, 2 ignored |
+| 0.7.0 | 15 s (56 s user, 33 s sys) | 2.6 s | 19 s | 36 s | 1,775 passed, 2 ignored |
 
-The 0.6.1 row was measured at commit 5c1f738, seven commits after the tag `v0.6.1`.
+The 0.6.1 row was measured at commit 5c1f738, seven commits after the tag `v0.6.1`. The 0.7.0 test numbers were measured on the branch `fast-tests` before the release, while Finder used one core of the Mac the whole time. The same build ran in 12.7 to 13.6 s on a quieter machine earlier that day.
 
 ## Size
 
