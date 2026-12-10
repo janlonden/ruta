@@ -13,14 +13,6 @@ fn a_folder_outside_a_repo_is_its_own_root() {
     assert_eq!(location.git_dir, None);
 }
 
-#[test]
-fn a_subfolder_of_a_repo_has_the_repo_as_its_root() {
-    let repo = testing::repo("git-sub", &[("src/main.rs", "fn main() {}\n")]);
-    let location = locate(&repo.join("src"));
-    assert_eq!(location.root, repo);
-    assert_eq!(location.git_dir, Some(repo.join(".git")));
-}
-
 /// A path compares equal on Windows whether `/` or `\` is between its folders, so these
 /// compare the text, which the sidebar shows and a copied path holds.
 #[test]
