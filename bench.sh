@@ -194,6 +194,11 @@ zsh='["/bin/zsh"]'
 throughput_shell="[\"/bin/sh\", \"$root/throughput.sh\", \"$root/text\"]"
 : >"$root/launch" >"$root/memory" >"$root/idle" >"$root/throughput" >"$root/frame"
 
+# The first launch after a build reads the program from disk, and no later launch does.
+echo "bench: a launch that warms the disk cache"
+make_home "$root/warm-up" "$zsh" 1 && launch "$root/warm-up" || exit 1
+end_started
+
 run=1
 while [ "$run" -le "$runs" ]; do
     echo "bench: run $run of $runs"

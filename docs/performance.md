@@ -43,7 +43,7 @@ The competitors' official archives for macOS, measured with `du -sk` after unpac
 
 ## Speed
 
-These numbers come from a release build. `./bench.sh` measures numbers 1 and 3 to 6 on the Mac. It builds the release binary, runs each measurement three times and prints the median of each, and a line with the values of each run. It takes about 6 minutes, and it opens windows that take the focus, so don't type while it runs.
+These numbers come from a release build. `./bench.sh` measures numbers 1 and 3 to 6 on the Mac. It builds the release binary, launches Ruta once to warm the disk cache, runs each measurement three times and prints the median of each, and a line with the values of each run. It takes about 6 minutes, and it opens windows that take the focus, so don't type while it runs.
 
 Each launch of the bench gets a `HOME` of its own in a folder under `/tmp`, with `XDG_CONFIG_HOME` and `XDG_STATE_HOME` in it, so its config file, saved windows, terminal files and the socket of its shell host never meet those of the Ruta you run. The folder is under `/tmp` because macOS allows a socket path of 104 bytes. The bench writes saved windows with one window of 1,200 by 800 pixels at a fixed place and without the sidebar, so a launch restores it and shows no welcome. Its config file sets `shell` and turns off the update check. The bench ends its Ruta, the shell host and their shells by the process ids that it started, and deletes the folder.
 
@@ -58,7 +58,7 @@ With `RUTA_BENCH` set to the path of a file, the app writes the end of its first
 
 | Release | Launch | Latency | Throughput | Idle CPU | Memory per terminal | Frame time |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0.6.1 | not measured yet | not measured yet | not measured yet | not measured yet | not measured yet | not measured yet |
-| 0.7.0 before the speed track | 182 ms | not measured yet | 1.33 s | 0.15 % | -0.2 MB | 0.56 ms |
+| 0.6.1 | 169 ms | not measured yet | 1.04 s | 0.15 % | -0.2 MB | 0.55 ms |
+| 0.7.0 before the speed track | 167 ms | not measured yet | 1.04 s | 0.15 % | -0.2 MB | 0.55 ms |
 
-The 0.7.0 row was measured with `bench.sh` on the branch `speed-01` before the speed track changed any code. Its memory per terminal is below zero, because one terminal on the whole grid holds about as many character cells as eight terminals that share it, and a terminal at its prompt has no scrollback yet. What a terminal costs beyond its character cells is smaller than the difference between two launches.
+The 0.6.1 row was measured with `bench.sh` on the tag `v0.6.1` with the commit that added the bench applied on top, in a separate worktree, right before the 0.7.0 row, because 0.6.1 has no `RUTA_BENCH` and no test that drags the edge. The 0.7.0 row was measured with `bench.sh` on the branch `speed-01` before the speed track changed any code. In both rows the memory per terminal is below zero, because one terminal on the whole grid holds about as many character cells as eight terminals that share it, and a terminal at its prompt has no scrollback yet. What a terminal costs beyond its character cells is smaller than the difference between two launches.
