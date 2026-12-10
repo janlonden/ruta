@@ -44,6 +44,23 @@ fn an_image_file_is_shown_as_an_image() {
 }
 
 #[test]
+fn an_avif_or_tga_file_opens_as_a_file_that_isnt_an_image() {
+    let folder = testing::folder("preview-undecodable-image");
+    let bytes = b"\0\0\0\x1cftypavif\0\0\0\0";
+    write_bytes(&folder, "other.bin", bytes);
+    let other = load(&Target::File(folder.join("other.bin")), &folder, Load::Open);
+    assert!(matches!(other, Preview::Message(_)), "{other:?}");
+    for name in ["photo.avif", "sprite.TGA"] {
+        write_bytes(&folder, name, bytes);
+        assert_eq!(
+            load(&Target::File(folder.join(name)), &folder, Load::Open),
+            other,
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn a_markdown_file_comes_with_the_local_images_that_exist() {
     let folder = testing::folder("preview-markdown-images");
     write(

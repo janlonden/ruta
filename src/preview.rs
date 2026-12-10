@@ -24,10 +24,12 @@ const MAX_TEXT_LINES: usize = 50_000;
 /// Rendered Markdown). `.mdx` isn't one, as its JSX shows as source.
 const MARKDOWN_EXTENSIONS: [&str; 2] = ["md", "markdown"];
 
-/// The extensions that GPUI's `img` element decodes.
-const IMAGE_EXTENSIONS: [&str; 22] = [
-    "avif", "jpg", "jpeg", "png", "gif", "webp", "tif", "tiff", "tga", "dds", "bmp", "ico", "hdr",
-    "exr", "pbm", "pam", "ppm", "pgm", "ff", "farbfeld", "qoi", "svg",
+/// The extensions that GPUI's `img` element decodes, each with a format of the `image` crate
+/// that gpui-pre turns on. AVIF has no decoder on, and `img` can't reach the TGA decoder
+/// (`docs/facts.md`, GPUI).
+const IMAGE_EXTENSIONS: [&str; 20] = [
+    "jpg", "jpeg", "png", "gif", "webp", "tif", "tiff", "dds", "bmp", "ico", "hdr", "exr", "pbm",
+    "pam", "ppm", "pgm", "ff", "farbfeld", "qoi", "svg",
 ];
 
 /// Why the preview reads its file or its diff.
