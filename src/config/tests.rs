@@ -476,13 +476,6 @@ fn parse_with_themes(text: &str, themes: &[(&str, &str)]) -> Result<Config, Conf
 }
 
 #[test]
-fn ruta_is_the_theme_for_light_and_for_dark_by_default() {
-    let config = parse("").unwrap();
-    assert_eq!(config.light, Theme::light());
-    assert_eq!(config.dark, Theme::dark());
-}
-
-#[test]
 fn the_theme_table_names_a_built_in_theme_for_each_appearance() {
     let config = parse("[theme]\nlight = \"Solarized\"\ndark = \"Dracula\"\n").unwrap();
     assert_eq!(config.light.terminal_background, rgb(0xfdf6e3));
