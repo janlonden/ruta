@@ -43,15 +43,22 @@ The competitors' official archives for macOS, measured with `du -sk` after unpac
 
 ## Speed
 
-These numbers come from a release build.
+These numbers come from a release build. `./bench.sh` measures numbers 1 and 3 to 6 on the Mac. It builds the release binary, runs each measurement three times and prints the median of each, and a line with the values of each run. It takes about 6 minutes, and it opens windows that take the focus, so don't type while it runs.
 
-1. **Launch** is the time from a cold launch to the first frame.
-2. **Latency** is the time from a key press to its pixel. It needs a camera or a tool such as Typometer, so it is measured by hand.
-3. **Throughput** is the time to `cat` a 100 MB file of text in one terminal.
-4. **Idle CPU** is the CPU of the app and its shell host together with 8 terminals open at their prompts, as a percent of one core averaged over 60 s.
-5. **Memory per terminal** is the resident memory of the app and the shell host with 8 terminals, minus that with 1, divided by 7.
-6. **Frame time** is the time of a frame while an edge is dragged across the grid with 8 terminals.
+Each launch of the bench gets a `HOME` of its own in a folder under `/tmp`, with `XDG_CONFIG_HOME` and `XDG_STATE_HOME` in it, so its config file, saved windows, terminal files and the socket of its shell host never meet those of the Ruta you run. The folder is under `/tmp` because macOS allows a socket path of 104 bytes. The bench writes saved windows with one window of 1,200 by 800 pixels at a fixed place and without the sidebar, so a launch restores it and shows no welcome. Its config file sets `shell` and turns off the update check. The bench ends its Ruta, the shell host and their shells by the process ids that it started, and deletes the folder.
+
+With `RUTA_BENCH` set to the path of a file, the app writes the end of its first frame to that file, in seconds since the epoch, and then the time of each frame in milliseconds. A frame's time runs from the start of the window's render to the first task that the main thread runs after the frame. GPUI draws and presents the whole frame first, so the time includes the present. Without the variable the app writes nothing.
+
+1. **Launch** is the time from a cold launch to the end of the first frame, with one terminal that runs `/bin/zsh`. The bench takes the time just before it starts the process, and no shell host runs for the new `HOME`, so the launch starts one.
+2. **Latency** is the time from a key press to its pixel. It needs a camera or a tool such as Typometer, so it is measured by hand, as `.scratch/checks-by-hand/issues/02-key-to-pixel-latency.md` says.
+3. **Throughput** is the time to `cat` a 100 MB file of text in one terminal. The terminal's shell is a script that waits 2 s, then takes the time around `cat` of 100 MB of lines of 100 bytes, and writes it to a file. The time ends when `cat` has written its last byte to the terminal.
+4. **Idle CPU** is the CPU of the app and its shell host together with 8 terminals open at their prompts, as a percent of one core averaged over 60 s. The terminals run `/bin/zsh` in two columns of four. The bench waits 10 s after the first frame, then reads the CPU time of the two processes from `ps` at the start and at the end of 60 s.
+5. **Memory per terminal** is the resident memory of the app and the shell host with 8 terminals, minus that with 1, divided by 7. The bench reads it from `ps` 10 s after the first frame of each launch. A MB is 1,024 KB.
+6. **Frame time** is the time of a frame while an edge is dragged across the grid with 8 terminals, the median of every frame of the drag. The window test `dragging_an_edge_across_eight_terminals_records_a_frame_for_each_step` in `src/window/tests/bench.rs` drives the drag in a release build, and the bench reads the frame times that it prints. The test fills two columns of four terminals with a screen of colored text each, and drags the edge between the columns from the middle to the left side's smallest width, to the right side's and back, half a cell a step. It runs in GPUI's test platform, because macOS drops the mouse events that a process posts without the Accessibility permission, and the terminal that runs the bench doesn't have it. The test platform lays out and paints with the real text system but presents no frame, so this number leaves out the GPU's work. It is not comparable with an app's frame time on screen.
 
 | Release | Launch | Latency | Throughput | Idle CPU | Memory per terminal | Frame time |
 | --- | --- | --- | --- | --- | --- | --- |
 | 0.6.1 | not measured yet | not measured yet | not measured yet | not measured yet | not measured yet | not measured yet |
+| 0.7.0 before the speed track | 182 ms | not measured yet | 1.33 s | 0.15 % | -0.2 MB | 0.56 ms |
+
+The 0.7.0 row was measured with `bench.sh` on the branch `speed-01` before the speed track changed any code. Its memory per terminal is below zero, because one terminal on the whole grid holds about as many character cells as eight terminals that share it, and a terminal at its prompt has no scrollback yet. What a terminal costs beyond its character cells is smaller than the difference between two launches.

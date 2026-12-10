@@ -1024,6 +1024,7 @@ impl Focusable for RutaWindow {
 
 impl Render for RutaWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::bench::frame_started(cx);
         self.follow_window_title(window);
         let theme = look::theme(cx);
         let sidebar_shown = self.sidebar_state(cx).shown;

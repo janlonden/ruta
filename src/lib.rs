@@ -1,19 +1,19 @@
 //! Ruta arranges terminals on a grid and shows the files and git changes of the focused
 //! terminal's folder. Each module is in one layer of `docs/rust-standards.md`:
 //!
-//! - The pure core has no GPUI types and no I/O: `arrangement`, `character_cells`,
+//! - The pure core has no GPUI types and no I/O: `arrangement`, `bench/line.rs`, `character_cells`,
 //!   `claude_notifications/offer.rs`, `claude_session`, `claude_settings`, `closed_terminals`,
-//!   `colors`, `command`, `config`, `confirmation`, `cursor`, `editor`, `ending`,
-//!   `file_search`, `file_tree`, `font_size`, `git/parse.rs`, `grid`, `images` except
-//!   `images/file.rs`, `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`,
-//!   `menu`, `mouse`, `notification_sequence`, `osc`, `output_reader`, `over_grid`, `palette`,
-//!   `percent_decoding`, `pointer`, `position`, `preview`, `process/snapshot.rs`,
-//!   `process_probe/unix.rs`, `process_probe/windows.rs`, `saved`, `search`,
-//!   `search_in_files`, `settings_sheet`, `shell_host/parsed.rs`, `shell_host/protocol.rs`,
-//!   `shell_host/protocol/shell_start.rs`, `shell_host/screens.rs`, `shell_host/socket.rs`,
-//!   `shell_host/terminal_file.rs`, `shell_integration`, `shell_program`, `shell_quoting`,
-//!   `sidebar`, `sidebar_width`, `status`, `status_poll`, `terminal_size`, `theme_picker`,
-//!   `theme_trial/rules.rs`, `themes`, `toolbar`, `update` and `welcome`.
+//!   `colors`, `command`, `config`, `confirmation`, `cursor`, `editor`, `ending`, `file_search`,
+//!   `file_tree`, `font_size`, `git/parse.rs`, `grid`, `images` except `images/file.rs`,
+//!   `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`, `menu`, `mouse`,
+//!   `notification_sequence`, `osc`, `output_reader`, `over_grid`, `palette`, `percent_decoding`,
+//!   `pointer`, `position`, `preview`, `process/snapshot.rs`, `process_probe/unix.rs`,
+//!   `process_probe/windows.rs`, `saved`, `search`, `search_in_files`, `settings_sheet`,
+//!   `shell_host/parsed.rs`, `shell_host/protocol.rs`, `shell_host/protocol/shell_start.rs`,
+//!   `shell_host/screens.rs`, `shell_host/socket.rs`, `shell_host/terminal_file.rs`,
+//!   `shell_integration`, `shell_program`, `shell_quoting`, `sidebar`, `sidebar_width`, `status`,
+//!   `status_poll`, `terminal_size`, `theme_picker`, `theme_trial/rules.rs`, `themes`, `toolbar`,
+//!   `update` and `welcome`.
 //! - The edge does I/O without GPUI: `cancel`, `git`, `local_time`, `locking`, `old_program`,
 //!   `process` except `process/snapshot.rs`, `process_probe`, `pty`, `shell_host`, `watch`,
 //!   and the files `claude_session/file.rs`, `claude_settings/file.rs`, `config/file.rs`,
@@ -24,6 +24,7 @@
 
 mod actions;
 mod arrangement;
+pub mod bench;
 mod cancel;
 mod character_cells;
 mod claude_notifications;

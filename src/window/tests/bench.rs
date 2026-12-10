@@ -1,0 +1,236 @@
+//! The frames that `RUTA_BENCH` has the app record for `bench.sh`.
+
+use std::time::SystemTime;
+
+use gpui::{
+    InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Point,
+};
+
+use super::*;
+use crate::grid::GridSize;
+use crate::look::TOOLBAR_HEIGHT;
+use crate::saved::{Saved, SavedTerminal, SavedWindow};
+use crate::sidebar::SidebarState;
+
+/// The lines of the frame log at `path`.
+fn log_lines(path: &Path) -> Vec<String> {
+    std::fs::read_to_string(path)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+#[gpui::test]
+fn the_frame_log_has_the_end_of_the_first_frame_once_and_the_time_of_each_frame(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("frame-log");
+    let log = folder.join("frames");
+    let before = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap();
+    cx.update(|cx| crate::bench::record_to(&log, cx).unwrap());
+    let (_window, mut cx) = open_without_sidebar(&folder, cx);
+    let after_first = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap();
+    let frames_at_first = log_lines(&log).len();
+    press("cmd-t", &mut cx);
+
+    let lines = log_lines(&log);
+    let first: Vec<f64> = lines
+        .iter()
+        .filter_map(|line| line.strip_prefix("first-frame "))
+        .map(|seconds| seconds.parse().unwrap())
+        .collect();
+    assert_eq!(first.len(), 1, "{lines:?}");
+    assert!((before.as_secs_f64() - 1e-6..=after_first.as_secs_f64()).contains(&first[0]));
+    let frames: Vec<f64> = lines
+        .iter()
+        .filter_map(|line| line.strip_prefix("frame "))
+        .map(|millis| millis.parse().unwrap())
+        .collect();
+    assert_eq!(frames.len() + 1, lines.len(), "{lines:?}");
+    assert!(
+        lines.len() > frames_at_first,
+        "a new terminal draws a frame: {lines:?}"
+    );
+    assert!(frames.iter().all(|&millis| millis > 0.), "{lines:?}");
+}
+
+/// The size of the window of the frame time in `bench.sh`, in logical pixels.
+const BENCH_WINDOW: Size<Pixels> = Size {
+    width: px(1200.),
+    height: px(800.),
+};
+
+/// A screenshot window of `BENCH_WINDOW` without the sidebar, with eight terminals in two
+/// columns of four, so the edge between the columns can cross most of the grid.
+fn eight_terminals(folder: &Path) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
+    let half = COLUMNS / 2;
+    let height = ROWS / 4;
+    let terminals = [0, half]
+        .into_iter()
+        .flat_map(|x| (0..4).map(move |row| rect(x, row * height, half, height)))
+        .map(|rect| SavedTerminal {
+            rect,
+            folder: folder.to_path_buf(),
+            name: None,
+            shell: None,
+        })
+        .collect();
+    let saved = Saved {
+        windows: vec![SavedWindow {
+            bounds: None,
+            grid: Some(GridSize::new(COLUMNS, ROWS).unwrap()),
+            terminals,
+            minimized: vec![],
+            focused: Some(0),
+            sidebar: SidebarState {
+                shown: false,
+                ..SidebarState::default()
+            },
+        }],
+        ..Saved::default()
+    };
+    let window = saved
+        .restore(
+            GridSize::new(COLUMNS, ROWS).unwrap(),
+            folder,
+            |_| true,
+            None,
+        )
+        .remove(0);
+    open_headless_with(
+        BENCH_WINDOW,
+        |_| {},
+        move |window_cx, cx| {
+            RutaWindow::from_saved(sh(), window.restored, window.sidebar, window_cx, cx)
+        },
+    )
+}
+
+/// The window position of the boundary of column `column`, a quarter down the grid.
+fn column_point(column: f32) -> Point<Pixels> {
+    let width = f32::from(BENCH_WINDOW.width) - 2. * GAP;
+    let height = f32::from(BENCH_WINDOW.height) - TOOLBAR_HEIGHT - GAP;
+    point(
+        px(GAP + column * width / f32::from(COLUMNS)),
+        px(TOOLBAR_HEIGHT + height / 4.),
+    )
+}
+
+/// Fills the screen of each of the eight terminals with colored text, as if a program had
+/// printed it, so each frame paints a screenful of characters.
+fn fill_with_text(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) {
+    let line = concat!(
+        "\x1b[31mred \x1b[32mgreen \x1b[33myellow \x1b[34mblue \x1b[35mmagenta ",
+        "\x1b[36mcyan \x1b[91mbright red \x1b[92mbright green\x1b[0m and plain text\r\n",
+    );
+    let text = line.repeat(40);
+    window
+        .read_with(cx, |this, cx| {
+            for id in (1..=8).map(TerminalId) {
+                let view = this.terminal(id).unwrap().read(cx);
+                let mut term = view.pty().term().lock();
+                let mut processor: Processor<StdSyncHandler> = Processor::new();
+                processor.advance(&mut *term, text.as_bytes());
+            }
+        })
+        .unwrap();
+    repaint(cx, window);
+}
+
+fn send(event: impl InputEvent, cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) {
+    cx.update_window(window.into(), |_, window, cx| {
+        window.dispatch_event(event.to_platform_input(), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+/// `bench.sh` runs this test in a release build and reads the frame times that it prints,
+/// because the bench can't post mouse events to the app (`docs/performance.md`, Speed).
+#[test]
+fn dragging_an_edge_across_eight_terminals_records_a_frame_for_each_step() {
+    let folder = testing::folder("frame-log-drag");
+    let log = folder.join("frames");
+    let (mut cx, window) = eight_terminals(&folder);
+    fill_with_text(&mut cx, window);
+    cx.update(|cx| crate::bench::record_to(&log, cx).unwrap());
+    let middle = f32::from(COLUMNS / 2);
+    let modifiers = Modifiers::default();
+    // Half a cell a step, to the left side's smallest width, to the right side's and back.
+    let path: Vec<f32> = [(middle, 4.), (4., 20.), (20., middle)]
+        .into_iter()
+        .flat_map(|(from, to)| {
+            let steps = ((to - from).abs() * 2.) as u16;
+            (1..=steps).map(move |step| from + (to - from) * f32::from(step) / f32::from(steps))
+        })
+        .collect();
+    let start = column_point(middle);
+    send(
+        MouseMoveEvent {
+            position: start,
+            pressed_button: None,
+            modifiers,
+        },
+        &mut cx,
+        window,
+    );
+    send(
+        MouseDownEvent {
+            button: MouseButton::Left,
+            position: start,
+            modifiers,
+            click_count: 1,
+            first_mouse: false,
+        },
+        &mut cx,
+        window,
+    );
+    let mut narrowest = COLUMNS;
+    for &column in &path {
+        let position = column_point(column);
+        send(
+            MouseMoveEvent {
+                position,
+                pressed_button: Some(MouseButton::Left),
+                modifiers,
+            },
+            &mut cx,
+            window,
+        );
+        let width = window
+            .read_with(&cx, |this, _| {
+                this.arrangement().grid().rect(TerminalId(1)).unwrap().width
+            })
+            .unwrap();
+        narrowest = narrowest.min(width);
+    }
+    send(
+        MouseUpEvent {
+            button: MouseButton::Left,
+            position: start,
+            modifiers,
+            click_count: 1,
+        },
+        &mut cx,
+        window,
+    );
+
+    let text = std::fs::read_to_string(&log).unwrap();
+    println!("{text}");
+    let frames = text
+        .lines()
+        .filter(|line| line.starts_with("frame "))
+        .count();
+    assert_eq!(narrowest, 4, "the edge crossed the grid");
+    // A move within a cell changes nothing on screen, so it may draw no frame.
+    assert!(
+        frames >= path.len() / 2,
+        "{frames} frames for {} steps",
+        path.len()
+    );
+}

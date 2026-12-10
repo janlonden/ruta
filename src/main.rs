@@ -25,6 +25,7 @@ fn main() {
     application.on_reopen(ruta::windows::reopen);
     application.run(|cx: &mut App| {
         ruta::kit::init(cx);
+        ruta::bench::record_when_asked(cx);
         // install.ps1 renames a running ruta.exe to ruta.exe.old, and only a launch after the
         // update can delete it (docs/design.md, Updates).
         if cfg!(windows) {
