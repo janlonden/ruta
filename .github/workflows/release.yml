@@ -54,7 +54,8 @@ jobs:
       # Each kind of Mac gets an archive with an app of its own architecture, so no Mac
       # downloads the code of the other (docs/adr/0014-one-macos-archive-for-each-kind-of-mac.md).
       # bundle.sh writes target/release/Ruta.app over the last one, so each app is packed before
-      # the next is bundled.
+      # the next is bundled. xz at level 9 makes the arm64 archive a third smaller than gzip, and
+      # macOS's tar unpacks it with its own liblzma.
       - name: Bundle and pack an app for each kind of Mac
         run: |
           binary=target/release/Ruta.app/Contents/MacOS/ruta
@@ -64,14 +65,14 @@ jobs:
             macos/bundle.sh "target/$target/release/ruta"
             lipo "$binary" -verify_arch "$arch" ||
               { echo "The app for $arch has a binary of '$(lipo -archs "$binary")'."; exit 1; }
-            archive=ruta-macos-$arch.tar.gz
-            tar -czf "$archive" -C target/release Ruta.app
+            archive=ruta-macos-$arch.tar.xz
+            tar -cJf "$archive" --options xz:compression-level=9 -C target/release Ruta.app
             shasum -a 256 "$archive" >"$archive.sha256"
           done
       - name: Upload the apps
         run: |
-          gh release upload "$TAG" ruta-macos-arm64.tar.gz ruta-macos-arm64.tar.gz.sha256 \
-            ruta-macos-x86_64.tar.gz ruta-macos-x86_64.tar.gz.sha256
+          gh release upload "$TAG" ruta-macos-arm64.tar.xz ruta-macos-arm64.tar.xz.sha256 \
+            ruta-macos-x86_64.tar.xz ruta-macos-x86_64.tar.xz.sha256
 
   linux:
     needs: draft
@@ -90,6 +91,8 @@ jobs:
       - run: linux/install-build-packages.sh
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo build --release --locked
+      # gzip, because GNU tar unpacks xz with the program xz, which the base installs of Debian
+      # and Ubuntu lack.
       - name: Upload the binary
         env:
           ARCH: ${{ matrix.arch }}
@@ -112,12 +115,17 @@ jobs:
       # in the Windows SDK of the runner. build.rs embeds the icon and the version with rc.exe
       # from the same SDK.
       - run: cargo build --release --locked
-      # The checksum file has the layout of sha256sum's, as on the other platforms.
+      # Compress-Archive offers no level above Optimal, so .NET's ZipFile packs ruta.exe at
+      # SmallestSize. The archive stays a zip, because install.ps1 unpacks it with
+      # Expand-Archive. The checksum file has the layout of sha256sum's, as on the other
+      # platforms.
       - name: Upload ruta.exe
         shell: pwsh
         run: |
           $archive = 'ruta-windows-x86_64.zip'
-          Compress-Archive -Path target/release/ruta.exe -DestinationPath $archive
+          $zip = [System.IO.Compression.ZipFile]::Open("$PWD/$archive", 'Create')
+          [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$PWD/target/release/ruta.exe", 'ruta.exe', 'SmallestSize') | Out-Null
+          $zip.Dispose()
           $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
           Set-Content -Path "$archive.sha256" -Value "$hash  $archive`n" -NoNewline
           gh release upload $env:TAG $archive "$archive.sha256"

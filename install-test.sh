@@ -67,12 +67,12 @@ mkdir -p "$served" "$fakes/linux"
 for arch in arm64 x86_64; do
     mkdir -p "$fakes/macos-$arch/Ruta.app/Contents/MacOS"
     echo "the $arch app's binary" >"$fakes/macos-$arch/Ruta.app/Contents/MacOS/ruta"
-    tar -czf "$served/ruta-macos-$arch.tar.gz" -C "$fakes/macos-$arch" Ruta.app
+    tar -cJf "$served/ruta-macos-$arch.tar.xz" -C "$fakes/macos-$arch" Ruta.app
 done
 echo "the Linux binary" >"$fakes/linux/ruta"
 tar -czf "$served/ruta-linux-x86_64.tar.gz" -C "$fakes/linux" ruta
 tar -czf "$served/ruta-linux-aarch64.tar.gz" -C "$fakes/linux" ruta
-for archive in "$served"/*.tar.gz; do
+for archive in "$served"/*.tar.*; do
     if command -v sha256sum >/dev/null 2>&1; then
         hash=$(sha256sum "$archive" | cut -d ' ' -f 1)
     else
@@ -144,9 +144,9 @@ expect_file() {
 
 # A shell under Rosetta prints x86_64 for `uname -m` on Apple Silicon, so the machine's name
 # mustn't decide the archive.
-expect_archive "macOS on Apple Silicon" Darwin arm64 1 ruta-macos-arm64.tar.gz
-expect_archive "macOS on Apple Silicon under Rosetta" Darwin x86_64 1 ruta-macos-arm64.tar.gz
-expect_archive "macOS on Intel" Darwin x86_64 '' ruta-macos-x86_64.tar.gz
+expect_archive "macOS on Apple Silicon" Darwin arm64 1 ruta-macos-arm64.tar.xz
+expect_archive "macOS on Apple Silicon under Rosetta" Darwin x86_64 1 ruta-macos-arm64.tar.xz
+expect_archive "macOS on Intel" Darwin x86_64 '' ruta-macos-x86_64.tar.xz
 expect_error "FreeBSD" FreeBSD amd64 '' "releases exist only for macOS and Linux."
 expect_archive "Linux on x86_64" Linux x86_64 '' ruta-linux-x86_64.tar.gz
 expect_archive "Linux on aarch64" Linux aarch64 '' ruta-linux-aarch64.tar.gz

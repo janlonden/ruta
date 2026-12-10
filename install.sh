@@ -22,14 +22,15 @@ fail() {
 
 # The archive of this machine's platform. On macOS the hardware decides, and not `uname -m`,
 # which prints x86_64 in a shell under Rosetta on Apple Silicon. An Intel Mac lacks the key
-# hw.optional.arm64, so sysctl fails there.
+# hw.optional.arm64, so sysctl fails there. The Linux archives stay gzip, because GNU tar
+# unpacks xz with the program xz, which the base installs of Debian and Ubuntu lack.
 archive_name() {
     case "$(uname -s)" in
     Darwin)
         if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then
-            echo ruta-macos-arm64.tar.gz
+            echo ruta-macos-arm64.tar.xz
         else
-            echo ruta-macos-x86_64.tar.gz
+            echo ruta-macos-x86_64.tar.xz
         fi
         ;;
     Linux)
@@ -63,7 +64,9 @@ download() {
     fi
     [ -n "$expected" ] && [ "$expected" = "$actual" ] ||
         fail "the checksum of $archive doesn't match. Nothing was installed."
-    tar -xzf "$folder/$archive" -C "$folder"
+    # The macOS archives are xz and the Linux ones gzip. bsdtar and GNU tar both tell the
+    # compression from the file.
+    tar -xf "$folder/$archive" -C "$folder"
 }
 
 install_macos() {
