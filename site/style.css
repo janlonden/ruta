@@ -252,6 +252,20 @@ svg.im.fail { stroke: var(--red); }
 .trust dd { margin: 0; color: var(--muted); font-size: 16px; }
 .trust dd code { font-size: 0.86em; color: var(--text); white-space: nowrap; }
 .trust dd a { white-space: nowrap; }
+/* The size card spans the row under the three cards, because its table needs the width. */
+.trust dl > .size { grid-column: 1 / -1; }
+.trust .size dd p { margin: 0; max-width: 46em; }
+.trust .size .table { overflow-x: auto; margin: 18px 0; }
+.trust .size table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.trust .size th, .trust .size td { padding: 8px 16px 8px 0; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.trust .size thead th { font-weight: 600; color: var(--faint); font-size: 13px; }
+.trust .size tbody th { font-weight: 500; color: var(--text); }
+.trust .size .num { text-align: right; padding-right: 0; padding-left: 16px; }
+/* The version sits under the name, and WezTerm's and Warp's long versions may wrap, so on a phone the sizes stay on screen. */
+.trust .size tbody th { white-space: normal; }
+.trust .size .app-ver { display: block; font-size: 13px; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
+.trust .size tr.ruta th, .trust .size tr.ruta td { color: var(--text); font-weight: 650; }
+.trust .size tr.ruta .app-ver { color: var(--text); font-weight: 600; }
 /* The closing install mirrors the hero: centered, at the hero's width. */
 .trust h2.again { margin-top: 96px; }
 .trust .install { margin: 0 auto; }
@@ -293,6 +307,10 @@ footer .logo { width: 18px; height: 18px; }
   .top nav .wide { display: none; }
   .demo { padding: 0 12px; }
   .hero-links { gap: 10px 20px; }
+  .trust dl > .size { padding-inline: 18px; }
+  .trust .size table { font-size: 14px; }
+  .trust .size th, .trust .size td { padding-right: 8px; }
+  .trust .size .num { padding-left: 8px; padding-right: 0; }
 }
 
 /* Motion. Everything below runs only when the reader allows motion. */

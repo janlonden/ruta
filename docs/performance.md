@@ -21,11 +21,14 @@ The 0.6.1 row was measured at commit 5c1f738, seven commits after the tag `v0.6.
 
 ## Size
 
-Each cell holds an archive's download size and its installed size. The download is the size of the archive that the release serves. The installed size is `du -sk` of what the archive unpacks to.
+Each cell holds an archive's download size and its installed size. The download is the size of the archive that the release serves, from `ls -l`. The installed size is `du -sk` of what the archive unpacks to. A MB is 1,000,000 bytes or 1,000 KB.
 
-| Release | `ruta-macos.tar.gz` | `ruta-linux-x86_64.tar.gz` | `ruta-linux-aarch64.tar.gz` | `ruta-windows-x86_64.zip` |
-| --- | --- | --- | --- | --- |
-| 0.6.1 | not measured yet | not measured yet | not measured yet | not measured yet |
+| Release | `ruta-macos.tar.gz` | `ruta-macos-arm64.tar.xz` | `ruta-macos-x86_64.tar.xz` | `ruta-linux-x86_64.tar.gz` | `ruta-linux-aarch64.tar.gz` | `ruta-windows-x86_64.zip` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.6.1 | 23.3 MB, 57 MB | not in the release | not in the release | 19.9 MB, installed not measured yet | 19.5 MB, installed not measured yet | 12.2 MB, installed not measured yet |
+| 0.7.0 | not in the release | 6.8 MB, 22.3 MB | 8.0 MB, 23.9 MB | not measured yet | 17.3 MB, 38.3 MB | not measured yet |
+
+0.6.1 shipped one universal macOS app, and 0.7.0 ships one app for Apple Silicon and one for Intel (`docs/adr/0014-one-macos-archive-for-each-kind-of-mac.md`). The 0.7.0 numbers come from release builds of the branch `size` at e181edd, before the release, packed by the steps of `.github/workflows/release.yml` run by hand. The Linux aarch64 binary was built in the Linux container. The Linux x86_64 and Windows releases can't be built on the Mac, so their cells wait for the release. The log of each release build prints its archive's size and the size of the app or binary in it. The size track set two goals for 0.7.0: an Apple Silicon download of at most 8 MB, which 6.8 MB meets, and an installed Apple Silicon app of at most 20 MB, which 22.3 MB misses.
 
 The competitors' official archives for macOS, measured with `du -sk` after unpacking. These are their latest releases on 2026-12-10, and every app is universal (x86_64 and arm64).
 
