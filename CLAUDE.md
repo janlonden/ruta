@@ -7,3 +7,4 @@ Ruta is a desktop app that arranges terminals on a grid and shows the files and 
 - `GLOSSARY.md` defines the terms. Use them in code, comments and commits.
 - `docs/adr/` records the decisions that are hard to reverse.
 - `docs/facts.md` records behavior of GPUI, GPUI Kit, alacritty_terminal, the platforms and Claude Code that their docs don't state. Read its section before you work around a library.
+- `docs/performance.md` holds the test, size and speed numbers of each release and says how to measure them.

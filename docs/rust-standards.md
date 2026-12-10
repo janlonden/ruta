@@ -133,7 +133,12 @@ The code is fast by construction, and no benchmarks check it. These rules are ch
 - A behavior of the app has a window test with simulated events. A window test drives the app the way a user does: a key, a click, a drag.
 - A test name is a sentence about behavior, such as `a_resize_moves_every_terminal_that_shares_the_edge`. It does not name the function.
 - A refactor keeps every test and its meaning. A test is rewritten only to remove repetition or to follow a rename, and it never gets weaker.
+- The one exception is a test that is deleted. A test may be deleted only when one of these rules holds, and the body of the commit that deletes it names the rule:
+  1. It asserts a value that the code restates, such as a constant or a table copied from the source.
+  2. Every way it can fail would also fail another test that stays.
+  3. It tests a library, such as GPUI, alacritty_terminal or toml, and not Ruta's behavior.
 - A bug fix starts with a test that fails.
+- `RUSTC_BOOTSTRAP=1 <test binary> -Z unstable-options --report-time` prints the time of each test, which finds the slowest ones. Stable Rust rejects the flag without the variable. `cargo test --no-run --message-format=json` names the test binary in the `executable` field of the message whose target kind is `lib`. The test binary of the `bin` target holds no tests.
 
 ## Dependencies and `unsafe`
 
