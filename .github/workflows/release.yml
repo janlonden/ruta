@@ -20,6 +20,20 @@ env:
   # (`update::Build` in src/update.rs). It is set for the whole workflow, so no build job can
   # lack it.
   RUTA_INSTALLED: "1"
+  # Each archive's budget and the budget of the app or binary it holds once unpacked, in MB.
+  # Each build job checks its archives before it uploads them and fails when one goes over. An
+  # archive or a binary is measured in bytes, against the budget times 1,000,000. An app is
+  # measured with `du -sk`, against the budget times 1,000 KB, as the size track measured the
+  # installed apps. The size track set these budgets on 2026-12-10. The Apple Silicon ones are
+  # its goals. Each other one is the size then, rounded up to the next whole MB. No Mac can
+  # build the Linux x86_64 and Windows releases, so their sizes came from 0.6.1's: its Linux
+  # x86_64 binary stripped, and its ruta.exe and zip.
+  BUDGETS: |
+    ruta-macos-arm64.tar.xz    8 20
+    ruta-macos-x86_64.tar.xz   9 24
+    ruta-linux-x86_64.tar.gz  19 45
+    ruta-linux-aarch64.tar.gz 18 40
+    ruta-windows-x86_64.zip   13 32
 
 jobs:
   draft:
@@ -69,6 +83,23 @@ jobs:
             tar -cJf "$archive" --options xz:compression-level=9 -C target/release Ruta.app
             shasum -a 256 "$archive" >"$archive.sha256"
           done
+      # Both archives are checked before the job fails, so its log has the sizes of both.
+      - name: Check the archives against their budgets
+        run: |
+          over=''
+          for archive in ruta-macos-arm64.tar.xz ruta-macos-x86_64.tar.xz; do
+            budget=$(awk -v a="$archive" '$1 == a { print $2, $3 }' <<<"$BUDGETS")
+            [ -n "$budget" ] || { echo "BUDGETS has no line for $archive."; exit 1; }
+            read -r archive_mb app_mb <<<"$budget"
+            unpacked=$(mktemp -d)
+            tar -xf "$archive" -C "$unpacked"
+            bytes=$(wc -c <"$archive" | tr -d ' ')
+            kb=$(du -sk "$unpacked/Ruta.app" | cut -f 1)
+            echo "$archive: $bytes bytes, budget $archive_mb MB. Ruta.app in it: $kb KB, budget $app_mb MB."
+            [ "$bytes" -le $((archive_mb * 1000000)) ] && [ "$kb" -le $((app_mb * 1000)) ] ||
+              over="$over $archive"
+          done
+          [ -z "$over" ] || { echo "Over the budget:$over"; exit 1; }
       - name: Upload the apps
         run: |
           gh release upload "$TAG" ruta-macos-arm64.tar.xz ruta-macos-arm64.tar.xz.sha256 \
@@ -86,6 +117,8 @@ jobs:
     # The oldest Ubuntu runners, because the binary needs a glibc at least as new as the one
     # it was built against.
     runs-on: ${{ matrix.runner }}
+    env:
+      ARCHIVE: ruta-linux-${{ matrix.arch }}.tar.gz
     steps:
       - uses: actions/checkout@v5
       - run: linux/install-build-packages.sh
@@ -93,18 +126,30 @@ jobs:
       - run: cargo build --release --locked
       # gzip, because GNU tar unpacks xz with the program xz, which the base installs of Debian
       # and Ubuntu lack.
-      - name: Upload the binary
-        env:
-          ARCH: ${{ matrix.arch }}
+      - name: Pack the binary
         run: |
-          archive=ruta-linux-$ARCH.tar.gz
-          tar -czf "$archive" -C target/release ruta
-          sha256sum "$archive" >"$archive.sha256"
-          gh release upload "$TAG" "$archive" "$archive.sha256"
+          tar -czf "$ARCHIVE" -C target/release ruta
+          sha256sum "$ARCHIVE" >"$ARCHIVE.sha256"
+      - name: Check the archive against its budget
+        run: |
+          budget=$(awk -v a="$ARCHIVE" '$1 == a { print $2, $3 }' <<<"$BUDGETS")
+          [ -n "$budget" ] || { echo "BUDGETS has no line for $ARCHIVE."; exit 1; }
+          read -r archive_mb binary_mb <<<"$budget"
+          unpacked=$(mktemp -d)
+          tar -xf "$ARCHIVE" -C "$unpacked"
+          bytes=$(wc -c <"$ARCHIVE")
+          binary_bytes=$(wc -c <"$unpacked/ruta")
+          echo "$ARCHIVE: $bytes bytes, budget $archive_mb MB. ruta in it: $binary_bytes bytes, budget $binary_mb MB."
+          [ "$bytes" -le $((archive_mb * 1000000)) ] && [ "$binary_bytes" -le $((binary_mb * 1000000)) ] ||
+            { echo "Over the budget: $ARCHIVE"; exit 1; }
+      - name: Upload the binary
+        run: gh release upload "$TAG" "$ARCHIVE" "$ARCHIVE.sha256"
 
   windows:
     needs: draft
     runs-on: windows-latest
+    env:
+      ARCHIVE: ruta-windows-x86_64.zip
     steps:
       # Git on the Windows runner turns LF into CRLF on checkout. With that off, the build
       # compiles the same bytes as the other jobs, as in check.yml.
@@ -119,16 +164,31 @@ jobs:
       # SmallestSize. The archive stays a zip, because install.ps1 unpacks it with
       # Expand-Archive. The checksum file has the layout of sha256sum's, as on the other
       # platforms.
-      - name: Upload ruta.exe
+      - name: Pack ruta.exe
         shell: pwsh
         run: |
-          $archive = 'ruta-windows-x86_64.zip'
+          $archive = $env:ARCHIVE
           $zip = [System.IO.Compression.ZipFile]::Open("$PWD/$archive", 'Create')
           [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$PWD/target/release/ruta.exe", 'ruta.exe', 'SmallestSize') | Out-Null
           $zip.Dispose()
           $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
           Set-Content -Path "$archive.sha256" -Value "$hash  $archive`n" -NoNewline
-          gh release upload $env:TAG $archive "$archive.sha256"
+      - name: Check the archive against its budget
+        shell: pwsh
+        run: |
+          $archive = $env:ARCHIVE
+          $budget = -split ($env:BUDGETS -split "`n" | Where-Object { (-split $_)[0] -eq $archive })
+          if ($budget.Count -ne 3) { "BUDGETS has no line for $archive."; exit 1 }
+          $archiveMb, $exeMb = [int]$budget[1], [int]$budget[2]
+          $unpacked = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid())
+          Expand-Archive -Path $archive -DestinationPath $unpacked
+          $bytes = (Get-Item $archive).Length
+          $exeBytes = (Get-Item "$unpacked/ruta.exe").Length
+          "${archive}: $bytes bytes, budget $archiveMb MB. ruta.exe in it: $exeBytes bytes, budget $exeMb MB."
+          if ($bytes -gt $archiveMb * 1000000 -or $exeBytes -gt $exeMb * 1000000) { "Over the budget: $archive"; exit 1 }
+      - name: Upload ruta.exe
+        shell: pwsh
+        run: gh release upload $env:TAG $env:ARCHIVE "$env:ARCHIVE.sha256"
 
   publish:
     needs: [macos, linux, windows]
