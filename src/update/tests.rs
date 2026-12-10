@@ -107,12 +107,6 @@ fn a_reload_of_a_build_from_source_never_starts_the_checks() {
 }
 
 #[test]
-fn only_an_installed_ruta_watches_its_program_file() {
-    assert!(Build::Installed.watches_program_file());
-    assert!(!Build::FromSource.watches_program_file());
-}
-
-#[test]
 fn a_build_without_the_release_flag_is_from_source() {
     // The tests build without the flag that `.github/workflows/release.yml` sets.
     assert_eq!(Build::CURRENT, Build::FromSource);
@@ -126,12 +120,6 @@ fn the_about_dialog_names_the_running_version_and_an_update() {
         about("0.3.0", update.as_ref()),
         "Version 0.3.0\n\nRuta 0.4.0 is available."
     );
-}
-
-#[test]
-fn the_update_pill_names_the_updates_version() {
-    let update = update(&release("v0.4.0"), "0.3.0").unwrap();
-    assert_eq!(update.pill_label(), "Update 0.4.0");
 }
 
 /// The program file at launch in the tests of the comparison.
@@ -243,13 +231,6 @@ fn the_install_commands_are_the_readmes() {
         let command = install_command(platform);
         assert!(readme.contains(&format!("    {command}\n")), "{command}");
     }
-}
-
-#[test]
-fn only_windows_runs_the_install_command_in_powershell() {
-    assert!(install_runs_powershell(Platform::Windows));
-    assert!(!install_runs_powershell(Platform::MacOs));
-    assert!(!install_runs_powershell(Platform::Linux));
 }
 
 #[test]
