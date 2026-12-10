@@ -20,20 +20,20 @@ env:
   # (`update::Build` in src/update.rs). It is set for the whole workflow, so no build job can
   # lack it.
   RUTA_INSTALLED: "1"
-  # Each archive's budget and the budget of the app or binary it holds once unpacked, in MB.
-  # Each build job checks its archives before it uploads them and fails when one goes over. An
-  # archive or a binary is measured in bytes, against the budget times 1,000,000. An app is
-  # measured with `du -sk`, against the budget times 1,000 KB, as the size track measured the
-  # installed apps. The size track set these budgets on 2026-12-10. The Apple Silicon ones are
-  # its goals. Each other one is the size then, rounded up to the next whole MB. No Mac can
-  # build the Linux x86_64 and Windows releases, so their sizes came from 0.6.1's: its Linux
-  # x86_64 binary stripped, and its ruta.exe and zip.
+  # Each archive's budget and the budget of what it unpacks to, in MB of 1,024 KB of 1,024
+  # bytes. Each build job checks its archives before it uploads them and fails when one goes
+  # over: .github/check-budget.sh on macOS and Linux, and its own step on Windows, which counts
+  # the bytes of ruta.exe. The budgets were set on 2026-12-10. The Apple Silicon ones are the
+  # goals of an 8 MB download and a 20 MB app. Each other one is the size in
+  # docs/performance.md, rounded up to the next whole MB. No Mac can build the Linux x86_64 and
+  # Windows releases, so their sizes came from 0.6.1's: its Linux x86_64 binary stripped, and
+  # its ruta.exe and zip.
   BUDGETS: |
     ruta-macos-arm64.tar.xz    8 20
-    ruta-macos-x86_64.tar.xz   9 24
-    ruta-linux-x86_64.tar.gz  19 45
-    ruta-linux-aarch64.tar.gz 18 40
-    ruta-windows-x86_64.zip   13 32
+    ruta-macos-x86_64.tar.xz   8 24
+    ruta-linux-x86_64.tar.gz  18 43
+    ruta-linux-aarch64.tar.gz 17 38
+    ruta-windows-x86_64.zip   12 30
 
 jobs:
   draft:
@@ -68,8 +68,7 @@ jobs:
       # Each kind of Mac gets an archive with an app of its own architecture, so no Mac
       # downloads the code of the other (docs/adr/0014-one-macos-archive-for-each-kind-of-mac.md).
       # bundle.sh writes target/release/Ruta.app over the last one, so each app is packed before
-      # the next is bundled. xz at level 9 makes the arm64 archive a third smaller than gzip, and
-      # macOS's tar unpacks it with its own liblzma.
+      # the next is bundled. docs/design.md, "Platforms and distribution", says why xz.
       - name: Bundle and pack an app for each kind of Mac
         run: |
           binary=target/release/Ruta.app/Contents/MacOS/ruta
@@ -83,27 +82,10 @@ jobs:
             tar -cJf "$archive" --options xz:compression-level=9 -C target/release Ruta.app
             shasum -a 256 "$archive" >"$archive.sha256"
           done
-      # Both archives are checked before the job fails, so its log has the sizes of both.
       - name: Check the archives against their budgets
-        run: |
-          over=''
-          for archive in ruta-macos-arm64.tar.xz ruta-macos-x86_64.tar.xz; do
-            budget=$(awk -v a="$archive" '$1 == a { print $2, $3 }' <<<"$BUDGETS")
-            [ -n "$budget" ] || { echo "BUDGETS has no line for $archive."; exit 1; }
-            read -r archive_mb app_mb <<<"$budget"
-            unpacked=$(mktemp -d)
-            tar -xf "$archive" -C "$unpacked"
-            bytes=$(wc -c <"$archive" | tr -d ' ')
-            kb=$(du -sk "$unpacked/Ruta.app" | cut -f 1)
-            echo "$archive: $bytes bytes, budget $archive_mb MB. Ruta.app in it: $kb KB, budget $app_mb MB."
-            [ "$bytes" -le $((archive_mb * 1000000)) ] && [ "$kb" -le $((app_mb * 1000)) ] ||
-              over="$over $archive"
-          done
-          [ -z "$over" ] || { echo "Over the budget:$over"; exit 1; }
+        run: .github/check-budget.sh ruta-macos-*.tar.xz
       - name: Upload the apps
-        run: |
-          gh release upload "$TAG" ruta-macos-arm64.tar.xz ruta-macos-arm64.tar.xz.sha256 \
-            ruta-macos-x86_64.tar.xz ruta-macos-x86_64.tar.xz.sha256
+        run: gh release upload "$TAG" ruta-macos-*.tar.xz ruta-macos-*.tar.xz.sha256
 
   linux:
     needs: draft
@@ -124,24 +106,13 @@ jobs:
       - run: linux/install-build-packages.sh
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo build --release --locked
-      # gzip, because GNU tar unpacks xz with the program xz, which the base installs of Debian
-      # and Ubuntu lack.
+      # docs/design.md, "Platforms and distribution", says why the Linux archive is gzip.
       - name: Pack the binary
         run: |
           tar -czf "$ARCHIVE" -C target/release ruta
           sha256sum "$ARCHIVE" >"$ARCHIVE.sha256"
       - name: Check the archive against its budget
-        run: |
-          budget=$(awk -v a="$ARCHIVE" '$1 == a { print $2, $3 }' <<<"$BUDGETS")
-          [ -n "$budget" ] || { echo "BUDGETS has no line for $ARCHIVE."; exit 1; }
-          read -r archive_mb binary_mb <<<"$budget"
-          unpacked=$(mktemp -d)
-          tar -xf "$ARCHIVE" -C "$unpacked"
-          bytes=$(wc -c <"$ARCHIVE")
-          binary_bytes=$(wc -c <"$unpacked/ruta")
-          echo "$ARCHIVE: $bytes bytes, budget $archive_mb MB. ruta in it: $binary_bytes bytes, budget $binary_mb MB."
-          [ "$bytes" -le $((archive_mb * 1000000)) ] && [ "$binary_bytes" -le $((binary_mb * 1000000)) ] ||
-            { echo "Over the budget: $ARCHIVE"; exit 1; }
+        run: .github/check-budget.sh "$ARCHIVE"
       - name: Upload the binary
         run: gh release upload "$TAG" "$ARCHIVE" "$ARCHIVE.sha256"
 
@@ -161,7 +132,7 @@ jobs:
       # from the same SDK.
       - run: cargo build --release --locked
       # Compress-Archive offers no level above Optimal, so .NET's ZipFile packs ruta.exe at
-      # SmallestSize. The archive stays a zip, because install.ps1 unpacks it with
+      # SmallestSize. The archive is a zip, because install.ps1 unpacks it with
       # Expand-Archive. The checksum file has the layout of sha256sum's, as on the other
       # platforms.
       - name: Pack ruta.exe
@@ -185,7 +156,7 @@ jobs:
           $bytes = (Get-Item $archive).Length
           $exeBytes = (Get-Item "$unpacked/ruta.exe").Length
           "${archive}: $bytes bytes, budget $archiveMb MB. ruta.exe in it: $exeBytes bytes, budget $exeMb MB."
-          if ($bytes -gt $archiveMb * 1000000 -or $exeBytes -gt $exeMb * 1000000) { "Over the budget: $archive"; exit 1 }
+          if ($bytes -gt $archiveMb * 1MB -or $exeBytes -gt $exeMb * 1MB) { "Over the budget: $archive"; exit 1 }
       - name: Upload ruta.exe
         shell: pwsh
         run: gh release upload $env:TAG $env:ARCHIVE "$env:ARCHIVE.sha256"

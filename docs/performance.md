@@ -21,25 +21,25 @@ The 0.6.1 row was measured at commit 5c1f738, seven commits after the tag `v0.6.
 
 ## Size
 
-Each cell holds an archive's download size and its installed size. The download is the size of the archive that the release serves, from `ls -l`. The installed size is `du -sk` of what the archive unpacks to. A MB is 1,000,000 bytes or 1,000 KB.
+Each cell holds an archive's download size and its installed size. The download is the size of the archive that the release serves, from `ls -l`. The installed size is `du -sk` of what the archive unpacks to. A MB is 1,024 KB of 1,024 bytes, the unit of `du -sk`, so a download of 6,818,160 bytes is 6.5 MB.
 
 | Release | `ruta-macos.tar.gz` | `ruta-macos-arm64.tar.xz` | `ruta-macos-x86_64.tar.xz` | `ruta-linux-x86_64.tar.gz` | `ruta-linux-aarch64.tar.gz` | `ruta-windows-x86_64.zip` |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0.6.1 | 23.3 MB, 57 MB | not in the release | not in the release | 19.9 MB, installed not measured yet | 19.5 MB, installed not measured yet | 12.2 MB, installed not measured yet |
-| 0.7.0 | not in the release | 6.8 MB, 22.3 MB | 8.0 MB, 23.9 MB | not measured yet | 17.3 MB, 38.3 MB | not measured yet |
+| 0.6.1 | 22.2 MB, 57 MB | not in the release | not in the release | 18.9 MB, installed not measured yet | 18.6 MB, installed not measured yet | 11.6 MB, installed not measured yet |
+| 0.7.0 | not in the release | 6.5 MB, 21.8 MB | 7.6 MB, 23.4 MB | not measured yet | 16.5 MB, 37.4 MB | not measured yet |
 
-0.6.1 shipped one universal macOS app, and 0.7.0 ships one app for Apple Silicon and one for Intel (`docs/adr/0014-one-macos-archive-for-each-kind-of-mac.md`). The 0.7.0 numbers come from release builds of the branch `size` at e181edd, before the release, packed by the steps of `.github/workflows/release.yml` run by hand. The Linux aarch64 binary was built in the Linux container. The Linux x86_64 and Windows releases can't be built on the Mac, so their cells wait for the release. The log of each release build prints its archive's size and the size of the app or binary in it. The size track set two goals for 0.7.0: an Apple Silicon download of at most 8 MB, which 6.8 MB meets, and an installed Apple Silicon app of at most 20 MB, which 22.3 MB misses.
+0.6.1 shipped one universal macOS app, and 0.7.0 ships one app for Apple Silicon and one for Intel (`docs/adr/0014-one-macos-archive-for-each-kind-of-mac.md`). The 0.7.0 numbers come from release builds of the branch `size` at e181edd, before the release, packed by the steps of `.github/workflows/release.yml` run by hand. The Linux aarch64 binary was built in the Linux container, and its installed size is `du -sk` on the Mac's APFS, which has 4 KB blocks as ext4 has. The Linux x86_64 and Windows releases can't be built on the Mac, so their cells wait for the release. The log of each release build prints its archive's size and the installed size, measured as in this table, except that on Windows it prints the bytes of `ruta.exe`. The goals for 0.7.0 are an Apple Silicon download of at most 8 MB, which 6.5 MB meets, and an installed Apple Silicon app of at most 20 MB, which 21.8 MB misses.
 
 The competitors' official archives for macOS, measured with `du -sk` after unpacking. These are their latest releases on 2026-12-10, and every app is universal (x86_64 and arm64).
 
 | App | Version | Download | Installed .app |
 | --- | --- | --- | --- |
-| Alacritty | 0.17.0 | 6.1 MB dmg | 14 MB |
-| Ghostty | 1.4.0 | 34.1 MB dmg | 67 MB |
-| iTerm2 | 3.7.9 | 78.1 MB zip | 275 MB |
-| Kitty | 0.51.1 | 80.9 MB dmg | 247 MB |
-| WezTerm | 20240203-110809-5046fc22 | 103.0 MB zip | 254 MB |
-| Warp | 0.2026.12.02.08.21.stable_02 | 343.4 MB dmg | 882 MB |
+| Alacritty | 0.17.0 | 5.9 MB dmg | 14 MB |
+| Ghostty | 1.4.0 | 32.5 MB dmg | 67 MB |
+| iTerm2 | 3.7.9 | 74.5 MB zip | 275 MB |
+| Kitty | 0.51.1 | 77.2 MB dmg | 247 MB |
+| WezTerm | 20240203-110809-5046fc22 | 98.2 MB zip | 254 MB |
+| Warp | 0.2026.12.02.08.21.stable_02 | 327.5 MB dmg | 882 MB |
 
 ## Speed
 

@@ -20,10 +20,9 @@ fail() {
     exit 1
 }
 
-# The archive of this machine's platform. On macOS the hardware decides, and not `uname -m`,
-# which prints x86_64 in a shell under Rosetta on Apple Silicon. An Intel Mac lacks the key
-# hw.optional.arm64, so sysctl fails there. The Linux archives stay gzip, because GNU tar
-# unpacks xz with the program xz, which the base installs of Debian and Ubuntu lack.
+# The archive of this machine's platform. On macOS sysctl decides and not `uname -m`
+# (docs/adr/0014-one-macos-archive-for-each-kind-of-mac.md). Any answer but 1 counts as Intel,
+# also the error of a Mac without the key.
 archive_name() {
     case "$(uname -s)" in
     Darwin)
@@ -64,8 +63,8 @@ download() {
     fi
     [ -n "$expected" ] && [ "$expected" = "$actual" ] ||
         fail "the checksum of $archive doesn't match. Nothing was installed."
-    # The macOS archives are xz and the Linux ones gzip. bsdtar and GNU tar both tell the
-    # compression from the file.
+    # The macOS archives are xz and the Linux ones gzip (docs/design.md, "Platforms and
+    # distribution"). bsdtar and GNU tar both tell the compression from the file.
     tar -xf "$folder/$archive" -C "$folder"
 }
 

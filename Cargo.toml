@@ -28,11 +28,11 @@ wildcard_enum_match_arm = "warn"
 [profile.dev.package."*"]
 opt-level = 2
 
-# `panic` stays at unwinding. With `panic = "abort"` a panic on one of the shell host's connection threads (`src/shell_host/serve.rs`) would end the shell host and every shell in every window, and ADR 0008 has the shells outlive a crash. A panic there ends only that thread.
+# Panics unwind, which is `panic`'s default. With `panic = "abort"` a panic on one of the shell host's connection threads (`src/shell_host/serve.rs`) would end the shell host and every shell in every window, and ADR 0008 has the shells outlive a crash. A panic there ends only that thread.
 [profile.release]
 lto = "thin"
 codegen-units = 1
-# The size spec chose a binary without symbols and no separate symbol file, so a panic's backtrace on a user's machine shows addresses only.
+# The release binary has no symbols, which keeps the download small, and comes with no separate symbol file. A panic's backtrace on a user's machine shows addresses only.
 strip = true
 
 [dependencies]

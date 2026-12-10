@@ -1,9 +1,9 @@
 #!/bin/sh
 # Tests install.sh on each machine: which archive it asks for, the error it stops with, and
-# what it installs. The script runs with fake `uname`, `sysctl` and `curl` first on PATH. The fake curl
-# writes each URL it was asked for to a file. In the archive cases it then fails, so the script
-# stops before it installs anything. In the install cases it serves a small archive of the
-# test and the archive's checksum.
+# what it installs. The script runs with fake `uname`, `sysctl` and `curl` first on PATH. The
+# fake curl writes each URL it was asked for to a file. In the archive cases it then fails, so
+# the script stops before it installs anything. In the install cases it serves a small archive
+# of the test and the archive's checksum.
 #
 # Every case runs a copy of install.sh whose /Applications is a folder of the test, and HOME
 # and the XDG folders are folders of the test too, so no case writes outside the test's folder.
@@ -35,8 +35,8 @@ case ${1:-} in
 *) echo "$FAKE_KERNEL" ;;
 esac
 EOF
-# `sysctl -n hw.optional.arm64` prints $FAKE_ARM64. With $FAKE_ARM64 empty it fails as on an
-# Intel Mac, which lacks the key.
+# `sysctl -n hw.optional.arm64` prints $FAKE_ARM64. With $FAKE_ARM64 empty it fails as on a
+# Mac that lacks the key.
 cat >"$fakes/sysctl" <<'EOF'
 #!/bin/sh
 [ "$*" = "-n hw.optional.arm64" ] || { echo "sysctl: the fake knows only -n hw.optional.arm64" >&2; exit 2; }
@@ -142,11 +142,11 @@ expect_file() {
     fi
 }
 
-# A shell under Rosetta prints x86_64 for `uname -m` on Apple Silicon, so the machine's name
-# mustn't decide the archive.
+# ADR 0014 says why sysctl and not `uname -m` picks the macOS archive.
 expect_archive "macOS on Apple Silicon" Darwin arm64 1 ruta-macos-arm64.tar.xz
 expect_archive "macOS on Apple Silicon under Rosetta" Darwin x86_64 1 ruta-macos-arm64.tar.xz
 expect_archive "macOS on Intel" Darwin x86_64 '' ruta-macos-x86_64.tar.xz
+expect_archive "macOS on Intel with hw.optional.arm64 at 0" Darwin x86_64 0 ruta-macos-x86_64.tar.xz
 expect_error "FreeBSD" FreeBSD amd64 '' "releases exist only for macOS and Linux."
 expect_archive "Linux on x86_64" Linux x86_64 '' ruta-linux-x86_64.tar.gz
 expect_archive "Linux on aarch64" Linux aarch64 '' ruta-linux-aarch64.tar.gz

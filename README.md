@@ -38,19 +38,19 @@ Ruta runs on macOS, Linux and Windows. `docs/config.md` describes the config fil
 
 ## Size
 
-Ruta 0.7.0 for Apple Silicon is a 6.8 MB download, and its app takes 22.3 MB installed. The Intel app is a download of its own. The other terminals' official macOS downloads each hold one app for both Apple Silicon and Intel.
+Ruta 0.7.0 for Apple Silicon is a 6.5 MB download, and its app takes 21.8 MB installed. The Intel app is a download of its own. The other terminals' official macOS downloads each hold one app for both Apple Silicon and Intel.
 
 | App | Version | Download | Installed app |
 | --- | --- | --- | --- |
-| Alacritty | 0.17.0 | 6.1 MB dmg | 14 MB |
-| **Ruta, Apple Silicon** | **0.7.0** | **6.8 MB tar.xz** | **22.3 MB** |
-| Ghostty | 1.4.0 | 34.1 MB dmg | 67 MB |
-| iTerm2 | 3.7.9 | 78.1 MB zip | 275 MB |
-| Kitty | 0.51.1 | 80.9 MB dmg | 247 MB |
-| WezTerm | 20240203-110809-5046fc22 | 103.0 MB zip | 254 MB |
-| Warp | 0.2026.12.02.08.21.stable_02 | 343.4 MB dmg | 882 MB |
+| Alacritty | 0.17.0 | 5.9 MB dmg | 14 MB |
+| **Ruta, Apple Silicon** | **0.7.0** | **6.5 MB tar.xz** | **21.8 MB** |
+| Ghostty | 1.4.0 | 32.5 MB dmg | 67 MB |
+| iTerm2 | 3.7.9 | 74.5 MB zip | 275 MB |
+| Kitty | 0.51.1 | 77.2 MB dmg | 247 MB |
+| WezTerm | 20240203-110809-5046fc22 | 98.2 MB zip | 254 MB |
+| Warp | 0.2026.12.02.08.21.stable_02 | 327.5 MB dmg | 882 MB |
 
-The installed size is `du -sk` of the unpacked app. The other terminals' sizes are of their latest releases on 2026-12-10. `docs/performance.md` has the size of every Ruta archive and how it was measured.
+The installed size is `du -sk` of the unpacked app. A MB is 1,024 KB of 1,024 bytes, the unit of `du -sk`. The other terminals' sizes are of their latest releases on 2026-12-10. `docs/performance.md` has the size of every Ruta archive and how it was measured.
 
 ## Docs
 

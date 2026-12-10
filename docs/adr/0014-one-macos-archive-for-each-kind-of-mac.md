@@ -1,6 +1,6 @@
 # One macOS archive for each kind of Mac
 
-The release has `ruta-macos-arm64.tar.xz` for Apple Silicon and `ruta-macos-x86_64.tar.xz` for Intel Macs, in place of one archive with a universal binary. A universal binary holds the code of both architectures, so every Mac downloaded and kept twice the code it runs: in 0.6.1 the arm64 part was 28.9 MB and the x86_64 part 30.6 MB of a 57 MB app. Jan decided this on 2026-12-10, as part of making Ruta smaller than its competitors.
+The release has `ruta-macos-arm64.tar.xz` for Apple Silicon and `ruta-macos-x86_64.tar.xz` for Intel Macs, in place of one archive with a universal binary. A universal binary holds the code of both architectures, so every Mac downloaded and kept twice the code it runs: in 0.6.1 the arm64 part was 27.6 MB and the x86_64 part 29.2 MB of a 57 MB app, in MB of 1,024 KB of 1,024 bytes. Jan decided this on 2026-12-10, as part of making Ruta smaller than its competitors.
 
 `install.sh` picks the archive by the hardware, with `sysctl -n hw.optional.arm64`, and not by `uname -m`, because a shell under Rosetta reports `x86_64` on an Apple Silicon Mac.
 
