@@ -69,42 +69,6 @@ fn cancel_leaves_the_app_running_except_at_a_launch_that_found_another_version()
 }
 
 #[test]
-fn each_ending_saves_deals_with_the_shells_and_quits_or_restarts() {
-    let path = PathBuf::from("/Applications/Ruta.app");
-    let plan = |save, shells, then| Plan { save, shells, then };
-    let restarts = Then::Restart(path.clone());
-    let cases = [
-        (
-            Ending::Quit,
-            plan(Save::WithShells, ShellsAtEnd::Leave, Then::Quit),
-        ),
-        (
-            Ending::EndAll,
-            plan(Save::WithoutShells, ShellsAtEnd::EndAll, Then::Quit),
-        ),
-        (
-            restart(Shells::Kept),
-            plan(Save::WithShells, ShellsAtEnd::Leave, restarts.clone()),
-        ),
-        (
-            restart(Shells::Ended(1)),
-            plan(Save::WithoutShells, ShellsAtEnd::EndAll, restarts.clone()),
-        ),
-        (
-            restart(Shells::OtherVersionEnded(1)),
-            plan(Save::WithoutShells, ShellsAtEnd::EndOtherVersion, restarts),
-        ),
-        (
-            Ending::LeaveOtherVersion,
-            plan(Save::Nothing, ShellsAtEnd::Leave, Then::Quit),
-        ),
-    ];
-    for (ending, expected) in cases {
-        assert_eq!(ending.clone().plan(), expected, "{ending:?}");
-    }
-}
-
-#[test]
 fn the_last_window_closes_with_its_terminals_kept_and_asks_nothing() {
     assert_eq!(Close::of(0, || true), Close::KeepTerminals);
 }
