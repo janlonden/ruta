@@ -129,7 +129,7 @@ fn cd(folder: &Path) -> String {
 }
 
 /// Types `line` at once and Enter into the focused terminal of `window`.
-fn type_line_at_once(window: WindowHandle<RutaWindow>, line: &str, cx: &mut TestAppContext) {
+fn type_line_into(window: WindowHandle<RutaWindow>, line: &str, cx: &mut TestAppContext) {
     let mut window_cx = VisualTestContext::from_window(window.into(), cx);
     testing::type_line_at_once(line, &mut window_cx);
 }
@@ -549,7 +549,7 @@ fn a_terminals_shell_finds_ruta_named_in_its_environment(cx: &mut TestAppContext
     } else {
         "echo \"[$RUTA-$TERM_PROGRAM]\""
     };
-    type_line_at_once(windows[0], line, cx);
+    type_line_into(windows[0], line, cx);
     wait_for("the shell prints the variables", cx, |cx| {
         screen(windows[0], TerminalId(1), cx).contains("[1-ruta]")
     });
@@ -713,7 +713,7 @@ fn quitting_while_idle_saves_without_asking(cx: &mut TestAppContext) {
 fn quitting_with_a_running_command_saves_without_asking(cx: &mut TestAppContext) {
     let path = testing::folder("quit-running").join("windows.json");
     let windows = start(&path, cx);
-    type_line_at_once(windows[0], SLEEP, cx);
+    type_line_into(windows[0], SLEEP, cx);
     wait_for("sleep runs", cx, |cx| has_running_command(windows[0], cx));
 
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
@@ -731,7 +731,7 @@ fn a_quit_and_a_new_start_show_the_same_terminals_with_their_earlier_output(
     let (socket, _host) = shell_host();
     let windows = start_on(&socket, &path, cx_a);
     let (before, printed_before) = echo("before");
-    type_line_at_once(windows[0], &before, cx_a);
+    type_line_into(windows[0], &before, cx_a);
     wait_for("the shell prints", cx_a, |cx| {
         screen(windows[0], TerminalId(1), cx).contains(&printed_before)
     });
@@ -745,7 +745,7 @@ fn a_quit_and_a_new_start_show_the_same_terminals_with_their_earlier_output(
     });
     assert_eq!(running_shells(&socket), 1);
     let (after, printed_after) = echo("after");
-    type_line_at_once(windows[0], &after, cx_b);
+    type_line_into(windows[0], &after, cx_b);
     wait_for("the shell takes input", cx_b, |cx| {
         screen(windows[0], TerminalId(1), cx).contains(&printed_after)
     });
@@ -795,7 +795,7 @@ fn an_image_shows_again_after_a_quit_and_a_new_start(
     std::fs::write(&output, command).unwrap();
     let (socket, _host) = shell_host();
     let windows = start_on(&socket, &path, cx_a);
-    type_line_at_once(windows[0], &format!("cat {}", output.display()), cx_a);
+    type_line_into(windows[0], &format!("cat {}", output.display()), cx_a);
     wait_for("cat shows the image", cx_a, |cx| {
         cells_with_images(windows[0], TerminalId(1), cx) == 2
     });
@@ -818,7 +818,7 @@ fn a_shell_that_exits_while_ruta_is_closed_is_gone_and_its_neighbour_grows(
     let windows = start_on(&socket, &path, cx_a);
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
-    type_line_at_once(windows[0], &both(SHORT_SLEEP, "exit"), cx_a);
+    type_line_into(windows[0], &both(SHORT_SLEEP, "exit"), cx_a);
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
     testing::wait_for("the shell exits", || running_shells(&socket) == 1);
 
@@ -844,7 +844,7 @@ fn a_launch_on_a_new_shell_host_restores_the_terminals_with_new_shells_in_their_
     let windows = start_on(&socket, &path, cx_a);
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
-    type_line_at_once(windows[0], &cd(&inner), cx_a);
+    type_line_into(windows[0], &cd(&inner), cx_a);
     wait_for("the shell changes its folder", cx_a, |cx| {
         folder(windows[0], TerminalId(2), cx).as_ref() == Some(&inner)
     });
@@ -900,7 +900,7 @@ const RESTORED: &str = "Restored from ";
 /// word once the shell has printed it.
 fn print(window: WindowHandle<RutaWindow>, word: &str, cx: &mut TestAppContext) -> String {
     let (line, printed) = echo(word);
-    type_line_at_once(window, &line, cx);
+    type_line_into(window, &line, cx);
     wait_for("the shell prints", cx, |cx| {
         screen(window, TerminalId(1), cx).contains(&printed)
     });
@@ -1220,7 +1220,7 @@ fn ring_on_signal(folder: &Path, window: WindowHandle<RutaWindow>, cx: &mut Test
         .status()
         .unwrap();
     assert!(made.success());
-    type_line_at_once(
+    type_line_into(
         window,
         &format!(
             "cd {}; read line < bell; printf 'rang-%s\\a' $((6*7)); touch rung",
@@ -1315,7 +1315,7 @@ fn closing_the_last_window_keeps_its_terminals_without_asking(
     let (socket, _host) = shell_host();
     let windows = start_on(&socket, &path, cx_a);
     let (kept, printed) = echo("kept");
-    type_line_at_once(windows[0], &both(&kept, SLEEP), cx_a);
+    type_line_into(windows[0], &both(&kept, SLEEP), cx_a);
     wait_for("sleep runs", cx_a, |cx| has_running_command(windows[0], cx));
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
     assert!(window_cx.simulate_close());
@@ -1346,7 +1346,7 @@ fn end_all_terminals_and_quit_asks_ends_every_shell_and_the_shell_host_exits(
     let path = testing::folder("end-all").join("windows.json");
     let (socket, host) = shell_host();
     let windows = start_on(&socket, &path, cx);
-    type_line_at_once(windows[0], SLEEP, cx);
+    type_line_into(windows[0], SLEEP, cx);
     wait_for("sleep runs", cx, |cx| has_running_command(windows[0], cx));
 
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
@@ -1372,7 +1372,7 @@ fn end_all_terminals_and_quit_with_every_window_closed_asks_about_the_closed_win
     let path = testing::folder("end-all-closed").join("windows.json");
     let (socket, _host) = shell_host();
     let windows = start_on(&socket, &path, cx);
-    type_line_at_once(windows[0], SLEEP, cx);
+    type_line_into(windows[0], SLEEP, cx);
     wait_for("sleep runs", cx, |cx| has_running_command(windows[0], cx));
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
     assert!(window_cx.simulate_close());
@@ -1460,7 +1460,7 @@ fn a_restart_into_the_same_protocol_version_keeps_the_terminals_without_asking(
     let (socket, _host) = shell_host();
     let windows = start_on(&socket, &path, cx_a);
     let (kept, printed) = echo("kept");
-    type_line_at_once(windows[0], &both(&kept, SLEEP), cx_a);
+    type_line_into(windows[0], &both(&kept, SLEEP), cx_a);
     wait_for("sleep runs", cx_a, |cx| has_running_command(windows[0], cx));
     let mut restarted = cx_a.expect_restart();
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
@@ -1572,7 +1572,7 @@ fn closing_one_of_two_windows_with_a_running_command_asks_first(cx: &mut TestApp
     let windows = start(&path, cx);
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-n"));
-    type_line_at_once(windows[0], SLEEP, cx);
+    type_line_into(windows[0], SLEEP, cx);
     wait_for("sleep runs", cx, |cx| has_running_command(windows[0], cx));
 
     assert!(!window_cx.simulate_close());
@@ -1634,7 +1634,7 @@ fn a_folder_change_is_saved_once_the_pause_ends(cx: &mut TestAppContext) {
     let (path, _) = launched("save-cd", cx);
     let inner = testing::folder("save-cd-inner");
     let windows = ruta_windows(cx);
-    type_line_at_once(windows[0], &cd(&inner), cx);
+    type_line_into(windows[0], &cd(&inner), cx);
     let saved_folder = |path: &Path| saved::load(path).windows[0].terminals[0].folder.clone();
     testing::wait_for("the new folder is saved", || {
         pass_the_pause(cx);
