@@ -130,6 +130,7 @@ The code is fast by construction, and no benchmarks check it. These rules are ch
 ## Tests
 
 - A pure core function has plain unit tests with no GPUI. A property of the core that must hold for all inputs (rectangles never overlap) has a test that checks many inputs.
+- A test of many generated cases takes its count from `testing::cases`, which gives a small count by default and the full count when `RUTA_TEST_CASES=all` is set, as CI sets it.
 - A behavior of the app has a window test with simulated events. A window test drives the app the way a user does: a key, a click, a drag.
 - A test name is a sentence about behavior, such as `a_resize_moves_every_terminal_that_shares_the_edge`. It does not name the function.
 - A refactor keeps every test and its meaning. A test is rewritten only to remove repetition or to follow a rename, and it never gets weaker.

@@ -395,6 +395,7 @@ fn thousands_of_random_commands_keep_every_terminal_once_the_focus_on_the_grid_a
         Split::OneAboveTheOther,
     ];
     let sizes = [(24, 12), (24, 12), (13, 7), (40, 20), (8, 4)];
+    let steps = crate::testing::cases(1000, 3000);
     for (seed, (columns, rows)) in sizes.into_iter().enumerate() {
         let mut random = Random(0x2545_F491_4F6C_DD1D ^ (seed as u64 + 1));
         let mut arrangement = Arrangement::new(GridSize::new(columns, rows).unwrap());
@@ -403,7 +404,7 @@ fn thousands_of_random_commands_keep_every_terminal_once_the_focus_on_the_grid_a
         let mut open: BTreeSet<TerminalId> = BTreeSet::new();
         let mut minimized: Vec<TerminalId> = Vec::new();
         let mut used: BTreeSet<TerminalId> = BTreeSet::new();
-        for step in 0..3000 {
+        for step in 0..steps {
             let ids = on_grid(&arrangement);
             let picked = random.pick(&ids);
             let direction = random.pick(&directions).unwrap();

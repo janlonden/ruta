@@ -728,13 +728,14 @@ fn thousands_of_random_operations_keep_terminals_inside_the_grid_apart_and_all_t
         Direction::Down,
     ];
     let sizes = [(24, 12), (24, 12), (24, 12), (13, 7), (40, 20), (8, 4)];
+    let steps = crate::testing::cases(150, 3000);
     for (seed, (columns, rows)) in sizes.into_iter().enumerate() {
         let mut random = Random(0x9E37_79B9_7F4A_7C15 ^ (seed as u64 + 1));
         let mut grid = Grid::new(GridSize::new(columns, rows).unwrap());
         let mut in_grid: BTreeSet<TerminalId> = BTreeSet::new();
         let mut minimized: Vec<(TerminalId, Rect)> = Vec::new();
         let mut next_id = 1;
-        for step in 0..3000 {
+        for step in 0..steps {
             let ids: Vec<TerminalId> = in_grid.iter().copied().collect();
             let before: Vec<(TerminalId, Rect)> = grid.terminals().collect();
             let size_before = (grid.columns(), grid.rows());

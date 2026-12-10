@@ -56,7 +56,12 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings 2>&1 | tee cargo.log
       - if: failure() && steps.clippy.outcome == 'failure'
         run: .github/annotate.sh cargo.log
+      # A test of many generated cases runs a small count by default, so ./check.sh stays
+      # fast on the Mac. CI runs the full count (src/testing.rs, `cases`), so a push still
+      # checks every case that the seeds give.
       - id: test
+        env:
+          RUTA_TEST_CASES: all
         run: cargo test --locked 2>&1 | tee cargo.log
       - if: failure() && steps.test.outcome == 'failure'
         run: .github/annotate.sh cargo.log

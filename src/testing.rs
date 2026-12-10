@@ -273,6 +273,18 @@ fn git_output(root: &Path, args: &[&str]) -> Vec<u8> {
     output.stdout
 }
 
+/// How many generated cases a test checks: `small` by default, so the local run stays fast,
+/// and `all` when the environment variable `RUTA_TEST_CASES` is `all`, as CI sets it. The
+/// seeds stay fixed, so either count repeats the same cases.
+pub(crate) fn cases(small: usize, all: usize) -> usize {
+    cases_when(std::env::var("RUTA_TEST_CASES").ok().as_deref(), small, all)
+}
+
+/// `cases` for the value of the variable, or `None` when it is unset.
+fn cases_when(variable: Option<&str>, small: usize, all: usize) -> usize {
+    if variable == Some("all") { all } else { small }
+}
+
 /// A PNG file of `width` by `height` pixels in one color. Only the window tests use it, and
 /// they are `cfg(unix)`.
 #[cfg(unix)]
@@ -293,4 +305,12 @@ fn a_sleep_program_installed_again_while_it_runs_still_runs() {
     install_sleep(&program);
     running.kill().unwrap();
     running.wait().unwrap();
+}
+
+#[test]
+fn a_test_of_generated_cases_runs_the_small_count_unless_the_variable_asks_for_all() {
+    assert_eq!(cases_when(None, 100, 3000), 100);
+    assert_eq!(cases_when(Some("all"), 100, 3000), 3000);
+    assert_eq!(cases_when(Some("1"), 100, 3000), 100);
+    assert_eq!(cases_when(Some(""), 100, 3000), 100);
 }
