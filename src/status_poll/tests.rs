@@ -460,3 +460,28 @@ fn a_status_round_is_due_once_its_time_has_come_unless_the_rounds_rest() {
     );
     assert!(!resting.is_round_due(Duration::ZERO));
 }
+
+#[test]
+fn a_round_rests_only_when_no_input_or_output_arrived_since_the_round_before_it_asked() {
+    let (arrangement, first, _) = two_started();
+    let start = Instant::now();
+    let seconds = |seconds: u64| start + Duration::from_secs(seconds);
+    let take = |poll: StatusPoll, asked: Instant| {
+        poll.take_round(
+            &arrangement,
+            &[at_prompt(first, None)],
+            asked,
+            None,
+            true,
+            at(start, 0),
+        )
+        .0
+    };
+    let poll = take(StatusPoll::default(), seconds(0));
+    assert!(poll.rests());
+    // A key after a long rest: the round that it starts may ask before the shell has read it.
+    let poll = take(poll.after_input_or_output(seconds(60)), seconds(61));
+    assert!(!poll.rests());
+    let poll = take(poll, seconds(62));
+    assert!(poll.rests());
+}

@@ -53,7 +53,7 @@ struct LastRound {
     /// last.
     resting: HashSet<TerminalId>,
     /// Whether the round found every shell idle at its prompt with no notification that waits
-    /// for a round.
+    /// for a round, and no input or output arrived since the round before it asked.
     idle_at_prompt: bool,
 }
 
@@ -152,7 +152,15 @@ impl StatusPoll {
                 .and_then(|probed| probed.answer.folder.clone())
         });
         let polled = arrangement.poll(&found, window_active, round);
-        let idle_at_prompt = !probed.is_empty()
+        // A round that comes right after a key may ask before the shell has read it, so a
+        // round rests only when the shell has had a whole round's time to act on its input.
+        let quiet_since_last_round = self.last_input_or_output.is_none_or(|input_or_output| {
+            self.last_round
+                .as_ref()
+                .is_some_and(|last| input_or_output <= last.asked)
+        });
+        let idle_at_prompt = quiet_since_last_round
+            && !probed.is_empty()
             && probed
                 .iter()
                 .all(|probed| probed.answer.foreground.is_none() && probed.at_prompt)
@@ -195,8 +203,8 @@ impl StatusPoll {
     /// Whether the window takes no round of the status poll (`docs/design.md`, "Titles and
     /// marks"). The rounds rest while the last one found every shell idle at its prompt, with
     /// no notification that waits for a round, and no input went to a shell and no output
-    /// arrived since the probe asked. A command that a shell starts without a `C` mark goes
-    /// unseen until then.
+    /// arrived since the probe of the round before it asked. A command that a shell starts
+    /// without a `C` mark goes unseen until then.
     pub(crate) fn rests(&self) -> bool {
         self.last_round.as_ref().is_some_and(|last| {
             last.idle_at_prompt

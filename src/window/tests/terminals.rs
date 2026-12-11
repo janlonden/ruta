@@ -832,6 +832,31 @@ fn while_every_shell_waits_at_its_prompt_a_quiet_command_shows_within_a_status_i
 }
 
 #[gpui::test]
+fn after_a_long_rest_a_quiet_command_that_a_key_starts_late_shows_at_the_round_after_the_key(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("rest-status-late");
+    let (window, mut cx) = open_without_sidebar(&folder, cx);
+    let id = focused(&window, &mut cx);
+    write_to_shell(&window, id, testing::QUIET_PROMPT, &mut cx);
+    wait_for_resting_status_poll(&window, &mut cx);
+    cx.executor().advance_clock(STATUS_INTERVAL * 3);
+    cx.run_until_parked();
+
+    // The terminal driver keeps the space until the line ends, so the shell prints nothing.
+    cx.simulate_keystrokes("space");
+    // The key's round comes at once and finds the shell idle, before the shell acts on the key.
+    cx.executor().advance_clock(FOLDER_INTERVAL);
+    cx.run_until_parked();
+    // The shell starts cat only now, without a byte of output.
+    write_to_shell(&window, id, b"cat\r", &mut cx);
+    wait_for_shell(&window, id, &folder, true, &mut cx);
+    cx.executor().advance_clock(STATUS_INTERVAL);
+    cx.run_until_parked();
+    assert_eq!(mark(&window, id, &mut cx), Mark::Running);
+}
+
+#[gpui::test]
 fn output_ends_the_rest_of_the_status_poll_within_a_status_interval(cx: &mut TestAppContext) {
     let (window, mut cx, id) = open_with_unseen_cat("rest-status-output", cx);
     // Written to the shell past the keys, so only cat's output tells the window.
