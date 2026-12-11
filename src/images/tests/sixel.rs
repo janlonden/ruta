@@ -54,6 +54,16 @@ fn a_sixel_image_without_raster_attributes_takes_its_size_from_its_sixels_and_re
 }
 
 #[test]
+fn a_hue_past_360_degrees_turns_round_the_circle_again() {
+    let mut terminal = Terminal::new();
+    // 4294967160 is 120 degrees past a whole number of turns, so it is red, as 120 is.
+    terminal.print(b"\x1bPq#1;1;4294967160;50;100#1@\x1b\\");
+
+    let image = terminal.shown_at(0, 0).expect("the image shows").image;
+    assert_eq!(pixel(image, 0, 0), RED);
+}
+
+#[test]
 fn the_pixels_that_no_sixel_sets_take_color_register_0_unless_the_second_parameter_is_1() {
     let mut terminal = Terminal::new();
     terminal.print(b"\x1bP0;0q\"1;1;2;2#0;2;0;0;100#1;2;100;0;0#1@\x1b\\");
@@ -103,6 +113,15 @@ fn a_sixel_image_that_reaches_past_its_first_band_keeps_the_pixels_it_drew_befor
 fn a_sixel_image_larger_than_the_limit_of_64_mib_shows_nothing() {
     let mut terminal = Terminal::new();
     terminal.print(b"\x1bPq\"1;1;5000;5000#1;2;100;0;0~\x1b\\");
+
+    assert_eq!(terminal.images.count(), 0);
+    assert_eq!(terminal.cursor(), (0, 0));
+}
+
+#[test]
+fn a_sixel_image_whose_raster_attributes_pass_the_limit_of_64_mib_shows_nothing() {
+    let mut terminal = Terminal::new();
+    terminal.print(b"\x1bPq\"1;1;2;4294967295#1;2;100;0;0~\x1b\\");
 
     assert_eq!(terminal.images.count(), 0);
     assert_eq!(terminal.cursor(), (0, 0));
