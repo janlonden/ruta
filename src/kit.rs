@@ -10,6 +10,7 @@ use gpui_kit::component::input::{Copy, DeleteToPreviousWordStart, Search};
 use gpui_kit::component::{Theme, ThemeMode};
 
 use crate::actions::PREVIEW_CONTEXT;
+use crate::command::{Command, Platform};
 use crate::look;
 
 /// The key context of Kit's text field and editor.
@@ -48,18 +49,19 @@ pub fn init(cx: &mut App) {
     cx.set_global(KitKeys(keys));
 }
 
-/// The keys that Kit's field binds and a text field of the platform doesn't have. Without
-/// Kit's binding they reach the window, as `docs/design.md`, section "Keyboard", has other
-/// chords do. On Linux and Windows Kit selects with Shift+Alt and Left or Right, which swap
-/// the focused terminal there. GTK and Windows select a word with Ctrl+Shift and an arrow,
+/// The swap keys, which Kit's field and editor bind too. Without Kit's binding they reach the
+/// window, which closes the field and swaps, as `docs/design.md`, section "Keyboard", has it. On
+/// Linux and Windows Kit selects with Shift+Alt and Left or Right, and on Linux it adds a cursor
+/// with Shift+Alt and Up or Down. GTK and Windows select a word with Ctrl+Shift and an arrow,
 /// which Kit binds too.
 fn not_field_keys() -> Vec<Keystroke> {
-    if cfg!(target_os = "macos") {
-        return Vec::new();
-    }
-    ["alt-shift-left", "alt-shift-right"]
+    Command::ALL
         .into_iter()
-        .map(|key| Keystroke::parse(key).expect("the keys are valid keystrokes"))
+        .filter(|command| matches!(command, Command::Swap(_)))
+        .map(|swap| {
+            Keystroke::parse(swap.default_keys(Platform::current()))
+                .expect("the default keys are valid keystrokes")
+        })
         .collect()
 }
 

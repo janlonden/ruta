@@ -246,13 +246,13 @@ pub fn watch(path: PathBuf, then: impl FnOnce(&mut App) + 'static, cx: &mut App)
     set_config_path(path.clone(), cx);
     cx.spawn(async move |cx| {
         // The watcher starts before the first read, so a change between the two isn't missed.
-        let (watcher, mut events, target, first) = cx
+        let (mut watcher, mut events, mut links, first) = cx
             .background_spawn({
                 let path = path.clone();
                 async move {
-                    let target = watch::link_target(&path);
-                    let (watcher, events) = watch::config_folder(&path, target.as_deref());
-                    (watcher, events, target, load(&path))
+                    let links = watch::Links::find(&path);
+                    let (watcher, events) = watch::config_folder(&path, &links);
+                    (watcher, events, links, load(&path))
                 }
             })
             .await;
@@ -266,16 +266,32 @@ pub fn watch(path: PathBuf, then: impl FnOnce(&mut App) + 'static, cx: &mut App)
             apply(first, cx);
             then(cx);
         });
-        let _watcher = watcher;
         while watch::next_change(
             &mut events,
-            |event| watch::may_change_config(event, &path, target.as_deref()),
+            |event| watch::may_change_config(event, &path, &links),
             || cx.background_executor().timer(SETTLE),
         )
         .await
         {
             let path = path.clone();
-            let result = cx.background_spawn(async move { load(&path) }).await;
+            let result;
+            // A change may point a link elsewhere, and the new target's folder needs its watch
+            // before the read, so an edit right after it isn't missed.
+            (watcher, links, result) = cx
+                .background_spawn(async move {
+                    let new = watch::Links::find(&path);
+                    if let Ok(watcher) = &mut watcher
+                        && new != links
+                        && let Err(error) = watch::follow_links(watcher, &path, &links, &new)
+                    {
+                        eprintln!(
+                            "ruta: a link of {} is not watched: {error:#}",
+                            path.display()
+                        );
+                    }
+                    (watcher, new, load(&path))
+                })
+                .await;
             cx.update(|cx| apply(result, cx));
         }
     })

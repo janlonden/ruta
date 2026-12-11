@@ -26,16 +26,45 @@ fn a_binding_has_the_label_that_the_palette_shows() {
 
 #[gpui::test]
 fn the_swap_keys_reach_the_window_while_a_field_has_the_keyboard(cx: &mut TestAppContext) {
+    assert_the_swap_keys_reach_the_window(
+        &[WINDOW_CONTEXT, PALETTE_CONTEXT, crate::kit::FIELD_CONTEXT],
+        cx,
+    );
+}
+
+#[gpui::test]
+fn the_swap_keys_reach_the_window_from_the_previews_editor(cx: &mut TestAppContext) {
+    assert_the_swap_keys_reach_the_window(
+        &[
+            WINDOW_CONTEXT,
+            SIDEBAR_CONTEXT,
+            PREVIEW_CONTEXT,
+            "Input mode=editor",
+        ],
+        cx,
+    );
+}
+
+/// Checks that each default swap key runs swap in the keymap with `contexts`, the outermost
+/// first, as `docs/design.md`, section "Keyboard", has it.
+fn assert_the_swap_keys_reach_the_window(contexts: &[&str], cx: &mut TestAppContext) {
     cx.update(|cx| bind_keys(&Config::defaults(Platform::current()), cx));
-    let in_a_field = [WINDOW_CONTEXT, PALETTE_CONTEXT, crate::kit::FIELD_CONTEXT]
-        .map(|context| KeyContext::parse(context).expect("the contexts are valid"));
-    for direction in [Direction::Left, Direction::Right] {
+    let contexts: Vec<_> = contexts
+        .iter()
+        .map(|context| KeyContext::parse(context).expect("the contexts are valid"))
+        .collect();
+    for direction in [
+        Direction::Left,
+        Direction::Down,
+        Direction::Up,
+        Direction::Right,
+    ] {
         let keys = Command::Swap(direction).default_keys(Platform::current());
         let keystroke = Keystroke::parse(keys).expect("the default keys parse");
         let (bindings, _) = cx.update(|cx| {
             cx.key_bindings()
                 .borrow()
-                .bindings_for_input(&[keystroke], &in_a_field)
+                .bindings_for_input(&[keystroke], &contexts)
         });
         let winner = bindings.first().expect("a binding matches");
         assert!(

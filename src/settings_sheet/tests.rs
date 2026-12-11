@@ -281,6 +281,7 @@ fn a_font_size_that_is_no_number_is_refused_without_a_write() {
 #[test]
 fn an_unchanged_text_writes_nothing() {
     assert_eq!(commit(Setting::Editor, "vim", "vim"), Commit::Unchanged);
+    assert_eq!(commit(Setting::Editor, "vim ", "vim "), Commit::Unchanged);
     assert_eq!(
         commit(Setting::FontFamily, "SF Mono ", "SF Mono"),
         Commit::Unchanged
