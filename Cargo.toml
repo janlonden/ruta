@@ -35,6 +35,42 @@ codegen-units = 1
 # The release binary has no symbols, which keeps the download small, and comes with no separate symbol file. A panic's backtrace on a user's machine shows addresses only.
 strip = true
 
+# The dependencies that no hot path runs build for size. Samples of a release build (speed
+# ticket 08) found Rust's own time in the launch, in a `cat` of 100 MB and in the drag of an
+# edge in Ruta, gpui-pre, gpui-pre-apple and gpui-pre-macos alone. alacritty_terminal's terminal
+# and vte's parser are generic over Ruta's types, so most of their code is compiled in Ruta's
+# crate. unicode-width stays at 3 because with "s" its lookup of a character's width was no
+# longer inlined into alacritty's parse, and the `cat` of 100 MB took 4 % longer.
+# gpui-pre-linux, gpui-pre-wgpu and gpui-pre-windows do the work of gpui-pre-macos and
+# gpui-pre-apple on the other systems. With "s" the Apple Silicon archive was 0.3 MB smaller and
+# the Intel one 0.5 MB, and no number of bench.sh got worse (docs/performance.md, Size).
+[profile.release.package."*"]
+opt-level = "s"
+
+[profile.release.package.alacritty_terminal]
+opt-level = 3
+
+[profile.release.package.unicode-width]
+opt-level = 3
+
+[profile.release.package.gpui-pre]
+opt-level = 3
+
+[profile.release.package.gpui-pre-apple]
+opt-level = 3
+
+[profile.release.package.gpui-pre-macos]
+opt-level = 3
+
+[profile.release.package.gpui-pre-linux]
+opt-level = 3
+
+[profile.release.package.gpui-pre-wgpu]
+opt-level = 3
+
+[profile.release.package.gpui-pre-windows]
+opt-level = 3
+
 [dependencies]
 # The UI framework. `gpui-pre` is a weekly snapshot of Zed's GPUI, pinned to the version that GPUI Kit pins (ADR 0002).
 gpui = { package = "gpui-pre", version = "=0.3.15" }
