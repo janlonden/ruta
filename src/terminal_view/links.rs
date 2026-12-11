@@ -33,6 +33,24 @@ pub(super) struct HeldModifier {
     _check: Option<Task<()>>,
 }
 
+/// The paths of a check that found a file, and the index of that file. The view keeps them
+/// after the link modifier goes up, until the pointer leaves the path, because a path is a link
+/// in the context menu when its check has finished before the right-click (`docs/design.md`,
+/// Mouse).
+pub(super) struct FoundPath {
+    paths: Vec<TextLink>,
+    file: usize,
+}
+
+impl FoundPath {
+    /// Whether the pointer at `pointer` is on the path that names the file.
+    fn is_at(&self, pointer: character_cells::Point) -> bool {
+        self.paths
+            .get(self.file)
+            .is_some_and(|link| link.has_character_cell(pointer))
+    }
+}
+
 /// The folders that a path in the text resolves against.
 struct Folders {
     /// The terminal's folder, or `None` when the system doesn't say it.
@@ -120,6 +138,11 @@ impl TerminalView {
         modifiers: Modifiers,
         cx: &mut Context<Self>,
     ) {
+        if let Some(found) = &self.found_path
+            && !position.is_some_and(|position| found.is_at(self.point_at(position).0))
+        {
+            self.found_path = None;
+        }
         let Some(position) =
             position.filter(|_| links::is_link_modifier(modifiers, Platform::current()))
         else {
@@ -168,10 +191,15 @@ impl TerminalView {
         let Some(held) = &mut self.held_modifier else {
             return;
         };
-        if let Some(hover) = held.hover.checked(paths, file) {
-            held.hover = hover;
-            cx.notify();
-        }
+        let Some(hover) = held.hover.checked(paths, file) else {
+            return;
+        };
+        held.hover = hover;
+        self.found_path = file.map(|file| FoundPath {
+            paths: paths.to_vec(),
+            file,
+        });
+        cx.notify();
     }
 
     /// Opens the link at `position`, relative to the top left corner of the text, when
@@ -193,7 +221,7 @@ impl TerminalView {
     }
 
     /// The link at `position`, relative to the top left corner of the text. A URL is a link at
-    /// once, and a path once the check has found its file and the paint shows it.
+    /// once, and a path once the check has found its file, also after the modifier went up.
     fn link_at(&mut self, position: Point<Pixels>) -> Option<TextLink> {
         let pointer = self.point_at(position).0;
         let hover = match &self.held_modifier {
@@ -211,7 +239,14 @@ impl TerminalView {
                 &Folders::read(&self.pty).places(),
             ),
         };
-        hover.shown().cloned()
+        // The same paths at the pointer mean the text is as it was when the check found the
+        // file.
+        self.found_path
+            .as_ref()
+            .and_then(|found| hover.checked(&found.paths, Some(found.file)))
+            .unwrap_or(hover)
+            .shown()
+            .cloned()
     }
 
     /// The link at `position`, relative to the top left corner of the text, for the context

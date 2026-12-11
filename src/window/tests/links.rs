@@ -213,6 +213,19 @@ pub(super) fn point_with_link_modifier(position: Point<Pixels>, cx: &mut VisualT
     cx.run_until_parked();
 }
 
+/// Whether terminal `id` shows a link under the pointer.
+pub(super) fn shows_link(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> bool {
+    window
+        .read_with(cx, |this, cx| {
+            this.terminal(id).unwrap().read(cx).shows_link()
+        })
+        .unwrap()
+}
+
 #[gpui::test]
 fn a_click_with_the_link_modifier_opens_a_relative_path_in_the_preview(cx: &mut TestAppContext) {
     let repo = testing::repo("link-file", &[("docs/guide.md", "# Guide\n")]);

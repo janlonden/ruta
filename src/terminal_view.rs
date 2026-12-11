@@ -94,6 +94,8 @@ pub(crate) struct TerminalView {
     edge_scroll: Option<mouse_events::EdgeScroll>,
     /// Present while the link modifier is held over the text.
     held_modifier: Option<links::HeldModifier>,
+    /// The path that the last check found, while the pointer stays on it.
+    found_path: Option<links::FoundPath>,
     /// The line under the pointer that the last search for a link read.
     link_line: links::LineBuffer,
     /// The top left corner of the text in window coordinates, from the last paint.
@@ -179,6 +181,7 @@ impl TerminalView {
             click_anchor: None,
             mouse: crate::mouse::TextMouse::default(),
             held_modifier: None,
+            found_path: None,
             link_line: links::LineBuffer::default(),
             text_origin: Point::default(),
             text_hitbox: None,
