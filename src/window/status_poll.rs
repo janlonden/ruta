@@ -1,17 +1,17 @@
 //! The window's status poll: once per `STATUS_INTERVAL` the window asks the process probe
 //! about every terminal's shell, reads the session file of each Claude Code it finds, and
-//! applies what a round of `status_poll` returns. The rounds come from the timer of the folder
+//! applies what a round of `status_poll` returns. The rounds share one timer with the folder
 //! poll (`RutaWindow::poll`). This module is in the shell.
 
 use std::time::{Duration, Instant};
 
 use gpui::{AsyncWindowContext, Context, WeakEntity, Window};
 
-use super::sidebar::FOLDER_INTERVAL;
 use super::{RutaWindow, claude_session};
 use crate::claude_session::TerminalSessions;
 use crate::grid::TerminalId;
 use crate::process_probe::{self, Answer};
+use crate::pty::Pty;
 use crate::settings;
 use crate::status::Round;
 use crate::status_poll::Probed;
@@ -20,51 +20,44 @@ use crate::status_poll::Probed;
 /// signals a change of the foreground process group, so the window polls it.
 pub(crate) const STATUS_INTERVAL: Duration = Duration::from_millis(500);
 
-/// How many rounds of the folder poll pass for each round of the status poll.
-pub(super) const FOLDER_ROUNDS_PER_STATUS_ROUND: u32 =
-    (STATUS_INTERVAL.as_millis() / FOLDER_INTERVAL.as_millis()) as u32;
-
-const _: () = assert!(
-    STATUS_INTERVAL
-        .as_millis()
-        .is_multiple_of(FOLDER_INTERVAL.as_millis()),
-    "the status poll takes its rounds on the folder poll's timer"
-);
-
 /// What a round of the status poll takes from the background executor: the probe's answer for
-/// each of the window's terminals, and the Claude Code session read of each, or `None` when the
-/// window reads no session files.
-type RoundInput = (Vec<(TerminalId, Answer)>, Option<TerminalSessions>);
+/// each of the window's terminals, the Claude Code session read of each, or `None` when the
+/// window reads no session files, and when the probe started to ask.
+type RoundInput = (Vec<(TerminalId, Answer)>, Option<TerminalSessions>, Instant);
 
 /// Takes a round of the status poll, or fails once the window has closed.
 pub(super) async fn take_status_round(
     this: &WeakEntity<RutaWindow>,
     cx: &mut AsyncWindowContext,
 ) -> anyhow::Result<()> {
-    let (found, sessions) = probe(this, cx).await?;
+    let (found, sessions, asked) = probe(this, cx).await?;
     this.update_in(cx, |this, window, cx| {
-        this.take_round(found, sessions, window, cx);
+        this.take_round(found, sessions, asked, window, cx);
     })
 }
 
 impl RutaWindow {
-    /// Takes the round of the status poll in which the probe answered `found` and the
-    /// session files said `sessions`, and applies its changes.
+    /// Takes the round of the status poll in which the probe, which started to ask at `asked`,
+    /// answered `found` and the session files said `sessions`, and applies its changes.
     fn take_round(
         &mut self,
         found: Vec<(TerminalId, Answer)>,
         sessions: Option<TerminalSessions>,
+        asked: Instant,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
         let probed: Vec<Probed> = found
             .into_iter()
-            .map(|(id, answer)| Probed {
-                id,
-                answer,
-                last_ended: self
-                    .terminal(id)
-                    .and_then(|view| view.read(cx).pty().command_report().last_ended()),
+            .map(|(id, answer)| {
+                let pty = self.terminal(id).map(|view| view.read(cx).pty());
+                Probed {
+                    id,
+                    answer,
+                    last_ended: pty.and_then(|pty| pty.command_report().last_ended()),
+                    reported_folder: pty.and_then(Pty::reported_folder),
+                    asked,
+                }
             })
             .collect();
         // The shell's marks carry the instants of `Instant::now`, so the round's instant comes
@@ -90,6 +83,9 @@ impl RutaWindow {
         if changes.claude_code_started {
             crate::claude_notifications::claude_code_started(cx);
         }
+        if let Some(folder) = changes.focused_folder {
+            self.follow_folder(folder, cx);
+        }
         for (id, session) in changes.sessions {
             if let Some(view) = self.terminal(id) {
                 view.read(cx).pty().record_claude_session(session.as_ref());
@@ -108,6 +104,9 @@ async fn probe(
     this: &WeakEntity<RutaWindow>,
     cx: &mut AsyncWindowContext,
 ) -> anyhow::Result<RoundInput> {
+    // A command whose C mark arrives after this instant ends the rest of the folder poll, so
+    // the instant is taken before the probe asks.
+    let asked = Instant::now();
     let (ids, shells, sessions_folder) = this.update(cx, |this, cx| {
         let (ids, shells): (Vec<TerminalId>, Vec<_>) = this
             .terminals
@@ -122,7 +121,7 @@ async fn probe(
             let found: Vec<(TerminalId, Answer)> =
                 ids.into_iter().zip(process_probe::probe(&shells)).collect();
             let sessions = sessions_folder.map(|folder| claude_session::read(&folder, &found));
-            (found, sessions)
+            (found, sessions, asked)
         })
         .await;
     Ok(found)

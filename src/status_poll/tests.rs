@@ -6,7 +6,7 @@ use super::*;
 use crate::config::NOTIFY_AFTER;
 use crate::grid::GridSize;
 use crate::process_probe::Foreground;
-use crate::shell_integration::ExitStatus;
+use crate::shell_integration::{CommandMark, CommandReport, ExitStatus};
 use crate::status::{Ending, Mark};
 
 /// Two started terminals side by side, the second one focused.
@@ -36,6 +36,8 @@ fn probed(id: TerminalId, command: Option<&str>) -> Probed {
             folder: Some("/home/jan".into()),
         },
         last_ended: None,
+        reported_folder: None,
+        asked: Instant::now(),
     }
 }
 
@@ -194,4 +196,108 @@ fn the_shell_host_hears_of_a_terminals_claude_code_session_only_when_it_changes(
     let (poll, changes) = take(poll, Some(vec![(first, None), (second, None)]));
     assert_eq!(changes.sessions, [(first, None)]);
     assert_eq!(poll.claude_session(first), None);
+}
+
+/// What the fake probe answers for terminal `id`, whose shell is idle in `folder` and
+/// reported `reported` last through shell integration, asked at `asked`.
+fn idle_in(id: TerminalId, folder: &str, reported: Option<&str>, asked: Instant) -> Probed {
+    Probed {
+        answer: Answer {
+            folder: Some(folder.into()),
+            ..Answer::default()
+        },
+        reported_folder: reported.map(PathBuf::from),
+        asked,
+        ..probed(id, None)
+    }
+}
+
+/// The poll after one round that found `probed`.
+fn after_round(arrangement: &Arrangement, probed: &[Probed]) -> StatusPoll {
+    let round = at(Instant::now(), 0);
+    StatusPoll::default()
+        .take_round(arrangement, probed, None, true, round)
+        .0
+}
+
+#[test]
+fn the_folder_poll_rests_for_a_shell_that_is_idle_in_the_folder_it_reported() {
+    let (arrangement, first, second) = two_started();
+    let asked = Instant::now();
+    let poll = after_round(
+        &arrangement,
+        &[
+            idle_in(first, "/home/jan", Some("/home/jan"), asked),
+            idle_in(second, "/home/jan", None, asked),
+        ],
+    );
+    let report = CommandReport::default();
+    assert!(poll.folder_poll_rests(first, report));
+    // A shell that reported no folder may have changed it without a word.
+    assert!(!poll.folder_poll_rests(second, report));
+}
+
+#[test]
+fn the_folder_poll_runs_for_a_running_command_and_for_a_shell_away_from_its_reported_folder() {
+    let (arrangement, first, second) = two_started();
+    let asked = Instant::now();
+    let running = Probed {
+        reported_folder: Some("/home/jan".into()),
+        asked,
+        ..probed(first, Some("vim"))
+    };
+    // A shell that replaced itself with one that reports nothing, or a report of a remote
+    // shell, leaves the reported folder behind.
+    let elsewhere = idle_in(second, "/tmp", Some("/home/jan"), asked);
+    let poll = after_round(&arrangement, &[running, elsewhere]);
+    let report = CommandReport::default();
+    assert!(!poll.folder_poll_rests(first, report));
+    assert!(!poll.folder_poll_rests(second, report));
+}
+
+#[test]
+fn a_command_that_starts_after_the_probe_asked_ends_the_rest_until_the_next_round() {
+    let (arrangement, first, _) = two_started();
+    let start = Instant::now();
+    let asked = start + Duration::from_secs(1);
+    let poll = after_round(
+        &arrangement,
+        &[idle_in(first, "/home/jan", Some("/home/jan"), asked)],
+    );
+    let before = CommandReport::default()
+        .after(CommandMark::CommandStart, start)
+        .after(CommandMark::CommandEnd(ExitStatus::Clean), asked);
+    assert!(poll.folder_poll_rests(first, before));
+    let started = before.after(CommandMark::CommandStart, asked + Duration::from_millis(1));
+    assert!(!poll.folder_poll_rests(first, started));
+    // A shell that prints a D mark after each prompt, as some prompts do, still started the
+    // command after the probe.
+    let ended_twice = started
+        .after(
+            CommandMark::CommandEnd(ExitStatus::Clean),
+            asked + Duration::from_millis(2),
+        )
+        .after(
+            CommandMark::CommandEnd(ExitStatus::Clean),
+            asked + Duration::from_millis(3),
+        );
+    assert!(!poll.folder_poll_rests(first, ended_twice));
+}
+
+#[test]
+fn a_round_moves_the_sidebar_to_the_focused_terminals_folder() {
+    let (arrangement, first, second) = two_started();
+    let asked = Instant::now();
+    let changes = rounds(
+        &arrangement,
+        asked,
+        &[(
+            0,
+            vec![
+                idle_in(first, "/home/jan", None, asked),
+                idle_in(second, "/srv", None, asked),
+            ],
+        )],
+    );
+    assert_eq!(changes[0].focused_folder, Some(PathBuf::from("/srv")));
 }

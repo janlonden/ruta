@@ -5,7 +5,8 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use futures::channel::mpsc::UnboundedReceiver;
+use futures::StreamExt;
+use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use gpui::{
     Action, AnyElement, App, Bounds, Context, Div, Entity, FocusHandle, Focusable, IntoElement,
     MouseButton, MouseDownEvent, PathPromptOptions, Pixels, Render, SharedString, Subscription,
@@ -41,7 +42,6 @@ use crate::theme_trial::{self, Change};
 use notifications::NotifyingMark;
 use over_grid::{Drawn, OpenBox, SubscribedView};
 use sidebar::FOLDER_INTERVAL;
-use status_poll::FOLDER_ROUNDS_PER_STATUS_ROUND;
 
 /// How a terminal that the app opens splits the focused terminal, such as the terminal of
 /// "Open in editor".
@@ -95,6 +95,8 @@ pub(crate) struct RutaWindow {
     _write_problem: Subscription,
     /// The folder poll and the status poll.
     _polls: Task<()>,
+    /// Wakes the polls while the folder poll rests, so that they ask whether it still does.
+    poll_wakes: UnboundedSender<()>,
 }
 
 /// A part of the problems box: a heading and the lines under it.
@@ -188,7 +190,8 @@ impl RutaWindow {
             );
         let write_problem =
             cx.observe_global::<settings::WriteProblem>(RutaWindow::refresh_problems);
-        let polls = Self::poll(window, cx);
+        let (poll_wakes, wakes) = unbounded();
+        let polls = Self::poll(wakes, window, cx);
         saving::on_close(window, cx);
         let bounds = cx.observe_window_bounds(window, |_, _, cx| crate::windows::save_soon(cx));
         let activation = cx.observe_window_activation(window, |this, window, cx| {
@@ -227,28 +230,64 @@ impl RutaWindow {
             _claude_notifications: claude_notifications,
             _write_problem: write_problem,
             _polls: polls,
+            poll_wakes,
         }
     }
 
-    /// Follows the focused terminal's folder once per `FOLDER_INTERVAL`, and takes a round of
-    /// the status poll with every second one, until the window has closed. The two polls share
-    /// one timer because each wake costs the idle app CPU: a timer of its own for the status
-    /// poll cost number 4 of `docs/performance.md` 0.03 % of a core (0.15 % against 0.12 %).
-    fn poll(window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
+    /// Takes a round of the status poll once per `STATUS_INTERVAL`, and follows the focused
+    /// terminal's folder once per `FOLDER_INTERVAL` between them, until the window has closed.
+    /// The two polls share one timer because each wake costs the idle app CPU: a timer of its
+    /// own for the status poll cost number 4 of `docs/performance.md` 0.03 % of a core (0.15 %
+    /// against 0.12 %). While the folder poll rests (`StatusPoll::folder_poll_rests`), the
+    /// timer wakes for the status round only, unless `wakes` asks first. With 8 idle terminals
+    /// at a zsh prompt that cut number 4 from 0.12 % to 0.08 to 0.10 %, and the app's context
+    /// switches from 48 to 33 a second.
+    fn poll(
+        mut wakes: UnboundedReceiver<()>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
         cx.spawn_in(window, async move |this, cx| {
-            for folder_round in (1..=FOLDER_ROUNDS_PER_STATUS_ROUND).cycle() {
-                cx.background_executor().timer(FOLDER_INTERVAL).await;
-                // An update fails only once the window has closed.
-                if this.update(cx, Self::follow_focused_folder).is_err() {
-                    break;
+            let executor = cx.background_executor().clone();
+            let mut status_due = executor.now() + STATUS_INTERVAL;
+            // An update fails only once the window has closed.
+            while let Ok(rests) = this.update(cx, |this, cx| this.focused_folder_poll_rests(cx)) {
+                let until_status = status_due.saturating_duration_since(executor.now());
+                if rests {
+                    let timer = executor.timer(until_status);
+                    futures::future::select(timer, wakes.next()).await;
+                } else {
+                    executor.timer(FOLDER_INTERVAL.min(until_status)).await;
+                    // A wake asks only for the end of a rest, which this round needs no more.
+                    while wakes.try_recv().is_ok() {}
                 }
-                if folder_round == FOLDER_ROUNDS_PER_STATUS_ROUND
-                    && status_poll::take_status_round(&this, cx).await.is_err()
-                {
+                if executor.now() >= status_due {
+                    status_due = executor.now() + STATUS_INTERVAL;
+                    if status_poll::take_status_round(&this, cx).await.is_err() {
+                        break;
+                    }
+                } else if this.update(cx, Self::follow_focused_folder).is_err() {
                     break;
                 }
             }
         })
+    }
+
+    /// Whether the folder poll rests for the focused terminal (`StatusPoll::folder_poll_rests`).
+    fn focused_folder_poll_rests(&self, cx: &App) -> bool {
+        self.arrangement.focused().is_some_and(|id| {
+            self.terminal(id).is_some_and(|view| {
+                let report = view.read(cx).pty().command_report();
+                self.status_poll.folder_poll_rests(id, report)
+            })
+        })
+    }
+
+    /// Wakes the polls, so that they ask whether the folder poll still rests and follow the
+    /// focused terminal's folder.
+    fn wake_polls(&self) {
+        // The send fails only once the polls have ended with the window.
+        let _ = self.poll_wakes.unbounded_send(());
     }
 
     /// The terminals on the grid, the minimized ones and the focus.
@@ -507,6 +546,11 @@ impl RutaWindow {
                     TerminalEvent::AskedForAttention(text) => {
                         this.ring(id, text.as_ref(), window, cx);
                     }
+                    TerminalEvent::Reported => {
+                        if this.arrangement.focused() == Some(id) {
+                            this.wake_polls();
+                        }
+                    }
                     TerminalEvent::Title(title) => {
                         this.change_arrangement(
                             |arrangement| arrangement.set_program_title(id, title.as_deref()),
@@ -607,6 +651,7 @@ impl RutaWindow {
     fn follow_focus(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.see_focused(window, cx);
         self.follow_focused_folder(cx);
+        self.wake_polls();
         cx.notify();
     }
 
@@ -1139,7 +1184,6 @@ pub(crate) use claude_session::set_claude_sessions_folder;
 pub(crate) use notifications::start_notifications;
 #[cfg(test)]
 pub(crate) use sidebar_edge::tests::drag_sidebar_edge;
-#[cfg(all(test, unix))]
 pub(crate) use status_poll::STATUS_INTERVAL;
 
 mod saving;

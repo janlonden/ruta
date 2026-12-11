@@ -19,7 +19,7 @@ use crate::images::{self, Images};
 use crate::locking::lock;
 use crate::notification_sequence::NotificationText;
 use crate::output_reader::{self, Notification, OutputReader, ParsedRead};
-use crate::shell_integration::CommandReport;
+use crate::shell_integration::{CommandMark, CommandReport};
 use crate::terminal_size::Size;
 
 /// What the connection's reader thread tells the view of a shell's terminal.
@@ -28,6 +28,9 @@ pub(crate) enum FeedEvent {
     Terminal(Event),
     /// A program sent a notification sequence, which alacritty's parser ignores.
     Notification(NotificationText),
+    /// The shell reported a folder or the start of a command through shell integration,
+    /// which may end the rest of the window's folder poll.
+    Reported,
 }
 
 /// Forwards the events of the terminal state and the state writer to whoever holds the receiver.
@@ -110,8 +113,8 @@ impl OutputState {
         (term, lock(&self.images))
     }
 
-    /// The last folder that the shell reported through shell integration. Only the shell host
-    /// of Windows finds and sends one, because macOS and Linux ask the system for the folder.
+    /// The last folder that the shell reported through shell integration, which the shell host
+    /// finds and sends.
     pub(crate) fn reported_folder(&self) -> Option<PathBuf> {
         lock(&self.reported).folder.clone()
     }
@@ -172,6 +175,9 @@ impl StateWriter {
                 .iter()
                 .fold(reported.commands, |report, &mark| report.after(mark, now));
         }
+        if framed.marks.contains(&CommandMark::CommandStart) {
+            listener.send(FeedEvent::Reported);
+        }
         for reply in parsed.replies {
             listener.send_event(Event::PtyWrite(reply));
         }
@@ -187,6 +193,7 @@ impl StateWriter {
     /// Keeps `folder`, which the shell reported through shell integration.
     pub(super) fn set_folder(&self, folder: PathBuf) {
         lock(&self.state.reported).folder = Some(folder);
+        self.state.listener.send(FeedEvent::Reported);
     }
 
     /// When the synchronized update in progress times out.

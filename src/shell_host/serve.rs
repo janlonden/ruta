@@ -206,7 +206,7 @@ struct HostedShell {
     /// The window that receives the shell's output.
     window: Option<WindowId>,
     /// The last folder the shell reported through shell integration (ADR 0005), which the
-    /// terminal doesn't keep. Only Windows reads the reports (`output_reader`).
+    /// terminal doesn't keep.
     folder: Option<PathBuf>,
     /// When the latest output that the shell's file lacks arrived, or `None` when the file
     /// has all of it.
@@ -218,12 +218,27 @@ struct HostedShell {
 impl HostedShell {
     /// `reported`, the folder that the shell reported in a read, when it differs from the one
     /// it reported before, which it then keeps.
-    #[cfg(any(windows, test))]
     fn new_folder(&mut self, reported: Option<PathBuf>) -> Option<PathBuf> {
         let folder = reported.filter(|folder| self.folder.as_ref() != Some(folder))?;
         self.folder = Some(folder.clone());
         Some(folder)
     }
+}
+
+/// `folder`, which a shell reported, with its links resolved, as the process probe tells a
+/// working directory on macOS and Linux, so that the window can compare the two
+/// (`status_poll`). A folder that is gone, such as one that a shell over ssh reported, stays as
+/// the shell wrote it.
+#[cfg(unix)]
+fn without_links(folder: PathBuf) -> PathBuf {
+    std::fs::canonicalize(&folder).unwrap_or(folder)
+}
+
+/// `folder`, which a shell reported, as the shell wrote it. The process probe answers with it
+/// on Windows (ADR 0005), and resolving it would add the `\\?\` prefix.
+#[cfg(windows)]
+fn without_links(folder: PathBuf) -> PathBuf {
+    folder
 }
 
 /// Whether output that goes to `window` reaches one.
@@ -622,8 +637,8 @@ struct HostedOutput {
 }
 
 impl ShellOutput for HostedOutput {
-    /// Parses the shell's output into its terminal, keeps the folder it reports on Windows,
-    /// and sends both to its window when one is connected.
+    /// Parses the shell's output into its terminal, keeps the folder it reports, and sends
+    /// both to its window when one is connected.
     fn output(&mut self, bytes: &[u8]) -> Option<Instant> {
         let mut registry = self.host.lock();
         let window = registry.window_of(self.id);
@@ -631,8 +646,7 @@ impl ShellOutput for HostedOutput {
         let shell = registry.shells.get_mut(&self.id)?;
         let parsed = shell.parsed.advance(bytes, delivery);
         let deadline = parsed.deadline;
-        #[cfg(any(windows, test))]
-        let reported = parsed.folder;
+        let reported = parsed.folder.map(without_links);
         // The frame goes to the window's writer thread, which owns it until it is written, so
         // each read gets a frame of its own, with the one copy of its bytes.
         let frame = window.map(|_| protocol::output_frame(self.id, &parsed.forward, Vec::new()));
@@ -648,7 +662,6 @@ impl ShellOutput for HostedOutput {
             // The thread that writes the files waits for no later output than this.
             self.host.output_waits.notify_all();
         }
-        #[cfg(any(windows, test))]
         if let Some(folder) = shell.new_folder(reported)
             && let Some(window) = window
         {

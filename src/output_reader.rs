@@ -15,11 +15,10 @@
 //!   status that arrives while no window is connected is lost. It answers the image commands,
 //!   as its terminal answers the other queries.
 //! - The shell host reads the image files that programs name and sends their data on in place
-//!   of the names, because the window may run where the file isn't. On Windows it finds the
-//!   folders that the shell reports, which a window that connects later needs (ADR 0005).
+//!   of the names, because the window may run where the file isn't. It finds the folders that
+//!   the shell reports, which a window that connects later needs (ADR 0005).
 
 use std::borrow::Cow;
-#[cfg(any(windows, test))]
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -34,7 +33,6 @@ use crate::notification_sequence::{
 };
 use crate::osc::Sequences;
 use crate::shell_integration::{COMMAND_MARK_NUMBERS, CommandMark, command_mark};
-#[cfg(any(windows, test))]
 use crate::shell_integration::{FOLDER_NUMBERS, folder};
 use crate::terminal_size::Size;
 
@@ -99,7 +97,6 @@ pub(crate) struct FramedRead {
     /// attention mark, so a later one in the same read would post nothing.
     pub(crate) notification: Option<Notification>,
     /// The last folder that the read reports, which only the shell host finds.
-    #[cfg(any(windows, test))]
     pub(crate) folder: Option<PathBuf>,
 }
 
@@ -180,7 +177,6 @@ impl OutputReader {
                     notifications.take(sequence).map(Notification::Text)
                 }
                 Role::ShellHost(notifications) => {
-                    #[cfg(any(windows, test))]
                     if let Some(folder) = folder(sequence) {
                         framed.folder = Some(folder);
                     }
@@ -220,19 +216,10 @@ pub(crate) fn new_term<L: EventListener>(size: Size, scrollback: usize, listener
     Term::new(config, &size, listener)
 }
 
-/// The numbers of the OSC sequences that the shell host's role finds: the notifications, and
-/// on Windows the folders.
-#[cfg(any(windows, test))]
+/// The numbers of the OSC sequences that the shell host's role finds: the notifications and
+/// the folders.
 fn shell_host_numbers() -> Vec<&'static [u8]> {
     [NOTIFICATION_NUMBERS, FOLDER_NUMBERS].concat()
-}
-
-/// The numbers of the OSC sequences that the shell host's role finds: the notifications. macOS
-/// and Linux read a shell's folder from its process, and the shell host does no more than it
-/// must (ADR 0008).
-#[cfg(not(any(windows, test)))]
-fn shell_host_numbers() -> Vec<&'static [u8]> {
-    NOTIFICATION_NUMBERS.to_vec()
 }
 
 /// Reflows `term` to the shell's new `size`, whose character cells size the later placements

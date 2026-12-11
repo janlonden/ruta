@@ -1,6 +1,7 @@
 //! The sidebar in a window, the preview over the grid, and their commands, from
 //! `docs/design.md`, section "Sidebar". This module is in the shell.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,10 +27,11 @@ use crate::sidebar::{self, Sidebar, SidebarState, View};
 use crate::sidebar_listing::{Listed, SidebarListing};
 use crate::sidebar_view::{SidebarEvent, SidebarView};
 
-/// How often the window asks the process probe for the focused terminal's folder. Nothing
-/// signals a `cd`, so the window polls it. The status poll asks for every terminal's whole
-/// answer half as often, which would slow the sidebar's reaction to a `cd`, so the sidebar
-/// asks for one folder on its own.
+/// How often the window asks the process probe for the focused terminal's folder between two
+/// rounds of the status poll, unless the folder poll rests. A command in the foreground can
+/// change its folder without a word, so the window polls it. The status poll asks for every
+/// terminal's whole answer half as often, which would slow the sidebar's reaction to a `cd`, so
+/// the sidebar asks for one folder on its own.
 pub(super) const FOLDER_INTERVAL: Duration = Duration::from_millis(250);
 
 /// The handoffs of a test. GPUI's test platform has no file manager and no default apps, and
@@ -162,12 +164,23 @@ impl RutaWindow {
         self.over_grid.preview().map(|open| &open.view)
     }
 
-    /// Moves the sidebar to the focused terminal's folder: its foreground process's, or on
-    /// Windows the one its shell last reported (ADR 0005).
+    /// Moves the sidebar to the focused terminal's folder: the one its shell reported last
+    /// while the folder poll rests, else its foreground process's, or on Windows the one its
+    /// shell last reported (ADR 0005).
     pub(super) fn follow_focused_folder(&mut self, cx: &mut Context<Self>) {
-        let Some(folder) = self.focused_folder(cx) else {
-            return;
+        let folder = if self.focused_folder_poll_rests(cx) {
+            self.focused_view()
+                .and_then(|view| view.read(cx).pty().reported_folder())
+        } else {
+            self.focused_folder(cx)
         };
+        if let Some(folder) = folder {
+            self.follow_folder(folder, cx);
+        }
+    }
+
+    /// Moves the sidebar to `folder`.
+    pub(super) fn follow_folder(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
         self.sidebar
             .listing
             .update(cx, |listing, cx| listing.follow(folder, cx));

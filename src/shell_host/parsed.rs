@@ -5,7 +5,6 @@
 //! a hot path.
 
 use std::borrow::Cow;
-#[cfg(any(windows, test))]
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -83,9 +82,7 @@ pub(crate) struct Parsed<'a> {
     /// The output for the window, with the data of each image file that a program named in
     /// place of the file's name (`output_reader::Pass`).
     pub(crate) forward: Cow<'a, [u8]>,
-    /// The last folder that the read reports. Only Windows needs it, because macOS and Linux
-    /// read a shell's folder from its process (ADR 0005).
-    #[cfg(any(windows, test))]
+    /// The last folder that the read reports.
     pub(crate) folder: Option<PathBuf>,
 }
 
@@ -126,7 +123,6 @@ impl ParsedTerminal {
         Parsed {
             deadline: self.sync_deadline(),
             forward: pass.parsed.forward.unwrap_or(Cow::Borrowed(bytes)),
-            #[cfg(any(windows, test))]
             folder: pass.framed.folder,
         }
     }

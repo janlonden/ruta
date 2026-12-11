@@ -176,7 +176,6 @@ impl Pty {
     }
 
     /// The last folder that the shell reported through shell integration.
-    #[cfg(all(test, unix))]
     pub(crate) fn reported_folder(&self) -> Option<PathBuf> {
         self.output.reported_folder()
     }

@@ -1,6 +1,6 @@
 # Shell integration injected into zsh, bash and fish
 
-On macOS and Linux, Ruta starts zsh, bash and fish so that they read a startup file of Ruta's before the user's own files. The file prints OSC 133 marks around each prompt and command, and the mark at a command's end carries its exit code, which colors the ended mark. zsh gets it through `ZDOTDIR`, bash through `--posix` and `ENV`, and fish through `XDG_DATA_DIRS`, as Ghostty does. This extends ADR 0005, which gave only the Windows shells an integration, and only for the folder. Jan decided this on 2026-12-07.
+On macOS and Linux, Ruta starts zsh, bash and fish so that they read a startup file of Ruta's before the user's own files. The file prints OSC 133 marks around each prompt and command, and the mark at a command's end carries its exit code, which colors the ended mark. Since 2026-12-11 each prompt also prints the folder in OSC 7, which lets the window stop asking the OS for the folder while the shell waits at its prompt (ADR 0005). zsh gets it through `ZDOTDIR`, bash through `--posix` and `ENV`, and fish through `XDG_DATA_DIRS`, as Ghostty does. This extends ADR 0005, which gave only the Windows shells an integration, and only for the folder. Jan decided this on 2026-12-07.
 
 The shell host writes the three files at its start into a folder next to its socket, which only the user can open, because Ruta is one program file without a folder of resources. `shell-integration = false` in the config file turns the integration off.
 

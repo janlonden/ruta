@@ -61,7 +61,7 @@ What Ruta asks the system about a batch of shells: the command in each one's for
 _Avoid_: Process scan, process watcher, process monitor
 
 **Status poll**:
-What each window does every half second: it asks the **Process probe** about its terminals' shells and reads the session file of each Claude Code it finds. One round turns the answers into the **Titles** and marks that changed, the Claude Code sessions the **Shell host** must hear of, a save after a terminal's folder changed, and whether Claude Code started. The code's `StatusPoll::take_round` takes one round.
+What each window does every half second: it asks the **Process probe** about its terminals' shells and reads the session file of each Claude Code it finds. One round turns the answers into the **Titles** and marks that changed, the Claude Code sessions the **Shell host** must hear of, a save after a terminal's folder changed, whether Claude Code started, the folder that the **Sidebar** follows, and the terminals whose shell waits in the folder it reported, for which the window asks the system for no folder until the next round. The code's `StatusPoll::take_round` takes one round.
 _Avoid_: Status tick, refresh, heartbeat
 
 **Shell host**:

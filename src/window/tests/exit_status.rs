@@ -2,7 +2,8 @@
 //! `docs/design.md`, sections "Terminal features", "Titles and marks" and "Notifications".
 //! `/bin/sh` gets no shell integration, so most tests print the marks. The tests of shell
 //! integration start zsh, bash and fish with Ruta's startup files, each with a scratch home
-//! folder, and skip a shell that the machine lacks.
+//! folder, and skip a shell that the machine lacks. They check the folder that each prompt
+//! reports too.
 use std::cell::RefCell;
 use std::time::Duration;
 
@@ -359,5 +360,39 @@ fn without_shell_integration_a_failed_command_in_zsh_or_bash_leaves_the_exit_sta
     for (shell, startup_mark) in shells.into_iter().flatten() {
         let (window, mut cx, id) = open_shell(shell, "shell-integration = false", startup_mark, cx);
         assert_unknown_after_a_failed_command(&window, id, &mut cx);
+    }
+}
+
+/// The folder that the shell of terminal `id` reported last through shell integration.
+fn reported_folder(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> Option<PathBuf> {
+    window
+        .read_with(cx, |this, cx| {
+            this.terminal(id).unwrap().read(cx).pty().reported_folder()
+        })
+        .unwrap()
+}
+
+#[gpui::test]
+fn zsh_and_bash_report_the_folder_at_each_prompt_without_its_links(cx: &mut TestAppContext) {
+    let shells = [
+        shell_in_scratch_home("zsh", &["-l"], &ZSH_FILES).map(|zsh| (zsh, "from-zdotdir")),
+        shell_in_scratch_home("bash", &[], &[(".bashrc", "ruta_test=from-bashrc\n")])
+            .map(|bash| (bash, "from-bashrc")),
+    ];
+    for (shell, startup_mark) in shells.into_iter().flatten() {
+        let (window, mut cx, id) = open_shell(shell, "", startup_mark, cx);
+        // A `%` that the report didn't escape would read as the escape of an `A`.
+        let target = testing::folder("reported").join("a %41 b");
+        std::fs::create_dir(&target).unwrap();
+        let link = testing::folder("reported-link").join("link");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        testing::type_line_at_once(&format!("cd '{}'", link.display()), &mut cx);
+        wait_for("the shell reports the folder", &mut cx, |cx| {
+            reported_folder(&window, id, cx).as_ref() == Some(&target)
+        });
     }
 }

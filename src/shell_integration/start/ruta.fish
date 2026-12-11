@@ -2,7 +2,7 @@
 # Ruta starts fish with the folder above this file's first in XDG_DATA_DIRS, so fish reads
 # this file with the vendor configuration, before the user's config.fish. It gives
 # XDG_DATA_DIRS its value from before Ruta, and adds the event handlers that print the
-# OSC 133 marks.
+# OSC 133 marks and the folder.
 
 if set -q RUTA_FISH_XDG_DATA_DIRS
     set -gx XDG_DATA_DIRS "$RUTA_FISH_XDG_DATA_DIRS"
@@ -33,6 +33,15 @@ if status is-interactive; and not __ruta_fish_marks_itself
     # empty line prints no end mark.
     function __ruta_command_end --on-event fish_postexec
         printf '\033]133;D;%s\007' $status
+    end
+end
+
+# The folder goes in OSC 7 at each prompt, so that the window needn't ask the system for it
+# while the shell waits there. The URL escape covers a `%` and the control characters, which
+# would end the sequence. fish's own report of the folder may come too, which does no harm.
+if status is-interactive
+    function __ruta_report_folder --on-event fish_prompt
+        printf '\033]7;file://%s%s\007' $hostname (string escape --style=url -- $PWD)
     end
 end
 

@@ -7,11 +7,9 @@ use std::time::{Duration, Instant};
 
 use crate::osc::Sequence;
 
-#[cfg(any(windows, test))]
 mod folder;
 mod start;
 
-#[cfg(any(windows, test))]
 pub(crate) use folder::{FOLDER_NUMBERS, folder};
 
 pub(crate) use start::IntegrationStart;
@@ -57,6 +55,8 @@ pub(crate) enum ExitStatus {
 pub(crate) struct CommandReport {
     /// When the `C` mark of the command that runs now arrived.
     command_start: Option<Instant>,
+    /// When the last `C` mark arrived, which a `D` mark doesn't clear.
+    latest_start: Option<Instant>,
     last_ended: Option<EndedCommand>,
 }
 
@@ -87,10 +87,12 @@ impl CommandReport {
             CommandMark::PromptStart | CommandMark::CommandLineStart => self,
             CommandMark::CommandStart => CommandReport {
                 command_start: Some(now),
+                latest_start: Some(now),
                 ..self
             },
             CommandMark::CommandEnd(exit_status) => CommandReport {
                 command_start: None,
+                latest_start: self.latest_start,
                 last_ended: Some(EndedCommand {
                     at: now,
                     run_time: self.command_start.map(|start| now.duration_since(start)),
@@ -103,6 +105,11 @@ impl CommandReport {
     /// The last command that ended, or `None` before the first `D` mark.
     pub(crate) fn last_ended(&self) -> Option<EndedCommand> {
         self.last_ended
+    }
+
+    /// Whether a `C` mark arrived after `instant`.
+    pub(crate) fn started_after(&self, instant: Instant) -> bool {
+        self.latest_start.is_some_and(|start| start > instant)
     }
 }
 

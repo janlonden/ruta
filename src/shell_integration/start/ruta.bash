@@ -2,7 +2,7 @@
 # Ruta starts bash with --posix and ENV set to this file. An interactive bash in POSIX mode
 # reads only the file that ENV names, at a login too. So this file turns POSIX mode off, reads
 # the startup files that bash would have read (INVOCATION in bash(1)), and adds the hooks that
-# print the OSC 133 marks. It runs in bash 3.2, the bash of macOS.
+# print the OSC 133 marks and the folder. It runs in bash 3.2, the bash of macOS.
 
 if [ -n "${RUTA_BASH_INJECT+set}" ]; then
     builtin set +o posix
@@ -68,6 +68,12 @@ if [[ $- == *i* && -z ${__ruta_hooks-} ]]; then
             __ruta_command_ran=
         fi
         builtin printf '\033]133;A\007'
+        # The folder goes in OSC 7, so that the window needn't ask the system for it while the
+        # shell waits here. A `%` is escaped as the URL wants it. A control character would end
+        # the sequence, so a folder with one goes unreported, and the window asks the system.
+        if [[ $PWD != *[[:cntrl:]]* ]]; then
+            builtin printf '\033]7;file://%s%s\007' "$HOSTNAME" "${PWD//\%/%25}"
+        fi
         return $ruta_status
     }
 

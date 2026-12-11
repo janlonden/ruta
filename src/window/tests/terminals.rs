@@ -614,6 +614,137 @@ fn the_folder_follows_a_cd_each_folder_interval_and_the_status_each_status_inter
     assert_eq!(mark(&mut cx), Mark::Running);
 }
 
+/// The folder that the sidebar follows.
+fn sidebar_folder(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> Option<PathBuf> {
+    window
+        .read_with(cx, |this, cx| {
+            this.sidebar_listing()
+                .read(cx)
+                .folder()
+                .map(Path::to_path_buf)
+        })
+        .unwrap()
+}
+
+/// Opens a window whose `/bin/sh` reports its folder in OSC 7 once, as shell integration does
+/// at each prompt, and waits until a round of the status poll has found it idle there, so
+/// that the folder poll rests. The status round was the last thing the clock moved for.
+/// Returns the folder and the terminal.
+fn open_with_resting_folder_poll(
+    name: &str,
+    cx: &mut TestAppContext,
+) -> (
+    WindowHandle<RutaWindow>,
+    VisualTestContext,
+    PathBuf,
+    TerminalId,
+) {
+    let folder = testing::folder(name);
+    let (window, mut cx) = open_without_sidebar(&folder, cx);
+    let id = focused(&window, &mut cx);
+    testing::type_line_at_once(r#"printf '\033]7;file://%s\007' "$PWD""#, &mut cx);
+    wait_for("the folder poll rests", &mut cx, |cx| {
+        window
+            .read_with(cx, RutaWindow::focused_folder_poll_rests)
+            .unwrap()
+    });
+    (window, cx, folder, id)
+}
+
+/// Waits until the shell of terminal `id` runs `sleep` in `folder`, or idles there when
+/// `running` is false, without moving the app's clock.
+fn wait_for_shell(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    folder: &Path,
+    running: bool,
+    cx: &mut VisualTestContext,
+) {
+    let shell = window
+        .read_with(cx, |this, cx| {
+            this.terminal(id).unwrap().read(cx).pty().probed_shell()
+        })
+        .unwrap();
+    testing::wait_for("the shell is in the new folder", || {
+        let answer = &crate::process_probe::probe(std::slice::from_ref(&shell))[0];
+        answer.is_running() == running && answer.folder.as_deref() == Some(folder)
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn while_the_shell_waits_in_the_folder_it_reported_the_sidebar_follows_a_cd_only_at_the_status_round(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, folder, id) = open_with_resting_folder_poll("rest", cx);
+    let second = testing::folder("rest-cd");
+    // A cd that the shell doesn't report, as a shell that replaced itself with one without
+    // shell integration would make.
+    testing::type_line_at_once(&format!("cd '{}'", second.display()), &mut cx);
+    wait_for_shell(&window, id, &second, false, &mut cx);
+
+    cx.executor().advance_clock(FOLDER_INTERVAL);
+    cx.run_until_parked();
+    assert_eq!(sidebar_folder(&window, &mut cx), Some(folder));
+
+    cx.executor()
+        .advance_clock(STATUS_INTERVAL.saturating_sub(FOLDER_INTERVAL));
+    cx.run_until_parked();
+    assert_eq!(sidebar_folder(&window, &mut cx), Some(second));
+}
+
+#[gpui::test]
+fn while_the_folder_poll_rests_the_sidebar_follows_a_reported_folder_at_once(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, _, _) = open_with_resting_folder_poll("rest-report", cx);
+    let second = testing::folder("rest-report-cd");
+    testing::type_line_at_once(
+        &format!(
+            r#"cd '{}' && printf '\033]7;file://%s\007' "$PWD""#,
+            second.display()
+        ),
+        &mut cx,
+    );
+    testing::wait_for("the sidebar follows the reported folder", || {
+        cx.run_until_parked();
+        sidebar_folder(&window, &mut cx).as_ref() == Some(&second)
+    });
+}
+
+#[gpui::test]
+fn a_command_that_starts_ends_the_rest_and_the_folder_follows_it_each_folder_interval(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, _, id) = open_with_resting_folder_poll("rest-start", cx);
+    let second = testing::folder("rest-start-cd");
+    testing::type_line_at_once(
+        &format!(
+            r"printf '\033]133;C\007' && cd '{}' && sleep 30",
+            second.display()
+        ),
+        &mut cx,
+    );
+    wait_for_shell(&window, id, &second, true, &mut cx);
+    // The mark reaches the window through the shell host, which can take longer than the
+    // probe takes to see the command.
+    // The event that wakes the polls follows the mark, so the window runs once more after it.
+    testing::wait_for("the window has the C mark", || {
+        let marked = !window
+            .read_with(&cx, RutaWindow::focused_folder_poll_rests)
+            .unwrap();
+        cx.run_until_parked();
+        marked
+    });
+
+    cx.executor().advance_clock(FOLDER_INTERVAL);
+    cx.run_until_parked();
+    assert_eq!(sidebar_folder(&window, &mut cx), Some(second));
+}
+
 /// A grid cell of the screenshot window is about 20 by 20 logical pixels.
 mod screenshots {
     use alacritty_terminal::vte::ansi::Color;

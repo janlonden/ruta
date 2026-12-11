@@ -54,6 +54,8 @@ pub(crate) enum TerminalEvent {
     AskedForAttention(Option<NotificationText>),
     /// The program set its title with OSC 0 or OSC 2, or reset it with `None`.
     Title(Option<String>),
+    /// The shell reported a folder or the start of a command through shell integration.
+    Reported,
     /// A click with the link modifier on a path in the text asks to open this file in the
     /// preview, at the line that the link names after the path.
     OpenFile {
@@ -216,6 +218,7 @@ impl TerminalView {
         match event {
             FeedEvent::Terminal(event) => self.handle_terminal_event(event, cx),
             FeedEvent::Notification(text) => cx.emit(TerminalEvent::AskedForAttention(Some(text))),
+            FeedEvent::Reported => cx.emit(TerminalEvent::Reported),
         }
     }
 

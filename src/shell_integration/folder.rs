@@ -1,6 +1,5 @@
-//! The folders that a shell's prompt prints in OSC 7 and OSC 9;9 sequences. Only Windows reads
-//! a shell's folder from its output, and the tests of the reports run on every platform. This
-//! module is in the pure core.
+//! The folders that a shell's prompt prints in OSC 7 and OSC 9;9 sequences. This module is in
+//! the pure core.
 
 use std::path::PathBuf;
 
