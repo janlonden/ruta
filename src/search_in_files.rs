@@ -139,11 +139,18 @@ impl Hit {
             })
             .collect();
         let indent = clean.len() - clean.trim_start().len();
-        let start = query
-            .find_in(&clean, 0)
+        let found_in_line = || {
+            std::iter::successors(query.find_in(&clean, 0), |found| {
+                query.find_in(&clean, found.end)
+            })
+        };
+        // A query that starts with a space can match wholly or partly in the indent, which the
+        // row leaves out.
+        let start = found_in_line()
+            .find(|found| found.end > indent)
             .filter(|found| clean[indent..found.end].chars().count() >= ROOM)
             .map_or(indent, |found| {
-                let before = &clean[indent..found.start];
+                let before = &clean[indent..found.start.max(indent)];
                 before
                     .char_indices()
                     .rev()
@@ -163,12 +170,11 @@ impl Hit {
             .map_or(clean.len(), |(offset, _)| start + offset);
         let ellipsis = if starts_cut { ELLIPSIS } else { "" };
         let shift = ellipsis.len();
-        let matches = std::iter::successors(query.find_in(&clean, start), |found| {
-            query.find_in(&clean, found.end)
-        })
-        .take_while(|found| found.start < end)
-        .map(|found| shift + found.start - start..shift + found.end.min(end) - start)
-        .collect();
+        let matches = found_in_line()
+            .skip_while(|found| found.end <= start)
+            .take_while(|found| found.start < end)
+            .map(|found| shift + found.start.max(start) - start..shift + found.end.min(end) - start)
+            .collect();
         Hit {
             line,
             number: line.to_string(),

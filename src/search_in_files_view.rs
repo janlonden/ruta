@@ -100,15 +100,16 @@ impl SearchInFilesView {
         let show_ignored = self.show_ignored;
         let (sender, mut receiver) = futures::channel::mpsc::unbounded();
         let find = cx.background_spawn(async move {
-            search_in_files::find(&location, show_ignored, &query, &token, |batch| {
-                sender.unbounded_send(batch).is_ok()
+            search_in_files::find(&location, show_ignored, &query, &token, |found| {
+                sender.unbounded_send(found).is_ok()
             })
         });
         cx.spawn(async move |this, cx| {
-            while let Some(mut batch) = receiver.next().await {
-                // Batches that queued up while the list was drawn go in together.
+            while let Some(found) = receiver.next().await {
+                // The lines that queued up while the list was drawn go in together.
+                let mut batch = vec![found];
                 while let Ok(more) = receiver.try_recv() {
-                    batch.extend(more);
+                    batch.push(more);
                 }
                 let added = this.update(cx, |this, cx| {
                     this.search = std::mem::take(&mut this.search).with_hits(batch);
