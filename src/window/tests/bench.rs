@@ -236,17 +236,14 @@ fn paints(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) -> Vec<
         .unwrap()
 }
 
-/// Number 4 with `cursor.blink = true` (`docs/performance.md`, Speed): a frame of the blink
-/// reuses the last paint of the terminals whose cursor doesn't blink.
-#[test]
-fn a_phase_of_the_blink_paints_only_the_terminal_whose_cursor_blinks() {
-    let (mut cx, window) = eight_terminals(&testing::folder("blink-paints"));
-    cx.update(|cx| {
-        settings::apply(
-            Config::parse("[cursor]\nblink = true\n", Platform::current()),
-            cx,
-        );
-    });
+/// The eight terminals of `eight_terminals` in a folder named `name`, with the config file's
+/// `config`, once every shell shows its prompt and has answered the resize of the first paint.
+fn settled_eight_terminals(
+    name: &str,
+    config: &str,
+) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
+    let (mut cx, window) = eight_terminals(&testing::folder(name));
+    cx.update(|cx| settings::apply(Config::parse(config, Platform::current()), cx));
     wait_until(
         "every shell shows its prompt",
         &mut cx,
@@ -266,6 +263,14 @@ fn a_phase_of_the_blink_paints_only_the_terminal_whose_cursor_blinks() {
         cx.advance_clock(CURSOR_BLINK);
         cx.run_until_parked();
     }
+    (cx, window)
+}
+
+/// Number 4 with `cursor.blink = true` (`docs/performance.md`, Speed): a frame of the blink
+/// reuses the last paint of the terminals whose cursor doesn't blink.
+#[test]
+fn a_phase_of_the_blink_paints_only_the_terminal_whose_cursor_blinks() {
+    let (mut cx, window) = settled_eight_terminals("blink-paints", "[cursor]\nblink = true\n");
     let focused = window
         .read_with(&cx, |this, _| this.arrangement().focused().unwrap())
         .unwrap();
@@ -280,4 +285,24 @@ fn a_phase_of_the_blink_paints_only_the_terminal_whose_cursor_blinks() {
         .map(|id| usize::from(TerminalId(id) == focused))
         .collect();
     assert_eq!(painted, expected);
+}
+
+/// A terminal that reuses its last paint draws again when the config file changes its theme,
+/// without the forced redraw of the screenshot tests.
+#[test]
+fn a_theme_from_the_config_file_paints_every_terminal_again() {
+    let (mut cx, window) = settled_eight_terminals("theme-paints", "");
+    let before = paints(&mut cx, window);
+    cx.update(|cx| {
+        let text = "[theme]\nlight = \"Solarized\"\ndark = \"Dracula\"\n";
+        settings::apply(Config::parse(text, Platform::current()), cx);
+    });
+    // The platform draws a window that is marked for drawing at its next frame. The test
+    // platform draws one when the window is updated.
+    cx.update_window(window.into(), |_, _, _| {}).unwrap();
+    cx.run_until_parked();
+    let after = paints(&mut cx, window);
+
+    let painted: Vec<bool> = after.iter().zip(&before).map(|(a, b)| a > b).collect();
+    assert_eq!(painted, [true; 8]);
 }
