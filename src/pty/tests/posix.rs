@@ -215,9 +215,12 @@ fn a_test_shell_holds_no_pipe_of_a_child_that_another_thread_starts() {
     // output then waits for the shell to end. Before the shells of `testing::sh` closed what
     // they inherit, a shell kept a pipe in four of six runs of this test.
     let _readers = Readers::start(8);
+    // A shell host of its own, so its 200 starts don't hold up the other tests' shells.
+    let connection = crate::shell_host::tests::connection();
+    let start = || testing::shell_start(sh(), &testing::folder("pipes"), SIZE);
     for _ in 0..10 {
         let shells: Vec<Pty> = (0..20)
-            .map(|_| spawn(&testing::folder("pipes"), SIZE).unwrap().0)
+            .map(|_| Pty::spawn(&connection, start()).unwrap().0)
             .collect();
         for shell in &shells {
             shell.write(PRINT_HELD_PIPES.to_vec());
