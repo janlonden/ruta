@@ -125,3 +125,36 @@ fn an_error_is_not_about_the_file_in_the_preview() {
     assert!(!is_about(&Err(notify::Error::generic("lost")), file));
     assert!(is_about(&event(&["/repo/notes.md"]), file));
 }
+
+#[test]
+fn a_link_whose_folder_cant_be_watched_keeps_the_watch_of_the_config_folder() {
+    let folder = crate::testing::folder("watch-unwatchable-link");
+    let path = folder.join("ruta").join("config.toml");
+    let (mut watch, mut events, problems) = ConfigWatch::start(&path);
+    assert!(problems.is_empty());
+    // A folder that is gone can't be watched on any platform, as a folder without the
+    // permission to read it can't be on Linux.
+    let gone = folder.join("gone");
+    let problems = watch.follow(Links {
+        files: vec![gone.join("ruta.toml")],
+        themes_folder: None,
+    });
+    let problems: Vec<String> = problems.iter().map(|error| format!("{error:#}")).collect();
+    assert_eq!(problems.len(), 1);
+    assert!(
+        problems[0].starts_with(&format!("{} can't be watched", gone.display())),
+        "{problems:?}"
+    );
+
+    std::fs::write(&path, "[grid]\ncolumns = 30\n").unwrap();
+    let start = std::time::Instant::now();
+    let changed = loop {
+        match events.try_recv() {
+            Ok(event) if watch.may_change(&event) => break true,
+            Ok(_) => {}
+            Err(_) if start.elapsed() > std::time::Duration::from_secs(10) => break false,
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
+        }
+    };
+    assert!(changed, "no event of the config file came");
+}

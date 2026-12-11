@@ -59,6 +59,13 @@ pub(crate) struct WriteProblem(Option<String>);
 
 impl Global for WriteProblem {}
 
+/// Why the watch of the config file, or of a folder of its links, doesn't see changes. It
+/// changes only right before a read of the file is applied, so the windows' observation of
+/// `Settings` shows it.
+struct WatchProblems(Vec<String>);
+
+impl Global for WatchProblems {}
+
 /// The last write to the config file, which the next write waits for.
 struct LastWrite(Shared<Task<()>>);
 
@@ -221,6 +228,23 @@ pub(crate) fn write_problem(cx: &App) -> Option<&str> {
     cx.try_global::<WriteProblem>()?.0.as_deref()
 }
 
+/// Why the watch of the config file or of a folder of its links doesn't see changes, one line
+/// for each.
+pub(crate) fn watch_problems(cx: &App) -> &[String] {
+    cx.try_global::<WatchProblems>()
+        .map_or(&[], |problems| &problems.0)
+}
+
+/// Records why the watch of the config file doesn't see changes, which the problems box shows
+/// under the config file's heading until a later follow of the links watches the folder.
+fn set_watch_problems(problems: &[anyhow::Error], cx: &mut App) {
+    let lines = problems
+        .iter()
+        .map(|problem| format!("Ruta doesn't see changes of the file: {problem:#}"))
+        .collect();
+    cx.set_global(WatchProblems(lines));
+}
+
 /// Records why a write to the config file failed, or clears it with `None`.
 fn set_write_problem(problem: Option<String>, cx: &mut App) {
     if problem.as_deref() != write_problem(cx) {
@@ -246,53 +270,41 @@ pub fn watch(path: PathBuf, then: impl FnOnce(&mut App) + 'static, cx: &mut App)
     set_config_path(path.clone(), cx);
     cx.spawn(async move |cx| {
         // The watcher starts before the first read, so a change between the two isn't missed.
-        let (mut watcher, mut events, mut links, first) = cx
+        let (mut watch, mut events, problems, first) = cx
             .background_spawn({
                 let path = path.clone();
                 async move {
-                    let links = watch::Links::find(&path);
-                    let (watcher, events) = watch::config_folder(&path, &links);
-                    (watcher, events, links, load(&path))
+                    let (watch, events, problems) = watch::ConfigWatch::start(&path);
+                    (watch, events, problems, load(&path))
                 }
             })
             .await;
-        if let Err(error) = &watcher {
-            eprintln!(
-                "ruta: {} is not watched for changes: {error:#}",
-                path.display()
-            );
-        }
         cx.update(|cx| {
+            set_watch_problems(&problems, cx);
             apply(first, cx);
             then(cx);
         });
         while watch::next_change(
             &mut events,
-            |event| watch::may_change_config(event, &path, &links),
+            |event| watch.may_change(event),
             || cx.background_executor().timer(SETTLE),
         )
         .await
         {
             let path = path.clone();
-            let result;
+            let (problems, result);
             // A change may point a link elsewhere, and the new target's folder needs its watch
             // before the read, so an edit right after it isn't missed.
-            (watcher, links, result) = cx
+            (watch, problems, result) = cx
                 .background_spawn(async move {
-                    let new = watch::Links::find(&path);
-                    if let Ok(watcher) = &mut watcher
-                        && new != links
-                        && let Err(error) = watch::follow_links(watcher, &path, &links, &new)
-                    {
-                        eprintln!(
-                            "ruta: a link of {} is not watched: {error:#}",
-                            path.display()
-                        );
-                    }
-                    (watcher, new, load(&path))
+                    let problems = watch.follow_links();
+                    (watch, problems, load(&path))
                 })
                 .await;
-            cx.update(|cx| apply(result, cx));
+            cx.update(|cx| {
+                set_watch_problems(&problems, cx);
+                apply(result, cx);
+            });
         }
     })
     .detach();

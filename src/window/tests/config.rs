@@ -310,6 +310,49 @@ fn editing_the_target_of_a_linked_themes_folder_applies_its_colors(cx: &mut Test
     });
 }
 
+// inotify needs the permission to read a folder to watch it, and `FSEvents` doesn't, so only
+// Linux has a link whose target can be read and whose folder can't be watched.
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn a_linked_config_file_whose_folder_cant_be_watched_says_why_and_the_folder_stays_watched(
+    cx: &mut TestAppContext,
+) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let folder = testing::folder("watch-link-refused");
+    testing::write(&folder, "dotfiles/ruta.toml", "");
+    let dotfiles = folder.join("dotfiles");
+    let path = folder.join("ruta").join("config.toml");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(dotfiles.join("ruta.toml"), &path).unwrap();
+    let set_mode = |mode| {
+        std::fs::set_permissions(&dotfiles, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    set_mode(0o100);
+    let (window, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
+    wait_for("the problem", &mut cx, |cx| {
+        !problems(&window, cx).is_empty()
+    });
+    let lines = problems(&window, &mut cx);
+    set_mode(0o755);
+    assert_eq!(lines.len(), 1);
+    assert!(
+        lines[0].starts_with(&format!(
+            "Ruta doesn't see changes of the file: {} can't be watched",
+            std::fs::canonicalize(&dotfiles).unwrap().display()
+        )),
+        "{lines:?}"
+    );
+
+    std::fs::remove_file(&path).unwrap();
+    std::fs::write(&path, "[grid]\ncolumns = 30\n").unwrap();
+    wait_for("the new grid size", &mut cx, |cx| {
+        grid_size(&window, cx) == (30, 12)
+    });
+    assert_eq!(problems(&window, &mut cx), Vec::<String>::new());
+}
+
 #[gpui::test]
 fn editing_a_theme_file_applies_its_colors_at_once(cx: &mut TestAppContext) {
     let folder = testing::folder("watch-theme");

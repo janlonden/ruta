@@ -1,6 +1,6 @@
 //! Watching the file system: the folder of the config file, the folder of the file in the
 //! preview, and the root of the sidebar's folder. This module is in the edge layer. Each
-//! function starts a `notify` watcher and returns it with the receiver of its events, and the
+//! watch starts a `notify` watcher and returns it with the receiver of its events, and the
 //! tests of an event say which events the caller acts on.
 
 use std::ffi::OsStr;
@@ -17,29 +17,111 @@ use crate::git::Location;
 /// The events of a watcher, as `notify` sends them.
 type Events = UnboundedReceiver<notify::Result<notify::Event>>;
 
-/// Watches the folder of the config file at `path`, which it creates when it is missing, with
-/// the folder of the theme files in it. It watches the folder rather than the file, because
-/// many editors save by writing a new file and renaming it over the old one, and a watch on
-/// the old file would stop there. The watch takes in the folders inside, so a folder of theme
-/// files that is made later is watched too. It watches the folders of `links` too, as
-/// `follow_links` does.
-///
-/// # Errors
-///
-/// Fails when a folder can't be created or watched.
-pub(crate) fn config_folder(
-    path: &Path,
-    links: &Links,
-) -> (anyhow::Result<RecommendedWatcher>, Events) {
-    let (sender, events) = unbounded();
-    let start = || -> anyhow::Result<RecommendedWatcher> {
-        let folder = crate::config::make_folder(path)?;
-        let mut watcher = notify::recommended_watcher(sender)?;
-        watcher.watch(folder, RecursiveMode::Recursive)?;
-        follow_links(&mut watcher, path, &Links::default(), links)?;
-        Ok(watcher)
-    };
-    (start(), events)
+/// The watch of the folder of the config file, with the folder of the theme files in it, and of
+/// the folders of its links. It watches the folder rather than the file, because many editors
+/// save by writing a new file and renaming it over the old one, and a watch on the old file
+/// would stop there. The watch takes in the folders inside, so a folder of theme files that is
+/// made later is watched too.
+pub(crate) struct ConfigWatch {
+    /// The path of the config file.
+    path: PathBuf,
+    /// The watcher, or `None` when it didn't start, and then no event comes.
+    watcher: Option<RecommendedWatcher>,
+    /// The links of the config file and of the theme files, as the last follow found them.
+    links: Links,
+    /// The folders of `links` that are watched.
+    folders: Vec<PathBuf>,
+}
+
+impl ConfigWatch {
+    /// Watches the folder of the config file at `path`, which it makes when it is missing, and
+    /// the folders of its links. Returns the watch with the receiver of its events and why a
+    /// folder isn't watched.
+    pub(crate) fn start(path: &Path) -> (ConfigWatch, Events, Vec<anyhow::Error>) {
+        let (sender, events) = unbounded();
+        let watcher = crate::config::make_folder(path).and_then(|folder| {
+            let mut watcher = notify::recommended_watcher(sender)?;
+            watcher
+                .watch(folder, RecursiveMode::Recursive)
+                .with_context(|| format!("{} can't be watched", folder.display()))?;
+            Ok(watcher)
+        });
+        let (watcher, problem) = match watcher {
+            Ok(watcher) => (Some(watcher), None),
+            Err(error) => (None, Some(error)),
+        };
+        let mut watch = ConfigWatch {
+            path: path.to_path_buf(),
+            watcher,
+            links: Links::default(),
+            folders: Vec::new(),
+        };
+        let problems = problem.into_iter().chain(watch.follow_links()).collect();
+        (watch, events, problems)
+    }
+
+    /// Finds the links again, because the user may point a link elsewhere at any time, and
+    /// moves the watches of their folders. Returns why a folder isn't watched. A folder that
+    /// can't be watched doesn't stop the watch of the others, and the next follow tries it
+    /// again.
+    pub(crate) fn follow_links(&mut self) -> Vec<anyhow::Error> {
+        let links = Links::find(&self.path);
+        self.follow(links)
+    }
+
+    /// Moves the watches of the folders of the links to the folders of `links`. The watches
+    /// are non-recursive, because a link names one file or the one folder of the theme files.
+    fn follow(&mut self, links: Links) -> Vec<anyhow::Error> {
+        let Some(watcher) = &mut self.watcher else {
+            return Vec::new();
+        };
+        let config_folder = self
+            .path
+            .parent()
+            .and_then(|folder| std::fs::canonicalize(folder).ok());
+        let wanted = links.folders(config_folder.as_deref());
+        for folder in self
+            .folders
+            .iter()
+            .filter(|folder| !wanted.contains(&folder.as_path()))
+        {
+            // A folder that is gone has no watch left to remove, and a watch that stays only
+            // reloads the settings once more.
+            let _ = watcher.unwatch(folder);
+        }
+        let followed: Vec<(&Path, anyhow::Result<()>)> = wanted
+            .into_iter()
+            .map(|folder| {
+                let result = if self.folders.iter().any(|old| old == folder) {
+                    Ok(())
+                } else {
+                    watcher
+                        .watch(folder, RecursiveMode::NonRecursive)
+                        .with_context(|| format!("{} can't be watched", folder.display()))
+                };
+                (folder, result)
+            })
+            .collect();
+        let folders = followed
+            .iter()
+            .filter(|(_, result)| result.is_ok())
+            .map(|(folder, _)| folder.to_path_buf())
+            .collect();
+        let problems = followed
+            .into_iter()
+            .filter_map(|(_, result)| result.err())
+            .collect();
+        self.folders = folders;
+        self.links = links;
+        problems
+    }
+
+    /// Whether a watcher event may have changed the config file, a theme file, or a file that
+    /// one of them links to. An error may hide a change, and reading the files again changes
+    /// nothing when they are the same, so the settings read them again.
+    pub(crate) fn may_change(&self, event: &notify::Result<notify::Event>) -> bool {
+        may_change_config(event, &self.path, &self.links)
+    }
 }
 
 /// The files and the folder outside the config folder that the config file and the theme files
@@ -91,37 +173,6 @@ impl Links {
     }
 }
 
-/// Moves the watches of the folders of the `old` links of the config file at `path` to the
-/// folders of the `new` ones. The watches are non-recursive, because a link names one file or
-/// the one folder of the theme files.
-///
-/// # Errors
-///
-/// Fails when a new folder can't be watched.
-pub(crate) fn follow_links(
-    watcher: &mut RecommendedWatcher,
-    path: &Path,
-    old: &Links,
-    new: &Links,
-) -> anyhow::Result<()> {
-    let config_folder = path
-        .parent()
-        .and_then(|folder| std::fs::canonicalize(folder).ok());
-    let old = old.folders(config_folder.as_deref());
-    let new = new.folders(config_folder.as_deref());
-    for folder in old.iter().filter(|folder| !new.contains(folder)) {
-        // A folder that is gone has no watch left to remove, and a watch that stays only
-        // reloads the settings once more.
-        let _ = watcher.unwatch(folder);
-    }
-    for folder in new.iter().filter(|folder| !old.contains(folder)) {
-        watcher
-            .watch(folder, RecursiveMode::NonRecursive)
-            .with_context(|| format!("{} can't be watched", folder.display()))?;
-    }
-    Ok(())
-}
-
 /// The file or folder that `path` links to, when it is a link.
 fn link_target(path: &Path) -> Option<PathBuf> {
     let target = std::fs::canonicalize(path).ok()?;
@@ -132,7 +183,7 @@ fn link_target(path: &Path) -> Option<PathBuf> {
 }
 
 /// Watches the folder of the file at `path`, which the preview shows. It watches the folder
-/// rather than the file for the reason that `config_folder` gives, and so a file that is
+/// rather than the file for the reason that `ConfigWatch` gives, and so a file that is
 /// deleted and written again shows again.
 ///
 /// # Errors
@@ -175,13 +226,8 @@ pub(crate) fn is_about(event: &notify::Result<notify::Event>, path: &Path) -> bo
 }
 
 /// Whether a watcher event may have changed the config file at `path`, a theme file, or a file
-/// of `links`. An error may hide a change, and reading the files again changes nothing when
-/// they are the same, so the settings read them again.
-pub(crate) fn may_change_config(
-    event: &notify::Result<notify::Event>,
-    path: &Path,
-    links: &Links,
-) -> bool {
+/// of `links`.
+fn may_change_config(event: &notify::Result<notify::Event>, path: &Path, links: &Links) -> bool {
     event.as_ref().map_or(true, |event| {
         names(event, path)
             || links.files.iter().any(|target| names(event, target))

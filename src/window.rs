@@ -1078,7 +1078,8 @@ impl RutaWindow {
 }
 
 /// What a window with `arrangement` shows as wrong. The config file's problems, why the grid
-/// kept its size and why a write to the file failed come under a heading that names the file,
+/// kept its size, why a write to the file failed and why its watch doesn't see changes come
+/// under a heading that names the file,
 /// why a shell couldn't start under its own, and why Claude Code's notifications didn't turn on under a
 /// heading that names Claude Code's settings file. No parts means nothing is wrong.
 fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) -> Vec<Problems> {
@@ -1087,6 +1088,7 @@ fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) ->
         .cloned()
         .chain(arrangement.grid_problem(settings::config(cx).grid))
         .chain(settings::write_problem(cx).map(str::to_string))
+        .chain(settings::watch_problems(cx).iter().cloned())
         .map(SharedString::from)
         .collect();
     let config = (!config_lines.is_empty()).then(|| {
