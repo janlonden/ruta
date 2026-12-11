@@ -281,8 +281,10 @@ impl RutaWindow {
             cx,
             |this, event: &PreviewEvent, window, cx| match event {
                 PreviewEvent::Close => this.close_preview(window, cx),
-                PreviewEvent::ShowInFileManager(path) => {
-                    hand_off(Handoff::ShowInFileManager, path, cx);
+                // The system's default app of a folder is the file manager, which opens the
+                // folder itself. "Show in file manager" would select it in its parent.
+                PreviewEvent::OpenFolder(path) => {
+                    hand_off(Handoff::OpenWithDefaultApp, path, cx);
                 }
             },
         );

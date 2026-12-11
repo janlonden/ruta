@@ -107,7 +107,7 @@ fn a_link_to_a_missing_file_shows_that_it_doesnt_exist() {
 }
 
 #[test]
-fn a_link_to_a_folder_shows_it_in_the_file_manager_and_the_preview_stays() {
+fn a_link_to_a_folder_opens_it_in_the_file_manager_and_the_preview_stays() {
     let mut app = app_with_real_text();
     let (repo, window, mut cx) = follow_first_link(
         "markdown-link-folder",
@@ -118,7 +118,7 @@ fn a_link_to_a_folder_shows_it_in_the_file_manager_and_the_preview_stays() {
         cx.update(|_, cx| !cx.default_global::<Handoffs>().0.is_empty())
     });
     let handoffs = cx.update(|_, cx| cx.default_global::<Handoffs>().0.clone());
-    assert_eq!(handoffs, [(Handoff::ShowInFileManager, repo.join("docs"))]);
+    assert_eq!(handoffs, [(Handoff::OpenWithDefaultApp, repo.join("docs"))]);
     assert!(matches!(
         preview(&window, &mut cx),
         Some(Preview::Markdown { .. })
