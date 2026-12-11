@@ -29,7 +29,7 @@ pub fn init(cx: &mut App) {
     }
     let before = cx.key_bindings().borrow().bindings().len();
     gpui_kit::component::init(cx);
-    let not_field_keys = not_field_keys();
+    let swap_keys = swap_keys();
     // Bindings without a context, such as Kit's context menu key, would apply in the
     // terminals too.
     let keys = cx
@@ -39,7 +39,7 @@ pub fn init(cx: &mut App) {
         .skip(before)
         .filter(|binding| binding.predicate().is_some())
         .filter(|binding| {
-            !not_field_keys
+            !swap_keys
                 .iter()
                 .any(|key| binding.match_keystrokes(std::slice::from_ref(key)) == Some(false))
         })
@@ -54,14 +54,15 @@ pub fn init(cx: &mut App) {
 /// Linux and Windows Kit selects with Shift+Alt and Left or Right, and on Linux it adds a cursor
 /// with Shift+Alt and Up or Down. GTK and Windows select a word with Ctrl+Shift and an arrow,
 /// which Kit binds too.
-fn not_field_keys() -> Vec<Keystroke> {
+fn swap_keys() -> Vec<Keystroke> {
     Command::ALL
         .into_iter()
         .filter(|command| matches!(command, Command::Swap(_)))
-        .map(|swap| {
-            Keystroke::parse(swap.default_keys(Platform::current()))
-                .expect("the default keys are valid keystrokes")
-        })
+        // A default key that doesn't parse binds no swap either, because `actions::bind_keys`
+        // drops it, so Kit's binding of it takes nothing from the window. The window test
+        // `every_command_with_a_key_runs_the_action_that_its_key_is_bound_to` checks that
+        // every default key binds.
+        .filter_map(|swap| Keystroke::parse(swap.default_keys(Platform::current())).ok())
         .collect()
 }
 
