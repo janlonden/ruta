@@ -32,6 +32,8 @@ Each cell holds an archive's download size and its installed size. The download 
 
 Since speed ticket 08 the release profile builds the dependencies that no hot path runs with `opt-level = "s"`, and `Cargo.toml` lists the ones that stay at 3. Built on the branch `speed-08` without `RUTA_INSTALLED` and packed by the steps of the release workflow, that saved 0.3 MB of the Apple Silicon download (6,810,904 to 6,483,996 bytes) and 96 KB of its installed app (22,240 to 22,144 KB), and 0.5 MB of the Intel download (8,000,548 to 7,492,764 bytes) and 1.2 MB of its installed app (23,892 to 22,704 KB). The Apple Silicon binary's code (`__text`) shrank by 1.9 MB, but its table of exported symbols grew by 1.3 MB, because fewer functions are inlined.
 
+Since speed ticket 13 `build.rs` links the macOS release binary without exported symbols. A Mac executable exports every global function by default, and nothing looks one up. The table of exported symbols held 18,603 names in 1,773,240 bytes of the Apple Silicon binary and 18,668 names in 1,779,424 bytes of the Intel one. Built on the branch `speed-13` without `RUTA_INSTALLED` and packed by the steps of the release workflow, that saved 0.3 MB of the Apple Silicon download (6,491,388 to 6,137,980 bytes) and 1.7 MB of its installed app (22,176 to 20,440 KB), and 0.3 MB of the Intel download (7,502,160 to 7,137,100 bytes) and 1.7 MB of its installed app (22,720 to 20,968 KB). The installed Apple Silicon app is now under the goal of 20 MB (20,480 KB).
+
 The competitors' official archives for macOS, measured with `du -sk` after unpacking. These are their latest releases on 2026-12-10, and every app is universal (x86_64 and arm64).
 
 | App | Version | Download | Installed .app |

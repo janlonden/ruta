@@ -1,6 +1,7 @@
 //! Embeds the icon and the version in `ruta.exe` when the target is Windows. Explorer, the
 //! taskbar and the Start menu shortcut show the icon, and GPUI loads it as the window icon. The
-//! file properties and Task Manager show the version and the name. Other targets get nothing.
+//! file properties and Task Manager show the version and the name. A macOS release build links
+//! its binary without exported symbols. Other targets get nothing.
 
 use std::env;
 use std::fs;
@@ -11,7 +12,16 @@ const ICON: &str = "windows/icon.ico";
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed={ICON}");
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+    let target_os = env::var("CARGO_CFG_TARGET_OS");
+    // A Mac executable exports every global function by default, and nothing in Ruta, GPUI or
+    // the system looks one up (speed ticket 13). Without the exports the Apple Silicon app is
+    // 1.7 MB smaller and its download 0.3 MB (docs/performance.md, Size). Stable Cargo takes no
+    // link argument in `[profile.release]`, so the setting is here. It reaches the `ruta`
+    // binary only, not the test binaries.
+    if target_os.as_deref() == Ok("macos") && env::var("PROFILE").as_deref() == Ok("release") {
+        println!("cargo:rustc-link-arg-bins=-Wl,-no_exported_symbols");
+    }
+    if target_os.as_deref() != Ok("windows") {
         return;
     }
     let manifest_dir = env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
