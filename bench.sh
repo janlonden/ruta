@@ -130,7 +130,7 @@ EOF
 }
 
 # Launches the bench's Ruta in the HOME $1, which make_home made, and waits for its first
-# frame and its shell host. Sets app, host and launch_ms: the time from the launch to the end
+# frame and its shell host. Sets app, host and frame_ms: the time from the launch to the end
 # of the first frame. Perl takes the time and then becomes Ruta, so the time includes the
 # start of the process.
 launch() {
@@ -144,7 +144,7 @@ launch() {
     app=$!
     started="$app"
     first=$(wait_for_line "$1/frames" first-frame 30) || return 1
-    launch_ms=$(awk -v first="$first" -v launched="$(cat "$1/launched")" 'BEGIN { printf "%.0f", (first - launched) * 1000 }')
+    frame_ms=$(awk -v first="$first" -v launched="$(cat "$1/launched")" 'BEGIN { printf "%.0f", (first - launched) * 1000 }')
     host=''
     for _ in 1 2 3 4 5 6 7 8 9 10; do
         host=$(ps -axo pid=,ppid=,command= | awk -v app="$app" '$2 == app && / --shell-host / { print $1 }')
@@ -156,6 +156,20 @@ launch() {
         return 1
     fi
     started="$app $host"
+}
+
+# Waits for the file shell-started that shell.sh writes in the HOME $1, and sets shell_ms: the
+# time from the launch to the start of the first shell.
+wait_for_shell() {
+    for _ in $(seq 200); do
+        [ -f "$1/shell-started" ] && break
+        sleep 0.05
+    done
+    if [ ! -f "$1/shell-started" ]; then
+        echo "bench: the shell in $1 didn't start within 10 s" >&2
+        return 1
+    fi
+    shell_ms=$(awk -v launched="$(cat "$1/launched")" '{ printf "%.0f", ($1 - launched) * 1000 }' "$1/shell-started")
 }
 
 # Records the shells of the shell host, so the cleanup ends them if the hangup doesn't.
@@ -178,6 +192,16 @@ cpu_seconds() {
     } END { printf "%.2f\n", total }'
 }
 
+# The shell of the launches that measure number 1: it writes its start time to the file
+# shell-started in HOME and becomes zsh. The competitors' table of docs/performance.md took its
+# launch the same way, because Ghostty and Alacritty write no first frame.
+cat >"$root/shell.sh" <<'EOF'
+#!/bin/sh
+perl -MTime::HiRes=time -e 'printf "%.6f\n", time' >"$HOME/shell-started.partial"
+mv "$HOME/shell-started.partial" "$HOME/shell-started"
+exec /bin/zsh
+EOF
+
 # The script that the throughput run's shell runs: it waits for the window to settle, times
 # `cat` of the text, writes the seconds to the file `throughput` in HOME, and waits for its
 # hangup.
@@ -196,12 +220,13 @@ perl -e 'for my $n (1 .. shift) { printf "%08d %s\n", $n, substr("The quick brow
     "$text_lines" >"$root/text"
 
 zsh='["/bin/zsh"]'
+first_shell="[\"/bin/sh\", \"$root/shell.sh\"]"
 throughput_shell="[\"/bin/sh\", \"$root/throughput.sh\", \"$root/text\"]"
-: >"$root/launch" >"$root/memory" >"$root/idle" >"$root/throughput" >"$root/frame"
+: >"$root/launch" >"$root/first-frame" >"$root/memory" >"$root/idle" >"$root/throughput" >"$root/frame"
 
 # The first launch after a build reads the program from disk, and no later launch does.
 echo "bench: a launch that warms the disk cache"
-make_home "$root/warm-up" "$zsh" 1 && launch "$root/warm-up" || exit 1
+make_home "$root/warm-up" "$first_shell" 1 && launch "$root/warm-up" && wait_for_shell "$root/warm-up" || exit 1
 end_started
 
 run=1
@@ -209,9 +234,11 @@ while [ "$run" -le "$runs" ]; do
     echo "bench: run $run of $runs"
 
     home=$root/$run-one
-    make_home "$home" "$zsh" 1 && launch "$home" || exit 1
-    one_launch_ms=$launch_ms
-    echo "$one_launch_ms" >>"$root/launch"
+    make_home "$home" "$first_shell" 1 && launch "$home" && wait_for_shell "$home" || exit 1
+    one_shell_ms=$shell_ms
+    one_frame_ms=$frame_ms
+    echo "$one_shell_ms" >>"$root/launch"
+    echo "$one_frame_ms" >>"$root/first-frame"
     sleep "$settle"
     note_shells
     one_kb=$(resident_kb)
@@ -251,7 +278,7 @@ while [ "$run" -le "$runs" ]; do
     TMPDIR="$root" cargo test --release --locked --quiet --lib -- --exact "$drag_test" --nocapture |
         awk '$1 == "frame" { print $2 }' | median >>"$root/frame"
 
-    echo "bench: run $run: launch $one_launch_ms ms, throughput $seconds s," \
+    echo "bench: run $run: launch $one_shell_ms ms to the first shell, $one_frame_ms ms to the first frame, throughput $seconds s," \
         "idle CPU $(tail -1 "$root/idle") %, 1 terminal $one_kb KB, 8 terminals $eight_kb KB," \
         "frame time $(tail -1 "$root/frame") ms"
 
@@ -259,7 +286,8 @@ while [ "$run" -le "$runs" ]; do
 done
 
 echo
-echo "1. Launch:              $(median <"$root/launch") ms"
+echo "1. Launch:              $(median <"$root/launch") ms to the first shell"
+echo "   Launch:              $(median <"$root/first-frame") ms to the first frame"
 echo "2. Latency:             measured by hand, see .scratch/checks-by-hand/issues/02-key-to-pixel-latency.md"
 echo "3. Throughput:          $(median <"$root/throughput") s"
 echo "4. Idle CPU:            $(median <"$root/idle") %"
