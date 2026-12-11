@@ -151,6 +151,26 @@ fn claude_code_starts_once_when_a_terminal_gets_it_in_its_foreground() {
 }
 
 #[test]
+fn claude_code_that_a_minimize_took_before_any_round_still_starts() {
+    // The user typed `claude` and Enter, then minimized the terminal within half a second.
+    let (arrangement, first, _) = two_started();
+    let minimized = arrangement.minimize(first, Some("claude")).unwrap();
+    let changes = rounds(
+        &minimized,
+        Instant::now(),
+        &[
+            (0, vec![probed(first, Some("claude"))]),
+            (1, vec![probed(first, Some("claude"))]),
+        ],
+    );
+    let started: Vec<bool> = changes
+        .iter()
+        .map(|changes| changes.claude_code_started)
+        .collect();
+    assert_eq!(started, [true, false]);
+}
+
+#[test]
 fn a_folder_that_changed_since_the_last_round_asks_for_a_save() {
     let (arrangement, first, second) = two_started();
     let in_folder = |id, folder: &str| Probed {

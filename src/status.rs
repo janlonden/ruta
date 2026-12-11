@@ -285,9 +285,15 @@ impl Status {
             .is_some_and(|ended| ended.notification == Notification::Waiting)
     }
 
-    /// Whether `command` in the foreground is a command the terminal didn't have at the last
-    /// round of the poll, such as one the user just started.
+    /// Whether `command` in the foreground is a command that no round of the poll saw in the
+    /// terminal yet, such as one the user just started. A minimize takes the command in the
+    /// foreground before any round sees it, and that command is still new.
     pub(crate) fn is_new_command(&self, command: &str) -> bool {
+        self.has_other_command(command) || self.seen_running_since.is_none()
+    }
+
+    /// Whether the status has no command or another command than `command`.
+    fn has_other_command(&self, command: &str) -> bool {
         self.command.as_deref() != Some(command)
     }
 
@@ -297,7 +303,7 @@ impl Status {
     /// the new one, so the new one's run time starts afresh and its own `D` mark counts
     /// (`docs/design.md`, "Titles and marks").
     fn running(&self, command: &str, found: &Found, reported: bool, now: Instant) -> Status {
-        let new_command = self.is_new_command(command);
+        let new_command = self.has_other_command(command);
         let goes_on = self.command.is_some() && !(new_command && reported);
         let (seen_running_since, started_by_shell) =
             match self.seen_running_since.filter(|_| goes_on) {
