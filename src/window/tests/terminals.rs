@@ -113,6 +113,17 @@ fn a_selection_with_the_mouse_is_copied_and_a_plain_click_keeps_the_clipboard(
     assert_eq!(clipboard_text(&mut cx).as_deref(), Some("after"));
 }
 
+#[gpui::test]
+fn a_triple_click_on_an_empty_line_keeps_the_clipboard(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("copy-empty-line"), cx);
+    let id = focused(&window, &mut cx);
+    // The cleared screen holds the line and the prompt, so the lines below them are empty.
+    print_first_line("cleared", &window, id, &mut cx);
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("before".into()));
+    click_at(super::mouse::text_point(24., 6.), 3, &mut cx);
+    assert_eq!(clipboard_text(&mut cx).as_deref(), Some("before"));
+}
+
 /// The first line of text, which starts after the toolbar, the gaps and the title row.
 const FIRST_LINE: gpui::Point<Pixels> = gpui::point(px(24.), px(TOOLBAR_HEIGHT + 42.));
 
