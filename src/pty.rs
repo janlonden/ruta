@@ -81,12 +81,14 @@ impl Pty {
     ) -> anyhow::Result<(Pty, UnboundedReceiver<FeedEvent>)> {
         let (output, events) = OutputState::new(start.size, start.scrollback);
         let (size, scrollback, folder) = (start.size, start.scrollback, start.folder.clone());
+        let program = start.shell.clone();
         let (shell, pid) = connection.open(start, &output)?;
         let listed = ListedShell {
             shell,
             pid,
             size,
             scrollback,
+            program,
         };
         Ok((Pty::showing(output, connection, &listed, &folder), events))
     }
