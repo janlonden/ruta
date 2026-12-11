@@ -237,7 +237,7 @@ fn a_change_of_folder_while_the_link_modifier_is_held_counts_from_the_next_press
     point_with_link_modifier(text_point(1., 0.), &mut cx);
     assert!(!shows_link(&window, id, &mut cx));
 
-    // The shell gets the command as bytes, because a typed key would send the modifiers up.
+    // The shell gets the command as bytes, because a simulated key carries no modifiers.
     write_to_shell(&window, id, b"cd sub && echo in-$((6*7))\r", &mut cx);
     wait_for("the shell is in the folder", &mut cx, |cx| {
         screen_text(&window, id, cx).contains("in-42")
