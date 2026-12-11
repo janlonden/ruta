@@ -97,6 +97,17 @@ fn other_sequences_and_an_osc_99_part_with_no_text_give_nothing() {
 }
 
 #[test]
+fn an_osc_99_part_in_base64_adds_nothing_wherever_its_e_1_stands_in_the_metadata() {
+    assert_eq!(
+        texts(&[
+            b"99;i=6:e=1:p=body;SGVsbG8=",
+            b"99;i=7:p=title:e=1;SGVsbG8="
+        ]),
+        []
+    );
+}
+
+#[test]
 fn an_empty_title_or_body_stays_empty_for_the_window_to_fill() {
     assert_eq!(
         texts(&[b"777;notify;;Body", b"777;notify;Title", b"9;"]),

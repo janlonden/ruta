@@ -226,14 +226,14 @@ pub(crate) fn remove_left_over_terminal_files(named: Vec<String>, cx: &App) {
         .detach();
 }
 
-/// Shows `shell`, one of `running_shells`, in a new terminal state, or `None` when it ended
-/// since or the shell host doesn't answer. `saved_folder` is the folder that the saved file
-/// records for its terminal.
+/// Shows `shell`, one of `running_shells`, in a new terminal state, with the program that its
+/// start named, or `None` when it ended since or the shell host doesn't answer.
+/// `saved_folder` is the folder that the saved file records for its terminal.
 pub(crate) fn attach(
     shell: ShellId,
     saved_folder: &Path,
     cx: &App,
-) -> Option<(Pty, UnboundedReceiver<FeedEvent>)> {
+) -> Option<(Pty, UnboundedReceiver<FeedEvent>, Shell)> {
     let host = cx.try_global::<ShellHost>()?;
     let connection = host.connection.as_ref().ok()?;
     let listed = host
@@ -242,11 +242,12 @@ pub(crate) fn attach(
         .shells
         .iter()
         .find(|listed| listed.shell == shell)?;
-    Pty::attach(connection, listed, saved_folder).unwrap_or_else(|error| {
+    let (pty, events) = Pty::attach(connection, listed, saved_folder).unwrap_or_else(|error| {
         // The terminal then leaves the window, as when its shell ends.
         eprintln!("ruta: could not show a shell of the shell host: {error:#}");
         None
-    })
+    })?;
+    Some((pty, events, listed.program.clone()))
 }
 
 /// Ends every shell of the shell host, for "End all terminals and quit" or a restart

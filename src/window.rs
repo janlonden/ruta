@@ -539,11 +539,9 @@ impl RutaWindow {
     }
 
     /// `hosted`, a shell that runs in the shell host, or `None` when it ended since the launch
-    /// listed it. The title and the reading of dropped paths come from the shell a new
-    /// terminal runs, because the shell host doesn't say which program it started.
-    fn attach_shell(&self, hosted: ShellId, saved_folder: &Path, cx: &App) -> Option<ShellToShow> {
-        let (pty, events) = shell_host::attach(hosted, saved_folder, cx)?;
-        let shell = self.shell_to_run(None, cx);
+    /// listed it.
+    fn attach_shell(hosted: ShellId, saved_folder: &Path, cx: &App) -> Option<ShellToShow> {
+        let (pty, events, shell) = shell_host::attach(hosted, saved_folder, cx)?;
         Some(ShellToShow { pty, events, shell })
     }
 

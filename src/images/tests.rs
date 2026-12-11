@@ -169,6 +169,25 @@ fn a_delete_by_id_takes_the_placement_away_and_keeps_the_image_until_an_uppercas
 }
 
 #[test]
+fn a_delete_at_a_cell_outside_the_screen_deletes_nothing() {
+    let mut terminal = Terminal::new();
+    terminal.print(&command("a=T,f=100,i=5,q=1", &png(2, 2)));
+    // The screen has 20 columns and 5 lines, which the protocol counts from 1.
+    for delete in [
+        "d=p,x=21,y=1",
+        "d=p,x=1,y=6",
+        "d=q,x=21,y=1",
+        "d=x,x=21",
+        "d=y,y=6",
+        "d=y,y=2147483648",
+        "d=y,y=2147483649",
+    ] {
+        terminal.print(format!("\x1b_Ga=d,{delete}\x1b\\").as_bytes());
+        assert!(terminal.shown_at(0, 0).is_some(), "{delete}");
+    }
+}
+
+#[test]
 fn a_query_replies_whether_the_image_loads_and_keeps_nothing() {
     let mut terminal = Terminal::new();
     let replies = terminal.print(&command("a=q,i=31,s=1,v=1,f=24", &[0, 0, 0]));
@@ -225,6 +244,55 @@ fn an_image_past_the_limit_of_64_mib_drops_the_oldest_images_first() {
 }
 
 #[test]
+fn an_image_of_the_state_of_a_terminal_that_a_program_prints_keeps_the_limit_of_64_mib() {
+    let mut terminal = Terminal::new();
+    let state_image = |key: u32, width: u32, height: u32| {
+        format!(
+            "\x1b_ruta-image;k={key},i={key},f=100,s={width},v={height},P=0;{}\x1b\\",
+            base64::encode(&png_header(width, height))
+        )
+    };
+    // Each image takes 16 MiB decoded, and the one after them alone takes more than 64 MiB.
+    for key in 1..=5 {
+        terminal.print(state_image(key, 2048, 2048).as_bytes());
+    }
+    terminal.print(state_image(9, 4097, 4096).as_bytes());
+
+    let keys: Vec<u32> = terminal.images.keys().map(|key| key.0).collect();
+    assert_eq!(keys, [2, 3, 4, 5]);
+}
+
+#[test]
+fn a_terminal_whose_printed_state_names_the_last_keys_still_shows_new_images() {
+    let mut terminal = Terminal::new();
+    terminal.print(b"\x1b_ruta-next;k=4294967295,j=4294967295\x1b\\");
+    terminal.print(&command("a=T,f=100", &png(2, 2)));
+    terminal.print(&command("a=T,f=100", &png(2, 2)));
+
+    assert_eq!(terminal.images.count(), 2);
+    let first = terminal.shown_at(0, 0).expect("the first image shows");
+    let second = terminal.shown_at(0, 1).expect("the second image shows");
+    assert_ne!(first.key, second.key);
+    assert_ne!(first.placement_key, second.placement_key);
+}
+
+#[test]
+fn a_placement_of_more_rows_than_a_number_of_lines_holds_scrolls_them_all_away_at_once() {
+    let mut terminal = Terminal::new();
+    terminal.print(&command("a=T,f=100,c=1,r=4294967295", &png(2, 2)));
+    // Its last row is the bottom line, and every line above holds a row of it.
+    assert_eq!(terminal.cursor(), (4, 1));
+    let row = |terminal: &Terminal, line| terminal.shown_at(line, 0).map(|shown| shown.row);
+    assert_eq!(row(&terminal, 4), Some(4_294_967_294));
+    assert_eq!(row(&terminal, 0), Some(4_294_967_290));
+
+    let mut terminal = Terminal::new();
+    terminal.print(&command("a=T,f=100,c=1,r=2147483647,C=1", &png(2, 2)));
+    assert_eq!(terminal.cursor(), (0, 0));
+    assert_eq!(row(&terminal, 4), Some(4));
+}
+
+#[test]
 fn an_image_whose_lines_leave_the_scrollback_is_dropped_with_them() {
     let mut terminal = Terminal::new();
     terminal.print(&command("a=T,f=100,i=1", &png(2, 2)));
@@ -246,5 +314,6 @@ fn an_image_whose_lines_leave_the_scrollback_is_dropped_with_them() {
     assert!(terminal.print(b"\x1b_Ga=p,i=1\x1b\\")[0].contains("ENOENT"));
 }
 
+mod generated;
 mod iterm;
 mod sixel;

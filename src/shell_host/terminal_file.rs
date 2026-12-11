@@ -149,15 +149,15 @@ impl TerminalFile {
         above_new_shell(&self.text, &restored_line(self.saved_seconds(), utc_offset))
     }
 
-    /// The file that `bytes` hold, or `None` when they don't start with a header. A Claude Code
-    /// session whose id `SessionId::new` doesn't take resumes nothing, because a launch types
-    /// the id into a shell.
+    /// The file that `bytes` hold, or `None` when they don't start with a header or the header's
+    /// time is past the range of the system's clock. A Claude Code session whose id
+    /// `SessionId::new` doesn't take resumes nothing, because a launch types the id into a shell.
     #[must_use]
     pub(crate) fn decode(bytes: &[u8]) -> Option<TerminalFile> {
         let end = bytes.iter().position(|&byte| byte == b'\n')?;
         let header: Header = serde_json::from_slice(&bytes[..end]).ok()?;
         Some(TerminalFile {
-            saved: SystemTime::UNIX_EPOCH + Duration::from_secs(header.saved),
+            saved: SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(header.saved))?,
             text: bytes[end + 1..].to_vec(),
             claude_session: header.claude_session.and_then(|id| SessionId::new(&id)),
         })
@@ -192,7 +192,11 @@ pub(crate) fn dim_line(words: &str) -> String {
 /// epoch, in the local time that `utc_offset` gives in seconds east of UTC.
 #[must_use]
 pub(crate) fn local_day_and_minute(seconds: u64, utc_offset: i64) -> (i64, i64) {
-    let seconds = seconds as i64 + utc_offset;
+    // A damaged terminal file can hold a time near the end of the clock's range, and its dim
+    // line must not overflow.
+    let seconds = i64::try_from(seconds)
+        .unwrap_or(i64::MAX)
+        .saturating_add(utc_offset);
     (seconds.div_euclid(86_400), seconds.rem_euclid(86_400) / 60)
 }
 

@@ -496,3 +496,5 @@ fn text_that_looks_like_a_sequence_without_its_escape_gives_nothing() {
     assert_eq!(window_frames(&[text]), Framed::default());
     assert_eq!(shell_host_frames(&[text]), Framed::default());
 }
+
+mod generated;

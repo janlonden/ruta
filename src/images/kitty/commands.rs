@@ -189,13 +189,18 @@ impl Graphics {
     fn delete<L: EventListener>(&mut self, term: &Term<L>, controls: &Controls) {
         let free = controls.delete.is_ascii_uppercase();
         let grid = term.grid();
-        let screen_lines = 0..grid.screen_lines() as i32;
+        let screen_end = grid.screen_lines() as i64;
+        let screen_lines = 0..screen_end;
         let all_columns = 0..grid.columns();
         let cursor = grid.cursor.point;
         // The protocol counts columns and rows from 1.
         let column = (controls.x.max(1) - 1) as usize;
-        let line = (controls.y.max(1) - 1) as i32;
-        let at = |lines: std::ops::Range<i32>, columns: std::ops::Range<usize>| {
+        let line = i64::from(controls.y.max(1)) - 1;
+        // A cell that a program names can lie outside the screen, which holds no placement.
+        let at = |lines: std::ops::Range<i64>, columns: std::ops::Range<usize>| {
+            let clamped = |line: i64| line.clamp(0, screen_end) as i32;
+            let lines = clamped(lines.start)..clamped(lines.end);
+            let columns = columns.start..columns.end.min(grid.columns());
             cells::placements_at(grid, lines, columns)
         };
         match controls.delete.to_ascii_lowercase() {
@@ -223,10 +228,8 @@ impl Graphics {
                 }
             }
             b'c' => {
-                let shown = at(
-                    cursor.line.0..cursor.line.0 + 1,
-                    cursor.column.0..cursor.column.0 + 1,
-                );
+                let line = i64::from(cursor.line.0);
+                let shown = at(line..line + 1, cursor.column.0..cursor.column.0 + 1);
                 self.store
                     .delete_placements(|key, _| shown.contains(&key), free);
             }

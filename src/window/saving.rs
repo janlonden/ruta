@@ -37,7 +37,10 @@ impl RutaWindow {
             // A shell that ended since the launch listed it takes its terminal out, as an exit
             // does.
             let (started, take_out): (_, TakeOut) = if let Some(hosted) = terminal.shell {
-                (this.attach_shell(hosted, folder, cx), Arrangement::exit)
+                (
+                    RutaWindow::attach_shell(hosted, folder, cx),
+                    Arrangement::exit,
+                )
             } else {
                 let file = terminal.terminal_file.as_deref();
                 let start = NewShell {
