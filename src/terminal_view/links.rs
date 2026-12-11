@@ -22,15 +22,35 @@ use crate::menu::TextMenuLink;
 use crate::preview;
 use crate::pty::Pty;
 
-/// The link modifier held over the text of the terminal with the keyboard.
+/// The link modifier held by the terminal with the keyboard, since the pointer was first over
+/// the text during the press.
 pub(super) struct HeldModifier {
-    /// What the pointer is on.
-    hover: Hover,
+    /// What the pointer is on, or `None` while it is off the text.
+    hover: Option<Hover>,
     /// The folders that a path resolves against. The terminal's folder takes system calls, so
-    /// the view reads it once when the modifier goes down and not on each move.
+    /// the view reads it once per press and not on each move, and a change of folder while the
+    /// modifier is held counts from the next press (`docs/design.md`, Mouse).
     folders: Folders,
     /// The check whether one of the paths in `hover` names a file.
     _check: Option<Task<()>>,
+}
+
+/// The paths of a check that found a file, and the index of that file. The view keeps them
+/// after the link modifier goes up, until the pointer leaves the path, because a path is a link
+/// in the context menu when its check has finished before the right-click (`docs/design.md`,
+/// Mouse).
+pub(super) struct FoundPath {
+    paths: Vec<TextLink>,
+    file: usize,
+}
+
+impl FoundPath {
+    /// Whether the pointer at `pointer` is on the path that names the file.
+    fn is_at(&self, pointer: character_cells::Point) -> bool {
+        self.paths
+            .get(self.file)
+            .is_some_and(|link| link.has_character_cell(pointer))
+    }
 }
 
 /// The folders that a path in the text resolves against.
@@ -108,7 +128,8 @@ impl TerminalView {
     pub(super) fn shown_link(&self) -> Option<&TextLink> {
         self.held_modifier
             .as_ref()
-            .and_then(|held| held.hover.shown())
+            .and_then(|held| held.hover.as_ref())
+            .and_then(Hover::shown)
     }
 
     /// Shows the link at `position`, relative to the top left corner of the text, while
@@ -120,10 +141,17 @@ impl TerminalView {
         modifiers: Modifiers,
         cx: &mut Context<Self>,
     ) {
-        let Some(position) =
-            position.filter(|_| links::is_link_modifier(modifiers, Platform::current()))
-        else {
+        if let Some(found) = &self.found_path
+            && !position.is_some_and(|position| found.is_at(self.point_at(position).0))
+        {
+            self.found_path = None;
+        }
+        if !links::is_link_modifier(modifiers, Platform::current()) {
             self.hide_link(cx);
+            return;
+        }
+        let Some(position) = position else {
+            self.leave_text(cx);
             return;
         };
         // A move that stays on the same link, path or character cell reads no line.
@@ -131,7 +159,8 @@ impl TerminalView {
         if self
             .held_modifier
             .as_ref()
-            .is_some_and(|held| held.hover.is_at(pointer))
+            .and_then(|held| held.hover.as_ref())
+            .is_some_and(|hover| hover.is_at(pointer))
         {
             return;
         }
@@ -146,14 +175,28 @@ impl TerminalView {
             cx.notify();
         }
         self.held_modifier = Some(HeldModifier {
-            hover,
+            hover: Some(hover),
             folders,
             _check: check,
         });
     }
 
-    /// Hides the link under the pointer and stops the check of a path, once the link modifier
-    /// is up, the pointer leaves the text or the terminal loses the keyboard.
+    /// Hides the link under the pointer and stops the check of a path once the pointer leaves
+    /// the text with the link modifier held. The folders stay until the modifier goes up.
+    fn leave_text(&mut self, cx: &mut Context<Self>) {
+        let was_shown = self.shown_link().is_some();
+        self.held_modifier = self.held_modifier.take().map(|held| HeldModifier {
+            hover: None,
+            folders: held.folders,
+            _check: None,
+        });
+        if was_shown {
+            cx.notify();
+        }
+    }
+
+    /// Hides the link under the pointer, stops the check of a path and lets go of the folders,
+    /// once the link modifier is up or the terminal loses the keyboard.
     pub(super) fn hide_link(&mut self, cx: &mut Context<Self>) {
         let was_shown = self.shown_link().is_some();
         self.held_modifier = None;
@@ -168,10 +211,19 @@ impl TerminalView {
         let Some(held) = &mut self.held_modifier else {
             return;
         };
-        if let Some(hover) = held.hover.checked(paths, file) {
-            held.hover = hover;
-            cx.notify();
-        }
+        let Some(hover) = held
+            .hover
+            .as_ref()
+            .and_then(|hover| hover.checked(paths, file))
+        else {
+            return;
+        };
+        held.hover = Some(hover);
+        self.found_path = file.map(|file| FoundPath {
+            paths: paths.to_vec(),
+            file,
+        });
+        cx.notify();
     }
 
     /// Opens the link at `position`, relative to the top left corner of the text, when
@@ -193,11 +245,13 @@ impl TerminalView {
     }
 
     /// The link at `position`, relative to the top left corner of the text. A URL is a link at
-    /// once, and a path once the check has found its file and the paint shows it.
+    /// once, and a path once the check has found its file, also after the modifier went up.
     fn link_at(&mut self, position: Point<Pixels>) -> Option<TextLink> {
         let pointer = self.point_at(position).0;
         let hover = match &self.held_modifier {
-            Some(held) if held.hover.is_at(pointer) => return held.hover.shown().cloned(),
+            Some(HeldModifier {
+                hover: Some(hover), ..
+            }) if hover.is_at(pointer) => return hover.shown().cloned(),
             Some(held) => hover_at(
                 &self.pty,
                 &mut self.link_line,
@@ -211,7 +265,14 @@ impl TerminalView {
                 &Folders::read(&self.pty).places(),
             ),
         };
-        hover.shown().cloned()
+        // The same paths at the pointer mean the text is as it was when the check found the
+        // file.
+        self.found_path
+            .as_ref()
+            .and_then(|found| hover.checked(&found.paths, Some(found.file)))
+            .unwrap_or(hover)
+            .shown()
+            .cloned()
     }
 
     /// The link at `position`, relative to the top left corner of the text, for the context

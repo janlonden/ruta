@@ -227,6 +227,31 @@ fn on_windows_a_colon_after_a_longer_name_is_part_of_the_path() {
 }
 
 #[test]
+fn on_windows_the_colon_after_a_drive_letter_is_never_a_cut() {
+    let c = Path::new(FOLDER).join("C");
+    assert_eq!(
+        file_on(
+            Platform::Windows,
+            r"C:\missing.txt",
+            0,
+            &[c.to_str().unwrap()]
+        ),
+        None
+    );
+    assert_eq!(
+        file_on(Platform::Windows, r"C:\a.txt:42", 0, &[r"C:\a.txt"]),
+        Some((
+            PathBuf::from(r"C:\a.txt"),
+            0..11,
+            Some(Position {
+                line: 42,
+                column: None
+            })
+        ))
+    );
+}
+
+#[test]
 fn on_windows_a_relative_path_with_backslashes_resolves_against_the_terminals_folder() {
     assert_eq!(
         windows_path_at(r"edit src\grid.rs now", 8),
