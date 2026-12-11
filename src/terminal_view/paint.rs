@@ -369,7 +369,8 @@ impl Element for TerminalElement {
         drop(held_images);
         drop(term);
 
-        let mut shaped = Vec::new();
+        // One more for the composing text.
+        let mut shaped = Vec::with_capacity(segments.iter().map(Vec::len).sum::<usize>() + 1);
         for (row, row_segments) in segments.into_iter().enumerate() {
             for segment in row_segments {
                 if draws_nothing(&segment.text, segment.style) {
