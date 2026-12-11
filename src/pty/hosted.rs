@@ -500,7 +500,10 @@ pub(super) fn tty_options(
     tty::Options {
         // On macOS, alacritty_terminal starts a shell of `None` through `/usr/bin/login`,
         // and the child pid would then be login's, not the shell's.
-        shell: Some(tty::Shell::new(shell.program.clone(), shell.args.clone())),
+        shell: Some(tty::Shell::new(
+            on_command_line(&shell.program),
+            shell.args.clone(),
+        )),
         working_directory: Some(folder.to_path_buf()),
         drain_on_exit: true,
         env,
@@ -508,6 +511,19 @@ pub(super) fn tty_options(
         // back into the arguments.
         #[cfg(windows)]
         escape_args: true,
+    }
+}
+
+/// `program` as alacritty gets it. On Windows a program gets one command line, and alacritty
+/// puts the program at its start as it is. The C runtime ends that first word at a space or a
+/// tab outside quotes and reads no escapes in it, so a program in a folder such as
+/// `C:\Program Files` needs quotes. A Windows path holds no `"`. On macOS and Linux alacritty
+/// hands the program to the system apart from its arguments.
+fn on_command_line(program: &str) -> String {
+    if cfg!(windows) && program.contains([' ', '\t']) {
+        format!("\"{program}\"")
+    } else {
+        program.to_owned()
     }
 }
 

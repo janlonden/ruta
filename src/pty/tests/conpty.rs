@@ -1,5 +1,7 @@
-//! These tests start `cmd.exe` on real Windows pseudo consoles. A terminal on Windows is
-//! running while its shell has a child process.
+//! These tests start `cmd.exe` and PowerShell on real Windows pseudo consoles. A terminal on
+//! Windows is running while its shell has a child process.
+use std::time::Duration;
+
 use super::*;
 use crate::process;
 use crate::shell_host::tests::shared_connection;
@@ -47,4 +49,32 @@ fn a_child_of_the_shell_runs_and_names_the_terminal_until_ctrl_c_stops_it() {
         },
     );
     assert_eq!(foreground_command(&pty), None);
+}
+
+#[test]
+fn a_shell_program_in_a_folder_with_a_space_starts_with_its_own_arguments() {
+    let program = r"C:\Program Files\PowerShell\7\pwsh.exe";
+    if !Path::new(program).is_file() {
+        eprintln!("{program} is missing, so this test checks nothing");
+        return;
+    }
+    let pwsh = Shell {
+        program: program.into(),
+        args: vec!["-NoLogo".into(), "-NoProfile".into()],
+    };
+    let start = testing::shell_start(pwsh, &testing::folder("program-files"), SIZE);
+    let (pty, _events) = Pty::spawn(&shared_connection(), start).unwrap();
+    // The typed line holds no `ruta-ok`, so only the output of the command shows it.
+    pty.write(b"'ruta' + '-ok'\r".to_vec());
+    // pwsh can take more than the tests' usual wait to start on a busy CI runner.
+    testing::wait_up_to(
+        Duration::from_secs(30),
+        "pwsh runs the typed command",
+        || {
+            screen_text(&pty)
+                .lines()
+                .any(|line| line.trim_end() == "ruta-ok")
+        },
+        || format!("the screen shows:\n{}", screen_text(&pty)),
+    );
 }
