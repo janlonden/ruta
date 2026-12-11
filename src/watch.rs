@@ -21,38 +21,109 @@ type Events = UnboundedReceiver<notify::Result<notify::Event>>;
 /// the folder of the theme files in it. It watches the folder rather than the file, because
 /// many editors save by writing a new file and renaming it over the old one, and a watch on
 /// the old file would stop there. The watch takes in the folders inside, so a folder of theme
-/// files that is made later is watched too. When the config file is a link to `target`, as
-/// `link_target` finds it, it watches the target's folder too, because `FSEvents` and inotify
-/// report a change of the target at the target's path.
+/// files that is made later is watched too. It watches the folders of `links` too, as
+/// `follow_links` does.
 ///
 /// # Errors
 ///
 /// Fails when a folder can't be created or watched.
 pub(crate) fn config_folder(
     path: &Path,
-    target: Option<&Path>,
+    links: &Links,
 ) -> (anyhow::Result<RecommendedWatcher>, Events) {
     let (sender, events) = unbounded();
     let start = || -> anyhow::Result<RecommendedWatcher> {
         let folder = crate::config::make_folder(path)?;
         let mut watcher = notify::recommended_watcher(sender)?;
         watcher.watch(folder, RecursiveMode::Recursive)?;
-        let outside = target.and_then(Path::parent).filter(|target_folder| {
-            std::fs::canonicalize(folder).is_ok_and(|folder| !target_folder.starts_with(folder))
-        });
-        if let Some(target_folder) = outside {
-            watcher
-                .watch(target_folder, RecursiveMode::NonRecursive)
-                .with_context(|| format!("{} can't be watched", target_folder.display()))?;
-        }
+        follow_links(&mut watcher, path, &Links::default(), links)?;
         Ok(watcher)
     };
     (start(), events)
 }
 
-/// The file that the config file at `path` links to, when it is a link, as in a folder of
-/// dotfiles. A link that the user points elsewhere later keeps the target of the launch.
-pub(crate) fn link_target(path: &Path) -> Option<PathBuf> {
+/// The files and the folder outside the config folder that the config file and the theme files
+/// link to, as in a folder of dotfiles. `FSEvents` and inotify report a change of a link's
+/// target at the target's path, so the watch of the config folder takes in their folders too.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Links {
+    /// The targets of the config file and of the theme files that are links.
+    files: Vec<PathBuf>,
+    /// The target of the folder of the theme files, when it is a link.
+    themes_folder: Option<PathBuf>,
+}
+
+impl Links {
+    /// The links of the config file at `path` and of the theme files next to it, as they are
+    /// now. The user may point a link elsewhere at any time, so the watch finds them again
+    /// after each change.
+    pub(crate) fn find(path: &Path) -> Links {
+        let themes = path.with_file_name(THEMES_FOLDER);
+        // A themes folder that can't be read has no theme files for the settings either, and
+        // its next change finds the links again.
+        let theme_files = std::fs::read_dir(&themes).into_iter().flatten().flatten();
+        let files = std::iter::once(path.to_path_buf())
+            .chain(
+                theme_files
+                    .map(|entry| entry.path())
+                    .filter(|file| file.extension() == Some(OsStr::new("toml"))),
+            )
+            .filter_map(|file| link_target(&file))
+            .collect();
+        Links {
+            files,
+            themes_folder: link_target(&themes),
+        }
+    }
+
+    /// The folders that a watch of the config folder at `config_folder` doesn't take in.
+    fn folders(&self, config_folder: Option<&Path>) -> Vec<&Path> {
+        let mut folders: Vec<&Path> = self
+            .files
+            .iter()
+            .filter_map(|file| file.parent())
+            .chain(self.themes_folder.as_deref())
+            .filter(|folder| config_folder.is_none_or(|config| !folder.starts_with(config)))
+            .collect();
+        folders.sort_unstable();
+        folders.dedup();
+        folders
+    }
+}
+
+/// Moves the watches of the folders of the `old` links of the config file at `path` to the
+/// folders of the `new` ones. The watches are non-recursive, because a link names one file or
+/// the one folder of the theme files.
+///
+/// # Errors
+///
+/// Fails when a new folder can't be watched.
+pub(crate) fn follow_links(
+    watcher: &mut RecommendedWatcher,
+    path: &Path,
+    old: &Links,
+    new: &Links,
+) -> anyhow::Result<()> {
+    let config_folder = path
+        .parent()
+        .and_then(|folder| std::fs::canonicalize(folder).ok());
+    let old = old.folders(config_folder.as_deref());
+    let new = new.folders(config_folder.as_deref());
+    for folder in old.iter().filter(|folder| !new.contains(folder)) {
+        // A folder that is gone has no watch left to remove, and a watch that stays only
+        // reloads the settings once more.
+        let _ = watcher.unwatch(folder);
+    }
+    for folder in new.iter().filter(|folder| !old.contains(folder)) {
+        watcher
+            .watch(folder, RecursiveMode::NonRecursive)
+            .with_context(|| format!("{} can't be watched", folder.display()))?;
+    }
+    Ok(())
+}
+
+/// The file or folder that `path` links to, when it is a link.
+fn link_target(path: &Path) -> Option<PathBuf> {
     let target = std::fs::canonicalize(path).ok()?;
     let own = std::fs::canonicalize(path.parent()?)
         .ok()?
@@ -103,25 +174,29 @@ pub(crate) fn is_about(event: &notify::Result<notify::Event>, path: &Path) -> bo
     event.as_ref().is_ok_and(|event| names(event, path))
 }
 
-/// Whether a watcher event may have changed the config file at `path`, the file it links to at
-/// `target`, or a theme file. An error may hide a change, and reading the files again changes
-/// nothing when they are the same, so the settings read them again.
+/// Whether a watcher event may have changed the config file at `path`, a theme file, or a file
+/// of `links`. An error may hide a change, and reading the files again changes nothing when
+/// they are the same, so the settings read them again.
 pub(crate) fn may_change_config(
     event: &notify::Result<notify::Event>,
     path: &Path,
-    target: Option<&Path>,
+    links: &Links,
 ) -> bool {
     event.as_ref().map_or(true, |event| {
         names(event, path)
-            || target.is_some_and(|target| names(event, target))
-            || names_theme_file(event)
+            || links.files.iter().any(|target| names(event, target))
+            || names_theme_file(event, links.themes_folder.as_deref())
     })
 }
 
-/// Whether `event` is about the folder of the theme files or a `.toml` file in it. It compares
-/// folder names for the reason that `names` gives.
-fn names_theme_file(event: &notify::Event) -> bool {
-    let is_themes_folder = |path: &Path| path.file_name() == Some(OsStr::new(THEMES_FOLDER));
+/// Whether `event` is about the folder of the theme files or a `.toml` file in it, where that
+/// folder may be the target of the link `themes_folder`. It compares folder names for the
+/// reason that `names` gives.
+fn names_theme_file(event: &notify::Event, themes_folder: Option<&Path>) -> bool {
+    let is_themes_folder = |path: &Path| {
+        path.file_name() == Some(OsStr::new(THEMES_FOLDER))
+            || themes_folder.is_some_and(|target| path.file_name() == target.file_name())
+    };
     event.paths.iter().any(|changed| {
         let is_theme_file = changed.extension() == Some(OsStr::new("toml"))
             && changed.parent().is_some_and(is_themes_folder);

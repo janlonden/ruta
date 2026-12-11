@@ -230,6 +230,87 @@ fn editing_the_target_of_a_linked_config_file_reloads_it(cx: &mut TestAppContext
 }
 
 #[gpui::test]
+fn editing_the_new_target_of_a_linked_config_file_that_was_pointed_elsewhere_reloads_it(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("watch-relink");
+    testing::write(&folder, "dotfiles/ruta.toml", "");
+    let path = folder.join("ruta").join("config.toml");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(folder.join("dotfiles").join("ruta.toml"), &path).unwrap();
+    let (window, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
+    cx.run_until_parked();
+
+    testing::write(&folder, "other/new.toml", "[grid]\ncolumns = 30\n");
+    let target = folder.join("other").join("new.toml");
+    std::fs::remove_file(&path).unwrap();
+    std::os::unix::fs::symlink(&target, &path).unwrap();
+    wait_for("the new target's grid size", &mut cx, |cx| {
+        grid_size(&window, cx) == (30, 12)
+    });
+
+    // `FSEvents` can report the new link a while after the reload, and the reload of such a late
+    // event would read the edit below without a watch on the new target's folder.
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    std::fs::write(&target, "[grid]\ncolumns = 40\n").unwrap();
+    wait_for("the edited target's grid size", &mut cx, |cx| {
+        grid_size(&window, cx) == (40, 12)
+    });
+}
+
+#[gpui::test]
+fn editing_the_target_of_a_linked_theme_file_applies_its_colors(cx: &mut TestAppContext) {
+    let folder = testing::folder("watch-theme-link");
+    let red = "[light]\nterminal-background = \"#ff0000\"\n";
+    testing::write(&folder, "dotfiles/paper-theme.toml", red);
+    let target = folder.join("dotfiles").join("paper-theme.toml");
+    let themes = folder.join("ruta").join("themes");
+    std::fs::create_dir_all(&themes).unwrap();
+    std::os::unix::fs::symlink(&target, themes.join("paper.toml")).unwrap();
+    let path = folder.join("ruta").join("config.toml");
+    std::fs::write(&path, "[theme]\nlight = \"paper\"\n").unwrap();
+    let (_, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
+    let terminal_background =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| look::theme(cx).terminal_background);
+    wait_for("the theme of the linked theme file", &mut cx, |cx| {
+        terminal_background(cx) == Rgb { r: 255, g: 0, b: 0 }
+    });
+
+    std::fs::write(&target, "[light]\nterminal-background = \"#00ff00\"\n").unwrap();
+    wait_for("the edited target's theme", &mut cx, |cx| {
+        terminal_background(cx) == Rgb { r: 0, g: 255, b: 0 }
+    });
+}
+
+#[gpui::test]
+fn editing_the_target_of_a_linked_themes_folder_applies_its_colors(cx: &mut TestAppContext) {
+    let folder = testing::folder("watch-themes-link");
+    let red = "[light]\nterminal-background = \"#ff0000\"\n";
+    testing::write(&folder, "dotfiles/ruta-themes/paper.toml", red);
+    let target = folder.join("dotfiles").join("ruta-themes");
+    std::fs::create_dir_all(folder.join("ruta")).unwrap();
+    std::os::unix::fs::symlink(&target, folder.join("ruta").join("themes")).unwrap();
+    let path = folder.join("ruta").join("config.toml");
+    std::fs::write(&path, "[theme]\nlight = \"paper\"\n").unwrap();
+    let (_, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
+    let terminal_background =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| look::theme(cx).terminal_background);
+    wait_for("the theme of the linked themes folder", &mut cx, |cx| {
+        terminal_background(cx) == Rgb { r: 255, g: 0, b: 0 }
+    });
+
+    let green = "[light]\nterminal-background = \"#00ff00\"\n";
+    std::fs::write(target.join("paper.toml"), green).unwrap();
+    wait_for("the edited theme file", &mut cx, |cx| {
+        terminal_background(cx) == Rgb { r: 0, g: 255, b: 0 }
+    });
+}
+
+#[gpui::test]
 fn editing_a_theme_file_applies_its_colors_at_once(cx: &mut TestAppContext) {
     let folder = testing::folder("watch-theme");
     let path = folder.join("ruta").join("config.toml");

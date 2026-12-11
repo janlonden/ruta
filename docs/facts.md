@@ -120,7 +120,7 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, toml_edit, the three platforms a
 
 ## macOS
 
-- FSEvents reports a write through a symbolic link at the path of the link's target, so a watch on the folder of the link sees no event when the target is in another folder. `watch::config_folder` watches the target's folder too. Checked on 2026-12-11 on macOS 27.2.
+- FSEvents reports a write through a symbolic link at the path of the link's target, so a watch on the folder of the link sees no event when the target is in another folder. A recursive watch doesn't follow a link to a folder either, such as a `themes` folder that is a link. `watch::follow_links` watches the folders of the targets. Checked on 2026-12-11 on macOS 27.2.
 - `AVCaptureDevice` permission for a program in a terminal is asked on behalf of the app, so `macos/Info.plist` declares the usage descriptions (`macos/README.md`).
 - An `NSBitmapImageRep` whose `size` is in points already scales its context. `NSCursor.arrow` has an empty image in a Swift script until it calls `NSApplication.shared`.
 - `proc_pidinfo` with `PROC_PIDTBSDINFO` gives a process's `e_tpgid`, the foreground process group of its terminal, for any process of the same user. For a shell's pid it gives the same group as `tcgetpgrp` on the PTY's master, in a process that doesn't have the master. `PROC_PIDT_SHORTBSDINFO` lacks the field. Once the shell has exited, the call fails with `ESRCH`.
