@@ -274,3 +274,12 @@ fn a_file_end_or_a_file_part_without_a_multipart_file_draws_nothing() {
     assert_eq!(terminal.images.count(), 0);
     assert_eq!(terminal.cursor(), (0, 0));
 }
+
+#[test]
+fn a_delete_of_kittys_protocol_leaves_an_inline_file() {
+    let mut terminal = Terminal::new();
+    terminal.print(&inline_file("inline=1", &png_header(8, 16)));
+    terminal.print(b"\x1b_Ga=d,d=A\x1b\\");
+
+    assert!(terminal.shown_at(0, 0).is_some());
+}

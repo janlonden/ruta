@@ -305,9 +305,10 @@ impl Store {
             .unwrap_or(u32::MAX)
     }
 
-    /// Drops the placements that `deleted` picks. With `free`, an image left without a
-    /// placement goes too, as an uppercase delete of Kitty's protocol asks. Without it, the
-    /// image stays for a later put.
+    /// Drops the placements of Kitty's protocol that `deleted` picks. With `free`, an image
+    /// left without a placement goes too, as an uppercase delete of Kitty's protocol asks.
+    /// Without it, the image stays for a later put. An image of sixel or iTerm2 has no id, so
+    /// a program can't place it again, and its placements go only with their character cells.
     pub(crate) fn delete_placements(
         &mut self,
         deleted: impl Fn(PlacementKey, &Placement) -> bool,
@@ -316,6 +317,11 @@ impl Store {
         let gone: Vec<(PlacementKey, ImageKey)> = self
             .placements
             .iter()
+            .filter(|(_, placement)| {
+                self.images
+                    .get(&placement.image)
+                    .is_some_and(|stored| stored.id.is_some())
+            })
             .filter(|(key, placement)| deleted(**key, placement))
             .map(|(&key, placement)| (key, placement.image))
             .collect();
