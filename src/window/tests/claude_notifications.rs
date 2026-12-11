@@ -180,6 +180,30 @@ fn a_file_that_isn_t_json_at_launch_shows_in_the_problems_box_and_gets_no_comman
 }
 
 #[gpui::test]
+fn a_file_that_can_t_be_read_at_launch_shows_in_the_problems_box_and_gets_no_command(
+    cx: &mut TestAppContext,
+) {
+    // A folder at the file's path can't be read as a file on any platform.
+    let folder = testing::folder("claude-notifications-unreadable-at-launch");
+    let path = folder.join("settings.json");
+    std::fs::create_dir(&path).unwrap();
+    let (window, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| claude_notifications::start_at(path.clone(), cx));
+    cx.run_until_parked();
+    assert_eq!(
+        problem_headings(&window, &mut cx),
+        [format!(
+            "Ruta didn't turn on Claude Code's notifications in {}:",
+            path.display()
+        )]
+    );
+    let lines = problems(&window, &mut cx);
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].starts_with("reading the file: "), "{lines:?}");
+    assert!(!palette_offers(&window, &mut cx));
+}
+
+#[gpui::test]
 fn the_pill_shows_once_a_terminal_runs_claude_and_the_file_lacks_the_key_and_the_hook(
     cx: &mut TestAppContext,
 ) {

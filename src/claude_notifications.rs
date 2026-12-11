@@ -60,10 +60,7 @@ fn read(then: fn(Offer) -> Offer, cx: &mut App) {
         let text = cx.background_spawn(async move { file::text(&path) }).await;
         let reading = text
             .map(|text| claude_settings::read(text.as_deref()))
-            // `Offer::read` keeps what Ruta knew, and the error is for whoever runs Ruta from
-            // a terminal.
-            .inspect_err(|error| eprintln!("ruta: Claude Code's settings: {error:#}"))
-            .ok();
+            .map_err(|error| format!("{error:#}"));
         cx.update(|cx| change(|offer| then(offer.read(reading)), cx));
     })
     .detach();
