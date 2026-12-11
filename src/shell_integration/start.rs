@@ -188,7 +188,7 @@ struct BashStart<'a> {
 impl<'a> BashStart<'a> {
     /// What bash started with `arguments` reads, or `None` when it gets no integration: when
     /// it runs a command (`-c`) or a script, which leaves it without a prompt, or is in POSIX
-    /// mode already (`--posix`).
+    /// mode already (`--posix` or `-o posix`).
     fn of(arguments: &'a [String]) -> Option<BashStart<'a>> {
         match arguments {
             [] => Some(BashStart::default()),
@@ -198,6 +198,8 @@ impl<'a> BashStart<'a> {
                     ..start
                 })
             }
+            // `-o posix` puts bash in POSIX mode, as `--posix` does.
+            [option, name, ..] if option == "-o" && name == "posix" => None,
             // `-o` and `-O` take the name of an option.
             [option, _, rest @ ..] if matches!(option.as_str(), "-o" | "+o" | "-O" | "+O") => {
                 BashStart::of(rest)

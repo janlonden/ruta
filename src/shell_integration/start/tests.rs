@@ -298,6 +298,8 @@ fn bash_that_runs_a_command_or_a_script_or_is_in_posix_mode_already_gets_no_inte
         &["-lc", "echo hi"],
         &["-l", "start.sh"],
         &["--posix"],
+        &["-o", "posix"],
+        &["-l", "-o", "posix"],
         &["--", "start.sh"],
     ] {
         assert_eq!(
