@@ -74,6 +74,17 @@ fn a_row_shows_the_line_from_its_indent_with_every_match_marked() {
 }
 
 #[test]
+fn a_match_in_the_indent_marks_only_what_the_row_shows() {
+    assert_eq!(marked(&hit(" ", "    x y")), "x[ ]y");
+    assert_eq!(marked(&hit("  x", "    x y")), "[x] y");
+    let line = format!("    {} end", "x".repeat(100));
+    assert_eq!(
+        marked(&hit("  x", &line)),
+        format!("[x]{}", &"x".repeat(100)[..77])
+    );
+}
+
+#[test]
 fn a_match_past_the_room_of_a_row_cuts_the_start_of_the_line() {
     let line = format!("    {}needle end", "x".repeat(100));
     let shown = marked(&hit("needle", &line));
@@ -268,8 +279,8 @@ fn a_search_that_found_nothing_says_no_match_and_whether_it_stopped_at_the_limit
 fn found_by_find(location: &crate::git::Location, token: &crate::cancel::Token) -> Vec<u32> {
     let query = PlainQuery::new("needle").unwrap();
     let mut lines = Vec::new();
-    find(location, false, &query, token, |batch| {
-        lines.extend(batch.iter().map(|(_, hit)| hit.position().line));
+    find(location, false, &query, token, |(_, hit)| {
+        lines.push(hit.position().line);
         true
     });
     lines
@@ -286,4 +297,63 @@ fn a_cancelled_search_hands_over_no_line_in_a_repo_or_a_folder() {
         drop(cancel);
         assert_eq!(found_by_find(&location, &token), Vec::<u32>::new());
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_line_is_handed_over_before_the_search_reads_the_next_file() {
+    let folder = crate::testing::folder("search-in-files-at-once");
+    crate::testing::write(&folder, "a.txt", "needle\n");
+    std::fs::create_dir(folder.join("sub")).unwrap();
+    let fifo = folder.join("sub/fifo");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let location = crate::git::locate(&folder);
+    let search = std::thread::spawn(move || {
+        let (_cancel, token) = crate::cancel::new();
+        let query = PlainQuery::new("needle").unwrap();
+        find(&location, false, &query, &token, |(_, hit)| {
+            sender.send(hit.position().line).is_ok()
+        });
+    });
+    // Opening the FIFO waits until the search opens it to read, which holds the search there.
+    let first = receiver.recv_timeout(std::time::Duration::from_secs(1));
+    std::fs::write(&fifo, "").unwrap();
+    search.join().unwrap();
+    assert_eq!(first, Ok(1));
+}
+
+#[test]
+fn a_search_in_a_repo_finds_the_lines_of_a_repo_inside_it() {
+    let repo = crate::testing::repo("search-in-files-nested", &[("a.txt", "needle\n")]);
+    let nested = repo.join("nested");
+    std::fs::create_dir(&nested).unwrap();
+    crate::testing::git(&nested, &["init", "-q"]);
+    crate::testing::write(&nested, "inner.txt", "x\nneedle\n");
+    crate::testing::write_bytes(&nested, "binary.txt", b"needle\0\n");
+    let (_cancel, token) = crate::cancel::new();
+    let query = PlainQuery::new("needle").unwrap();
+    let mut lines = Vec::new();
+    find(
+        &crate::git::locate(&repo),
+        false,
+        &query,
+        &token,
+        |(path, hit)| {
+            lines.push((crate::testing::slashed(&path), hit.position().line));
+            true
+        },
+    );
+    lines.sort();
+    assert_eq!(
+        lines,
+        [
+            ("a.txt".to_string(), 1),
+            ("nested/inner.txt".to_string(), 2)
+        ]
+    );
 }

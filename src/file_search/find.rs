@@ -13,13 +13,24 @@ use crate::git::{self, Location};
 const BATCH_SIZE: usize = 2_000;
 const BATCH_TIME: Duration = Duration::from_millis(100);
 
-/// Finds the files that the file tree of `location` shows, and hands them to `found` in
-/// batches, with paths relative to the root. Returns whether it stopped at `limit`. It stops
-/// early when `found` returns false or `token` is cancelled. It reads the file system and runs
-/// git, so call it off the main thread.
+/// Which files of the file tree `find` hands over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Files {
+    /// Every file that the file tree shows.
+    Every,
+    /// The files that `git grep --untracked` doesn't search: in a repo, those of a submodule
+    /// or of a repo inside the repo, and outside a repo every file.
+    BeyondGitGrep,
+}
+
+/// Finds `files` of the files that the file tree of `location` shows, and hands them to
+/// `found` in batches, with paths relative to the root. Returns whether it stopped at `limit`.
+/// It stops early when `found` returns false or `token` is cancelled. It reads the file system
+/// and runs git, so call it off the main thread.
 pub(crate) fn find(
     location: &Location,
     show_ignored: bool,
+    files: Files,
     limit: usize,
     token: &Token,
     found: impl FnMut(Vec<PathBuf>) -> bool,
@@ -38,8 +49,8 @@ pub(crate) fn find(
                 // Git lists a submodule or a repo inside the repo as one entry. The file tree
                 // shows the files inside it, and git ignores none of them.
                 Entry::Folder => walk(root, path, &mut batches),
-                Entry::File => batches.push(path),
-                Entry::Skipped => Ok(()),
+                Entry::File if files == Files::Every => batches.push(path),
+                Entry::File | Entry::Skipped => Ok(()),
             }
         }),
         None => walk(root, PathBuf::new(), &mut batches),
@@ -112,9 +123,8 @@ pub(crate) enum Stop {
     Cancelled,
 }
 
-/// What a search found and hasn't handed over yet: files of the file search, or lines of the
-/// search in files.
-pub(crate) struct Batches<'a, T, F> {
+/// The files that the file search found and hasn't handed over yet.
+struct Batches<'a, T, F> {
     found: F,
     token: &'a Token,
     batch: Vec<T>,
@@ -128,7 +138,7 @@ pub(crate) struct Batches<'a, T, F> {
 impl<'a, T, F: FnMut(Vec<T>) -> bool> Batches<'a, T, F> {
     /// Batches that hand each batch to `found` and stop at `limit` items, or once `found`
     /// returns false or `token` is cancelled, because nothing reads them any more.
-    pub(crate) fn new(found: F, limit: usize, token: &'a Token) -> Batches<'a, T, F> {
+    fn new(found: F, limit: usize, token: &'a Token) -> Batches<'a, T, F> {
         Batches {
             found,
             token,
@@ -145,7 +155,7 @@ impl<'a, T, F: FnMut(Vec<T>) -> bool> Batches<'a, T, F> {
     ///
     /// Returns `Stop::Limit` at the limit, and `Stop::Cancelled` once `found` returned false
     /// or the token was cancelled.
-    pub(crate) fn push(&mut self, item: T) -> Result<(), Stop> {
+    fn push(&mut self, item: T) -> Result<(), Stop> {
         if self.token.is_cancelled() {
             return Err(Stop::Cancelled);
         }
@@ -165,7 +175,7 @@ impl<'a, T, F: FnMut(Vec<T>) -> bool> Batches<'a, T, F> {
     /// # Errors
     ///
     /// Returns `Stop::Cancelled` when `found` returned false.
-    pub(crate) fn send(&mut self) -> Result<(), Stop> {
+    fn send(&mut self) -> Result<(), Stop> {
         self.sent = Instant::now();
         if self.batch.is_empty() || (self.found)(std::mem::take(&mut self.batch)) {
             Ok(())
