@@ -190,35 +190,46 @@ struct Part<'a> {
 }
 
 impl Part<'_> {
+    /// The part that `metadata` describes. Kitty's protocol takes the keys in any order, so a
+    /// payload in base64 adds nothing also when `p=` comes after `e=1`.
     fn of(metadata: &[u8]) -> Part<'_> {
         let start = Part {
             id: b"",
             done: true,
             field: Some(Field::Title),
         };
-        metadata
-            .split(|&byte| byte == b':')
-            .filter_map(|pair| split_once(pair, b'='))
-            .fold(start, |part, (key, value)| match key {
-                b"i" => Part { id: value, ..part },
-                b"d" => Part {
-                    done: value != b"0",
-                    ..part
+        let pairs = || {
+            metadata
+                .split(|&byte| byte == b':')
+                .filter_map(|pair| split_once(pair, b'='))
+        };
+        let part = pairs().fold(start, |part, (key, value)| match key {
+            b"i" => Part { id: value, ..part },
+            b"d" => Part {
+                done: value != b"0",
+                ..part
+            },
+            b"p" => Part {
+                field: match value {
+                    b"title" => Some(Field::Title),
+                    b"body" => Some(Field::Body),
+                    _ => None,
                 },
-                b"p" => Part {
-                    field: match value {
-                        b"title" => Some(Field::Title),
-                        b"body" => Some(Field::Body),
-                        _ => None,
-                    },
-                    ..part
-                },
-                b"e" if value == b"1" => Part {
-                    field: None,
-                    ..part
-                },
-                _ => part,
-            })
+                ..part
+            },
+            _ => part,
+        });
+        let encoding = pairs()
+            .rfind(|&(key, _)| key == b"e")
+            .map(|(_, value)| value);
+        if encoding == Some(b"1") {
+            Part {
+                field: None,
+                ..part
+            }
+        } else {
+            part
+        }
     }
 }
 

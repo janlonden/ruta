@@ -41,15 +41,23 @@ fn valid_sequence(random: &mut Random) -> Vec<u8> {
             "777;notify;{text};{}",
             random.pick(TEXTS).unwrap_or_default()
         ),
-        4 => format!(
-            "99;i={}:d={}:p={}:e={};{text}",
-            random.below(3),
-            random.below(2),
-            random
-                .pick(&["title", "body", "close", "icon"])
-                .unwrap_or_default(),
-            random.below(2),
-        ),
+        4 => {
+            // Kitty's protocol takes the keys of the metadata in any order.
+            let mut keys = [
+                format!("i={}", random.below(3)),
+                format!("d={}", random.below(2)),
+                format!(
+                    "p={}",
+                    random
+                        .pick(&["title", "body", "close", "icon"])
+                        .unwrap_or_default()
+                ),
+                format!("e={}", random.below(2)),
+            ];
+            keys.rotate_left(random.below(4));
+            keys.swap(random.below(4), random.below(4));
+            format!("99;{};{text}", keys.join(":"))
+        }
         5 => format!(
             "133;{}",
             random.pick(&["A", "B", "C", "D"]).unwrap_or_default()
@@ -176,6 +184,17 @@ fn each_generated_osc_sequence_keeps_the_rules_of_its_kind() {
             if let Sequence::Cut(_) = sequence {
                 assert_eq!(folder(sequence), None, "case {case}: {output:?}");
                 assert_eq!(command_mark(sequence), None, "case {case}: {output:?}");
+            }
+            // "Ruta doesn't decode a base64 payload (`e=1`), so it adds nothing either."
+            if let (Sequence::Whole(_), [b'9', b'9', b';', rest @ ..]) = (sequence, bytes) {
+                let metadata = rest.split(|&byte| byte == b';').next().unwrap_or_default();
+                let encoding = metadata
+                    .split(|&byte| byte == b':')
+                    .rev()
+                    .find_map(|pair| pair.strip_prefix(b"e="));
+                if encoding == Some(b"1") {
+                    assert_eq!(notification, None, "case {case}: {output:?}");
+                }
             }
             // "OSC 9 followed by a number and a semicolon ... is a ConEmu command and posts
             // nothing."
