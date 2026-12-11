@@ -125,13 +125,13 @@ pub(crate) fn value(setting: Setting, config: &Config, defaults: &Defaults) -> V
     }
 }
 
-/// A shell's program and arguments apart by spaces, with a word that holds a space in double
-/// quotes, as `words` reads it back.
+/// A shell's program and arguments apart by spaces, with a word that holds a space or is empty
+/// in double quotes, as `words` reads it back.
 fn shell_text(shell: &Shell) -> String {
     std::iter::once(&shell.program)
         .chain(&shell.args)
         .map(|word| {
-            if word.contains(char::is_whitespace) {
+            if word.is_empty() || word.contains(char::is_whitespace) {
                 format!("\"{word}\"")
             } else {
                 word.clone()

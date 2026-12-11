@@ -304,6 +304,23 @@ fn a_shell_is_written_as_its_words_with_quotes_keeping_spaces() {
 }
 
 #[test]
+fn a_shell_with_an_empty_argument_shows_it_in_quotes_and_writes_nothing_when_unchanged() {
+    let config = Config::parse("shell = [\"zsh\", \"-c\", \"\"]\n", Platform::MacOs).unwrap();
+    let shown = value(Setting::Shell, &config, &defaults());
+    let shown = shown.as_text();
+    assert_eq!(commit(Setting::Shell, shown, shown), Commit::Unchanged);
+    assert_eq!(shown, "zsh -c \"\"");
+    assert_eq!(
+        commit(Setting::Shell, "sh \"\" -l", shown),
+        Commit::Write(Written::Words(vec![
+            "sh".into(),
+            String::new(),
+            "-l".into()
+        ]))
+    );
+}
+
+#[test]
 fn a_text_is_written_as_typed_and_the_config_check_judges_it() {
     assert_eq!(
         commit(Setting::Editor, "", "vim"),
