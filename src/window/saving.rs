@@ -5,7 +5,7 @@
 
 use gpui::{App, Bounds, Context, Window};
 
-use super::{NewShell, RutaWindow, TakeOut, home_folder};
+use super::{NewShell, RutaWindow, ShellToShow, TakeOut, home_folder};
 use crate::arrangement::Arrangement;
 use crate::confirmation_view::ask_before_ending;
 use crate::ending::Close;
@@ -37,10 +37,7 @@ impl RutaWindow {
             // A shell that ended since the launch listed it takes its terminal out, as an exit
             // does.
             let (started, take_out): (_, TakeOut) = if let Some(hosted) = terminal.shell {
-                (
-                    RutaWindow::attach_shell(hosted, folder, cx),
-                    Arrangement::exit,
-                )
+                (ShellToShow::attach(hosted, folder, cx), Arrangement::exit)
             } else {
                 let file = terminal.terminal_file.as_deref();
                 let start = NewShell {

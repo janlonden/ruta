@@ -132,6 +132,15 @@ struct ShellToShow {
     shell: Shell,
 }
 
+impl ShellToShow {
+    /// `hosted`, a shell that runs in the shell host, or `None` when it ended since the launch
+    /// listed it.
+    fn attach(hosted: ShellId, saved_folder: &Path, cx: &App) -> Option<ShellToShow> {
+        let (pty, events, shell) = shell_host::attach(hosted, saved_folder, cx)?;
+        Some(ShellToShow { pty, events, shell })
+    }
+}
+
 impl RutaWindow {
     /// The options of a window at `bounds`, or centered on the screen.
     pub(crate) fn options(bounds: Option<Bounds<Pixels>>, cx: &App) -> WindowOptions {
@@ -535,13 +544,6 @@ impl RutaWindow {
                 crate::claude_session::resume_line(session, Platform::current()).into_bytes(),
             );
         }
-        Some(ShellToShow { pty, events, shell })
-    }
-
-    /// `hosted`, a shell that runs in the shell host, or `None` when it ended since the launch
-    /// listed it.
-    fn attach_shell(hosted: ShellId, saved_folder: &Path, cx: &App) -> Option<ShellToShow> {
-        let (pty, events, shell) = shell_host::attach(hosted, saved_folder, cx)?;
         Some(ShellToShow { pty, events, shell })
     }
 
