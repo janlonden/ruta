@@ -84,6 +84,33 @@ fn a_deleted_file_shows_that_it_was_deleted_and_shows_again_when_it_is_written(
 }
 
 #[gpui::test]
+fn a_deleted_image_shows_that_it_was_deleted_and_shows_again_when_it_is_written(
+    cx: &mut TestAppContext,
+) {
+    let gray = Rgb {
+        r: 128,
+        g: 128,
+        b: 128,
+    };
+    let (window, mut cx, path) = window_with_file(
+        "reload-deleted-image",
+        "a.png",
+        &png(40, 40, gray),
+        size(px(1200.), px(800.)),
+        cx,
+    );
+    std::fs::remove_file(&path).unwrap();
+    wait_for("the preview says the image was deleted", &mut cx, |cx| {
+        preview(&window, cx) == Some(Preview::Message("The file was deleted.".into()))
+    });
+
+    std::fs::write(&path, png(40, 40, gray)).unwrap();
+    wait_for("the preview shows the image again", &mut cx, |cx| {
+        preview(&window, cx) == Some(Preview::Image(path.clone()))
+    });
+}
+
+#[gpui::test]
 fn rendered_markdown_reloads_after_a_write_and_keeps_its_scroll(cx: &mut TestAppContext) {
     // Over 4 KB, so Kit parses the file in the background.
     let paragraphs = |word: &str| format!("A {word}.\n\n").repeat(600);

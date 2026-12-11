@@ -120,6 +120,20 @@ fn a_file_that_is_gone_when_the_preview_reloads_it_was_deleted() {
 }
 
 #[test]
+fn a_missing_image_gets_the_message_of_a_missing_or_deleted_file() {
+    let folder = testing::folder("preview-missing-image");
+    let path = folder.join("gone.png");
+    assert_eq!(
+        load(&Target::File(path.clone()), &folder, Load::Open),
+        Preview::Message("The file `gone.png` doesn't exist.".into())
+    );
+    assert_eq!(
+        load(&Target::File(path), &folder, Load::Reload),
+        Preview::Message("The file was deleted.".into())
+    );
+}
+
+#[test]
 fn found_tells_a_file_from_a_folder_and_from_nothing() {
     let folder = testing::folder("preview-found");
     write(&folder, "docs/a.md", "# A\n");
