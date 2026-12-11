@@ -70,7 +70,7 @@ pub(crate) fn find(
 fn walk<F: FnMut(Vec<PathBuf>) -> bool>(
     root: &Path,
     folder: PathBuf,
-    batches: &mut Batches<'_, PathBuf, F>,
+    batches: &mut Batches<'_, F>,
 ) -> Result<(), Stop> {
     let mut folders = vec![folder];
     while let Some(folder) = folders.pop() {
@@ -124,21 +124,21 @@ pub(crate) enum Stop {
 }
 
 /// The files that the file search found and hasn't handed over yet.
-struct Batches<'a, T, F> {
+struct Batches<'a, F> {
     found: F,
     token: &'a Token,
-    batch: Vec<T>,
-    /// The items found so far.
+    batch: Vec<PathBuf>,
+    /// The files found so far.
     count: usize,
     limit: usize,
     /// When the last batch went out.
     sent: Instant,
 }
 
-impl<'a, T, F: FnMut(Vec<T>) -> bool> Batches<'a, T, F> {
-    /// Batches that hand each batch to `found` and stop at `limit` items, or once `found`
+impl<'a, F: FnMut(Vec<PathBuf>) -> bool> Batches<'a, F> {
+    /// Batches that hand each batch to `found` and stop at `limit` files, or once `found`
     /// returns false or `token` is cancelled, because nothing reads them any more.
-    fn new(found: F, limit: usize, token: &'a Token) -> Batches<'a, T, F> {
+    fn new(found: F, limit: usize, token: &'a Token) -> Batches<'a, F> {
         Batches {
             found,
             token,
@@ -149,13 +149,13 @@ impl<'a, T, F: FnMut(Vec<T>) -> bool> Batches<'a, T, F> {
         }
     }
 
-    /// Adds `item`, and hands over the batch when it is full or old enough.
+    /// Adds `file`, and hands over the batch when it is full or old enough.
     ///
     /// # Errors
     ///
     /// Returns `Stop::Limit` at the limit, and `Stop::Cancelled` once `found` returned false
     /// or the token was cancelled.
-    fn push(&mut self, item: T) -> Result<(), Stop> {
+    fn push(&mut self, file: PathBuf) -> Result<(), Stop> {
         if self.token.is_cancelled() {
             return Err(Stop::Cancelled);
         }
@@ -163,14 +163,14 @@ impl<'a, T, F: FnMut(Vec<T>) -> bool> Batches<'a, T, F> {
             return Err(Stop::Limit);
         }
         self.count += 1;
-        self.batch.push(item);
+        self.batch.push(file);
         if self.batch.len() == BATCH_SIZE || self.sent.elapsed() >= BATCH_TIME {
             self.send()?;
         }
         Ok(())
     }
 
-    /// Hands over the items that haven't gone out yet.
+    /// Hands over the files that haven't gone out yet.
     ///
     /// # Errors
     ///
