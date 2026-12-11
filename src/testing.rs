@@ -94,16 +94,87 @@ pub(crate) fn slashed(path: &Path) -> String {
         .join("/")
 }
 
-/// An empty folder under the temp folder, with its resolved path. Each call gets a new one.
+/// An empty folder under the folder of the run, with its resolved path. Each call gets a new
+/// one, which is deleted when the thread that made it ends. The test harness runs each test on
+/// a thread of its own and waits for that thread to end, so the folder goes when the test
+/// ends, also when the test fails.
 pub(crate) fn folder(name: &str) -> PathBuf {
+    let folder = new_folder(name);
+    TEST_FOLDERS.with(|folders| folders.0.borrow_mut().push(folder.clone()));
+    folder
+}
+
+/// An empty folder like `folder` that outlives the test that makes it, for what the tests of
+/// a run share, such as one shell host. It goes with the folder of the run.
+pub(crate) fn shared_folder(name: &str) -> PathBuf {
+    new_folder(name)
+}
+
+thread_local! {
+    /// The folders that `folder` made on this thread.
+    static TEST_FOLDERS: TestFolders = const { TestFolders(std::cell::RefCell::new(Vec::new())) };
+}
+
+/// The folders of one test, which are deleted when its thread ends.
+struct TestFolders(std::cell::RefCell<Vec<PathBuf>>);
+
+impl Drop for TestFolders {
+    fn drop(&mut self) {
+        for folder in self.0.get_mut().drain(..) {
+            // A shell of the test may still write into the folder. What stays is deleted with
+            // the folder of the run.
+            let _ = std::fs::remove_dir_all(folder);
+        }
+    }
+}
+
+/// A new empty folder in the folder of the run, with its resolved path.
+fn new_folder(name: &str) -> PathBuf {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let folder = std::env::temp_dir().join(format!("ruta-{name}-{}-{n}", std::process::id()));
+    let folder = run_folder().join(format!("{name}-{n}"));
+    // A run of an earlier process with the same id may have left the folder.
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     without_verbatim_prefix(folder.canonicalize().unwrap())
 }
+
+/// The folder of this run of the tests in the temp folder.
+static RUN_FOLDER: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// The folder of this run of the tests, which holds every folder that a test makes, so that
+/// one deletion at the end of the run removes what the tests left. The process id in its name
+/// keeps the runs of two checkouts apart. The name is short, because a socket's path has room
+/// for 103 bytes on macOS, and a test's socket lies three folders deep in a folder of a test.
+fn run_folder() -> &'static Path {
+    RUN_FOLDER.get_or_init(|| {
+        delete_run_folder_at_exit();
+        std::env::temp_dir().join(format!("ruta-{}", std::process::id()))
+    })
+}
+
+/// Has the process delete the folder of the run when it exits, after the last test. The test
+/// harness exits through `exit` of the C library, also when a test failed.
+#[cfg(unix)]
+fn delete_run_folder_at_exit() {
+    extern "C" fn delete() {
+        if let Some(folder) = RUN_FOLDER.get() {
+            // Nothing is left to report to at exit, and the system empties the temp folder.
+            let _ = std::fs::remove_dir_all(folder);
+        }
+    }
+    // The C library refuses only when its list of functions is full. The folder then stays,
+    // as it does after a run that crashed.
+    // SAFETY: `atexit` only stores the address of `delete`, a function that takes no argument,
+    // returns nothing and doesn't unwind, as the C library calls it.
+    let _ = unsafe { libc::atexit(delete) };
+}
+
+/// The tests run on Windows only in CI, whose machine is thrown away after the run, so the
+/// folder of the run stays there.
+#[cfg(windows)]
+fn delete_run_folder_at_exit() {}
 
 /// Puts a program at `program` that sleeps for the seconds of its argument, as `sleep` does,
 /// so a test can run a command with the program's file name. Fails the test when the program
@@ -160,7 +231,9 @@ fn built_sleep() -> &'static Path {
         int main(int argc, char **argv) { sleep(argc > 1 ? atoi(argv[1]) : 0); return 0; }\n";
     static BUILT: OnceLock<PathBuf> = OnceLock::new();
     BUILT.get_or_init(|| {
-        let path = folder("sleep").join("sleep");
+        // Every test that installs the program copies this one file, so it outlives the test
+        // that builds it.
+        let path = shared_folder("sleep").join("sleep");
         let mut cc = Command::new("cc")
             .args(["-x", "c", "-o"])
             .arg(&path)
