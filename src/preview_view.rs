@@ -51,8 +51,9 @@ const SETTLE: Duration = Duration::from_millis(100);
 /// What the preview asks of the window.
 pub(crate) enum PreviewEvent {
     Close,
-    /// A link in Rendered Markdown leads to this folder.
-    ShowInFileManager(PathBuf),
+    /// A link in Rendered Markdown leads to this folder, which opens in the file manager
+    /// (`docs/design.md`, Rendered Markdown).
+    OpenFolder(PathBuf),
 }
 
 /// The preview over the grid.
@@ -230,7 +231,7 @@ impl PreviewView {
                 Link::File(path) | Link::Missing(path) => {
                     this.open(Target::File(path), window, cx);
                 }
-                Link::Folder(path) => cx.emit(PreviewEvent::ShowInFileManager(path)),
+                Link::Folder(path) => cx.emit(PreviewEvent::OpenFolder(path)),
                 Link::Anchor(anchor) => {
                     view.update(cx, |view, cx| view.scroll_to_heading(&anchor, cx));
                 }
