@@ -320,11 +320,45 @@ fn a_line_is_handed_over_before_the_search_reads_the_next_file() {
             sender.send(hit.position().line).is_ok()
         });
     });
-    // Opening the FIFO waits until the search opens it to read, which holds the search there.
-    let first = receiver.recv_timeout(std::time::Duration::from_secs(1));
-    std::fs::write(&fifo, "").unwrap();
+    // The search waits in its open of the FIFO until the test opens it to write.
+    let first = receiver.recv_timeout(std::time::Duration::from_secs(5));
+    release(&fifo, &receiver);
     search.join().unwrap();
     assert_eq!(first, Ok(1));
+}
+
+/// Opens `fifo` to write and closes it, again and again, until the search that reads it and
+/// sends on `receiver` has ended. It fails the test after 10 seconds, without waiting for the
+/// search. One open is not enough on macOS: a writer that closes while the reader's open still
+/// sleeps can leave the reader waiting in `read` with no writer (`docs/facts.md`, macOS).
+#[cfg(unix)]
+fn release(fifo: &std::path::Path, receiver: &std::sync::mpsc::Receiver<u32>) {
+    use std::os::unix::fs::OpenOptionsExt;
+    use std::sync::mpsc::RecvTimeoutError;
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    loop {
+        // Without `O_NONBLOCK` the open would wait for a reader, which the search may never be.
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(fifo)
+        {
+            Ok(writer) => drop(writer),
+            Err(error) => assert_eq!(
+                error.raw_os_error(),
+                Some(libc::ENXIO),
+                "the FIFO can't be opened to write: {error}"
+            ),
+        }
+        if receiver.recv_timeout(Duration::from_millis(50)) == Err(RecvTimeoutError::Disconnected) {
+            return;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "the search still waits on the FIFO"
+        );
+    }
 }
 
 #[test]
