@@ -75,12 +75,30 @@ const NOTIFY_AFTER: Duration = Duration::from_millis(100);
 /// exit code 1, between the marks that a shell with integration prints around it.
 const LONG_FAILURE: &[u8] = b"printf '\\033]133;C\\007'; sleep 0.6; printf '\\033]133;D;1\\007'\r";
 
+/// Waits until the title of terminal `id` shows `sleep`, and then, with the window's clock
+/// standing, until the shell's `D` mark of exit code 1 has reached the terminal. A clock that
+/// moves on every check passes the half second that "Notifications" in `docs/design.md` gives
+/// a late `D` mark long before a loaded machine has carried the mark through the shell host.
+fn wait_for_the_failed_sleep(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) {
+    wait_for("the title shows sleep", cx, |cx| {
+        title(window, id, cx) == "sleep"
+    });
+    testing::wait_for("the D mark reaches the terminal", || {
+        exit_status(window, id, cx) == ExitStatus::Failed(1)
+    });
+}
+
 #[gpui::test]
 fn a_long_command_that_fails_in_a_terminal_without_the_focus_gets_the_red_mark_and_a_notification(
     cx: &mut TestAppContext,
 ) {
     let (window, mut cx, second) = open_two("ended-long", cx);
     write_to_shell(&window, second, LONG_FAILURE, &mut cx);
+    wait_for_the_failed_sleep(&window, second, &mut cx);
     wait_for("the red ended mark", &mut cx, |cx| {
         mark(&window, second, cx) == Mark::Ended(Ending::Failed)
     });
@@ -147,6 +165,7 @@ fn a_notification_sequence_after_a_long_command_posts_beside_the_ended_marks_not
           printf '\\033]777;notify;Gemini CLI;Waiting for you\\007'\r",
         &mut cx,
     );
+    wait_for_the_failed_sleep(&window, second, &mut cx);
     wait_for("two notifications", &mut cx, |cx| {
         notifications(cx).len() == 2
     });
