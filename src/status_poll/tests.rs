@@ -258,6 +258,19 @@ fn the_folder_poll_runs_for_a_running_command_and_for_a_shell_away_from_its_repo
 }
 
 #[test]
+fn the_folder_poll_runs_for_a_shell_that_reports_its_folder_without_marks() {
+    let (arrangement, first, _) = two_started();
+    let asked = Instant::now();
+    // nu's prompt prints OSC 7 and no OSC 133 mark, so nothing tells when a command starts.
+    let unmarked = Probed {
+        at_prompt: false,
+        ..idle_in(first, "/home/jan", Some("/home/jan"))
+    };
+    let poll = after_round(&arrangement, &[unmarked], asked);
+    assert!(!poll.folder_poll_rests(first, CommandReport::default()));
+}
+
+#[test]
 fn a_command_that_starts_after_the_probe_asked_ends_the_rest_until_the_next_round() {
     let (arrangement, first, _) = two_started();
     let start = Instant::now();

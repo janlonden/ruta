@@ -49,7 +49,8 @@ pub(crate) struct StatusPoll {
 struct LastRound {
     /// When the probe started to ask about the shells.
     asked: Instant,
-    /// The terminals whose shell the probe found idle in the folder it reported last.
+    /// The terminals whose shell the probe found idle at its prompt in the folder it reported
+    /// last.
     resting: HashSet<TerminalId>,
     /// Whether the round found every shell idle at its prompt with no notification that waits
     /// for a round.
@@ -138,6 +139,7 @@ impl StatusPoll {
             .iter()
             .filter(|probed| {
                 probed.answer.foreground.is_none()
+                    && probed.at_prompt
                     && probed.reported_folder.is_some()
                     && probed.answer.folder == probed.reported_folder
             })
@@ -180,9 +182,10 @@ impl StatusPoll {
 
     /// Whether the folder poll rests for terminal `id`, whose shell reported `report` in its
     /// OSC 133 marks (`docs/design.md`, Sidebar). It rests while the last round found the shell
-    /// idle in the folder it reported last, and no command started since the probe asked. The
-    /// shell then reports a new folder at its next prompt, so the window needn't ask the
-    /// system for it.
+    /// idle at its prompt in the folder it reported last, and no command started since the
+    /// probe asked. The shell then reports a new folder at its next prompt, so the window
+    /// needn't ask the system for it. A shell that prints no marks, such as nu, which may
+    /// report its folder, tells of no command that starts, so its folder poll runs.
     pub(crate) fn folder_poll_rests(&self, id: TerminalId, report: CommandReport) -> bool {
         self.last_round
             .as_ref()

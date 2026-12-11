@@ -630,10 +630,10 @@ fn sidebar_folder(
         .unwrap()
 }
 
-/// Opens a window whose `/bin/sh` reports its folder in OSC 7 once, as shell integration does
-/// at each prompt, and waits until a round of the status poll has found it idle there, so
-/// that the folder poll rests. The status round was the last thing the clock moved for.
-/// Returns the folder and the terminal.
+/// Opens a window whose `/bin/sh` prints the `A` mark and reports its folder in OSC 7 once, as
+/// shell integration does at each prompt, and waits until a round of the status poll has found
+/// it idle there, so that the folder poll rests. The status round was the last thing the clock
+/// moved for. Returns the folder and the terminal.
 fn open_with_resting_folder_poll(
     name: &str,
     cx: &mut TestAppContext,
@@ -646,7 +646,10 @@ fn open_with_resting_folder_poll(
     let folder = testing::folder(name);
     let (window, mut cx) = open_without_sidebar(&folder, cx);
     let id = focused(&window, &mut cx);
-    testing::type_line_at_once(r#"printf '\033]7;file://%s\007' "$PWD""#, &mut cx);
+    testing::type_line_at_once(
+        r#"printf '\033]133;A\007\033]7;file://%s\007' "$PWD""#,
+        &mut cx,
+    );
     wait_for("the folder poll rests", &mut cx, |cx| {
         window
             .read_with(cx, RutaWindow::focused_folder_poll_rests)
@@ -741,6 +744,42 @@ fn a_command_that_starts_ends_the_rest_and_the_folder_follows_it_each_folder_int
         marked
     });
 
+    cx.executor().advance_clock(FOLDER_INTERVAL);
+    cx.run_until_parked();
+    assert_eq!(sidebar_folder(&window, &mut cx), Some(second));
+}
+
+#[gpui::test]
+fn a_shell_that_reports_its_folder_without_marks_keeps_the_quarter_second_rounds(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("unmarked");
+    let (window, mut cx) = open_without_sidebar(&folder, cx);
+    let id = focused(&window, &mut cx);
+    // As nu's prompt does: OSC 7 and no OSC 133 mark.
+    testing::type_line_at_once(r#"printf '\033]7;file://%s\007' "$PWD""#, &mut cx);
+    testing::wait_for("the window has the report", || {
+        cx.run_until_parked();
+        window
+            .read_with(&cx, |this, cx| {
+                this.terminal(id).unwrap().read(cx).pty().reported_folder()
+            })
+            .unwrap()
+            .is_some()
+    });
+    for _ in 0..4 {
+        cx.executor().advance_clock(STATUS_INTERVAL);
+        cx.run_until_parked();
+    }
+    assert!(
+        !window
+            .read_with(&cx, RutaWindow::focused_folder_poll_rests)
+            .unwrap()
+    );
+
+    let second = testing::folder("unmarked-cd");
+    testing::type_line_at_once(&format!("cd '{}'", second.display()), &mut cx);
+    wait_for_shell(&window, id, &second, false, &mut cx);
     cx.executor().advance_clock(FOLDER_INTERVAL);
     cx.run_until_parked();
     assert_eq!(sidebar_folder(&window, &mut cx), Some(second));
