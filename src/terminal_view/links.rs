@@ -17,7 +17,7 @@ use crate::character_cells::{self, Column, Line};
 use crate::command::Platform;
 use crate::images;
 use crate::keys::Modifiers;
-use crate::links::{self, Character, Hover, Places, Target, TextLink};
+use crate::links::{self, Character, FoundPath, Hover, Places, Target, TextLink};
 use crate::menu::TextMenuLink;
 use crate::preview;
 use crate::pty::Pty;
@@ -33,24 +33,6 @@ pub(super) struct HeldModifier {
     folders: Folders,
     /// The check whether one of the paths in `hover` names a file.
     _check: Option<Task<()>>,
-}
-
-/// The paths of a check that found a file, and the index of that file. The view keeps them
-/// after the link modifier goes up, until the pointer leaves the path, because a path is a link
-/// in the context menu when its check has finished before the right-click (`docs/design.md`,
-/// Mouse).
-pub(super) struct FoundPath {
-    paths: Vec<TextLink>,
-    file: usize,
-}
-
-impl FoundPath {
-    /// Whether the pointer at `pointer` is on the path that names the file.
-    fn is_at(&self, pointer: character_cells::Point) -> bool {
-        self.paths
-            .get(self.file)
-            .is_some_and(|link| link.has_character_cell(pointer))
-    }
 }
 
 /// The folders that a path in the text resolves against.
@@ -141,11 +123,10 @@ impl TerminalView {
         modifiers: Modifiers,
         cx: &mut Context<Self>,
     ) {
-        if let Some(found) = &self.found_path
-            && !position.is_some_and(|position| found.is_at(self.point_at(position).0))
-        {
-            self.found_path = None;
-        }
+        self.found_path = self
+            .found_path
+            .take()
+            .and_then(|found| found.kept_at(position.map(|position| self.point_at(position).0)));
         if !links::is_link_modifier(modifiers, Platform::current()) {
             self.hide_link(cx);
             return;
@@ -205,24 +186,16 @@ impl TerminalView {
         }
     }
 
-    /// Shows the path at index `file` of `paths` when their check found it names a file and the
-    /// pointer is still on them.
-    fn show_checked(&mut self, paths: &[TextLink], file: Option<usize>, cx: &mut Context<Self>) {
+    /// Shows the path that a check `found` when the pointer is still on the paths of the check.
+    fn show_checked(&mut self, found: FoundPath, cx: &mut Context<Self>) {
         let Some(held) = &mut self.held_modifier else {
             return;
         };
-        let Some(hover) = held
-            .hover
-            .as_ref()
-            .and_then(|hover| hover.checked(paths, file))
-        else {
+        let Some(hover) = held.hover.as_ref().and_then(|hover| hover.checked(&found)) else {
             return;
         };
         held.hover = Some(hover);
-        self.found_path = file.map(|file| FoundPath {
-            paths: paths.to_vec(),
-            file,
-        });
+        self.found_path = Some(found);
         cx.notify();
     }
 
@@ -269,7 +242,7 @@ impl TerminalView {
         // file.
         self.found_path
             .as_ref()
-            .and_then(|found| hover.checked(&found.paths, Some(found.file)))
+            .and_then(|found| hover.checked(found))
             .unwrap_or(hover)
             .shown()
             .cloned()
@@ -305,14 +278,18 @@ impl TerminalView {
 /// shows it when the pointer is still on the paths.
 fn check_paths(paths: Vec<TextLink>, cx: &mut Context<TerminalView>) -> Task<()> {
     cx.spawn(async move |this, cx| {
-        let (paths, file) = cx
+        let found = cx
             .background_spawn(async move {
                 let file = links::first_link(paths.iter().map(|path| &path.target), preview::found);
-                (paths, file)
+                FoundPath::new(paths, file)
             })
             .await;
+        // A check that found no file changes nothing.
+        let Some(found) = found else {
+            return;
+        };
         // The update fails only once the terminal is gone, and then nothing shows the link.
-        this.update(cx, |this, cx| this.show_checked(&paths, file, cx))
+        this.update(cx, |this, cx| this.show_checked(found, cx))
             .ok();
     })
 }

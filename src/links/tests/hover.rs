@@ -56,19 +56,33 @@ fn a_url_shows_at_once_and_paths_wait_for_their_check() {
     assert_eq!(Hover::new(at(4), Vec::new(), at(4)..=at(4)).shown(), None);
 }
 
+/// What a check of `paths()` found when the one at index `file` names a file.
+fn found(file: usize) -> FoundPath {
+    FoundPath::new(paths(), Some(file)).unwrap()
+}
+
 #[test]
 fn the_path_that_the_check_finds_shows() {
-    let checked = on_paths().checked(&paths(), Some(1)).unwrap();
+    let checked = on_paths().checked(&found(1)).unwrap();
     assert_eq!(checked.shown(), Some(&paths()[1]));
 }
 
 #[test]
 fn a_check_that_finds_no_file_or_comes_after_the_pointer_left_changes_nothing() {
-    assert_eq!(on_paths().checked(&paths(), None), None);
+    assert_eq!(FoundPath::new(paths(), None), None);
     let elsewhere = Hover::new(at(30), Vec::new(), at(30)..=at(30));
-    assert_eq!(elsewhere.checked(&paths(), Some(0)), None);
+    assert_eq!(elsewhere.checked(&found(0)), None);
     let other = Hover::new(at(4), paths()[1..].to_vec(), at(2)..=at(12));
-    assert_eq!(other.checked(&paths(), Some(0)), None);
+    assert_eq!(other.checked(&found(0)), None);
+}
+
+#[test]
+fn a_found_path_stays_until_the_pointer_leaves_the_path_that_names_the_file() {
+    // The file is `src/grid.rs` over the columns 2 to 15.
+    assert_eq!(found(1).kept_at(Some(at(2))), Some(found(1)));
+    assert_eq!(found(1).kept_at(Some(at(15))), Some(found(1)));
+    assert_eq!(found(1).kept_at(Some(at(16))), None);
+    assert_eq!(found(1).kept_at(None), None);
 }
 
 #[test]

@@ -95,7 +95,7 @@ pub(crate) struct TerminalView {
     /// Present while the link modifier is held, once the pointer has been over the text.
     held_modifier: Option<links::HeldModifier>,
     /// The path that the last check found, while the pointer stays on it.
-    found_path: Option<links::FoundPath>,
+    found_path: Option<crate::links::FoundPath>,
     /// The line under the pointer that the last search for a link read.
     link_line: links::LineBuffer,
     /// The top left corner of the text in window coordinates, from the last paint.

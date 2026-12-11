@@ -130,14 +130,14 @@ impl Hover {
         }
     }
 
-    /// The hover after the check of `paths` found that the one at index `file` names a file, or
-    /// `None` when nothing changes: no path names a file, or the pointer has left the paths.
+    /// The hover after a check `found` the path that names a file, or `None` when nothing
+    /// changes, because the pointer has left the paths of the check.
     #[must_use]
-    pub(crate) fn checked(&self, paths: &[TextLink], file: Option<usize>) -> Option<Hover> {
+    pub(crate) fn checked(&self, found: &FoundPath) -> Option<Hover> {
         match self {
-            Hover::Paths { paths: checked, .. } if checked == paths => file
-                .and_then(|file| checked.get(file))
-                .map(|link| Hover::Link(link.clone())),
+            Hover::Paths { paths, .. } if *paths == found.paths => {
+                paths.get(found.file).map(|link| Hover::Link(link.clone()))
+            }
             Hover::Text(_) | Hover::Paths { .. } | Hover::Link(_) => None,
         }
     }
@@ -156,6 +156,34 @@ impl Hover {
             Hover::Paths { paths, .. } => Some(paths),
             Hover::Text(_) | Hover::Link(_) => None,
         }
+    }
+}
+
+/// The paths of a check that found a file, and the index of that file. The view keeps them
+/// after the link modifier goes up, until the pointer leaves the path, because a path is a link
+/// in the context menu when its check has finished before the right-click (`docs/design.md`,
+/// Mouse).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FoundPath {
+    paths: Vec<TextLink>,
+    file: usize,
+}
+
+impl FoundPath {
+    /// What the check of `paths` found, when the one at index `file` names a file.
+    pub(crate) fn new(paths: Vec<TextLink>, file: Option<usize>) -> Option<FoundPath> {
+        file.map(|file| FoundPath { paths, file })
+    }
+
+    /// The found path that stays once the pointer is at `pointer`, or off the text with
+    /// `None`: it stays while the pointer is on the path that names the file.
+    #[must_use]
+    pub(crate) fn kept_at(self, pointer: Option<Point>) -> Option<FoundPath> {
+        let on_file = self
+            .paths
+            .get(self.file)
+            .is_some_and(|link| pointer.is_some_and(|pointer| link.has_character_cell(pointer)));
+        on_file.then_some(self)
     }
 }
 
