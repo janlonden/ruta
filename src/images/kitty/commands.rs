@@ -107,6 +107,9 @@ impl Graphics {
                 kitty::reply(controls, None, outcome)
             }
             b'p' => {
+                // An image goes once its last placement has left the terminal, which only a
+                // look at the character cells tells.
+                self.drop_unshown(term);
                 let key = match controls.id {
                     0 => self.newest_with_number(controls.number),
                     id => self.store.key_of_id(id),

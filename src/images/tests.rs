@@ -311,6 +311,29 @@ fn an_image_on_a_blank_line_comes_back_whole_after_a_resize_narrows_and_widens_i
 }
 
 #[test]
+fn a_put_finds_no_image_whose_last_placement_has_left_the_terminal() {
+    let no_image = "\x1b_Gi=1;ENOENT:no image with this id or number\x1b\\".to_string();
+    let mut terminal = Terminal::new();
+    terminal.print(&command("a=T,f=100,i=1", &png(2, 2)));
+    terminal.print(b"\rX");
+    assert_eq!(
+        terminal.print(b"\x1b_Ga=p,i=1\x1b\\"),
+        vec![no_image.clone()],
+        "text wrote over the image"
+    );
+
+    let mut terminal = Terminal::new();
+    terminal.print(b"\x1b[?1049h");
+    terminal.print(&command("a=T,f=100,i=1", &png(2, 2)));
+    terminal.print(b"\x1b[?1049l");
+    assert_eq!(
+        terminal.print(b"\x1b_Ga=p,i=1\x1b\\"),
+        vec![no_image],
+        "the program left the alternate screen"
+    );
+}
+
+#[test]
 fn an_image_whose_lines_leave_the_scrollback_is_dropped_with_them() {
     let mut terminal = Terminal::new();
     terminal.print(&command("a=T,f=100,i=1", &png(2, 2)));
