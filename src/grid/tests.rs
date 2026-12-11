@@ -5,6 +5,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
+use crate::testing::Random;
 
 /// The first terminal of a test.
 pub(crate) const A: TerminalId = TerminalId(1);
@@ -631,29 +632,6 @@ fn a_new_grid_size_keeps_the_hole_that_four_terminals_surround() {
     assert_eq!(grid.rect(B), Some(rect(32, 0, 16, 16)));
     assert_eq!(grid.rect(C), Some(rect(16, 16, 32, 8)));
     assert_eq!(grid.rect(D), Some(rect(0, 8, 16, 16)));
-}
-
-/// A small xorshift generator, so the randomized test needs no extra crate and every run
-/// repeats the same operations.
-pub(crate) struct Random(pub(crate) u64);
-
-impl Random {
-    /// A number from 0 up to but not including `n`.
-    pub(crate) fn below(&mut self, n: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 % n as u64) as usize
-    }
-
-    /// One of `items`, or `None` when there are none.
-    pub(crate) fn pick<T: Copy>(&mut self, items: &[T]) -> Option<T> {
-        if items.is_empty() {
-            None
-        } else {
-            Some(items[self.below(items.len())])
-        }
-    }
 }
 
 fn overlaps(a: Rect, b: Rect) -> bool {

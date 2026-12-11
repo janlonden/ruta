@@ -196,29 +196,42 @@ impl Store {
         {
             self.remove_image(old);
         }
+        self.make_room(size);
+        let key = free_key(&self.images, self.next_image, ImageKey);
+        self.next_image = key.0.wrapping_add(1);
+        self.size += size;
+        self.images.insert(key, stored);
+        Ok(key)
+    }
+
+    /// Drops the oldest images until one of `size` bytes decoded fits in `LIMIT`.
+    fn make_room(&mut self, size: usize) {
         while self.size + size > LIMIT {
             let Some(&oldest) = self.images.keys().next() else {
                 break;
             };
             self.remove_image(oldest);
         }
-        let key = ImageKey(self.next_image);
-        self.next_image += 1;
-        self.size += size;
-        self.images.insert(key, stored);
-        Ok(key)
     }
 
-    /// Keeps an image under `key`, as the state of a shell host's terminal gives it.
+    /// Keeps an image under `key`, as the state of a shell host's terminal gives it, in place
+    /// of an image with the same key. A program can print the state's commands too, so the
+    /// image keeps the limit as a new one does, and one over the limit alone is dropped.
     pub(crate) fn restore_image(&mut self, key: ImageKey, stored: Stored) {
-        self.size += stored.image.decoded_size();
-        self.next_image = self.next_image.max(key.0 + 1);
+        self.remove_image(key);
+        let size = stored.image.decoded_size();
+        if size > LIMIT {
+            return;
+        }
+        self.make_room(size);
+        self.size += size;
+        self.next_image = self.next_image.max(key.0.saturating_add(1));
         self.images.insert(key, stored);
     }
 
     /// Keeps a placement under `key`, as the state of a shell host's terminal gives it.
     pub(crate) fn restore_placement(&mut self, key: PlacementKey, placement: Placement) {
-        self.next_placement = self.next_placement.max(key.0 + 1);
+        self.next_placement = self.next_placement.max(key.0.saturating_add(1));
         self.placements.insert(key, placement);
     }
 
@@ -236,8 +249,8 @@ impl Store {
 
     /// Keeps `placement`, and returns the key its character cells carry.
     pub(crate) fn place(&mut self, placement: Placement) -> PlacementKey {
-        let key = PlacementKey(self.next_placement);
-        self.next_placement += 1;
+        let key = free_key(&self.placements, self.next_placement, PlacementKey);
+        self.next_placement = key.0.wrapping_add(1);
         if let Some(stored) = self.images.get_mut(&placement.image) {
             stored.placed = true;
         }
@@ -383,4 +396,15 @@ impl Store {
         self.placements
             .retain(|_, placement| placement.image != key);
     }
+}
+
+/// The first key from the number `next` on that `map` doesn't hold, made by `key`. The numbers
+/// go round past `u32::MAX`, which only a program that printed the state's commands with the
+/// last numbers reaches.
+fn free_key<K: Ord, T>(map: &BTreeMap<K, T>, next: u32, key: impl Fn(u32) -> K) -> K {
+    (next..=u32::MAX)
+        .chain(0..next)
+        .map(&key)
+        .find(|candidate| !map.contains_key(candidate))
+        .unwrap_or_else(|| key(next))
 }

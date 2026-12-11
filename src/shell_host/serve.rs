@@ -21,6 +21,7 @@ use super::terminal_file::{self, Occasion, TerminalFile};
 use super::{Frames, Stream, StreamListener};
 use crate::claude_session::SessionId;
 use crate::pty::hosted::{self, PtyControl, ShellOutput};
+use crate::shell_program::Shell;
 use crate::terminal_size::Size;
 
 /// The number the shell host gives a window's connection.
@@ -202,6 +203,8 @@ struct HostedShell {
     /// The lines of scrollback that `parsed` keeps, which a window that attaches the shell
     /// keeps too.
     scrollback: usize,
+    /// The program that the shell's start named.
+    program: Shell,
     parsed: ParsedTerminal,
     /// The window that receives the shell's output.
     window: Option<WindowId>,
@@ -497,6 +500,7 @@ impl Host {
                         pid: shell.pid,
                         size: shell.size,
                         scrollback: shell.scrollback,
+                        program: shell.program.clone(),
                     })
                     .collect();
                 shells.sort_by_key(|listed| listed.shell);
@@ -576,6 +580,7 @@ impl Host {
                     pid,
                     size,
                     scrollback,
+                    program: start.shell.clone(),
                     parsed,
                     window: Some(window),
                     folder: None,

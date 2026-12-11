@@ -114,6 +114,10 @@ fn every_message_to_the_window() -> Vec<ToWindow> {
                         pid: 10,
                         size: SIZE,
                         scrollback: 100_000,
+                        program: Shell {
+                            program: "pwsh.exe".into(),
+                            args: vec!["-NoLogo".into()],
+                        },
                     },
                     ListedShell {
                         shell: ShellId(2),
@@ -123,6 +127,10 @@ fn every_message_to_the_window() -> Vec<ToWindow> {
                             ..SIZE
                         },
                         scrollback: 50,
+                        program: Shell {
+                            program: "/bin/zsh".into(),
+                            args: vec![],
+                        },
                     },
                 ],
             },

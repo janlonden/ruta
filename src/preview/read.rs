@@ -25,14 +25,23 @@ pub(crate) fn load(target: &Target, root: &Path, load: Load) -> Preview {
 }
 
 fn load_file(path: &Path, root: &Path, load: Load) -> Preview {
+    // GPUI reads an image itself, and a file it can't read shows "This image can't be shown."
+    // So only a missing image is caught here (`docs/design.md`, Look).
     if is_image(path) {
-        return Preview::Image(path.to_path_buf());
+        return match std::fs::metadata(path) {
+            Err(error) if is_missing(&error) => of_missing(path, root, load),
+            _ => Preview::Image(path.to_path_buf()),
+        };
     }
     match read_start(path) {
         Ok(bytes) => of_file(path, &bytes, Path::is_file),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => of_missing(path, root, load),
+        Err(error) if is_missing(&error) => of_missing(path, root, load),
         Err(_) => Preview::Message("The file can't be read.".into()),
     }
+}
+
+fn is_missing(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::NotFound
 }
 
 /// What the file system has at `path`, for a link in Rendered Markdown. A path whose type

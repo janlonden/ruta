@@ -134,7 +134,7 @@ impl Canvas {
                     if count >= 4 {
                         let [_, _, width, height, _] = numbers;
                         self.raster = (width, height);
-                        self.grow(width, height.div_ceil(BAND) * BAND)?;
+                        self.grow(width, height.div_ceil(BAND).checked_mul(BAND)?)?;
                     }
                 }
                 b'#' => {
@@ -272,9 +272,10 @@ fn color(space: u32, a: u32, b: u32, c: u32) -> Option<[u8; 4]> {
     }
 }
 
-/// The color of DEC's HLS, whose hue 0 is blue, 120 red and 240 green.
+/// The color of DEC's HLS, whose hue 0 is blue, 120 red and 240 green. A hue past 360 degrees
+/// turns round the circle again.
 fn hls(hue: u32, lightness: u32, saturation: u32) -> [u8; 4] {
-    let hue = ((hue + 240) % 360) as f32 / 60.;
+    let hue = ((hue % 360 + 240) % 360) as f32 / 60.;
     let lightness = lightness.min(100) as f32 / 100.;
     let saturation = saturation.min(100) as f32 / 100.;
     let chroma = (1. - (2. * lightness - 1.).abs()) * saturation;
