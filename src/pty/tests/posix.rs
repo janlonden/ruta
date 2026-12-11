@@ -35,6 +35,11 @@ fn spawn_with_env(
 fn the_shell_starts_in_the_given_folder() {
     let folder = testing::folder("folder");
     let (pty, _events) = spawn(&folder, SIZE).unwrap();
+    // A line typed before the first prompt is echoed before it, and the prompt then starts
+    // the line that pwd prints on.
+    wait_for("the shell shows its prompt", || {
+        screen_text(&pty).contains('$')
+    });
     pty.write(b"pwd\r".to_vec());
     let expected = folder.to_string_lossy().into_owned();
     testing::wait_for_showing(
