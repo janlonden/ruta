@@ -210,7 +210,7 @@ pub(crate) fn placement(
     };
     let (mut columns, mut width) = width.unwrap_or_else(|| {
         let pixels = height * image_width / image_height;
-        ((pixels / cell_width).round() as u32, pixels)
+        (cells(pixels, cell_width), pixels)
     });
     columns = columns.max(1);
     rows = rows.max(1);

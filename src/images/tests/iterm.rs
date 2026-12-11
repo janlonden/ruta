@@ -80,6 +80,17 @@ fn without_a_size_the_image_takes_its_own_pixels() {
 }
 
 #[test]
+fn an_image_with_only_a_height_has_columns_enough_for_its_drawn_width() {
+    let mut terminal = Terminal::new();
+    // 34 by 20 pixels at a height of 16 are 27.2 pixels wide, which is 3.4 columns of 8.
+    terminal.print(&inline_file("inline=1;height=1", &png_header(34, 20)));
+
+    let placement = terminal.shown_at(0, 0).unwrap().placement;
+    assert!((placement.drawn.width - 3.4).abs() < 1e-4);
+    assert_eq!(placement.columns, 4);
+}
+
+#[test]
 fn a_width_and_a_height_hold_the_image_with_its_shape_kept_unless_preserve_aspect_ratio_is_0() {
     assert_eq!(placed("inline=1;width=10;height=4"), (10, 4, 10., 2.5));
     assert_eq!(
