@@ -200,6 +200,36 @@ fn editing_the_file_reloads_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn editing_the_target_of_a_linked_config_file_reloads_it(cx: &mut TestAppContext) {
+    let folder = testing::folder("watch-link");
+    // A name of its own, so the reload doesn't hang on the link's name.
+    testing::write(&folder, "dotfiles/ruta.toml", "");
+    let target = folder.join("dotfiles").join("ruta.toml");
+    let path = folder.join("ruta").join("config.toml");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&target, &path).unwrap();
+    let (window, mut cx) = open(&folder, cx);
+    cx.update(|_, cx| settings::watch(path.clone(), |_| {}, cx));
+    cx.run_until_parked();
+
+    std::fs::write(&target, "[grid]\ncolumns = 30\n").unwrap();
+    wait_for("the new grid size", &mut cx, |cx| {
+        grid_size(&window, cx) == (30, 12)
+    });
+
+    cx.update(|_, cx| settings::write("font.size", 20, cx));
+    wait_for("the new font size", &mut cx, |cx| {
+        cx.update(|_, cx| settings::config(cx).font_size)
+            .total_cmp(&20.)
+            .is_eq()
+    });
+    assert_eq!(
+        std::fs::read_to_string(&target).unwrap(),
+        "[grid]\ncolumns = 30\n\n[font]\nsize = 20\n"
+    );
+}
+
+#[gpui::test]
 fn editing_a_theme_file_applies_its_colors_at_once(cx: &mut TestAppContext) {
     let folder = testing::folder("watch-theme");
     let path = folder.join("ruta").join("config.toml");

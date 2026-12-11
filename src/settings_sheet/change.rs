@@ -89,9 +89,20 @@ fn font_size(typed: &str) -> Commit {
     }
     match (typed.parse::<i64>(), typed.parse::<f64>()) {
         (Ok(whole), _) => Commit::Write(Written::Integer(whole)),
-        (Err(_), Ok(size)) if size.is_finite() => Commit::Write(Written::Float(size)),
+        (Err(_), Ok(size)) if size.is_finite() => {
+            Commit::Write(whole(size).map_or(Written::Float(size), Written::Integer))
+        }
         (Err(_), _) => Commit::Refused(format!("{key} must be a number, not {typed}")),
     }
+}
+
+/// `number` as an integer when it is whole and an `i64` holds it, as for `14.0` or `1.4e1`.
+fn whole(number: f64) -> Option<i64> {
+    let integer = number as i64;
+    (integer as f64)
+        .total_cmp(&number)
+        .is_eq()
+        .then_some(integer)
 }
 
 /// A whole number of seconds as an integer. The config check judges its range after the

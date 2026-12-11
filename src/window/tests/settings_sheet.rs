@@ -192,7 +192,7 @@ fn a_value_of_the_wrong_type_in_the_file_shows_its_problem_next_to_its_field(
     cx: &mut TestAppContext,
 ) {
     let folder = testing::folder("settings-wrong-type");
-    let text = "theme-mode = \"night\"\n[font]\nsize = \"big\"\n";
+    let text = "theme-mode = \"night\"\ncheck-for-updates = \"no\"\n[font]\nsize = \"big\"\n";
     let (window, mut cx, _) = open_with_config(&folder, text, cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
     assert_eq!(
@@ -202,6 +202,10 @@ fn a_value_of_the_wrong_type_in_the_file_shows_its_problem_next_to_its_field(
     assert_eq!(
         problem_of(Setting::FontSize, &window, &mut cx).as_deref(),
         Some("font.size must be a number, not big")
+    );
+    assert_eq!(
+        problem_of(Setting::CheckForUpdates, &window, &mut cx).as_deref(),
+        Some("check-for-updates must be true or false, not no")
     );
 }
 
