@@ -75,15 +75,29 @@ const NOTIFY_AFTER: Duration = Duration::from_millis(100);
 /// exit code 1, between the marks that a shell with integration prints around it.
 const LONG_FAILURE: &[u8] = b"printf '\\033]133;C\\007'; sleep 0.6; printf '\\033]133;D;1\\007'\r";
 
-/// Waits until the title of terminal `id` shows `sleep`, and then, with the window's clock
-/// standing, until the shell's `D` mark of exit code 1 has reached the terminal. A clock that
-/// moves on every check passes the half second that "Notifications" in `docs/design.md` gives
-/// a late `D` mark long before a loaded machine has carried the mark through the shell host.
+/// Waits, with the window's clock standing, until the shell's `C` mark has reached terminal
+/// `id`, then until the title shows `sleep`, and then, with the clock standing again, until
+/// the `D` mark of exit code 1 has reached the terminal.
+///
+/// A round of the status poll that sees the command before its `C` mark has reached the
+/// window takes the mark for one of a shell inside the command, and the `D` mark then doesn't
+/// count (`docs/design.md`, "Titles and marks"). On a loaded machine the mark reached the
+/// window up to 14 ms after such a round, while the clock of `wait_for` moves on every check.
+/// The same clock passes the half second that "Notifications" gives a late `D` mark long
+/// before a loaded machine has carried the mark through the shell host.
 fn wait_for_the_failed_sleep(
     window: &WindowHandle<RutaWindow>,
     id: TerminalId,
     cx: &mut VisualTestContext,
 ) {
+    testing::wait_for("the C mark reaches the terminal", || {
+        window
+            .read_with(cx, |this, cx| {
+                let report = this.terminal(id).unwrap().read(cx).pty().command_report();
+                report.command_start().is_some() || report.last_ended().is_some()
+            })
+            .unwrap()
+    });
     wait_for("the title shows sleep", cx, |cx| {
         title(window, id, cx) == "sleep"
     });
@@ -221,9 +235,12 @@ fn shell_in_scratch_home(name: &str, args: &[&str], files: &[(&str, &str)]) -> O
         &testing::folder(&format!("{name}-program")),
         name,
         &format!(
-            "#!/bin/sh\nHOME='{home}' XDG_CONFIG_HOME='{home}/.config' \
-             XDG_DATA_HOME='{home}/.local/share' exec '{}' \"$@\"\n",
-            real.display()
+            "#!/bin/sh\n{}\n",
+            testing::without_inherited(&format!(
+                "HOME='{home}' XDG_CONFIG_HOME='{home}/.config' \
+                 XDG_DATA_HOME='{home}/.local/share' exec '{}' \"$@\"",
+                real.display()
+            ))
         ),
         0o755,
     );

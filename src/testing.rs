@@ -55,12 +55,40 @@ pub(crate) fn wait_up_to(
     }
 }
 
-/// The shell of the tests: `/bin/sh` with no arguments, so it reads no login files.
+/// The shell of the tests: `/bin/sh` without `-l`, so it reads no login files. On macOS it
+/// first closes what it inherited, as `without_inherited` says, and then becomes `/bin/sh`
+/// with no arguments.
 #[cfg(unix)]
 pub(crate) fn sh() -> Shell {
+    let args = if cfg!(target_os = "macos") {
+        vec!["-c".into(), without_inherited("exec /bin/sh")]
+    } else {
+        vec![]
+    };
     Shell {
         program: "/bin/sh".into(),
-        args: vec![],
+        args,
+    }
+}
+
+/// `line` of `/bin/sh`, run after the shell closes every file descriptor above 2 on macOS.
+///
+/// std on macOS makes a child's pipe and marks it close-on-exec in two steps (`docs/facts.md`,
+/// macOS). The shell hosts of the tests run in threads of the test program, so a shell that
+/// one forks between the two steps of another thread keeps the pipe, and a read of that
+/// child's output, such as git's, waits until the shell ends. The app runs git and the shells
+/// in two processes, and Linux makes the pipe in one step. The loop and `line` share one line,
+/// so bash has parsed `line` before the loop closes the file of a script. dash, the `/bin/sh`
+/// of Debian, takes only one digit in a redirection, so Linux keeps `line` as it is.
+#[cfg(unix)]
+pub(crate) fn without_inherited(line: &str) -> String {
+    if cfg!(target_os = "macos") {
+        format!(
+            "for fd in /dev/fd/*; do fd=${{fd#/dev/fd/}}; \
+             if [ \"$fd\" -gt 2 ]; then eval \"exec $fd>&-\" 2>/dev/null; fi; done; {line}"
+        )
+    } else {
+        line.to_string()
     }
 }
 
@@ -149,6 +177,13 @@ fn new_folder(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     without_verbatim_prefix(folder.canonicalize().unwrap())
+}
+
+/// The history file of every shell that the tests start, in the folder of the run. A shell
+/// writes its history when it ends, and without this bash writes the tests' commands to the
+/// user's `~/.bash_history`.
+pub(crate) fn history_file() -> String {
+    run_folder().join("shell-history").display().to_string()
 }
 
 /// The folder of this run of the tests in the temp folder.
