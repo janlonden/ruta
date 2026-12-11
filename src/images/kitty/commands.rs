@@ -24,10 +24,9 @@ impl Graphics {
         };
         if let Some(mut transfer) = self.transfer.take() {
             let chunk = Controls::parse(text);
-            let controls = Controls::parse(&transfer.text);
             let Some(bytes) = base64::decode(data) else {
                 return Ran {
-                    reply: kitty::reply(&controls, None, Err(kitty::BAD_BASE64)),
+                    reply: kitty::reply(&transfer.controls, None, Err(kitty::BAD_BASE64)),
                     forward: None,
                 };
             };
@@ -37,7 +36,7 @@ impl Graphics {
                 return Ran::default();
             }
             return Ran {
-                reply: self.complete(term, &controls, Ok(transfer.data)),
+                reply: self.complete(term, &transfer.controls, Ok(transfer.data)),
                 forward: None,
             };
         }
@@ -46,7 +45,8 @@ impl Graphics {
         match data {
             Ok(Data::Direct(bytes)) if controls.more => {
                 self.transfer = Some(Transfer {
-                    text: text.to_vec(),
+                    controls,
+                    control_text: text.to_vec(),
                     data: bytes,
                 });
                 Ran::default()

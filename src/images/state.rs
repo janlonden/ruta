@@ -64,7 +64,7 @@ impl Images {
         // semicolons, so they go in base64.
         if let Some(transfer) = &self.graphics.transfer {
             state.extend_from_slice(b"\x1b_ruta-transfer;");
-            state.extend_from_slice(&transfer.text);
+            state.extend_from_slice(&transfer.control_text);
             state.push(b';');
             state.extend_from_slice(base64::encode(&transfer.data).as_bytes());
             state.extend_from_slice(b"\x1b\\");
@@ -165,7 +165,8 @@ impl Graphics {
                     return;
                 };
                 self.transfer = Some(Transfer {
-                    text: text.to_vec(),
+                    controls: kitty::Controls::parse(text),
+                    control_text: text.to_vec(),
                     data,
                 });
             }

@@ -88,9 +88,10 @@ pub(crate) struct Images {
 
 /// A transmission whose data comes in chunks (`m=1`).
 struct Transfer {
-    /// The control data of its first chunk, which the state of a shell host's terminal
-    /// carries as it came.
-    text: Vec<u8>,
+    /// The control data of its first chunk, which the later chunks act on.
+    controls: kitty::Controls,
+    /// The text of `controls` as it came, which the state of a shell host's terminal carries.
+    control_text: Vec<u8>,
     data: Vec<u8>,
 }
 
