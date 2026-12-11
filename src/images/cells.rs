@@ -164,11 +164,9 @@ pub(crate) fn mark<L: EventListener>(
 /// a further line feed scrolls only empty lines, so the feeds stop there and a placement of any
 /// number of rows takes as long as one of the terminal's lines.
 fn feed_lines<L: EventListener>(term: &mut Term<L>, count: i64) {
-    let mut fed = 0;
-    while fed < count {
+    for fed in 1..=count {
         let history = term.grid().history_size();
         term.linefeed();
-        fed += 1;
         let grid = term.grid();
         let held = (grid.total_lines() + grid.screen_lines()) as i64;
         if fed >= held && grid.history_size() == history {
