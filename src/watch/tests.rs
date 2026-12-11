@@ -57,29 +57,42 @@ fn an_event_may_change_the_config_file_when_a_path_has_its_name_or_it_is_an_erro
     let config = Path::new("/home/jan/.config/ruta/config.toml");
     assert!(may_change_config(
         &event(&["/private/home/jan/.config/ruta/config.toml"]),
-        config
+        config,
+        None
     ));
     assert!(may_change_config(
         &event(&[
             "/home/jan/.config/ruta/.config.toml.swp",
             "/home/jan/.config/ruta/config.toml"
         ]),
-        config
+        config,
+        None
     ));
     assert!(!may_change_config(
         &event(&["/home/jan/.config/ruta/state.json"]),
-        config
+        config,
+        None
     ));
     assert!(may_change_config(
         &Err(notify::Error::generic("lost")),
-        config
+        config,
+        None
     ));
+}
+
+#[test]
+fn an_event_about_the_target_of_a_linked_config_file_may_change_the_config() {
+    let config = Path::new("/home/jan/.config/ruta/config.toml");
+    let target = Path::new("/home/jan/dotfiles/ruta.toml");
+    let may_change = |path: &str| may_change_config(&event(&[path]), config, Some(target));
+    assert!(may_change("/home/jan/dotfiles/ruta.toml"));
+    assert!(!may_change("/home/jan/dotfiles/zshrc"));
 }
 
 #[test]
 fn an_event_about_a_theme_file_or_the_themes_folder_may_change_the_config() {
     let config = Path::new("/home/jan/.config/ruta/config.toml");
-    let may_change = |path: &str| may_change_config(&event(&[path]), config);
+    let may_change = |path: &str| may_change_config(&event(&[path]), config, None);
     assert!(may_change(
         "/private/home/jan/.config/ruta/themes/paper.toml"
     ));

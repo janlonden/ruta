@@ -6,6 +6,7 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use anyhow::Context as _;
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
@@ -20,20 +21,43 @@ type Events = UnboundedReceiver<notify::Result<notify::Event>>;
 /// the folder of the theme files in it. It watches the folder rather than the file, because
 /// many editors save by writing a new file and renaming it over the old one, and a watch on
 /// the old file would stop there. The watch takes in the folders inside, so a folder of theme
-/// files that is made later is watched too.
+/// files that is made later is watched too. When the config file is a link to `target`, as
+/// `link_target` finds it, it watches the target's folder too, because `FSEvents` and inotify
+/// report a change of the target at the target's path.
 ///
 /// # Errors
 ///
-/// Fails when the folder can't be created or watched.
-pub(crate) fn config_folder(path: &Path) -> (anyhow::Result<RecommendedWatcher>, Events) {
+/// Fails when a folder can't be created or watched.
+pub(crate) fn config_folder(
+    path: &Path,
+    target: Option<&Path>,
+) -> (anyhow::Result<RecommendedWatcher>, Events) {
     let (sender, events) = unbounded();
     let start = || -> anyhow::Result<RecommendedWatcher> {
         let folder = crate::config::make_folder(path)?;
         let mut watcher = notify::recommended_watcher(sender)?;
         watcher.watch(folder, RecursiveMode::Recursive)?;
+        let outside = target.and_then(Path::parent).filter(|target_folder| {
+            std::fs::canonicalize(folder).is_ok_and(|folder| !target_folder.starts_with(folder))
+        });
+        if let Some(target_folder) = outside {
+            watcher
+                .watch(target_folder, RecursiveMode::NonRecursive)
+                .with_context(|| format!("{} can't be watched", target_folder.display()))?;
+        }
         Ok(watcher)
     };
     (start(), events)
+}
+
+/// The file that the config file at `path` links to, when it is a link, as in a folder of
+/// dotfiles. A link that the user points elsewhere later keeps the target of the launch.
+pub(crate) fn link_target(path: &Path) -> Option<PathBuf> {
+    let target = std::fs::canonicalize(path).ok()?;
+    let own = std::fs::canonicalize(path.parent()?)
+        .ok()?
+        .join(path.file_name()?);
+    (target != own).then_some(target)
 }
 
 /// Watches the folder of the file at `path`, which the preview shows. It watches the folder
@@ -79,13 +103,19 @@ pub(crate) fn is_about(event: &notify::Result<notify::Event>, path: &Path) -> bo
     event.as_ref().is_ok_and(|event| names(event, path))
 }
 
-/// Whether a watcher event may have changed the config file at `path` or a theme file. An
-/// error may hide a change, and reading the files again changes nothing when they are the
-/// same, so the settings read them again.
-pub(crate) fn may_change_config(event: &notify::Result<notify::Event>, path: &Path) -> bool {
-    event
-        .as_ref()
-        .map_or(true, |event| names(event, path) || names_theme_file(event))
+/// Whether a watcher event may have changed the config file at `path`, the file it links to at
+/// `target`, or a theme file. An error may hide a change, and reading the files again changes
+/// nothing when they are the same, so the settings read them again.
+pub(crate) fn may_change_config(
+    event: &notify::Result<notify::Event>,
+    path: &Path,
+    target: Option<&Path>,
+) -> bool {
+    event.as_ref().map_or(true, |event| {
+        names(event, path)
+            || target.is_some_and(|target| names(event, target))
+            || names_theme_file(event)
+    })
 }
 
 /// Whether `event` is about the folder of the theme files or a `.toml` file in it. It compares

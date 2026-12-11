@@ -25,6 +25,7 @@ pub(crate) fn poll_commands(
         .map(|&(id, command)| {
             let found = Found {
                 command,
+                command_start: None,
                 last_ended: None,
             };
             (id, found)

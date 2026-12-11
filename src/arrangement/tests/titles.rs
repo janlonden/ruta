@@ -211,10 +211,12 @@ fn after_command(
     };
     let running = Found {
         command: Some("make"),
+        command_start: None,
         last_ended: None,
     };
     let ended = Found {
         command: None,
+        command_start: None,
         last_ended: Some(EndedCommand {
             at: start + Duration::from_secs(seconds),
             run_time: Some(Duration::from_secs(seconds)),
@@ -321,6 +323,7 @@ fn rounds(
 fn reported(start: Instant, started: f32, ended: f32, exit_status: ExitStatus) -> Found<'static> {
     Found {
         command: None,
+        command_start: None,
         last_ended: Some(EndedCommand {
             at: start + Duration::from_secs_f32(ended),
             run_time: Some(Duration::from_secs_f32(ended - started)),
@@ -334,10 +337,12 @@ fn a_d_mark_that_arrives_after_the_poll_saw_the_command_end_gives_one_notificati
     let (arrangement, first, _) = two_started();
     let running = Found {
         command: Some("make"),
+        command_start: None,
         last_ended: None,
     };
     let idle = Found {
         command: None,
+        command_start: None,
         last_ended: None,
     };
     let start = Instant::now();
@@ -368,10 +373,12 @@ fn without_a_d_mark_by_the_next_round_the_notification_posts_without_the_exit_st
     let (arrangement, first, _) = two_started();
     let running = Found {
         command: Some("make"),
+        command_start: None,
         last_ended: None,
     };
     let idle = Found {
         command: None,
+        command_start: None,
         last_ended: None,
     };
     let start = Instant::now();

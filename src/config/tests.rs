@@ -10,6 +10,7 @@ use alacritty_terminal::vte::ansi::Rgb;
 use super::*;
 use crate::colors::rgb;
 use crate::cursor::{Cursor, Shape};
+use crate::settings_sheet::{self, Setting};
 use crate::shell_integration::ShellIntegration;
 use crate::shell_program::Shell;
 
@@ -578,6 +579,66 @@ fn a_theme_mode_or_a_font_size_of_the_wrong_type_is_a_problem_that_names_its_key
             "theme-mode must be system, light or dark, not true"
         ]
     );
+}
+
+#[test]
+fn a_value_of_the_wrong_type_for_a_row_of_the_settings_sheet_is_a_problem_that_names_its_key() {
+    let cases = [
+        (
+            Setting::CheckForUpdates,
+            "check-for-updates = \"no\"\n",
+            "check-for-updates must be true or false, not no",
+        ),
+        (
+            Setting::ShellIntegration,
+            "shell-integration = 1\n",
+            "shell-integration must be true or false, not 1",
+        ),
+        (
+            Setting::OptionAsMeta,
+            "option-as-meta = \"yes\"\n",
+            "option-as-meta must be true or false, not yes",
+        ),
+        (
+            Setting::Shell,
+            "shell = \"/bin/zsh\"\n",
+            r#"shell must be a list of words, as in shell = ["/bin/zsh", "-l"], not /bin/zsh"#,
+        ),
+        (
+            Setting::Shell,
+            "shell = [\"zsh\", 1]\n",
+            r#"shell must be a list of words, as in shell = ["/bin/zsh", "-l"], not ["zsh", 1]"#,
+        ),
+        (
+            Setting::Editor,
+            "editor = 1\n",
+            "editor must be a string, not 1",
+        ),
+        (
+            Setting::FontFamily,
+            "[font]\nfamily = 12\n",
+            "font.family must be a string, not 12",
+        ),
+        (
+            Setting::ThemeLight,
+            "[theme]\nlight = 1\n",
+            "theme.light must be a string, not 1",
+        ),
+        (
+            Setting::ThemeDark,
+            "[theme]\ndark = true\n",
+            "theme.dark must be a string, not true",
+        ),
+    ];
+    for (setting, text, problem) in cases {
+        let problems = problems(text);
+        assert_eq!(problems, vec![problem], "{text}");
+        assert_eq!(
+            settings_sheet::problem(setting, &problems),
+            Some(problem),
+            "{text}"
+        );
+    }
 }
 
 #[test]

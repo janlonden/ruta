@@ -58,6 +58,9 @@ pub(crate) struct Bell {
 pub(crate) struct Found<'a> {
     /// The name of the command in the foreground, or `None` while the shell is idle.
     pub(crate) command: Option<&'a str>,
+    /// When the `C` mark of the command that runs now arrived, or `None` when the shell's last
+    /// OSC 133 mark of a command was a `D` mark or it printed none.
+    pub(crate) command_start: Option<Instant>,
     /// The last command whose end the shell reported with an OSC 133 `D` mark.
     pub(crate) last_ended: Option<EndedCommand>,
 }
@@ -148,9 +151,16 @@ pub(crate) struct Status {
     /// When a round of the poll first saw the command in the foreground. `None` until a
     /// round sees the command that a minimize took.
     seen_running_since: Option<Instant>,
+    /// Whether the terminal's shell printed a `C` mark for the command before the round that
+    /// first saw it, so the shell prints a `D` mark of its own when the command ends.
+    started_by_shell: bool,
     name: Option<String>,
     /// The title the program set with OSC 0 or OSC 2, until it resets it.
     program_title: Option<String>,
+    /// The title at the last round that saw the command running, which titles the
+    /// notification of its ended mark. A shell may set its prompt's title before the round
+    /// that sees the command end.
+    running_title: Option<String>,
     minimized: bool,
     /// The command of the ended mark.
     ended: Option<Ended>,
@@ -159,6 +169,10 @@ pub(crate) struct Status {
     /// When the poll saw the last command end before its shell's `D` mark arrived. The `D`
     /// mark that arrives next tells that command's exit status.
     awaits_report: Option<Instant>,
+    /// The exit status of a `D` mark that the round which saw the command end set aside,
+    /// because its `C` mark came after the round that first saw the command. The next round
+    /// gives it to the ended mark, unless a newer `D` mark arrived by then.
+    held_exit: Option<ExitStatus>,
     /// Whether the program rang the bell, and the terminal hasn't been the focused terminal
     /// of the active window since.
     attention: bool,
@@ -171,12 +185,15 @@ impl Status {
             shell: shell.to_string(),
             command: None,
             seen_running_since: None,
+            started_by_shell: false,
             name: None,
             program_title: None,
+            running_title: None,
             minimized: false,
             ended: None,
             seen_report: None,
             awaits_report: None,
+            held_exit: None,
             attention: false,
         }
     }
@@ -210,25 +227,39 @@ impl Status {
         // The poll runs twice a second for every terminal, and most rounds find what the
         // last one found.
         let same_command = self.command.as_deref() == found.command
-            && (found.command.is_none() || self.seen_running_since.is_some());
+            && (found.command.is_none()
+                || (self.seen_running_since.is_some()
+                    && self.running_title.as_deref() == Some(self.title())));
         let waiting = self
             .ended
             .as_ref()
             .filter(|ended| ended.notification == Notification::Waiting);
-        if same_command && seen_report == self.seen_report && waiting.is_none() {
+        if same_command
+            && seen_report == self.seen_report
+            && waiting.is_none()
+            && self.held_exit.is_none()
+        {
             return None;
         }
         let report = found
             .last_ended
             .filter(|report| Some(report.at) != self.seen_report);
         let moment = Moment { place, round };
-        let status = match (self.command.as_deref(), found.command) {
-            (_, Some(command)) => self.running(command, round.now),
-            (Some(_), None) => self.end(report, moment),
-            (None, None) => {
-                report.map_or_else(|| self.clone(), |report| self.reported(report, moment))
-            }
+        // A held exit status lasts one round.
+        let unheld = Status {
+            held_exit: None,
+            ..self.clone()
         };
+        let status = match (self.command.as_deref(), found.command) {
+            (_, Some(command)) => unheld.running(command, &found, report.is_some(), round.now),
+            (Some(_), None) => unheld.end(report, moment),
+            (None, None) => match (report, self.held_exit) {
+                (Some(report), _) => unheld.reported(report, moment),
+                (None, Some(exit_status)) => unheld.with_exit_status(exit_status),
+                (None, None) => unheld,
+            },
+        };
+        let running_title = status.command.is_some().then(|| status.title().to_string());
         // A round after the one that saw the command end posts the notification that waited
         // for the exit status, with or without it.
         let ended = status.ended.map(|ended| match waiting {
@@ -239,6 +270,7 @@ impl Status {
             _ => ended,
         });
         let status = Status {
+            running_title,
             ended,
             seen_report,
             ..status
@@ -253,20 +285,32 @@ impl Status {
             .is_some_and(|ended| ended.notification == Notification::Waiting)
     }
 
-    /// Whether `command` in the foreground is a command the terminal didn't have at the last
-    /// round of the poll, such as one the user just started.
+    /// Whether `command` in the foreground is a command that no round of the poll saw in the
+    /// terminal yet, such as one the user just started. A minimize takes the command in the
+    /// foreground before any round sees it, and that command is still new.
     pub(crate) fn is_new_command(&self, command: &str) -> bool {
+        self.has_other_command(command) || self.seen_running_since.is_none()
+    }
+
+    /// Whether the status has no command or another command than `command`.
+    fn has_other_command(&self, command: &str) -> bool {
         self.command.as_deref() != Some(command)
     }
 
     /// The status with `command` in the foreground at `now`. A new command clears the ended
-    /// mark, and one command that follows another keeps the run time going.
-    fn running(&self, command: &str, now: Instant) -> Status {
-        let seen_running_since = match self.command {
-            Some(_) => self.seen_running_since.unwrap_or(now),
-            None => now,
-        };
-        let ended = if self.is_new_command(command) {
+    /// mark, and one command that follows another keeps the run time going. When a `D` mark
+    /// arrived since the last round, `reported`, the old command ended and the shell started
+    /// the new one, so the new one's run time starts afresh and its own `D` mark counts
+    /// (`docs/design.md`, "Titles and marks").
+    fn running(&self, command: &str, found: &Found, reported: bool, now: Instant) -> Status {
+        let new_command = self.has_other_command(command);
+        let goes_on = self.command.is_some() && !(new_command && reported);
+        let (seen_running_since, started_by_shell) =
+            match self.seen_running_since.filter(|_| goes_on) {
+                Some(since) => (since, self.started_by_shell),
+                None => (now, found.command_start.is_some()),
+            };
+        let ended = if new_command {
             None
         } else {
             self.ended.clone()
@@ -274,6 +318,7 @@ impl Status {
         Status {
             command: Some(command.to_string()),
             seen_running_since: Some(seen_running_since),
+            started_by_shell,
             ended,
             awaits_report: None,
             ..self.clone()
@@ -284,13 +329,28 @@ impl Status {
     /// one arrived since the last round. A report whose `C` mark arrived after a round saw
     /// the command running belongs to a shell inside it, such as one behind ssh that printed
     /// its `D` mark just before ssh ended. The terminal's own shell reports later.
+    ///
+    /// The terminal's own shell may have reported already, though, when the shell inside
+    /// printed a `C` mark and no `D` mark, as zsh does at `exit` and any shell does when the
+    /// connection drops. The two reports look the same until the next round: after the
+    /// inside shell's report, the terminal's shell reports within milliseconds. So when the
+    /// terminal's shell started the command, the next round takes the set-aside exit status
+    /// unless a newer `D` mark arrived (`docs/design.md`, "Titles and marks").
     fn end(&self, report: Option<EndedCommand>, moment: Moment) -> Status {
-        let report = report.filter(|report| {
-            report
-                .started()
-                .zip(self.seen_running_since)
-                .is_none_or(|(started, seen_running_since)| started <= seen_running_since)
-        });
+        let (report, set_aside) = match report {
+            Some(report)
+                if report
+                    .started()
+                    .zip(self.seen_running_since)
+                    .is_some_and(|(started, seen_running_since)| started > seen_running_since) =>
+            {
+                (None, Some(report))
+            }
+            report => (report, None),
+        };
+        let held_exit = set_aside
+            .filter(|_| self.started_by_shell)
+            .map(|report| report.exit_status);
         let now = moment.round.now;
         let polled_run_time = now.duration_since(self.seen_running_since.unwrap_or(now));
         let run_time = report
@@ -301,7 +361,9 @@ impl Status {
             ended: self.ending(self.command.clone(), exit_status, run_time, moment),
             command: None,
             seen_running_since: None,
+            started_by_shell: false,
             awaits_report: report.is_none().then_some(now),
+            held_exit,
             ..self.clone()
         }
     }
@@ -314,15 +376,7 @@ impl Status {
             .awaits_report
             .is_some_and(|ended| started.is_none_or(|started| started <= ended));
         if of_ended_command {
-            let ended = self.ended.clone().map(|ended| Ended {
-                exit_status: report.exit_status,
-                ..ended
-            });
-            return Status {
-                ended,
-                awaits_report: None,
-                ..self.clone()
-            };
+            return self.with_exit_status(report.exit_status);
         }
         // A `D` mark without a `C` mark comes from a prompt that prints one at every prompt.
         let Some(run_time) = report.run_time else {
@@ -330,6 +384,20 @@ impl Status {
         };
         Status {
             ended: self.ending(None, Some(report.exit_status), run_time, moment),
+            awaits_report: None,
+            ..self.clone()
+        }
+    }
+
+    /// The status once the command that the poll saw end before its `D` mark gets
+    /// `exit_status`.
+    fn with_exit_status(&self, exit_status: ExitStatus) -> Status {
+        let ended = self.ended.clone().map(|ended| Ended {
+            exit_status,
+            ..ended
+        });
+        Status {
+            ended,
             awaits_report: None,
             ..self.clone()
         }
@@ -357,7 +425,10 @@ impl Status {
         };
         marked.then(|| Ended {
             command,
-            title: self.title().to_string(),
+            title: self
+                .running_title
+                .clone()
+                .unwrap_or_else(|| self.title().to_string()),
             exit_status: exit_status.unwrap_or_default(),
             at: moment.round.now,
             notification,
