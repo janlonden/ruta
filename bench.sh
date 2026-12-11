@@ -8,7 +8,14 @@
 # windows, terminal files and the socket of its shell host are all there. The script ends the
 # bench's Ruta, its shell host and their shells by the process ids that it started, and
 # deletes the folder at the end. The folder is under /tmp, because macOS allows a socket path
-# of 104 bytes, and the socket lies four folders deep in HOME.
+# of 104 bytes, and the socket lies four folders deep in HOME. The drag test of the frame time
+# runs with TMPDIR in the folder too, so its own folder goes with it.
+#
+# One file outside the folder may change: ~/Library/Preferences/ruta.plist. The bench runs
+# the bare binary, which has no bundle id, so GPUI's will_finish_launching writes the key
+# NSAutoFillHeuristicControllerEnabled to the preferences domain "ruta" through cfprefsd,
+# which ignores HOME and CFFIXED_USER_HOME. The Ruta that you run has its own domain,
+# io.github.janlonden.ruta, which the bench never touches.
 #
 # Each launch opens a window and takes the focus. Don't type while the bench runs, and run it
 # while no build, test or other bench uses the cores. It takes about 6 minutes.
@@ -21,6 +28,8 @@ runs=3
 # The settling time after the first frame, before memory and CPU are read.
 settle=10
 idle_seconds=60
+# How long the throughput run waits for the cat of the text to end.
+throughput_limit=300
 # 100 MB of 1,024 KB of 1,024 bytes, in lines of 100 bytes.
 text_lines=1048576
 drag_test=window::tests::bench::dragging_an_edge_across_eight_terminals_records_a_frame_for_each_cell_that_it_moves
@@ -66,11 +75,6 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# The seconds since the epoch, to the microsecond.
-now() {
-    perl -MTime::HiRes=time -e 'printf "%.6f\n", time'
-}
-
 # The median of the numbers on standard input.
 median() {
     sort -n | awk '{ v[NR] = $1 } END { if (NR % 2) print v[(NR + 1) / 2]; else print (v[NR / 2] + v[NR / 2 + 1]) / 2 }'
@@ -95,7 +99,8 @@ wait_for_line() {
 # Makes the HOME $1 with a config file whose shell is the TOML array $2, and saved windows of
 # one window at a fixed place with $3 terminals, 1 or 8, and no sidebar. A launch then
 # restores the window without the welcome. Eight terminals are two columns of four, as in the
-# test that drags an edge.
+# test that drags an edge. The JSON must match the type Saved in src/saved.rs, which reads
+# windows.json.
 make_home() {
     state="$1/Library/Application Support/ruta"
     mkdir -p "$1/.config/ruta" "$state" || return 1
@@ -228,12 +233,12 @@ while [ "$run" -le "$runs" ]; do
     home=$root/$run-throughput
     make_home "$home" "$throughput_shell" 1 && launch "$home" || exit 1
     seconds=''
-    for _ in $(seq 600); do
+    for _ in $(seq $((throughput_limit * 2))); do
         [ -f "$home/throughput" ] && seconds=$(cat "$home/throughput") && break
         sleep 0.5
     done
     if [ -z "$seconds" ]; then
-        echo "bench: the cat of the text didn't end within 300 s" >&2
+        echo "bench: the cat of the text didn't end within $throughput_limit s" >&2
         exit 1
     fi
     echo "$seconds" >>"$root/throughput"
@@ -243,7 +248,7 @@ while [ "$run" -le "$runs" ]; do
     # The window test drags the edge in GPUI's test platform with the headless renderer,
     # because the bench can't post mouse events to the app without the Accessibility
     # permission. Its first run builds the test binary.
-    cargo test --release --locked --quiet --lib -- --exact "$drag_test" --nocapture |
+    TMPDIR="$root" cargo test --release --locked --quiet --lib -- --exact "$drag_test" --nocapture |
         awk '$1 == "frame" { print $2 }' | median >>"$root/frame"
 
     echo "bench: run $run: launch $one_launch_ms ms, throughput $seconds s," \
