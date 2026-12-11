@@ -94,27 +94,27 @@ pub(crate) fn mark<L: EventListener>(
     cursor: Cursor,
 ) {
     let start = term.grid().cursor.point;
+    // A program can ask for any number of rows, so the lines count in `i64`.
+    let rows = i64::from(rows);
     let top = if cursor == Cursor::Stays {
-        start.line
+        i64::from(start.line.0)
     } else {
-        for _ in 1..rows {
-            term.linefeed();
-        }
-        term.grid().cursor.point.line - (rows.saturating_sub(1) as i32)
+        feed_lines(term, rows - 1);
+        i64::from(term.grid().cursor.point.line.0) - (rows - 1).max(0)
     };
     let grid = term.grid_mut();
     let lines =
-        top.0.max(grid.topmost_line().0)..(top.0 + rows as i32).min(grid.screen_lines() as i32);
+        top.max(i64::from(grid.topmost_line().0))..(top + rows).min(grid.screen_lines() as i64);
     let last_column = (start.column.0 + columns as usize).min(grid.columns());
     for line in lines {
-        let row = (line - top.0) as u32;
+        let row = (line - top) as u32;
         for column in start.column.0..last_column {
             let mark = Mark {
                 placement,
                 column: (column - start.column.0) as u32,
                 row,
             };
-            grid[Line(line)][Column(column)].set_hyperlink(Some(mark.to_hyperlink()));
+            grid[Line(line as i32)][Column(column)].set_hyperlink(Some(mark.to_hyperlink()));
         }
     }
     let column = match cursor {
@@ -137,6 +137,24 @@ pub(crate) fn mark<L: EventListener>(
         let cursor = &mut term.grid_mut().cursor;
         cursor.point.column = Column(column);
         cursor.input_needs_wrap = false;
+    }
+}
+
+/// Feeds `count` lines to `term`, as a placement of `count + 1` rows moves the cursor down.
+/// Once every line that the terminal held has scrolled away and the scrollback grows no more,
+/// a further line feed scrolls only empty lines, so the feeds stop there and a placement of any
+/// number of rows takes as long as one of the terminal's lines.
+fn feed_lines<L: EventListener>(term: &mut Term<L>, count: i64) {
+    let mut fed = 0;
+    while fed < count {
+        let history = term.grid().history_size();
+        term.linefeed();
+        fed += 1;
+        let grid = term.grid();
+        let held = (grid.total_lines() + grid.screen_lines()) as i64;
+        if fed >= held && grid.history_size() == history {
+            return;
+        }
     }
 }
 

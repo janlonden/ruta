@@ -669,13 +669,15 @@ fn open_with_resting_folder_poll(
     (window, cx, folder, id)
 }
 
-/// Waits until the shell of terminal `id` runs a command in `folder`, or idles there when
-/// `running` is false, without moving the app's clock.
+/// Waits until the shell of terminal `id` runs `command` in `folder`, or idles there when
+/// `command` is `None`, without moving the app's clock. The shell hands the terminal to the
+/// command's group before its copy in that group becomes the command, and a status round in
+/// between would name the shell, so the wait is for the command's name.
 pub(super) fn wait_for_shell(
     window: &WindowHandle<RutaWindow>,
     id: TerminalId,
     folder: &Path,
-    running: bool,
+    command: Option<&str>,
     cx: &mut VisualTestContext,
 ) {
     let shell = window
@@ -685,7 +687,11 @@ pub(super) fn wait_for_shell(
         .unwrap();
     testing::wait_for("the shell is in the new folder", || {
         let answer = &crate::process_probe::probe(std::slice::from_ref(&shell))[0];
-        answer.is_running() == running && answer.folder.as_deref() == Some(folder)
+        let foreground = answer
+            .foreground
+            .as_ref()
+            .map(|foreground| foreground.name.as_str());
+        foreground == command && answer.folder.as_deref() == Some(folder)
     });
     cx.run_until_parked();
 }
@@ -699,7 +705,7 @@ fn while_the_shell_waits_in_the_folder_it_reported_the_sidebar_follows_a_cd_only
     // A cd that the shell doesn't report, as a shell that replaced itself with one without
     // shell integration would make.
     testing::type_line_at_once(&format!("cd '{}'", second.display()), &mut cx);
-    wait_for_shell(&window, id, &second, false, &mut cx);
+    wait_for_shell(&window, id, &second, None, &mut cx);
 
     cx.executor().advance_clock(FOLDER_INTERVAL);
     cx.run_until_parked();
@@ -743,7 +749,7 @@ fn a_command_that_starts_ends_the_rest_and_the_folder_follows_it_each_folder_int
         ),
         &mut cx,
     );
-    wait_for_shell(&window, id, &second, true, &mut cx);
+    wait_for_shell(&window, id, &second, Some("sleep"), &mut cx);
     // The mark reaches the window through the shell host, which can take longer than the
     // probe takes to see the command.
     // The event that wakes the polls follows the mark, so the window runs once more after it.
@@ -790,7 +796,7 @@ fn a_shell_that_reports_its_folder_without_marks_keeps_the_quarter_second_rounds
 
     let second = testing::folder("unmarked-cd");
     testing::type_line_at_once(&format!("cd '{}'", second.display()), &mut cx);
-    wait_for_shell(&window, id, &second, false, &mut cx);
+    wait_for_shell(&window, id, &second, None, &mut cx);
     cx.executor().advance_clock(FOLDER_INTERVAL);
     cx.run_until_parked();
     assert_eq!(sidebar_folder(&window, &mut cx), Some(second));
@@ -821,7 +827,7 @@ fn open_with_unseen_cat(
     write_to_shell(&window, id, testing::QUIET_PROMPT, &mut cx);
     wait_for_resting_status_poll(&window, &mut cx);
     write_to_shell(&window, id, b"cat\r", &mut cx);
-    wait_for_shell(&window, id, &folder, true, &mut cx);
+    wait_for_shell(&window, id, &folder, Some("cat"), &mut cx);
     (window, cx, id)
 }
 
@@ -861,7 +867,7 @@ fn after_a_long_rest_a_quiet_command_that_a_key_starts_late_shows_at_the_round_a
     cx.run_until_parked();
     // The shell starts cat only now, without a byte of output.
     write_to_shell(&window, id, b"cat\r", &mut cx);
-    wait_for_shell(&window, id, &folder, true, &mut cx);
+    wait_for_shell(&window, id, &folder, Some("cat"), &mut cx);
     cx.executor().advance_clock(STATUS_INTERVAL);
     cx.run_until_parked();
     assert_eq!(mark(&window, id, &mut cx), Mark::Running);
