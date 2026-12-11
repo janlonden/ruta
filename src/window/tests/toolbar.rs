@@ -1,7 +1,8 @@
-//! The toolbar's items fit in the window with a long branch and long minimized titles. The
-//! window lays out with the real text system, so the text has its real widths.
+//! The toolbar's items fit in the window with a long branch and long minimized titles, and a
+//! right-click on the minimized bar goes no further. The window lays out with the real text
+//! system, so the text has its real widths.
 
-use gpui::{Bounds, TestAppContext, TestDispatcher};
+use gpui::{Bounds, Modifiers, MouseUpEvent, TestAppContext, TestDispatcher};
 
 use super::*;
 use crate::actions::{MinimizeTerminal, RenameTerminal};
@@ -231,5 +232,74 @@ fn the_update_pill_keeps_its_label_until_only_the_more_entry_is_left_beside_it()
     assert!(
         pill_width(&narrowest) < with_label,
         "the pill drops its label: {narrowest:?}"
+    );
+}
+
+/// Sends a press and a release of `button` at the centre of `bounds`, as the platform does for
+/// a quick click, which comes before the window draws again, and gives whether each one went on
+/// past the window's elements. On Windows an event that goes on over the toolbar reaches the
+/// system, which opens its window menu for a right-click on a title bar.
+fn click_goes_on(
+    button: MouseButton,
+    bounds: Bounds<Pixels>,
+    cx: &mut VisualTestContext,
+) -> [bool; 2] {
+    let position = bounds.center();
+    let events = [
+        PlatformInput::MouseDown(MouseDownEvent {
+            button,
+            position,
+            modifiers: Modifiers::default(),
+            click_count: 1,
+            first_mouse: false,
+        }),
+        PlatformInput::MouseUp(MouseUpEvent {
+            button,
+            position,
+            modifiers: Modifiers::default(),
+            click_count: 1,
+        }),
+    ];
+    let results = cx.update(|window, cx| events.map(|event| window.dispatch_event(event, cx)));
+    cx.run_until_parked();
+    results.map(|result| result.propagate)
+}
+
+#[test]
+fn a_right_click_on_the_more_entry_stops_there_and_opens_nothing() {
+    let mut app = app_with_real_text();
+    let (window, mut cx) = crowded_window(false, &mut app);
+    let items = items_at(800., &mut cx);
+    let bounds = |item: &str| {
+        items
+            .iter()
+            .find(|(shown, _)| *shown == item)
+            .map(|(_, bounds)| *bounds)
+            .unwrap()
+    };
+    let has_open_box = |cx: &mut VisualTestContext| {
+        window
+            .read_with(cx, |this, _| this.over_grid.open_box().is_some())
+            .unwrap()
+    };
+    assert_eq!(
+        click_goes_on(MouseButton::Right, bounds("minimized-more"), &mut cx),
+        [false, false]
+    );
+    assert!(!has_open_box(&mut cx));
+
+    // The release of a right-click on an entry stops there too, though its menu opened.
+    assert_eq!(
+        click_goes_on(MouseButton::Right, bounds("minimized-0"), &mut cx),
+        [false, false]
+    );
+    press("escape", &mut cx);
+    assert!(!has_open_box(&mut cx));
+
+    click_goes_on(MouseButton::Left, bounds("minimized-more"), &mut cx);
+    assert!(
+        window
+            .read_with(&cx, |this, _| this.palette().is_some())
+            .unwrap()
     );
 }
