@@ -108,7 +108,7 @@ fn after_a_key_ends_the_rest_a_quiet_command_that_ends_posts_its_notification_a_
     wait_for_resting_status_poll(&window, &mut cx);
     let folder = folder_of(&window, second, &mut cx).unwrap();
     write_to_shell(&window, second, b"cat\r", &mut cx);
-    wait_for_shell(&window, second, &folder, true, &mut cx);
+    wait_for_shell(&window, second, &folder, Some("cat"), &mut cx);
     // The first terminal's quiet shell takes the key without a word.
     cx.simulate_keystrokes("a");
     cx.executor().advance_clock(STATUS_INTERVAL);
@@ -118,7 +118,7 @@ fn after_a_key_ends_the_rest_a_quiet_command_that_ends_posts_its_notification_a_
     std::thread::sleep(NOTIFY_AFTER);
     // Ctrl+D ends cat, and the quiet shell prints no D mark and no prompt after it.
     write_to_shell(&window, second, b"\x04", &mut cx);
-    wait_for_shell(&window, second, &folder, false, &mut cx);
+    wait_for_shell(&window, second, &folder, None, &mut cx);
     cx.executor().advance_clock(STATUS_INTERVAL);
     cx.run_until_parked();
     assert_eq!(
