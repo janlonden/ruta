@@ -125,6 +125,19 @@ fn an_image_wider_than_the_columns_left_of_the_line_shrinks_to_them() {
 }
 
 #[test]
+fn an_image_that_shrinks_to_the_right_edge_is_as_wide_as_the_columns_to_it() {
+    let mut terminal = Terminal::new();
+    // 200 by 22 pixels are 25 columns of 8. Shrunk to 20 columns, the image is 17.6 pixels
+    // high, which is 1.1 rows of 16.
+    terminal.print(&inline_file("inline=1", &png_header(200, 22)));
+
+    let placement = terminal.shown_at(0, 0).unwrap().placement;
+    assert_eq!((placement.columns, placement.rows), (20, 2));
+    assert!((placement.drawn.width - 20.).abs() < 1e-4);
+    assert!((placement.drawn.height - 1.1).abs() < 1e-4);
+}
+
+#[test]
 fn a_download_draws_nothing_and_keeps_nothing() {
     let mut terminal = Terminal::new();
     for arguments in ["inline=0", "name=YS5wbmc=;size=24"] {

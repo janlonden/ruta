@@ -216,11 +216,13 @@ pub(crate) fn placement(
     rows = rows.max(1);
     let room_width = room.columns.saturating_sub(room.column).max(1);
     if columns > room_width {
-        let scale = room_width as f32 / columns as f32;
+        // The height follows the width in pixels, as whole rows would leave the image
+        // narrower than the room once it keeps its shape.
+        let room_pixels = room_width as f32 * cell_width;
+        height *= room_pixels / width;
+        width = room_pixels;
         columns = room_width;
-        rows = ((rows as f32 * scale) as u32).max(1);
-        width = columns as f32 * cell_width;
-        height = rows as f32 * cell_height;
+        rows = cells(height, cell_height).max(1);
     }
     let (drawn_width, drawn_height) = if file.preserve_aspect_ratio {
         let scale = (width / image_width).min(height / image_height);
