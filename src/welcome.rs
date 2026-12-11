@@ -4,7 +4,7 @@
 
 use crate::claude_notifications::offer;
 use crate::command::{Command, Platform};
-use crate::config::{Config, KeyLabel, key_label};
+use crate::config::{Config, KeyLabel, held_with, key_label};
 use crate::grid::Direction;
 use crate::list::List;
 
@@ -69,19 +69,13 @@ fn focus_keys(config: &Config, platform: Platform) -> Vec<KeyLabel> {
         && bound
             .iter()
             .zip(FOCUS_ARROWS)
-            .map(|(keys, (_, arrow))| arrow_modifiers(keys, arrow))
-            .collect::<Option<Vec<&str>>>()
+            .map(|(keys, (_, arrow))| held_with(keys, arrow, platform))
+            .collect::<Option<Vec<_>>>()
             .is_some_and(|all| all.windows(2).all(|pair| pair[0] == pair[1]));
     match bound.first() {
         Some(first) if shared => vec![key_label(first, platform).with_key(FOCUS_ARROW_SYMBOLS)],
         Some(_) | None => bound.iter().map(|keys| key_label(keys, platform)).collect(),
     }
-}
-
-/// The modifiers of `keys` when it is one keystroke of `arrow` with them, such as `cmd-alt`
-/// of `cmd-alt-left`.
-fn arrow_modifiers<'a>(keys: &'a str, arrow: &str) -> Option<&'a str> {
-    keys.strip_suffix(arrow)?.strip_suffix('-')
 }
 
 /// The click that opens a path: with `⌘` on macOS and Ctrl elsewhere, the modifier of
