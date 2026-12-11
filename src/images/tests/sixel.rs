@@ -126,3 +126,23 @@ fn a_sixel_image_whose_raster_attributes_pass_the_limit_of_64_mib_shows_nothing(
     assert_eq!(terminal.images.count(), 0);
     assert_eq!(terminal.cursor(), (0, 0));
 }
+
+#[test]
+fn a_delete_of_kittys_protocol_leaves_a_sixel_image_which_goes_with_its_lines() {
+    for delete in [
+        "a=d",
+        "a=d,d=A",
+        "a=d,d=z,z=0",
+        "a=d,d=c",
+        "a=d,d=p,x=1,y=1",
+    ] {
+        let mut terminal = Terminal::new();
+        terminal.print(b"\x1bPq#1;2;100;0;0#1~\x1b\\");
+        terminal.print(format!("\x1b[H\x1b_G{delete}\x1b\\").as_bytes());
+        assert!(terminal.shown_at(0, 0).is_some(), "{delete}");
+
+        terminal.print(&"\r\n".repeat(SCROLLBACK + 10).into_bytes());
+        terminal.print(&command("a=t,f=100,i=9", &png(2, 2)));
+        assert_eq!(terminal.images.count(), 1, "{delete}");
+    }
+}

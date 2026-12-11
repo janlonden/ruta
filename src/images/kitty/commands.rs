@@ -24,9 +24,10 @@ impl Graphics {
         };
         if let Some(mut transfer) = self.transfer.take() {
             let chunk = Controls::parse(text);
+            let controls = Controls::parse(&transfer.text);
             let Some(bytes) = base64::decode(data) else {
                 return Ran {
-                    reply: kitty::reply(&transfer.controls, None, Err(kitty::BAD_BASE64)),
+                    reply: kitty::reply(&controls, None, Err(kitty::BAD_BASE64)),
                     forward: None,
                 };
             };
@@ -36,7 +37,7 @@ impl Graphics {
                 return Ran::default();
             }
             return Ran {
-                reply: self.complete(term, &transfer.controls, Ok(transfer.data)),
+                reply: self.complete(term, &controls, Ok(transfer.data)),
                 forward: None,
             };
         }
@@ -45,7 +46,7 @@ impl Graphics {
         match data {
             Ok(Data::Direct(bytes)) if controls.more => {
                 self.transfer = Some(Transfer {
-                    controls,
+                    text: text.to_vec(),
                     data: bytes,
                 });
                 Ran::default()
@@ -107,6 +108,9 @@ impl Graphics {
                 kitty::reply(controls, None, outcome)
             }
             b'p' => {
+                // An image goes once its last placement has left the terminal, which only a
+                // look at the character cells tells.
+                self.drop_unshown(term);
                 let key = match controls.id {
                     0 => self.newest_with_number(controls.number),
                     id => self.store.key_of_id(id),

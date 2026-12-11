@@ -117,7 +117,7 @@ pub(crate) struct Stored {
     pub(crate) id: Option<u32>,
     /// The image number of Kitty's protocol (`I`).
     pub(crate) number: Option<u32>,
-    /// Whether the image was placed since a command last deleted its placements. Such an
+    /// Whether the image was placed since a command last deleted its last placement. Such an
     /// image goes once its last placement has left the terminal, as `docs/design.md` drops an
     /// image with its lines.
     pub(crate) placed: bool,
@@ -305,9 +305,10 @@ impl Store {
             .unwrap_or(u32::MAX)
     }
 
-    /// Drops the placements that `deleted` picks. With `free`, an image left without a
-    /// placement goes too, as an uppercase delete of Kitty's protocol asks. Without it, the
-    /// image stays for a later put.
+    /// Drops the placements of Kitty's protocol that `deleted` picks. With `free`, an image
+    /// left without a placement goes too, as an uppercase delete of Kitty's protocol asks.
+    /// Without it, the image stays for a later put. An image of sixel or iTerm2 has no id, so
+    /// a program can't place it again, and its placements go only with their character cells.
     pub(crate) fn delete_placements(
         &mut self,
         deleted: impl Fn(PlacementKey, &Placement) -> bool,
@@ -316,6 +317,11 @@ impl Store {
         let gone: Vec<(PlacementKey, ImageKey)> = self
             .placements
             .iter()
+            .filter(|(_, placement)| {
+                self.images
+                    .get(&placement.image)
+                    .is_some_and(|stored| stored.id.is_some())
+            })
             .filter(|(key, placement)| deleted(**key, placement))
             .map(|(&key, placement)| (key, placement.image))
             .collect();
@@ -323,8 +329,12 @@ impl Store {
             self.placements.remove(key);
         }
         let images: BTreeSet<ImageKey> = gone.into_iter().map(|(_, image)| image).collect();
+        // An image that keeps a placement is still placed, and goes with its last one.
         for image in images {
-            if free && !self.has_placement(image) {
+            if self.has_placement(image) {
+                continue;
+            }
+            if free {
                 self.remove_image(image);
             } else if let Some(stored) = self.images.get_mut(&image) {
                 stored.placed = false;

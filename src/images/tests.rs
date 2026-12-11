@@ -2,6 +2,7 @@
 //! output that a program writes.
 
 use alacritty_terminal::event::VoidListener;
+use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::Term;
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
@@ -290,6 +291,61 @@ fn a_placement_of_more_rows_than_a_number_of_lines_holds_scrolls_them_all_away_a
     terminal.print(&command("a=T,f=100,c=1,r=2147483647,C=1", &png(2, 2)));
     assert_eq!(terminal.cursor(), (0, 0));
     assert_eq!(row(&terminal, 4), Some(4));
+}
+
+#[test]
+fn an_image_on_a_blank_line_comes_back_whole_after_a_resize_narrows_and_widens_its_terminal() {
+    let mut terminal = Terminal::new();
+    terminal.print(&command("a=T,f=100,i=1,c=10,r=1", &png(2, 2)));
+    terminal.print(b"\r\n");
+    let narrow = Size { columns: 5, ..SIZE };
+    crate::output_reader::resize(&mut terminal.term, &mut terminal.images, narrow);
+    crate::output_reader::resize(&mut terminal.term, &mut terminal.images, SIZE);
+
+    let grid = terminal.term.grid();
+    let marked = (grid.topmost_line().0..grid.screen_lines() as i32)
+        .flat_map(|line| (0..grid.columns()).map(move |column| (line, column)))
+        .filter(|&(line, column)| terminal.shown_at(line, column).is_some())
+        .count();
+    assert_eq!(marked, 10);
+}
+
+#[test]
+fn a_put_finds_no_image_whose_last_placement_has_left_the_terminal() {
+    let no_image = "\x1b_Gi=1;ENOENT:no image with this id or number\x1b\\".to_string();
+    let mut terminal = Terminal::new();
+    terminal.print(&command("a=T,f=100,i=1", &png(2, 2)));
+    terminal.print(b"\rX");
+    assert_eq!(
+        terminal.print(b"\x1b_Ga=p,i=1\x1b\\"),
+        vec![no_image.clone()],
+        "text wrote over the image"
+    );
+
+    let mut terminal = Terminal::new();
+    terminal.print(b"\x1b[?1049h");
+    terminal.print(&command("a=T,f=100,i=1", &png(2, 2)));
+    terminal.print(b"\x1b[?1049l");
+    assert_eq!(
+        terminal.print(b"\x1b_Ga=p,i=1\x1b\\"),
+        vec![no_image],
+        "the program left the alternate screen"
+    );
+}
+
+#[test]
+fn an_image_that_keeps_a_placement_after_a_lowercase_delete_goes_with_its_last_placement() {
+    let mut terminal = Terminal::new();
+    terminal.print(&command("a=T,f=100,i=1,p=1", &png(2, 2)));
+    terminal.print(b"\r\n\x1b_Ga=p,i=1,p=2\x1b\\");
+    terminal.print(b"\x1b_Ga=d,d=i,i=1,p=1\x1b\\");
+    terminal.print(&"\r\n".repeat(SCROLLBACK + 10).into_bytes());
+    terminal.print(&command("a=t,f=100,i=9", &png(2, 2)));
+
+    assert_eq!(
+        terminal.print(b"\x1b_Ga=p,i=1\x1b\\"),
+        vec!["\x1b_Gi=1;ENOENT:no image with this id or number\x1b\\".to_string()]
+    );
 }
 
 #[test]

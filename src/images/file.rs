@@ -4,7 +4,7 @@
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::kitty::FileRequest;
 use super::store::LIMIT;
@@ -21,14 +21,23 @@ const TEMPORARY_MARK: &str = "tty-graphics-protocol";
 /// refused folder, or can't be read. A temporary file in a temporary folder whose path holds
 /// the protocol's mark is deleted after the read.
 pub(crate) fn read(request: &FileRequest) -> Option<Vec<u8>> {
-    let path = &request.path;
+    let temporary_folders = [std::env::temp_dir(), "/tmp".into(), "/dev/shm".into()];
+    read_with(request, &temporary_folders)
+}
+
+/// `read`, with the folders whose temporary files the terminal deletes.
+fn read_with(request: &FileRequest, temporary_folders: &[PathBuf]) -> Option<Vec<u8>> {
+    // The checks compare folders, so they need the path without `..` and links, which a
+    // program could use to reach a refused folder or a file outside a temporary one. The
+    // terminal then reads and deletes that same path.
+    let path = request.path.canonicalize().ok()?;
     if REFUSED.iter().any(|folder| path.starts_with(folder)) {
         return None;
     }
-    if !std::fs::metadata(path).ok()?.is_file() {
+    if !std::fs::metadata(&path).ok()?.is_file() {
         return None;
     }
-    let mut file = File::open(path).ok()?;
+    let mut file = File::open(&path).ok()?;
     file.seek(SeekFrom::Start(request.offset)).ok()?;
     let most = match request.size {
         0 => LIMIT as u64,
@@ -36,19 +45,22 @@ pub(crate) fn read(request: &FileRequest) -> Option<Vec<u8>> {
     };
     let mut bytes = Vec::new();
     file.take(most).read_to_end(&mut bytes).ok()?;
-    if request.temporary && is_deletable(path) {
+    if request.temporary && is_deletable(&path, temporary_folders) {
         // A file that stays behind takes some space in a temporary folder, which the system
         // empties, and the image shows either way.
-        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(&path);
     }
     Some(bytes)
 }
 
-/// Whether the terminal may delete the temporary file at `path`.
-fn is_deletable(path: &Path) -> bool {
-    let in_temporary_folder = [std::env::temp_dir(), "/tmp".into(), "/dev/shm".into()]
+/// Whether the terminal may delete the temporary file at the resolved `path`.
+fn is_deletable(path: &Path, temporary_folders: &[PathBuf]) -> bool {
+    let in_temporary_folder = temporary_folders
         .iter()
-        .flat_map(|folder| [folder.clone(), folder.canonicalize().unwrap_or_default()])
-        .any(|folder| !folder.as_os_str().is_empty() && path.starts_with(folder));
+        .filter_map(|folder| folder.canonicalize().ok())
+        .any(|folder| path.starts_with(folder));
     in_temporary_folder && path.to_string_lossy().contains(TEMPORARY_MARK)
 }
+
+#[cfg(all(test, unix))]
+mod tests;
