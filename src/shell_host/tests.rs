@@ -42,6 +42,18 @@ pub(crate) fn new_socket() -> PathBuf {
     testing::folder("host").join("s")
 }
 
+/// A socket like `new_socket` whose folder outlives the test that makes it.
+#[cfg(unix)]
+fn shared_socket() -> PathBuf {
+    testing::shared_folder("host").join("s")
+}
+
+/// A named pipe of its own. A pipe has no folder.
+#[cfg(windows)]
+fn shared_socket() -> PathBuf {
+    new_socket()
+}
+
 /// A named pipe of its own.
 #[cfg(windows)]
 pub(crate) fn new_socket() -> PathBuf {
@@ -54,7 +66,12 @@ pub(crate) fn new_socket() -> PathBuf {
 /// Starts a shell host in a thread on `socket`, and returns the thread, which ends when the
 /// shell host does. It writes its terminal files to a new folder, after the app's wait.
 pub(crate) fn serve_in_thread(socket: &Path) -> JoinHandle<()> {
-    let terminals = testing::folder("terminals");
+    serve_in_thread_with_files_in(socket, testing::folder("terminals"))
+}
+
+/// Starts a shell host in a thread on `socket` as `serve_in_thread` does, which writes its
+/// terminal files to `terminals`.
+fn serve_in_thread_with_files_in(socket: &Path, terminals: PathBuf) -> JoinHandle<()> {
     let listener = serve::bind(socket).unwrap().unwrap();
     let socket = socket.to_path_buf();
     std::thread::spawn(move || {
@@ -139,7 +156,12 @@ pub(crate) fn connection() -> Arc<Connection> {
 /// shell.
 pub(crate) fn shared_connection() -> Arc<Connection> {
     static SHARED: OnceLock<Arc<Connection>> = OnceLock::new();
-    Arc::clone(SHARED.get_or_init(connection))
+    Arc::clone(SHARED.get_or_init(|| {
+        // The shell host outlives the test that starts it, and so do its folders.
+        let socket = shared_socket();
+        serve_in_thread_with_files_in(&socket, testing::shared_folder("terminals"));
+        Connection::connect(&socket).unwrap()
+    }))
 }
 
 /// A program file in an app bundle of a new folder, which prints `version` and exits with

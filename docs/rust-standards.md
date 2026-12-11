@@ -130,6 +130,7 @@ The code is fast by construction. `bench.sh` measures the speed numbers of `docs
 ## Tests
 
 - A pure core function has plain unit tests with no GPUI. A property of the core that must hold for all inputs (rectangles never overlap) has a test that checks many inputs.
+- A test makes its scratch folders with `testing::folder`, which deletes them when the test ends. A folder that the tests of a run share, such as the folders of one shell host, comes from `testing::shared_folder` and goes when the run ends.
 - A test of many generated cases takes its count from `testing::cases`, which gives a small count by default and the full count when `RUTA_TEST_CASES=all` is set, as CI sets it.
 - Where the code takes a wait's length as a parameter, a test passes a short length, such as 100 ms, and doesn't wait out the app's length. One test reads the app's length from where the app's code keeps it, without waiting for it.
 - A behavior of the app has a window test with simulated events. A window test drives the app the way a user does: a key, a click, a drag.
@@ -146,4 +147,4 @@ The code is fast by construction. `bench.sh` measures the speed numbers of `docs
 ## Dependencies and `unsafe`
 
 - Adding a crate needs a reason in a comment above it in `Cargo.toml`, as the existing ones have. Prefer the standard library when it does the job in a few lines.
-- `unsafe` appears only at the operating system's edge (`pty.rs` and its children, `process.rs`, the named pipe of the shell host in `shell_host/pipe.rs`, the private folders of `shell_host/files.rs`, the signals and the hidden window of `shell_host/session_end.rs` and the local time of `local_time.rs`), wrapped in a small safe function. Every `unsafe` block has a `// SAFETY:` comment that states why it is sound.
+- `unsafe` appears only at the operating system's edge (`pty.rs` and its children, `process.rs`, the named pipe of the shell host in `shell_host/pipe.rs`, the private folders of `shell_host/files.rs`, the signals and the hidden window of `shell_host/session_end.rs`, the local time of `local_time.rs` and, in the tests, the deletion of the folder of the run at exit in `testing.rs`), wrapped in a small safe function. Every `unsafe` block has a `// SAFETY:` comment that states why it is sound.
