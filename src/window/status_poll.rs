@@ -51,11 +51,13 @@ impl RutaWindow {
             .into_iter()
             .map(|(id, answer)| {
                 let pty = self.terminal(id).map(|view| view.read(cx).pty());
+                let report = pty.map_or_default(Pty::command_report);
                 Probed {
                     id,
                     answer,
-                    last_ended: pty.and_then(|pty| pty.command_report().last_ended()),
+                    last_ended: report.last_ended(),
                     reported_folder: pty.and_then(Pty::reported_folder),
+                    at_prompt: report.is_at_prompt(),
                     asked,
                 }
             })

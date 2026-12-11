@@ -22,6 +22,8 @@ use crate::status::Mark;
 use crate::testing::{self, sh};
 use crate::updates;
 use crate::window::RutaWindow;
+#[cfg(unix)]
+use crate::window::STATUS_INTERVAL;
 
 #[cfg(windows)]
 mod shell_integration;
@@ -697,6 +699,55 @@ fn without_an_active_ruta_window_a_new_window_opens_in_the_home_folder(cx: &mut 
             .and_then(|folder| std::fs::canonicalize(folder).ok())
             .is_some_and(|folder| folder == home)
     });
+}
+
+/// The folder of the first terminal of the first window in the state file at `path`.
+#[cfg(unix)]
+fn saved_folder(path: &Path) -> Option<PathBuf> {
+    let saved = saved::load(path);
+    Some(saved.windows.first()?.terminals.first()?.folder.clone())
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn after_a_key_ends_the_rest_of_the_status_poll_its_next_round_saves_the_folder_of_a_quiet_cd(
+    cx: &mut TestAppContext,
+) {
+    let scratch = testing::folder("save-after-rest");
+    let path = scratch.join("windows.json");
+    let moved = scratch.join("moved");
+    std::fs::create_dir_all(&moved).unwrap();
+    let windows = start(&path, cx);
+    let id = focused_terminal(windows[0], cx);
+    let write = |bytes: Vec<u8>, cx: &mut TestAppContext| {
+        windows[0]
+            .read_with(cx, |this, cx| {
+                this.terminal(id).unwrap().read(cx).pty().write(bytes);
+            })
+            .unwrap();
+    };
+    write(testing::QUIET_PROMPT.to_vec(), cx);
+    testing::wait_for("the status poll rests", || {
+        cx.executor().advance_clock(STATUS_INTERVAL);
+        cx.run_until_parked();
+        windows[0]
+            .read_with(cx, |this, _| this.status_poll_rests())
+            .unwrap()
+    });
+    write(format!("cd '{}'\r", moved.display()).into_bytes(), cx);
+    wait_for("the shell is in the new folder", cx, |cx| {
+        folder(windows[0], id, cx).as_ref() == Some(&moved)
+    });
+    cx.executor()
+        .advance_clock(STATUS_INTERVAL * 2 + SAVE_PAUSE);
+    cx.run_until_parked();
+    assert_ne!(saved_folder(&path).as_ref(), Some(&moved));
+
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.simulate_keystrokes("a");
+    cx.executor().advance_clock(STATUS_INTERVAL + SAVE_PAUSE);
+    cx.run_until_parked();
+    assert_eq!(saved_folder(&path), Some(moved));
 }
 
 #[gpui::test]

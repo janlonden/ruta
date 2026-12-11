@@ -4,6 +4,7 @@
 use alacritty_terminal::grid::Dimensions;
 use gpui::TestAppContext;
 
+use super::attention::mark;
 use super::*;
 use crate::grid::Direction;
 use crate::look::TOOLBAR_HEIGHT;
@@ -654,9 +655,9 @@ fn open_with_resting_folder_poll(
     (window, cx, folder, id)
 }
 
-/// Waits until the shell of terminal `id` runs `sleep` in `folder`, or idles there when
+/// Waits until the shell of terminal `id` runs a command in `folder`, or idles there when
 /// `running` is false, without moving the app's clock.
-fn wait_for_shell(
+pub(super) fn wait_for_shell(
     window: &WindowHandle<RutaWindow>,
     id: TerminalId,
     folder: &Path,
@@ -743,6 +744,66 @@ fn a_command_that_starts_ends_the_rest_and_the_folder_follows_it_each_folder_int
     cx.executor().advance_clock(FOLDER_INTERVAL);
     cx.run_until_parked();
     assert_eq!(sidebar_folder(&window, &mut cx), Some(second));
+}
+
+/// Waits until the rounds of the status poll of `window` rest. The clock moves.
+pub(super) fn wait_for_resting_status_poll(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) {
+    wait_for("the status poll rests", cx, |cx| {
+        window
+            .read_with(cx, |this, _| this.status_poll_rests())
+            .unwrap()
+    });
+}
+
+/// Opens a window whose one shell waits at a quiet prompt until the status poll rests, and
+/// starts `cat` there without output, so no round sees it. The clock stands still after the
+/// rest started. Returns the terminal.
+fn open_with_unseen_cat(
+    name: &str,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext, TerminalId) {
+    let folder = testing::folder(name);
+    let (window, mut cx) = open_without_sidebar(&folder, cx);
+    let id = focused(&window, &mut cx);
+    write_to_shell(&window, id, testing::QUIET_PROMPT, &mut cx);
+    wait_for_resting_status_poll(&window, &mut cx);
+    write_to_shell(&window, id, b"cat\r", &mut cx);
+    wait_for_shell(&window, id, &folder, true, &mut cx);
+    (window, cx, id)
+}
+
+#[gpui::test]
+fn while_every_shell_waits_at_its_prompt_a_quiet_command_shows_within_a_status_interval_of_a_key(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, id) = open_with_unseen_cat("rest-status-key", cx);
+    cx.executor().advance_clock(STATUS_INTERVAL * 3);
+    cx.run_until_parked();
+    assert_eq!(mark(&window, id, &mut cx), Mark::Idle);
+
+    // The terminal driver keeps the key until a line ends, so cat prints nothing.
+    cx.simulate_keystrokes("a");
+    cx.executor().advance_clock(STATUS_INTERVAL);
+    cx.run_until_parked();
+    assert_eq!(mark(&window, id, &mut cx), Mark::Running);
+    assert_eq!(title(&window, id, &mut cx), "cat");
+}
+
+#[gpui::test]
+fn output_ends_the_rest_of_the_status_poll_within_a_status_interval(cx: &mut TestAppContext) {
+    let (window, mut cx, id) = open_with_unseen_cat("rest-status-output", cx);
+    // Written to the shell past the keys, so only cat's output tells the window.
+    write_to_shell(&window, id, b"ruta-output\r", &mut cx);
+    testing::wait_for("cat prints the line", || {
+        cx.run_until_parked();
+        screen_text(&window, id, &mut cx).contains("ruta-output")
+    });
+    cx.executor().advance_clock(STATUS_INTERVAL);
+    cx.run_until_parked();
+    assert_eq!(mark(&window, id, &mut cx), Mark::Running);
 }
 
 /// A grid cell of the screenshot window is about 20 by 20 logical pixels.

@@ -10,6 +10,7 @@ use std::time::Duration;
 use gpui::TestAppContext;
 
 use super::attention::{activate, mark, notifications};
+use super::terminals::{wait_for_resting_status_poll, wait_for_shell};
 use super::*;
 use crate::shell_integration::ExitStatus;
 use crate::status::{Ending, Mark};
@@ -93,6 +94,44 @@ fn a_long_command_that_fails_in_a_terminal_without_the_focus_gets_the_red_mark_a
     assert_eq!(mark(&window, second, &mut cx), Mark::Idle);
     assert_eq!(title(&window, second, &mut cx), "sh");
     assert_eq!(notifications(&cx), []);
+}
+
+#[gpui::test]
+fn after_a_key_ends_the_rest_a_quiet_command_that_ends_posts_its_notification_a_round_after_its_mark(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, second) = open_two("ended-after-rest", cx);
+    let first = focused(&window, &mut cx);
+    for id in [first, second] {
+        write_to_shell(&window, id, testing::QUIET_PROMPT, &mut cx);
+    }
+    wait_for_resting_status_poll(&window, &mut cx);
+    let folder = folder_of(&window, second, &mut cx).unwrap();
+    write_to_shell(&window, second, b"cat\r", &mut cx);
+    wait_for_shell(&window, second, &folder, true, &mut cx);
+    // The first terminal's quiet shell takes the key without a word.
+    cx.simulate_keystrokes("a");
+    cx.executor().advance_clock(STATUS_INTERVAL);
+    cx.run_until_parked();
+    assert_eq!(mark(&window, second, &mut cx), Mark::Running);
+
+    std::thread::sleep(NOTIFY_AFTER);
+    // Ctrl+D ends cat, and the quiet shell prints no D mark and no prompt after it.
+    write_to_shell(&window, second, b"\x04", &mut cx);
+    wait_for_shell(&window, second, &folder, false, &mut cx);
+    cx.executor().advance_clock(STATUS_INTERVAL);
+    cx.run_until_parked();
+    assert_eq!(
+        mark(&window, second, &mut cx),
+        Mark::Ended(Ending::Finished)
+    );
+    assert_eq!(notifications(&cx), []);
+    cx.executor().advance_clock(STATUS_INTERVAL);
+    cx.run_until_parked();
+    let posted = notifications(&cx);
+    assert_eq!(posted.len(), 1);
+    assert_eq!(posted[0].title, "cat");
+    assert_eq!(posted[0].body, "Finished");
 }
 
 #[gpui::test]

@@ -246,6 +246,13 @@ impl Status {
         (status != *self).then_some(status)
     }
 
+    /// Whether the notification of the ended mark waits for the next round of the poll.
+    pub(crate) fn has_waiting_notification(&self) -> bool {
+        self.ended
+            .as_ref()
+            .is_some_and(|ended| ended.notification == Notification::Waiting)
+    }
+
     /// Whether `command` in the foreground is a command the terminal didn't have at the last
     /// round of the poll, such as one the user just started.
     pub(crate) fn is_new_command(&self, command: &str) -> bool {

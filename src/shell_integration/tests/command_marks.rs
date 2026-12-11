@@ -133,3 +133,18 @@ fn a_d_mark_without_a_c_mark_sets_the_exit_status_without_a_run_time() {
         Some((ExitStatus::Clean, None))
     );
 }
+
+#[test]
+fn a_shell_waits_at_its_prompt_from_its_a_or_b_mark_until_its_next_c_or_d_mark() {
+    assert!(!CommandReport::default().is_at_prompt());
+    let prompt = [
+        (CommandMark::CommandEnd(ExitStatus::Clean), 1),
+        (CommandMark::PromptStart, 1),
+    ];
+    assert!(report(&prompt).is_at_prompt());
+    assert!(report(&[prompt[1], (CommandMark::CommandLineStart, 1)]).is_at_prompt());
+    assert!(!report(&[prompt[1], (CommandMark::CommandStart, 2)]).is_at_prompt());
+    // A D mark without the A mark that follows it leaves the shell between a command and its
+    // prompt.
+    assert!(!report(&prompt[..1]).is_at_prompt());
+}

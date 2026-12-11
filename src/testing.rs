@@ -60,6 +60,13 @@ pub(crate) fn sh() -> Shell {
     }
 }
 
+/// A line that makes `/bin/sh` read lines without editing, echo or a prompt, and print the
+/// `A` mark that a shell with integration prints at its prompt. After it, a line that a test
+/// writes to the shell starts a command without a byte of output.
+#[cfg(unix)]
+pub(crate) const QUIET_PROMPT: &[u8] =
+    b"{ set +o emacs; set +o vi; } 2>/dev/null; stty -echo; PS1=''; printf '\\033]133;A\\007'\r";
+
 /// The shell of the tests on Windows: `cmd.exe` without the commands that the registry runs at
 /// its start, so nothing but the test starts a child.
 #[cfg(windows)]

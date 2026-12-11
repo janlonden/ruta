@@ -58,6 +58,9 @@ pub(crate) struct CommandReport {
     /// When the last `C` mark arrived, which a `D` mark doesn't clear.
     latest_start: Option<Instant>,
     last_ended: Option<EndedCommand>,
+    /// Whether the last mark started the prompt or the command line, so the shell waits at
+    /// its prompt.
+    at_prompt: bool,
 }
 
 /// A command whose shell printed its `D` mark.
@@ -84,10 +87,14 @@ impl CommandReport {
     #[must_use]
     pub(crate) fn after(self, mark: CommandMark, now: Instant) -> CommandReport {
         match mark {
-            CommandMark::PromptStart | CommandMark::CommandLineStart => self,
+            CommandMark::PromptStart | CommandMark::CommandLineStart => CommandReport {
+                at_prompt: true,
+                ..self
+            },
             CommandMark::CommandStart => CommandReport {
                 command_start: Some(now),
                 latest_start: Some(now),
+                at_prompt: false,
                 ..self
             },
             CommandMark::CommandEnd(exit_status) => CommandReport {
@@ -98,6 +105,7 @@ impl CommandReport {
                     run_time: self.command_start.map(|start| now.duration_since(start)),
                     exit_status,
                 }),
+                at_prompt: false,
             },
         }
     }
@@ -105,6 +113,12 @@ impl CommandReport {
     /// The last command that ended, or `None` before the first `D` mark.
     pub(crate) fn last_ended(&self) -> Option<EndedCommand> {
         self.last_ended
+    }
+
+    /// Whether the shell's last mark was `A` or `B`, so it waits at its prompt. A shell that
+    /// printed no mark may run a command that no mark told of.
+    pub(crate) fn is_at_prompt(&self) -> bool {
+        self.at_prompt
     }
 
     /// Whether a `C` mark arrived after `instant`.

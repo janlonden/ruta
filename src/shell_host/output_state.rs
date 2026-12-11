@@ -33,6 +33,18 @@ pub(crate) enum FeedEvent {
     Reported,
 }
 
+impl FeedEvent {
+    /// Whether the event tells of output that the shell printed. alacritty's terminal state
+    /// also sends events for what the view does to it, such as `MouseCursorDirty` after a
+    /// scroll, so only the reader's own wakeup counts among its events.
+    pub(crate) fn tells_of_output(&self) -> bool {
+        match self {
+            FeedEvent::Terminal(event) => matches!(event, Event::Wakeup),
+            FeedEvent::Notification(_) | FeedEvent::Reported => true,
+        }
+    }
+}
+
 /// Forwards the events of the terminal state and the state writer to whoever holds the receiver.
 #[derive(Clone)]
 pub(crate) struct Listener {

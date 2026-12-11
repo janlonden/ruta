@@ -56,6 +56,9 @@ pub(crate) enum TerminalEvent {
     Title(Option<String>),
     /// The shell reported a folder or the start of a command through shell integration.
     Reported,
+    /// Input went to the shell, or its output arrived, which ends the rest of the window's
+    /// status poll.
+    InputOrOutput,
     /// A click with the link modifier on a path in the text asks to open this file in the
     /// preview, at the line that the link names after the path.
     OpenFile {
@@ -132,9 +135,14 @@ impl TerminalView {
                 while let Ok(event) = events.try_recv() {
                     batch.push(event);
                 }
+                let output = batch.iter().any(FeedEvent::tells_of_output);
                 let updated = this.update(cx, |this, cx| {
                     for event in batch {
                         this.handle_event(event, cx);
+                    }
+                    // A batch tells the window once, because a fast producer sends many.
+                    if output {
+                        cx.emit(TerminalEvent::InputOrOutput);
                     }
                 });
                 if updated.is_err() {
@@ -276,6 +284,7 @@ impl TerminalView {
         }
         self.pty.write(bytes);
         self.restart_blink();
+        cx.emit(TerminalEvent::InputOrOutput);
         cx.notify();
     }
 }

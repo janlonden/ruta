@@ -37,6 +37,7 @@ fn probed(id: TerminalId, command: Option<&str>) -> Probed {
         },
         last_ended: None,
         reported_folder: None,
+        at_prompt: false,
         asked: Instant::now(),
     }
 }
@@ -300,4 +301,76 @@ fn a_round_moves_the_sidebar_to_the_focused_terminals_folder() {
         )],
     );
     assert_eq!(changes[0].focused_folder, Some(PathBuf::from("/srv")));
+}
+
+/// What the fake probe answers for terminal `id`, whose shell's last mark was `A`, with
+/// `command` in the foreground, asked at `asked`.
+fn at_prompt(id: TerminalId, command: Option<&str>, asked: Instant) -> Probed {
+    Probed {
+        at_prompt: true,
+        asked,
+        ..probed(id, command)
+    }
+}
+
+#[test]
+fn the_rounds_rest_once_one_finds_every_shell_idle_at_its_prompt() {
+    let (arrangement, first, second) = two_started();
+    let asked = Instant::now();
+    let rests = |probed: &[Probed]| after_round(&arrangement, probed).rests();
+    assert!(rests(&[
+        at_prompt(first, None, asked),
+        at_prompt(second, None, asked)
+    ]));
+    assert!(!rests(&[
+        at_prompt(first, None, asked),
+        at_prompt(second, Some("vim"), asked)
+    ]));
+    // A shell that printed no mark, or whose last mark started a command, may run a command
+    // without a word.
+    assert!(!rests(&[
+        at_prompt(first, None, asked),
+        probed(second, None)
+    ]));
+}
+
+#[test]
+fn input_or_output_after_the_probe_asked_ends_the_rest() {
+    let (arrangement, first, _) = two_started();
+    let asked = Instant::now();
+    let poll = after_round(&arrangement, &[at_prompt(first, None, asked)]);
+    let before = asked.checked_sub(Duration::from_millis(1)).unwrap();
+    // The prompt that the round found was output too.
+    let poll = poll.after_input_or_output(before);
+    assert!(poll.rests());
+    let poll = poll.after_input_or_output(asked + Duration::from_millis(1));
+    assert!(!poll.rests());
+    // Input or output between the probe's question and the round keeps the rounds going.
+    let (poll, _) = poll.take_round(
+        &arrangement,
+        &[at_prompt(first, None, asked)],
+        None,
+        true,
+        at(asked, 0),
+    );
+    assert!(!poll.rests());
+}
+
+#[test]
+fn a_notification_that_waits_for_the_next_round_keeps_the_rounds_going() {
+    let (arrangement, first, _) = two_started();
+    let start = Instant::now();
+    let mut poll = StatusPoll::default();
+    let mut arrangement = arrangement;
+    let mut rests = Vec::new();
+    // The command ends without a D mark, so its notification waits a round for one.
+    for (seconds, command) in [(0, Some("make")), (60, None), (61, None)] {
+        let round = at(start, seconds);
+        let probed = at_prompt(first, command, round.now);
+        let (next, changes) = poll.take_round(&arrangement, &[probed], None, true, round);
+        poll = next;
+        arrangement = changes.arrangement.unwrap_or(arrangement);
+        rests.push(poll.rests());
+    }
+    assert_eq!(rests, [false, false, true]);
 }

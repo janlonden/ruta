@@ -26,13 +26,16 @@ pub(crate) struct Probed {
     pub(crate) last_ended: Option<EndedCommand>,
     /// The folder that the shell reported last through shell integration (OSC 7 or OSC 9;9).
     pub(crate) reported_folder: Option<PathBuf>,
+    /// Whether the shell's last OSC 133 mark says that it waits at its prompt.
+    pub(crate) at_prompt: bool,
     /// When the probe started to ask about the shell.
     pub(crate) asked: Instant,
 }
 
 /// What the poll keeps from one round to the next: each terminal's folder, so that a `cd`
 /// starts a save, the Claude Code session that the shell host was told of each terminal,
-/// so that it hears only of a change, and the terminals whose folder poll rests.
+/// so that it hears only of a change, the terminals whose folder poll rests, and whether the
+/// rounds rest.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct StatusPoll {
     folders: HashMap<TerminalId, PathBuf>,
@@ -40,6 +43,11 @@ pub(crate) struct StatusPoll {
     /// The terminals whose shell the probe found idle in the folder it reported last, each
     /// with the instant the probe asked about it.
     resting: HashMap<TerminalId, Instant>,
+    /// When the probe asked in the last round, if that round found every shell idle at its
+    /// prompt and no notification waits for a round.
+    idle_at_prompt: Option<Instant>,
+    /// When input last went to a terminal's shell or its output last arrived.
+    last_input_or_output: Option<Instant>,
 }
 
 /// What a round asks of the window.
@@ -120,8 +128,20 @@ impl StatusPoll {
                 .find(|probed| probed.id == focused)
                 .and_then(|probed| probed.answer.folder.clone())
         });
+        let polled = arrangement.poll(&found, window_active, round);
+        let idle_at_prompt = probed
+            .iter()
+            .all(|probed| probed.answer.foreground.is_none() && probed.at_prompt)
+            .then(|| probed.iter().map(|probed| probed.asked).min())
+            .flatten()
+            .filter(|_| {
+                !polled
+                    .as_ref()
+                    .unwrap_or(arrangement)
+                    .has_waiting_notification()
+            });
         let changes = Changes {
-            arrangement: arrangement.poll(&found, window_active, round),
+            arrangement: polled,
             sessions,
             save,
             claude_code_started,
@@ -131,6 +151,8 @@ impl StatusPoll {
             folders,
             told,
             resting,
+            idle_at_prompt,
+            last_input_or_output: self.last_input_or_output,
         };
         (poll, changes)
     }
@@ -144,6 +166,28 @@ impl StatusPoll {
         self.resting
             .get(&id)
             .is_some_and(|&asked| !report.started_after(asked))
+    }
+
+    /// Whether the window takes no round of the status poll (`docs/design.md`, "Titles and
+    /// marks"). The rounds rest while the last one found every shell idle at its prompt, with
+    /// no notification that waits for a round, and no input went to a shell and no output
+    /// arrived since the probe asked. A command that a shell starts without a `C` mark goes
+    /// unseen until then.
+    pub(crate) fn rests(&self) -> bool {
+        self.idle_at_prompt.is_some_and(|asked| {
+            self.last_input_or_output
+                .is_none_or(|input_or_output| input_or_output <= asked)
+        })
+    }
+
+    /// The poll after input went to a terminal's shell or its output arrived at `at`, which
+    /// ends the rest of the rounds.
+    #[must_use]
+    pub(crate) fn after_input_or_output(self, at: Instant) -> StatusPoll {
+        StatusPoll {
+            last_input_or_output: Some(at),
+            ..self
+        }
     }
 
     /// The Claude Code session that the shell host was told of terminal `id`, which "Reopen

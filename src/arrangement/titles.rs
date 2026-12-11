@@ -84,6 +84,11 @@ impl Arrangement {
             .then(|| self.with_statuses_changed(|statuses| statuses.extend(changed)))
     }
 
+    /// Whether a terminal's notification waits for the next round of the status poll.
+    pub(crate) fn has_waiting_notification(&self) -> bool {
+        self.statuses.values().any(Status::has_waiting_notification)
+    }
+
     /// The commands in `found` that their terminal didn't have at the last round of the
     /// poll, such as one the user just started.
     pub(crate) fn new_commands<'a>(
