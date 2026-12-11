@@ -205,9 +205,11 @@ struct HostedShell {
     parsed: ParsedTerminal,
     /// The window that receives the shell's output.
     window: Option<WindowId>,
-    /// The last folder the shell reported through shell integration (ADR 0005), which the
-    /// terminal doesn't keep.
+    /// The last folder the shell reported through shell integration (ADR 0005), with its
+    /// links resolved, which the terminal doesn't keep.
     folder: Option<PathBuf>,
+    /// The last folder the shell reported, as the shell wrote it.
+    written_folder: Option<PathBuf>,
     /// When the latest output that the shell's file lacks arrived, or `None` when the file
     /// has all of it.
     last_unwritten_output: Option<Instant>,
@@ -216,10 +218,18 @@ struct HostedShell {
 }
 
 impl HostedShell {
-    /// `reported`, the folder that the shell reported in a read, when it differs from the one
-    /// it reported before, which it then keeps.
-    fn new_folder(&mut self, reported: Option<PathBuf>) -> Option<PathBuf> {
-        let folder = reported.filter(|folder| self.folder.as_ref() != Some(folder))?;
+    /// The folder that the shell reported as `written` in a read, with its links resolved,
+    /// when it differs from the one it reported before, which it then keeps. A shell with
+    /// integration reports its folder at each prompt, and the resolve reads the disk on the
+    /// output thread under the registry's lock, so only a report that the shell wrote
+    /// differently from the last one is resolved.
+    fn new_folder(&mut self, written: Option<PathBuf>) -> Option<PathBuf> {
+        let written = written.filter(|written| self.written_folder.as_ref() != Some(written))?;
+        let folder = without_links(written.clone());
+        self.written_folder = Some(written);
+        if self.folder.as_ref() == Some(&folder) {
+            return None;
+        }
         self.folder = Some(folder.clone());
         Some(folder)
     }
@@ -569,6 +579,7 @@ impl Host {
                     parsed,
                     window: Some(window),
                     folder: None,
+                    written_folder: None,
                     last_unwritten_output: None,
                     claude_session: None,
                 },
@@ -646,7 +657,7 @@ impl ShellOutput for HostedOutput {
         let shell = registry.shells.get_mut(&self.id)?;
         let parsed = shell.parsed.advance(bytes, delivery);
         let deadline = parsed.deadline;
-        let reported = parsed.folder.map(without_links);
+        let written = parsed.folder;
         // The frame goes to the window's writer thread, which owns it until it is written, so
         // each read gets a frame of its own, with the one copy of its bytes.
         let frame = window.map(|_| protocol::output_frame(self.id, &parsed.forward, Vec::new()));
@@ -662,7 +673,7 @@ impl ShellOutput for HostedOutput {
             // The thread that writes the files waits for no later output than this.
             self.host.output_waits.notify_all();
         }
-        if let Some(folder) = shell.new_folder(reported)
+        if let Some(folder) = shell.new_folder(written)
             && let Some(window) = window
         {
             registry.send(
