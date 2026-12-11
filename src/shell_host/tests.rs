@@ -178,13 +178,19 @@ fn program_that_prints(version: u32, status: u8) -> PathBuf {
 /// A program file of a new install that runs `script`, a `/bin/sh` script on macOS and Linux
 /// and a batch file on Windows.
 fn program_file(script: &str) -> PathBuf {
-    let bundle = testing::folder("program").join("Ruta.app/Contents/MacOS");
+    let folder = testing::folder("program");
+    let bundle = folder.join("Ruta.app/Contents/MacOS");
     std::fs::create_dir_all(&bundle).unwrap();
+    // macOS has syspolicyd assess each new program file in an app bundle before it runs,
+    // which held the program at `_dyld_start` for minutes while other gates ran, and a link
+    // in the bundle to a file outside it runs at once.
     #[cfg(unix)]
     let program = {
+        let file = folder.join("ruta");
+        std::fs::write(&file, script).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
         let program = bundle.join("ruta");
-        std::fs::write(&program, script).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink(&file, &program).unwrap();
         program
     };
     #[cfg(windows)]
