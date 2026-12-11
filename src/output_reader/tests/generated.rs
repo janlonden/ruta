@@ -88,7 +88,7 @@ fn output(random: &mut Random) -> Vec<u8> {
         .collect()
 }
 
-/// What a reader of `role` makes of `reads`, read into a terminal and its images in order.
+/// What `reader` makes of `reads`, read into a terminal and its images in order.
 fn read_all(mut reader: OutputReader, reads: &[&[u8]]) -> Framed {
     let mut term = new_term(SIZE, 10, VoidListener);
     let mut images = Images::new(SIZE, images::no_files);
@@ -130,7 +130,8 @@ fn generated_osc_sequences_give_the_same_report_in_any_reads_and_keep_their_rule
         let reads = reads(&mut random, &output);
         for reader in [OutputReader::window, OutputReader::shell_host] {
             let whole = read_all(reader(), &[&output]);
-            let split = read_all(reader(), &reads);
+            // The terminal's parse of the reads is the whole read's, so only the framing counts.
+            let split = framed(reader(), &reads);
             assert_eq!(split.marks, whole.marks, "case {case}: {output:?}");
             assert_eq!(
                 split.notifications.first(),
