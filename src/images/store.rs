@@ -117,7 +117,7 @@ pub(crate) struct Stored {
     pub(crate) id: Option<u32>,
     /// The image number of Kitty's protocol (`I`).
     pub(crate) number: Option<u32>,
-    /// Whether the image was placed since a command last deleted its placements. Such an
+    /// Whether the image was placed since a command last deleted its last placement. Such an
     /// image goes once its last placement has left the terminal, as `docs/design.md` drops an
     /// image with its lines.
     pub(crate) placed: bool,
@@ -329,8 +329,12 @@ impl Store {
             self.placements.remove(key);
         }
         let images: BTreeSet<ImageKey> = gone.into_iter().map(|(_, image)| image).collect();
+        // An image that keeps a placement is still placed, and goes with its last one.
         for image in images {
-            if free && !self.has_placement(image) {
+            if self.has_placement(image) {
+                continue;
+            }
+            if free {
                 self.remove_image(image);
             } else if let Some(stored) = self.images.get_mut(&image) {
                 stored.placed = false;

@@ -334,6 +334,21 @@ fn a_put_finds_no_image_whose_last_placement_has_left_the_terminal() {
 }
 
 #[test]
+fn an_image_that_keeps_a_placement_after_a_lowercase_delete_goes_with_its_last_placement() {
+    let mut terminal = Terminal::new();
+    terminal.print(&command("a=T,f=100,i=1,p=1", &png(2, 2)));
+    terminal.print(b"\r\n\x1b_Ga=p,i=1,p=2\x1b\\");
+    terminal.print(b"\x1b_Ga=d,d=i,i=1,p=1\x1b\\");
+    terminal.print(&"\r\n".repeat(SCROLLBACK + 10).into_bytes());
+    terminal.print(&command("a=t,f=100,i=9", &png(2, 2)));
+
+    assert_eq!(
+        terminal.print(b"\x1b_Ga=p,i=1\x1b\\"),
+        vec!["\x1b_Gi=1;ENOENT:no image with this id or number\x1b\\".to_string()]
+    );
+}
+
+#[test]
 fn an_image_whose_lines_leave_the_scrollback_is_dropped_with_them() {
     let mut terminal = Terminal::new();
     terminal.print(&command("a=T,f=100,i=1", &png(2, 2)));
