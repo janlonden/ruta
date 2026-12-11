@@ -386,12 +386,18 @@ pub(crate) fn has_window_button_font(cx: &App) -> bool {
     )
 }
 
-/// The appearance that shows: the system's, unless `theme-mode` forces one or the theme on
-/// trial is of the other appearance.
+/// The appearance that shows: the windows' own appearance, unless the theme on trial is of the
+/// other appearance.
 pub(crate) fn appearance(cx: &App) -> Appearance {
-    if let Some((appearance, _)) = theme_trial::shown(cx) {
-        return appearance;
+    match theme_trial::shown(cx) {
+        Some((appearance, _)) => appearance,
+        None => own_appearance(cx),
     }
+}
+
+/// The appearance that the windows show without a theme on trial: the system's, unless
+/// `theme-mode` forces one.
+pub(crate) fn own_appearance(cx: &App) -> Appearance {
     let system = match cx.try_global::<Dark>() {
         Some(Dark(true)) => Appearance::Dark,
         Some(Dark(false)) | None => Appearance::Light,

@@ -249,6 +249,31 @@ fn a_config_binding_on_a_field_key_waits_while_a_field_has_the_keyboard(cx: &mut
     assert_eq!(new_windows.get(), 1);
 }
 
+#[gpui::test]
+fn the_swap_keys_close_a_field_and_swap(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("field-swap"), cx);
+    let left = focused(&window, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    let right = focused(&window, &mut cx);
+    let side_by_side = rects(&window, &mut cx);
+    let swapped = vec![(left, rect(12, 0, 12, 12)), (right, rect(0, 0, 12, 12))];
+    for field in FIELDS {
+        open_field(field, &mut cx);
+        cx.simulate_keystrokes("a");
+        cx.simulate_keystrokes(&crate::test_keys("cmd-alt-shift-left"));
+        assert_eq!(field_text(field, &window, &mut cx), None, "{field:?}");
+        assert_eq!(rects(&window, &mut cx), swapped, "{field:?}");
+        assert!(has_keyboard(&window, right, &mut cx), "{field:?}");
+
+        open_field(field, &mut cx);
+        cx.simulate_keystrokes("a");
+        cx.simulate_keystrokes(&crate::test_keys("cmd-alt-shift-right"));
+        assert_eq!(field_text(field, &window, &mut cx), None, "{field:?}");
+        assert_eq!(rects(&window, &mut cx), side_by_side, "{field:?}");
+        assert!(has_keyboard(&window, right, &mut cx), "{field:?}");
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod macos {
     use super::*;

@@ -237,6 +237,7 @@ fn restored_shells_of(saved: &Saved, host: HostId, running: &[u64]) -> Vec<Vec<O
                 cell_height: 16,
             },
             scrollback: crate::config::SCROLLBACK_LINES,
+            program: crate::testing::sh(),
         })
         .collect();
     saved

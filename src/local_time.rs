@@ -29,7 +29,14 @@ pub(crate) fn utc_offset(at: u64) -> i64 {
     /// 100-nanosecond ticks from 1601-01-01, where a `FILETIME` counts from, to 1970-01-01.
     const EPOCH_TICKS: i64 = 116_444_736_000_000_000;
     const TICKS_PER_SECOND: i64 = 10_000_000;
-    let ticks = at as i64 * TICKS_PER_SECOND + EPOCH_TICKS;
+    // A damaged terminal file can hold a time past the range of a `FILETIME`.
+    let Some(ticks) = i64::try_from(at)
+        .ok()
+        .and_then(|at| at.checked_mul(TICKS_PER_SECOND))
+        .and_then(|ticks| ticks.checked_add(EPOCH_TICKS))
+    else {
+        return 0;
+    };
     let utc = FILETIME {
         dwLowDateTime: ticks as u32,
         dwHighDateTime: (ticks >> 32) as u32,

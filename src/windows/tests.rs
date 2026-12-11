@@ -882,6 +882,49 @@ fn a_shell_that_exits_while_ruta_is_closed_is_gone_and_its_neighbour_grows(
     assert_eq!(terminals, vec![(TerminalId(1), rect(0, 0, 24, 12))]);
 }
 
+// The shell is a script named `pwsh` that runs `/bin/sh`, which a Windows runner has no
+// program for.
+#[cfg(unix)]
+#[gpui::test]
+fn a_launch_that_shows_a_running_shell_keeps_the_quoting_and_name_of_its_program(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    use std::os::unix::fs::PermissionsExt;
+
+    use crate::shell_program::ShellKind;
+
+    let scratch = testing::folder("relaunch-program");
+    let path = scratch.join("windows.json");
+    // The script leaves out the arguments of PowerShell's shell integration, which `/bin/sh`
+    // doesn't take.
+    let pwsh = scratch.join("pwsh");
+    std::fs::write(&pwsh, "#!/bin/sh\nexec /bin/sh\n").unwrap();
+    std::fs::set_permissions(&pwsh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (socket, _host) = shell_host();
+    cx_a.update(|cx| crate::window::connect_to_test_shell_host_at(&socket, cx));
+    let program = Shell {
+        program: pwsh.to_string_lossy().into_owned(),
+        args: vec![],
+    };
+    let windows = launch_running(&path, program, cx_a);
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+
+    // The next launch would start `/bin/sh` in a new terminal, as after a change of the
+    // config file's `shell`.
+    let windows = start_on(&socket, &path, cx_b);
+    assert_eq!(running_shells(&socket), 1);
+    let (kind, title) = windows[0]
+        .read_with(cx_b, |this, cx| {
+            let kind = this.terminal(TerminalId(1)).unwrap().read(cx).shell_kind();
+            let title = this.status(TerminalId(1)).unwrap().title().to_string();
+            (kind, title)
+        })
+        .unwrap();
+    assert_eq!((kind, title.as_str()), (ShellKind::PowerShell, "pwsh"));
+}
+
 #[gpui::test]
 fn a_launch_on_a_new_shell_host_restores_the_terminals_with_new_shells_in_their_folders(
     cx_a: &mut TestAppContext,

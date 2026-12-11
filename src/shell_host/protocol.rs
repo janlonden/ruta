@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::claude_session::SessionId;
+use crate::shell_program::Shell;
 use crate::terminal_size::Size;
 
 mod shell_start;
@@ -22,7 +23,7 @@ pub(crate) use shell_start::ShellStart;
 /// and the hello tells them so (`docs/design.md`, Updates). Change it with every change to the
 /// messages, because a restart after an update keeps the shell host only when the version
 /// stays.
-pub(crate) const VERSION: u32 = 7;
+pub(crate) const VERSION: u32 = 8;
 
 /// Whether a program that printed `printed` for the flag `--protocol-version`, or failed to
 /// (`None`), speaks `VERSION`, so that a restart into it keeps the shells (`docs/design.md`,
@@ -82,6 +83,9 @@ pub(crate) struct ListedShell {
     /// The lines of scrollback that the shell host's terminal keeps, which the window's
     /// terminal keeps too.
     pub(crate) scrollback: usize,
+    /// The program that the shell's start named, which gives the window that shows the shell
+    /// its quoting and the shell's name in its title, whatever the config file says now.
+    pub(crate) program: Shell,
 }
 
 /// A message from a window to the shell host.
@@ -397,6 +401,7 @@ impl ToWindow {
                         .number(listed.pid)
                         .size(listed.size)
                         .number(listed.scrollback as u32)
+                        .program(&listed.program)
                 },
             ),
             ToWindow::Output { shell, bytes } => frame.output(*shell, bytes),
@@ -615,6 +620,15 @@ impl Frame {
         self.bytes(&path_bytes(path))
     }
 
+    /// The program of `shell`, then the count of its arguments and each argument.
+    fn program(self, shell: &Shell) -> Frame {
+        shell.args.iter().fold(
+            self.bytes(shell.program.as_bytes())
+                .number(shell.args.len() as u32),
+            |frame, arg| frame.bytes(arg.as_bytes()),
+        )
+    }
+
     fn size(self, size: Size) -> Frame {
         [size.columns, size.lines, size.cell_width, size.cell_height]
             .into_iter()
@@ -710,6 +724,14 @@ impl<'a> Fields<'a> {
         Some((path_from(bytes)?, rest))
     }
 
+    /// A shell's program and its arguments, as `Frame::program` wrote them.
+    fn program(self) -> Option<(Shell, Fields<'a>)> {
+        let (program, rest) = self.string()?;
+        let (count, rest) = rest.number()?;
+        let (args, rest) = rest.list(count, Fields::string)?;
+        Some((Shell { program, args }, rest))
+    }
+
     fn size(self) -> Option<(Size, Fields<'a>)> {
         let (columns, rest) = self.short()?;
         let (lines, rest) = rest.short()?;
@@ -729,11 +751,13 @@ impl<'a> Fields<'a> {
         let (pid, rest) = rest.number()?;
         let (size, rest) = rest.size()?;
         let (scrollback, rest) = rest.number()?;
+        let (program, rest) = rest.program()?;
         let listed = ListedShell {
             shell,
             pid,
             size,
             scrollback: scrollback as usize,
+            program,
         };
         Some((listed, rest))
     }

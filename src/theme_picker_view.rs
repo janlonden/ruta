@@ -21,8 +21,7 @@ use crate::themes::Appearance;
 
 /// What "Choose theme" asks of the window, which closes it on either.
 pub(crate) enum ThemePickerEvent {
-    /// Enter keeps these themes, in a window that showed `window_appearance` when the picker
-    /// opened.
+    /// Enter keeps these themes, in a window whose own appearance is `window_appearance`.
     Keep {
         kept: Kept,
         window_appearance: Appearance,
@@ -84,7 +83,9 @@ impl ThemePickerView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let picker = ThemePicker::new(settings::config(cx), appearance, look::appearance(cx));
+        // Another window's picker may show the other appearance, which the windows leave once the
+        // picker closes.
+        let picker = ThemePicker::new(settings::config(cx), appearance, look::own_appearance(cx));
         let query = QueryField::new(placeholder(appearance), window, cx);
         let mut view = ThemePickerView {
             picker,

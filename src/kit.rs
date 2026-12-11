@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use gpui::{App, Global, IntoElement, KeyBinding, Styled, Window, canvas};
+use gpui::{App, Global, IntoElement, KeyBinding, Keystroke, Styled, Window, canvas};
 use gpui_kit::component::input::{Copy, DeleteToPreviousWordStart, Search};
 use gpui_kit::component::{Theme, ThemeMode};
 
@@ -28,6 +28,7 @@ pub fn init(cx: &mut App) {
     }
     let before = cx.key_bindings().borrow().bindings().len();
     gpui_kit::component::init(cx);
+    let not_field_keys = not_field_keys();
     // Bindings without a context, such as Kit's context menu key, would apply in the
     // terminals too.
     let keys = cx
@@ -36,10 +37,30 @@ pub fn init(cx: &mut App) {
         .bindings()
         .skip(before)
         .filter(|binding| binding.predicate().is_some())
+        .filter(|binding| {
+            !not_field_keys
+                .iter()
+                .any(|key| binding.match_keystrokes(std::slice::from_ref(key)) == Some(false))
+        })
         .cloned()
         .chain(own_keys())
         .collect();
     cx.set_global(KitKeys(keys));
+}
+
+/// The keys that Kit's field binds and a text field of the platform doesn't have. Without
+/// Kit's binding they reach the window, as `docs/design.md`, section "Keyboard", has other
+/// chords do. On Linux and Windows Kit selects with Shift+Alt and Left or Right, which swap
+/// the focused terminal there. GTK and Windows select a word with Ctrl+Shift and an arrow,
+/// which Kit binds too.
+fn not_field_keys() -> Vec<Keystroke> {
+    if cfg!(target_os = "macos") {
+        return Vec::new();
+    }
+    ["alt-shift-left", "alt-shift-right"]
+        .into_iter()
+        .map(|key| Keystroke::parse(key).expect("the keys are valid keystrokes"))
+        .collect()
 }
 
 /// The keys that Ruta's text fields, the preview and Rendered Markdown add to Kit's. They come
