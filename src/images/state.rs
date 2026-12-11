@@ -1,23 +1,25 @@
 //! The state of the images of a shell host's terminal: Ruta's own commands that rebuild them
 //! in a window that connects, and their reading there. This module is in the pure core.
 
-use std::fmt::Write as _;
+use std::io::Write as _;
 
 use super::store::{
     Drawn, Format, Image, ImageKey, Placement, PlacementKey, Screen, Source, Stored,
 };
-use super::{Graphics, Images, base64, kitty};
+use super::{Graphics, Images, Multipart, Transfer, base64, kitty};
 
 impl Images {
     /// The commands of Ruta's own that rebuild these images in the window that connects, which
-    /// go before the rest of the state of the shell host's terminal.
+    /// go before the rest of the state of the shell host's terminal. They carry a transmission
+    /// in chunks and a multipart file of iTerm2 that haven't ended, so the window that connects
+    /// in between shows the image once the rest arrives.
     pub(crate) fn state(&self) -> Vec<u8> {
         let store = &self.graphics.store;
-        let mut state = String::new();
+        let mut state = Vec::new();
         for (key, stored) in store.images() {
             let image = &stored.image;
             let format = image.format.code();
-            // Writing into a `String` can't fail.
+            // Writing into a `Vec` can't fail.
             let _ = write!(
                 state,
                 "\x1b_ruta-image;k={},i={},I={},f={format},s={},v={},P={};",
@@ -28,8 +30,8 @@ impl Images {
                 image.height,
                 u8::from(stored.placed),
             );
-            state.push_str(&base64::encode(&image.bytes));
-            state.push_str("\x1b\\");
+            state.extend_from_slice(base64::encode(&image.bytes).as_bytes());
+            state.extend_from_slice(b"\x1b\\");
         }
         for (key, placement) in store.placements() {
             let Drawn {
@@ -57,7 +59,24 @@ impl Images {
         }
         let (image, placement) = store.next_keys();
         let _ = write!(state, "\x1b_ruta-next;k={image},j={placement}\x1b\\");
-        state.into_bytes()
+        // The control data came in a string that ends where this one does, so it holds no byte
+        // that would end this one, and no semicolon. The arguments of a multipart file hold
+        // semicolons, so they go in base64.
+        if let Some(transfer) = &self.graphics.transfer {
+            state.extend_from_slice(b"\x1b_ruta-transfer;");
+            state.extend_from_slice(&transfer.text);
+            state.push(b';');
+            state.extend_from_slice(base64::encode(&transfer.data).as_bytes());
+            state.extend_from_slice(b"\x1b\\");
+        }
+        if let Some(multipart) = &self.graphics.multipart {
+            state.extend_from_slice(b"\x1b_ruta-multipart;");
+            state.extend_from_slice(base64::encode(&multipart.arguments).as_bytes());
+            state.push(b';');
+            state.extend_from_slice(&multipart.contents);
+            state.extend_from_slice(b"\x1b\\");
+        }
+        state
     }
 }
 
@@ -141,6 +160,24 @@ impl Graphics {
                 );
             }
             b"ruta-next" => self.store.restore_next(unsigned(b'k'), unsigned(b'j')),
+            b"ruta-transfer" => {
+                let Some(data) = base64::decode(data) else {
+                    return;
+                };
+                self.transfer = Some(Transfer {
+                    text: text.to_vec(),
+                    data,
+                });
+            }
+            b"ruta-multipart" => {
+                let Some(arguments) = base64::decode(text) else {
+                    return;
+                };
+                self.multipart = Some(Multipart {
+                    arguments,
+                    contents: data.to_vec(),
+                });
+            }
             _ => return,
         }
         self.version += 1;

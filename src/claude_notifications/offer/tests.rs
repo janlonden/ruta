@@ -7,7 +7,7 @@ use crate::claude_settings::{self, Problem};
 /// missing file.
 fn offered(text: Option<&str>) -> bool {
     Offer::default()
-        .read(Some(claude_settings::read(text)))
+        .read(Ok(claude_settings::read(text)))
         .is_offered()
 }
 
@@ -28,7 +28,7 @@ fn the_offer_stands_while_the_key_is_missing_or_auto_and_ruta_s_hook_isn_t_there
 /// An offer whose settings file lacks the key, with Claude Code seen in a terminal.
 fn seen_offer() -> Offer {
     Offer::default()
-        .read(Some(Reading::Offer))
+        .read(Ok(Reading::Offer))
         .claude_code_started()
 }
 
@@ -45,11 +45,11 @@ fn claude_code_is_the_command_claude_or_a_program_file_in_claudes_versions() {
 #[test]
 fn the_palette_makes_the_offer_only_once_a_read_finds_it() {
     assert!(!Offer::default().is_offered());
-    assert!(Offer::default().read(Some(Reading::Offer)).is_offered());
-    assert!(!Offer::default().read(Some(Reading::Chosen)).is_offered());
+    assert!(Offer::default().read(Ok(Reading::Offer)).is_offered());
+    assert!(!Offer::default().read(Ok(Reading::Chosen)).is_offered());
     assert!(
         !Offer::default()
-            .read(Some(Reading::Problem(Problem::NotObject)))
+            .read(Ok(Reading::Problem(Problem::NotObject)))
             .is_offered()
     );
 }
@@ -57,16 +57,27 @@ fn the_palette_makes_the_offer_only_once_a_read_finds_it() {
 #[test]
 fn the_pill_shows_once_claude_code_ran_while_the_file_offers_the_hook_and_until_not_now() {
     assert!(seen_offer().shows_pill());
-    assert!(!Offer::default().read(Some(Reading::Offer)).shows_pill());
-    assert!(!seen_offer().read(Some(Reading::Chosen)).shows_pill());
+    assert!(!Offer::default().read(Ok(Reading::Offer)).shows_pill());
+    assert!(!seen_offer().read(Ok(Reading::Chosen)).shows_pill());
     assert!(!seen_offer().declined(true).shows_pill());
     assert!(seen_offer().declined(true).is_offered());
 }
 
 #[test]
-fn a_failed_read_keeps_what_ruta_knew() {
-    let offer = seen_offer().written(Err("permission denied".into()));
-    assert_eq!(offer.clone().read(None), offer);
+fn a_failed_read_keeps_what_ruta_knew_and_says_why() {
+    let failed = seen_offer().read(Err("reading the file: permission denied".into()));
+    assert!(failed.is_offered());
+    assert!(failed.shows_pill());
+    assert_eq!(
+        failed.problem(),
+        Some("reading the file: permission denied")
+    );
+    let unknown = Offer::default().read(Err("reading the file: permission denied".into()));
+    assert!(!unknown.is_offered());
+    assert_eq!(
+        unknown.problem(),
+        Some("reading the file: permission denied")
+    );
 }
 
 #[test]
@@ -92,16 +103,16 @@ fn turn_on_that_wrote_nothing_keeps_the_offer_and_says_why() {
 #[test]
 fn a_read_that_finds_an_offer_or_a_choice_takes_the_problem_away() {
     let failed = seen_offer().written(Err("permission denied".into()));
-    assert_eq!(failed.clone().read(Some(Reading::Offer)).problem(), None);
-    assert_eq!(failed.read(Some(Reading::Chosen)).problem(), None);
+    assert_eq!(failed.clone().read(Ok(Reading::Offer)).problem(), None);
+    assert_eq!(failed.read(Ok(Reading::Chosen)).problem(), None);
 }
 
 #[test]
 fn a_read_that_finds_a_file_that_isn_t_a_json_object_says_so_and_offers_nothing() {
-    let offer = Offer::default().read(Some(Reading::Problem(Problem::NotObject)));
+    let offer = Offer::default().read(Ok(Reading::Problem(Problem::NotObject)));
     assert_eq!(offer.problem(), Some("It isn't a JSON object."));
     assert!(!offer.is_offered());
-    let offer = offer.read(Some(Reading::Offer));
+    let offer = offer.read(Ok(Reading::Offer));
     assert_eq!(offer.problem(), None);
     assert!(offer.is_offered());
 }

@@ -151,6 +151,50 @@ fn shell_integration_keeps_the_env_tables_variables_as_the_users_own() {
     assert_eq!(cmd["PROMPT"], "$e]9;9;$P$e\\env$G");
 }
 
+/// The values of the variables in `env` whose name is `name` in any case, as Windows reads
+/// names.
+#[cfg(windows)]
+fn values_in_any_case<'a>(
+    env: &'a std::collections::HashMap<String, String>,
+    name: &str,
+) -> Vec<&'a str> {
+    env.iter()
+        .filter(|(variable, _)| variable.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value.as_str())
+        .collect()
+}
+
+#[cfg(windows)]
+#[test]
+fn on_windows_the_env_table_wins_whatever_the_case_of_its_names() {
+    let cmd = Shell {
+        program: "cmd.exe".into(),
+        args: Vec::new(),
+    };
+    let env = |user_env: &[(&str, &str)]| {
+        let user_env = user_env
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .collect();
+        tty_options(
+            &cmd,
+            &user_env,
+            Path::new("C:/"),
+            ShellIntegration::On,
+            None,
+        )
+        .env
+    };
+    assert_eq!(
+        values_in_any_case(&env(&[("prompt", "X> ")]), "PROMPT"),
+        ["$e]9;9;$P$e\\X> "]
+    );
+    assert_eq!(
+        values_in_any_case(&env(&[("term", "dumb")]), "TERM"),
+        ["dumb"]
+    );
+}
+
 /// The size of the PTYs that the tests start.
 const SIZE: Size = Size {
     columns: 80,

@@ -82,6 +82,8 @@ const FONT_FAMILY_WINDOWS_FALLBACK: &str = "Consolas";
 /// The problem with a `shell` that names no program.
 const SHELL_WITHOUT_PROGRAM: &str =
     r#"shell must start with a program, as in shell = ["/bin/zsh", "-l"]"#;
+/// What `shell` must be when its value has another type.
+const SHELL_WORDS: &str = r#"a list of words, as in shell = ["/bin/zsh", "-l"]"#;
 
 /// The name of `family` as the docs and the settings sheet write it. GPUI loads SF Mono under
 /// a name of its own.
@@ -298,7 +300,9 @@ impl Config {
         }
 
         let font = file.font.unwrap_or_default();
-        if let Some(family) = font.family {
+        let (family, problem) = string(FONT_FAMILY, font.family);
+        problems.extend(problem);
+        if let Some(family) = family {
             if family.trim().is_empty() {
                 problems.push(format!("{FONT_FAMILY} must not be empty"));
             }
@@ -329,6 +333,9 @@ impl Config {
         }
 
         let theme = file.theme.unwrap_or_default();
+        let (light_name, light_problem) = string(Appearance::Light.theme_key(), theme.light);
+        let (dark_name, dark_problem) = string(Appearance::Dark.theme_key(), theme.dark);
+        problems.extend(light_problem.into_iter().chain(dark_problem));
         let mut named = |name: &Option<String>, appearance| {
             let name = name.as_deref()?;
             let found = themes::find(name, appearance, &user_themes);
@@ -338,13 +345,13 @@ impl Config {
             found
         };
         let (light, dark) = (
-            named(&theme.light, Appearance::Light),
-            named(&theme.dark, Appearance::Dark),
+            named(&light_name, Appearance::Light),
+            named(&dark_name, Appearance::Dark),
         );
         config.light = light.unwrap_or(config.light);
         config.dark = dark.unwrap_or(config.dark);
-        config.light_name = theme.light.unwrap_or(config.light_name);
-        config.dark_name = theme.dark.unwrap_or(config.dark_name);
+        config.light_name = light_name.unwrap_or(config.light_name);
+        config.dark_name = dark_name.unwrap_or(config.dark_name);
         if let Some(value) = file.theme_mode {
             match value.as_str().and_then(ThemeMode::from_name) {
                 Some(mode) => config.theme_mode = mode,
@@ -364,7 +371,9 @@ impl Config {
         config.user_themes = user_themes;
         problems.extend(found);
 
-        if let Some(editor) = file.editor {
+        let (editor, problem) = string(EDITOR, file.editor);
+        problems.extend(problem);
+        if let Some(editor) = editor {
             if editor.trim().is_empty() {
                 problems.push(format!("{EDITOR} must not be empty"));
             } else {
@@ -375,7 +384,15 @@ impl Config {
                 problems.extend(unknown);
             }
         }
-        if let Some(words) = file.shell {
+        let (shell, problem) = typed(SHELL, file.shell, SHELL_WORDS, |value| {
+            value
+                .as_array()?
+                .iter()
+                .map(|word| word.as_str().map(str::to_string))
+                .collect::<Option<Vec<_>>>()
+        });
+        problems.extend(problem);
+        if let Some(words) = shell {
             let mut words = words.into_iter();
             match words.next().filter(|program| !program.trim().is_empty()) {
                 Some(program) => {
@@ -387,13 +404,19 @@ impl Config {
                 None => problems.push(SHELL_WITHOUT_PROGRAM.into()),
             }
         }
-        if file.shell_integration == Some(false) {
+        let (shell_integration, problem) = switch(SHELL_INTEGRATION, file.shell_integration);
+        problems.extend(problem);
+        if shell_integration == Some(false) {
             config.shell_integration = ShellIntegration::Off;
         }
-        if file.option_as_meta == Some(true) {
+        let (option_as_meta, problem) = switch(OPTION_AS_META, file.option_as_meta);
+        problems.extend(problem);
+        if option_as_meta == Some(true) {
             config.option_key = OptionKey::Meta;
         }
-        if let Some(check_for_updates) = file.check_for_updates {
+        let (check_for_updates, problem) = switch(CHECK_FOR_UPDATES, file.check_for_updates);
+        problems.extend(problem);
+        if let Some(check_for_updates) = check_for_updates {
             config.check_for_updates = check_for_updates;
         }
         if let Some(value) = file.notify_after_seconds {
@@ -426,14 +449,10 @@ impl Config {
                 )),
             }
         }
-        if let Some(value) = cursor.blink {
-            match value.as_bool() {
-                Some(blink) => config.cursor.blink = blink,
-                None => problems.push(format!(
-                    "{CURSOR_BLINK} must be true or false, not {}",
-                    as_written(&value)
-                )),
-            }
+        let (blink, problem) = switch(CURSOR_BLINK, cursor.blink);
+        problems.extend(problem);
+        if let Some(blink) = blink {
+            config.cursor.blink = blink;
         }
         let (env, env_problems) = env(file.env.unwrap_or_default());
         config.env = env;
@@ -1041,6 +1060,42 @@ fn env(table: BTreeMap<String, toml::Value>) -> (BTreeMap<String, String>, Vec<S
     )
 }
 
+/// What `read` finds in `value`, the value of `key` in the file, or else the problem that names
+/// the key and says what its value `must_be`. The file's table holds such a key as a
+/// `toml::Value`, so a value of another type is a problem of the key and not of the whole file.
+fn typed<T>(
+    key: &str,
+    value: Option<toml::Value>,
+    must_be: &str,
+    read: impl FnOnce(&toml::Value) -> Option<T>,
+) -> (Option<T>, Option<String>) {
+    let Some(value) = value else {
+        return (None, None);
+    };
+    match read(&value) {
+        Some(found) => (Some(found), None),
+        None => (
+            None,
+            Some(format!(
+                "{key} must be {must_be}, not {}",
+                as_written(&value)
+            )),
+        ),
+    }
+}
+
+/// The text of `value`, the value of `key`, or the problem that it is no string.
+fn string(key: &str, value: Option<toml::Value>) -> (Option<String>, Option<String>) {
+    typed(key, value, "a string", |value| {
+        value.as_str().map(str::to_string)
+    })
+}
+
+/// The switch of `value`, the value of `key`, or the problem that it is neither true nor false.
+fn switch(key: &str, value: Option<toml::Value>) -> (Option<bool>, Option<String>) {
+    typed(key, value, "true or false", toml::Value::as_bool)
+}
+
 /// The problem with `value` for the key `name`, which must lie in `range`.
 fn range_problem(name: &str, value: i64, range: RangeInclusive<impl fmt::Display>) -> String {
     format!(
@@ -1069,20 +1124,20 @@ struct File {
     font: Option<FontTable>,
     theme: Option<ThemeTable>,
     // `toml::Value`, so a value of another type is a problem that names the key, as a value
-    // that the check refuses is.
+    // that the check refuses is. Every key that the settings sheet shows is a `toml::Value`
+    // for this reason.
     #[serde(rename = "theme-mode")]
     theme_mode: Option<toml::Value>,
     colors: Option<ColorsTable>,
     keys: Option<BTreeMap<String, String>>,
-    editor: Option<String>,
-    shell: Option<Vec<String>>,
+    editor: Option<toml::Value>,
+    shell: Option<toml::Value>,
     #[serde(rename = "shell-integration")]
-    shell_integration: Option<bool>,
+    shell_integration: Option<toml::Value>,
     #[serde(rename = "option-as-meta")]
-    option_as_meta: Option<bool>,
+    option_as_meta: Option<toml::Value>,
     #[serde(rename = "check-for-updates")]
-    check_for_updates: Option<bool>,
-    // `toml::Value` for the reason of `File::theme_mode`.
+    check_for_updates: Option<toml::Value>,
     #[serde(rename = "notify-after-seconds")]
     notify_after_seconds: Option<toml::Value>,
     scrollback: Option<i64>,
@@ -1128,11 +1183,12 @@ struct GridTable {
     rows: Option<i64>,
 }
 
+// `toml::Value` for the reason of `File::theme_mode`.
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 struct ThemeTable {
-    light: Option<String>,
-    dark: Option<String>,
+    light: Option<toml::Value>,
+    dark: Option<toml::Value>,
 }
 
 // `toml::Value` for the reason of `File::theme_mode`.
@@ -1146,8 +1202,8 @@ struct CursorTable {
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 struct FontTable {
-    family: Option<String>,
     // `toml::Value` for the reason of `File::theme_mode`.
+    family: Option<toml::Value>,
     size: Option<toml::Value>,
     fallbacks: Option<Vec<String>>,
     ligatures: Option<bool>,

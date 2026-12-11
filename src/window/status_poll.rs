@@ -58,6 +58,7 @@ impl RutaWindow {
                 Probed {
                     id,
                     answer,
+                    command_start: report.command_start(),
                     last_ended: report.last_ended(),
                     reported_folder: pty.and_then(Pty::reported_folder),
                     at_prompt: report.is_at_prompt(),

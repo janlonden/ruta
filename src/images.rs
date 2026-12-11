@@ -13,7 +13,7 @@ use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
 use self::cells::{Cursor, Mark};
-use self::kitty::{CellSize, Controls};
+use self::kitty::CellSize;
 use self::scanner::{Kind, Piece, Scanner};
 use self::store::{Screen, Store, Stored};
 use crate::character_cells::CharacterCellSize;
@@ -30,7 +30,7 @@ mod sixel;
 mod state;
 mod store;
 
-pub(crate) use self::cells::is_mark;
+pub(crate) use self::cells::{foreground_without_mark, is_mark};
 pub(crate) use self::kitty::FileRequest;
 pub(crate) use self::sixel::with_sixel_attribute;
 pub(crate) use self::store::{FileFormat, Image, ImageKey, Placement, PlacementKey};
@@ -88,7 +88,9 @@ pub(crate) struct Images {
 
 /// A transmission whose data comes in chunks (`m=1`).
 struct Transfer {
-    controls: Controls,
+    /// The control data of its first chunk, which the state of a shell host's terminal
+    /// carries as it came.
+    text: Vec<u8>,
     data: Vec<u8>,
 }
 

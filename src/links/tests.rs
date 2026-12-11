@@ -77,12 +77,12 @@ fn punctuation_that_ends_a_sentence_is_left_out_of_a_url() {
         ("at https://example.com/a:", "https://example.com/a"),
         ("'https://example.com/a';", "https://example.com/a"),
         ("ends https://example.com/a...", "https://example.com/a"),
+        ("“https://example.com/a”", "https://example.com/a"),
+        ("‘https://example.com/a’", "https://example.com/a"),
     ] {
-        assert_eq!(
-            url_at(text, text.find('h').unwrap() + 9).as_deref(),
-            Some(url),
-            "{text}"
-        );
+        // The index counts characters, and a curly quote takes more than one byte.
+        let index = text.chars().position(|symbol| symbol == 'h').unwrap() + 9;
+        assert_eq!(url_at(text, index).as_deref(), Some(url), "{text}");
     }
 }
 

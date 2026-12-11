@@ -264,7 +264,7 @@ fn paths_at(line: &[Character], index: usize, places: &Places) -> Option<Candida
         .into_iter()
         .map(|text| (text, Quoting::Quoted))
         .chain(bare)
-        .flat_map(|(text, quoting)| spellings(line, text, quoting))
+        .flat_map(|(text, quoting)| spellings(line, text, quoting, places.platform))
         .collect();
     let characters = spellings
         .iter()
@@ -420,8 +420,14 @@ fn grown(
 }
 
 /// The ways to read `text` as a path: as it is, without a `:line` and a `:line:column` suffix,
-/// and then cut at each of its colons from the last, each read in the same ways.
-fn spellings(line: &[Character], text: Range<usize>, quoting: Quoting) -> Vec<Spelling> {
+/// and then cut at each of its colons from the last, each read in the same ways. On Windows the
+/// colon after a drive letter is part of the path and no cut.
+fn spellings(
+    line: &[Character],
+    text: Range<usize>,
+    quoting: Quoting,
+    platform: Platform,
+) -> Vec<Spelling> {
     let kept = match quoting {
         Quoting::Quoted => text.len(),
         Quoting::Bare { .. } => line[text.clone()]
@@ -434,7 +440,12 @@ fn spellings(line: &[Character], text: Range<usize>, quoting: Quoting) -> Vec<Sp
         return Vec::new();
     }
     let escapes = matches!(quoting, Quoting::Bare { escapes: true });
-    let cuts = (text.start + 1..text.end)
+    let drive = match platform {
+        Platform::Windows => line[text.start].symbol.is_ascii_alphabetic(),
+        Platform::MacOs | Platform::Linux => false,
+    };
+    let first_cut = text.start + if drive { 2 } else { 1 };
+    let cuts = (first_cut..text.end)
         .rev()
         .filter(|&at| line[at].symbol == ':')
         .map(|colon| text.start..colon);
@@ -590,12 +601,12 @@ fn url_from(line: &[Character], start: usize) -> Option<Range<usize>> {
 }
 
 /// `url` without the punctuation at its end that ends a sentence around it: a period, a comma,
-/// a colon, a semicolon, a question or an exclamation mark, a quote, and a closing bracket
-/// that closes no bracket in the URL.
+/// a colon, a semicolon, a question or an exclamation mark, a quote, also a curly one, and a
+/// closing bracket that closes no bracket in the URL.
 fn without_trailing_punctuation(url: &[Character]) -> &[Character] {
     match url.split_last() {
         Some((last, rest))
-            if ".,:;!?'".contains(last.symbol) || closes_nothing(last.symbol, url) =>
+            if ".,:;!?'“”‘’".contains(last.symbol) || closes_nothing(last.symbol, url) =>
         {
             without_trailing_punctuation(rest)
         }

@@ -161,3 +161,71 @@ fn an_inline_file_of_iterm2_reaches_the_window_and_the_state_keeps_it() {
     assert!(window_shows_image(&forward, 0, 0));
     assert!(window_shows_image(&terminal.take_replay().state, 0, 0));
 }
+
+#[test]
+fn an_image_on_a_blank_line_that_the_state_rebuilds_comes_back_whole_after_a_resize() {
+    let mut terminal = ParsedTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
+    terminal.advance(&transmit("a=T,f=100,i=1,c=10,r=1", &png()), Delivery::Kept);
+    terminal.advance(b"\r\n", Delivery::Kept);
+    let (window, _events) = OutputState::new(SIZE, crate::config::SCROLLBACK_LINES);
+    window.state_writer().write(&terminal.take_replay().state);
+
+    window.resize(Size { columns: 5, ..SIZE });
+    window.resize(SIZE);
+    let (term, images) = window.locked();
+    let row = &term.grid()[Line(0)];
+    let marked = (0..10)
+        .filter(|&column| images.shown(&row[Column(column)]).is_some())
+        .count();
+    assert_eq!(marked, 10);
+    assert!(
+        !String::from_utf8_lossy(&terminal.text()).contains("38;5;0"),
+        "the terminal file keeps no color of the image's blank cells"
+    );
+}
+
+/// What the shell host sends on of `output` to the window that is attached.
+fn sent_on(terminal: &mut ParsedTerminal, output: &[u8]) -> Vec<u8> {
+    terminal
+        .advance(output, Delivery::Sent)
+        .forward
+        .into_owned()
+}
+
+#[test]
+fn an_image_in_chunks_shows_in_a_window_that_attached_during_its_transfer() {
+    let text = images::base64_of(&png());
+    let (first, last) = text.split_at(16);
+    let mut terminal = ParsedTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
+    terminal.advance(
+        format!("\x1b_Ga=T,f=100,i=3,m=1;{first}\x1b\\").as_bytes(),
+        Delivery::Kept,
+    );
+
+    let mut window = terminal.take_replay().state;
+    window.extend(sent_on(
+        &mut terminal,
+        format!("\x1b_Gm=0;{last}\x1b\\").as_bytes(),
+    ));
+    assert!(window_shows_image(&window, 0, 0));
+}
+
+#[test]
+fn an_inline_file_in_parts_shows_in_a_window_that_attached_between_its_parts() {
+    let text = images::base64_of(&png());
+    // A part may end inside a group of four characters of base64.
+    let (first, last) = text.split_at(10);
+    let mut terminal = ParsedTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
+    terminal.advance(
+        format!("\x1b]1337;MultipartFile=inline=1;size=9\x07\x1b]1337;FilePart={first}\x07")
+            .as_bytes(),
+        Delivery::Kept,
+    );
+
+    let mut window = terminal.take_replay().state;
+    window.extend(sent_on(
+        &mut terminal,
+        format!("\x1b]1337;FilePart={last}\x07\x1b]1337;FileEnd\x07").as_bytes(),
+    ));
+    assert!(window_shows_image(&window, 0, 0));
+}

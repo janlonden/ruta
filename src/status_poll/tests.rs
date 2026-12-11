@@ -35,6 +35,7 @@ fn probed(id: TerminalId, command: Option<&str>) -> Probed {
             }),
             folder: Some("/home/jan".into()),
         },
+        command_start: None,
         last_ended: None,
         reported_folder: None,
         at_prompt: false,
@@ -147,6 +148,26 @@ fn claude_code_starts_once_when_a_terminal_gets_it_in_its_foreground() {
         Some("/Users/jan/.local/share/claude/versions/2.1.3".into());
     let changes = rounds(&arrangement, Instant::now(), &[(0, vec![versioned])]);
     assert_eq!(started(&changes), [true]);
+}
+
+#[test]
+fn claude_code_that_a_minimize_took_before_any_round_still_starts() {
+    // The user typed `claude` and Enter, then minimized the terminal within half a second.
+    let (arrangement, first, _) = two_started();
+    let minimized = arrangement.minimize(first, Some("claude")).unwrap();
+    let changes = rounds(
+        &minimized,
+        Instant::now(),
+        &[
+            (0, vec![probed(first, Some("claude"))]),
+            (1, vec![probed(first, Some("claude"))]),
+        ],
+    );
+    let started: Vec<bool> = changes
+        .iter()
+        .map(|changes| changes.claude_code_started)
+        .collect();
+    assert_eq!(started, [true, false]);
 }
 
 #[test]

@@ -80,6 +80,17 @@ fn without_a_size_the_image_takes_its_own_pixels() {
 }
 
 #[test]
+fn an_image_with_only_a_height_has_columns_enough_for_its_drawn_width() {
+    let mut terminal = Terminal::new();
+    // 34 by 20 pixels at a height of 16 are 27.2 pixels wide, which is 3.4 columns of 8.
+    terminal.print(&inline_file("inline=1;height=1", &png_header(34, 20)));
+
+    let placement = terminal.shown_at(0, 0).unwrap().placement;
+    assert!((placement.drawn.width - 3.4).abs() < 1e-4);
+    assert_eq!(placement.columns, 4);
+}
+
+#[test]
 fn a_width_and_a_height_hold_the_image_with_its_shape_kept_unless_preserve_aspect_ratio_is_0() {
     assert_eq!(placed("inline=1;width=10;height=4"), (10, 4, 10., 2.5));
     assert_eq!(
@@ -111,6 +122,19 @@ fn an_image_wider_than_the_columns_left_of_the_line_shrinks_to_them() {
     );
     terminal.print(b"y");
     assert_eq!(terminal.cursor(), (2, 1));
+}
+
+#[test]
+fn an_image_that_shrinks_to_the_right_edge_is_as_wide_as_the_columns_to_it() {
+    let mut terminal = Terminal::new();
+    // 200 by 22 pixels are 25 columns of 8. Shrunk to 20 columns, the image is 17.6 pixels
+    // high, which is 1.1 rows of 16.
+    terminal.print(&inline_file("inline=1", &png_header(200, 22)));
+
+    let placement = terminal.shown_at(0, 0).unwrap().placement;
+    assert_eq!((placement.columns, placement.rows), (20, 2));
+    assert!((placement.drawn.width - 20.).abs() < 1e-4);
+    assert!((placement.drawn.height - 1.1).abs() < 1e-4);
 }
 
 #[test]
@@ -273,4 +297,13 @@ fn a_file_end_or_a_file_part_without_a_multipart_file_draws_nothing() {
     assert_eq!(terminal.shown_at(0, 0), None);
     assert_eq!(terminal.images.count(), 0);
     assert_eq!(terminal.cursor(), (0, 0));
+}
+
+#[test]
+fn a_delete_of_kittys_protocol_leaves_an_inline_file() {
+    let mut terminal = Terminal::new();
+    terminal.print(&inline_file("inline=1", &png_header(8, 16)));
+    terminal.print(b"\x1b_Ga=d,d=A\x1b\\");
+
+    assert!(terminal.shown_at(0, 0).is_some());
 }
