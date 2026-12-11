@@ -157,6 +157,10 @@ pub(crate) struct Status {
     name: Option<String>,
     /// The title the program set with OSC 0 or OSC 2, until it resets it.
     program_title: Option<String>,
+    /// The title at the last round that saw the command running, which titles the
+    /// notification of its ended mark. A shell may set its prompt's title before the round
+    /// that sees the command end.
+    running_title: Option<String>,
     minimized: bool,
     /// The command of the ended mark.
     ended: Option<Ended>,
@@ -184,6 +188,7 @@ impl Status {
             started_by_shell: false,
             name: None,
             program_title: None,
+            running_title: None,
             minimized: false,
             ended: None,
             seen_report: None,
@@ -222,7 +227,9 @@ impl Status {
         // The poll runs twice a second for every terminal, and most rounds find what the
         // last one found.
         let same_command = self.command.as_deref() == found.command
-            && (found.command.is_none() || self.seen_running_since.is_some());
+            && (found.command.is_none()
+                || (self.seen_running_since.is_some()
+                    && self.running_title.as_deref() == Some(self.title())));
         let waiting = self
             .ended
             .as_ref()
@@ -252,6 +259,7 @@ impl Status {
                 (None, None) => unheld,
             },
         };
+        let running_title = status.command.is_some().then(|| status.title().to_string());
         // A round after the one that saw the command end posts the notification that waited
         // for the exit status, with or without it.
         let ended = status.ended.map(|ended| match waiting {
@@ -262,6 +270,7 @@ impl Status {
             _ => ended,
         });
         let status = Status {
+            running_title,
             ended,
             seen_report,
             ..status
@@ -410,7 +419,10 @@ impl Status {
         };
         marked.then(|| Ended {
             command,
-            title: self.title().to_string(),
+            title: self
+                .running_title
+                .clone()
+                .unwrap_or_else(|| self.title().to_string()),
             exit_status: exit_status.unwrap_or_default(),
             at: moment.round.now,
             notification,

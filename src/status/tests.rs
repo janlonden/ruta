@@ -682,6 +682,39 @@ fn the_notification_takes_the_title_the_terminal_showed_while_the_command_ran() 
 }
 
 #[test]
+fn the_notification_keeps_the_title_of_the_run_when_the_shell_sets_its_prompt_title() {
+    // fish titles the terminal "make ~/p" while make runs and "~/p" at its prompt, which it
+    // prints before the round that sees make end.
+    let clock = Clock::new();
+    let place = Place::InInactiveWindow;
+    let titled = Status::new("fish")
+        .set_program_title(Some("make ~/p"))
+        .unwrap();
+    let make = polled(&titled, found(Some("make"), None), place, clock.round(0.));
+    let prompt = make.set_program_title(Some("~/p")).unwrap();
+    let report = clock.reported(Some(0.), 29.9, ExitStatus::Failed(2));
+    let ended = polled(&prompt, found(None, Some(report)), place, clock.round(30.));
+    assert_eq!(ended.ended_notification().unwrap().title, "make ~/p");
+}
+
+#[test]
+fn the_notification_takes_a_title_the_program_set_while_it_ran() {
+    let clock = Clock::new();
+    let place = Place::InInactiveWindow;
+    let vim = polled(
+        &Status::new("zsh"),
+        found(Some("vim"), None),
+        place,
+        clock.round(0.),
+    );
+    let titled = vim.set_program_title(Some("notes.md")).unwrap();
+    let still = polled(&titled, found(Some("vim"), None), place, clock.round(5.));
+    let ended = polled(&still, found(None, None), place, clock.round(30.));
+    let next = polled(&ended, found(None, None), place, clock.round(30.5));
+    assert_eq!(next.ended_notification().unwrap().title, "notes.md");
+}
+
+#[test]
 fn the_ended_mark_of_a_failed_command_outranks_attention_too() {
     let clock = Clock::new();
     let waiting = rung(&Status::new("zsh"), Place::InActiveWindow);
