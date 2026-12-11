@@ -300,8 +300,7 @@ impl Config {
         }
 
         let font = file.font.unwrap_or_default();
-        let (family, problem) = string(FONT_FAMILY, font.family);
-        problems.extend(problem);
+        let (family, mut problems) = string(FONT_FAMILY, font.family, problems);
         if let Some(family) = family {
             if family.trim().is_empty() {
                 problems.push(format!("{FONT_FAMILY} must not be empty"));
@@ -333,9 +332,8 @@ impl Config {
         }
 
         let theme = file.theme.unwrap_or_default();
-        let (light_name, light_problem) = string(Appearance::Light.theme_key(), theme.light);
-        let (dark_name, dark_problem) = string(Appearance::Dark.theme_key(), theme.dark);
-        problems.extend(light_problem.into_iter().chain(dark_problem));
+        let (light_name, problems) = string(Appearance::Light.theme_key(), theme.light, problems);
+        let (dark_name, mut problems) = string(Appearance::Dark.theme_key(), theme.dark, problems);
         let mut named = |name: &Option<String>, appearance| {
             let name = name.as_deref()?;
             let found = themes::find(name, appearance, &user_themes);
@@ -371,8 +369,7 @@ impl Config {
         config.user_themes = user_themes;
         problems.extend(found);
 
-        let (editor, problem) = string(EDITOR, file.editor);
-        problems.extend(problem);
+        let (editor, mut problems) = string(EDITOR, file.editor, problems);
         if let Some(editor) = editor {
             if editor.trim().is_empty() {
                 problems.push(format!("{EDITOR} must not be empty"));
@@ -384,14 +381,14 @@ impl Config {
                 problems.extend(unknown);
             }
         }
-        let (shell, problem) = typed(SHELL, file.shell, SHELL_WORDS, |value| {
+        let words = |value: &toml::Value| {
             value
                 .as_array()?
                 .iter()
                 .map(|word| word.as_str().map(str::to_string))
                 .collect::<Option<Vec<_>>>()
-        });
-        problems.extend(problem);
+        };
+        let (shell, mut problems) = typed(SHELL, file.shell, SHELL_WORDS, words, problems);
         if let Some(words) = shell {
             let mut words = words.into_iter();
             match words.next().filter(|program| !program.trim().is_empty()) {
@@ -404,18 +401,17 @@ impl Config {
                 None => problems.push(SHELL_WITHOUT_PROGRAM.into()),
             }
         }
-        let (shell_integration, problem) = switch(SHELL_INTEGRATION, file.shell_integration);
-        problems.extend(problem);
+        let (shell_integration, problems) =
+            switch(SHELL_INTEGRATION, file.shell_integration, problems);
         if shell_integration == Some(false) {
             config.shell_integration = ShellIntegration::Off;
         }
-        let (option_as_meta, problem) = switch(OPTION_AS_META, file.option_as_meta);
-        problems.extend(problem);
+        let (option_as_meta, problems) = switch(OPTION_AS_META, file.option_as_meta, problems);
         if option_as_meta == Some(true) {
             config.option_key = OptionKey::Meta;
         }
-        let (check_for_updates, problem) = switch(CHECK_FOR_UPDATES, file.check_for_updates);
-        problems.extend(problem);
+        let (check_for_updates, mut problems) =
+            switch(CHECK_FOR_UPDATES, file.check_for_updates, problems);
         if let Some(check_for_updates) = check_for_updates {
             config.check_for_updates = check_for_updates;
         }
@@ -449,8 +445,7 @@ impl Config {
                 )),
             }
         }
-        let (blink, problem) = switch(CURSOR_BLINK, cursor.blink);
-        problems.extend(problem);
+        let (blink, mut problems) = switch(CURSOR_BLINK, cursor.blink, problems);
         if let Some(blink) = blink {
             config.cursor.blink = blink;
         }
@@ -1060,40 +1055,49 @@ fn env(table: BTreeMap<String, toml::Value>) -> (BTreeMap<String, String>, Vec<S
     )
 }
 
-/// What `read` finds in `value`, the value of `key` in the file, or else the problem that names
-/// the key and says what its value `must_be`. The file's table holds such a key as a
-/// `toml::Value`, so a value of another type is a problem of the key and not of the whole file.
+/// What `read` finds in `value`, the value of `key` in the file, with the `problems` found so
+/// far. When `read` finds nothing, the problems gain one that names the key and says what its
+/// value `must_be`. The file's table holds such a key as a `toml::Value`, so a value of another
+/// type is a problem of the key and not of the whole file.
 fn typed<T>(
     key: &str,
     value: Option<toml::Value>,
     must_be: &str,
     read: impl FnOnce(&toml::Value) -> Option<T>,
-) -> (Option<T>, Option<String>) {
+    mut problems: Vec<String>,
+) -> (Option<T>, Vec<String>) {
     let Some(value) = value else {
-        return (None, None);
+        return (None, problems);
     };
-    match read(&value) {
-        Some(found) => (Some(found), None),
-        None => (
-            None,
-            Some(format!(
-                "{key} must be {must_be}, not {}",
-                as_written(&value)
-            )),
-        ),
+    let found = read(&value);
+    if found.is_none() {
+        problems.push(format!(
+            "{key} must be {must_be}, not {}",
+            as_written(&value)
+        ));
     }
+    (found, problems)
 }
 
-/// The text of `value`, the value of `key`, or the problem that it is no string.
-fn string(key: &str, value: Option<toml::Value>) -> (Option<String>, Option<String>) {
-    typed(key, value, "a string", |value| {
-        value.as_str().map(str::to_string)
-    })
+/// The text of `value`, the value of `key`, with `problems` and the problem that it is no
+/// string.
+fn string(
+    key: &str,
+    value: Option<toml::Value>,
+    problems: Vec<String>,
+) -> (Option<String>, Vec<String>) {
+    let text = |value: &toml::Value| value.as_str().map(str::to_string);
+    typed(key, value, "a string", text, problems)
 }
 
-/// The switch of `value`, the value of `key`, or the problem that it is neither true nor false.
-fn switch(key: &str, value: Option<toml::Value>) -> (Option<bool>, Option<String>) {
-    typed(key, value, "true or false", toml::Value::as_bool)
+/// The switch of `value`, the value of `key`, with `problems` and the problem that it is
+/// neither true nor false.
+fn switch(
+    key: &str,
+    value: Option<toml::Value>,
+    problems: Vec<String>,
+) -> (Option<bool>, Vec<String>) {
+    typed(key, value, "true or false", toml::Value::as_bool, problems)
 }
 
 /// The problem with `value` for the key `name`, which must lie in `range`.

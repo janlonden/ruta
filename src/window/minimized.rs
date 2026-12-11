@@ -2,7 +2,8 @@
 //! "Minimized terminals". This module is in the shell.
 
 use gpui::{
-    Context, IntoElement, MouseButton, MouseDownEvent, SharedString, Window, div, prelude::*, px,
+    App, Context, IntoElement, MouseButton, MouseDownEvent, SharedString, Window, div, prelude::*,
+    px,
 };
 
 use super::RutaWindow;
@@ -109,7 +110,7 @@ impl RutaWindow {
                         }),
                     )
                     // On Windows the system would open its window menu over Ruta's.
-                    .on_mouse_up(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                    .on_mouse_up(MouseButton::Right, stop_propagation)
             })
             .collect();
         let more = toolbar::more(&hidden).map(|more| {
@@ -125,8 +126,8 @@ impl RutaWindow {
                 // A right-click on "+N" does nothing (`docs/design.md`, "Minimized
                 // terminals"). On Windows the toolbar is the title bar, and the system opens
                 // its window menu for a press or release that goes on.
-                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                .on_mouse_up(MouseButton::Right, |_, _, cx| cx.stop_propagation());
+                .on_mouse_down(MouseButton::Right, stop_propagation)
+                .on_mouse_up(MouseButton::Right, stop_propagation);
             Self::opens_palette(entry, cx)
         });
         div()
@@ -138,4 +139,9 @@ impl RutaWindow {
             .children(entries)
             .children(more)
     }
+}
+
+/// Keeps a press or a release of a button on an entry of the bar from going on to the toolbar.
+fn stop_propagation<E>(_: &E, _: &mut Window, cx: &mut App) {
+    cx.stop_propagation();
 }
