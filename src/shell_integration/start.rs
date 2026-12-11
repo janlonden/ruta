@@ -98,7 +98,7 @@ impl IntegrationStart {
     /// that the shell would otherwise get, such as cmd's `PROMPT` or zsh's `ZDOTDIR`.
     /// `startup_files` is the folder that holds `STARTUP_FILES`, and zsh, bash and fish get
     /// no integration without it. PowerShell whose arguments run a command or a file of the
-    /// user's gets none, because those parameters take the rest of the command line.
+    /// user's gets none, because those take the rest of the command line.
     pub(crate) fn for_shell(
         program: &str,
         arguments: &[String],
@@ -109,11 +109,7 @@ impl IntegrationStart {
         let shell = ShellName::of_program(program);
         let startup_files = startup_files.and_then(Path::to_str);
         match (shell, startup_files) {
-            (ShellName::PowerShell, _)
-                if arguments.iter().any(|argument| runs_users_own(argument)) =>
-            {
-                IntegrationStart::default()
-            }
+            (ShellName::PowerShell, _) if runs_users_own(arguments) => IntegrationStart::default(),
             (ShellName::PowerShell, _) => IntegrationStart {
                 trailing: vec![
                     "-NoExit".into(),
@@ -131,15 +127,18 @@ impl IntegrationStart {
                     format!("$e]9;9;$P$e\\{user_prompt}"),
                 )])
             }
-            (ShellName::Zsh, Some(folder)) => IntegrationStart::with_variables(
-                std::iter::once(("ZDOTDIR".into(), format!("{folder}/{ZSH_FOLDER}")))
-                    .chain(variable("ZDOTDIR").map(|zdotdir| ("RUTA_ZSH_ZDOTDIR".into(), zdotdir))),
-            ),
+            (ShellName::Zsh, Some(folder)) if !has_option(arguments, 'f', &ZSH_NO_RCS) => {
+                IntegrationStart::with_variables(
+                    std::iter::once(("ZDOTDIR".into(), format!("{folder}/{ZSH_FOLDER}"))).chain(
+                        variable("ZDOTDIR").map(|zdotdir| ("RUTA_ZSH_ZDOTDIR".into(), zdotdir)),
+                    ),
+                )
+            }
             (ShellName::Bash, Some(folder)) if !is_bash_of_macos(program, platform) => {
                 BashStart::of(arguments)
                     .map_or_default(|start| start.integration(folder, &variable))
             }
-            (ShellName::Fish, Some(folder)) => {
+            (ShellName::Fish, Some(folder)) if !has_option(arguments, 'N', &FISH_NO_CONFIG) => {
                 let user_folders = variable("XDG_DATA_DIRS");
                 let rest = user_folders
                     .as_deref()
@@ -166,6 +165,26 @@ impl IntegrationStart {
     }
 }
 
+/// The long forms of zsh's `-f`, which reads no startup file but `/etc/zshenv`. zsh turns the
+/// `-` in a long option into `_`, and ignores `_` in an option's name.
+const ZSH_NO_RCS: [&str; 3] = ["--no-rcs", "--norcs", "--no_rcs"];
+
+/// The long form of fish's `-N`, which reads no configuration file.
+const FISH_NO_CONFIG: [&str; 1] = ["--no-config"];
+
+/// Whether `arguments` have the short option `letter`, alone or in a group such as `-lf`, or
+/// one of the long options `long`. A shell that reads no startup file reads none of Ruta's
+/// either, so the variables that lead the shell to Ruta's file would stay set for each
+/// program that it starts.
+fn has_option(arguments: &[String], letter: char, long: &[&str]) -> bool {
+    arguments.iter().any(|argument| {
+        long.contains(&argument.as_str())
+            || argument
+                .strip_prefix('-')
+                .is_some_and(|letters| !letters.starts_with('-') && letters.contains(letter))
+    })
+}
+
 /// Whether `program` on `platform` may be macOS's own bash, which is bash 3.2. bash 3.2 in
 /// POSIX mode reads its usual startup files and not the file that `ENV` names, so it would
 /// stay in POSIX mode without integration. A bash named without a folder may be that one.
@@ -188,7 +207,7 @@ struct BashStart<'a> {
 impl<'a> BashStart<'a> {
     /// What bash started with `arguments` reads, or `None` when it gets no integration: when
     /// it runs a command (`-c`) or a script, which leaves it without a prompt, or is in POSIX
-    /// mode already (`--posix`).
+    /// mode already (`--posix` or `-o posix`).
     fn of(arguments: &'a [String]) -> Option<BashStart<'a>> {
         match arguments {
             [] => Some(BashStart::default()),
@@ -198,6 +217,8 @@ impl<'a> BashStart<'a> {
                     ..start
                 })
             }
+            // `-o posix` puts bash in POSIX mode, as `--posix` does.
+            [option, name, ..] if option == "-o" && name == "posix" => None,
             // `-o` and `-O` take the name of an option.
             [option, _, rest @ ..] if matches!(option.as_str(), "-o" | "+o" | "-O" | "+O") => {
                 BashStart::of(rest)
@@ -262,12 +283,51 @@ const RUNS_USERS_OWN: [(&str, &str); 6] = [
     ("file", "f"),
 ];
 
-/// Whether `argument` is one of `RUNS_USERS_OWN`, in any case, as PowerShell reads it.
-fn runs_users_own(argument: &str) -> bool {
-    let Some(name) = parameter_name(argument) else {
+/// PowerShell's parameters that take a value, each with the shortest prefix that PowerShell
+/// reads as it: those of pwsh 7 (`CommandLineParameterParser.cs` in PowerShell's source), and
+/// `-PSConsoleFile` and `-Version` of Windows PowerShell 5.1. pwsh 7's `-Version` takes none,
+/// but it prints the version and exits, so its integration doesn't matter.
+const TAKES_A_VALUE: [(&str, &str); 17] = [
+    ("configurationfile", "configurationfile"),
+    ("configurationname", "config"),
+    ("custompipename", "cus"),
+    ("windowstyle", "w"),
+    ("outputformat", "o"),
+    ("of", "of"),
+    ("inputformat", "inp"),
+    ("if", "if"),
+    ("executionpolicy", "ex"),
+    ("ep", "ep"),
+    ("encodedarguments", "encodeda"),
+    ("ea", "ea"),
+    ("settingsfile", "settings"),
+    ("workingdirectory", "wo"),
+    ("wd", "wd"),
+    ("psconsolefile", "psc"),
+    ("version", "v"),
+];
+
+/// Whether PowerShell started with `arguments` runs a command or a file of the user's, which
+/// takes the rest of the command line: with one of `RUNS_USERS_OWN`, or with a first argument
+/// that is no parameter, which pwsh 7 runs as `-File` and Windows PowerShell 5.1 as
+/// `-Command`. The value of a parameter of `TAKES_A_VALUE` is no first argument.
+fn runs_users_own(arguments: &[String]) -> bool {
+    let Some((argument, rest)) = arguments.split_first() else {
         return false;
     };
-    RUNS_USERS_OWN.iter().any(|(parameter, shortest)| {
+    match parameter_name(argument) {
+        None => true,
+        Some(name) if is_one_of(name, &RUNS_USERS_OWN) => true,
+        Some(name) if is_one_of(name, &TAKES_A_VALUE) => {
+            runs_users_own(rest.get(1..).unwrap_or_default())
+        }
+        Some(_) => runs_users_own(rest),
+    }
+}
+
+/// Whether the parameter `name` is one of `parameters`, in any case, as PowerShell reads it.
+fn is_one_of(name: &str, parameters: &[(&str, &str)]) -> bool {
+    parameters.iter().any(|(parameter, shortest)| {
         name.len() >= shortest.len()
             && parameter
                 .get(..name.len())
