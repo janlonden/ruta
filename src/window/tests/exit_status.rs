@@ -221,9 +221,12 @@ fn shell_in_scratch_home(name: &str, args: &[&str], files: &[(&str, &str)]) -> O
         &testing::folder(&format!("{name}-program")),
         name,
         &format!(
-            "#!/bin/sh\nHOME='{home}' XDG_CONFIG_HOME='{home}/.config' \
-             XDG_DATA_HOME='{home}/.local/share' exec '{}' \"$@\"\n",
-            real.display()
+            "#!/bin/sh\n{}\n",
+            testing::without_inherited(&format!(
+                "HOME='{home}' XDG_CONFIG_HOME='{home}/.config' \
+                 XDG_DATA_HOME='{home}/.local/share' exec '{}' \"$@\"",
+                real.display()
+            ))
         ),
         0o755,
     );

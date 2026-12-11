@@ -6,6 +6,8 @@ use alacritty_terminal::event::Event;
 use alacritty_terminal::term::TermMode;
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use crate::process;
 use crate::pty::hosted::with_local_bin;
@@ -173,6 +175,87 @@ fn a_test_shell_keeps_its_history_in_the_folder_of_the_run_and_not_in_the_home_f
         .map(|entry| entry.unwrap().file_name())
         .collect();
     assert_eq!(written, Vec::<std::ffi::OsString>::new());
+}
+
+/// Threads that start a child with pipes and read its output to the end, again and again,
+/// until the value is dropped.
+struct Readers {
+    stop: Arc<AtomicBool>,
+    reads: Arc<Vec<AtomicUsize>>,
+}
+
+impl Readers {
+    fn start(count: usize) -> Readers {
+        let readers = Readers {
+            stop: Arc::new(AtomicBool::new(false)),
+            reads: Arc::new((0..count).map(|_| AtomicUsize::new(0)).collect()),
+        };
+        for reader in 0..count {
+            let stop = Arc::clone(&readers.stop);
+            let reads = Arc::clone(&readers.reads);
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    std::process::Command::new("/usr/bin/true")
+                        .output()
+                        .unwrap();
+                    reads[reader].fetch_add(1, Ordering::Relaxed);
+                }
+            });
+        }
+        readers
+    }
+
+    /// How many reads each thread has finished.
+    fn reads(&self) -> Vec<usize> {
+        self.reads
+            .iter()
+            .map(|read| read.load(Ordering::Relaxed))
+            .collect()
+    }
+}
+
+impl Drop for Readers {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+#[test]
+fn a_test_shell_holds_no_pipe_of_a_child_that_another_thread_starts() {
+    // std on macOS makes a child's pipe and marks it close-on-exec in two steps, and a shell
+    // forked between the two keeps the pipe (`docs/facts.md`, macOS). A read of the child's
+    // output then waits for the shell to end. With the shells of `testing::sh` as they were
+    // before they closed what they inherit, about one in 600 starts kept a pipe, and this test
+    // failed in five runs of seven.
+    let readers = Readers::start(8);
+    for _ in 0..30 {
+        let shells: Vec<Pty> = (0..20)
+            .map(|_| spawn(&testing::folder("pipes"), SIZE).unwrap().0)
+            .collect();
+        let before = readers.reads();
+        let start = Instant::now();
+        while !readers
+            .reads()
+            .iter()
+            .zip(&before)
+            .all(|(now, then)| now > then)
+        {
+            if start.elapsed() > Duration::from_secs(5) {
+                let pids: Vec<String> =
+                    shells.iter().map(|shell| shell.pid().to_string()).collect();
+                let held = std::process::Command::new("lsof")
+                    .args(["-a", "-d", "3-9999", "-p", &pids.join(",")])
+                    .output()
+                    .map_or_else(
+                        |error| error.to_string(),
+                        |output| String::from_utf8_lossy(&output.stdout).into_owned(),
+                    );
+                // The panic drops the shells, which ends the reads that wait for them.
+                panic!("a read of a child's output waits for a shell:\n{held}");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
 }
 
 #[test]
