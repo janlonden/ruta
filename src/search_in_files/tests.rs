@@ -74,6 +74,17 @@ fn a_row_shows_the_line_from_its_indent_with_every_match_marked() {
 }
 
 #[test]
+fn a_match_in_the_indent_marks_only_what_the_row_shows() {
+    assert_eq!(marked(&hit(" ", "    x y")), "x[ ]y");
+    assert_eq!(marked(&hit("  x", "    x y")), "[x] y");
+    let line = format!("    {} end", "x".repeat(100));
+    assert_eq!(
+        marked(&hit("  x", &line)),
+        format!("[x]{}", &"x".repeat(100)[..77])
+    );
+}
+
+#[test]
 fn a_match_past_the_room_of_a_row_cuts_the_start_of_the_line() {
     let line = format!("    {}needle end", "x".repeat(100));
     let shown = marked(&hit("needle", &line));
