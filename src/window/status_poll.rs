@@ -1,11 +1,13 @@
 //! The window's status poll: once per `STATUS_INTERVAL` the window asks the process probe
 //! about every terminal's shell, reads the session file of each Claude Code it finds, and
-//! applies what a round of `status_poll` returns. This module is in the shell.
+//! applies what a round of `status_poll` returns. The rounds come from the timer of the folder
+//! poll (`RutaWindow::poll`). This module is in the shell.
 
 use std::time::{Duration, Instant};
 
-use gpui::{AsyncWindowContext, Context, Task, WeakEntity, Window};
+use gpui::{AsyncWindowContext, Context, WeakEntity, Window};
 
+use super::sidebar::FOLDER_INTERVAL;
 use super::{RutaWindow, claude_session};
 use crate::claude_session::TerminalSessions;
 use crate::grid::TerminalId;
@@ -18,23 +20,34 @@ use crate::status_poll::Probed;
 /// signals a change of the foreground process group, so the window polls it.
 pub(crate) const STATUS_INTERVAL: Duration = Duration::from_millis(500);
 
+/// How many rounds of the folder poll pass for each round of the status poll.
+pub(super) const FOLDER_ROUNDS_PER_STATUS_ROUND: u32 =
+    (STATUS_INTERVAL.as_millis() / FOLDER_INTERVAL.as_millis()) as u32;
+
+const _: () = assert!(
+    STATUS_INTERVAL
+        .as_millis()
+        .is_multiple_of(FOLDER_INTERVAL.as_millis()),
+    "the status poll takes its rounds on the folder poll's timer"
+);
+
 /// What a round of the status poll takes from the background executor: the probe's answer for
 /// each of the window's terminals, and the Claude Code session read of each, or `None` when the
 /// window reads no session files.
 type RoundInput = (Vec<(TerminalId, Answer)>, Option<TerminalSessions>);
 
-impl RutaWindow {
-    /// Takes a round of the status poll once per `STATUS_INTERVAL` until the window closes.
-    pub(super) fn poll_statuses(window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
-        let step = async |this: &WeakEntity<Self>, cx: &mut AsyncWindowContext| {
-            let (found, sessions) = probe(this, cx).await?;
-            this.update_in(cx, |this, window, cx| {
-                this.take_round(found, sessions, window, cx);
-            })
-        };
-        Self::every(STATUS_INTERVAL, step, window, cx)
-    }
+/// Takes a round of the status poll, or fails once the window has closed.
+pub(super) async fn take_status_round(
+    this: &WeakEntity<RutaWindow>,
+    cx: &mut AsyncWindowContext,
+) -> anyhow::Result<()> {
+    let (found, sessions) = probe(this, cx).await?;
+    this.update_in(cx, |this, window, cx| {
+        this.take_round(found, sessions, window, cx);
+    })
+}
 
+impl RutaWindow {
     /// Takes the round of the status poll in which the probe answered `found` and the
     /// session files said `sessions`, and applies its changes.
     fn take_round(

@@ -8,6 +8,8 @@ use super::*;
 use crate::grid::Direction;
 use crate::look::TOOLBAR_HEIGHT;
 use crate::process;
+use crate::status::Mark;
+use crate::window::STATUS_INTERVAL;
 
 #[gpui::test]
 fn a_window_starts_with_one_terminal_that_has_the_keyboard(cx: &mut TestAppContext) {
@@ -564,6 +566,52 @@ fn closing_a_terminal_with_a_running_command_asks_first(cx: &mut TestAppContext)
             .read_with(&cx, |this, _| this.terminal(second).is_none())
             .unwrap()
     );
+}
+
+#[gpui::test]
+fn the_folder_follows_a_cd_each_folder_interval_and_the_status_each_status_interval(
+    cx: &mut TestAppContext,
+) {
+    let second = testing::folder("polls-cd");
+    let (window, mut cx) = open_without_sidebar(&testing::folder("polls"), cx);
+    let id = focused(&window, &mut cx);
+    testing::type_line_at_once(&format!("cd '{}' && sleep 30", second.display()), &mut cx);
+    // The clock stands still until the probe sees the command, so the polls' rounds keep the
+    // times they got when the window opened.
+    let shell = window
+        .read_with(&cx, |this, cx| {
+            this.terminal(id).unwrap().read(cx).pty().probed_shell()
+        })
+        .unwrap();
+    testing::wait_for("sleep runs in the new folder", || {
+        let answer = &crate::process_probe::probe(std::slice::from_ref(&shell))[0];
+        answer.is_running() && answer.folder.as_ref() == Some(&second)
+    });
+    let folder = |cx: &mut VisualTestContext| {
+        window
+            .read_with(cx, |this, cx| {
+                this.sidebar_listing()
+                    .read(cx)
+                    .folder()
+                    .map(Path::to_path_buf)
+            })
+            .unwrap()
+    };
+    let mark = |cx: &mut VisualTestContext| {
+        window
+            .read_with(cx, |this, _| this.status(id).unwrap().mark())
+            .unwrap()
+    };
+
+    cx.executor().advance_clock(FOLDER_INTERVAL);
+    cx.run_until_parked();
+    assert_eq!(folder(&mut cx), Some(second));
+    assert_ne!(mark(&mut cx), Mark::Running);
+
+    cx.executor()
+        .advance_clock(STATUS_INTERVAL.saturating_sub(FOLDER_INTERVAL));
+    cx.run_until_parked();
+    assert_eq!(mark(&mut cx), Mark::Running);
 }
 
 /// A grid cell of the screenshot window is about 20 by 20 logical pixels.

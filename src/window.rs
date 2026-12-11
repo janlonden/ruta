@@ -4,14 +4,13 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    Action, AnyElement, App, AsyncWindowContext, Bounds, Context, Div, Entity, FocusHandle,
-    Focusable, IntoElement, MouseButton, MouseDownEvent, PathPromptOptions, Pixels, Render,
-    SharedString, Subscription, Task, TitlebarOptions, WeakEntity, Window, WindowBounds,
-    WindowOptions, deferred, div, point, prelude::*, px, relative, size,
+    Action, AnyElement, App, Bounds, Context, Div, Entity, FocusHandle, Focusable, IntoElement,
+    MouseButton, MouseDownEvent, PathPromptOptions, Pixels, Render, SharedString, Subscription,
+    Task, TitlebarOptions, Window, WindowBounds, WindowOptions, deferred, div, point, prelude::*,
+    px, relative, size,
 };
 
 use crate::actions::{MinimizeWindow, Restart, WINDOW_CONTEXT, ZoomWindow, action};
@@ -41,6 +40,8 @@ use crate::terminal_view::{TerminalEvent, TerminalView};
 use crate::theme_trial::{self, Change};
 use notifications::NotifyingMark;
 use over_grid::{Drawn, OpenBox, SubscribedView};
+use sidebar::FOLDER_INTERVAL;
+use status_poll::FOLDER_ROUNDS_PER_STATUS_ROUND;
 
 /// How a terminal that the app opens splits the focused terminal, such as the terminal of
 /// "Open in editor".
@@ -92,7 +93,8 @@ pub(crate) struct RutaWindow {
     _claude_notifications: Subscription,
     /// Rebuilds `problems` when a write to the config file fails or a later one succeeds.
     _write_problem: Subscription,
-    _status_timer: Task<()>,
+    /// The folder poll and the status poll.
+    _polls: Task<()>,
 }
 
 /// A part of the problems box: a heading and the lines under it.
@@ -186,7 +188,7 @@ impl RutaWindow {
             );
         let write_problem =
             cx.observe_global::<settings::WriteProblem>(RutaWindow::refresh_problems);
-        let status_timer = Self::poll_statuses(window, cx);
+        let polls = Self::poll(window, cx);
         saving::on_close(window, cx);
         let bounds = cx.observe_window_bounds(window, |_, _, cx| crate::windows::save_soon(cx));
         let activation = cx.observe_window_activation(window, |this, window, cx| {
@@ -224,23 +226,25 @@ impl RutaWindow {
             _settings: settings,
             _claude_notifications: claude_notifications,
             _write_problem: write_problem,
-            _status_timer: status_timer,
+            _polls: polls,
         }
     }
 
-    /// Runs `step` once per `interval` until it fails, which it does once the window has
-    /// closed.
-    fn every(
-        interval: Duration,
-        mut step: impl AsyncFnMut(&WeakEntity<Self>, &mut AsyncWindowContext) -> anyhow::Result<()>
-        + 'static,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<()> {
+    /// Follows the focused terminal's folder once per `FOLDER_INTERVAL`, and takes a round of
+    /// the status poll with every second one, until the window has closed. The two polls share
+    /// one timer because each wake costs the idle app CPU: a timer of its own for the status
+    /// poll cost number 4 of `docs/performance.md` 0.03 % of a core (0.15 % against 0.12 %).
+    fn poll(window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
         cx.spawn_in(window, async move |this, cx| {
-            loop {
-                cx.background_executor().timer(interval).await;
-                if step(&this, cx).await.is_err() {
+            for folder_round in (1..=FOLDER_ROUNDS_PER_STATUS_ROUND).cycle() {
+                cx.background_executor().timer(FOLDER_INTERVAL).await;
+                // An update fails only once the window has closed.
+                if this.update(cx, Self::follow_focused_folder).is_err() {
+                    break;
+                }
+                if folder_round == FOLDER_ROUNDS_PER_STATUS_ROUND
+                    && status_poll::take_status_round(&this, cx).await.is_err()
+                {
                     break;
                 }
             }

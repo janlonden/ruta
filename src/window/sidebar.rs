@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use gpui::{
     App, ClipboardItem, Context, Div, Entity, Focusable, FontWeight, IntoElement, MouseButton,
-    SharedString, Subscription, Task, Window, container_query, div, prelude::*, px,
+    SharedString, Subscription, Window, container_query, div, prelude::*, px,
 };
 
 use super::RutaWindow;
@@ -49,7 +49,6 @@ pub(super) struct WindowSidebar {
     /// The toolbar shows the sidebar's view, its number of changes and its folder.
     _sidebar_changes: Subscription,
     _listings: Subscription,
-    _folder_timer: Task<()>,
 }
 
 /// One of the sidebar's two labels in the toolbar.
@@ -96,19 +95,12 @@ impl WindowSidebar {
                 preview.update(cx, |preview, cx| preview.refresh_change(window, cx));
             }
         });
-        let folder_timer = RutaWindow::every(
-            FOLDER_INTERVAL,
-            async |this, cx| this.update(cx, RutaWindow::follow_focused_folder),
-            window,
-            cx,
-        );
         WindowSidebar {
             listing,
             view,
             _sidebar_events: sidebar_events,
             _sidebar_changes: sidebar_changes,
             _listings: listings,
-            _folder_timer: folder_timer,
         }
     }
 }
