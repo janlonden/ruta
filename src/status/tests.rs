@@ -531,6 +531,34 @@ fn ssh_that_ends_before_its_local_d_mark_arrives_gets_the_local_exit_status() {
 }
 
 #[test]
+fn a_command_that_the_poll_first_sees_right_after_another_gets_the_exit_status_of_its_d_mark() {
+    // The user typed `npm test` while `make` ran, and the shell started it within one round
+    // of the end of `make`, so no round saw the shell idle between the two.
+    let clock = Clock::new();
+    let place = Place::InActiveWindow;
+    let make = polled(
+        &Status::new("zsh"),
+        found(Some("make"), None),
+        place,
+        clock.round(0.),
+    );
+    let make_ended = clock.reported(Some(-1.), 0.2, ExitStatus::Clean);
+    let npm = polled(
+        &make,
+        found(Some("npm"), Some(make_ended)),
+        place,
+        clock.round(0.5),
+    );
+    let npm_ended = clock.reported(Some(0.3), 29.9, ExitStatus::Failed(1));
+    let ended = polled(&npm, found(None, Some(npm_ended)), place, clock.round(30.));
+    assert_eq!(ended.mark(), Mark::Ended(Ending::Failed));
+    assert_eq!(
+        ended.ended_notification().unwrap().body,
+        "Failed with exit code 1"
+    );
+}
+
+#[test]
 fn a_d_mark_without_a_command_that_ran_changes_no_mark() {
     // Some prompts print a D mark at every prompt, also after an empty line.
     let clock = Clock::new();

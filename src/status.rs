@@ -223,7 +223,7 @@ impl Status {
             .filter(|report| Some(report.at) != self.seen_report);
         let moment = Moment { place, round };
         let status = match (self.command.as_deref(), found.command) {
-            (_, Some(command)) => self.running(command, round.now),
+            (_, Some(command)) => self.running(command, report.is_some(), round.now),
             (Some(_), None) => self.end(report, moment),
             (None, None) => {
                 report.map_or_else(|| self.clone(), |report| self.reported(report, moment))
@@ -260,13 +260,17 @@ impl Status {
     }
 
     /// The status with `command` in the foreground at `now`. A new command clears the ended
-    /// mark, and one command that follows another keeps the run time going.
-    fn running(&self, command: &str, now: Instant) -> Status {
+    /// mark, and one command that follows another keeps the run time going. When a `D` mark
+    /// arrived since the last round, `reported`, the old command ended and the shell started
+    /// the new one, so the new one's run time starts afresh and its own `D` mark counts
+    /// (`docs/design.md`, "Titles and marks").
+    fn running(&self, command: &str, reported: bool, now: Instant) -> Status {
+        let new_command = self.is_new_command(command);
         let seen_running_since = match self.command {
-            Some(_) => self.seen_running_since.unwrap_or(now),
-            None => now,
+            Some(_) if !(new_command && reported) => self.seen_running_since.unwrap_or(now),
+            Some(_) | None => now,
         };
-        let ended = if self.is_new_command(command) {
+        let ended = if new_command {
             None
         } else {
             self.ended.clone()
