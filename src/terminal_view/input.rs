@@ -45,7 +45,8 @@ impl TerminalView {
 
     /// Writes the text of a selection with the mouse to the clipboard, and on Linux to the
     /// primary selection too (`docs/design.md`, Terminal features). A double click on an empty
-    /// character cell selects no text, and the clipboard keeps what it has.
+    /// character cell or a triple click on an empty line selects no text, and the clipboard
+    /// keeps what it has.
     pub(super) fn copy_selection(&self, cx: &mut Context<Self>) {
         let Some(text) = self.selected_text() else {
             return;
@@ -55,10 +56,15 @@ impl TerminalView {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
     }
 
-    /// The selected text, or `None` when the selection holds no text.
+    /// The selected text, or `None` when the selection holds no text. alacritty ends a
+    /// selection of lines with a line end, so a triple click on an empty line gives `"\n"`,
+    /// and text of only line ends counts as no text (`docs/design.md`, Terminal features).
     fn selected_text(&self) -> Option<String> {
         let text = self.pty.term().lock().selection_to_string();
-        text.filter(|text| !text.is_empty())
+        text.filter(|text| {
+            text.chars()
+                .any(|character| !matches!(character, '\n' | '\r'))
+        })
     }
 
     /// Sends the clipboard's text to the shell.

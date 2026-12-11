@@ -213,6 +213,41 @@ pub(super) fn point_with_link_modifier(position: Point<Pixels>, cx: &mut VisualT
     cx.run_until_parked();
 }
 
+/// Whether terminal `id` shows a link under the pointer.
+pub(super) fn shows_link(
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) -> bool {
+    window
+        .read_with(cx, |this, cx| {
+            this.terminal(id).unwrap().read(cx).shows_link()
+        })
+        .unwrap()
+}
+
+#[gpui::test]
+fn a_change_of_folder_while_the_link_modifier_is_held_counts_from_the_next_press(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("link-folder-held", &[("sub/only-here.txt", "here\n")]);
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+    let id = focused(&window, &mut cx);
+    run("echo only-here.txt", "only-here.txt", &window, id, &mut cx);
+    point_with_link_modifier(text_point(1., 0.), &mut cx);
+    assert!(!shows_link(&window, id, &mut cx));
+
+    // The shell gets the command as bytes, because a simulated key carries no modifiers.
+    write_to_shell(&window, id, b"cd sub && echo in-$((6*7))\r", &mut cx);
+    wait_for("the shell is in the folder", &mut cx, |cx| {
+        screen_text(&window, id, cx).contains("in-42")
+    });
+    // Off the text, on the toolbar, and back.
+    point_with_link_modifier(gpui::point(px(4.), px(4.)), &mut cx);
+    point_with_link_modifier(text_point(1., 0.), &mut cx);
+    assert!(!shows_link(&window, id, &mut cx));
+}
+
 #[gpui::test]
 fn a_click_with_the_link_modifier_opens_a_relative_path_in_the_preview(cx: &mut TestAppContext) {
     let repo = testing::repo("link-file", &[("docs/guide.md", "# Guide\n")]);

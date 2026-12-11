@@ -247,6 +247,26 @@ fn a_whole_font_size_is_written_as_an_integer_and_another_as_a_float() {
 }
 
 #[test]
+fn a_whole_font_size_typed_with_a_decimal_point_or_an_exponent_is_written_as_an_integer() {
+    assert_eq!(
+        commit(Setting::FontSize, "14.0", "12"),
+        Commit::Write(Written::Integer(14))
+    );
+    assert_eq!(
+        commit(Setting::FontSize, "1.4e1", "12"),
+        Commit::Write(Written::Integer(14))
+    );
+    assert_eq!(
+        commit(Setting::FontSize, "12.5", "12"),
+        Commit::Write(Written::Float(12.5))
+    );
+    assert_eq!(
+        commit(Setting::FontSize, "1e300", "12"),
+        Commit::Write(Written::Float(1e300))
+    );
+}
+
+#[test]
 fn a_font_size_that_is_no_number_is_refused_without_a_write() {
     assert_eq!(
         commit(Setting::FontSize, "big", "12"),
@@ -279,6 +299,23 @@ fn a_shell_is_written_as_its_words_with_quotes_keeping_spaces() {
             "/bin/bash".into(),
             "--rcfile".into(),
             "my rc".into()
+        ]))
+    );
+}
+
+#[test]
+fn a_shell_with_an_empty_argument_shows_it_in_quotes_and_writes_nothing_when_unchanged() {
+    let config = Config::parse("shell = [\"zsh\", \"-c\", \"\"]\n", Platform::MacOs).unwrap();
+    let shown = value(Setting::Shell, &config, &defaults());
+    let shown = shown.as_text();
+    assert_eq!(commit(Setting::Shell, shown, shown), Commit::Unchanged);
+    assert_eq!(shown, "zsh -c \"\"");
+    assert_eq!(
+        commit(Setting::Shell, "sh \"\" -l", shown),
+        Commit::Write(Written::Words(vec![
+            "sh".into(),
+            String::new(),
+            "-l".into()
         ]))
     );
 }

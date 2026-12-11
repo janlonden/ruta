@@ -2,7 +2,7 @@
 
 use gpui::{Modifiers, MouseButton, TestAppContext};
 
-use super::links::{link_modifier, point_with_link_modifier, preview_path, run};
+use super::links::{link_modifier, point_with_link_modifier, preview_path, run, shows_link};
 use super::menu::{menu_labels, right_click};
 use super::mouse::{start_mouse_program, text_point, two_terminals};
 use super::*;
@@ -114,6 +114,38 @@ fn a_path_offers_its_link_only_once_the_check_has_found_its_file(cx: &mut TestAp
         preview_path(&window, &mut cx),
         Some(repo.join("docs/guide.md"))
     );
+}
+
+#[gpui::test]
+fn a_path_that_the_check_found_stays_a_link_in_the_menu_after_the_modifier_is_up(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("text-menu-path-released", &[("docs/guide.md", "# Guide\n")]);
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+    let id = focused(&window, &mut cx);
+    run(
+        "cd docs && echo guide.md:$((1+2)):7",
+        "guide.md:3:7",
+        &window,
+        id,
+        &mut cx,
+    );
+    point_with_link_modifier(text_point(1., 0.), &mut cx);
+    wait_for("the check finds the file", &mut cx, |cx| {
+        shows_link(&window, id, cx)
+    });
+    cx.simulate_modifiers_change(Modifiers::none());
+
+    right_click(text_point(1., 0.), &mut cx);
+    assert_eq!(
+        menu_labels(&window, &mut cx).unwrap()[..2],
+        ["Open link", "Copy link"]
+    );
+    cx.simulate_keystrokes("escape");
+
+    // A plain click still selects text and opens nothing.
+    click_at(text_point(1., 0.), 1, &mut cx);
+    assert_eq!(preview_path(&window, &mut cx), None);
 }
 
 #[gpui::test]
