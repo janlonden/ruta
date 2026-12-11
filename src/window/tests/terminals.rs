@@ -878,9 +878,14 @@ fn output_ends_the_rest_of_the_status_poll_within_a_status_interval(cx: &mut Tes
     let (window, mut cx, id) = open_with_unseen_cat("rest-status-output", cx);
     // Written to the shell past the keys, so only cat's output tells the window.
     write_to_shell(&window, id, b"ruta-output\r", &mut cx);
-    testing::wait_for("cat prints the line", || {
+    // The reader thread writes the output to the terminal before it tells the window, so the
+    // screen can show the line while the poll still rests.
+    testing::wait_for("the output ends the rest", || {
         cx.run_until_parked();
         screen_text(&window, id, &mut cx).contains("ruta-output")
+            && !window
+                .read_with(&cx, |this, _| this.status_poll_rests())
+                .unwrap()
     });
     cx.executor().advance_clock(STATUS_INTERVAL);
     cx.run_until_parked();
