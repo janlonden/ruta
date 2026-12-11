@@ -6,8 +6,9 @@ use std::collections::BTreeSet;
 use super::*;
 use crate::config::NOTIFY_AFTER;
 use crate::grid::Split;
-use crate::grid::tests::{Random, check_rules, rect};
+use crate::grid::tests::{check_rules, rect};
 use crate::status::{Found, Round};
+use crate::testing::Random;
 
 fn arrangement() -> Arrangement {
     Arrangement::new(GridSize::new(24, 12).unwrap())

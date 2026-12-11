@@ -52,6 +52,26 @@ fn focus_keys_with_other_modifiers_or_keys_show_each_key() {
 }
 
 #[test]
+fn focus_keys_with_the_same_modifiers_in_another_order_show_as_one_label() {
+    for (focus_left, platform, row) in [
+        ("alt-cmd-left", Platform::MacOs, "Move the focus ⌥⌘←↓↑→"),
+        (
+            "secondary-alt-left",
+            Platform::MacOs,
+            "Move the focus ⌥⌘←↓↑→",
+        ),
+        ("Alt-left", Platform::Linux, "Move the focus Alt+←↓↑→"),
+    ] {
+        let config = Config::parse(
+            &format!("[keys]\nfocus-left = \"{focus_left}\"\n"),
+            platform,
+        )
+        .unwrap();
+        assert_eq!(labels(&key_rows(&config, platform))[3], row, "{focus_left}");
+    }
+}
+
+#[test]
 fn no_action_row_starts_selected_and_enter_then_does_nothing() {
     let (welcome, reply) = Welcome::new(false).take(Key::Confirm);
     assert_eq!(welcome.selected_index(), None);

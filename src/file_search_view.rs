@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use crate::cancel::{self, Cancel};
-use crate::file_search::{self, FileSearch, LIMIT, Reading};
+use crate::file_search::{self, FileSearch, Files, LIMIT, Reading};
 use crate::git::Location;
 use crate::list::{Scroll, shown_rows};
 use crate::list_view::{ListView, QueryField, chosen_on_click, with_list_keys, with_wheel};
@@ -50,9 +50,14 @@ impl FileSearchView {
         let (sender, mut receiver) = futures::channel::mpsc::unbounded();
         let (cancel, token) = cancel::new();
         let find = cx.background_spawn(async move {
-            file_search::find(&location, show_ignored, LIMIT, &token, |batch| {
-                sender.unbounded_send(batch).is_ok()
-            })
+            file_search::find(
+                &location,
+                show_ignored,
+                Files::Every,
+                LIMIT,
+                &token,
+                |batch| sender.unbounded_send(batch).is_ok(),
+            )
         });
         let finding = cx.spawn(async move |this, cx| {
             while let Some(mut batch) = receiver.next().await {

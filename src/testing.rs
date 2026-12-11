@@ -17,6 +17,10 @@ use crate::shell_integration::ShellIntegration;
 use crate::shell_program::Shell;
 use crate::terminal_size::Size;
 
+mod generated;
+
+pub(crate) use generated::{Random, near_valid, reads};
+
 /// How long a test waits for a shell, git or a file watcher. A full run of the suite starts
 /// hundreds of shells at once, and a wait that reaches this has lost its event.
 const TIMEOUT: Duration = Duration::from_secs(5);

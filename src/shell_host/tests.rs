@@ -618,6 +618,7 @@ fn serve_late_answers_in_thread(socket: &Path) -> JoinHandle<()> {
                     pid: 1,
                     size: SIZE,
                     scrollback: SCROLLBACK,
+                    program: crate::testing::sh(),
                 };
                 for (request, shells) in [(first, vec![listed]), (second, vec![])] {
                     let running = RunningShells {

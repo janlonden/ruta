@@ -7,10 +7,17 @@ use crate::testing;
 fn find_all(folder: &Path, show_ignored: bool, limit: usize) -> (Vec<String>, bool) {
     let mut paths = Vec::new();
     let (_cancel, token) = crate::cancel::new();
-    let limited = find(&git::locate(folder), show_ignored, limit, &token, |batch| {
-        paths.extend(batch.iter().map(|path| testing::slashed(path)));
-        true
-    });
+    let limited = find(
+        &git::locate(folder),
+        show_ignored,
+        Files::Every,
+        limit,
+        &token,
+        |batch| {
+            paths.extend(batch.iter().map(|path| testing::slashed(path)));
+            true
+        },
+    );
     paths.sort();
     (paths, limited)
 }

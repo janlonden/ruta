@@ -73,8 +73,8 @@ impl Themes {
 pub(crate) type Kept = Vec<(Appearance, String)>;
 
 /// The theme in `kept` that the window shows once the picker closes: the one of
-/// `window_appearance`, the appearance that the window showed when the picker opened. It stays
-/// on trial until the config file that names it is read.
+/// `window_appearance`, the window's own appearance without a theme on trial. It stays on trial
+/// until the config file that names it is read.
 pub(crate) fn shown_after(
     kept: &Kept,
     window_appearance: Appearance,
@@ -87,8 +87,8 @@ pub(crate) fn shown_after(
 /// The two lists, the one that shows, its query and its selection.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ThemePicker {
-    /// The appearance that the window showed when the picker opened, and shows again when it
-    /// closes.
+    /// The window's own appearance without a theme on trial, which it shows again when the
+    /// picker closes.
     window_appearance: Appearance,
     appearance: Appearance,
     light: Themes,
@@ -136,7 +136,7 @@ impl ThemePicker {
         self.appearance
     }
 
-    /// The appearance that the window showed when the picker opened.
+    /// The window's own appearance without a theme on trial.
     pub(crate) fn window_appearance(&self) -> Appearance {
         self.window_appearance
     }

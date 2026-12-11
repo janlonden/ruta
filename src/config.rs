@@ -659,6 +659,20 @@ pub(crate) fn key_label(keys: &str, platform: Platform) -> KeyLabel {
     }
 }
 
+/// What `keys` holds down with its last key when that key is `key`: the modifiers of the last
+/// keystroke, such as Cmd and Option of `cmd-alt-left`, and the keystrokes of a sequence before
+/// it. It compares equal for the same modifiers in any order or spelling, as GPUI reads them.
+/// `None` when `keys` doesn't end in `key`.
+pub(crate) fn held_with(keys: &str, key: &str, platform: Platform) -> Option<impl Eq> {
+    let mut strokes = parse_keys(keys, platform)?;
+    let last = strokes.last_mut()?;
+    if last.key != key {
+        return None;
+    }
+    last.key.clear();
+    Some(strokes)
+}
+
 /// A key as the app writes it, such as `⇧⌘P`. The views draw the last key apart from the text
 /// before it, in two tones, and leave a gap after each modifier symbol on macOS
 /// (`docs/design.md`, Look).

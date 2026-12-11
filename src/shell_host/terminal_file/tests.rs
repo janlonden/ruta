@@ -134,6 +134,21 @@ fn a_file_without_a_header_reads_as_nothing() {
 }
 
 #[test]
+fn a_saved_time_past_the_clocks_range_reads_as_nothing_or_restores_without_a_panic() {
+    // The largest `u64`, the largest `i64`, and a time past the range of Windows' clock.
+    for saved in [
+        "18446744073709551615",
+        "9223372036854775807",
+        "10000000000000",
+    ] {
+        let bytes = format!("{{\"saved\":{saved}}}\ntext");
+        if let Some(file) = TerminalFile::decode(bytes.as_bytes()) {
+            assert!(file.restored_text(3600).starts_with(b"text\r\n"), "{saved}");
+        }
+    }
+}
+
+#[test]
 fn a_files_name_tells_the_shell_hosts_and_their_shells_apart() {
     assert_eq!(file_name(HostId(0xabc), ShellId(7)), "0000000000000abc-7");
     assert_ne!(
