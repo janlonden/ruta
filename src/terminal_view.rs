@@ -92,7 +92,7 @@ pub(crate) struct TerminalView {
     mouse: crate::mouse::TextMouse,
     /// Present while a drag that selects is past the top or the bottom of the text.
     edge_scroll: Option<mouse_events::EdgeScroll>,
-    /// Present while the link modifier is held over the text.
+    /// Present while the link modifier is held, once the pointer has been over the text.
     held_modifier: Option<links::HeldModifier>,
     /// The path that the last check found, while the pointer stays on it.
     found_path: Option<links::FoundPath>,
