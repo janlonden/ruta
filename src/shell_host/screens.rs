@@ -347,6 +347,7 @@ impl Writer {
         let pen = match self.marks {
             Marks::Dropped if pen.hyperlink.as_ref().is_some_and(images::is_mark) => Pen {
                 hyperlink: None,
+                fg: images::foreground_without_mark(cell),
                 ..pen
             },
             Marks::Dropped | Marks::Kept => pen,

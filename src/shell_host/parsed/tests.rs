@@ -161,3 +161,25 @@ fn an_inline_file_of_iterm2_reaches_the_window_and_the_state_keeps_it() {
     assert!(window_shows_image(&forward, 0, 0));
     assert!(window_shows_image(&terminal.take_replay().state, 0, 0));
 }
+
+#[test]
+fn an_image_on_a_blank_line_that_the_state_rebuilds_comes_back_whole_after_a_resize() {
+    let mut terminal = ParsedTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
+    terminal.advance(&transmit("a=T,f=100,i=1,c=10,r=1", &png()), Delivery::Kept);
+    terminal.advance(b"\r\n", Delivery::Kept);
+    let (window, _events) = OutputState::new(SIZE, crate::config::SCROLLBACK_LINES);
+    window.state_writer().write(&terminal.take_replay().state);
+
+    window.resize(Size { columns: 5, ..SIZE });
+    window.resize(SIZE);
+    let (term, images) = window.locked();
+    let row = &term.grid()[Line(0)];
+    let marked = (0..10)
+        .filter(|&column| images.shown(&row[Column(column)]).is_some())
+        .count();
+    assert_eq!(marked, 10);
+    assert!(
+        !String::from_utf8_lossy(&terminal.text()).contains("38;5;0"),
+        "the terminal file keeps no color of the image's blank cells"
+    );
+}

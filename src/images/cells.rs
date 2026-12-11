@@ -8,11 +8,11 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use alacritty_terminal::event::EventListener;
-use alacritty_terminal::grid::{Dimensions, Grid};
+use alacritty_terminal::grid::{Dimensions, Grid, GridCell};
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::Term;
 use alacritty_terminal::term::cell::{Cell, Hyperlink};
-use alacritty_terminal::vte::ansi::Handler;
+use alacritty_terminal::vte::ansi::{Color, Handler, NamedColor};
 
 use super::store::PlacementKey;
 
@@ -21,6 +21,12 @@ const ID: &str = "ruta-image";
 /// The start of a mark's URI, which the placement's key and the cell's column and row follow,
 /// split by colons.
 const SCHEME: &str = "ruta-image:";
+
+/// The foreground that a blank character cell of a placement takes. alacritty counts a space
+/// with the theme's colors as empty whatever link it carries, and a resize drops the empty
+/// cells at the end of a line, which would cut the image (`docs/facts.md`). A space draws
+/// nothing in any color, and the state of a shell host's terminal carries this one as SGR.
+const MARKED_BLANK: Color = Color::Indexed(0);
 
 /// Where a character cell lies in a placement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +88,15 @@ pub(crate) fn is_mark(hyperlink: &Hyperlink) -> bool {
     hyperlink.id() == ID && hyperlink.uri().starts_with(SCHEME)
 }
 
+/// The foreground of the marked `cell` without the one that `mark` gave it when it was blank.
+pub(crate) fn foreground_without_mark(cell: &Cell) -> Color {
+    if cell.c == ' ' && cell.fg == MARKED_BLANK {
+        Color::Named(NamedColor::Foreground)
+    } else {
+        cell.fg
+    }
+}
+
 /// Marks the character cells of a placement of `columns` by `rows` at the cursor, and moves the
 /// cursor as `cursor` says: to the column after it on its last row, as Kitty does, or to the
 /// line below it. Either scrolls the screen when the placement reaches past the bottom. Cells past the right
@@ -114,7 +129,11 @@ pub(crate) fn mark<L: EventListener>(
                 column: (column - start.column.0) as u32,
                 row,
             };
-            grid[Line(line as i32)][Column(column)].set_hyperlink(Some(mark.to_hyperlink()));
+            let cell = &mut grid[Line(line as i32)][Column(column)];
+            cell.set_hyperlink(Some(mark.to_hyperlink()));
+            if cell.is_empty() {
+                cell.fg = MARKED_BLANK;
+            }
         }
     }
     let column = match cursor {

@@ -30,7 +30,7 @@ mod sixel;
 mod state;
 mod store;
 
-pub(crate) use self::cells::is_mark;
+pub(crate) use self::cells::{foreground_without_mark, is_mark};
 pub(crate) use self::kitty::FileRequest;
 pub(crate) use self::sixel::with_sixel_attribute;
 pub(crate) use self::store::{FileFormat, Image, ImageKey, Placement, PlacementKey};
