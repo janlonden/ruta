@@ -326,3 +326,34 @@ fn a_line_is_handed_over_before_the_search_reads_the_next_file() {
     search.join().unwrap();
     assert_eq!(first, Ok(1));
 }
+
+#[test]
+fn a_search_in_a_repo_finds_the_lines_of_a_repo_inside_it() {
+    let repo = crate::testing::repo("search-in-files-nested", &[("a.txt", "needle\n")]);
+    let nested = repo.join("nested");
+    std::fs::create_dir(&nested).unwrap();
+    crate::testing::git(&nested, &["init", "-q"]);
+    crate::testing::write(&nested, "inner.txt", "x\nneedle\n");
+    crate::testing::write_bytes(&nested, "binary.txt", b"needle\0\n");
+    let (_cancel, token) = crate::cancel::new();
+    let query = PlainQuery::new("needle").unwrap();
+    let mut lines = Vec::new();
+    find(
+        &crate::git::locate(&repo),
+        false,
+        &query,
+        &token,
+        |(path, hit)| {
+            lines.push((crate::testing::slashed(&path), hit.position().line));
+            true
+        },
+    );
+    lines.sort();
+    assert_eq!(
+        lines,
+        [
+            ("a.txt".to_string(), 1),
+            ("nested/inner.txt".to_string(), 2)
+        ]
+    );
+}

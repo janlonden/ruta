@@ -13,13 +13,24 @@ use crate::git::{self, Location};
 const BATCH_SIZE: usize = 2_000;
 const BATCH_TIME: Duration = Duration::from_millis(100);
 
-/// Finds the files that the file tree of `location` shows, and hands them to `found` in
-/// batches, with paths relative to the root. Returns whether it stopped at `limit`. It stops
-/// early when `found` returns false or `token` is cancelled. It reads the file system and runs
-/// git, so call it off the main thread.
+/// Which files of the file tree `find` hands over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Files {
+    /// Every file that the file tree shows.
+    Every,
+    /// The files that `git grep --untracked` doesn't search: in a repo, those of a submodule
+    /// or of a repo inside the repo, and outside a repo every file.
+    BeyondGitGrep,
+}
+
+/// Finds `files` of the files that the file tree of `location` shows, and hands them to
+/// `found` in batches, with paths relative to the root. Returns whether it stopped at `limit`.
+/// It stops early when `found` returns false or `token` is cancelled. It reads the file system
+/// and runs git, so call it off the main thread.
 pub(crate) fn find(
     location: &Location,
     show_ignored: bool,
+    files: Files,
     limit: usize,
     token: &Token,
     found: impl FnMut(Vec<PathBuf>) -> bool,
@@ -38,8 +49,8 @@ pub(crate) fn find(
                 // Git lists a submodule or a repo inside the repo as one entry. The file tree
                 // shows the files inside it, and git ignores none of them.
                 Entry::Folder => walk(root, path, &mut batches),
-                Entry::File => batches.push(path),
-                Entry::Skipped => Ok(()),
+                Entry::File if files == Files::Every => batches.push(path),
+                Entry::File | Entry::Skipped => Ok(()),
             }
         }),
         None => walk(root, PathBuf::new(), &mut batches),

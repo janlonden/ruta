@@ -1,19 +1,19 @@
-//! Finding the lines of the search in files off the main thread: `git grep` in a repo, and a
-//! walk of the folder outside one. This module is in the edge layer, and `SearchInFiles` groups
-//! what it hands over.
+//! Finding the lines of the search in files off the main thread: `git grep` in a repo with a
+//! walk of each submodule and repo inside it, and a walk of the folder outside a repo. This
+//! module is in the edge layer, and `SearchInFiles` groups what it hands over.
 
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
 use super::{Hit, PlainQuery};
 use crate::cancel::Token;
-use crate::file_search::{self, LIMIT, Stop};
+use crate::file_search::{self, Files, LIMIT, Stop};
 use crate::git::{self, Location, marks_binary};
 
 /// Finds the lines that have `query` in the files that the file tree of `location` shows, and
 /// hands each to `found` as soon as it is found, with its path relative to the root
 /// (`docs/design.md`, Search in files: "Results appear as they are found"). Returns whether
-/// the walk of a folder outside a repo stopped at the file search's limit of files. It stops
+/// the walk stopped at the file search's limit of files. It stops
 /// early when `found` returns false or `token` is cancelled. It reads the file system and runs
 /// git, so call it off the main thread.
 pub(crate) fn find(
@@ -31,20 +31,29 @@ pub(crate) fn find(
         }
     };
     let root = &location.root;
-    match location.git_dir {
-        Some(_) => {
-            // The lines are handed on until nothing reads them, and then git ends.
-            let _ = git::grep(
-                root,
-                query.as_str(),
-                query.case(),
-                show_ignored,
-                token,
-                &mut hand_over,
-            );
-            false
-        }
-        None => file_search::find(location, false, LIMIT, token, |paths| {
+    // The lines are handed on until nothing reads them, and then git ends.
+    if location.git_dir.is_some()
+        && git::grep(
+            root,
+            query.as_str(),
+            query.case(),
+            show_ignored,
+            token,
+            &mut hand_over,
+        )
+        .is_err()
+    {
+        return false;
+    }
+    // The file tree shows the files of a submodule or a repo inside the repo, which git
+    // doesn't search (`docs/design.md`, Search in files).
+    file_search::find(
+        location,
+        show_ignored,
+        Files::BeyondGitGrep,
+        LIMIT,
+        token,
+        |paths| {
             paths
                 .into_iter()
                 .try_for_each(|path| {
@@ -58,8 +67,8 @@ pub(crate) fn find(
                     })
                 })
                 .is_ok()
-        }),
-    }
+        },
+    )
 }
 
 /// Hands each line of the file at `path` that has `query` to `each`, with its line number. A
