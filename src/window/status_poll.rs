@@ -20,33 +20,36 @@ use crate::status_poll::Probed;
 /// signals a change of the foreground process group, so the window polls it.
 pub(crate) const STATUS_INTERVAL: Duration = Duration::from_millis(500);
 
-/// What a round of the status poll takes from the background executor: the probe's answer for
-/// each of the window's terminals, the Claude Code session read of each, or `None` when the
-/// window reads no session files, and when the probe started to ask.
-type RoundInput = (Vec<(TerminalId, Answer)>, Option<TerminalSessions>, Instant);
+/// What a round of the status poll takes from the background executor.
+struct RoundInput {
+    /// The probe's answer for each of the window's terminals.
+    found: Vec<(TerminalId, Answer)>,
+    /// The Claude Code session read of each terminal, or `None` when the window reads no
+    /// session files.
+    sessions: Option<TerminalSessions>,
+    /// When the probe started to ask.
+    asked: Instant,
+}
 
 /// Takes a round of the status poll, or fails once the window has closed.
 pub(super) async fn take_status_round(
     this: &WeakEntity<RutaWindow>,
     cx: &mut AsyncWindowContext,
 ) -> anyhow::Result<()> {
-    let (found, sessions, asked) = probe(this, cx).await?;
+    let input = probe(this, cx).await?;
     this.update_in(cx, |this, window, cx| {
-        this.take_round(found, sessions, asked, window, cx);
+        this.take_round(input, window, cx);
     })
 }
 
 impl RutaWindow {
-    /// Takes the round of the status poll in which the probe, which started to ask at `asked`,
-    /// answered `found` and the session files said `sessions`, and applies its changes.
-    fn take_round(
-        &mut self,
-        found: Vec<(TerminalId, Answer)>,
-        sessions: Option<TerminalSessions>,
-        asked: Instant,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// Takes the round of the status poll of `input` and applies its changes.
+    fn take_round(&mut self, input: RoundInput, window: &Window, cx: &mut Context<Self>) {
+        let RoundInput {
+            found,
+            sessions,
+            asked,
+        } = input;
         let probed: Vec<Probed> = found
             .into_iter()
             .map(|(id, answer)| {
@@ -58,7 +61,6 @@ impl RutaWindow {
                     last_ended: report.last_ended(),
                     reported_folder: pty.and_then(Pty::reported_folder),
                     at_prompt: report.is_at_prompt(),
-                    asked,
                 }
             })
             .collect();
@@ -71,6 +73,7 @@ impl RutaWindow {
         let (poll, changes) = std::mem::take(&mut self.status_poll).take_round(
             &self.arrangement,
             &probed,
+            asked,
             sessions,
             window.is_window_active(),
             round,
@@ -117,14 +120,18 @@ async fn probe(
             .unzip();
         (ids, shells, claude_session::sessions_folder(cx))
     })?;
-    let found = cx
+    let input = cx
         .background_executor()
         .spawn(async move {
             let found: Vec<(TerminalId, Answer)> =
                 ids.into_iter().zip(process_probe::probe(&shells)).collect();
             let sessions = sessions_folder.map(|folder| claude_session::read(&folder, &found));
-            (found, sessions, asked)
+            RoundInput {
+                found,
+                sessions,
+                asked,
+            }
         })
         .await;
-    Ok(found)
+    Ok(input)
 }

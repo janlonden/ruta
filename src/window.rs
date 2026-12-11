@@ -9,10 +9,10 @@ use std::time::Instant;
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use gpui::{
-    Action, AnyElement, App, Bounds, Context, Div, Entity, FocusHandle, Focusable, IntoElement,
-    MouseButton, MouseDownEvent, PathPromptOptions, Pixels, Render, SharedString, StyleRefinement,
-    Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, deferred, div, point,
-    prelude::*, px, relative, size,
+    Action, AnyElement, App, BackgroundExecutor, Bounds, Context, Div, Entity, FocusHandle,
+    Focusable, IntoElement, MouseButton, MouseDownEvent, PathPromptOptions, Pixels, Render,
+    SharedString, StyleRefinement, Subscription, Task, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, deferred, div, point, prelude::*, px, relative, size,
 };
 
 use crate::actions::{MinimizeWindow, Restart, WINDOW_CONTEXT, ZoomWindow, action};
@@ -35,9 +35,10 @@ use crate::pty::Pty;
 use crate::settings;
 use crate::shell_host::FeedEvent;
 use crate::shell_host::{RestoredShell, ShellId};
+use crate::shell_integration::CommandReport;
 use crate::shell_program::{Shell, ShellKind};
 use crate::status::EndedNotification;
-use crate::status_poll::StatusPoll;
+use crate::status_poll::{StatusPoll, Wait};
 use crate::terminal_view::{TerminalEvent, TerminalView};
 use crate::theme_trial::{self, Change};
 use notifications::NotifyingMark;
@@ -239,13 +240,13 @@ impl RutaWindow {
     /// terminal's folder once per `FOLDER_INTERVAL` between them, until the window has closed.
     /// The two polls share one timer because each wake costs the idle app CPU: a timer of its
     /// own for the status poll cost number 4 of `docs/performance.md` 0.03 % of a core (0.15 %
-    /// against 0.12 %). While the folder poll rests (`StatusPoll::folder_poll_rests`), the
-    /// timer wakes for the status round only, unless `wakes` asks first. With 8 idle terminals
-    /// at a zsh prompt that cut number 4 from 0.12 % to 0.08 to 0.10 %, and the app's context
-    /// switches from 48 to 33 a second. While the status rounds rest too
-    /// (`StatusPoll::rests`), only `wakes` wakes the polls, which cut number 4 from 0.07 to
-    /// 0.22 % to 0.03 to 0.05 %, and the switches from 35 to 70 a second to 22 to 26. A round
-    /// never follows the last one sooner than `STATUS_INTERVAL`.
+    /// against 0.12 %). `StatusPoll::wait` decides what each turn waits for. While the folder
+    /// poll rests (`StatusPoll::folder_poll_rests`), the timer wakes for the status round only,
+    /// unless `wakes` asks first. With 8 idle terminals at a zsh prompt that cut number 4 from
+    /// 0.12 % to 0.08 to 0.10 %, and the app's context switches from 48 to 33 a second. While
+    /// the status rounds rest too (`StatusPoll::rests`), only `wakes` wakes the polls, which cut
+    /// number 4 from 0.07 to 0.22 % to 0.03 to 0.05 %, and the switches from 35 to 70 a second
+    /// to 22 to 26. A round never follows the last one sooner than `STATUS_INTERVAL`.
     fn poll(
         mut wakes: UnboundedReceiver<()>,
         window: &mut Window,
@@ -254,37 +255,36 @@ impl RutaWindow {
         cx.spawn_in(window, async move |this, cx| {
             let executor = cx.background_executor().clone();
             let mut status_due = executor.now() + STATUS_INTERVAL;
+            let until_round = |executor: &BackgroundExecutor, due: Instant| {
+                due.saturating_duration_since(executor.now())
+            };
             // An update fails only once the window has closed.
-            while let Ok((folder_rests, status_rests)) = this.update(cx, |this, cx| {
-                (this.focused_folder_poll_rests(cx), this.status_poll_rests())
+            while let Ok(wait) = this.update(cx, |this, cx| {
+                let focused = this.focused_report(cx);
+                let until_round = until_round(&executor, status_due);
+                this.status_poll.wait(focused, until_round, FOLDER_INTERVAL)
             }) {
-                let until_status = status_due.saturating_duration_since(executor.now());
-                match (folder_rests, status_rests) {
-                    (true, true) => {
+                match wait {
+                    Wait::Wake => {
                         if wakes.next().await.is_none() {
                             break;
                         }
                     }
-                    (true, false) => {
-                        let timer = executor.timer(until_status);
-                        futures::future::select(timer, wakes.next()).await;
+                    Wait::WakeOrTimer(duration) => {
+                        futures::future::select(executor.timer(duration), wakes.next()).await;
                     }
-                    (false, _) => {
-                        let wait = if status_rests {
-                            FOLDER_INTERVAL
-                        } else {
-                            FOLDER_INTERVAL.min(until_status)
-                        };
-                        executor.timer(wait).await;
-                        // A wake asks only for the end of a rest, which the loop asks of the
-                        // window after each wait.
+                    Wait::Timer(duration) => {
+                        executor.timer(duration).await;
                         while wakes.try_recv().is_ok() {}
                     }
                 }
-                let Ok(status_rests) = this.update(cx, |this, _| this.status_poll_rests()) else {
+                let Ok(round_is_due) = this.update(cx, |this, _| {
+                    let until_round = until_round(&executor, status_due);
+                    this.status_poll.is_round_due(until_round)
+                }) else {
                     break;
                 };
-                if !status_rests && executor.now() >= status_due {
+                if round_is_due {
                     status_due = executor.now() + STATUS_INTERVAL;
                     if status_poll::take_status_round(&this, cx).await.is_err() {
                         break;
@@ -297,6 +297,7 @@ impl RutaWindow {
     }
 
     /// Whether the window takes no round of the status poll (`StatusPoll::rests`).
+    #[cfg(all(test, unix))]
     pub(crate) fn status_poll_rests(&self) -> bool {
         self.status_poll.rests()
     }
@@ -314,12 +315,14 @@ impl RutaWindow {
 
     /// Whether the folder poll rests for the focused terminal (`StatusPoll::folder_poll_rests`).
     fn focused_folder_poll_rests(&self, cx: &App) -> bool {
-        self.arrangement.focused().is_some_and(|id| {
-            self.terminal(id).is_some_and(|view| {
-                let report = view.read(cx).pty().command_report();
-                self.status_poll.folder_poll_rests(id, report)
-            })
-        })
+        self.focused_report(cx)
+            .is_some_and(|(id, report)| self.status_poll.folder_poll_rests(id, report))
+    }
+
+    /// The focused terminal and its shell's report of OSC 133 marks.
+    fn focused_report(&self, cx: &App) -> Option<(TerminalId, CommandReport)> {
+        let id = self.arrangement.focused()?;
+        Some((id, self.focused_view()?.read(cx).pty().command_report()))
     }
 
     /// Wakes the polls, so that they ask whether the folder poll still rests and follow the

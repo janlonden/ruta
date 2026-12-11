@@ -38,7 +38,6 @@ fn probed(id: TerminalId, command: Option<&str>) -> Probed {
         last_ended: None,
         reported_folder: None,
         at_prompt: false,
-        asked: Instant::now(),
     }
 }
 
@@ -50,8 +49,9 @@ fn at(start: Instant, seconds: u64) -> Round {
     }
 }
 
-/// Takes a round of each of `rounds`, the seconds after `start` and what it found, in an
-/// active window that reads no session files, and gives the changes of each.
+/// Takes a round of each of `rounds`, the seconds after `start` at which the probe asked and
+/// the round ran, and what it found, in an active window that reads no session files, and
+/// gives the changes of each.
 fn rounds(
     arrangement: &Arrangement,
     start: Instant,
@@ -63,9 +63,9 @@ fn rounds(
         .iter()
         .map(|(seconds, probed)| {
             let round = at(start, *seconds);
-            let (next, changes) = poll
-                .clone()
-                .take_round(&arrangement, probed, None, true, round);
+            let (next, changes) =
+                poll.clone()
+                    .take_round(&arrangement, probed, round.now, None, true, round);
             poll = next;
             if let Some(changed) = &changes.arrangement {
                 arrangement = changed.clone();
@@ -180,7 +180,8 @@ fn the_shell_host_hears_of_a_terminals_claude_code_session_only_when_it_changes(
     let session = SessionId::new("4f1c-a2");
     let probed = [probed(first, Some("claude")), probed(second, None)];
     let take = |poll: StatusPoll, sessions: Option<Vec<(TerminalId, Option<SessionId>)>>| {
-        poll.take_round(&arrangement, &probed, sessions, true, at(Instant::now(), 0))
+        let round = at(Instant::now(), 0);
+        poll.take_round(&arrangement, &probed, round.now, sessions, true, round)
     };
     let read = vec![(first, session.clone()), (second, None)];
 
@@ -199,25 +200,25 @@ fn the_shell_host_hears_of_a_terminals_claude_code_session_only_when_it_changes(
     assert_eq!(poll.claude_session(first), None);
 }
 
-/// What the fake probe answers for terminal `id`, whose shell is idle in `folder` and
-/// reported `reported` last through shell integration, asked at `asked`.
-fn idle_in(id: TerminalId, folder: &str, reported: Option<&str>, asked: Instant) -> Probed {
+/// What the fake probe answers for terminal `id`, whose shell waits at its prompt in `folder`
+/// and reported `reported` last through shell integration.
+fn idle_in(id: TerminalId, folder: &str, reported: Option<&str>) -> Probed {
     Probed {
         answer: Answer {
             folder: Some(folder.into()),
             ..Answer::default()
         },
         reported_folder: reported.map(PathBuf::from),
-        asked,
+        at_prompt: true,
         ..probed(id, None)
     }
 }
 
-/// The poll after one round that found `probed`.
-fn after_round(arrangement: &Arrangement, probed: &[Probed]) -> StatusPoll {
-    let round = at(Instant::now(), 0);
+/// The poll after one round whose probe asked at `asked` and found `probed`.
+fn after_round(arrangement: &Arrangement, probed: &[Probed], asked: Instant) -> StatusPoll {
+    let round = at(asked, 0);
     StatusPoll::default()
-        .take_round(arrangement, probed, None, true, round)
+        .take_round(arrangement, probed, asked, None, true, round)
         .0
 }
 
@@ -228,9 +229,10 @@ fn the_folder_poll_rests_for_a_shell_that_is_idle_in_the_folder_it_reported() {
     let poll = after_round(
         &arrangement,
         &[
-            idle_in(first, "/home/jan", Some("/home/jan"), asked),
-            idle_in(second, "/home/jan", None, asked),
+            idle_in(first, "/home/jan", Some("/home/jan")),
+            idle_in(second, "/home/jan", None),
         ],
+        asked,
     );
     let report = CommandReport::default();
     assert!(poll.folder_poll_rests(first, report));
@@ -244,13 +246,12 @@ fn the_folder_poll_runs_for_a_running_command_and_for_a_shell_away_from_its_repo
     let asked = Instant::now();
     let running = Probed {
         reported_folder: Some("/home/jan".into()),
-        asked,
         ..probed(first, Some("vim"))
     };
     // A shell that replaced itself with one that reports nothing, or a report of a remote
     // shell, leaves the reported folder behind.
-    let elsewhere = idle_in(second, "/tmp", Some("/home/jan"), asked);
-    let poll = after_round(&arrangement, &[running, elsewhere]);
+    let elsewhere = idle_in(second, "/tmp", Some("/home/jan"));
+    let poll = after_round(&arrangement, &[running, elsewhere], asked);
     let report = CommandReport::default();
     assert!(!poll.folder_poll_rests(first, report));
     assert!(!poll.folder_poll_rests(second, report));
@@ -263,7 +264,8 @@ fn a_command_that_starts_after_the_probe_asked_ends_the_rest_until_the_next_roun
     let asked = start + Duration::from_secs(1);
     let poll = after_round(
         &arrangement,
-        &[idle_in(first, "/home/jan", Some("/home/jan"), asked)],
+        &[idle_in(first, "/home/jan", Some("/home/jan"))],
+        asked,
     );
     let before = CommandReport::default()
         .after(CommandMark::CommandStart, start)
@@ -295,8 +297,8 @@ fn a_round_moves_the_sidebar_to_the_focused_terminals_folder() {
         &[(
             0,
             vec![
-                idle_in(first, "/home/jan", None, asked),
-                idle_in(second, "/srv", None, asked),
+                idle_in(first, "/home/jan", None),
+                idle_in(second, "/srv", None),
             ],
         )],
     );
@@ -304,11 +306,10 @@ fn a_round_moves_the_sidebar_to_the_focused_terminals_folder() {
 }
 
 /// What the fake probe answers for terminal `id`, whose shell's last mark was `A`, with
-/// `command` in the foreground, asked at `asked`.
-fn at_prompt(id: TerminalId, command: Option<&str>, asked: Instant) -> Probed {
+/// `command` in the foreground.
+fn at_prompt(id: TerminalId, command: Option<&str>) -> Probed {
     Probed {
         at_prompt: true,
-        asked,
         ..probed(id, command)
     }
 }
@@ -317,28 +318,22 @@ fn at_prompt(id: TerminalId, command: Option<&str>, asked: Instant) -> Probed {
 fn the_rounds_rest_once_one_finds_every_shell_idle_at_its_prompt() {
     let (arrangement, first, second) = two_started();
     let asked = Instant::now();
-    let rests = |probed: &[Probed]| after_round(&arrangement, probed).rests();
-    assert!(rests(&[
-        at_prompt(first, None, asked),
-        at_prompt(second, None, asked)
-    ]));
+    let rests = |probed: &[Probed]| after_round(&arrangement, probed, asked).rests();
+    assert!(rests(&[at_prompt(first, None), at_prompt(second, None)]));
     assert!(!rests(&[
-        at_prompt(first, None, asked),
-        at_prompt(second, Some("vim"), asked)
+        at_prompt(first, None),
+        at_prompt(second, Some("vim"))
     ]));
     // A shell that printed no mark, or whose last mark started a command, may run a command
     // without a word.
-    assert!(!rests(&[
-        at_prompt(first, None, asked),
-        probed(second, None)
-    ]));
+    assert!(!rests(&[at_prompt(first, None), probed(second, None)]));
 }
 
 #[test]
 fn input_or_output_after_the_probe_asked_ends_the_rest() {
     let (arrangement, first, _) = two_started();
     let asked = Instant::now();
-    let poll = after_round(&arrangement, &[at_prompt(first, None, asked)]);
+    let poll = after_round(&arrangement, &[at_prompt(first, None)], asked);
     let before = asked.checked_sub(Duration::from_millis(1)).unwrap();
     // The prompt that the round found was output too.
     let poll = poll.after_input_or_output(before);
@@ -348,7 +343,8 @@ fn input_or_output_after_the_probe_asked_ends_the_rest() {
     // Input or output between the probe's question and the round keeps the rounds going.
     let (poll, _) = poll.take_round(
         &arrangement,
-        &[at_prompt(first, None, asked)],
+        &[at_prompt(first, None)],
+        asked,
         None,
         true,
         at(asked, 0),
@@ -366,11 +362,88 @@ fn a_notification_that_waits_for_the_next_round_keeps_the_rounds_going() {
     // The command ends without a D mark, so its notification waits a round for one.
     for (seconds, command) in [(0, Some("make")), (60, None), (61, None)] {
         let round = at(start, seconds);
-        let probed = at_prompt(first, command, round.now);
-        let (next, changes) = poll.take_round(&arrangement, &[probed], None, true, round);
+        let probed = at_prompt(first, command);
+        let (next, changes) =
+            poll.take_round(&arrangement, &[probed], round.now, None, true, round);
         poll = next;
         arrangement = changes.arrangement.unwrap_or(arrangement);
         rests.push(poll.rests());
     }
     assert_eq!(rests, [false, false, true]);
+}
+
+/// The wait of the polls after one round that found `probed`, with the status round due after
+/// `until_round` and a folder interval of 100 ms.
+fn wait_after(arrangement: &Arrangement, probed: &[Probed], until_round: Duration) -> Wait {
+    let focused = arrangement.focused().unwrap();
+    let report = CommandReport::default().after(CommandMark::PromptStart, Instant::now());
+    after_round(arrangement, probed, Instant::now()).wait(
+        Some((focused, report)),
+        until_round,
+        Duration::from_millis(100),
+    )
+}
+
+/// What the fake probe answers for terminal `id`, whose shell waits at its prompt in the
+/// folder it reported.
+fn resting(id: TerminalId) -> Probed {
+    idle_in(id, "/home/jan", Some("/home/jan"))
+}
+
+#[test]
+fn while_both_polls_rest_only_a_wake_ends_the_wait() {
+    let (arrangement, first, second) = two_started();
+    let wait = wait_after(
+        &arrangement,
+        &[resting(first), resting(second)],
+        Duration::from_millis(300),
+    );
+    assert_eq!(wait, Wait::Wake);
+}
+
+#[test]
+fn while_only_the_folder_poll_rests_a_wake_or_the_status_round_ends_the_wait() {
+    let (arrangement, first, second) = two_started();
+    let wait = wait_after(
+        &arrangement,
+        &[probed(first, Some("vim")), resting(second)],
+        Duration::from_millis(300),
+    );
+    assert_eq!(wait, Wait::WakeOrTimer(Duration::from_millis(300)));
+}
+
+#[test]
+fn while_the_folder_poll_runs_it_ticks_each_folder_interval_until_the_status_round() {
+    let (arrangement, first, second) = two_started();
+    let running = [probed(first, Some("vim")), probed(second, None)];
+    let wait = |probed: &[Probed], until_round| wait_after(&arrangement, probed, until_round);
+    assert_eq!(
+        wait(&running, Duration::from_millis(300)),
+        Wait::Timer(Duration::from_millis(100))
+    );
+    assert_eq!(
+        wait(&running, Duration::from_millis(30)),
+        Wait::Timer(Duration::from_millis(30))
+    );
+    // While the status rounds rest, the folder poll ticks on past the round's time.
+    let at_prompts = [at_prompt(first, None), at_prompt(second, None)];
+    assert_eq!(
+        wait(&at_prompts, Duration::ZERO),
+        Wait::Timer(Duration::from_millis(100))
+    );
+}
+
+#[test]
+fn a_status_round_is_due_once_its_time_has_come_unless_the_rounds_rest() {
+    let (arrangement, first, second) = two_started();
+    let asked = Instant::now();
+    let running = after_round(&arrangement, &[probed(first, Some("vim"))], asked);
+    assert!(!running.is_round_due(Duration::from_millis(1)));
+    assert!(running.is_round_due(Duration::ZERO));
+    let resting = after_round(
+        &arrangement,
+        &[at_prompt(first, None), at_prompt(second, None)],
+        asked,
+    );
+    assert!(!resting.is_round_due(Duration::ZERO));
 }

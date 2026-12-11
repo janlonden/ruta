@@ -4,9 +4,9 @@
 //! whether to save and whether Claude Code started. This module is in the pure core, and the
 //! window asks the probe and applies the result.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::arrangement::Arrangement;
 use crate::claude_notifications::offer;
@@ -28,8 +28,6 @@ pub(crate) struct Probed {
     pub(crate) reported_folder: Option<PathBuf>,
     /// Whether the shell's last OSC 133 mark says that it waits at its prompt.
     pub(crate) at_prompt: bool,
-    /// When the probe started to ask about the shell.
-    pub(crate) asked: Instant,
 }
 
 /// What the poll keeps from one round to the next: each terminal's folder, so that a `cd`
@@ -40,14 +38,22 @@ pub(crate) struct Probed {
 pub(crate) struct StatusPoll {
     folders: HashMap<TerminalId, PathBuf>,
     told: HashMap<TerminalId, Option<SessionId>>,
-    /// The terminals whose shell the probe found idle in the folder it reported last, each
-    /// with the instant the probe asked about it.
-    resting: HashMap<TerminalId, Instant>,
-    /// When the probe asked in the last round, if that round found every shell idle at its
-    /// prompt and no notification waits for a round.
-    idle_at_prompt: Option<Instant>,
+    /// What the last round found, or `None` before the first round.
+    last_round: Option<LastRound>,
     /// When input last went to a terminal's shell or its output last arrived.
     last_input_or_output: Option<Instant>,
+}
+
+/// What the poll keeps of the last round to decide whether the polls rest.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct LastRound {
+    /// When the probe started to ask about the shells.
+    asked: Instant,
+    /// The terminals whose shell the probe found idle in the folder it reported last.
+    resting: HashSet<TerminalId>,
+    /// Whether the round found every shell idle at its prompt with no notification that waits
+    /// for a round.
+    idle_at_prompt: bool,
 }
 
 /// What a round asks of the window.
@@ -66,16 +72,31 @@ pub(crate) struct Changes {
     pub(crate) focused_folder: Option<PathBuf>,
 }
 
+/// What the window's folder poll and status poll wait for before their next turn
+/// (`RutaWindow::poll`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Wait {
+    /// Both polls rest, so only a wake ends the wait.
+    Wake,
+    /// The folder poll rests, so a wake or the end of the time until the status round ends the
+    /// wait.
+    WakeOrTimer(Duration),
+    /// The folder poll runs, so only the end of the time ends the wait. A wake meanwhile asks
+    /// for nothing that the next turn doesn't do.
+    Timer(Duration),
+}
+
 impl StatusPoll {
-    /// Takes a round in which the process probe and the shells said `probed` of the terminals
-    /// of `arrangement`. `sessions` is the Claude Code session read of each terminal, or `None`
-    /// when the window reads no session files. `window_active` says whether the window is the
-    /// active window.
+    /// Takes a round in which the process probe, which started to ask at `asked`, and the
+    /// shells said `probed` of the terminals of `arrangement`. `sessions` is the Claude Code
+    /// session read of each terminal, or `None` when the window reads no session files.
+    /// `window_active` says whether the window is the active window.
     #[must_use]
     pub(crate) fn take_round(
         self,
         arrangement: &Arrangement,
         probed: &[Probed],
+        asked: Instant,
         sessions: Option<TerminalSessions>,
         window_active: bool,
         round: Round,
@@ -120,7 +141,7 @@ impl StatusPoll {
                     && probed.reported_folder.is_some()
                     && probed.answer.folder == probed.reported_folder
             })
-            .map(|probed| (probed.id, probed.asked))
+            .map(|probed| probed.id)
             .collect();
         let focused_folder = arrangement.focused().and_then(|focused| {
             probed
@@ -129,17 +150,14 @@ impl StatusPoll {
                 .and_then(|probed| probed.answer.folder.clone())
         });
         let polled = arrangement.poll(&found, window_active, round);
-        let idle_at_prompt = probed
-            .iter()
-            .all(|probed| probed.answer.foreground.is_none() && probed.at_prompt)
-            .then(|| probed.iter().map(|probed| probed.asked).min())
-            .flatten()
-            .filter(|_| {
-                !polled
-                    .as_ref()
-                    .unwrap_or(arrangement)
-                    .has_waiting_notification()
-            });
+        let idle_at_prompt = !probed.is_empty()
+            && probed
+                .iter()
+                .all(|probed| probed.answer.foreground.is_none() && probed.at_prompt)
+            && !polled
+                .as_ref()
+                .unwrap_or(arrangement)
+                .has_waiting_notification();
         let changes = Changes {
             arrangement: polled,
             sessions,
@@ -150,8 +168,11 @@ impl StatusPoll {
         let poll = StatusPoll {
             folders,
             told,
-            resting,
-            idle_at_prompt,
+            last_round: Some(LastRound {
+                asked,
+                resting,
+                idle_at_prompt,
+            }),
             last_input_or_output: self.last_input_or_output,
         };
         (poll, changes)
@@ -163,9 +184,9 @@ impl StatusPoll {
     /// shell then reports a new folder at its next prompt, so the window needn't ask the
     /// system for it.
     pub(crate) fn folder_poll_rests(&self, id: TerminalId, report: CommandReport) -> bool {
-        self.resting
-            .get(&id)
-            .is_some_and(|&asked| !report.started_after(asked))
+        self.last_round
+            .as_ref()
+            .is_some_and(|last| last.resting.contains(&id) && !report.started_after(last.asked))
     }
 
     /// Whether the window takes no round of the status poll (`docs/design.md`, "Titles and
@@ -174,10 +195,37 @@ impl StatusPoll {
     /// arrived since the probe asked. A command that a shell starts without a `C` mark goes
     /// unseen until then.
     pub(crate) fn rests(&self) -> bool {
-        self.idle_at_prompt.is_some_and(|asked| {
-            self.last_input_or_output
-                .is_none_or(|input_or_output| input_or_output <= asked)
+        self.last_round.as_ref().is_some_and(|last| {
+            last.idle_at_prompt
+                && self
+                    .last_input_or_output
+                    .is_none_or(|input_or_output| input_or_output <= last.asked)
         })
+    }
+
+    /// What the polls wait for when `focused` is the focused terminal with its shell's report
+    /// of OSC 133 marks, the status round is due after `until_round` and the folder poll ticks
+    /// each `folder_interval`.
+    pub(crate) fn wait(
+        &self,
+        focused: Option<(TerminalId, CommandReport)>,
+        until_round: Duration,
+        folder_interval: Duration,
+    ) -> Wait {
+        let folder_poll_rests =
+            focused.is_some_and(|(id, report)| self.folder_poll_rests(id, report));
+        match (folder_poll_rests, self.rests()) {
+            (true, true) => Wait::Wake,
+            (true, false) => Wait::WakeOrTimer(until_round),
+            (false, true) => Wait::Timer(folder_interval),
+            (false, false) => Wait::Timer(folder_interval.min(until_round)),
+        }
+    }
+
+    /// Whether the next turn of the polls takes a status round, when the round is due after
+    /// `until_round`. Otherwise it follows the focused terminal's folder.
+    pub(crate) fn is_round_due(&self, until_round: Duration) -> bool {
+        until_round.is_zero() && !self.rests()
     }
 
     /// The poll after input went to a terminal's shell or its output arrived at `at`, which
