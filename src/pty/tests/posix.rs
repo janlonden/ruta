@@ -127,17 +127,26 @@ fn the_exit_event_arrives_when_the_shell_exits() {
 #[test]
 fn a_resize_reaches_the_program() {
     let (mut pty, _events) = spawn(&testing::folder("resize"), SIZE).unwrap();
+    // Before readline shows a prompt it reads the PTY's size and writes it back, and a resize
+    // in between is lost (`docs/facts.md`, Shells' startup).
+    wait_for("the shell shows its prompt", || {
+        screen_text(&pty).contains('$')
+    });
     pty.resize(Size {
         columns: 100,
         lines: 30,
         ..SIZE
     });
     pty.write(b"stty size\r".to_vec());
-    wait_for("stty prints the new size", || {
-        screen_text(&pty)
-            .lines()
-            .any(|line| line.trim_end() == "30 100")
-    });
+    testing::wait_for_showing(
+        "stty prints the new size",
+        || {
+            screen_text(&pty)
+                .lines()
+                .any(|line| line.trim_end() == "30 100")
+        },
+        || format!("the screen shows:\n{}", screen_text(&pty)),
+    );
 }
 
 #[test]
