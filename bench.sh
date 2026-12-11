@@ -23,7 +23,7 @@ settle=10
 idle_seconds=60
 # 100 MB of 1,024 KB of 1,024 bytes, in lines of 100 bytes.
 text_lines=1048576
-drag_test=window::tests::bench::dragging_an_edge_across_eight_terminals_records_a_frame_for_each_step
+drag_test=window::tests::bench::dragging_an_edge_across_eight_terminals_records_a_frame_for_each_cell_that_it_moves
 
 echo "bench: building the release binary"
 cargo build --release --locked --quiet || exit 1

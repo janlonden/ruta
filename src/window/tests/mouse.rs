@@ -394,14 +394,6 @@ mod screenshots {
 
     use super::*;
 
-    fn send(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, event: PlatformInput) {
-        cx.update_window(window.into(), |_, window, cx| {
-            window.dispatch_event(event, cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
-    }
-
     fn mouse_move(x: f32, button: Option<MouseButton>) -> PlatformInput {
         PlatformInput::MouseMove(MouseMoveEvent {
             position: point(px(x), px(120.)),

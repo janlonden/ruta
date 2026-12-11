@@ -312,14 +312,6 @@ mod screenshots {
     use super::*;
     use crate::colors::Theme;
 
-    fn send(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, event: PlatformInput) {
-        cx.update_window(window.into(), |_, window, cx| {
-            window.dispatch_event(event, cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
-    }
-
     fn move_to(line: f32, modifiers: Modifiers) -> PlatformInput {
         PlatformInput::MouseMove(MouseMoveEvent {
             position: text_point(20., line),

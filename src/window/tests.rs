@@ -10,8 +10,8 @@ use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::term::Term;
 use alacritty_terminal::vte::ansi::{Processor, Rgb, StdSyncHandler};
 use gpui::{
-    Action, HeadlessAppContext, Size, TestAppContext, VisualTestContext, WindowAppearance,
-    WindowHandle, size,
+    Action, HeadlessAppContext, PlatformInput, Size, TestAppContext, VisualTestContext,
+    WindowAppearance, WindowHandle, size,
 };
 use image::RgbaImage;
 
@@ -565,6 +565,15 @@ fn appearance(dark: bool) -> WindowAppearance {
 fn dispatch(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, action: impl Action) {
     cx.update_window(window.into(), |_, window, cx| {
         window.dispatch_action(Box::new(action), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+/// Sends an input event to a screenshot window, as the platform does, and runs what it starts.
+fn send(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, event: PlatformInput) {
+    cx.update_window(window.into(), |_, window, cx| {
+        window.dispatch_event(event, cx);
     })
     .unwrap();
     cx.run_until_parked();

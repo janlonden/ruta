@@ -3,7 +3,7 @@
 use std::time::SystemTime;
 
 use gpui::{
-    InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Point,
+    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, Point,
 };
 
 use super::*;
@@ -18,6 +18,15 @@ fn log_lines(path: &Path) -> Vec<String> {
         .unwrap()
         .lines()
         .map(str::to_string)
+        .collect()
+}
+
+/// The numbers of the `lines` of a frame log that start with `name` and a space.
+fn numbers(lines: &[String], name: &str) -> Vec<f64> {
+    lines
+        .iter()
+        .filter_map(|line| line.strip_prefix(name)?.strip_prefix(' '))
+        .map(|number| number.parse().unwrap())
         .collect()
 }
 
@@ -39,18 +48,10 @@ fn the_frame_log_has_the_end_of_the_first_frame_once_and_the_time_of_each_frame(
     press("cmd-t", &mut cx);
 
     let lines = log_lines(&log);
-    let first: Vec<f64> = lines
-        .iter()
-        .filter_map(|line| line.strip_prefix("first-frame "))
-        .map(|seconds| seconds.parse().unwrap())
-        .collect();
+    let first = numbers(&lines, "first-frame");
     assert_eq!(first.len(), 1, "{lines:?}");
     assert!((before.as_secs_f64() - 1e-6..=after_first.as_secs_f64()).contains(&first[0]));
-    let frames: Vec<f64> = lines
-        .iter()
-        .filter_map(|line| line.strip_prefix("frame "))
-        .map(|millis| millis.parse().unwrap())
-        .collect();
+    let frames = numbers(&lines, "frame");
     assert_eq!(frames.len() + 1, lines.len(), "{lines:?}");
     assert!(
         lines.len() > frames_at_first,
@@ -142,18 +143,10 @@ fn fill_with_text(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>)
     repaint(cx, window);
 }
 
-fn send(event: impl InputEvent, cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) {
-    cx.update_window(window.into(), |_, window, cx| {
-        window.dispatch_event(event.to_platform_input(), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-}
-
 /// `bench.sh` runs this test in a release build and reads the frame times that it prints,
 /// because the bench can't post mouse events to the app (`docs/performance.md`, Speed).
 #[test]
-fn dragging_an_edge_across_eight_terminals_records_a_frame_for_each_step() {
+fn dragging_an_edge_across_eight_terminals_records_a_frame_for_each_cell_that_it_moves() {
     let folder = testing::folder("frame-log-drag");
     let log = folder.join("frames");
     let (mut cx, window) = eight_terminals(&folder);
@@ -171,36 +164,36 @@ fn dragging_an_edge_across_eight_terminals_records_a_frame_for_each_step() {
         .collect();
     let start = column_point(middle);
     send(
-        MouseMoveEvent {
+        &mut cx,
+        window,
+        PlatformInput::MouseMove(MouseMoveEvent {
             position: start,
             pressed_button: None,
             modifiers,
-        },
-        &mut cx,
-        window,
+        }),
     );
     send(
-        MouseDownEvent {
+        &mut cx,
+        window,
+        PlatformInput::MouseDown(MouseDownEvent {
             button: MouseButton::Left,
             position: start,
             modifiers,
             click_count: 1,
             first_mouse: false,
-        },
-        &mut cx,
-        window,
+        }),
     );
     let mut narrowest = COLUMNS;
     for &column in &path {
         let position = column_point(column);
         send(
-            MouseMoveEvent {
+            &mut cx,
+            window,
+            PlatformInput::MouseMove(MouseMoveEvent {
                 position,
                 pressed_button: Some(MouseButton::Left),
                 modifiers,
-            },
-            &mut cx,
-            window,
+            }),
         );
         let width = window
             .read_with(&cx, |this, _| {
@@ -210,27 +203,24 @@ fn dragging_an_edge_across_eight_terminals_records_a_frame_for_each_step() {
         narrowest = narrowest.min(width);
     }
     send(
-        MouseUpEvent {
+        &mut cx,
+        window,
+        PlatformInput::MouseUp(MouseUpEvent {
             button: MouseButton::Left,
             position: start,
             modifiers,
             click_count: 1,
-        },
-        &mut cx,
-        window,
+        }),
     );
 
-    let text = std::fs::read_to_string(&log).unwrap();
-    println!("{text}");
-    let frames = text
-        .lines()
-        .filter(|line| line.starts_with("frame "))
-        .count();
+    let lines = log_lines(&log);
+    for line in &lines {
+        println!("{line}");
+    }
+    let frames = numbers(&lines, "frame").len();
     assert_eq!(narrowest, 4, "the edge crossed the grid");
-    // A move within a cell changes nothing on screen, so it may draw no frame.
-    assert!(
-        frames >= path.len() / 2,
-        "{frames} frames for {} steps",
-        path.len()
-    );
+    // Each step is half a cell. A move within a cell changes nothing on screen, so it may draw
+    // no frame.
+    let cells = path.len() / 2;
+    assert!(frames >= cells, "{frames} frames for {cells} cells");
 }
