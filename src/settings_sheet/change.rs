@@ -63,10 +63,13 @@ pub(crate) enum Commit {
 /// judges an edit by hand. Only a font size that is no number is refused here, because the
 /// sheet writes a font size as a number (`docs/design.md`, Settings sheet).
 pub(crate) fn commit(setting: Setting, typed: &str, shown: &str) -> Commit {
-    let typed = typed.trim();
-    if typed == shown {
+    // The field starts with the shown text, so a value with a space at an end comes back whole
+    // when Enter confirms it unchanged.
+    let trimmed = typed.trim();
+    if typed == shown || trimmed == shown {
         return Commit::Unchanged;
     }
+    let typed = trimmed;
     match setting {
         Setting::FontSize => font_size(typed),
         Setting::NotifyAfterSeconds => whole_seconds(typed),

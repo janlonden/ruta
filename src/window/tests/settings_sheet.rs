@@ -236,6 +236,21 @@ fn escape_in_a_field_closes_it_without_a_write_and_leaves_the_sheet_open(cx: &mu
 }
 
 #[gpui::test]
+fn enter_on_an_unchanged_text_with_a_space_at_an_end_writes_nothing(cx: &mut TestAppContext) {
+    let folder = testing::folder("settings-unchanged-space");
+    let text = "editor = \"vim \"\n\n[font]\nfamily = \" Menlo\"\n";
+    let (_, mut cx, path) = open_with_config(&folder, text, cx);
+    // The sheet opens on the font's row, so an empty query keeps it.
+    for query in ["editor", ""] {
+        enter_on(query, &mut cx);
+        cx.simulate_keystrokes(&crate::test_keys("enter"));
+        cx.simulate_keystrokes(&crate::test_keys("escape"));
+    }
+    cx.run_until_parked();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+}
+
+#[gpui::test]
 fn the_last_row_of_the_sheet_opens_the_config_file(cx: &mut TestAppContext) {
     let scratch = testing::folder("settings-open-config");
     let folder = scratch.join("ruta");
