@@ -110,6 +110,12 @@ impl CommandReport {
         }
     }
 
+    /// When the `C` mark of the command that runs now arrived, or `None` when a `D` mark
+    /// followed the last `C` mark.
+    pub(crate) fn command_start(&self) -> Option<Instant> {
+        self.command_start
+    }
+
     /// The last command that ended, or `None` before the first `D` mark.
     pub(crate) fn last_ended(&self) -> Option<EndedCommand> {
         self.last_ended

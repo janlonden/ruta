@@ -272,6 +272,7 @@ impl Clock {
 fn found(command: Option<&str>, last_ended: Option<EndedCommand>) -> Found<'_> {
     Found {
         command,
+        command_start: None,
         last_ended,
     }
 }
@@ -512,22 +513,28 @@ fn ssh_that_ends_before_its_local_d_mark_arrives_gets_the_local_exit_status() {
     // The remote shell prints a D mark after the last round that saw ssh running, and the
     // user types `exit` within one round. The round that sees ssh gone finds the remote D
     // mark, and the local shell's D mark arrives after it. The remote D mark cleared the
-    // local shell's C mark, so the local D mark has no run time.
+    // local shell's C mark, so the local D mark has no run time. The local shell's C mark of
+    // ssh, if it printed one, changes nothing.
     let clock = Clock::new();
     let place = Place::InActiveWindow;
-    let ssh = polled(
-        &Status::new("zsh"),
-        found(Some("ssh"), None),
-        place,
-        clock.round(0.),
-    );
-    let remote = clock.reported(Some(5.), 20., ExitStatus::Failed(1));
-    let gone = polled(&ssh, found(None, Some(remote)), place, clock.round(20.3));
-    let local = clock.reported(None, 20.4, ExitStatus::Clean);
-    let ended = polled(&gone, found(None, Some(local)), place, clock.round(20.8));
-    assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
-    assert_eq!(ended.title(), "ssh");
-    assert_eq!(ended.ended_notification().unwrap().body, "Finished");
+    for command_start in [None, Some(clock.at(0.))] {
+        let ssh = polled(
+            &Status::new("zsh"),
+            Found {
+                command_start,
+                ..found(Some("ssh"), None)
+            },
+            place,
+            clock.round(0.),
+        );
+        let remote = clock.reported(Some(5.), 20., ExitStatus::Failed(1));
+        let gone = polled(&ssh, found(None, Some(remote)), place, clock.round(20.3));
+        let local = clock.reported(None, 20.4, ExitStatus::Clean);
+        let ended = polled(&gone, found(None, Some(local)), place, clock.round(20.8));
+        assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
+        assert_eq!(ended.title(), "ssh");
+        assert_eq!(ended.ended_notification().unwrap().body, "Finished");
+    }
 }
 
 #[test]
@@ -556,6 +563,47 @@ fn a_command_that_the_poll_first_sees_right_after_another_gets_the_exit_status_o
         ended.ended_notification().unwrap().body,
         "Failed with exit code 1"
     );
+}
+
+#[test]
+fn ssh_that_ends_after_a_remote_c_mark_without_its_d_mark_gets_the_local_exit_status() {
+    // The connection drops while a remote command runs, or the user types `exit` and the
+    // remote shell prints a C mark and no D mark. The local shell's D mark then measures its
+    // run time from the remote C mark.
+    let clock = Clock::new();
+    let place = Place::InActiveWindow;
+    let after_ssh = |command_start| {
+        let ssh = polled(
+            &Status::new("zsh"),
+            Found {
+                command_start,
+                ..found(Some("ssh"), None)
+            },
+            place,
+            clock.round(0.1),
+        );
+        let remote = clock.reported(Some(5.), 6., ExitStatus::Clean);
+        let still = polled(
+            &ssh,
+            found(Some("ssh"), Some(remote)),
+            place,
+            clock.round(6.5),
+        );
+        let local = clock.reported(Some(10.), 20.2, ExitStatus::Failed(255));
+        let gone = polled(&still, found(None, Some(local)), place, clock.round(20.3));
+        polled(&gone, found(None, Some(local)), place, clock.round(20.8))
+    };
+    let ended = after_ssh(Some(clock.at(0.)));
+    assert_eq!(ended.mark(), Mark::Ended(Ending::Failed));
+    assert_eq!(
+        ended.ended_notification().unwrap().body,
+        "Failed with exit code 255"
+    );
+
+    // Behind a local shell that prints no marks, a remote shell's D mark counts for nothing.
+    let unmarked = after_ssh(None);
+    assert_eq!(unmarked.mark(), Mark::Ended(Ending::Finished));
+    assert_eq!(unmarked.ended_notification().unwrap().body, "Finished");
 }
 
 #[test]

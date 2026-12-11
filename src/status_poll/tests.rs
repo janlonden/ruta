@@ -35,6 +35,7 @@ fn probed(id: TerminalId, command: Option<&str>) -> Probed {
             }),
             folder: Some("/home/jan".into()),
         },
+        command_start: None,
         last_ended: None,
         reported_folder: None,
         at_prompt: false,
