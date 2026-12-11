@@ -98,7 +98,7 @@ impl IntegrationStart {
     /// that the shell would otherwise get, such as cmd's `PROMPT` or zsh's `ZDOTDIR`.
     /// `startup_files` is the folder that holds `STARTUP_FILES`, and zsh, bash and fish get
     /// no integration without it. PowerShell whose arguments run a command or a file of the
-    /// user's gets none, because those parameters take the rest of the command line.
+    /// user's gets none, because those take the rest of the command line.
     pub(crate) fn for_shell(
         program: &str,
         arguments: &[String],
@@ -109,11 +109,7 @@ impl IntegrationStart {
         let shell = ShellName::of_program(program);
         let startup_files = startup_files.and_then(Path::to_str);
         match (shell, startup_files) {
-            (ShellName::PowerShell, _)
-                if arguments.iter().any(|argument| runs_users_own(argument)) =>
-            {
-                IntegrationStart::default()
-            }
+            (ShellName::PowerShell, _) if runs_users_own(arguments) => IntegrationStart::default(),
             (ShellName::PowerShell, _) => IntegrationStart {
                 trailing: vec![
                     "-NoExit".into(),
@@ -264,12 +260,51 @@ const RUNS_USERS_OWN: [(&str, &str); 6] = [
     ("file", "f"),
 ];
 
-/// Whether `argument` is one of `RUNS_USERS_OWN`, in any case, as PowerShell reads it.
-fn runs_users_own(argument: &str) -> bool {
-    let Some(name) = parameter_name(argument) else {
+/// PowerShell's parameters that take a value, each with the shortest prefix that PowerShell
+/// reads as it: those of pwsh 7 (`CommandLineParameterParser.cs` in PowerShell's source), and
+/// `-PSConsoleFile` and `-Version` of Windows PowerShell 5.1. pwsh 7's `-Version` takes none,
+/// but it prints the version and exits, so its integration doesn't matter.
+const TAKES_A_VALUE: [(&str, &str); 17] = [
+    ("configurationfile", "configurationfile"),
+    ("configurationname", "config"),
+    ("custompipename", "cus"),
+    ("windowstyle", "w"),
+    ("outputformat", "o"),
+    ("of", "of"),
+    ("inputformat", "inp"),
+    ("if", "if"),
+    ("executionpolicy", "ex"),
+    ("ep", "ep"),
+    ("encodedarguments", "encodeda"),
+    ("ea", "ea"),
+    ("settingsfile", "settings"),
+    ("workingdirectory", "wo"),
+    ("wd", "wd"),
+    ("psconsolefile", "psc"),
+    ("version", "v"),
+];
+
+/// Whether PowerShell started with `arguments` runs a command or a file of the user's, which
+/// takes the rest of the command line: with one of `RUNS_USERS_OWN`, or with a first argument
+/// that is no parameter, which pwsh 7 runs as `-File` and Windows PowerShell 5.1 as
+/// `-Command`. The value of a parameter of `TAKES_A_VALUE` is no first argument.
+fn runs_users_own(arguments: &[String]) -> bool {
+    let Some((argument, rest)) = arguments.split_first() else {
         return false;
     };
-    RUNS_USERS_OWN.iter().any(|(parameter, shortest)| {
+    match parameter_name(argument) {
+        None => true,
+        Some(name) if is_one_of(name, &RUNS_USERS_OWN) => true,
+        Some(name) if is_one_of(name, &TAKES_A_VALUE) => {
+            runs_users_own(rest.get(1..).unwrap_or_default())
+        }
+        Some(_) => runs_users_own(rest),
+    }
+}
+
+/// Whether the parameter `name` is one of `parameters`, in any case, as PowerShell reads it.
+fn is_one_of(name: &str, parameters: &[(&str, &str)]) -> bool {
+    parameters.iter().any(|(parameter, shortest)| {
         name.len() >= shortest.len()
             && parameter
                 .get(..name.len())

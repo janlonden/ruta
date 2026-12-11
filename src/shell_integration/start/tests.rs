@@ -147,6 +147,23 @@ fn powershell_that_runs_the_users_own_command_or_file_gets_no_integration() {
 }
 
 #[test]
+fn powershell_whose_first_argument_is_no_parameter_runs_it_and_gets_no_integration() {
+    for arguments in [
+        &["-NoLogo", r"C:\s\start.ps1"][..],
+        &[r"C:\s\start.ps1", "-Verbose"],
+        &["command"],
+        &["-WorkingDirectory", r"C:\Users\jan", "start.ps1"],
+        &["-ExecutionPolicy", "Bypass", "-NoProfile", "Get-Date"],
+    ] {
+        assert_eq!(
+            pwsh_with(arguments),
+            IntegrationStart::default(),
+            "{arguments:?}"
+        );
+    }
+}
+
+#[test]
 fn powershell_reads_any_prefix_of_a_parameter_from_its_shortest_unambiguous_one() {
     for arguments in [
         &["-com", "Get-Date"][..],
@@ -177,11 +194,19 @@ fn powershell_with_other_parameters_gets_its_integration() {
         &["-ex", "Bypass"],
         &["-ep", "Bypass"],
         &["-wd", r"C:\Users\jan"],
-        &["-commandw", "Get-Date"],
-        &["-commands", "Get-Date"],
-        &["-ecx", "Get-Date"],
+        &["-WorkingDirectory", r"C:\Users\jan", "-NoLogo"],
+        &["-wo", r"C:\Users\jan"],
+        &["-WindowStyle", "Maximized"],
+        &["-o", "Text", "-inp", "Text"],
+        &["-ConfigurationName", "Restricted"],
+        &["-SettingsFile", r"C:\Users\jan\settings.json"],
+        &["-CustomPipeName", "ruta"],
+        &["-PSConsoleFile", r"C:\Users\jan\console.psc1"],
+        &["-Version", "5.1"],
+        &["-commandw"],
+        &["-commands"],
+        &["-ecx"],
         &["-"],
-        &["command"],
     ] {
         assert_ne!(
             pwsh_with(arguments),
