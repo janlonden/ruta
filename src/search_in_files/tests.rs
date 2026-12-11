@@ -279,8 +279,8 @@ fn a_search_that_found_nothing_says_no_match_and_whether_it_stopped_at_the_limit
 fn found_by_find(location: &crate::git::Location, token: &crate::cancel::Token) -> Vec<u32> {
     let query = PlainQuery::new("needle").unwrap();
     let mut lines = Vec::new();
-    find(location, false, &query, token, |batch| {
-        lines.extend(batch.iter().map(|(_, hit)| hit.position().line));
+    find(location, false, &query, token, |(_, hit)| {
+        lines.push(hit.position().line);
         true
     });
     lines
@@ -297,4 +297,32 @@ fn a_cancelled_search_hands_over_no_line_in_a_repo_or_a_folder() {
         drop(cancel);
         assert_eq!(found_by_find(&location, &token), Vec::<u32>::new());
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_line_is_handed_over_before_the_search_reads_the_next_file() {
+    let folder = crate::testing::folder("search-in-files-at-once");
+    crate::testing::write(&folder, "a.txt", "needle\n");
+    std::fs::create_dir(folder.join("sub")).unwrap();
+    let fifo = folder.join("sub/fifo");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let location = crate::git::locate(&folder);
+    let search = std::thread::spawn(move || {
+        let (_cancel, token) = crate::cancel::new();
+        let query = PlainQuery::new("needle").unwrap();
+        find(&location, false, &query, &token, |(_, hit)| {
+            sender.send(hit.position().line).is_ok()
+        });
+    });
+    // Opening the FIFO waits until the search opens it to read, which holds the search there.
+    let first = receiver.recv_timeout(std::time::Duration::from_secs(1));
+    std::fs::write(&fifo, "").unwrap();
+    search.join().unwrap();
+    assert_eq!(first, Ok(1));
 }

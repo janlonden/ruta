@@ -13,7 +13,7 @@ use crate::list::{List, Query, Scroll, Selection};
 
 mod find;
 
-pub(crate) use find::{Batches, Stop, find};
+pub(crate) use find::{Stop, find};
 
 /// The most files a search reads.
 pub(crate) const LIMIT: usize = 100_000;

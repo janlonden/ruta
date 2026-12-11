@@ -112,9 +112,8 @@ pub(crate) enum Stop {
     Cancelled,
 }
 
-/// What a search found and hasn't handed over yet: files of the file search, or lines of the
-/// search in files.
-pub(crate) struct Batches<'a, T, F> {
+/// The files that the file search found and hasn't handed over yet.
+struct Batches<'a, T, F> {
     found: F,
     token: &'a Token,
     batch: Vec<T>,
@@ -128,7 +127,7 @@ pub(crate) struct Batches<'a, T, F> {
 impl<'a, T, F: FnMut(Vec<T>) -> bool> Batches<'a, T, F> {
     /// Batches that hand each batch to `found` and stop at `limit` items, or once `found`
     /// returns false or `token` is cancelled, because nothing reads them any more.
-    pub(crate) fn new(found: F, limit: usize, token: &'a Token) -> Batches<'a, T, F> {
+    fn new(found: F, limit: usize, token: &'a Token) -> Batches<'a, T, F> {
         Batches {
             found,
             token,
@@ -145,7 +144,7 @@ impl<'a, T, F: FnMut(Vec<T>) -> bool> Batches<'a, T, F> {
     ///
     /// Returns `Stop::Limit` at the limit, and `Stop::Cancelled` once `found` returned false
     /// or the token was cancelled.
-    pub(crate) fn push(&mut self, item: T) -> Result<(), Stop> {
+    fn push(&mut self, item: T) -> Result<(), Stop> {
         if self.token.is_cancelled() {
             return Err(Stop::Cancelled);
         }
@@ -165,7 +164,7 @@ impl<'a, T, F: FnMut(Vec<T>) -> bool> Batches<'a, T, F> {
     /// # Errors
     ///
     /// Returns `Stop::Cancelled` when `found` returned false.
-    pub(crate) fn send(&mut self) -> Result<(), Stop> {
+    fn send(&mut self) -> Result<(), Stop> {
         self.sent = Instant::now();
         if self.batch.is_empty() || (self.found)(std::mem::take(&mut self.batch)) {
             Ok(())
