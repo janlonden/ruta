@@ -14,10 +14,10 @@ fn main() {
     println!("cargo:rerun-if-changed={ICON}");
     let target_os = env::var("CARGO_CFG_TARGET_OS");
     // A Mac executable exports every global function by default, and nothing in Ruta, GPUI or
-    // the system looks one up (speed ticket 13). Without the exports the Apple Silicon app is
-    // 1.7 MB smaller and its download 0.3 MB (docs/performance.md, Size). Stable Cargo takes no
-    // link argument in `[profile.release]`, so the setting is here. It reaches the `ruta`
-    // binary only, not the test binaries.
+    // the system looks one up. Without the exports the Apple Silicon app is 1.7 MB smaller and
+    // its download 0.3 MB (docs/performance.md, Size). Stable Cargo takes no link argument in
+    // `[profile.release]`, so the setting is here. It reaches the `ruta` binary only, not the
+    // test binaries.
     if target_os.as_deref() == Ok("macos") && env::var("PROFILE").as_deref() == Ok("release") {
         println!("cargo:rustc-link-arg-bins=-Wl,-no_exported_symbols");
     }
