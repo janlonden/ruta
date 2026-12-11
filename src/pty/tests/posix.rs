@@ -6,6 +6,7 @@ use alacritty_terminal::event::Event;
 use alacritty_terminal::term::TermMode;
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::process;
 use crate::pty::hosted::with_local_bin;
@@ -122,6 +123,121 @@ fn the_exit_event_arrives_when_the_shell_exits() {
         std::iter::from_fn(|| events.try_recv().ok())
             .any(|event| matches!(event, FeedEvent::Terminal(Event::Exit)))
     });
+}
+
+#[test]
+fn a_test_shell_keeps_its_history_in_the_folder_of_the_run_and_not_in_the_home_folder() {
+    let folder = testing::folder("history");
+    let home = folder.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let env = BTreeMap::from([("HOME".to_string(), home.display().to_string())]);
+    // Wide enough for the path of the history file on one line.
+    let wide = Size {
+        columns: 300,
+        ..SIZE
+    };
+    let (pty, mut events) = spawn_with_env(&folder, wide, &env).unwrap();
+    pty.write(b"printf '<%s>\\n' \"$HISTFILE\"\r".to_vec());
+    let printed = || {
+        screen_text(&pty).lines().find_map(|line| {
+            Some(
+                line.trim_end()
+                    .strip_prefix('<')?
+                    .strip_suffix('>')?
+                    .to_string(),
+            )
+        })
+    };
+    testing::wait_for_showing(
+        "the shell prints its history file",
+        || printed().is_some(),
+        || format!("the screen shows:\n{}", screen_text(&pty)),
+    );
+    let history = PathBuf::from(printed().unwrap());
+    // The folder of a test has its resolved path, and the temp folder of macOS is a link.
+    let history_folder = history
+        .parent()
+        .and_then(|parent| parent.canonicalize().ok());
+    assert_eq!(
+        history_folder.as_deref(),
+        folder.parent(),
+        "the history file is {}",
+        history.display()
+    );
+    pty.write(b"exit\r".to_vec());
+    wait_for("the exit event", || {
+        std::iter::from_fn(|| events.try_recv().ok())
+            .any(|event| matches!(event, FeedEvent::Terminal(Event::Exit)))
+    });
+    let written: Vec<_> = std::fs::read_dir(&home)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(written, Vec::<std::ffi::OsString>::new());
+}
+
+/// Threads that start a child with pipes and read its output to the end, again and again,
+/// until the value is dropped.
+struct Readers(Arc<AtomicBool>);
+
+impl Readers {
+    fn start(count: usize) -> Readers {
+        let stop = Arc::new(AtomicBool::new(false));
+        for _ in 0..count {
+            let stop = Arc::clone(&stop);
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    std::process::Command::new("/usr/bin/true")
+                        .output()
+                        .unwrap();
+                }
+            });
+        }
+        Readers(stop)
+    }
+}
+
+impl Drop for Readers {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// A line that has the shell print `held-<number>` for each of its file descriptors that is a
+/// pipe, each on a line of its own, and then `checked-fds`, which the line that the terminal
+/// echoes doesn't hold.
+const PRINT_HELD_PIPES: &[u8] = b"for f in /dev/fd/*; do [ -p \"$f\" ] && printf 'held-%s\\n' \"${f#/dev/fd/}\"; done; printf '%s-%s\\n' checked fds\r";
+
+#[test]
+fn a_test_shell_holds_no_pipe_of_a_child_that_another_thread_starts() {
+    // std on macOS makes a child's pipe and marks it close-on-exec in two steps, and a shell
+    // forked between the two keeps the pipe (`docs/facts.md`, macOS). A read of the child's
+    // output then waits for the shell to end. Before the shells of `testing::sh` closed what
+    // they inherit, a shell kept a pipe in four of six runs of this test.
+    let _readers = Readers::start(8);
+    // A shell host of its own, so its 200 starts don't hold up the other tests' shells.
+    let connection = crate::shell_host::tests::connection();
+    let start = || testing::shell_start(sh(), &testing::folder("pipes"), SIZE);
+    for _ in 0..10 {
+        let shells: Vec<Pty> = (0..20)
+            .map(|_| Pty::spawn(&connection, start()).unwrap().0)
+            .collect();
+        for shell in &shells {
+            shell.write(PRINT_HELD_PIPES.to_vec());
+        }
+        testing::wait_for("every shell checks its file descriptors", || {
+            shells
+                .iter()
+                .all(|shell| screen_text(shell).contains("checked-fds"))
+        });
+        for shell in &shells {
+            let screen = screen_text(shell);
+            assert!(
+                !screen.lines().any(|line| line.starts_with("held-")),
+                "the shell holds a pipe:\n{screen}"
+            );
+        }
+    }
 }
 
 #[test]
