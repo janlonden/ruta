@@ -16,10 +16,10 @@
 //!   `update` and `welcome`.
 //! - The edge does I/O without GPUI: `cancel`, `git`, `local_time`, `locking`, `old_program`,
 //!   `process` except `process/snapshot.rs`, `process_probe`, `pty`, `shell_host`, `watch`,
-//!   and the files `claude_session/file.rs`, `claude_settings/file.rs`, `config/file.rs`,
-//!   `file_search/find.rs`, `file_tree/read.rs`, `images/file.rs`, `preview/read.rs`,
-//!   `saved/file.rs`, `search_in_files/find.rs`, `update/program_file.rs` and
-//!   `update/release.rs`.
+//!   and the files `bench/file.rs`, `claude_session/file.rs`, `claude_settings/file.rs`,
+//!   `config/file.rs`, `file_search/find.rs`, `file_tree/read.rs`, `images/file.rs`,
+//!   `preview/read.rs`, `saved/file.rs`, `search_in_files/find.rs`, `update/program_file.rs`
+//!   and `update/release.rs`.
 //! - The shell holds the GPUI views, windows and actions: every other module.
 
 mod actions;
