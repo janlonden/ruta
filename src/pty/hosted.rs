@@ -1,17 +1,17 @@
 //! A shell on a PTY in the shell host: its start with the variables and the PATH that Ruta
-//! gives every shell and its shell integration, the startup files of that integration, and the
-//! thread that reads its output, writes its input and resizes it. The
-//! shell host parses the output into a terminal of its own and sends it on to the window, so the
-//! bytes go to the caller instead of to alacritty's `EventLoop`. This module is in the edge
-//! layer.
+//! gives every shell and its shell integration, the startup files of that integration, the
+//! thread that reads its output, writes its input and resizes it, and the thread that hands the
+//! output on. The shell host parses the output into a terminal of its own and sends it on to the
+//! window, so the bytes go to the caller instead of to alacritty's `EventLoop`. This module is
+//! in the edge layer.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 #[cfg(unix)]
 use std::ffi::{OsStr, OsString};
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use alacritty_terminal::event::OnResize;
@@ -39,6 +39,15 @@ use tty::windows::{PTY_CHILD_EVENT_TOKEN, PTY_READ_WRITE_TOKEN};
 /// The bytes of one read from the PTY.
 const READ_SIZE: usize = 64 * 1024;
 
+/// The most bytes of a shell's output that wait between the thread that reads its PTY and the
+/// thread that parses them, so that a shell that writes faster than the shell host parses can't
+/// grow the shell host's memory without limit. The thread that parses takes all that waits at
+/// once, so a shell can have twice this in memory. Number 3 of `docs/performance.md` took 0.63 s
+/// with 1 MiB and with 256 KiB, and varied more with 64 KiB (0.61 to 0.67 s), so this is the
+/// smallest that keeps the full gain. It is also what one output message to the window carries
+/// at most, far under the protocol's 8 MiB.
+const WAITING_OUTPUT_LIMIT: usize = 256 * 1024;
+
 /// The reads of one wakeup, so that a program that writes without pause doesn't keep its
 /// input and its resizes waiting.
 const READS_PER_WAKEUP: usize = 16;
@@ -57,9 +66,6 @@ pub(crate) struct HostedPty {
     pid: u32,
     poller: Arc<Poller>,
     commands: Receiver<Command>,
-    /// When the synchronized update in the shell's output times out, which the output's parser
-    /// says.
-    sync_deadline: Option<Instant>,
 }
 
 /// What the thread of a shell hands the shell's output to.
@@ -89,6 +95,7 @@ enum Command {
 }
 
 /// How the thread of a shell ends.
+#[derive(Clone, Copy)]
 enum Finish {
     /// The shell exited after its last output.
     Exited,
@@ -138,7 +145,6 @@ pub(crate) fn spawn(
         pid,
         poller: Arc::clone(&poller),
         commands,
-        sync_deadline: None,
     };
     let control = PtyControl {
         poller,
@@ -153,27 +159,42 @@ impl HostedPty {
         self.pid
     }
 
-    /// Starts the thread that hands each read of the shell's output to `output`, and tells it
-    /// when the shell exited by itself.
+    /// Starts the thread that drains the shell's PTY and the thread that hands what it read to
+    /// `output`, and tells `output` when the shell exited by itself, after its last output.
+    /// The two threads let the shell write on while its output is parsed, which took number 3
+    /// of `docs/performance.md` from 1.07 to 1.35 s down to 0.62 to 0.64 s.
     ///
     /// # Errors
     ///
-    /// Returns the system's error when the thread can't start. The shell then ends.
+    /// Returns the system's error when a thread can't start. The shell then ends.
     pub(crate) fn run(self, mut output: impl ShellOutput) -> anyhow::Result<()> {
+        let waiting = Arc::new(WaitingOutput::default());
+        let taken = Arc::clone(&waiting);
         std::thread::Builder::new()
-            .name("shell".into())
+            .name("shell output".into())
             .spawn(move || {
-                if let Finish::Exited = self.serve(&mut output) {
+                if let Finish::Exited = taken.hand_on(&mut output) {
                     output.exited();
                 }
             })
-            .context("starting the thread of the shell")?;
-        Ok(())
+            .context("starting the thread of the shell's output")?;
+        let drained = Arc::clone(&waiting);
+        let started = std::thread::Builder::new()
+            .name("shell".into())
+            .spawn(move || {
+                let finish = self.serve(&drained);
+                drained.finish(finish);
+            })
+            .context("starting the thread of the shell");
+        if started.is_err() {
+            waiting.finish(Finish::Ended);
+        }
+        started.map(drop)
     }
 
     /// Reads, writes and resizes until the shell exits or the shell host ends it. Dropping
     /// the PTY at the end hangs up the shell.
-    fn serve(mut self, output: &mut impl ShellOutput) -> Finish {
+    fn serve(mut self, waiting: &WaitingOutput) -> Finish {
         let mut interest = Event::readable(0);
         // SAFETY: the PTY's sources live in `self.pty`, which stays alive until after the
         // `deregister` at the end of this function.
@@ -185,19 +206,10 @@ impl HostedPty {
         let mut unwritten = VecDeque::new();
         let finish = loop {
             events.clear();
-            let wait = self
-                .sync_deadline
-                .map(|deadline| deadline.saturating_duration_since(Instant::now()));
-            match self.poller.wait(&mut events, wait) {
+            match self.poller.wait(&mut events, None) {
                 Ok(_) => {}
                 Err(error) if error.kind() == ErrorKind::Interrupted => continue,
                 Err(_) => break Finish::Exited,
-            }
-            if self
-                .sync_deadline
-                .is_some_and(|deadline| deadline <= Instant::now())
-            {
-                self.sync_deadline = output.end_sync();
             }
             if let Some(finish) = self.take_commands(&mut unwritten) {
                 break finish;
@@ -209,7 +221,7 @@ impl HostedPty {
                         exited = matches!(self.pty.next_child_event(), Some(ChildEvent::Exited(_)));
                     }
                     PTY_READ_WRITE_TOKEN
-                        if event.readable && self.read(&mut buffer, output).is_err() =>
+                        if event.readable && self.read(&mut buffer, waiting).is_err() =>
                     {
                         exited = true;
                     }
@@ -219,7 +231,7 @@ impl HostedPty {
             if exited {
                 // The last output may still wait in the PTY after the shell exited, and a
                 // read error leaves nothing to read.
-                let _ = self.read(&mut buffer, output);
+                let _ = self.read(&mut buffer, waiting);
                 break Finish::Exited;
             }
             self.write(&mut unwritten);
@@ -255,14 +267,14 @@ impl HostedPty {
         }
     }
 
-    /// Reads what the PTY has, up to `READS_PER_WAKEUP` reads.
-    fn read(&mut self, buffer: &mut [u8], output: &mut impl ShellOutput) -> io::Result<()> {
+    /// Reads what the PTY has, up to `READS_PER_WAKEUP` reads, into `waiting`.
+    fn read(&mut self, buffer: &mut [u8], waiting: &WaitingOutput) -> io::Result<()> {
         for _ in 0..READS_PER_WAKEUP {
             match self.pty.reader().read(buffer) {
                 // macOS reads nothing once the shell's side is closed, and Windows reads
                 // nothing while the pseudo console has no output.
                 Ok(0) => return Ok(()),
-                Ok(read) => self.sync_deadline = output.output(&buffer[..read]),
+                Ok(read) => waiting.push(&buffer[..read]),
                 Err(error) => match error.kind() {
                     ErrorKind::WouldBlock => return Ok(()),
                     ErrorKind::Interrupted => {}
@@ -295,6 +307,101 @@ impl HostedPty {
                 }
             }
         }
+    }
+}
+
+/// The shell's output that the thread of its PTY has read and the thread of its output hasn't
+/// taken yet, and how the thread of the PTY ended.
+#[derive(Default)]
+struct WaitingOutput {
+    waiting: Mutex<Waiting>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct Waiting {
+    bytes: Vec<u8>,
+    /// How the thread of the PTY ended, after its last read.
+    finish: Option<Finish>,
+}
+
+impl WaitingOutput {
+    fn lock(&self) -> MutexGuard<'_, Waiting> {
+        crate::locking::lock(&self.waiting)
+    }
+
+    /// Adds `bytes` after the bytes that wait, once they fit under `WAITING_OUTPUT_LIMIT`. A
+    /// shell that writes faster than its output is parsed then waits on its full PTY, and the
+    /// shell host's memory stays bounded.
+    fn push(&self, bytes: &[u8]) {
+        let mut waiting = self.lock();
+        while !waiting.bytes.is_empty() && waiting.bytes.len() + bytes.len() > WAITING_OUTPUT_LIMIT
+        {
+            waiting = self
+                .changed
+                .wait(waiting)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        waiting.bytes.extend_from_slice(bytes);
+        drop(waiting);
+        self.changed.notify_all();
+    }
+
+    /// Records how the thread of the PTY ended.
+    fn finish(&self, finish: Finish) {
+        self.lock().finish = Some(finish);
+        self.changed.notify_all();
+    }
+
+    /// Hands the bytes that wait to `output`, all that waited at once, until the thread of the
+    /// PTY has ended and its last read is handed on. Ends each synchronized update that times
+    /// out, as alacritty's `EventLoop` does.
+    fn hand_on(&self, output: &mut impl ShellOutput) -> Finish {
+        // Swapped with the waiting bytes, so neither side allocates once both have grown.
+        let mut taken = Vec::new();
+        let mut sync_deadline = None;
+        loop {
+            let finish = self.take(&mut taken, sync_deadline);
+            if sync_deadline.is_some_and(|deadline| deadline <= Instant::now()) {
+                sync_deadline = output.end_sync();
+            }
+            if !taken.is_empty() {
+                sync_deadline = output.output(&taken);
+                taken.clear();
+            }
+            if let Some(finish) = finish {
+                return finish;
+            }
+        }
+    }
+
+    /// Waits until bytes wait, the thread of the PTY has ended or `sync_deadline` has passed,
+    /// and then swaps the bytes that wait with the empty `taken`. Returns how the thread of
+    /// the PTY ended, once it has.
+    fn take(&self, taken: &mut Vec<u8>, sync_deadline: Option<Instant>) -> Option<Finish> {
+        let mut waiting = self.lock();
+        while waiting.bytes.is_empty() && waiting.finish.is_none() {
+            let now = Instant::now();
+            waiting = match sync_deadline {
+                Some(deadline) if deadline <= now => break,
+                Some(deadline) => {
+                    self.changed
+                        .wait_timeout(waiting, deadline - now)
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .0
+                }
+                None => self
+                    .changed
+                    .wait(waiting)
+                    .unwrap_or_else(PoisonError::into_inner),
+            };
+        }
+        std::mem::swap(&mut waiting.bytes, taken);
+        let finish = waiting.finish;
+        drop(waiting);
+        // The thread of the PTY may wait for room.
+        self.changed.notify_all();
+        finish
     }
 }
 
@@ -478,3 +585,6 @@ pub(super) fn with_local_bin(path: &OsStr, home: &Path) -> Option<OsString> {
     let rest = (!path.is_empty()).then(|| std::env::split_paths(path));
     std::env::join_paths(std::iter::once(local_bin).chain(rest.into_iter().flatten())).ok()
 }
+
+#[cfg(all(test, unix))]
+mod tests;

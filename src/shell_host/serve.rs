@@ -81,6 +81,7 @@ pub(crate) fn serve(
     let host = Arc::new(Host {
         id: new_host_id(),
         registry: Mutex::new(Registry::default()),
+        next: Mutex::new(()),
         socket: socket.to_path_buf(),
         startup_files: write_startup_files(socket),
         terminals: terminals.to_path_buf(),
@@ -158,6 +159,11 @@ impl SessionEnd {
 struct Host {
     id: HostId,
     registry: Mutex<Registry>,
+    /// Taken before `registry`, so that a thread that waits for the registry gets it before
+    /// the thread that held it takes it again. The thread that parses a shell's output takes
+    /// the registry again as soon as it has parsed, and without this a shell that prints
+    /// without pause would hold up every other shell and window.
+    next: Mutex<()>,
     socket: PathBuf,
     /// The folder of the startup files that zsh, bash and fish read for shell integration.
     startup_files: Option<PathBuf>,
@@ -257,6 +263,7 @@ impl Registry {
 
 impl Host {
     fn lock(&self) -> MutexGuard<'_, Registry> {
+        let _next = crate::locking::lock(&self.next);
         crate::locking::lock(&self.registry)
     }
 

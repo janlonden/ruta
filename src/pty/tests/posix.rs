@@ -337,3 +337,26 @@ fn a_shell_whose_output_no_one_read_yet_ends_when_its_terminal_closes() {
     pty.hang_up();
     wait_for("the shell ends", || !process::exists(pid));
 }
+
+#[test]
+fn a_shell_that_prints_without_pause_holds_up_no_other_shell() {
+    let connection = crate::shell_host::tests::connection();
+    let start = |name: &str| testing::shell_start(sh(), &testing::folder(name), SIZE);
+    let (flood, _flood_events) = Pty::spawn(&connection, start("flood")).unwrap();
+    flood.write(b"yes\r".to_vec());
+    wait_for("yes prints", || {
+        screen_text(&flood)
+            .lines()
+            .any(|line| line.trim_end() == "y")
+    });
+    let (other, _other_events) = Pty::spawn(&connection, start("beside-flood")).unwrap();
+    other.write(b"echo be$((1 + 1))side\r".to_vec());
+    wait_for("the other shell answers", || {
+        screen_text(&other)
+            .lines()
+            .any(|line| line.trim_end() == "be2side")
+    });
+    let pid = flood.pid() as i32;
+    flood.hang_up();
+    wait_for("the flood ends", || !process::exists(pid));
+}
