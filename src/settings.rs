@@ -246,12 +246,13 @@ pub fn watch(path: PathBuf, then: impl FnOnce(&mut App) + 'static, cx: &mut App)
     set_config_path(path.clone(), cx);
     cx.spawn(async move |cx| {
         // The watcher starts before the first read, so a change between the two isn't missed.
-        let (watcher, mut events, first) = cx
+        let (watcher, mut events, target, first) = cx
             .background_spawn({
                 let path = path.clone();
                 async move {
-                    let (watcher, events) = watch::config_folder(&path);
-                    (watcher, events, load(&path))
+                    let target = watch::link_target(&path);
+                    let (watcher, events) = watch::config_folder(&path, target.as_deref());
+                    (watcher, events, target, load(&path))
                 }
             })
             .await;
@@ -268,7 +269,7 @@ pub fn watch(path: PathBuf, then: impl FnOnce(&mut App) + 'static, cx: &mut App)
         let _watcher = watcher;
         while watch::next_change(
             &mut events,
-            |event| watch::may_change_config(event, &path),
+            |event| watch::may_change_config(event, &path, target.as_deref()),
             || cx.background_executor().timer(SETTLE),
         )
         .await

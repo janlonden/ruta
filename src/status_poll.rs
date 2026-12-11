@@ -22,6 +22,8 @@ pub(crate) struct Probed {
     pub(crate) id: TerminalId,
     /// What the process probe found of the terminal's shell.
     pub(crate) answer: Answer,
+    /// When the `C` mark of the command that runs now arrived, by the shell's OSC 133 marks.
+    pub(crate) command_start: Option<Instant>,
     /// The last command whose end the shell reported with an OSC 133 `D` mark.
     pub(crate) last_ended: Option<EndedCommand>,
     /// The folder that the shell reported last through shell integration (OSC 7 or OSC 9;9).
@@ -108,6 +110,7 @@ impl StatusPoll {
                 let command = probed.answer.foreground.as_ref();
                 let found = Found {
                     command: command.map(|foreground| foreground.name.as_str()),
+                    command_start: probed.command_start,
                     last_ended: probed.last_ended,
                 };
                 (probed.id, found)

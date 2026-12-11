@@ -272,6 +272,7 @@ impl Clock {
 fn found(command: Option<&str>, last_ended: Option<EndedCommand>) -> Found<'_> {
     Found {
         command,
+        command_start: None,
         last_ended,
     }
 }
@@ -512,22 +513,97 @@ fn ssh_that_ends_before_its_local_d_mark_arrives_gets_the_local_exit_status() {
     // The remote shell prints a D mark after the last round that saw ssh running, and the
     // user types `exit` within one round. The round that sees ssh gone finds the remote D
     // mark, and the local shell's D mark arrives after it. The remote D mark cleared the
-    // local shell's C mark, so the local D mark has no run time.
+    // local shell's C mark, so the local D mark has no run time. The local shell's C mark of
+    // ssh, if it printed one, changes nothing.
     let clock = Clock::new();
     let place = Place::InActiveWindow;
-    let ssh = polled(
+    for command_start in [None, Some(clock.at(0.))] {
+        let ssh = polled(
+            &Status::new("zsh"),
+            Found {
+                command_start,
+                ..found(Some("ssh"), None)
+            },
+            place,
+            clock.round(0.),
+        );
+        let remote = clock.reported(Some(5.), 20., ExitStatus::Failed(1));
+        let gone = polled(&ssh, found(None, Some(remote)), place, clock.round(20.3));
+        let local = clock.reported(None, 20.4, ExitStatus::Clean);
+        let ended = polled(&gone, found(None, Some(local)), place, clock.round(20.8));
+        assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
+        assert_eq!(ended.title(), "ssh");
+        assert_eq!(ended.ended_notification().unwrap().body, "Finished");
+    }
+}
+
+#[test]
+fn a_command_that_the_poll_first_sees_right_after_another_gets_the_exit_status_of_its_d_mark() {
+    // The user typed `npm test` while `make` ran, and the shell started it within one round
+    // of the end of `make`, so no round saw the shell idle between the two.
+    let clock = Clock::new();
+    let place = Place::InActiveWindow;
+    let make = polled(
         &Status::new("zsh"),
-        found(Some("ssh"), None),
+        found(Some("make"), None),
         place,
         clock.round(0.),
     );
-    let remote = clock.reported(Some(5.), 20., ExitStatus::Failed(1));
-    let gone = polled(&ssh, found(None, Some(remote)), place, clock.round(20.3));
-    let local = clock.reported(None, 20.4, ExitStatus::Clean);
-    let ended = polled(&gone, found(None, Some(local)), place, clock.round(20.8));
-    assert_eq!(ended.mark(), Mark::Ended(Ending::Finished));
-    assert_eq!(ended.title(), "ssh");
-    assert_eq!(ended.ended_notification().unwrap().body, "Finished");
+    let make_ended = clock.reported(Some(-1.), 0.2, ExitStatus::Clean);
+    let npm = polled(
+        &make,
+        found(Some("npm"), Some(make_ended)),
+        place,
+        clock.round(0.5),
+    );
+    let npm_ended = clock.reported(Some(0.3), 29.9, ExitStatus::Failed(1));
+    let ended = polled(&npm, found(None, Some(npm_ended)), place, clock.round(30.));
+    assert_eq!(ended.mark(), Mark::Ended(Ending::Failed));
+    assert_eq!(
+        ended.ended_notification().unwrap().body,
+        "Failed with exit code 1"
+    );
+}
+
+#[test]
+fn ssh_that_ends_after_a_remote_c_mark_without_its_d_mark_gets_the_local_exit_status() {
+    // The connection drops while a remote command runs, or the user types `exit` and the
+    // remote shell prints a C mark and no D mark. The local shell's D mark then measures its
+    // run time from the remote C mark.
+    let clock = Clock::new();
+    let place = Place::InActiveWindow;
+    let after_ssh = |command_start| {
+        let ssh = polled(
+            &Status::new("zsh"),
+            Found {
+                command_start,
+                ..found(Some("ssh"), None)
+            },
+            place,
+            clock.round(0.1),
+        );
+        let remote = clock.reported(Some(5.), 6., ExitStatus::Clean);
+        let still = polled(
+            &ssh,
+            found(Some("ssh"), Some(remote)),
+            place,
+            clock.round(6.5),
+        );
+        let local = clock.reported(Some(10.), 20.2, ExitStatus::Failed(255));
+        let gone = polled(&still, found(None, Some(local)), place, clock.round(20.3));
+        polled(&gone, found(None, Some(local)), place, clock.round(20.8))
+    };
+    let ended = after_ssh(Some(clock.at(0.)));
+    assert_eq!(ended.mark(), Mark::Ended(Ending::Failed));
+    assert_eq!(
+        ended.ended_notification().unwrap().body,
+        "Failed with exit code 255"
+    );
+
+    // Behind a local shell that prints no marks, a remote shell's D mark counts for nothing.
+    let unmarked = after_ssh(None);
+    assert_eq!(unmarked.mark(), Mark::Ended(Ending::Finished));
+    assert_eq!(unmarked.ended_notification().unwrap().body, "Finished");
 }
 
 #[test]
@@ -603,6 +679,39 @@ fn the_notification_takes_the_title_the_terminal_showed_while_the_command_ran() 
         &clock,
     );
     assert_eq!(ended.ended_notification().unwrap().title, "api");
+}
+
+#[test]
+fn the_notification_keeps_the_title_of_the_run_when_the_shell_sets_its_prompt_title() {
+    // fish titles the terminal "make ~/p" while make runs and "~/p" at its prompt, which it
+    // prints before the round that sees make end.
+    let clock = Clock::new();
+    let place = Place::InInactiveWindow;
+    let titled = Status::new("fish")
+        .set_program_title(Some("make ~/p"))
+        .unwrap();
+    let make = polled(&titled, found(Some("make"), None), place, clock.round(0.));
+    let prompt = make.set_program_title(Some("~/p")).unwrap();
+    let report = clock.reported(Some(0.), 29.9, ExitStatus::Failed(2));
+    let ended = polled(&prompt, found(None, Some(report)), place, clock.round(30.));
+    assert_eq!(ended.ended_notification().unwrap().title, "make ~/p");
+}
+
+#[test]
+fn the_notification_takes_a_title_the_program_set_while_it_ran() {
+    let clock = Clock::new();
+    let place = Place::InInactiveWindow;
+    let vim = polled(
+        &Status::new("zsh"),
+        found(Some("vim"), None),
+        place,
+        clock.round(0.),
+    );
+    let titled = vim.set_program_title(Some("notes.md")).unwrap();
+    let still = polled(&titled, found(Some("vim"), None), place, clock.round(5.));
+    let ended = polled(&still, found(None, None), place, clock.round(30.));
+    let next = polled(&ended, found(None, None), place, clock.round(30.5));
+    assert_eq!(next.ended_notification().unwrap().title, "notes.md");
 }
 
 #[test]

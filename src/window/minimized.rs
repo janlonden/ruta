@@ -108,6 +108,8 @@ impl RutaWindow {
                             window.prevent_default();
                         }),
                     )
+                    // On Windows the system would open its window menu over Ruta's.
+                    .on_mouse_up(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             })
             .collect();
         let more = toolbar::more(&hidden).map(|more| {
@@ -119,7 +121,12 @@ impl RutaWindow {
                 .debug_selector(|| "minimized-more".into())
                 .child(render_mark(more.mark, &theme))
                 .child(toolbar::more_label(more.count))
-                .cursor_pointer();
+                .cursor_pointer()
+                // A right-click on "+N" does nothing (`docs/design.md`, "Minimized
+                // terminals"). On Windows the toolbar is the title bar, and the system opens
+                // its window menu for a press or release that goes on.
+                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                .on_mouse_up(MouseButton::Right, |_, _, cx| cx.stop_propagation());
             Self::opens_palette(entry, cx)
         });
         div()
