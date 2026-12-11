@@ -488,11 +488,9 @@ pub(super) fn tty_options(
     }
     // The `[env]` table wins over every variable above, so it comes after them
     // (`docs/design.md`, Terminal features).
-    env.extend(
-        user_env
-            .iter()
-            .map(|(name, value)| (name.clone(), value.clone())),
-    );
+    for (name, value) in user_env {
+        set_variable(&mut env, name.clone(), value.clone());
+    }
     let shell = &match integration {
         ShellIntegration::On => with_integration(shell, startup_files, &mut env),
         ShellIntegration::Off => shell.clone(),
@@ -541,9 +539,16 @@ fn with_integration(
         &shell.args,
         startup_files,
         crate::command::Platform::current(),
-        |name| env.get(name).cloned().or_else(|| std::env::var(name).ok()),
+        |name| {
+            env.iter()
+                .find(|(variable, _)| is_same_variable(variable, name))
+                .map(|(_, value)| value.clone())
+                .or_else(|| std::env::var(name).ok())
+        },
     );
-    env.extend(integration.variables);
+    for (name, value) in integration.variables {
+        set_variable(env, name, value);
+    }
     Shell {
         program: shell.program.clone(),
         args: integration
@@ -553,6 +558,23 @@ fn with_integration(
             .chain(integration.trailing)
             .collect(),
     }
+}
+
+/// Whether `name` and `other` name the same environment variable. Names on Windows have no
+/// case, and alacritty would keep one of two names that differ only in case at random
+/// (`docs/facts.md`, `alacritty_terminal`).
+fn is_same_variable(name: &str, other: &str) -> bool {
+    if cfg!(windows) {
+        name.eq_ignore_ascii_case(other)
+    } else {
+        name == other
+    }
+}
+
+/// Sets the variable `name` in `env` to `value`, in place of the variable of the same name.
+fn set_variable(env: &mut HashMap<String, String>, name: String, value: String) {
+    env.retain(|variable, _| !is_same_variable(variable, &name));
+    env.insert(name, value);
 }
 
 /// Writes `STARTUP_FILES` into the folder `startup_files`, which it makes when it is missing.
