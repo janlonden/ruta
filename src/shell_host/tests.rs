@@ -395,15 +395,18 @@ fn a_connect_after_more_than_4_mib_of_output_shows_the_oldest_lines_of_the_scrol
     let shell = type_and_disconnect(
         &socket,
         &folder,
-        b"printf 'oldest-%s\\n' $((6*7)); sleep 0.5; head -c 5000000 /dev/zero; seq 1 100; touch done\r",
+        b"printf 'oldest-%s\\n' $((6*7)); sleep 0.5; head -c 5000000 /dev/zero; seq 1 100\r",
         "oldest-42",
     );
-    wait_for_file(&folder, "done");
-
-    let (_second, term, _) = attach(&socket, shell);
-    let text = scrollback_and_screen(&term.lock());
+    // The shell host parses the 5 MB as it reads them, which under load takes longer than
+    // any fixed wait, so each check attaches again.
+    let mut text = String::new();
+    wait_for("a connect shows the last line", || {
+        let (_second, term, _) = attach(&socket, shell);
+        text = scrollback_and_screen(&term.lock());
+        text.contains("\n100")
+    });
     assert!(text.contains("oldest-42"), "{text}");
-    assert!(text.contains("\n100"), "{text}");
 }
 
 #[test]
