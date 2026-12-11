@@ -125,6 +125,57 @@ fn the_exit_event_arrives_when_the_shell_exits() {
 }
 
 #[test]
+fn a_test_shell_keeps_its_history_in_the_folder_of_the_run_and_not_in_the_home_folder() {
+    let folder = testing::folder("history");
+    let home = folder.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let env = BTreeMap::from([("HOME".to_string(), home.display().to_string())]);
+    // Wide enough for the path of the history file on one line.
+    let wide = Size {
+        columns: 300,
+        ..SIZE
+    };
+    let (pty, mut events) = spawn_with_env(&folder, wide, &env).unwrap();
+    pty.write(b"printf '<%s>\\n' \"$HISTFILE\"\r".to_vec());
+    let printed = || {
+        screen_text(&pty).lines().find_map(|line| {
+            Some(
+                line.trim_end()
+                    .strip_prefix('<')?
+                    .strip_suffix('>')?
+                    .to_string(),
+            )
+        })
+    };
+    testing::wait_for_showing(
+        "the shell prints its history file",
+        || printed().is_some(),
+        || format!("the screen shows:\n{}", screen_text(&pty)),
+    );
+    let history = PathBuf::from(printed().unwrap());
+    // The folder of a test has its resolved path, and the temp folder of macOS is a link.
+    let history_folder = history
+        .parent()
+        .and_then(|parent| parent.canonicalize().ok());
+    assert_eq!(
+        history_folder.as_deref(),
+        folder.parent(),
+        "the history file is {}",
+        history.display()
+    );
+    pty.write(b"exit\r".to_vec());
+    wait_for("the exit event", || {
+        std::iter::from_fn(|| events.try_recv().ok())
+            .any(|event| matches!(event, FeedEvent::Terminal(Event::Exit)))
+    });
+    let written: Vec<_> = std::fs::read_dir(&home)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(written, Vec::<std::ffi::OsString>::new());
+}
+
+#[test]
 fn a_resize_reaches_the_program() {
     let (mut pty, _events) = spawn(&testing::folder("resize"), SIZE).unwrap();
     // Before readline shows a prompt it reads the PTY's size and writes it back, and a resize

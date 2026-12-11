@@ -486,6 +486,9 @@ pub(super) fn tty_options(
     if let Some(path) = path_for_shells() {
         env.insert("PATH".into(), path);
     }
+    // The tests' shells keep their history out of the user's history file.
+    #[cfg(test)]
+    env.insert("HISTFILE".into(), crate::testing::history_file());
     // The `[env]` table wins over every variable above, so it comes after them
     // (`docs/design.md`, Terminal features).
     env.extend(

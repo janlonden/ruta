@@ -151,6 +151,13 @@ fn new_folder(name: &str) -> PathBuf {
     without_verbatim_prefix(folder.canonicalize().unwrap())
 }
 
+/// The history file of every shell that the tests start, in the folder of the run. A shell
+/// writes its history when it ends, and without this bash writes the tests' commands to the
+/// user's `~/.bash_history`.
+pub(crate) fn history_file() -> String {
+    run_folder().join("shell-history").display().to_string()
+}
+
 /// The folder of this run of the tests in the temp folder.
 static RUN_FOLDER: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
