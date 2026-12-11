@@ -590,12 +590,12 @@ fn url_from(line: &[Character], start: usize) -> Option<Range<usize>> {
 }
 
 /// `url` without the punctuation at its end that ends a sentence around it: a period, a comma,
-/// a colon, a semicolon, a question or an exclamation mark, a quote, and a closing bracket
-/// that closes no bracket in the URL.
+/// a colon, a semicolon, a question or an exclamation mark, a quote, also a curly one, and a
+/// closing bracket that closes no bracket in the URL.
 fn without_trailing_punctuation(url: &[Character]) -> &[Character] {
     match url.split_last() {
         Some((last, rest))
-            if ".,:;!?'".contains(last.symbol) || closes_nothing(last.symbol, url) =>
+            if ".,:;!?'“”‘’".contains(last.symbol) || closes_nothing(last.symbol, url) =>
         {
             without_trailing_punctuation(rest)
         }
