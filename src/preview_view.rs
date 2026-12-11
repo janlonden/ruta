@@ -386,8 +386,7 @@ impl PreviewView {
     /// How the preview shows its Markdown file, or `None` for a preview of another kind.
     fn markdown_form(&self) -> Option<MarkdownForm> {
         match &self.shown {
-            Some(Shown::Markdown(_)) => Some(MarkdownForm::Rendered),
-            Some(Shown::MarkdownSource(_)) => Some(MarkdownForm::Source),
+            Some(Shown::Markdown(_) | Shown::MarkdownSource(_)) => Some(self.form),
             Some(Shown::Text(_) | Shown::Diff(_)) | None => None,
         }
     }
