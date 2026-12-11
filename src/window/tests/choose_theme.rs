@@ -323,6 +323,60 @@ fn esc_in_choose_theme_of_one_window_leaves_the_theme_that_another_window_select
     assert_eq!(terminal_background(&mut first), selected);
 }
 
+/// Opens two windows with the system in light mode and shows the list for dark in "Choose
+/// theme" of the first, so both show dark. Then opens "Choose theme" in the second, which opens
+/// on the list for dark too. Returns the first window's context and the second's. No test
+/// watches a config file here, so Enter writes nothing and nothing reloads.
+fn two_windows_while_the_list_for_dark_shows(
+    name: &str,
+    cx: &mut TestAppContext,
+) -> (VisualTestContext, VisualTestContext) {
+    let (_, mut first) = open(&testing::folder(&format!("{name}-first")), cx);
+    let (second, mut second_cx) = open(&testing::folder(&format!("{name}-second")), cx);
+    choose_theme(&mut first);
+    press("tab", &mut first);
+    assert_eq!(first.update(|_, cx| look::appearance(cx)), Appearance::Dark);
+    choose_theme(&mut second_cx);
+    assert_eq!(
+        picker_appearance(&second, &mut second_cx),
+        Some(Appearance::Dark)
+    );
+    (first, second_cx)
+}
+
+#[gpui::test]
+fn enter_keeps_a_theme_for_light_while_another_window_shows_the_list_for_dark(
+    cx: &mut TestAppContext,
+) {
+    let (_, mut second) = two_windows_while_the_list_for_dark_shows("choose-theme-keep-light", cx);
+    press("tab", &mut second);
+    press("down", &mut second);
+    press("enter", &mut second);
+    assert_eq!(
+        second.update(|_, cx| look::appearance(cx)),
+        Appearance::Light
+    );
+    assert_eq!(terminal_background(&mut second), LATTE);
+}
+
+#[gpui::test]
+fn enter_keeps_a_theme_for_dark_while_another_window_shows_the_list_for_dark(
+    cx: &mut TestAppContext,
+) {
+    let (_, mut second) = two_windows_while_the_list_for_dark_shows("choose-theme-keep-dark", cx);
+    press("down", &mut second);
+    assert_eq!(terminal_background(&mut second), MOCHA);
+    press("enter", &mut second);
+    assert_eq!(
+        second.update(|_, cx| look::appearance(cx)),
+        Appearance::Light
+    );
+    assert_eq!(
+        terminal_background(&mut second),
+        Theme::light().terminal_background
+    );
+}
+
 /// The screenshot window has the light theme.
 mod screenshots {
     use super::*;
