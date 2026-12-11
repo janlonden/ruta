@@ -127,15 +127,18 @@ impl IntegrationStart {
                     format!("$e]9;9;$P$e\\{user_prompt}"),
                 )])
             }
-            (ShellName::Zsh, Some(folder)) => IntegrationStart::with_variables(
-                std::iter::once(("ZDOTDIR".into(), format!("{folder}/{ZSH_FOLDER}")))
-                    .chain(variable("ZDOTDIR").map(|zdotdir| ("RUTA_ZSH_ZDOTDIR".into(), zdotdir))),
-            ),
+            (ShellName::Zsh, Some(folder)) if !has_option(arguments, 'f', &ZSH_NO_RCS) => {
+                IntegrationStart::with_variables(
+                    std::iter::once(("ZDOTDIR".into(), format!("{folder}/{ZSH_FOLDER}"))).chain(
+                        variable("ZDOTDIR").map(|zdotdir| ("RUTA_ZSH_ZDOTDIR".into(), zdotdir)),
+                    ),
+                )
+            }
             (ShellName::Bash, Some(folder)) if !is_bash_of_macos(program, platform) => {
                 BashStart::of(arguments)
                     .map_or_default(|start| start.integration(folder, &variable))
             }
-            (ShellName::Fish, Some(folder)) => {
+            (ShellName::Fish, Some(folder)) if !has_option(arguments, 'N', &FISH_NO_CONFIG) => {
                 let user_folders = variable("XDG_DATA_DIRS");
                 let rest = user_folders
                     .as_deref()
@@ -160,6 +163,26 @@ impl IntegrationStart {
             ..IntegrationStart::default()
         }
     }
+}
+
+/// The long forms of zsh's `-f`, which reads no startup file but `/etc/zshenv`. zsh turns the
+/// `-` in a long option into `_`, and ignores `_` in an option's name.
+const ZSH_NO_RCS: [&str; 3] = ["--no-rcs", "--norcs", "--no_rcs"];
+
+/// The long form of fish's `-N`, which reads no configuration file.
+const FISH_NO_CONFIG: [&str; 1] = ["--no-config"];
+
+/// Whether `arguments` have the short option `letter`, alone or in a group such as `-lf`, or
+/// one of the long options `long`. A shell that reads no startup file reads none of Ruta's
+/// either, so the variables that lead the shell to Ruta's file would stay set for each
+/// program that it starts.
+fn has_option(arguments: &[String], letter: char, long: &[&str]) -> bool {
+    arguments.iter().any(|argument| {
+        long.contains(&argument.as_str())
+            || argument
+                .strip_prefix('-')
+                .is_some_and(|letters| !letters.starts_with('-') && letters.contains(letter))
+    })
 }
 
 /// Whether `program` on `platform` may be macOS's own bash, which is bash 3.2. bash 3.2 in

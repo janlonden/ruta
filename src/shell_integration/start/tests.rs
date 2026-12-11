@@ -245,6 +245,25 @@ fn zsh_without_a_zdotdir_of_the_users_gets_none_to_restore() {
 }
 
 #[test]
+fn zsh_that_reads_no_startup_files_and_fish_without_its_config_get_no_integration() {
+    for (program, arguments) in [
+        ("/bin/zsh", &["-f"][..]),
+        ("/bin/zsh", &["--no-rcs"]),
+        ("/bin/zsh", &["--norcs"]),
+        ("/bin/zsh", &["-lf"]),
+        ("fish", &["--no-config"]),
+        ("fish", &["-N"]),
+        ("/usr/bin/fish", &["-l", "-N"]),
+    ] {
+        assert_eq!(
+            with_startup_files(program, arguments, &[]),
+            IntegrationStart::default(),
+            "{program} {arguments:?}"
+        );
+    }
+}
+
+#[test]
 fn zsh_bash_and_fish_get_no_integration_without_the_startup_files() {
     for program in ["/bin/zsh", "/bin/bash", "/usr/bin/fish"] {
         assert_eq!(
