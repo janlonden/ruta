@@ -73,6 +73,9 @@ pub(crate) struct PreviewView {
     watching: gpui::Task<()>,
     /// The line that a link named, which the preview marks until it closes.
     mark: Option<Mark>,
+    /// The form that a Markdown file shows in. It lasts while the file is in the preview, also
+    /// while the preview says that the file was deleted (`docs/design.md`, Rendered Markdown).
+    form: MarkdownForm,
 }
 
 /// The state of the search in the text preview, as a test reads it. Kit doesn't export the
@@ -123,6 +126,7 @@ impl PreviewView {
             following: gpui::Task::ready(()),
             watching: gpui::Task::ready(()),
             mark: at.map(Mark::new),
+            form: MarkdownForm::opening(at),
         };
         view.load(Load::Open, window, cx);
         view.watch(window, cx);
@@ -134,6 +138,7 @@ impl PreviewView {
         self.title_row = TitleRow::of(&target, &self.root);
         self.target = target;
         self.mark = None;
+        self.form = MarkdownForm::opening(None);
         self.preview = None;
         self.replace_shown(None, window, cx);
         self.load(Load::Open, window, cx);
@@ -437,7 +442,8 @@ impl PreviewView {
         let (Some(form), Some(preview)) = (self.markdown_form(), self.preview.as_ref()) else {
             return;
         };
-        let shown = Self::view_of(preview, form.switched(), self.mark.as_ref(), window, cx);
+        self.form = form.switched();
+        let shown = Self::view_of(preview, self.form, self.mark.as_ref(), window, cx);
         self.replace_shown(shown, window, cx);
     }
 
@@ -476,8 +482,7 @@ impl PreviewView {
     }
 
     fn show(&mut self, preview: Preview, window: &mut Window, cx: &mut Context<Self>) {
-        let form = MarkdownForm::opening(self.mark.as_ref().map(Mark::at));
-        let shown = Self::view_of(&preview, form, self.mark.as_ref(), window, cx);
+        let shown = Self::view_of(&preview, self.form, self.mark.as_ref(), window, cx);
         self.preview = Some(preview);
         self.replace_shown(shown, window, cx);
     }
@@ -508,8 +513,7 @@ impl PreviewView {
                 editor.set_scroll_offset(scroll, cx);
             });
         } else {
-            let form = self.markdown_form().unwrap_or(MarkdownForm::Rendered);
-            let shown = Self::view_of(&preview, form, self.mark.as_ref(), window, cx);
+            let shown = Self::view_of(&preview, self.form, self.mark.as_ref(), window, cx);
             if let (Some(Shown::Markdown(old)), Some(Shown::Markdown(new))) = (&self.shown, &shown)
             {
                 let top = old.read(cx).scroll_top(cx);

@@ -146,6 +146,42 @@ fn the_source_of_a_markdown_file_reloads_as_source(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_source_of_a_markdown_file_shows_as_source_again_after_a_delete_and_a_write(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("reload-markdown-source-deleted", &[("a.md", "# A\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    markdown::open_rendered(&window, &["a.md"], &mut cx);
+    press("cmd-shift-v", &mut cx);
+    assert_eq!(source_text(&window, &mut cx).as_deref(), Some("# A\n"));
+
+    std::fs::remove_file(repo.join("a.md")).unwrap();
+    wait_for("the preview says the file was deleted", &mut cx, |cx| {
+        preview(&window, cx) == Some(Preview::Message("The file was deleted.".into()))
+    });
+    testing::write(&repo, "a.md", "# B\n");
+    wait_for("the preview shows the new source", &mut cx, |cx| {
+        source_text(&window, cx).as_deref() == Some("# B\n")
+    });
+}
+
+#[gpui::test]
+fn rendered_markdown_shows_rendered_again_after_a_delete_and_a_write(cx: &mut TestAppContext) {
+    let repo = testing::repo("reload-markdown-deleted", &[("a.md", "A.\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    markdown::open_rendered(&window, &["a.md"], &mut cx);
+
+    std::fs::remove_file(repo.join("a.md")).unwrap();
+    wait_for("the preview says the file was deleted", &mut cx, |cx| {
+        preview(&window, cx) == Some(Preview::Message("The file was deleted.".into()))
+    });
+    testing::write(&repo, "a.md", "B.\n");
+    wait_for("the preview shows the new text rendered", &mut cx, |cx| {
+        markdown::rendered_text(&window, cx).is_some_and(|text| text.starts_with("B."))
+    });
+}
+
+#[gpui::test]
 fn an_image_reloads_after_a_write(cx: &mut TestAppContext) {
     let gray = Rgb {
         r: 128,
