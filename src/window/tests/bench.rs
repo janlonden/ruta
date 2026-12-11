@@ -8,7 +8,7 @@ use gpui::{
 
 use super::*;
 use crate::grid::GridSize;
-use crate::look::TOOLBAR_HEIGHT;
+use crate::look::{CURSOR_BLINK, TOOLBAR_HEIGHT};
 use crate::saved::{Saved, SavedTerminal, SavedWindow};
 use crate::sidebar::SidebarState;
 
@@ -223,4 +223,61 @@ fn dragging_an_edge_across_eight_terminals_records_a_frame_for_each_cell_that_it
     // no frame.
     let cells = path.len() / 2;
     assert!(frames >= cells, "{frames} frames for {cells} cells");
+}
+
+/// How many times each of the eight terminals has laid out its text for a paint.
+fn paints(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) -> Vec<usize> {
+    window
+        .read_with(cx, |this, cx| {
+            (1..=8)
+                .map(|id| this.terminal(TerminalId(id)).unwrap().read(cx).paints())
+                .collect()
+        })
+        .unwrap()
+}
+
+/// Number 4 with `cursor.blink = true` (`docs/performance.md`, Speed): a frame of the blink
+/// reuses the last paint of the terminals whose cursor doesn't blink.
+#[test]
+fn a_phase_of_the_blink_paints_only_the_terminal_whose_cursor_blinks() {
+    let (mut cx, window) = eight_terminals(&testing::folder("blink-paints"));
+    cx.update(|cx| {
+        settings::apply(
+            Config::parse("[cursor]\nblink = true\n", Platform::current()),
+            cx,
+        );
+    });
+    wait_until(
+        "every shell shows its prompt",
+        &mut cx,
+        window,
+        |this, cx| {
+            (1..=8).all(|id| {
+                let view = this.terminal(TerminalId(id)).unwrap().read(cx);
+                let term = view.pty().term().lock();
+                term.renderable_content()
+                    .display_iter
+                    .any(|cell| cell.c == '$')
+            })
+        },
+    );
+    // The shells may still answer the resize of the first paint.
+    for _ in 0..4 {
+        cx.advance_clock(CURSOR_BLINK);
+        cx.run_until_parked();
+    }
+    let focused = window
+        .read_with(&cx, |this, _| this.arrangement().focused().unwrap())
+        .unwrap();
+
+    let before = paints(&mut cx, window);
+    cx.advance_clock(CURSOR_BLINK);
+    cx.run_until_parked();
+    let after = paints(&mut cx, window);
+
+    let painted: Vec<usize> = after.iter().zip(&before).map(|(a, b)| a - b).collect();
+    let expected: Vec<usize> = (1..=8)
+        .map(|id| usize::from(TerminalId(id) == focused))
+        .collect();
+    assert_eq!(painted, expected);
 }

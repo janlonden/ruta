@@ -110,6 +110,9 @@ pub(crate) struct TerminalView {
     blink: Option<blink::Blink>,
     /// GPUI's decodes of the terminal's images.
     decodes: images::Decodes,
+    /// How many times the terminal's text was laid out for a paint.
+    #[cfg(all(test, unix))]
+    paints: usize,
     _events: Task<()>,
     _focus: [Subscription; 2],
     _release: Subscription,
@@ -184,6 +187,8 @@ impl TerminalView {
             search_row: None,
             blink: None,
             decodes: images::Decodes::default(),
+            #[cfg(all(test, unix))]
+            paints: 0,
             edge_scroll: None,
             _events: events,
             _focus: focus,
@@ -206,6 +211,13 @@ impl TerminalView {
     /// The kind of the shell on the PTY, which reads a quoted path its own way.
     pub(crate) fn shell_kind(&self) -> ShellKind {
         self.shell_kind
+    }
+
+    /// How many times the terminal's text was laid out for a paint. A frame that reuses the
+    /// terminal's last paint doesn't count.
+    #[cfg(all(test, unix))]
+    pub(crate) fn paints(&self) -> usize {
+        self.paints
     }
 
     /// The cursor's character cell in window coordinates from the last paint, or `None` while

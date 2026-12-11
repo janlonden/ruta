@@ -18,7 +18,8 @@
 # io.github.janlonden.ruta, which the bench never touches.
 #
 # Each launch opens a window and takes the focus. Don't type while the bench runs, and run it
-# while no build, test or other bench uses the cores. It takes about 6 minutes.
+# while no build, test or other bench uses the cores, with the screen unlocked. It takes about
+# 10 minutes.
 #
 # Usage: ./bench.sh
 set -u
@@ -96,10 +97,10 @@ wait_for_line() {
     return 1
 }
 
-# Makes the HOME $1 with a config file whose shell is the TOML array $2, and saved windows of
-# one window at a fixed place with $3 terminals, 1 or 8, and no sidebar. A launch then
-# restores the window without the welcome. Eight terminals are two columns of four, as in the
-# test that drags an edge. The JSON must match the type Saved in src/saved.rs, which reads
+# Makes the HOME $1 with a config file whose shell is the TOML array $2 and that ends in the
+# lines $4, if given, and saved windows of one window at a fixed place with $3 terminals, 1 or
+# 8, and no sidebar. A launch then restores the window without the welcome. Eight terminals
+# are two columns of four, as in the test that drags an edge. The JSON must match the type Saved in src/saved.rs, which reads
 # windows.json.
 make_home() {
     state="$1/Library/Application Support/ruta"
@@ -107,6 +108,7 @@ make_home() {
     # zsh asks a new user to set it up when HOME has no .zshrc.
     : >"$1/.zshrc"
     printf 'shell = %s\ncheck-for-updates = false\n' "$2" >"$1/.config/ruta/config.toml"
+    [ -n "${4:-}" ] && printf '%b\n' "$4" >>"$1/.config/ruta/config.toml"
     if [ "$3" = 8 ]; then
         rects=''
         for x in 0 12; do
@@ -192,6 +194,23 @@ cpu_seconds() {
     } END { printf "%.2f\n", total }'
 }
 
+# Launches the bench's Ruta with 8 terminals at a zsh prompt in the HOME $1, with the config
+# lines $2, if given, and appends number 4 to the file $3: the CPU of the app and the shell host
+# over $idle_seconds, as a percent of one core, after the settling time. Sets resident: their
+# memory in KB after the settling time.
+idle_cpu() {
+    make_home "$1" "$zsh" 8 "$2" && launch "$1" || return 1
+    sleep "$settle"
+    note_shells
+    resident=$(resident_kb)
+    before=$(cpu_seconds)
+    sleep "$idle_seconds"
+    after=$(cpu_seconds)
+    awk -v before="$before" -v after="$after" -v seconds="$idle_seconds" \
+        'BEGIN { printf "%.2f\n", (after - before) / seconds * 100 }' >>"$3"
+    end_started
+}
+
 # The shell of the launches that measure number 1: it writes its start time to the file
 # shell-started in HOME and becomes zsh. The competitors' table of docs/performance.md took its
 # launch the same way, because Ghostty and Alacritty write no first frame.
@@ -222,7 +241,7 @@ perl -e 'for my $n (1 .. shift) { printf "%08d %s\n", $n, substr("The quick brow
 zsh='["/bin/zsh"]'
 first_shell="[\"/bin/sh\", \"$root/shell.sh\"]"
 throughput_shell="[\"/bin/sh\", \"$root/throughput.sh\", \"$root/text\"]"
-: >"$root/launch" >"$root/first-frame" >"$root/memory" >"$root/idle" >"$root/throughput" >"$root/frame"
+: >"$root/launch" >"$root/first-frame" >"$root/memory" >"$root/idle" >"$root/blink" >"$root/throughput" >"$root/frame"
 
 # The first launch after a build reads the program from disk, and no later launch does.
 echo "bench: a launch that warms the disk cache"
@@ -244,18 +263,12 @@ while [ "$run" -le "$runs" ]; do
     one_kb=$(resident_kb)
     end_started
 
-    home=$root/$run-eight
-    make_home "$home" "$zsh" 8 && launch "$home" || exit 1
-    sleep "$settle"
-    note_shells
-    eight_kb=$(resident_kb)
+    idle_cpu "$root/$run-eight" '' "$root/idle" || exit 1
+    eight_kb=$resident
     awk -v eight="$eight_kb" -v one="$one_kb" 'BEGIN { printf "%.1f\n", (eight - one) / 7 / 1024 }' >>"$root/memory"
-    before=$(cpu_seconds)
-    sleep "$idle_seconds"
-    after=$(cpu_seconds)
-    awk -v before="$before" -v after="$after" -v seconds="$idle_seconds" \
-        'BEGIN { printf "%.2f\n", (after - before) / seconds * 100 }' >>"$root/idle"
-    end_started
+    # The cursor blinks only in the focused terminal, and only while the window draws frames,
+    # so this line needs the screen unlocked and the window visible.
+    idle_cpu "$root/$run-blink" '[cursor]\nblink = true' "$root/blink" || exit 1
 
     home=$root/$run-throughput
     make_home "$home" "$throughput_shell" 1 && launch "$home" || exit 1
@@ -279,7 +292,7 @@ while [ "$run" -le "$runs" ]; do
         awk '$1 == "frame" { print $2 }' | median >>"$root/frame"
 
     echo "bench: run $run: launch $one_shell_ms ms to the first shell, $one_frame_ms ms to the first frame, throughput $seconds s," \
-        "idle CPU $(tail -1 "$root/idle") %, 1 terminal $one_kb KB, 8 terminals $eight_kb KB," \
+        "idle CPU $(tail -1 "$root/idle") %, blinking $(tail -1 "$root/blink") %, 1 terminal $one_kb KB, 8 terminals $eight_kb KB," \
         "frame time $(tail -1 "$root/frame") ms"
 
     run=$((run + 1))
@@ -291,5 +304,6 @@ echo "   Launch:              $(median <"$root/first-frame") ms to the first fra
 echo "2. Latency:             measured by hand, see .scratch/checks-by-hand/issues/02-key-to-pixel-latency.md"
 echo "3. Throughput:          $(median <"$root/throughput") s"
 echo "4. Idle CPU:            $(median <"$root/idle") %"
+echo "   Idle CPU, blinking:  $(median <"$root/blink") %, with cursor.blink = true"
 echo "5. Memory per terminal: $(median <"$root/memory") MB"
 echo "6. Frame time:          $(median <"$root/frame") ms"

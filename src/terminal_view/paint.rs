@@ -199,6 +199,10 @@ impl Element for TerminalElement {
             height: f32::from(character_cell_height),
         };
         let rows = self.view.update(cx, |view, _| {
+            #[cfg(all(test, unix))]
+            {
+                view.paints += 1;
+            }
             view.character_cell = character_cell;
             view.text_origin = bounds.origin;
             // While the size is held, the text keeps its columns and rows and the box clips it.

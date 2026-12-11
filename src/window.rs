@@ -10,9 +10,9 @@ use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use gpui::{
     Action, AnyElement, App, Bounds, Context, Div, Entity, FocusHandle, Focusable, IntoElement,
-    MouseButton, MouseDownEvent, PathPromptOptions, Pixels, Render, SharedString, Subscription,
-    Task, TitlebarOptions, Window, WindowBounds, WindowOptions, deferred, div, point, prelude::*,
-    px, relative, size,
+    MouseButton, MouseDownEvent, PathPromptOptions, Pixels, Render, SharedString, StyleRefinement,
+    Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, deferred, div, point,
+    prelude::*, px, relative, size,
 };
 
 use crate::actions::{MinimizeWindow, Restart, WINDOW_CONTEXT, ZoomWindow, action};
@@ -941,10 +941,16 @@ impl RutaWindow {
     fn render_terminal(&self, id: TerminalId, rect: Rect, cx: &Context<Self>) -> AnyElement {
         let theme = look::theme(cx);
         let focused = self.arrangement.focused() == Some(id);
-        let view = self
-            .terminals
-            .get(&id)
-            .map(|terminal| terminal.view.clone());
+        // A frame reuses the last paint of each terminal whose view didn't notify and whose
+        // bounds stayed, so a phase of the cursor's blink paints one terminal of eight. With
+        // 8 terminals, number 4 with `cursor.blink = true` went from 0.72 to 0.63 % and number
+        // 6 from 0.52 to 0.33 ms (`docs/performance.md`, Speed).
+        let view = self.terminals.get(&id).map(|terminal| {
+            terminal
+                .view
+                .clone()
+                .cached(StyleRefinement::default().size_full())
+        });
         let columns = f32::from(self.arrangement.grid().columns());
         let rows = f32::from(self.arrangement.grid().rows());
         div()
