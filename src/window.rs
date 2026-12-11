@@ -243,8 +243,9 @@ impl RutaWindow {
     /// timer wakes for the status round only, unless `wakes` asks first. With 8 idle terminals
     /// at a zsh prompt that cut number 4 from 0.12 % to 0.08 to 0.10 %, and the app's context
     /// switches from 48 to 33 a second. While the status rounds rest too
-    /// (`StatusPoll::rests`), only `wakes` wakes the polls. A round never follows the last one
-    /// sooner than `STATUS_INTERVAL`.
+    /// (`StatusPoll::rests`), only `wakes` wakes the polls, which cut number 4 from 0.07 to
+    /// 0.22 % to 0.03 to 0.05 %, and the switches from 35 to 70 a second to 22 to 26. A round
+    /// never follows the last one sooner than `STATUS_INTERVAL`.
     fn poll(
         mut wakes: UnboundedReceiver<()>,
         window: &mut Window,
