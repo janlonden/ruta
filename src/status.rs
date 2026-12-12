@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use crate::grid::TerminalId;
 use crate::shell_integration::{EndedCommand, ExitStatus};
+use crate::status_poll::STATUS_INTERVAL;
 
 /// What a terminal shows next to its title.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,7 +171,8 @@ pub(crate) struct Status {
     /// mark that arrives next tells that command's exit status.
     awaits_report: Option<Instant>,
     /// The exit status of a `D` mark that the round which saw the command end set aside,
-    /// because its `C` mark came after the round that first saw the command. The next round
+    /// because its `C` mark came more than one round after the round that first saw the
+    /// command. The next round
     /// gives it to the ended mark, unless a newer `D` mark arrived by then.
     held_exit: Option<ExitStatus>,
     /// Whether the program rang the bell, and the terminal hasn't been the focused terminal
@@ -326,9 +328,11 @@ impl Status {
     }
 
     /// The status once the poll saw the command end, with the shell's report of its end if
-    /// one arrived since the last round. A report whose `C` mark arrived after a round saw
-    /// the command running belongs to a shell inside it, such as one behind ssh that printed
-    /// its `D` mark just before ssh ended. The terminal's own shell reports later.
+    /// one arrived since the last round. A report whose `C` mark arrived more than one round
+    /// after the round that first saw the command running belongs to a shell inside it, such
+    /// as one behind ssh that printed its `D` mark just before ssh ended. The terminal's own
+    /// shell reports later. Its own `C` mark can reach the window a few ms after a round that
+    /// sees the command, so one within a round still counts.
     ///
     /// The terminal's own shell may have reported already, though, when the shell inside
     /// printed a `C` mark and no `D` mark, as zsh does at `exit` and any shell does when the
@@ -339,10 +343,9 @@ impl Status {
     fn end(&self, report: Option<EndedCommand>, moment: Moment) -> Status {
         let (report, set_aside) = match report {
             Some(report)
-                if report
-                    .started()
-                    .zip(self.seen_running_since)
-                    .is_some_and(|(started, seen_running_since)| started > seen_running_since) =>
+                if report.started().zip(self.seen_running_since).is_some_and(
+                    |(started, seen_running_since)| started > seen_running_since + STATUS_INTERVAL,
+                ) =>
             {
                 (None, Some(report))
             }

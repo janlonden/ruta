@@ -538,6 +538,35 @@ fn ssh_that_ends_before_its_local_d_mark_arrives_gets_the_local_exit_status() {
 }
 
 #[test]
+fn a_command_whose_c_mark_arrives_within_one_round_after_the_poll_saw_it_keeps_its_exit_status() {
+    // The round that first saw the command ran a few ms before the shell's C mark reached
+    // the window. A C mark later than one round after it comes from a shell inside the
+    // command.
+    let clock = Clock::new();
+    let place = Place::InActiveWindow;
+    let after_c_mark_at = |started: f32| {
+        let sleep = polled(
+            &Status::new("bash"),
+            found(Some("sleep"), None),
+            place,
+            clock.round(0.),
+        );
+        let report = clock.reported(Some(started), 29.9, ExitStatus::Failed(1));
+        let ended = polled(&sleep, found(None, Some(report)), place, clock.round(30.));
+        polled(&ended, found(None, Some(report)), place, clock.round(30.5))
+    };
+    let raced = after_c_mark_at(0.014);
+    assert_eq!(raced.mark(), Mark::Ended(Ending::Failed));
+    assert_eq!(
+        raced.ended_notification().unwrap().body,
+        "Failed with exit code 1"
+    );
+
+    let inside = after_c_mark_at(0.6);
+    assert_eq!(inside.mark(), Mark::Ended(Ending::Finished));
+}
+
+#[test]
 fn a_command_that_the_poll_first_sees_right_after_another_gets_the_exit_status_of_its_d_mark() {
     // The user typed `npm test` while `make` ran, and the shell started it within one round
     // of the end of `make`, so no round saw the shell idle between the two.
