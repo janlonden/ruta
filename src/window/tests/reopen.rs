@@ -97,6 +97,43 @@ fn a_reopened_terminal_has_its_rectangle_rename_folder_and_old_output_over_a_new
     assert_eq!(rects(&window, &mut cx).len(), 2);
 }
 
+// A new shell used to start at 80 columns, and its narrowing at the first paint pushed the
+// rows that the new wraps added into the scrollback (audit finding 0102).
+#[gpui::test]
+fn a_reopened_terminal_shows_its_wrapped_old_output_whole_on_the_screen(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("reopen-wrapped"), cx);
+    // Two splits side by side leave a terminal of a quarter of the grid's width.
+    cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    let second = focused(&window, &mut cx);
+    let (columns, rows) = columns_and_rows(&window, second, &mut cx);
+    assert!(columns < 80 && rows >= 12, "{columns} by {rows}");
+    // Each number takes 2 or 3 characters with its dash, so the line wraps over more rows than
+    // it would at 80 columns.
+    testing::type_line_at_once(
+        &format!("echo first-$((6*7)); seq -s - 1 {columns}; echo last-$((6*7))"),
+        &mut cx,
+    );
+    wait_for("the shell prints the last line", &mut cx, |cx| {
+        screen_text(&window, second, cx).contains("last-42")
+    });
+    cx.simulate_keystrokes(&crate::test_keys("cmd-w"));
+
+    cx.dispatch_action(ReopenClosedTerminal);
+    let reopened = focused(&window, &mut cx);
+    wait_for("the reopened terminal shows the dim line", &mut cx, |cx| {
+        screen_text(&window, reopened, cx).contains(REOPENED)
+    });
+    let screen = screen_text(&window, reopened, &mut cx);
+    assert!(screen.contains("echo first-"), "{screen}");
+    assert_eq!(
+        super::terminals::history_size(&window, reopened, &mut cx),
+        0,
+        "{}",
+        all_lines(&window, reopened, &mut cx)
+    );
+}
+
 #[gpui::test]
 fn a_shell_that_exits_leaves_nothing_to_reopen(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("reopen-exit"), cx);

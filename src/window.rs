@@ -17,14 +17,15 @@ use gpui::{
 
 use crate::actions::{MinimizeWindow, Restart, WINDOW_CONTEXT, ZoomWindow, action};
 use crate::arrangement::Arrangement;
+use crate::character_cells::CharacterCellSize;
 use crate::closed_terminals::ClosedTerminals;
 use crate::command::{Command, Platform};
-use crate::grid::{CellShape, Direction, Rect, Split, TerminalId};
+use crate::grid::{CellShape, Direction, Grid, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove};
 use crate::look::{
     self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_OVER_GRID_TOP,
-    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, VEIL_OPACITY,
-    WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
+    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, TITLE_ROW_HEIGHT,
+    VEIL_OPACITY, WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
 };
 use crate::menu::Menu;
 use crate::over_grid::{Opener, OverGrid, Transition};
@@ -39,7 +40,8 @@ use crate::shell_integration::CommandReport;
 use crate::shell_program::{Shell, ShellKind};
 use crate::status::EndedNotification;
 use crate::status_poll::{STATUS_INTERVAL, StatusPoll, Wait};
-use crate::terminal_view::{TerminalEvent, TerminalView};
+use crate::terminal_size::Size;
+use crate::terminal_view::{INITIAL_SIZE, TerminalEvent, TerminalView};
 use crate::theme_trial::{self, Change};
 use notifications::NotifyingMark;
 use over_grid::{Drawn, OpenBox, SubscribedView};
@@ -116,6 +118,9 @@ type TakeOut = fn(&Arrangement, TerminalId) -> Option<Arrangement>;
 struct NewShell<'a> {
     folder: &'a Path,
     shell: Shell,
+    /// The terminal's columns and lines of text, which the window draws it with
+    /// (`RutaWindow::text_size`).
+    size: Size,
     /// The restored text above the shell, and the Claude Code session it resumes.
     restored: RestoredShell,
 }
@@ -488,6 +493,40 @@ impl RutaWindow {
             .grid_size(window.viewport_size())
     }
 
+    /// The columns and lines of text of terminal `id` in `arrangement`, as the window would
+    /// draw it now, or `INITIAL_SIZE` while the grid doesn't show it. A new shell starts at this
+    /// size, so its restored text and its first output wrap where the terminal shows them, and
+    /// the first paint narrows nothing (`docs/design.md`, Windows and quitting).
+    fn text_size(
+        &self,
+        arrangement: &Arrangement,
+        id: TerminalId,
+        window: &Window,
+        cx: &App,
+    ) -> Size {
+        let Some((_, rect)) = arrangement.shown().find(|(shown, _)| *shown == id) else {
+            return INITIAL_SIZE;
+        };
+        let grid = self.grid_size_on_screen(window, cx);
+        let (width, height) = text_area(
+            rect,
+            arrangement.grid(),
+            (f32::from(grid.width), f32::from(grid.height)),
+            look::scaled(TITLE_ROW_HEIGHT, cx),
+        );
+        let character_cell = CharacterCellSize {
+            width: f32::from(look::character_width(window, cx)),
+            height: f32::from(look::character_height(cx)),
+        };
+        let (columns, lines) = character_cell.terminal_size(width, height);
+        Size {
+            columns,
+            lines,
+            cell_width: character_cell.width as u16,
+            cell_height: character_cell.height as u16,
+        }
+    }
+
     /// Where the grid lies in this window, beside a sidebar of `sidebar_width` while it shows.
     fn grid_frame(&self, sidebar_width: f32, cx: &App) -> GridFrame {
         GridFrame {
@@ -510,6 +549,7 @@ impl RutaWindow {
         let start = NewShell {
             folder,
             shell: self.shell_to_run(shell, cx),
+            size: self.text_size(&placed, id, window, cx),
             restored: RestoredShell::default(),
         };
         self.open_placed(&placed, id, start, None, window, cx)
@@ -547,9 +587,10 @@ impl RutaWindow {
         let NewShell {
             folder,
             shell,
+            size,
             restored,
         } = start;
-        let (pty, events) = match shell_host::spawn(&shell, folder, &restored, cx) {
+        let (pty, events) = match shell_host::spawn(&shell, folder, size, &restored, cx) {
             Ok(spawned) => spawned,
             Err(error) => {
                 let problem = format!(
@@ -977,6 +1018,7 @@ impl RutaWindow {
         });
         let columns = f32::from(self.arrangement.grid().columns());
         let rows = f32::from(self.arrangement.grid().rows());
+        // `text_area` measures the text by the same gap, title row and padding.
         div()
             .absolute()
             .left(relative(f32::from(rect.x) / columns))
@@ -1233,6 +1275,18 @@ impl GridFrame {
             viewport.height - px(self.toolbar_height + padding.top + padding.bottom),
         )
     }
+}
+
+/// The width and the height in pixels of the text of a terminal at `rect` on `grid`, which
+/// the window draws at `grid_pixels`: the rectangle's share of the grid inside the gap, under
+/// a title row of `title_row` pixels and inside the padding, as `render_terminal` lays it out.
+fn text_area(rect: Rect, grid: &Grid, grid_pixels: (f32, f32), title_row: f32) -> (f32, f32) {
+    let width = grid_pixels.0 * f32::from(rect.width) / f32::from(grid.columns());
+    let height = grid_pixels.1 * f32::from(rect.height) / f32::from(grid.rows());
+    (
+        width - 2. * GAP - 2. * PADDING,
+        height - 2. * GAP - title_row - PADDING_BOTTOM,
+    )
 }
 
 /// A layer over the whole window that keeps the mouse from what lies under it, as the backdrop
