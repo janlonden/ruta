@@ -2,7 +2,7 @@
 //! search in files, in screenshots (`docs/design.md`, Find a file and Search in files). Each
 //! test takes the four looks of the details audit: light and dark, at font size 12 and 16.
 
-use gpui::FontWeight;
+use gpui::{Font, FontWeight, Hsla, TextRun, TruncateFrom};
 
 use super::*;
 use crate::actions::{FindFile, SearchInFiles};
@@ -101,6 +101,36 @@ impl Shown {
                 look::text_width(text, weight, window, cx)
             })
             .unwrap()
+    }
+
+    /// The width of the box that GPUI lays `text` out in. A text element rounds its width up
+    /// to whole logical pixels.
+    fn box_width(&mut self, text: &str, weight: FontWeight) -> f32 {
+        self.text_width(text, weight).ceil()
+    }
+
+    /// The width of `text` once a text element `width` wide cuts it at its end, with GPUI's
+    /// own rule for the cut rather than a count of monospace characters.
+    fn cut_width(&mut self, text: &str, width: f32, weight: FontWeight) -> f32 {
+        let cut = self.cx.update(|cx| {
+            let font = Font {
+                weight,
+                ..look::font(cx)
+            };
+            let run = TextRun {
+                len: text.len(),
+                font: font.clone(),
+                color: Hsla::default(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            let mut wrapper = cx.text_system().line_wrapper(font, px(look::font_size(cx)));
+            let (cut, _) =
+                wrapper.truncate_line(text.into(), px(width), "…", &[run], TruncateFrom::End);
+            cut
+        });
+        self.text_width(&cut, weight)
     }
 }
 
@@ -213,11 +243,12 @@ impl Shot {
     }
 
     /// The heading of the search in files above the selected line, as ranges of x and y in
-    /// logical pixels, and where its count of matching lines starts.
-    fn heading(&self) -> (Range<f32>, Range<f32>, f32) {
+    /// logical pixels, and where its count of matching lines starts, given the width of the
+    /// count's box.
+    fn heading(&self, count_width: f32) -> (Range<f32>, Range<f32>, f32) {
         let (xs, line) = self.selected_row();
         let ys = line.start - self.row_height..line.start;
-        let count = xs.end - ROW_PADDING - self.character;
+        let count = xs.end - ROW_PADDING - count_width;
         (xs, ys, count)
     }
 
@@ -229,15 +260,13 @@ impl Shot {
     }
 
     /// Whether the text drawn on `background` in a rectangle given in logical pixels ends
-    /// where a text cut to the rectangle's width ends: as many characters as fit before an
-    /// ellipsis `ellipsis` wide, then the ellipsis. A file at the root has no folder, so its
-    /// name has all the room.
-    fn fills(&self, xs: Range<f32>, ys: Range<f32>, background: Rgb, ellipsis: f32) -> bool {
+    /// where a text cut to the rectangle's width ends, `cut` past the rectangle's start. A file
+    /// at the root has no folder, so its name has all the room.
+    fn fills(&self, xs: Range<f32>, ys: Range<f32>, background: Rgb, cut: f32) -> bool {
         let ink = |pixel| distance(pixel, background) > INK;
         let (columns, _) = extent_where(&self.image, xs.start..xs.end + self.character, ys, ink);
         let right = columns.end as f32 / SCALE;
-        let characters = ((xs.end - xs.start - ellipsis) / self.character).floor();
-        let cut = xs.start + characters * self.character + ellipsis;
+        let cut = xs.start + cut;
         (cut - self.character / 2.0..cut + 0.5).contains(&right)
     }
 
@@ -282,9 +311,9 @@ fn a_long_name_in_the_file_search_ends_in_an_ellipsis_inside_its_row() {
             "the name runs into the row's padding in the look {look:?}"
         );
         let text = xs.start + ROW_PADDING..xs.end - ROW_PADDING;
-        let ellipsis = shown.text_width("…", FontWeight::NORMAL);
+        let cut = shown.cut_width(LONG_NAME, text.end - text.start, FontWeight::NORMAL);
         assert!(
-            shot.fills(text.clone(), ys.clone(), shot.fill(), ellipsis),
+            shot.fills(text.clone(), ys.clone(), shot.fill(), cut),
             "the name leaves room for a folder in the look {look:?}"
         );
         assert!(
@@ -303,7 +332,7 @@ fn a_long_name_in_a_heading_of_the_search_in_files_ends_in_an_ellipsis_before_it
     );
     for (index, look) in LOOKS.into_iter().enumerate() {
         let shot = shown.shot(look, &format!("search-in-files-long-name-{index}"));
-        let (xs, ys, count) = shot.heading();
+        let (xs, ys, count) = shot.heading(shown.box_width("1", FontWeight::NORMAL));
         let background = shot.theme.box_background;
         let name_end = count - ROW_GAP;
         assert!(
@@ -311,9 +340,9 @@ fn a_long_name_in_a_heading_of_the_search_in_files_ends_in_an_ellipsis_before_it
             "the name runs into its count in the look {look:?}"
         );
         let name = xs.start + ROW_PADDING..name_end;
-        let ellipsis = shown.text_width("…", FontWeight::MEDIUM);
+        let cut = shown.cut_width(LONG_NAME, name.end - name.start, FontWeight::MEDIUM);
         assert!(
-            shot.fills(name.clone(), ys.clone(), background, ellipsis),
+            shot.fills(name.clone(), ys.clone(), background, cut),
             "the name leaves room for a folder in the look {look:?}"
         );
         assert!(
@@ -353,7 +382,7 @@ fn a_long_folder_in_a_heading_of_the_search_in_files_starts_with_an_ellipsis() {
     for (index, look) in LOOKS.into_iter().enumerate() {
         let shot = shown.shot(look, &format!("search-in-files-long-folder-{index}"));
         let name = shown.text_width("inner2.txt", FontWeight::MEDIUM);
-        let (xs, ys, count) = shot.heading();
+        let (xs, ys, count) = shot.heading(shown.box_width("1", FontWeight::NORMAL));
         let folder = xs.start + ROW_PADDING + name + NAME_FOLDER_GAP..count - ROW_GAP;
         let background = shot.theme.box_background;
         let ellipsis_at = |end| shot.ellipsis_at(end, folder.clone(), ys.clone(), background);
