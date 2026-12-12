@@ -32,7 +32,7 @@ impl Graphics {
                     forward: None,
                 };
             };
-            let transfer = transfer.with_chunk(&bytes, self.longest_transfer);
+            let transfer = transfer.with_chunk(&bytes, self.longest_string);
             if chunk.more {
                 self.transfer = Some(transfer);
                 return Ran::default();
@@ -49,13 +49,23 @@ impl Graphics {
         let controls = Controls::parse(text);
         let data = kitty::data(&controls, data);
         match data {
+            // A transfer that the state of a shell host's terminal couldn't carry to a window
+            // that connects ends at once, as one whose data passed the bound ends.
+            Ok(Data::Direct(_))
+                if controls.more && !Transfer::has_room(text, self.longest_string) =>
+            {
+                Ran {
+                    reply: self.complete(term, &controls, Err(kitty::TOO_MUCH_DATA)),
+                    forward: None,
+                }
+            }
             Ok(Data::Direct(bytes)) if controls.more => {
                 let transfer = Transfer {
                     controls,
                     control_text: text.to_vec(),
                     data: TransferData::Held(Vec::new()),
                 };
-                self.transfer = Some(transfer.with_chunk(&bytes, self.longest_transfer));
+                self.transfer = Some(transfer.with_chunk(&bytes, self.longest_string));
                 Ran::default()
             }
             Ok(Data::Direct(bytes)) => Ran {

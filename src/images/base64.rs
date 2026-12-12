@@ -43,9 +43,14 @@ pub(crate) fn decode(text: &[u8]) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+/// The length of `length` bytes in base64, with padding.
+pub(crate) fn encoded_length(length: usize) -> usize {
+    length.div_ceil(3) * 4
+}
+
 /// `bytes` in base64, with padding.
 pub(crate) fn encode(bytes: &[u8]) -> String {
-    let mut text = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    let mut text = String::with_capacity(encoded_length(bytes.len()));
     for chunk in bytes.chunks(3) {
         let group = chunk
             .iter()

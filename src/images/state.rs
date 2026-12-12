@@ -8,6 +8,31 @@ use super::store::{
 };
 use super::{Graphics, Images, Multipart, Transfer, TransferData, base64, kitty};
 
+/// The names of the state commands that carry a transmission in chunks, one whose data passed
+/// the bound, and a multipart file of iTerm2 that haven't ended.
+const TRANSFER: &[u8] = b"ruta-transfer";
+const DROPPED_TRANSFER: &[u8] = b"ruta-dropped-transfer";
+const MULTIPART: &[u8] = b"ruta-multipart";
+
+/// The length of the string of a `ruta-transfer` command whose control text has `control`
+/// bytes and whose data has `data` bytes. A window that connects reads only a command that the
+/// scanner keeps, so a transfer holds its data while this fits in the longest string.
+pub(super) fn transfer_length(control: usize, data: usize) -> usize {
+    TRANSFER.len() + 1 + control + 1 + base64::encoded_length(data)
+}
+
+/// The length of the string of a `ruta-dropped-transfer` command whose control text has
+/// `control` bytes.
+pub(super) fn dropped_transfer_length(control: usize) -> usize {
+    DROPPED_TRANSFER.len() + 1 + control
+}
+
+/// The length of the string of a `ruta-multipart` command whose arguments have `arguments`
+/// bytes and whose contents have `contents` bytes.
+pub(super) fn multipart_length(arguments: usize, contents: usize) -> usize {
+    MULTIPART.len() + 1 + base64::encoded_length(arguments) + 1 + contents
+}
+
 impl Images {
     /// The commands of Ruta's own that rebuild these images in the window that connects, which
     /// go before the rest of the state of the shell host's terminal. They carry a transmission
@@ -63,22 +88,27 @@ impl Images {
         // that would end this one, and no semicolon. The arguments of a multipart file hold
         // semicolons, so they go in base64.
         if let Some(transfer) = &self.graphics.transfer {
+            state.extend_from_slice(b"\x1b_");
             match &transfer.data {
                 TransferData::Held(data) => {
-                    state.extend_from_slice(b"\x1b_ruta-transfer;");
+                    state.extend_from_slice(TRANSFER);
+                    state.push(b';');
                     state.extend_from_slice(&transfer.control_text);
                     state.push(b';');
                     state.extend_from_slice(base64::encode(data).as_bytes());
                 }
                 TransferData::Dropped => {
-                    state.extend_from_slice(b"\x1b_ruta-dropped-transfer;");
+                    state.extend_from_slice(DROPPED_TRANSFER);
+                    state.push(b';');
                     state.extend_from_slice(&transfer.control_text);
                 }
             }
             state.extend_from_slice(b"\x1b\\");
         }
         if let Some(multipart) = &self.graphics.multipart {
-            state.extend_from_slice(b"\x1b_ruta-multipart;");
+            state.extend_from_slice(b"\x1b_");
+            state.extend_from_slice(MULTIPART);
+            state.push(b';');
             state.extend_from_slice(base64::encode(&multipart.arguments).as_bytes());
             state.push(b';');
             state.extend_from_slice(&multipart.contents);
@@ -168,7 +198,7 @@ impl Graphics {
                 );
             }
             b"ruta-next" => self.store.restore_next(unsigned(b'k'), unsigned(b'j')),
-            b"ruta-transfer" => {
+            TRANSFER => {
                 let Some(data) = base64::decode(data) else {
                     return;
                 };
@@ -178,14 +208,14 @@ impl Graphics {
                     data: TransferData::Held(data),
                 });
             }
-            b"ruta-dropped-transfer" => {
+            DROPPED_TRANSFER => {
                 self.transfer = Some(Transfer {
                     controls: kitty::Controls::parse(text),
                     control_text: text.to_vec(),
                     data: TransferData::Dropped,
                 });
             }
-            b"ruta-multipart" => {
+            MULTIPART => {
                 let Some(arguments) = base64::decode(text) else {
                     return;
                 };

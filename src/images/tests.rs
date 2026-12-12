@@ -240,12 +240,39 @@ fn a_placement_that_reaches_the_right_edge_is_cut_there_and_moves_the_cursor_to_
     assert_eq!(terminal.cursor(), (2, 0));
 }
 
-/// A terminal whose transmissions in chunks hold at most 3 KiB of data, so a test passes that
-/// limit with little data.
-fn terminal_with_short_transfers() -> Terminal {
+/// The longest string that the scanner of `terminal_with_short_strings` keeps.
+const SHORT_STRING: usize = 8 * 1024;
+
+/// A terminal whose scanner keeps strings of at most `SHORT_STRING` bytes, so its transmissions
+/// in chunks hold at most about 6 KiB of data and a test passes that bound with little data.
+fn terminal_with_short_strings() -> Terminal {
     let mut terminal = Terminal::new();
-    terminal.images.graphics.longest_transfer = 3 * 1024;
+    terminal.images.graphics.longest_string = SHORT_STRING;
     terminal
+}
+
+/// What `after` makes in a shell host's terminal that read `before`, and in a window that
+/// connected in between and read the state of that terminal: the replies, the number of images
+/// and the cursor, the shell host's first. Both terminals keep strings of at most
+/// `SHORT_STRING` bytes.
+fn after_a_connect(before: &[&[u8]], after: &[u8]) -> [(Vec<String>, usize, (i32, usize)); 2] {
+    let mut shell_host = terminal_with_short_strings();
+    for output in before {
+        shell_host.print(output);
+    }
+    let mut window = terminal_with_short_strings();
+    window.print(&shell_host.images.state());
+    [shell_host, window].map(|mut terminal| {
+        let replies = terminal.print(after);
+        (replies, terminal.images.count(), terminal.cursor())
+    })
+}
+
+/// `bytes`, then zeros up to `length` bytes.
+fn padded(bytes: &[u8], length: usize) -> Vec<u8> {
+    let mut padded = bytes.to_vec();
+    padded.resize(length, 0);
+    padded
 }
 
 /// A chunk of Kitty's protocol with the control data `controls` and 3 KiB of data.
@@ -255,7 +282,7 @@ fn chunk_of_3_kib(controls: &str) -> Vec<u8> {
 
 #[test]
 fn a_transmission_in_chunks_whose_data_passes_the_limit_is_dropped_and_its_last_chunk_gets_efbig() {
-    let mut terminal = terminal_with_short_transfers();
+    let mut terminal = terminal_with_short_strings();
     let mut replies = terminal.print(&chunk_of_3_kib("a=T,f=100,i=1,m=1"));
     for _ in 0..30 {
         replies.extend(terminal.print(&chunk_of_3_kib("m=1")));
@@ -279,16 +306,66 @@ fn a_transmission_in_chunks_whose_data_passes_the_limit_is_dropped_and_its_last_
 
 #[test]
 fn a_window_that_connects_during_a_dropped_transmission_drops_the_rest_of_it_too() {
-    let mut shell_host = terminal_with_short_transfers();
+    let mut shell_host = terminal_with_short_strings();
     shell_host.print(&chunk_of_3_kib("a=T,f=100,i=1,m=1"));
     shell_host.print(&chunk_of_3_kib("m=1"));
-    let mut window = terminal_with_short_transfers();
+    shell_host.print(&chunk_of_3_kib("m=1"));
+    let mut window = terminal_with_short_strings();
     window.print(&shell_host.images.state());
 
     let last = chunk_of_3_kib("m=0");
     let replies = shell_host.print(&last);
     assert_eq!(window.print(&last), replies);
     assert!(replies[0].contains("EFBIG"));
+}
+
+#[test]
+fn a_window_that_connects_during_a_transmission_in_chunks_at_the_bound_ends_as_the_shell_host_does()
+{
+    // About 6 KiB of data fills a string of 8 KiB in base64, so the transfers in this range
+    // hold their data or drop it close to the bound.
+    let outcomes: Vec<_> = (6100..=6150)
+        .map(|length| {
+            let data = padded(&png_header(2, 2), length);
+            let (first, rest) = data.split_at(3 * 1024);
+            let chunks = [command("a=T,f=100,i=1,m=1", first), command("m=1", rest)];
+            let [shell_host, window] =
+                after_a_connect(&[&chunks[0], &chunks[1]], &command("m=0", &[]));
+            assert_eq!(window, shell_host, "{length} bytes of data");
+            shell_host
+        })
+        .collect();
+    assert!(
+        outcomes.iter().any(|(_, count, _)| *count == 1),
+        "a transfer under the bound draws its image"
+    );
+    assert!(
+        outcomes
+            .iter()
+            .any(|(replies, _, _)| replies.iter().any(|reply| reply.contains("EFBIG"))),
+        "a transfer past the bound gets EFBIG"
+    );
+}
+
+#[test]
+fn a_first_chunk_whose_control_data_leaves_no_room_for_the_transfer_gets_efbig_and_starts_none() {
+    // The commas fill the string of the first chunk to the scanner's longest, and the
+    // protocol skips the empty pairs between them.
+    let controls = "a=T,f=100,i=1,m=1";
+    let first = format!(
+        "\x1b_G{controls}{};\x1b\\",
+        ",".repeat(SHORT_STRING - controls.len() - 2)
+    )
+    .into_bytes();
+    let mut terminal = terminal_with_short_strings();
+    assert_eq!(
+        terminal.print(&first),
+        vec!["\x1b_Gi=1;EFBIG:too much data in the transmission\x1b\\".to_string()]
+    );
+    assert!(terminal.images.graphics.transfer.is_none());
+
+    let [shell_host, window] = after_a_connect(&[&first], &command("m=0", &[]));
+    assert_eq!(window, shell_host);
 }
 
 #[test]

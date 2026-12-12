@@ -301,6 +301,29 @@ fn a_multipart_file_split_across_reads_shows_its_image() {
 }
 
 #[test]
+fn a_window_that_connects_during_a_multipart_file_at_the_bound_ends_as_the_shell_host_does() {
+    // About 6 KiB of file fills a string of 8 KiB in base64, so the multipart files in this
+    // range hold their parts or drop them close to the bound.
+    let outcomes: Vec<_> = (6100..=6150)
+        .map(|length| {
+            let file = multipart_file("inline=1", &padded(&png_header(16, 32), length), 4000);
+            let parts = &file[..file.len() - FILE_END.len()];
+            let [shell_host, window] = after_a_connect(&[parts], FILE_END);
+            assert_eq!(window, shell_host, "a file of {length} bytes");
+            shell_host
+        })
+        .collect();
+    assert!(
+        outcomes.iter().any(|(_, count, _)| *count == 1),
+        "a file under the bound draws its image"
+    );
+    assert!(
+        outcomes.iter().any(|(_, count, _)| *count == 0),
+        "a file past the bound draws nothing"
+    );
+}
+
+#[test]
 fn a_file_end_or_a_file_part_without_a_multipart_file_draws_nothing() {
     let mut terminal = Terminal::new();
     let replies = terminal.print(&[b"\x1b]1337;FilePart=AAAA\x07", FILE_END].concat());

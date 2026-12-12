@@ -86,12 +86,10 @@ pub(crate) struct Images {
     graphics: Graphics,
 }
 
-/// The most bytes of data that a transmission in chunks holds: what one string that the scanner
-/// keeps carries in base64, as for a multipart file of iTerm2. A program can send chunks
-/// without end, and the window and the shell host would each hold all of them.
-const LONGEST_TRANSFER: usize = scanner::LONGEST_STRING / 4 * 3;
-
-/// A transmission whose data comes in chunks (`m=1`).
+/// A transmission whose data comes in chunks (`m=1`). It holds at most as much data as the
+/// state of a shell host's terminal carries, with its control data, in one string that the
+/// scanner keeps. Without a bound the window and the shell host would each hold every chunk of
+/// a program that sends chunks without end.
 struct Transfer {
     /// The control data of its first chunk, which the later chunks act on.
     controls: kitty::Controls,
@@ -111,11 +109,21 @@ enum TransferData {
 }
 
 impl Transfer {
-    /// The transfer with `bytes` after its data, or dropped once they pass `longest`.
+    /// Whether the state command of a transfer whose control text is `control_text` fits in a
+    /// string of `longest` bytes once the transfer drops its data.
+    fn has_room(control_text: &[u8], longest: usize) -> bool {
+        state::dropped_transfer_length(control_text.len()) <= longest
+    }
+
+    /// The transfer with `bytes` after its data, or dropped once the state command that
+    /// carries it would pass `longest` bytes.
     #[must_use]
     fn with_chunk(self, bytes: &[u8], longest: usize) -> Transfer {
+        let control = self.control_text.len();
         let data = match self.data {
-            TransferData::Held(mut data) if data.len() + bytes.len() <= longest => {
+            TransferData::Held(mut data)
+                if state::transfer_length(control, data.len() + bytes.len()) <= longest =>
+            {
                 data.extend_from_slice(bytes);
                 TransferData::Held(data)
             }
@@ -150,8 +158,9 @@ struct Graphics {
     read_file: ReadFile,
     /// Changes with each change of the store, so a window decodes images only after one.
     version: u64,
-    /// `LONGEST_TRANSFER`, which a test sets lower to pass it with little data.
-    longest_transfer: usize,
+    /// The longest string that the scanner keeps, `scanner::LONGEST_STRING`, which a test sets
+    /// lower to pass it with little data.
+    longest_string: usize,
 }
 
 impl Images {
@@ -166,7 +175,7 @@ impl Images {
                 cell: cell_size(size),
                 read_file,
                 version: 0,
-                longest_transfer: LONGEST_TRANSFER,
+                longest_string: scanner::LONGEST_STRING,
             },
         }
     }
@@ -197,7 +206,8 @@ impl Images {
         let mut replies = Vec::new();
         let mut forward = (forwarding == Forwarding::On).then(|| Vec::with_capacity(output.len()));
         let graphics = &mut self.graphics;
-        self.scanner.scan(output, |piece| match piece {
+        let longest = graphics.longest_string;
+        self.scanner.scan(output, longest, |piece| match piece {
             Piece::Bytes(bytes) => {
                 parser.advance(term, bytes);
                 if let Some(forward) = forward.as_mut() {

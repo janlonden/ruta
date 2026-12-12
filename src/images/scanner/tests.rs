@@ -7,8 +7,9 @@ use super::*;
 fn pieces(reads: &[&[u8]]) -> Vec<Piece<'static>> {
     let mut scanner = Scanner::default();
     let mut pieces: Vec<Piece<'static>> = Vec::new();
+    let longest = LONGEST_STRING;
     for read in reads {
-        scanner.scan(read, |piece| match (pieces.last_mut(), piece) {
+        scanner.scan(read, longest, |piece| match (pieces.last_mut(), piece) {
             (Some(Piece::Bytes(last)), Piece::Bytes(bytes)) => {
                 let joined = [*last, bytes].concat();
                 *last = Box::leak(joined.into_boxed_slice());

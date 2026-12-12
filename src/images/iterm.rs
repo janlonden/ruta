@@ -13,7 +13,7 @@ use alacritty_terminal::term::Term;
 use super::cells::{self, Cursor};
 use super::kitty::CellSize;
 use super::store::{Drawn, Format, Image, ImageKey, Placement, Screen, Source};
-use super::{Graphics, Multipart, base64, headers, scanner};
+use super::{Graphics, Multipart, base64, headers, state};
 
 /// An OSC 1337 command that carries an inline file or a part of one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -253,21 +253,28 @@ pub(crate) fn placement(
 
 impl Graphics {
     /// Runs the OSC 1337 command `string`: a whole inline file of iTerm2, or a part of a
-    /// multipart file. A `FilePart` or a `FileEnd` without a `MultipartFile` before it, and
-    /// parts longer than a string can be, draw nothing.
+    /// multipart file. A `FilePart` or a `FileEnd` without a `MultipartFile` before it draws
+    /// nothing, and so does a multipart file whose state command, with its arguments and its
+    /// parts, would be longer than a string that the scanner keeps.
     pub(super) fn run_iterm<L: EventListener>(&mut self, term: &mut Term<L>, string: &[u8]) {
         match Command::parse(string) {
             Some(Command::File(file)) => self.run_inline_file(term, file),
             Some(Command::MultipartFile(arguments)) => {
-                self.multipart = Some(Multipart {
-                    arguments: arguments.to_vec(),
-                    contents: Vec::new(),
-                });
+                self.multipart = (state::multipart_length(arguments.len(), 0)
+                    <= self.longest_string)
+                    .then(|| Multipart {
+                        arguments: arguments.to_vec(),
+                        contents: Vec::new(),
+                    });
             }
             Some(Command::FilePart(part)) => {
                 if let Some(multipart) = self.multipart.as_mut() {
                     multipart.contents.extend_from_slice(part);
-                    if multipart.contents.len() > scanner::LONGEST_STRING {
+                    let length = state::multipart_length(
+                        multipart.arguments.len(),
+                        multipart.contents.len(),
+                    );
+                    if length > self.longest_string {
                         self.multipart = None;
                     }
                 }

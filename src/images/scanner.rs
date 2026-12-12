@@ -110,7 +110,7 @@ enum State {
     Collecting(Kind),
     /// After an `ESC` inside a string, which `\` makes the string's end.
     CollectingEscape(Kind),
-    /// Inside a string longer than `LONGEST_STRING`, which is dropped.
+    /// Inside a string longer than the longest string, which is dropped.
     Discarding(Kind),
     /// After an `ESC` inside a dropped string.
     DiscardingEscape,
@@ -138,20 +138,31 @@ impl Scanner {
             })
     }
 
-    /// Hands each piece of `output` to `each`, in order. An `ESC` that ends `output`, and an
-    /// introducer that ends it, wait for the next read, so a piece can be bytes that an earlier
-    /// read held.
+    /// Hands each piece of `output` to `each`, in order, and drops a string longer than
+    /// `longest` bytes. An `ESC` that ends `output`, and an introducer that ends it, wait for
+    /// the next read, so a piece can be bytes that an earlier read held.
     // Every byte of the output passes through here, so the scanner keeps its state and buffer
     // from read to read.
-    pub(crate) fn scan<'a>(&mut self, output: &'a [u8], mut each: impl FnMut(Piece<'a>)) {
+    pub(crate) fn scan<'a>(
+        &mut self,
+        output: &'a [u8],
+        longest: usize,
+        mut each: impl FnMut(Piece<'a>),
+    ) {
         let mut at = 0;
         while at < output.len() {
-            at = self.step(output, at, &mut each);
+            at = self.step(output, at, longest, &mut each);
         }
     }
 
     /// Takes the next piece from `output[at..]`, and returns where the rest starts.
-    fn step<'a>(&mut self, output: &'a [u8], at: usize, each: &mut impl FnMut(Piece<'a>)) -> usize {
+    fn step<'a>(
+        &mut self,
+        output: &'a [u8],
+        at: usize,
+        longest: usize,
+        each: &mut impl FnMut(Piece<'a>),
+    ) -> usize {
         let rest = &output[at..];
         match self.state {
             State::Text => {
@@ -217,7 +228,7 @@ impl Scanner {
             State::Collecting(kind) => {
                 let end = rest.iter().position(|&byte| kind.ends_at(byte));
                 let taken = &rest[..end.unwrap_or(rest.len())];
-                if self.string.len() + taken.len() > LONGEST_STRING {
+                if self.string.len() + taken.len() > longest {
                     self.string = Vec::new();
                     self.state = State::Discarding(kind);
                     return at;
