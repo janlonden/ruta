@@ -474,14 +474,22 @@ fn a_window_that_attaches_after_a_clear_of_the_scrollback_gets_no_cleared_line()
     serve_in_thread(&socket);
     let folder = testing::folder("cleared");
     let first = Connection::connect(&socket).unwrap();
+    let state = output_state();
     let (shell, _) = first
-        .open(testing::shell_start(sh(), &folder, SIZE), &output_state())
+        .open(testing::shell_start(sh(), &folder, SIZE), &state)
         .unwrap();
     // 100 lines on a screen of 24 put the first ones in the scrollback and the last ones
     // above the cursor's line.
-    first.input(shell, b"seq 1001 1100; touch done\r");
-    wait_for_file(&folder, "done");
+    first.input(shell, b"seq 1001 1100; echo end-$((6*7))\r");
+    // The shell host parses the output before it sends it to the window, so once the window
+    // shows the last line, the shell host's terminal has every line.
+    wait_for("the window shows the last line", || {
+        screen(&state.term().lock()).contains("end-42")
+    });
     first.clear_scrollback(shell);
+    // The shell host handles a connection's messages in order, and the second connection's
+    // in a thread of its own, so the clear is done once the list is answered.
+    first.list().unwrap();
     drop(first);
 
     let (_second, term, _) = attach(&socket, shell);
