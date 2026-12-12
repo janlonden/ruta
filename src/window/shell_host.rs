@@ -19,7 +19,7 @@ use crate::shell_host::{
     Connection, HostId, OtherVersion, RestoredShell, RunningShells, ShellId, ShellStart,
 };
 use crate::shell_program::Shell;
-use crate::terminal_view::INITIAL_SIZE;
+use crate::terminal_size::Size;
 
 /// The connection to the shell host, or why the app has none, and the shells it listed last.
 struct ShellHost {
@@ -148,8 +148,8 @@ pub(crate) fn take_restored_shell(name: Option<&str>, cx: &mut App) -> RestoredS
         .unwrap_or_default()
 }
 
-/// Starts `shell` in `folder` in a new PTY, with shell integration unless the config file
-/// turns it off, and returns it with the receiver of its events. The terminal shows the
+/// Starts `shell` in `folder` in a new PTY of `size`, with shell integration unless the config
+/// file turns it off, and returns it with the receiver of its events. The terminal shows the
 /// restored text of `restored` above the new shell, and keeps the lines of scrollback that the
 /// config file sets now. The shell gets the `[env]` table that the config file sets now
 /// (`docs/design.md`, Terminal features). A Claude Code session of `restored` is resumed in
@@ -162,6 +162,7 @@ pub(crate) fn take_restored_shell(name: Option<&str>, cx: &mut App) -> RestoredS
 pub(crate) fn spawn(
     shell: &Shell,
     folder: &Path,
+    size: Size,
     restored: &RestoredShell,
     cx: &App,
 ) -> anyhow::Result<(Pty, UnboundedReceiver<FeedEvent>)> {
@@ -188,7 +189,7 @@ pub(crate) fn spawn(
                 shell: shell.clone(),
                 env,
                 folder: folder.to_path_buf(),
-                size: INITIAL_SIZE,
+                size,
                 scrollback: config.scrollback,
                 restored_text: restored.restored_text.clone(),
                 shell_integration: config.shell_integration,

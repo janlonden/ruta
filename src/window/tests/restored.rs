@@ -11,9 +11,13 @@ use crate::saved::{Saved, SavedWindow};
 use crate::shell_host::{HostId, ShellId, file_name};
 use crate::sidebar::SidebarState;
 
-/// A screenshot window whose one terminal was restored from a terminal file in `folder` that
-/// holds `text`, as a launch after a reboot restores it.
-fn restored_window(folder: &Path, text: &[u8]) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
+/// A screenshot window of `window_size` whose one terminal was restored from a terminal file in
+/// `folder` that holds `text`, as a launch after a reboot restores it.
+fn restored_window(
+    folder: &Path,
+    text: &[u8],
+    window_size: Size<Pixels>,
+) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
     let terminals = folder.join("terminals");
     let host = HostId(1);
     crate::shell_host::tests::write_terminal_file(&terminals, host, ShellId(1), text, None);
@@ -46,7 +50,7 @@ fn restored_window(folder: &Path, text: &[u8]) -> (HeadlessAppContext, WindowHan
         )
         .remove(0);
     open_headless_with(
-        size(px(480.), px(240.)),
+        window_size,
         |cx| {
             // The launch reads the file before it opens the window.
             let name = file_name(host, ShellId(1));
@@ -62,7 +66,11 @@ fn restored_window(folder: &Path, text: &[u8]) -> (HeadlessAppContext, WindowHan
 #[test]
 fn a_restored_terminal_shows_the_saved_colors_then_a_dim_line_then_the_new_prompt() {
     let folder = testing::folder("shot-restored");
-    let (mut cx, window) = restored_window(&folder, b"\x1b[31mred saved text\x1b[0m\r\nplain");
+    let (mut cx, window) = restored_window(
+        &folder,
+        b"\x1b[31mred saved text\x1b[0m\r\nplain",
+        size(px(480.), px(240.)),
+    );
     wait_until("the new shell's prompt", &mut cx, window, |this, cx| {
         let view = this.terminal(TerminalId(1)).unwrap().read(cx);
         let term = view.pty().term().lock();
@@ -93,4 +101,31 @@ fn a_restored_terminal_shows_the_saved_colors_then_a_dim_line_then_the_new_promp
             "{mode}: no prompt below the dim line at {gray:?}"
         );
     }
+}
+
+// A new shell used to start at 80 columns, and its narrowing at the first paint pushed the
+// rows that the new wraps added into the scrollback (audit finding 0601).
+#[test]
+fn a_restored_terminal_shows_its_wrapped_saved_text_whole_on_the_screen() {
+    let folder = testing::folder("restored-wrapped");
+    let text = format!("first-line\r\n{}\r\nlast-line", "-wraps".repeat(25));
+    let (mut cx, window) = restored_window(&folder, text.as_bytes(), size(px(480.), px(480.)));
+    // The columns, the scrollback's lines and the text of the screen.
+    let read = |this: &RutaWindow, cx: &App| {
+        let view = this.terminal(TerminalId(1)).unwrap().read(cx);
+        let term = view.pty().term().lock();
+        let screen: String = term
+            .renderable_content()
+            .display_iter
+            .map(|cell| cell.c)
+            .collect();
+        (term.columns(), term.history_size(), screen)
+    };
+    wait_until("the dim line", &mut cx, window, |this, cx| {
+        read(this, cx).2.contains("Restored from ")
+    });
+    let (columns, history, screen) = window.read_with(&cx, read).unwrap();
+    assert!(columns < 80, "{columns}");
+    assert!(screen.starts_with("first-line"), "{screen}");
+    assert_eq!(history, 0);
 }

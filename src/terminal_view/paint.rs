@@ -23,7 +23,7 @@ use crate::cursor;
 use crate::joining_characters::{self, Pen, Rect, Shape};
 use crate::look::{
     self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, GLYPH_PLACE_TOLERANCE, HIGHLIGHT_SHARE,
-    LINE_HEIGHT, TEXT_LINE_THICKNESS,
+    TEXT_LINE_THICKNESS,
 };
 use crate::settings;
 use crate::terminal_size::Size;
@@ -193,7 +193,7 @@ impl Element for TerminalElement {
         let base_font = look::font(cx);
         let font_size = px(look::font_size(cx));
         let character_cell_width = look::character_width(window, cx);
-        let character_cell_height = (font_size * LINE_HEIGHT).round();
+        let character_cell_height = look::character_height(cx);
         let character_cell = CharacterCellSize {
             width: f32::from(character_cell_width),
             height: f32::from(character_cell_height),

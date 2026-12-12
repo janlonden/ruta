@@ -70,6 +70,7 @@ impl RutaWindow {
         let start = NewShell {
             folder: &closed.folder,
             shell: self.shell_to_run(None, cx),
+            size: self.text_size(&arrangement, id, window, cx),
             restored,
         };
         self.open_placed(&arrangement, id, start, closed.name.as_deref(), window, cx);

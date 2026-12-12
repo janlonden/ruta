@@ -581,6 +581,11 @@ pub(crate) fn key_label(label: &KeyLabel, theme: &Theme, cx: &App) -> Div {
         )
 }
 
+/// The height of a character cell: a line of terminal text at the font size, in whole pixels.
+pub(crate) fn character_height(cx: &App) -> Pixels {
+    (px(font_size(cx)) * LINE_HEIGHT).round()
+}
+
 /// The width of a character cell: the advance of "m" in the one font at the font size.
 pub(crate) fn character_width(window: &Window, cx: &App) -> Pixels {
     let text_system = window.text_system();
