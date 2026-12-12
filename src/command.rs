@@ -651,7 +651,7 @@ impl Command {
             // The keys that iTerm2 gives the same command.
             Command::ZoomTerminal => Description::new(
                 "zoom-terminal",
-                "Zoom or unzoom terminal",
+                "Zoom terminal",
                 "cmd-shift-enter",
                 "ctrl-shift-enter",
             ),
@@ -727,13 +727,13 @@ impl Command {
             // On Linux and Windows, ctrl-shift-e distributes evenly.
             Command::ShowFileTree => Description::new(
                 "show-file-tree",
-                "Show the file tree",
+                "Show file tree",
                 "cmd-shift-e",
                 "ctrl-shift-l",
             ),
             Command::ShowChangesList => Description::new(
                 "show-changes-list",
-                "Show the changes list",
+                "Show changes list",
                 "cmd-shift-g",
                 "ctrl-shift-g",
             ),
