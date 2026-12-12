@@ -144,6 +144,42 @@ fn a_transmission_in_chunks_shows_the_image_once_the_last_chunk_comes() {
 }
 
 #[test]
+fn a_placement_after_text_that_fills_the_line_starts_on_the_next_line() {
+    let mut terminal = Terminal::new();
+    terminal.print(&b"x".repeat(20));
+    terminal.print(&command("a=T,f=100,c=4,r=1", &png(2, 2)));
+
+    assert_eq!(terminal.shown_at(0, 19), None);
+    let columns: Vec<Option<u32>> = (0..4)
+        .map(|column| terminal.shown_at(1, column).map(|shown| shown.column))
+        .collect();
+    assert_eq!(columns, [Some(0), Some(1), Some(2), Some(3)]);
+    assert_eq!(terminal.cursor(), (1, 4));
+}
+
+#[test]
+fn a_placement_with_c_1_after_text_that_fills_the_line_leaves_the_cursor_where_it_starts() {
+    let mut terminal = Terminal::new();
+    terminal.print(&b"x".repeat(20));
+    terminal.print(&command("a=T,f=100,c=4,r=2,C=1", &png(2, 2)));
+
+    assert!(terminal.shown_at(1, 0).is_some());
+    assert_eq!(terminal.cursor(), (1, 0));
+    assert!(!terminal.term.grid().cursor.input_needs_wrap);
+}
+
+#[test]
+fn a_placement_that_reaches_the_right_edge_is_cut_there_and_moves_the_cursor_to_the_next_line() {
+    let mut terminal = Terminal::new();
+    terminal.print(&b"x".repeat(18));
+    terminal.print(&command("a=T,f=100,c=4,r=2", &png(2, 2)));
+
+    assert!(terminal.shown_at(1, 19).is_some());
+    assert_eq!(terminal.shown_at(1, 0), None);
+    assert_eq!(terminal.cursor(), (2, 0));
+}
+
+#[test]
 fn a_delete_by_id_takes_the_placement_away_and_keeps_the_image_until_an_uppercase_delete() {
     let mut terminal = Terminal::new();
     terminal.print(&command("a=T,f=100,i=5,q=1", &png(2, 2)));

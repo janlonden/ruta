@@ -73,7 +73,7 @@ impl Mark {
 pub(crate) enum Cursor {
     /// It moves past the placement.
     Moves,
-    /// It stays where it is (`C=1`).
+    /// It stays at the placement's first cell (`C=1`).
     Stays,
     /// It moves to the line below the placement, in the placement's first column, as sixel
     /// scrolling mode moves it.
@@ -97,6 +97,16 @@ pub(crate) fn foreground_without_mark(cell: &Cell) -> Color {
     }
 }
 
+/// Moves a cursor that waits at the right edge for the next character to the start of the next
+/// line, as that character would, so an image of any protocol starts there and not in the last
+/// column of a full line (`docs/design.md`, Terminal features).
+pub(crate) fn wrap_waiting_cursor<L: EventListener>(term: &mut Term<L>) {
+    if term.grid().cursor.input_needs_wrap {
+        term.linefeed();
+        term.carriage_return();
+    }
+}
+
 /// Marks the character cells of a placement of `columns` by `rows` at the cursor, and moves the
 /// cursor as `cursor` says: to the column after it on its last row, as Kitty does, or to the
 /// line below it. Either scrolls the screen when the placement reaches past the bottom. Cells past the right
@@ -108,6 +118,7 @@ pub(crate) fn mark<L: EventListener>(
     rows: u32,
     cursor: Cursor,
 ) {
+    wrap_waiting_cursor(term);
     let start = term.grid().cursor.point;
     // A program can ask for any number of rows, so the lines count in `i64`.
     let rows = i64::from(rows);
