@@ -79,12 +79,13 @@ const LONG_FAILURE: &[u8] = b"printf '\\033]133;C\\007'; sleep 0.6; printf '\\03
 /// `id`, then until the title shows `sleep`, and then, with the clock standing again, until
 /// the `D` mark of exit code 1 has reached the terminal.
 ///
-/// A round of the status poll that sees the command before its `C` mark has reached the
-/// window takes the mark for one of a shell inside the command, and the `D` mark then doesn't
-/// count (`docs/design.md`, "Titles and marks"). On a loaded machine the mark reached the
-/// window up to 14 ms after such a round, while the clock of `wait_for` moves on every check.
-/// The same clock passes the half second that "Notifications" gives a late `D` mark long
-/// before a loaded machine has carried the mark through the shell host.
+/// A round of the status poll that sees the command more than half a second before its `C`
+/// mark has reached the window takes the mark for one of a shell inside the command, and the
+/// `D` mark then doesn't count (`docs/design.md`, "Titles and marks"). On a loaded machine the
+/// mark reached the window up to 14 ms after such a round, and the wait keeps a longer delay
+/// from failing the test. The clock of `wait_for` moves on every check, and it passes the half
+/// second that "Notifications" gives a late `D` mark long before a loaded machine has carried
+/// the mark through the shell host.
 fn wait_for_the_failed_sleep(
     window: &WindowHandle<RutaWindow>,
     id: TerminalId,

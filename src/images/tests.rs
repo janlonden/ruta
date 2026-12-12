@@ -144,6 +144,93 @@ fn a_transmission_in_chunks_shows_the_image_once_the_last_chunk_comes() {
 }
 
 #[test]
+fn a_placement_after_text_that_fills_the_line_starts_on_the_next_line() {
+    let mut terminal = Terminal::new();
+    terminal.print(&b"x".repeat(20));
+    terminal.print(&command("a=T,f=100,c=4,r=1", &png(2, 2)));
+
+    assert_eq!(terminal.shown_at(0, 19), None);
+    let columns: Vec<Option<u32>> = (0..4)
+        .map(|column| terminal.shown_at(1, column).map(|shown| shown.column))
+        .collect();
+    assert_eq!(columns, [Some(0), Some(1), Some(2), Some(3)]);
+    assert_eq!(terminal.cursor(), (1, 4));
+}
+
+#[test]
+fn a_placement_with_c_1_after_text_that_fills_the_line_leaves_the_cursor_where_it_starts() {
+    let mut terminal = Terminal::new();
+    terminal.print(&b"x".repeat(20));
+    terminal.print(&command("a=T,f=100,c=4,r=2,C=1", &png(2, 2)));
+
+    assert!(terminal.shown_at(1, 0).is_some());
+    assert_eq!(terminal.cursor(), (1, 0));
+    assert!(!terminal.term.grid().cursor.input_needs_wrap);
+}
+
+#[test]
+fn a_placement_that_reaches_the_right_edge_is_cut_there_and_moves_the_cursor_to_the_next_line() {
+    let mut terminal = Terminal::new();
+    terminal.print(&b"x".repeat(18));
+    terminal.print(&command("a=T,f=100,c=4,r=2", &png(2, 2)));
+
+    assert!(terminal.shown_at(1, 19).is_some());
+    assert_eq!(terminal.shown_at(1, 0), None);
+    assert_eq!(terminal.cursor(), (2, 0));
+}
+
+/// A terminal whose transmissions in chunks hold at most 3 KiB of data, so a test passes that
+/// limit with little data.
+fn terminal_with_short_transfers() -> Terminal {
+    let mut terminal = Terminal::new();
+    terminal.images.graphics.longest_transfer = 3 * 1024;
+    terminal
+}
+
+/// A chunk of Kitty's protocol with the control data `controls` and 3 KiB of data.
+fn chunk_of_3_kib(controls: &str) -> Vec<u8> {
+    format!("\x1b_G{controls};{}\x1b\\", "A".repeat(4096)).into_bytes()
+}
+
+#[test]
+fn a_transmission_in_chunks_whose_data_passes_the_limit_is_dropped_and_its_last_chunk_gets_efbig() {
+    let mut terminal = terminal_with_short_transfers();
+    let mut replies = terminal.print(&chunk_of_3_kib("a=T,f=100,i=1,m=1"));
+    for _ in 0..30 {
+        replies.extend(terminal.print(&chunk_of_3_kib("m=1")));
+    }
+    assert_eq!(replies, Vec::<String>::new());
+    let transfer = terminal.images.graphics.transfer.as_ref();
+    assert_eq!(
+        transfer.map(|transfer| transfer.data.is_some()),
+        Some(false),
+        "the transfer reads its chunks to the last and holds none of their data"
+    );
+
+    let replies = terminal.print(&chunk_of_3_kib("m=0"));
+    assert_eq!(
+        replies,
+        vec!["\x1b_Gi=1;EFBIG:too much data in the transmission\x1b\\".to_string()]
+    );
+    assert!(terminal.images.graphics.transfer.is_none());
+    assert_eq!(terminal.images.count(), 0);
+}
+
+#[test]
+fn a_window_that_connects_during_a_dropped_transmission_drops_the_rest_of_it_too() {
+    let mut shell_host = terminal_with_short_transfers();
+    shell_host.print(&chunk_of_3_kib("a=T,f=100,i=1,m=1"));
+    shell_host.print(&chunk_of_3_kib("m=1"));
+    let mut window = terminal_with_short_transfers();
+    window.print(&shell_host.images.state());
+
+    let last = chunk_of_3_kib("m=0");
+    let replies = shell_host.print(&last);
+    assert_eq!(window.print(&last), replies);
+    assert!(replies[0].contains("EFBIG"));
+}
+
+#[test]
 fn a_delete_by_id_takes_the_placement_away_and_keeps_the_image_until_an_uppercase_delete() {
     let mut terminal = Terminal::new();
     terminal.print(&command("a=T,f=100,i=5,q=1", &png(2, 2)));

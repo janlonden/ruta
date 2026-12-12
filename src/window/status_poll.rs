@@ -3,7 +3,7 @@
 //! applies what a round of `status_poll` returns. The rounds share one timer with the folder
 //! poll (`RutaWindow::poll`). This module is in the shell.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use gpui::{AsyncWindowContext, Context, WeakEntity, Window};
 
@@ -15,10 +15,6 @@ use crate::pty::Pty;
 use crate::settings;
 use crate::status::Round;
 use crate::status_poll::Probed;
-
-/// How often the window asks for the command in the foreground of each terminal. Nothing
-/// signals a change of the foreground process group, so the window polls it.
-pub(crate) const STATUS_INTERVAL: Duration = Duration::from_millis(500);
 
 /// What a round of the status poll takes from the background executor.
 struct RoundInput {

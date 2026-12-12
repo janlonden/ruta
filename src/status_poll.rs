@@ -16,6 +16,10 @@ use crate::process_probe::Answer;
 use crate::shell_integration::{CommandReport, EndedCommand};
 use crate::status::{Found, Round};
 
+/// How often the window asks for the command in the foreground of each terminal. Nothing
+/// signals a change of the foreground process group, so the window polls it.
+pub(crate) const STATUS_INTERVAL: Duration = Duration::from_millis(500);
+
 /// What a round of the poll learned of one terminal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Probed {
