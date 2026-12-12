@@ -63,6 +63,7 @@ impl RutaWindow {
     /// terminal is minimized. A click on an entry restores its terminal, and a click on "+N"
     /// opens the command palette, which lists every minimized terminal first.
     pub(super) fn render_minimized_bar(
+        &self,
         mut minimized: Vec<MinimizedTerminal>,
         shown: usize,
         window: &Window,
@@ -75,7 +76,7 @@ impl RutaWindow {
             .into_iter()
             .enumerate()
             .map(|(position, terminal)| {
-                let key = shown_key(&RestoreMinimized(position), None, window);
+                let key = shown_key(&RestoreMinimized(position), &self.focus_handle, window);
                 let id = terminal.id;
                 div()
                     .flex()
