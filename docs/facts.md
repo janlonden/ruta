@@ -17,6 +17,7 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, toml_edit, the three platforms a
 - GPUI keeps the decode of an image file by its path until `App::remove_asset::<ImgResourceLoader>` drops it, so `img()` shows a file that changed on disk only after that. The decode's texture stays in the window's atlas until `App::drop_image`.
 - `text_ellipsis_start()` and `text_ellipsis_middle()` truncate text at the start and in the middle. `Keystroke::parse` takes a `&'static str`. `ScrollWheelEvent` and `on_scroll_wheel` are deprecated names of `ScrollEvent` and `on_scroll`, and clippy's `-D warnings` fails on them.
 - On X11 and Wayland the platform `prompt` returns `None`, so GPUI draws its own fallback dialog. Ruta installs `confirmation_view::install` as the prompt builder there.
+- `Window::titlebar_double_click` does something on macOS only, where it follows the system's setting for a double click on a title bar. On X11 and Wayland `Window::zoom_window` maximizes the window or restores it, so the toolbar calls that on Linux.
 - On Windows GPUI implements `open_url`, `reveal_path`, `open_with_system` and toasts, and registers the AppUserModelID under `HKCU\Software\Classes\AppUserModelId`. `appears_transparent` hides the system title bar. A release build needs `fxc.exe` from the Windows SDK. GPUI's source says Ctrl+Shift+0 can't be triggered.
 - The app uses `NullHttpClient`, so GPUI itself makes no request.
 - `App::shutdown` calls each `on_app_quit` handler before it clears the windows, so the synchronous part of a handler runs while every window and view is alive, and a view that a quit drops is dropped after it.
@@ -34,6 +35,7 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, toml_edit, the three platforms a
 - `HeadlessAppContext` has no `debug_bounds`, and the `TestAppContext` of `#[gpui::test]` lays out with `NoopTextSystem`, so its text widths are wrong. `TestAppContext::build_with_text_system(TestDispatcher::new(0), None, crate::test_text_system())` gives real text widths and `debug_bounds` (`src/window/tests/toolbar.rs`).
 - `VisualTestContext::debug_bounds` takes a `&'static str`, so a selector built at runtime needs `Box::leak`.
 - `open_url` records the URL, and `VisualTestContext::opened_url()` returns it. `reveal_path` and `open_with_system` panic, so Ruta records those in the `Handoffs` global. `cursor_style()` is `pub(crate)`, so no test checks the pointer.
+- The test window's `zoom` and `start_window_move` panic with `unimplemented!`, so a window test doesn't press the toolbar's drag area, and `toolbar::press` decides what a press on it does.
 - `FakeHttpClient` counts requests.
 - `get_menus` returns `Some` of an empty list until `set_menus` runs.
 - A prompt of the default builder is queued. `pending_prompt()` returns its message and detail, and `simulate_prompt_answer(label)` answers it. After `confirmation_view::install` the prompt is drawn in the window, and `window.has_active_prompt()` says whether it is open.

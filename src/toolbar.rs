@@ -1,8 +1,9 @@
 //! The layout of the toolbar from `docs/design.md`, sections "Toolbar", "Minimized terminals",
 //! "Updates" and "Claude Code's notifications": which items show and how wide each one is,
-//! from the widths the items want and the room the window gives. This module is in the pure
-//! core.
+//! from the widths the items want and the room the window gives, and what a press on the
+//! toolbar does to the window. This module is in the pure core.
 
+use crate::command::Platform;
 use crate::status::{Ending, Mark, MinimizedTerminal};
 
 /// The widths the toolbar's items take when they have all the room they want, in logical
@@ -370,6 +371,29 @@ fn urgency(mark: Mark) -> u8 {
         Mark::Ended(Ending::Finished) => 2,
         Mark::Ended(Ending::Failed) => 3,
         Mark::Attention => 4,
+    }
+}
+
+/// What a press of the left button on the toolbar does to the window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ToolbarPress {
+    /// The window follows the pointer until the button goes up.
+    MoveWindow,
+    /// The system does what a double click on a title bar does. On Windows the system does
+    /// it by itself, because the toolbar is the window's drag area.
+    TitleBarDoubleClick,
+    /// The window maximizes, or restores when it is maximized.
+    ZoomWindow,
+}
+
+/// What the press with `click_count` of a run of clicks on the toolbar does on `platform`
+/// (`docs/design.md`, Toolbar). GPUI does nothing for a title bar's double click on Linux, so
+/// the window maximizes or restores itself there, as Windows does.
+pub(crate) fn press(platform: Platform, click_count: usize) -> ToolbarPress {
+    match (click_count, platform) {
+        (2, Platform::MacOs | Platform::Windows) => ToolbarPress::TitleBarDoubleClick,
+        (2, Platform::Linux) => ToolbarPress::ZoomWindow,
+        _ => ToolbarPress::MoveWindow,
     }
 }
 

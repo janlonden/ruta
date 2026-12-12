@@ -180,7 +180,7 @@ Claude Code sends nothing to Ruta when it waits for the user, because its defaul
   9. The notifications pill hides.
   10. The update pill drops its label and shows only the glyph `↓`, with its label in a tooltip.
 - The widths of 12, 16 and 24 characters are those of SF Mono at 12 pixels, and they grow with the font size like the other toolbar sizes.
-- Dragging the toolbar moves the window. A double click on it does what a double click on a title bar does on the system, and on Windows it maximizes the window or restores it.
+- Dragging the toolbar moves the window. A double click on it does what a double click on a title bar does on macOS, by the system's setting. On Linux and Windows it maximizes the window or restores it.
 
 ## Sidebar
 

@@ -412,3 +412,32 @@ fn the_items_never_take_more_than_the_room_until_everything_but_the_more_entry_h
         }
     }
 }
+
+#[test]
+fn a_double_click_on_the_toolbar_maximizes_or_restores_the_window_on_linux() {
+    assert_eq!(press(Platform::Linux, 2), ToolbarPress::ZoomWindow);
+}
+
+#[test]
+fn a_double_click_on_the_toolbar_does_what_the_system_does_on_macos_and_windows() {
+    for platform in [Platform::MacOs, Platform::Windows] {
+        assert_eq!(
+            press(platform, 2),
+            ToolbarPress::TitleBarDoubleClick,
+            "{platform:?}"
+        );
+    }
+}
+
+#[test]
+fn a_press_on_the_toolbar_that_is_not_a_double_click_moves_the_window() {
+    for platform in [Platform::MacOs, Platform::Linux, Platform::Windows] {
+        for click_count in [1, 3] {
+            assert_eq!(
+                press(platform, click_count),
+                ToolbarPress::MoveWindow,
+                "{platform:?} {click_count}"
+            );
+        }
+    }
+}
