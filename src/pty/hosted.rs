@@ -482,7 +482,10 @@ pub(super) fn tty_options(
         ("RUTA".into(), "1".into()),
     ]);
     #[cfg(unix)]
-    if let Some(path) = path_for_shells() {
+    if let Some(path) = std::env::var_os("PATH")
+        .map(|path| shells_path(&path, std::env::var_os("HOME").as_deref(), user_env))
+        .and_then(|path| path.into_string().ok())
+    {
         env.insert("PATH".into(), path);
     }
     // The tests' shells keep their history out of the user's history file.
@@ -596,22 +599,14 @@ pub(crate) fn write_startup_files(startup_files: &Path) -> anyhow::Result<()> {
     })
 }
 
-/// The PATH for the shells, or `None` to leave the app's PATH as it is. An app started from
-/// the Dock gets only the system's folders on PATH. Claude Code, pipx and uv install their
-/// commands in `~/.local/bin`, and the user's startup files may not add it. Herdr puts it on
-/// PATH for its shells, so a user of Herdr doesn't notice. `docs/design.md`, section
-/// "Terminal features", has the rule.
-#[cfg(unix)]
-fn path_for_shells() -> Option<String> {
-    let path = std::env::var_os("PATH")?;
-    let home = std::env::var_os("HOME")?;
-    with_local_bin(&path, Path::new(&home))?.into_string().ok()
-}
-
 /// The PATH that Ruta's shells get, from the app's `path` and `home` and the `[env]` table
 /// `user_env`: the table's PATH, else on macOS and Linux `path` with `~/.local/bin` in front
-/// where `with_local_bin` puts it, else `path`. The check of the config file's `shell` key
-/// looks for the program on it (`docs/design.md`, Terminal features).
+/// where `with_local_bin` puts it, else `path`. The shell host starts each shell with it, and
+/// the check of the config file's `shell` key looks for the program on it (`docs/design.md`,
+/// Terminal features). An app started from the Dock gets only the system's folders on PATH.
+/// Claude Code, pipx and uv install their commands in `~/.local/bin`, and the user's startup
+/// files may not add it. Herdr puts it on PATH for its shells, so a user of Herdr doesn't
+/// notice.
 pub(crate) fn shells_path(
     path: &OsStr,
     home: Option<&OsStr>,
