@@ -47,6 +47,8 @@ impl RutaWindow {
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     this.press_title(id, event.position, window, cx);
+                    // The window would take the keyboard back from the terminal.
+                    window.prevent_default();
                 }),
             )
             .on_mouse_down(
