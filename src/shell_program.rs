@@ -43,8 +43,10 @@ impl Shell {
 /// (`shell_quoting`) and which shell integration it gets (ADR 0005).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ShellKind {
-    /// sh, bash, zsh, fish and every other shell that isn't PowerShell or cmd.
+    /// sh, bash, zsh and every other shell that isn't fish, PowerShell or cmd.
     Posix,
+    /// fish, which reads quotes and escapes in its own way.
+    Fish,
     /// PowerShell 7 (`pwsh`) and Windows PowerShell (`powershell`).
     PowerShell,
     /// The Windows command processor, `cmd`.
@@ -57,9 +59,8 @@ impl ShellKind {
         match ShellName::of_program(program) {
             ShellName::PowerShell => ShellKind::PowerShell,
             ShellName::Cmd => ShellKind::Cmd,
-            ShellName::Zsh | ShellName::Bash | ShellName::Fish | ShellName::Other => {
-                ShellKind::Posix
-            }
+            ShellName::Fish => ShellKind::Fish,
+            ShellName::Zsh | ShellName::Bash | ShellName::Other => ShellKind::Posix,
         }
     }
 }

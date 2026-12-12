@@ -37,7 +37,7 @@ fn the_kind_follows_the_file_name_of_the_shell_program() {
     for (program, kind) in [
         ("/bin/zsh", ShellKind::Posix),
         ("bash", ShellKind::Posix),
-        ("/opt/homebrew/bin/fish", ShellKind::Posix),
+        ("/opt/homebrew/bin/fish", ShellKind::Fish),
         ("nu", ShellKind::Posix),
         ("pwsh.exe", ShellKind::PowerShell),
         ("/usr/local/bin/pwsh", ShellKind::PowerShell),

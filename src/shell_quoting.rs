@@ -11,6 +11,7 @@ use crate::shell_program::ShellKind;
 pub(crate) fn quoted_path(path: &Path, kind: ShellKind) -> String {
     match kind {
         ShellKind::Posix => posix_quoted(path.as_os_str().as_encoded_bytes()),
+        ShellKind::Fish => fish_quoted(path.as_os_str().as_encoded_bytes()),
         ShellKind::PowerShell => powershell_quoted(&path.to_string_lossy()),
         ShellKind::Cmd => cmd_quoted(&path.to_string_lossy()),
     }
@@ -77,6 +78,75 @@ fn escaped_character(character: char) -> String {
 /// follows stays a character of its own.
 fn hex_escaped(byte: u8) -> String {
     format!(r"\x{byte:02x}")
+}
+
+/// A part of a path as fish reads it: a character inside single quotes, or an escape outside
+/// them.
+enum FishPart {
+    Quoted(char),
+    Escape(String),
+}
+
+/// The path `bytes` as fish reads it. A path of plain characters stays as it is, and a path
+/// with another character goes in single quotes, where fish reads `\\` and `\'` as escapes. fish
+/// has no `$'…'`, so a control character and a byte that isn't UTF-8 go between the quoted
+/// parts as fish's escapes.
+fn fish_quoted(bytes: &[u8]) -> String {
+    if let Ok(path) = std::str::from_utf8(bytes)
+        && path.chars().all(is_plain)
+    {
+        return path.to_string();
+    }
+    let parts = bytes.utf8_chunks().flat_map(|chunk| {
+        let valid = chunk.valid().chars().map(|character| {
+            if character.is_control() {
+                FishPart::Escape(fish_escaped(character))
+            } else {
+                FishPart::Quoted(character)
+            }
+        });
+        // fish reads `\X` with two hex digits as a byte in fish 3 and fish 4.
+        let invalid = chunk
+            .invalid()
+            .iter()
+            .map(|&byte| FishPart::Escape(format!(r"\X{byte:02x}")));
+        valid.chain(invalid)
+    });
+    let (text, in_quotes) = parts.fold(
+        (String::with_capacity(bytes.len() + 2), false),
+        |(mut text, in_quotes), part| match part {
+            FishPart::Quoted(character) => {
+                if !in_quotes {
+                    text.push('\'');
+                }
+                if matches!(character, '\\' | '\'') {
+                    text.push('\\');
+                }
+                text.push(character);
+                (text, true)
+            }
+            FishPart::Escape(escape) => {
+                if in_quotes {
+                    text.push('\'');
+                }
+                text.push_str(&escape);
+                (text, false)
+            }
+        },
+    );
+    if in_quotes { text + "'" } else { text }
+}
+
+/// The control character `character` as fish's escape. Above `\x7f`, fish 3 rejects `\x` and
+/// fish 4 reads it as a byte, so a control character there gets `\u`. An escape is always followed by another escape or a
+/// quote, so a digit after it never joins its number.
+fn fish_escaped(character: char) -> String {
+    match character {
+        '\t' => r"\t".to_string(),
+        '\n' => r"\n".to_string(),
+        ascii if ascii.is_ascii() => format!(r"\x{:02x}", u32::from(ascii)),
+        other => format!(r"\u{:04x}", u32::from(other)),
+    }
 }
 
 /// Whether a POSIX shell reads `character` as itself anywhere in a word of a path.

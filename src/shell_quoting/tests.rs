@@ -138,3 +138,48 @@ fn cmd_doubles_the_backslashes_before_a_closing_quote_so_a_program_keeps_them() 
         Some(r#""C:\my files\\" "#)
     );
 }
+
+#[test]
+fn fish_gets_a_plain_path_as_it_is_and_another_in_single_quotes_with_its_escapes() {
+    assert_eq!(
+        typed_for(ShellKind::Fish, "/tmp/notes.txt").as_deref(),
+        Some("/tmp/notes.txt ")
+    );
+    assert_eq!(
+        typed_for(ShellKind::Fish, "/tmp/a\\").as_deref(),
+        Some(r"'/tmp/a\\' ")
+    );
+    assert_eq!(
+        typed_for(ShellKind::Fish, r"/tmp/it's $HOME\\n").as_deref(),
+        Some(r"'/tmp/it\'s $HOME\\\\n' ")
+    );
+}
+
+#[test]
+fn fish_gets_a_control_character_as_an_escape_outside_the_quotes() {
+    assert_eq!(
+        typed_for(ShellKind::Fish, "/tmp/a\tb").as_deref(),
+        Some(r"'/tmp/a'\t'b' ")
+    );
+    assert_eq!(
+        typed_for(ShellKind::Fish, "/tmp/\x1b[31mred\n").as_deref(),
+        Some(r"'/tmp/'\x1b'[31mred'\n ")
+    );
+    assert_eq!(
+        typed_for(ShellKind::Fish, "/tmp/\u{85}\u{7f}1").as_deref(),
+        Some(r"'/tmp/'\u0085\x7f'1' ")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn fish_gets_a_byte_that_is_not_utf_8_as_a_byte_escape() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let path = PathBuf::from(OsStr::from_bytes(b"/tmp/caf\xe9 1"));
+    assert_eq!(
+        dropped_paths(&[path], ShellKind::Fish).as_deref(),
+        Some(r"'/tmp/caf'\Xe9' 1' ")
+    );
+}
