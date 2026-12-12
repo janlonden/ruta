@@ -61,6 +61,7 @@ mod sheet;
 #[cfg(target_os = "macos")]
 mod shots;
 mod sidebar;
+mod sidebar_rows;
 mod sidebar_width;
 mod terminals;
 mod text_lines;
