@@ -1250,13 +1250,13 @@ mod toolbar;
 mod updates;
 mod welcome;
 mod window_buttons;
+pub(crate) use crate::status_poll::STATUS_INTERVAL;
 pub(crate) use claude_session::find_claude_sessions;
 #[cfg(all(test, unix))]
 pub(crate) use claude_session::set_claude_sessions_folder;
 pub(crate) use notifications::start_notifications;
 #[cfg(test)]
 pub(crate) use sidebar_edge::tests::drag_sidebar_edge;
-pub(crate) use status_poll::STATUS_INTERVAL;
 
 mod saving;
 mod shell_host;

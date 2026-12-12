@@ -86,13 +86,34 @@ pub(crate) struct Images {
     graphics: Graphics,
 }
 
+/// The most bytes of data that a transmission in chunks holds: what one string that the scanner
+/// keeps carries in base64, as for a multipart file of iTerm2. A program can send chunks
+/// without end, and the window and the shell host would each hold all of them.
+const LONGEST_TRANSFER: usize = scanner::LONGEST_STRING / 4 * 3;
+
 /// A transmission whose data comes in chunks (`m=1`).
 struct Transfer {
     /// The control data of its first chunk, which the later chunks act on.
     controls: kitty::Controls,
     /// The text of `controls` as it came, which the state of a shell host's terminal carries.
     control_text: Vec<u8>,
-    data: Vec<u8>,
+    /// The data so far, or `None` once it passed the longest transfer. A dropped transfer still
+    /// reads its chunks, so they start no new command, and its last chunk gets `EFBIG`.
+    data: Option<Vec<u8>>,
+}
+
+impl Transfer {
+    /// The transfer with `bytes` after its data, or with none once they pass `longest`.
+    fn with_chunk(self, bytes: &[u8], longest: usize) -> Transfer {
+        let data = self
+            .data
+            .filter(|data| data.len() + bytes.len() <= longest)
+            .map(|mut data| {
+                data.extend_from_slice(bytes);
+                data
+            });
+        Transfer { data, ..self }
+    }
 }
 
 /// A multipart file of iTerm2 whose `FileEnd` hasn't come yet.
@@ -120,6 +141,8 @@ struct Graphics {
     read_file: ReadFile,
     /// Changes with each change of the store, so a window decodes images only after one.
     version: u64,
+    /// `LONGEST_TRANSFER`, which a test sets lower to pass it with little data.
+    longest_transfer: usize,
 }
 
 impl Images {
@@ -134,6 +157,7 @@ impl Images {
                 cell: cell_size(size),
                 read_file,
                 version: 0,
+                longest_transfer: LONGEST_TRANSFER,
             },
         }
     }

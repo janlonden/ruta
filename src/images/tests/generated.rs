@@ -31,9 +31,9 @@ enum Rule {
     /// It draws nothing, and gets a reply with `EINVAL` when it names an image and `q` lets
     /// errors through: shared memory, animation, Unicode placeholders and relative placements.
     Unsupported { replies: bool },
-    /// It leaves the cursor where it is (`C=1`).
+    /// It leaves the cursor at the placement's first cell (`C=1`).
     CursorStays,
-    /// A sixel image: no reply, and the cursor stays in its column.
+    /// A sixel image: no reply, and the cursor stays in the image's first column.
     Sixel,
     /// An inline file that draws nothing and gets no reply: a download, or a part without a
     /// multipart file before it.
@@ -157,9 +157,7 @@ fn kitty(random: &mut Random) -> Generated {
             }
         }
         7 => {
-            // A transmission in chunks, with a later chunk after the first. Its chunks stay
-            // small, so how much data a transmission may hold is left out until ticket 0901
-            // decides it.
+            // A transmission in chunks, with a later chunk after the first.
             let encoded = base64::encode(&data);
             let half = encoded.len() / 2 / 4 * 4;
             let mut bytes =
@@ -447,6 +445,11 @@ fn check_rule(
                 "{replies:?}: {context}"
             );
         }
+        // A cursor that waits at the right edge moves to the next line before any image, and
+        // the scroll that this move may make leaves its line unknown here.
+        Rule::CursorStays if before.wraps => {
+            assert_eq!(terminal.cursor().1, 0, "{context}");
+        }
         Rule::CursorStays => {
             assert_eq!(
                 terminal.cursor(),
@@ -456,10 +459,11 @@ fn check_rule(
         }
         Rule::Sixel => {
             assert_eq!(replies, &[] as &[String], "{context}");
+            let column = if before.wraps { 0 } else { before.cursor.1 };
             assert_eq!(
                 terminal.cursor().1,
-                before.cursor.1,
-                "the cursor left its column: {context}"
+                column,
+                "the cursor left the image's column: {context}"
             );
         }
         Rule::InlineNothing => {

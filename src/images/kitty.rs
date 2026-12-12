@@ -259,6 +259,7 @@ const NO_SIZE: Error = Error::new("EINVAL", "raw pixels need the width s and the
 const SHORT_DATA: Error = Error::new("ENODATA", "Insufficient image data");
 pub(crate) const TOO_BIG: Error =
     Error::new("EFBIG", "the image is larger than the limit of 64 MiB");
+pub(crate) const TOO_MUCH_DATA: Error = Error::new("EFBIG", "too much data in the transmission");
 const EMPTY_SOURCE: Error = Error::new("EINVAL", "the source rectangle is empty");
 const ID_AND_NUMBER: Error = Error::new("EINVAL", "an id and a number together");
 pub(crate) const NO_ANIMATION: Error = Error::new("EINVAL", "animation is not supported");
