@@ -512,16 +512,27 @@ fn the_first_click_on_an_unfocused_terminal_only_focuses_it(cx: &mut TestAppCont
     assert!(selection(&window, left, &mut cx).is_some());
 }
 
+/// Whether the last frame drew an element with the debug selector `selector`.
+fn drew(selector: String, cx: &mut VisualTestContext) -> bool {
+    // GPUI keeps a debug selector for the whole test, so the name lives as long.
+    cx.debug_bounds(selector.leak()).is_some()
+}
+
 #[gpui::test]
 fn a_click_in_an_unfocused_terminal_draws_it_focused_with_no_further_event(
     cx: &mut TestAppContext,
 ) {
     let (window, mut cx, left) = two_terminals("click-draws-focus", cx);
+    let right = focused(&window, &mut cx);
     // GPUI calls focus listeners only while the window is active.
     super::attention::activate(&window, &mut cx);
     cx.dispatch_action(crate::actions::RenameTerminal);
     cx.simulate_keystrokes(&crate::test_keys("r i g h t enter"));
     assert_eq!(cx.window_title().as_deref(), Some("right"));
+    write_to_shell(&window, left, b"printf '\\a'\r", &mut cx);
+    wait_for("the bell gives the attention mark", &mut cx, |cx| {
+        drew(format!("title-row-{}: Attention", left.0), cx)
+    });
 
     cx.simulate_click(text_point(1., 0.), Modifiers::default());
     cx.run_until_parked();
@@ -529,6 +540,12 @@ fn a_click_in_an_unfocused_terminal_draws_it_focused_with_no_further_event(
     // The system's title comes from the window's render, so it shows whether a frame drew
     // the new focus.
     assert_eq!(cx.window_title().as_deref(), Some("sh"));
+    assert!(drew(format!("terminal-{}: focused", left.0), &mut cx));
+    assert!(drew(format!("terminal-{}: unfocused", right.0), &mut cx));
+    assert!(drew(format!("title-text-{}: focused", left.0), &mut cx));
+    // The title of a terminal without the focus is dim.
+    assert!(drew(format!("title-text-{}: unfocused", right.0), &mut cx));
+    assert!(drew(format!("title-row-{}: Idle", left.0), &mut cx));
 }
 
 #[gpui::test]

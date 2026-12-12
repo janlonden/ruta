@@ -9,7 +9,7 @@ use gpui::{
     point, prelude::*, px,
 };
 
-use super::{OpenBox, RutaWindow};
+use super::{OpenBox, RutaWindow, focus_word};
 use crate::colors::Theme;
 use crate::grid::TerminalId;
 use crate::look::{
@@ -111,6 +111,7 @@ impl RutaWindow {
         let title: AnyElement = match self.renaming() {
             Some(renaming) if renaming.id == id => renaming.field.clone().into_any_element(),
             _ => div()
+                .debug_selector(move || format!("title-text-{}: {}", id.0, focus_word(focused)))
                 .min_w_0()
                 .overflow_hidden()
                 .text_ellipsis()
@@ -121,6 +122,7 @@ impl RutaWindow {
                 .into_any_element(),
         };
         div()
+            .debug_selector(move || format!("title-row-{}: {mark:?}", id.0))
             .flex()
             .flex_none()
             .items_center()

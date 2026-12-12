@@ -1027,6 +1027,7 @@ impl RutaWindow {
             .p(px(insets.gap))
             .child(
                 div()
+                    .debug_selector(move || format!("terminal-{}: {}", id.0, focus_word(focused)))
                     .relative()
                     .size_full()
                     .bg(look::hsla(theme.terminal(focused)))
@@ -1274,6 +1275,12 @@ impl GridFrame {
             viewport.height - px(self.toolbar_height + padding.top + padding.bottom),
         )
     }
+}
+
+/// How a debug selector names the look of a terminal with the focus or without it, so a window
+/// test can read which look the last frame drew.
+fn focus_word(focused: bool) -> &'static str {
+    if focused { "focused" } else { "unfocused" }
 }
 
 /// A layer over the whole window that keeps the mouse from what lies under it, as the backdrop
