@@ -39,8 +39,9 @@ pub(crate) fn dragged(x: f32, room: Room) -> u16 {
 }
 
 impl Room {
-    /// The least width: 20 characters, or the width the toolbar's labels need, so they never
-    /// reach over the grid.
+    /// The least width: 20 characters, or the width the toolbar's labels need. Half the window
+    /// wins over it, so the labels reach over the grid when half the window is narrower than
+    /// they need.
     fn narrowest(self) -> f32 {
         (f32::from(MIN_CHARACTERS) * self.character).max(self.labels)
     }
