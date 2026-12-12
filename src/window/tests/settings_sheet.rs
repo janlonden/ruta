@@ -297,6 +297,34 @@ fn the_longest_explanation_ends_above_the_pill_that_opens_the_config_file(cx: &m
     );
 }
 
+#[test]
+fn the_settings_sheet_keeps_its_height_as_the_selection_moves_to_a_longer_explanation() {
+    let mut app = super::toolbar::app_with_real_text();
+    let (_window, mut cx) = open(&testing::folder("settings-height"), &mut app);
+    // Wide enough for the sheet at both sizes, so no explanation wraps onto a fourth line.
+    cx.simulate_resize(size(px(1600.), px(900.)));
+    for font_size in [12., 16.] {
+        change_config(&format!("[font]\nsize = {font_size}"), &mut cx);
+        press("cmd-,", &mut cx);
+        let with_font = bounds("settings-sheet", &mut cx);
+        let font_explanation = bounds("settings-explanation", &mut cx);
+        // From "Font" to "Theme for light", whose explanation has two lines under its key.
+        press("down down down", &mut cx);
+        let with_theme = bounds("settings-sheet", &mut cx);
+        let theme_explanation = bounds("settings-explanation", &mut cx);
+        assert!(
+            theme_explanation.size.height > font_explanation.size.height,
+            "the explanation of the theme has more lines at size {font_size}"
+        );
+        assert_eq!(
+            with_theme.bottom(),
+            with_font.bottom(),
+            "the sheet keeps its height at size {font_size}"
+        );
+        press("escape", &mut cx);
+    }
+}
+
 /// The screenshot window has the light theme.
 mod screenshots {
     use super::*;
@@ -318,5 +346,38 @@ mod screenshots {
         // the veil beside it dims the terminal under it.
         assert!(area_is(&image, 165.0..175.0, 90.0..120.0, background));
         assert!(!area_has(&image, 800.0..820.0, 90.0..120.0, is(background)));
+    }
+
+    #[test]
+    fn a_text_rows_field_shows_its_selected_value_at_the_right_end_of_the_row() {
+        let (mut cx, window) = open_headless(
+            &testing::folder("shot-settings-field"),
+            size(px(900.), px(480.)),
+            RutaWindow::without_sidebar,
+        );
+        dispatch(&mut cx, window, crate::actions::Settings);
+        dispatch(&mut cx, window, crate::actions::SelectNext);
+        dispatch(&mut cx, window, crate::actions::Confirm);
+        let image = screenshot(&mut cx, window);
+        dump(&image, "settings-field");
+        // The field of "Font size" holds "12" in the selected row, whose label and value have
+        // the text color. The sheet runs from 160 to 740 in the grid's middle, and a row's text
+        // ends 6 and 12 pixels inside its right edge, at 722. The rows lie from 120 to 340,
+        // between the pills that have the selected row's background too.
+        let theme = Theme::light();
+        let fill = look::selection(&theme, theme.terminal_background);
+        let (_, ys) = extent_where(&image, 160.0..740.0, 120.0..340.0, near(fill.into()));
+        let ys = ys.start as f32 / SCALE..ys.end as f32 / SCALE;
+        let (xs, _) = extent_where(
+            &image,
+            160.0..740.0,
+            ys,
+            near(look::hsla(theme.foreground).into()),
+        );
+        let right = xs.end as f32 / SCALE;
+        assert!(
+            (712.0..=722.0).contains(&right),
+            "the value in the field ends at {right}, at the row's right end"
+        );
     }
 }

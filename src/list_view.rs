@@ -282,6 +282,7 @@ pub(crate) fn frame_with(
 ) -> Div {
     let query_line = query_line(query, beside, cx);
     look::box_over_grid(cx)
+        .debug_selector(|| "list-box".into())
         .key_context(PALETTE_CONTEXT)
         .map(text_field::with_field_events)
         .w(px(look::scaled(PALETTE_WIDTH, cx)))
@@ -308,7 +309,13 @@ pub(crate) fn query_line(query: &QueryField, beside: Option<AnyElement>, cx: &mu
         .px(px(QUERY_PADDING_X))
         .pt(px(QUERY_PADDING_TOP))
         .pb(px(QUERY_PADDING_BOTTOM))
-        .child(div().flex_1().min_w_0().child(query.field(cx)))
+        .child(
+            div()
+                .debug_selector(|| "query-field".into())
+                .flex_1()
+                .min_w_0()
+                .child(query.field(cx)),
+        )
         .children(beside.map(|beside| div().flex_none().whitespace_nowrap().child(beside)))
 }
 
