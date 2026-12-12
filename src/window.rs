@@ -1025,59 +1025,53 @@ impl RutaWindow {
             return None;
         };
         Some(deferred(
-            Self::backdrop(
-                div().child(view),
-                &[MouseButton::Left],
-                Self::click_outside_box,
-                cx,
-            )
-            .flex()
-            .justify_center()
-            .pt(px(look::toolbar_height(cx) + LIST_OVER_GRID_TOP)),
+            Self::backdrop(div().child(view), Self::click_outside_box, cx)
+                .flex()
+                .justify_center()
+                .pt(px(look::toolbar_height(cx) + LIST_OVER_GRID_TOP)),
         ))
     }
 
-    /// A layer over the whole window with `content` on it. A press of one of `buttons` beside
-    /// the content runs `close`, and a press on the content stays there.
+    /// A layer over the whole window with a box over the grid on it. A press of any mouse
+    /// button beside the box runs `close`, and a press on the box stays there
+    /// (`docs/design.md`, Mouse).
     fn backdrop(
         content: Div,
-        buttons: &[MouseButton],
         close: fn(&mut Self, &mut Window, &mut Context<Self>),
         cx: &Context<Self>,
     ) -> Div {
-        Self::closing_layer(buttons, close, cx).child(keeps_presses(content, buttons))
+        div()
+            .absolute()
+            .inset_0()
+            .occlude()
+            .on_any_mouse_down(cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                close(this, window, cx);
+            }))
+            .child(content.on_any_mouse_down(|_, _, cx| cx.stop_propagation()))
     }
 
     /// The veil over the grid behind a sheet, the preview's or the settings sheet's, with the
-    /// sheet's margin. A press of one of `buttons` on it runs `close`.
+    /// sheet's margin. A press of one of `buttons` on it runs `close`. The sheet on it keeps
+    /// its own presses through `keeps_presses`.
     fn veil(
         buttons: &[MouseButton],
         close: fn(&mut Self, &mut Window, &mut Context<Self>),
         cx: &Context<Self>,
     ) -> Div {
         let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
-        Self::closing_layer(buttons, close, cx)
-            .bg(veil)
-            .p(px(SHEET_MARGIN))
-    }
-
-    /// A layer over the whole window where a press of one of `buttons` runs `close`. Content
-    /// on it keeps its own presses through `keeps_presses`.
-    fn closing_layer(
-        buttons: &[MouseButton],
-        close: fn(&mut Self, &mut Window, &mut Context<Self>),
-        cx: &Context<Self>,
-    ) -> Div {
+        let layer = div().absolute().inset_0().occlude();
         buttons
             .iter()
-            .fold(div().absolute().inset_0().occlude(), |backdrop, &button| {
-                backdrop.on_mouse_down(
+            .fold(layer, |layer, &button| {
+                layer.on_mouse_down(
                     button,
                     cx.listener(move |this, _: &MouseDownEvent, window, cx| {
                         close(this, window, cx);
                     }),
                 )
             })
+            .bg(veil)
+            .p(px(SHEET_MARGIN))
     }
 
     /// The problems with the config file and the shell, over the bottom of the grid until

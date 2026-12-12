@@ -2,8 +2,8 @@
 //! shell.
 
 use gpui::{
-    App, AppContext, ClipboardItem, Context, FocusHandle, Focusable, IntoElement, MouseButton,
-    Pixels, Point, Window, deferred, div, prelude::*, px,
+    App, AppContext, ClipboardItem, Context, FocusHandle, Focusable, IntoElement, Pixels, Point,
+    Window, deferred, div, prelude::*, px,
 };
 
 use super::{OpenBox, RutaWindow, SubscribedView, sidebar};
@@ -197,11 +197,6 @@ impl RutaWindow {
             .left(px(at.x))
             .top(px(at.y))
             .child(view.clone());
-        Some(deferred(Self::backdrop(
-            menu,
-            &[MouseButton::Left, MouseButton::Right],
-            Self::click_outside_box,
-            cx,
-        )))
+        Some(deferred(Self::backdrop(menu, Self::click_outside_box, cx)))
     }
 }

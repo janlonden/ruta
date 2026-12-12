@@ -107,6 +107,27 @@ fn a_click_outside_closes_the_menu_and_runs_nothing(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_press_of_any_button_outside_the_menu_or_the_palette_closes_it(cx: &mut TestAppContext) {
+    let (window, mut cx, first) = two_terminals("menu-outside-buttons", cx);
+    let grid = bounds("grid", &mut cx);
+    // The menu opens at the title's middle and the palette near the window's top.
+    let outside = grid.bottom_right() - gpui::point(px(10.), px(10.));
+    let back = MouseButton::Navigate(gpui::NavigationDirection::Back);
+    for button in [MouseButton::Right, MouseButton::Middle, back] {
+        right_click(title_bounds(first, &mut cx).center(), &mut cx);
+        cx.simulate_mouse_down(outside, button, Modifiers::default());
+        cx.simulate_mouse_up(outside, button, Modifiers::default());
+        assert!(menu_labels(&window, &mut cx).is_none(), "{button:?}");
+
+        press("cmd-shift-p", &mut cx);
+        cx.simulate_mouse_down(outside, button, Modifiers::default());
+        cx.simulate_mouse_up(outside, button, Modifiers::default());
+        assert!(!palette_is_open(&window, &mut cx), "{button:?}");
+    }
+    assert_eq!(rects(&window, &mut cx).len(), 2);
+}
+
+#[gpui::test]
 fn a_click_on_an_item_runs_it(cx: &mut TestAppContext) {
     let (window, mut cx, first) = two_terminals("menu-click", cx);
     right_click(title_bounds(first, &mut cx).center(), &mut cx);
