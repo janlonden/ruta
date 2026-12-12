@@ -535,7 +535,7 @@ ADR 0007 has the reasons for this section.
 
 ## Left out of version 1
 
-- Agent features. Ruta treats a terminal that runs Claude Code apart from the others in two ways only. It offers to turn on Claude Code's notifications (see "Claude Code's notifications"), and it types `claude --resume <id>` into the new shell of a terminal that ran Claude Code, after a restart (see "Windows and quitting") and at a reopen (see "Grid and terminals").
+- Agent features. Ruta treats a terminal that runs Claude Code apart from the others in two ways only. It offers to turn on Claude Code's notifications (see "Claude Code's notifications"). To resume a session, it reads the id of the session of a Claude Code in a terminal's foreground at each status poll. When Claude Code was running in a terminal as its shell ended, Ruta types `claude --resume <id>` into the terminal's new shell after a restart (see "Windows and quitting") and at a reopen (see "Grid and terminals").
 - Workspaces and tabs
 - Staging, committing and editing
 - Automatic redistribution when a terminal opens or closes
