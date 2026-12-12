@@ -68,6 +68,8 @@ pub(crate) struct RutaWindow {
     /// The title the window last gave the system, so that a render asks the system again only
     /// when the focused terminal's title changed.
     window_title: String,
+    /// The minimized terminals' titles as the minimized bar shows them.
+    shown_titles: toolbar::ShownTitles,
     /// The terminal that this window opened for the install of an Update. A click on the
     /// update pill focuses it while it is open. A terminal with the same rename is not it,
     /// such as one the user renamed or one a launch restored (`docs/design.md`, Updates).
@@ -240,6 +242,7 @@ impl RutaWindow {
             sidebar: sidebar::WindowSidebar::new(window, cx),
             plain_commands: commands::plain_window_commands(),
             window_title: crate::APP_NAME.into(),
+            shown_titles: toolbar::ShownTitles::default(),
             focus_handle: cx.focus_handle(),
             _appearance: appearance,
             _bounds: bounds,
@@ -1203,6 +1206,8 @@ impl Render for RutaWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::bench::frame_started(cx);
         self.follow_window_title(window);
+        let minimized = self.arrangement.minimized_terminals();
+        self.shown_titles.follow(&minimized, window, cx);
         let theme = look::theme(cx);
         let sidebar_shown = self.sidebar_state(cx).shown;
         let terminals: Vec<AnyElement> = self
@@ -1226,7 +1231,7 @@ impl Render for RutaWindow {
             .map(|root| look::root_text(root, cx))
             .flex()
             .flex_col()
-            .child(self.render_toolbar(labels_width, window, cx))
+            .child(self.render_toolbar(minimized, labels_width, window, cx))
             .child(
                 div()
                     .flex_1()

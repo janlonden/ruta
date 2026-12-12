@@ -175,6 +175,56 @@ fn a_cut_title_in_the_minimized_bar_is_as_wide_as_its_22_characters_and_the_elli
     }
 }
 
+/// The toolbar draws on every frame, and a cut shapes the title again, so the minimized bar
+/// keeps a cut title while the title and the font stay, also when another terminal is
+/// minimized, and cuts it again at another font size. A cut that ran again would make a new
+/// string.
+#[test]
+fn the_minimized_bar_cuts_a_title_again_only_when_the_font_changes() {
+    let title = "A title that a program set which is far too long";
+    let mut app = app_with_real_text();
+    let (window, mut cx) = open_without_sidebar(&testing::folder("toolbar-kept-cut"), &mut app);
+    let minimize = |title: &str, cx: &mut VisualTestContext| {
+        press("cmd-t", cx);
+        cx.dispatch_action(RenameTerminal);
+        testing::type_at_once(title, cx);
+        cx.simulate_keystrokes("enter");
+        cx.dispatch_action(MinimizeTerminal);
+    };
+    let shown = |cx: &mut VisualTestContext| {
+        let position = minimized(&window, cx)
+            .iter()
+            .position(|terminal| terminal.title == title)
+            .unwrap();
+        window
+            .read_with(cx, |this, _| this.shown_titles.titles()[position].clone())
+            .unwrap()
+    };
+    minimize(title, &mut cx);
+    let cut = shown(&mut cx);
+    assert!(cut.ends_with('…'), "{cut:?} isn't cut");
+    let same = |other: &SharedString| other.as_ptr() == cut.as_ptr();
+    cx.simulate_resize(size(px(1200.), px(600.)));
+    cx.run_until_parked();
+    assert!(
+        same(&shown(&mut cx)),
+        "a frame with the same titles cuts again"
+    );
+    minimize("short", &mut cx);
+    assert_eq!(minimized(&window, &mut cx).len(), 2);
+    assert!(
+        same(&shown(&mut cx)),
+        "another minimized terminal cuts again"
+    );
+    cx.update(|_, cx| settings::set_font_size_change(4, cx));
+    cx.run_until_parked();
+    let bigger = shown(&mut cx);
+    assert!(
+        !same(&bigger) && bigger.ends_with('…'),
+        "a change of the font size keeps {bigger:?}"
+    );
+}
+
 #[test]
 fn the_toolbar_items_fit_beside_the_sidebar_at_every_width() {
     assert_items_fit(true, false, false);

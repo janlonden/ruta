@@ -59,12 +59,13 @@ impl RutaWindow {
     }
 
     /// The minimized bar at the right end of the toolbar, with the first `shown` of the
-    /// `minimized` terminals and a "+N" entry that counts the rest. It is empty while no
-    /// terminal is minimized. A click on an entry restores its terminal, and a click on "+N"
-    /// opens the command palette, which lists every minimized terminal first.
+    /// `minimized` terminals under their `titles` and a "+N" entry that counts the rest. It is
+    /// empty while no terminal is minimized. A click on an entry restores its terminal, and a
+    /// click on "+N" opens the command palette, which lists every minimized terminal first.
     pub(super) fn render_minimized_bar(
         &self,
         mut minimized: Vec<MinimizedTerminal>,
+        titles: &[SharedString],
         shown: usize,
         window: &Window,
         cx: &mut Context<Self>,
@@ -73,8 +74,9 @@ impl RutaWindow {
         let hidden = minimized.split_off(shown.min(minimized.len()));
         let entries: Vec<_> = minimized
             .into_iter()
+            .zip(titles)
             .enumerate()
-            .map(|(position, terminal)| {
+            .map(|(position, (terminal, title))| {
                 let key = shown_key(&RestoreMinimized(position), &self.focus_handle, window);
                 let id = terminal.id;
                 div()
@@ -88,7 +90,7 @@ impl RutaWindow {
                         div()
                             .debug_selector(move || format!("minimized-title-{position}"))
                             .whitespace_nowrap()
-                            .child(SharedString::from(terminal.title)),
+                            .child(title.clone()),
                     )
                     .children(key.map(|key| look::key_label(&key, &theme, cx)))
                     .cursor_pointer()
