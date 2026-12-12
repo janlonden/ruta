@@ -546,8 +546,8 @@ impl PreviewView {
             cx.new(|cx| {
                 EditorState::new(window, cx)
                     .language(language.to_string())
-                    // Kit draws the guides in its border color, the sheet's, so they showed
-                    // only as stripes across the marked line's gray.
+                    // Kit draws the guides in its border color, the sheet's, so they would
+                    // show nowhere but as stripes across the marked line's gray.
                     .indent_guides(false)
                     .default_value(text.to_string())
             })

@@ -113,16 +113,16 @@ pub(crate) fn key_bindings(cx: &App) -> Vec<KeyBinding> {
 /// Look): its bar takes Kit's popover color and its field Kit's input color, for the field's
 /// frame and, in dark mode, its fill. So both are the preview's background. Of the Kit views
 /// that Ruta draws, only the tooltip reads the popover color too, and `tooltip` keeps Kit's
-/// own color for it. Kit's muted color is the preview's background too, because a diff has one background apart from
-/// its added and removed lines, and Kit fills the row at the start of each hunk with it. The
-/// color is global in Kit, and of the Kit views that Ruta draws, only the diff reads it. Besides
-/// the row at the start of a hunk, it fills a fold of unchanged lines, which shows only when
-/// git's context is longer than Kit's 3 lines, and then has the sheet's background as a hunk's
-/// row does. Rendered Markdown would take it for a code block, but Ruta gives it a style of its
-/// own. The gutter of a text file has no background of its own, because a text file sits
-/// straight on the sheet (`docs/design.md`, Sidebar) and the gray of the marked line starts in
-/// the gutter, a little before the text. Kit's gutter covers text that scrolls sideways under
-/// it, but the preview wraps its lines, so no text does.
+/// own color for it. Kit's muted color is the preview's background too, because a diff has one
+/// background apart from its added and removed lines, and Kit fills the row at the start of each
+/// hunk with it. The color is global in Kit, and of the Kit views that Ruta draws, only the diff
+/// reads it. Besides the row at the start of a hunk, it fills a fold of unchanged lines, which
+/// shows only when git's context is longer than Kit's 3 lines, and then has the sheet's background
+/// as a hunk's row does. Rendered Markdown would take it for a code block, but Ruta gives it a
+/// style of its own. The gutter of a text file has no background of its own, because a text file
+/// sits straight on the sheet (`docs/design.md`, Sidebar) and the gray of the marked line starts in
+/// the gutter, a little before the text. Kit's gutter covers text that scrolls sideways under it,
+/// but the preview wraps its lines, so no text does.
 pub(crate) fn follow_look(cx: &mut App) {
     init(cx);
     let mode = if look::is_dark(cx) {

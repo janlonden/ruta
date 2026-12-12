@@ -285,7 +285,7 @@ mod screenshots {
         // font's digits, and Kit's mono font differs between the platforms and, on Linux, between
         // runs (`docs/facts.md`).
         let (image, marked) = shot(name, INDENTED_LINES, dark);
-        let text = marked.text;
+        let text = marked.text_x;
         let selection = rgb(look::selection(theme, theme.terminal_background));
         let rows = marked_rows(&image, theme);
         let (Some(&top), Some(&bottom)) = (rows.first(), rows.last()) else {
@@ -313,7 +313,7 @@ mod screenshots {
         ));
         // The indent of 4 spaces holds no glyph, so it is all gray. The round corner ends at
         // the text, so a pixel that the text starts in can hold the corner's edge.
-        let indent = (text * SCALE).ceil() / SCALE..marked.glyph;
+        let indent = (text * SCALE).ceil() / SCALE..marked.glyph_x;
         assert!(
             area_is(&image, indent, rows.clone(), selection),
             "a line cuts the gray"
