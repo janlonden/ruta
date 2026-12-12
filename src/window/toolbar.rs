@@ -242,11 +242,11 @@ struct Shown<'a> {
 }
 
 /// What the toolbar shows of `shown` in `room`, the width right of the sidebar's labels, from
-/// the measured widths of its items, with the keys that bind in the element of `keys`.
+/// the measured widths of its items, with the keys that bind in the element of `within`.
 fn measured_fit(
     shown: Shown,
     room: f32,
-    keys: &FocusHandle,
+    within: &FocusHandle,
     window: &Window,
     cx: &Context<RutaWindow>,
 ) -> Fit {
@@ -270,7 +270,7 @@ fn measured_fit(
         .iter()
         .enumerate()
         .map(|(position, terminal)| {
-            let key = shown_key(&RestoreMinimized(position), keys, window);
+            let key = shown_key(&RestoreMinimized(position), within, window);
             MARK_SIZE + PART_GAP + width(&terminal.title).min(title_max) + key_width(key)
         })
         .collect();
@@ -278,7 +278,7 @@ fn measured_fit(
         folder: folder.map(width),
         branch: branch.map(width),
         commands: width("Commands"),
-        commands_key: key_width(shown_key(&CommandPalette, keys, window)),
+        commands_key: key_width(shown_key(&CommandPalette, within, window)),
         entries,
         more: MARK_SIZE + PART_GAP + width(&toolbar::more_label(minimized.len())),
         update: update_label.map(|label| pill_widths(label, UPDATE_PILL_ICON)),
