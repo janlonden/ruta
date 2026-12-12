@@ -582,6 +582,41 @@ fn appearance(dark: bool) -> WindowAppearance {
     }
 }
 
+/// One of the four looks of the details audit: light or dark, at a font size.
+#[derive(Clone, Copy, Debug)]
+struct Look {
+    dark: bool,
+    /// The change of the font size from the default 12.
+    font_size_change: i32,
+}
+
+/// Light and dark, at the default font size and at 16, a change of 4.
+const LOOKS: [Look; 4] = [
+    Look {
+        dark: false,
+        font_size_change: 0,
+    },
+    Look {
+        dark: true,
+        font_size_change: 0,
+    },
+    Look {
+        dark: false,
+        font_size_change: 4,
+    },
+    Look {
+        dark: true,
+        font_size_change: 4,
+    },
+];
+
+/// Switches a screenshot window to `look` and paints it again.
+fn set_look(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, look: Look) {
+    follow_appearance(cx, window, appearance(look.dark));
+    cx.update(|cx| settings::set_font_size_change(look.font_size_change, cx));
+    repaint(cx, window);
+}
+
 fn dispatch(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, action: impl Action) {
     cx.update_window(window.into(), |_, window, cx| {
         window.dispatch_action(Box::new(action), cx);
@@ -692,6 +727,52 @@ fn near(color: gpui::Rgba) -> impl Fn(Rgb) -> bool {
             && pixel.g.abs_diff(color.g) <= 2
             && pixel.b.abs_diff(color.b) <= 2
     }
+}
+
+/// How far a pixel's channels lie from a color's, summed.
+fn distance(pixel: Rgb, color: Rgb) -> u32 {
+    u32::from(pixel.r.abs_diff(color.r))
+        + u32::from(pixel.g.abs_diff(color.g))
+        + u32::from(pixel.b.abs_diff(color.b))
+}
+
+/// How far a pixel lies from the background, by `distance`, for it to count as ink.
+const INK: u32 = 150;
+
+/// The test of `area_has` and `extent_where` for ink on `background`.
+fn ink_on(background: Rgb) -> impl Fn(Rgb) -> bool {
+    move |pixel| distance(pixel, background) > INK
+}
+
+/// An end of a text: its start or its end.
+#[derive(Clone, Copy)]
+enum End {
+    Start,
+    End,
+}
+
+/// Whether the half character at one end of the text drawn on `background` in a rectangle given
+/// in logical pixels is an ellipsis. The dots of an ellipsis sit on the baseline, so they hold
+/// ink only low in the text's height, where a letter reaches higher.
+fn ellipsis_at(
+    image: &RgbaImage,
+    end: End,
+    xs: Range<f32>,
+    ys: Range<f32>,
+    character: f32,
+    background: Rgb,
+) -> bool {
+    let (columns, rows) = extent_where(image, xs, ys.clone(), ink_on(background));
+    let (left, right) = (columns.start as f32 / SCALE, columns.end as f32 / SCALE);
+    let half = character / 2.;
+    let xs = match end {
+        End::Start => left..left + half,
+        End::End => right - half..right,
+    };
+    let (_, dots) = extent_where(image, xs, ys, ink_on(background));
+    let text_height = rows.end - rows.start;
+    let middle = rows.start + text_height / 2;
+    (dots.end - dots.start) * 4 <= text_height && dots.start > middle
 }
 
 /// The color of a pixel that GPUI paints in `color`.

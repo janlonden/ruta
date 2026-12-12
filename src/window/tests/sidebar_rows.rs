@@ -12,22 +12,6 @@ use crate::actions::ShowChangesList;
 use crate::look::{self, ENTRY_PADDING, PART_GAP, ROW_HEIGHT, SIDEBAR_INSET, SIDEBAR_WIDTH};
 use crate::testing::write;
 
-/// Light and dark, at the default font size and at 16, a change of 4.
-const LOOKS: [(bool, i32); 4] = [(false, 0), (true, 0), (false, 4), (true, 4)];
-
-/// How far a pixel's channels lie from a color's, summed, for it to count as drawn on it.
-const INK: u32 = 150;
-
-fn set_look(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<RutaWindow>,
-    (dark, change): (bool, i32),
-) {
-    follow_appearance(cx, window, appearance(dark));
-    cx.update(|cx| settings::set_font_size_change(change, cx));
-    repaint(cx, window);
-}
-
 /// Where the sidebar's lines lie at the current font size, and the width of a character, in
 /// logical pixels.
 struct Rows {
@@ -61,12 +45,6 @@ impl Rows {
 
 fn theme(cx: &mut HeadlessAppContext) -> crate::colors::Theme {
     cx.update(|cx| look::theme(cx).clone())
-}
-
-fn distance(pixel: Rgb, color: Rgb) -> u32 {
-    u32::from(pixel.r.abs_diff(color.r))
-        + u32::from(pixel.g.abs_diff(color.g))
-        + u32::from(pixel.b.abs_diff(color.b))
 }
 
 /// A pixel within a step of antialiasing of the core of a glyph in `color`.
@@ -111,25 +89,6 @@ fn click(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, at: Poin
     };
     send(cx, window, PlatformInput::MouseUp(up));
     repaint(cx, window);
-}
-
-/// Whether the text drawn in a rectangle given in logical pixels on `background` ends in an
-/// ellipsis. The dots of an ellipsis sit on the baseline, so the last half character holds
-/// ink only low in the text's height, where a cut letter reaches higher.
-fn ends_in_ellipsis(
-    image: &RgbaImage,
-    xs: Range<f32>,
-    ys: Range<f32>,
-    character: f32,
-    background: Rgb,
-) -> bool {
-    let ink = |pixel| distance(pixel, background) > INK;
-    let (columns, rows) = extent_where(image, xs, ys.clone(), ink);
-    let last = (columns.end as f32 - character / 2. * SCALE) / SCALE..columns.end as f32 / SCALE;
-    let (_, dots) = extent_where(image, last, ys, ink);
-    let text_height = rows.end - rows.start;
-    let middle = rows.start + text_height / 2;
-    (dots.end - dots.start) * 4 <= text_height && dots.start > middle
 }
 
 #[test]
@@ -183,8 +142,9 @@ fn a_name_too_long_for_its_row_in_the_file_tree_ends_in_an_ellipsis() {
         dump(&image, &format!("sidebar-long-name-{index}"));
         let background = background_of(&image, &line);
         assert!(
-            ends_in_ellipsis(
+            ellipsis_at(
                 &image,
+                End::End,
                 rows.text_start()..rows.width,
                 line,
                 rows.character,
@@ -249,7 +209,7 @@ fn a_change_shows_its_file_name_first_and_its_folder_dim_and_cut_after_it() {
             "only the dim folder in the look {look:?}"
         );
         assert!(
-            ends_in_ellipsis(&image, folder, line, rows.character, background),
+            ellipsis_at(&image, End::End, folder, line, rows.character, background),
             "a cut folder in the look {look:?}"
         );
     }

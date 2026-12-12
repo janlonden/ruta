@@ -9,12 +9,6 @@ use crate::actions::{FindFile, SearchInFiles};
 use crate::colors::Theme;
 use crate::look::{self, NAME_FOLDER_GAP, ROW_GAP, ROW_HEIGHT, ROW_PADDING};
 
-/// Light and dark, at the default font size and at 16, a change of 4.
-const LOOKS: [(bool, i32); 4] = [(false, 0), (true, 0), (false, 4), (true, 4)];
-
-/// How far a pixel's channels lie from the background's, summed, for it to count as ink.
-const INK: u32 = 150;
-
 /// A name wider than any box over the grid. GPUI drops the punctuation before the ellipsis of
 /// a cut text, so the name has none where a box can cut it, and the cut is a whole number of
 /// characters.
@@ -76,11 +70,8 @@ impl Shown {
     }
 
     /// Switches to a look and takes a screenshot of it, which `name` dumps.
-    fn shot(&mut self, (dark, change): (bool, i32), name: &str) -> Shot {
-        follow_appearance(&mut self.cx, self.window, appearance(dark));
-        self.cx
-            .update(|cx| settings::set_font_size_change(change, cx));
-        repaint(&mut self.cx, self.window);
+    fn shot(&mut self, look: Look, name: &str) -> Shot {
+        set_look(&mut self.cx, self.window, look);
         let image = screenshot(&mut self.cx, self.window);
         dump(&image, name);
         let theme = self.cx.update(|cx| look::theme(cx).clone());
@@ -140,13 +131,6 @@ struct Shot {
     theme: Theme,
     row_height: f32,
     character: f32,
-}
-
-/// An end of a text: its start or its end.
-#[derive(Clone, Copy)]
-enum End {
-    Start,
-    End,
 }
 
 impl Shot {
@@ -254,45 +238,29 @@ impl Shot {
 
     /// Whether a pixel in a rectangle given in logical pixels lies far from `background`.
     fn has_ink(&self, xs: Range<f32>, ys: Range<f32>, background: Rgb) -> bool {
-        area_has(&self.image, xs, ys, |pixel| {
-            distance(pixel, background) > INK
-        })
+        area_has(&self.image, xs, ys, ink_on(background))
     }
 
     /// Whether the text drawn on `background` in a rectangle given in logical pixels ends
     /// where a text cut to the rectangle's width ends, `cut` past the rectangle's start. A file
     /// at the root has no folder, so its name has all the room.
     fn fills(&self, xs: Range<f32>, ys: Range<f32>, background: Rgb, cut: f32) -> bool {
-        let ink = |pixel| distance(pixel, background) > INK;
-        let (columns, _) = extent_where(&self.image, xs.start..xs.end + self.character, ys, ink);
+        let (columns, _) = extent_where(
+            &self.image,
+            xs.start..xs.end + self.character,
+            ys,
+            ink_on(background),
+        );
         let right = columns.end as f32 / SCALE;
         let cut = xs.start + cut;
         (cut - self.character / 2.0..cut + 0.5).contains(&right)
     }
 
     /// Whether the half character at one end of the text drawn on `background` in a rectangle
-    /// given in logical pixels is an ellipsis. The dots of an ellipsis sit on the baseline, so
-    /// they hold ink only low in the text's height, where a letter reaches higher.
+    /// given in logical pixels is an ellipsis.
     fn ellipsis_at(&self, end: End, xs: Range<f32>, ys: Range<f32>, background: Rgb) -> bool {
-        let ink = |pixel| distance(pixel, background) > INK;
-        let (columns, rows) = extent_where(&self.image, xs, ys.clone(), ink);
-        let (left, right) = (columns.start as f32 / SCALE, columns.end as f32 / SCALE);
-        let half = self.character / 2.;
-        let xs = match end {
-            End::Start => left..left + half,
-            End::End => right - half..right,
-        };
-        let (_, dots) = extent_where(&self.image, xs, ys, ink);
-        let text_height = rows.end - rows.start;
-        let middle = rows.start + text_height / 2;
-        (dots.end - dots.start) * 4 <= text_height && dots.start > middle
+        ellipsis_at(&self.image, end, xs, ys, self.character, background)
     }
-}
-
-fn distance(pixel: Rgb, color: Rgb) -> u32 {
-    u32::from(pixel.r.abs_diff(color.r))
-        + u32::from(pixel.g.abs_diff(color.g))
-        + u32::from(pixel.b.abs_diff(color.b))
 }
 
 #[test]
