@@ -243,6 +243,14 @@ impl Pty {
         self.connection.input(self.shell, &bytes.into());
     }
 
+    /// Drops the scrollback and the lines above the cursor from the terminal state and from
+    /// the shell host's terminal, so that the next window that shows the shell doesn't show
+    /// them either (`docs/design.md`, Terminal features).
+    pub(crate) fn clear_scrollback(&self) {
+        self.output.clear_scrollback();
+        self.connection.clear_scrollback(self.shell);
+    }
+
     /// Hangs up the shell. Output after this is lost.
     pub(crate) fn hang_up(&self) {
         self.connection.end(self.shell);

@@ -519,6 +519,7 @@ impl Host {
                 }
             }
             ToHost::ClaudeSession { shell, session } => self.record_claude_session(shell, session),
+            ToHost::ClearScrollback { shell } => self.clear_scrollback(shell),
             ToHost::HandOver { request } => {
                 let registry = self.lock();
                 let other = registry
@@ -535,8 +536,7 @@ impl Host {
         }
     }
 
-    /// Keeps the Claude Code session of the shell `id` for its file. A change is due for a
-    /// write as new output is, so a write that the shell's output had made due keeps its time.
+    /// Keeps the Claude Code session of the shell `id` for its file.
     fn record_claude_session(&self, id: ShellId, session: Option<SessionId>) {
         let mut registry = self.lock();
         let Some(shell) = registry.shells.get_mut(&id) else {
@@ -546,6 +546,24 @@ impl Host {
             return;
         }
         shell.claude_session = session;
+        self.make_due(shell);
+    }
+
+    /// Drops the scrollback and the lines above the cursor from the terminal of the shell `id`,
+    /// and from its file, so that neither a window that attaches it nor a launch after a
+    /// restart shows them (`docs/design.md`, Terminal features).
+    fn clear_scrollback(&self, id: ShellId) {
+        let mut registry = self.lock();
+        let Some(shell) = registry.shells.get_mut(&id) else {
+            return;
+        };
+        shell.parsed.clear_scrollback();
+        self.make_due(shell);
+    }
+
+    /// Makes the file of `shell` due for a write, as new output does. A write that the
+    /// shell's output had made due keeps its time.
+    fn make_due(&self, shell: &mut HostedShell) {
         if shell.last_unwritten_output.is_none() {
             shell.last_unwritten_output = Some(Instant::now());
             self.output_waits.notify_all();

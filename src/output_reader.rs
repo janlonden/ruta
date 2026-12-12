@@ -24,8 +24,9 @@ use std::time::Instant;
 
 use alacritty_terminal::event::EventListener;
 use alacritty_terminal::term::{Config, Term};
-use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
+use alacritty_terminal::vte::ansi::{ClearMode, Handler, Processor, StdSyncHandler};
 
+use crate::character_cells;
 use crate::cursor;
 use crate::images::{Forwarding, Images};
 use crate::notification_sequence::{
@@ -227,6 +228,20 @@ fn shell_host_numbers() -> Vec<&'static [u8]> {
 pub(crate) fn resize<L: EventListener>(term: &mut Term<L>, images: &mut Images, size: Size) {
     term.resize(size);
     images.resize(size);
+}
+
+/// Drops the scrollback of `term` and the lines above its cursor, so that the cursor's line
+/// moves to the top, as "Clear scrollback" does in the window's terminal and the shell host's
+/// (`docs/design.md`, Terminal features). The alternate screen has no scrollback, and a
+/// program such as vim owns its lines, so there it changes nothing.
+pub(crate) fn clear_scrollback<L: EventListener>(term: &mut Term<L>) {
+    let cursor = term.grid().cursor.point;
+    let lift = character_cells::lines_above_cursor(cursor.line, *term.mode());
+    if lift > 0 {
+        term.scroll_up(lift);
+        term.goto(0, cursor.column.0);
+    }
+    term.clear_screen(ClearMode::Saved);
 }
 
 #[cfg(test)]
