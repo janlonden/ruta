@@ -689,22 +689,11 @@ mod screenshots {
         dispatch(&mut cx, window, ShowChangesList);
         let after = screenshot(&mut cx, window);
         dump(&after, "sidebar-changes");
-        // With the keyboard in the sidebar, the selected entry has the background of the
-        // focused terminal.
-        assert!(area_has(
-            &after,
-            SIDEBAR,
-            HEIGHT,
-            is(theme.terminal_background)
-        ));
+        // With the keyboard in the sidebar, the selected entry has the background of a box.
+        assert!(area_has(&after, SIDEBAR, HEIGHT, is(theme.box_background)));
         // The change is the entry under the "Unstaged" heading. Its background reaches its left
         // edge between its corners, so no line is drawn around it.
-        assert!(area_is(
-            &after,
-            6.0..8.0,
-            73.0..85.0,
-            theme.terminal_background
-        ));
+        assert!(area_is(&after, 6.0..8.0, 73.0..85.0, theme.box_background));
         assert!(!area_has(&after, SIDEBAR, HEIGHT, is(theme.accent)));
         // "+2" in the changes list.
         assert!(area_has(&after, SIDEBAR, HEIGHT, is(theme.ansi[2])));

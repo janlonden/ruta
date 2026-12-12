@@ -65,9 +65,65 @@ fn a_renamed_change_shows_both_paths_and_its_line_counts() {
         panic!("no entry under the heading");
     };
     assert_eq!(&*shown.text, "old.rs → new.rs");
+    assert_eq!(&*shown.name, "new.rs");
+    assert_eq!(shown.folder.as_deref(), Some("← old.rs"));
     assert_eq!(&*shown.mark, "R");
     let counts = shown.lines.as_ref().expect("a change has line counts");
     assert_eq!((&*counts.added, &*counts.removed), ("+1", "−0"));
+}
+
+#[test]
+fn a_change_shows_its_file_name_first_and_its_folder_after_it() {
+    let deep = "a/very/deep/folder/file.txt";
+    let renamed = Change {
+        from: Some("old/name.txt".into()),
+        status: 'R',
+        ..change(Area::Unstaged, "src/new.txt")
+    };
+    let sidebar =
+        filled(vec![change(Area::Unstaged, deep), renamed], vec![]).switch_to(View::ChangesList);
+    let parts: Vec<(&str, Option<&str>)> = sidebar
+        .lines()
+        .iter()
+        .filter_map(|line| match line {
+            Line::Heading(_) => None,
+            Line::Entry { shown, .. } => Some((&*shown.name, shown.folder.as_deref())),
+        })
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            ("file.txt", Some("a/very/deep/folder")),
+            ("new.txt", Some("src ← old/name.txt")),
+        ]
+    );
+}
+
+#[test]
+fn a_change_at_the_root_and_a_file_of_the_tree_have_no_folder() {
+    let sidebar = filled(
+        vec![change(Area::Unstaged, "a.rs")],
+        vec![folder("src", 0), file("b.rs", 0)],
+    );
+    let parts = |sidebar: &Sidebar| -> Vec<(String, Option<String>)> {
+        sidebar
+            .lines()
+            .iter()
+            .filter_map(|line| match line {
+                Line::Heading(_) => None,
+                Line::Entry { shown, .. } => Some((
+                    shown.name.to_string(),
+                    shown.folder.as_deref().map(str::to_owned),
+                )),
+            })
+            .collect()
+    };
+    assert_eq!(
+        parts(&sidebar),
+        [("src".into(), None), ("b.rs".into(), None)]
+    );
+    let changes = sidebar.switch_to(View::ChangesList);
+    assert_eq!(parts(&changes), [("a.rs".into(), None)]);
 }
 
 #[test]
