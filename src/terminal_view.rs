@@ -36,7 +36,8 @@ use paint::TerminalElement;
 pub(crate) use search_row::OUTPUT_PAUSE;
 use search_row::SearchRow;
 
-/// The size a PTY starts with. The view's first paint sets the real size.
+/// The size of a PTY whose terminal the grid doesn't show when its shell starts, and of a
+/// view before its first paint. The view's first paint sets the real size.
 pub(crate) const INITIAL_SIZE: Size = Size {
     columns: 80,
     lines: 24,

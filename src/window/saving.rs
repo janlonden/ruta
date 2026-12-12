@@ -32,6 +32,8 @@ impl RutaWindow {
         // loop below gives each one its view or takes it out before this function returns,
         // so nothing draws or saves the window while the two records differ.
         let mut this = RutaWindow::with_arrangement(shell, restored.arrangement, window, cx);
+        // The sidebar's width decides the size of each new shell.
+        this.change_sidebar(|current| current.set_state(sidebar), cx);
         for terminal in restored.terminals {
             let folder = &terminal.folder;
             // A shell that ended since the launch listed it takes its terminal out, as an exit
@@ -43,6 +45,7 @@ impl RutaWindow {
                 let start = NewShell {
                     folder,
                     shell: this.shell_to_run(None, cx),
+                    size: this.text_size(&this.arrangement, terminal.id, window, cx),
                     restored: super::shell_host::take_restored_shell(file, cx),
                 };
                 (this.start_shell(start, cx), Arrangement::close)
@@ -56,7 +59,6 @@ impl RutaWindow {
                 None => this.take_out_terminal(terminal.id, take_out, window, cx),
             }
         }
-        this.change_sidebar(|current| current.set_state(sidebar), cx);
         this.focus_terminal(window, cx);
         this
     }
