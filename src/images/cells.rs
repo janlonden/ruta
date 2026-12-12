@@ -9,7 +9,7 @@ use std::ops::Range;
 
 use alacritty_terminal::event::EventListener;
 use alacritty_terminal::grid::{Dimensions, Grid, GridCell};
-use alacritty_terminal::index::{Column, Line};
+use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::term::cell::{Cell, Flags, Hyperlink};
 use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{Color, Handler, NamedColor};
@@ -73,7 +73,8 @@ impl Mark {
 pub(crate) enum Cursor {
     /// It moves past the placement.
     Moves,
-    /// It stays at the placement's first cell (`C=1`).
+    /// It stays where it was before the command (`C=1`): at the placement's first cell, or
+    /// waiting at the right edge of the full line that the placement wrapped past.
     Stays,
     /// It moves to the line below the placement, in the placement's first column, as sixel
     /// scrolling mode moves it.
@@ -101,14 +102,30 @@ pub(crate) fn foreground_without_mark(cell: &Cell) -> Color {
 /// line, as that character would, so an image of any protocol starts there and not in the last
 /// column of a full line (`docs/design.md`, Terminal features). It wraps as alacritty wraps a
 /// character, whose own wrap is private: only with line wrap (DECAWM) on, and with the full
-/// line marked as wrapped, so a resize reflows the image with that line.
-pub(crate) fn wrap_waiting_cursor<L: EventListener>(term: &mut Term<L>) {
+/// line marked as wrapped, so a resize reflows the image with that line. Returns the line that
+/// the full line sits on after the move, or `None` when the cursor didn't move.
+pub(crate) fn wrap_waiting_cursor<L: EventListener>(term: &mut Term<L>) -> Option<Line> {
     if !term.grid().cursor.input_needs_wrap || !term.mode().contains(TermMode::LINE_WRAP) {
-        return;
+        return None;
     }
+    let full = term.grid().cursor.point.line;
     term.grid_mut().cursor_cell().flags.insert(Flags::WRAPLINE);
     term.linefeed();
     term.carriage_return();
+    // At the bottom of the scrolling region the line feed scrolls the full line up one and
+    // leaves a new line in its place, which lacks the flag. alacritty keeps the region private.
+    // Below the region the line feed does nothing. On a screen of one line the full line goes to
+    // the scrollback, where the cursor can't follow.
+    let grid = term.grid();
+    let scrolled = grid.cursor.point.line == full
+        && !grid[full][grid.last_column()]
+            .flags
+            .contains(Flags::WRAPLINE);
+    Some(if scrolled {
+        (full - 1i32).max(Line(0))
+    } else {
+        full
+    })
 }
 
 /// Marks the character cells of a placement of `columns` by `rows` at the cursor, and moves the
@@ -122,7 +139,7 @@ pub(crate) fn mark<L: EventListener>(
     rows: u32,
     cursor: Cursor,
 ) {
-    wrap_waiting_cursor(term);
+    let full_line = wrap_waiting_cursor(term);
     let start = term.grid().cursor.point;
     // A program can ask for any number of rows, so the lines count in `i64`.
     let rows = i64::from(rows);
@@ -152,7 +169,17 @@ pub(crate) fn mark<L: EventListener>(
         }
     }
     let column = match cursor {
-        Cursor::Stays => return,
+        // Kitty doesn't wrap before a placement with `C=1`, so its cursor still waits at the
+        // edge of the full line (`docs/design.md`, Terminal features).
+        Cursor::Stays => {
+            if let Some(line) = full_line {
+                let last_column = term.grid().last_column();
+                let cursor = &mut term.grid_mut().cursor;
+                cursor.point = Point::new(line, last_column);
+                cursor.input_needs_wrap = true;
+            }
+            return;
+        }
         Cursor::Moves | Cursor::MovesAsText => start.column.0 + columns as usize,
         Cursor::Below => {
             term.linefeed();

@@ -197,14 +197,36 @@ fn a_placement_after_text_that_fills_the_line_with_line_wrap_off_sits_in_the_las
 }
 
 #[test]
-fn a_placement_with_c_1_after_text_that_fills_the_line_leaves_the_cursor_where_it_starts() {
+fn a_placement_with_c_1_after_text_that_fills_the_line_leaves_the_cursor_waiting_at_the_right_edge()
+{
     let mut terminal = Terminal::new();
     terminal.print(&b"x".repeat(20));
-    terminal.print(&command("a=T,f=100,c=4,r=2,C=1", &png(2, 2)));
+    terminal.print(&command("a=T,f=100,c=4,r=1,C=1", &png(2, 2)));
 
-    assert!(terminal.shown_at(1, 0).is_some());
-    assert_eq!(terminal.cursor(), (1, 0));
-    assert!(!terminal.term.grid().cursor.input_needs_wrap);
+    assert_eq!(
+        terminal.shown_columns(1, 0..4),
+        [Some(0), Some(1), Some(2), Some(3)]
+    );
+    assert_eq!(terminal.cursor(), (0, 19));
+    assert!(terminal.term.grid().cursor.input_needs_wrap);
+    terminal.print(b"y");
+    assert_eq!(terminal.term.grid()[Line(1)][Column(0)].c, 'y');
+}
+
+#[test]
+fn a_placement_with_c_1_after_text_that_fills_the_bottom_line_leaves_the_cursor_on_that_line_as_it_scrolls()
+ {
+    let mut terminal = Terminal::new();
+    terminal.print(b"\x1b[5;1H");
+    terminal.print(&b"x".repeat(20));
+    terminal.print(&command("a=T,f=100,c=4,r=1,C=1", &png(2, 2)));
+
+    assert_eq!(
+        terminal.shown_columns(4, 0..4),
+        [Some(0), Some(1), Some(2), Some(3)]
+    );
+    assert_eq!(terminal.cursor(), (3, 19));
+    assert!(terminal.term.grid().cursor.input_needs_wrap);
 }
 
 #[test]

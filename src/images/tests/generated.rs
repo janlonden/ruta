@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 
 use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::term::cell::Flags;
 
 use super::*;
 use crate::testing::{self, Random, near_valid, reads};
@@ -31,7 +32,7 @@ enum Rule {
     /// It draws nothing, and gets a reply with `EINVAL` when it names an image and `q` lets
     /// errors through: shared memory, animation, Unicode placeholders and relative placements.
     Unsupported { replies: bool },
-    /// It leaves the cursor at the placement's first cell (`C=1`).
+    /// It leaves the cursor where it was before the command (`C=1`).
     CursorStays,
     /// A sixel image: no reply, and the cursor stays in the image's first column.
     Sixel,
@@ -445,16 +446,26 @@ fn check_rule(
                 "{replies:?}: {context}"
             );
         }
-        // A cursor that waits at the right edge moves to the next line before any image, and
-        // the scroll that this move may make leaves its line unknown here.
-        Rule::CursorStays if before.wraps => {
-            assert_eq!(terminal.cursor().1, 0, "{context}");
-        }
         Rule::CursorStays => {
+            let (line, column) = before.cursor;
+            let grid = terminal.term.grid();
+            // A cursor that waits at the right edge moves to the next line before the image,
+            // which scrolls the full line up one at the bottom of the scrolling region. The
+            // scroll leaves a new line where the full line was, without the flag of the wrap.
+            let scrolled = before.wraps
+                && !new_placements(terminal, before).is_empty()
+                && !grid[Line(line)][grid.last_column()]
+                    .flags
+                    .contains(Flags::WRAPLINE);
+            let line = if scrolled { (line - 1).max(0) } else { line };
             assert_eq!(
                 terminal.cursor(),
-                before.cursor,
+                (line, column),
                 "the cursor moved: {context}"
+            );
+            assert_eq!(
+                grid.cursor.input_needs_wrap, before.wraps,
+                "the cursor stopped or started waiting: {context}"
             );
         }
         Rule::Sixel => {
