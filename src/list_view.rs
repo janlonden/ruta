@@ -238,6 +238,28 @@ pub(crate) fn unselectable_row(id: impl Into<ElementId>, cx: &App) -> Stateful<D
         .px(px(ROW_PADDING))
 }
 
+/// A file's name in a row, cut at its end once its folder has given all its room.
+pub(crate) fn name_cell(name: impl Into<SharedString>) -> Div {
+    div().min_w_0().truncate().child(name.into())
+}
+
+/// A file's folder in dim text after its name, or nothing for a file at the root, whose name
+/// then has the room up to the row's end. The folder takes only the room that the name
+/// leaves, and the end of a path names the folder, so its start gives way, as in the toolbar.
+pub(crate) fn folder_cell(folder: impl Into<SharedString>, theme: &Theme) -> Option<Div> {
+    let folder = folder.into();
+    (!folder.is_empty()).then(|| {
+        div()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .text_ellipsis_start()
+            .text_color(look::hsla(theme.dim))
+            .child(folder)
+    })
+}
+
 /// `row` with a command's label on the left and its key on the right, as the palette and the
 /// context menu show a command.
 pub(crate) fn with_label_and_key(

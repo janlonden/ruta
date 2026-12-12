@@ -40,6 +40,7 @@ mod config;
 mod cursor;
 mod exit_status;
 mod fields;
+mod file_rows;
 mod font_size;
 mod images;
 mod joining_characters;
@@ -594,6 +595,23 @@ fn send(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, event: Pl
     })
     .unwrap();
     cx.run_until_parked();
+}
+
+/// Types `text` into the field of a screenshot window that has the keyboard.
+fn type_field(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, text: &str) {
+    for character in text.chars() {
+        let key = character.to_string();
+        let keystroke = gpui::Keystroke {
+            modifiers: gpui::Modifiers::default(),
+            key: key.clone(),
+            key_char: Some(key),
+        };
+        cx.update_window(window.into(), |_, window, cx| {
+            window.dispatch_keystroke(keystroke, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
 }
 
 /// Runs a screenshot window until a condition that a shell, git or a loading preview makes

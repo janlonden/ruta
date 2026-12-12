@@ -139,28 +139,9 @@ fn outside_a_repo_the_walk_of_the_folder_finds_the_line(cx: &mut TestAppContext)
 /// Screenshots of the search in files, in the window of 720 by 360 logical pixels with the
 /// sidebar. The box spans x = 70 to 650, and the text of a match's row starts at x = 127.
 mod screenshots {
-    use gpui::{Keystroke, Modifiers};
-
     use super::*;
     use crate::actions::SearchInFiles;
     use crate::colors::Theme;
-
-    /// Types `text` into the field that has the keyboard.
-    fn type_field(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, text: &str) {
-        for character in text.chars() {
-            let key = character.to_string();
-            let keystroke = Keystroke {
-                modifiers: Modifiers::default(),
-                key: key.clone(),
-                key_char: Some(key),
-            };
-            cx.update_window(window.into(), |_, window, cx| {
-                window.dispatch_keystroke(keystroke, cx);
-            })
-            .unwrap();
-            cx.run_until_parked();
-        }
-    }
 
     #[test]
     fn the_match_has_the_text_color_and_the_rest_of_the_line_is_dim() {

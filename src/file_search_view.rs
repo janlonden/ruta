@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use futures::StreamExt;
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, SharedString, Task,
-    Window, div, prelude::*,
+    Window, prelude::*,
 };
 
 use crate::cancel::{self, Cancel};
@@ -15,7 +15,7 @@ use crate::file_search::{self, FileSearch, Files, LIMIT, Reading};
 use crate::git::Location;
 use crate::list::{Scroll, shown_rows};
 use crate::list_view::{ListView, QueryField, chosen_on_click, with_list_keys, with_wheel};
-use crate::list_view::{frame, row};
+use crate::list_view::{folder_cell, frame, name_cell, row};
 use crate::look;
 
 /// What the file search asks of the window.
@@ -146,14 +146,8 @@ impl Render for FileSearchView {
                     .debug_selector(move || format!("file-search-row-{index}"))
                     .justify_start()
                     .map(|row| chosen_on_click(row, path.to_path_buf(), cx))
-                    .child(div().flex_none().child(name.into_owned()))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_color(look::hsla(theme.dim))
-                            .child(folder.to_string()),
-                    )
+                    .child(name_cell(name.into_owned()))
+                    .children(folder_cell(folder.to_string(), &theme))
             })
             .collect();
         let note = self.search.note(self.reading);

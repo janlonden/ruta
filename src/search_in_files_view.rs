@@ -17,7 +17,8 @@ use crate::colors::Theme;
 use crate::file_search::Reading;
 use crate::git::Location;
 use crate::list_view::{
-    ListView, QueryField, chosen_on_click, frame, row, unselectable_row, with_list_keys, with_wheel,
+    ListView, QueryField, chosen_on_click, folder_cell, frame, name_cell, row, unselectable_row,
+    with_list_keys, with_wheel,
 };
 use crate::look::{self, NAME_FOLDER_GAP};
 use crate::position::Position;
@@ -227,22 +228,12 @@ fn heading(
     unselectable_row(("search-in-files-heading", position), cx)
         .child(
             div()
+                .flex_1()
                 .flex()
                 .min_w_0()
                 .gap(px(NAME_FOLDER_GAP))
-                .child(
-                    div()
-                        .flex_none()
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(SharedString::from(name)),
-                )
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .text_color(dim)
-                        .child(SharedString::from(folder)),
-                ),
+                .child(name_cell(SharedString::from(name)).font_weight(FontWeight::MEDIUM))
+                .children(folder_cell(SharedString::from(folder), theme)),
         )
         .child(
             div()
