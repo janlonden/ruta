@@ -305,7 +305,7 @@ pub(crate) const TASK_BOX_GAP: f32 = 8.;
 pub(crate) const TASK_CHECK: [(f32, f32); 3] = [(0.24, 0.52), (0.42, 0.7), (0.76, 0.3)];
 
 /// How much of the text color a selected entry's background has.
-const SELECTION_STRENGTH: f32 = 0.06;
+pub(crate) const SELECTION_STRENGTH: f32 = 0.06;
 
 /// A shadow under a box.
 struct Shadow {

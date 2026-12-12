@@ -4,7 +4,8 @@
 #![allow(clippy::unreadable_literal)]
 
 use super::*;
-use crate::colors::rgb;
+use crate::colors::{mix, rgb};
+use crate::look;
 
 #[test]
 fn a_built_in_theme_is_found_by_its_name_and_appearance() {
@@ -116,4 +117,62 @@ fn the_names_for_an_appearance_list_the_built_in_themes_and_then_the_user_s_in_o
     );
     assert_eq!(names(Appearance::Dark, &[]).len(), 8);
     assert!(names(Appearance::Dark, &user).contains(&"ember"));
+}
+
+/// The contrast ratio of two colors by WCAG 2's formula, from 1 to 21.
+fn contrast(one: Rgb, other: Rgb) -> f32 {
+    let luminance = |color: Rgb| {
+        let channel = |value: u8| {
+            let value = f32::from(value) / 255.;
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b)
+    };
+    let (one, other) = (luminance(one), luminance(other));
+    (one.max(other) + 0.05) / (one.min(other) + 0.05)
+}
+
+#[test]
+fn dim_text_in_every_built_in_theme_is_as_readable_as_in_the_others() {
+    // The lowest of each ratio among the ten built-in appearances that finding 0507 didn't
+    // name, as its ticket measured them: dim text on the focused terminal, on a box and on a
+    // selected row of a box, and a selected row against the box. The ticket rounds each to two
+    // decimals, so a ratio passes when it rounds to the lowest.
+    let (on_terminal, on_box, on_selected_row, selected_row_on_box) = (3.485, 3.245, 2.775, 1.085);
+    for appearance in [Appearance::Light, Appearance::Dark] {
+        for name in names(appearance, &[]) {
+            // Jan kept Dracula's Comment, because the palette has no second gray.
+            if (name, appearance) == ("Dracula", Appearance::Dark) {
+                continue;
+            }
+            let theme = find(name, appearance, &[]).unwrap();
+            let selected_row = mix(
+                theme.foreground,
+                theme.box_background,
+                look::SELECTION_STRENGTH,
+            );
+            let at = format!("{name} {}", appearance.name());
+            let dim = theme.dim;
+            assert!(
+                contrast(dim, theme.terminal_background) >= on_terminal,
+                "{at}: on the terminal"
+            );
+            assert!(
+                contrast(dim, theme.box_background) >= on_box,
+                "{at}: on a box"
+            );
+            assert!(
+                contrast(dim, selected_row) >= on_selected_row,
+                "{at}: on a selected row"
+            );
+            assert!(
+                contrast(selected_row, theme.box_background) >= selected_row_on_box,
+                "{at}: the selected row against the box"
+            );
+        }
+    }
 }

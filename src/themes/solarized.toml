@@ -1,6 +1,8 @@
 # Solarized, from https://github.com/altercation/solarized. The 16 colors are its terminal
 # colors, the same for light and dark, so bright green, yellow, blue and cyan are gray tones,
-# and in dark bright black is the background tone base03.
+# and in dark bright black is the background tone base03. The text is the black and the white of
+# the 16 colors, base02 and base2, and the dim text is the body tone base00 and base0, so that dim
+# text is as readable as in the other themes.
 #
 # Copyright (c) 2011 Ethan Schoonover
 #
@@ -28,10 +30,10 @@ window-background = "#eee8d5" # base2
 unfocused-terminal-background = "#f6efdc" # midpoint of base2 and base3
 terminal-background = "#fdf6e3" # base3
 box-background = "#fdf6e3" # base3
-foreground = "#657b83" # base00
-dim = "#93a1a1" # base1
+foreground = "#073642" # base02
+dim = "#657b83" # base00
 accent = "#268bd2" # blue
-cursor = "#657b83" # base00
+cursor = "#073642" # base02
 ansi = [
     "#073642", # black
     "#dc322f", # red
@@ -57,10 +59,10 @@ window-background = "#002b36" # base03
 unfocused-terminal-background = "#04303c" # midpoint of base03 and base02
 terminal-background = "#073642" # base02
 box-background = "#16404b" # base01 at 18 % over base02
-foreground = "#839496" # base0
-dim = "#586e75" # base01
+foreground = "#eee8d5" # base2
+dim = "#839496" # base0
 accent = "#268bd2" # blue
-cursor = "#839496" # base0
+cursor = "#eee8d5" # base2
 ansi = [
     "#073642", # black
     "#dc322f", # red
