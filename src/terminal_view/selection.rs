@@ -3,7 +3,6 @@
 
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::selection::Selection;
-use alacritty_terminal::vte::ansi::{ClearMode, Handler};
 use gpui::{Context, Pixels, Point, Window};
 
 use super::TerminalView;
@@ -87,15 +86,7 @@ impl TerminalView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut term = self.pty.term().lock();
-        let cursor = term.grid().cursor.point;
-        let lift = character_cells::lines_above_cursor(cursor.line, *term.mode());
-        if lift > 0 {
-            term.scroll_up(lift);
-            term.goto(0, cursor.column.0);
-        }
-        term.clear_screen(ClearMode::Saved);
-        drop(term);
+        self.pty.clear_scrollback();
         self.find_again();
         cx.notify();
     }

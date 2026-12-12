@@ -79,6 +79,7 @@ fn every_message_to_the_host() -> Vec<ToHost> {
             shell: ShellId(6),
             session: None,
         },
+        ToHost::ClearScrollback { shell: ShellId(8) },
     ]
 }
 

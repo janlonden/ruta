@@ -126,6 +126,10 @@ pub(crate) enum ToHost {
         shell: ShellId,
         session: Option<SessionId>,
     },
+    /// Drops the scrollback and the lines above the cursor from the shell's terminal, as
+    /// "Clear scrollback" does in the window, so that the next window that attaches the shell
+    /// and the shell's terminal file don't show them (`docs/design.md`, Terminal features).
+    ClearScrollback { shell: ShellId },
 }
 
 /// A message from the shell host to a window. Each answer to a request names the request.
@@ -210,6 +214,7 @@ const ATTACH: u8 = 7;
 const HAND_OVER: u8 = 8;
 const DETACH: u8 = 9;
 const CLAUDE_SESSION: u8 = 10;
+const CLEAR_SCROLLBACK: u8 = 11;
 const OPENED: u8 = 1;
 const NOT_OPENED: u8 = 2;
 const SHELLS: u8 = 3;
@@ -241,6 +246,7 @@ impl ToHost {
                 .kind(CLAUDE_SESSION)
                 .shell(*shell)
                 .bytes(session.as_ref().map_or("", SessionId::as_str).as_bytes()),
+            ToHost::ClearScrollback { shell } => frame.kind(CLEAR_SCROLLBACK).shell(*shell),
         }
         .finish()
     }
@@ -297,6 +303,10 @@ impl ToHost {
                 let (session, rest) = fields.string()?;
                 let session = SessionId::new(&session);
                 (ToHost::ClaudeSession { shell, session }, rest)
+            }
+            CLEAR_SCROLLBACK => {
+                let (shell, rest) = fields.shell()?;
+                (ToHost::ClearScrollback { shell }, rest)
             }
             _ => return None,
         };

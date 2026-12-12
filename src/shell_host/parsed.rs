@@ -145,6 +145,12 @@ impl ParsedTerminal {
         output_reader::resize(&mut self.term, &mut self.images, size);
     }
 
+    /// Drops the scrollback and the lines above the cursor, as "Clear scrollback" did in the
+    /// window's terminal.
+    pub(crate) fn clear_scrollback(&mut self) {
+        output_reader::clear_scrollback(&mut self.term);
+    }
+
     /// Keeps a bell that rang in output that no window received.
     fn note_bell(&mut self, delivery: Delivery) {
         let rang = std::mem::take(&mut lock(&self.listener.0).bell);

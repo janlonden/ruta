@@ -55,18 +55,23 @@ fn open_and_print_at(connection: &Connection, terminals: &Path) -> (ShellId, Pat
     (shell, terminals.join(file_name(host, shell)), sent)
 }
 
+/// The text in the file at `path`, or nothing while no file is there.
+fn text_in(path: &Path) -> String {
+    std::fs::read(path)
+        .ok()
+        .and_then(|bytes| TerminalFile::decode(&bytes))
+        .map_or_else(String::new, |file| {
+            String::from_utf8_lossy(&file.text).into_owned()
+        })
+}
+
 /// The text in the file at `path`, once the file exists and holds the marker.
 fn wait_for_marker_in(path: &Path) -> String {
     let mut text = String::new();
     wait_for_showing(
         "the shell host writes the file with the output",
         || {
-            text = std::fs::read(path)
-                .ok()
-                .and_then(|bytes| TerminalFile::decode(&bytes))
-                .map_or_else(String::new, |file| {
-                    String::from_utf8_lossy(&file.text).into_owned()
-                });
+            text = text_in(path);
             text.contains("marker-42")
         },
         || path.display().to_string(),
@@ -132,6 +137,17 @@ fn a_shell_that_exits_or_that_its_window_ends_takes_its_file_with_it() {
     connection.end(ended);
     wait_for("the files go", || {
         !exiting_file.exists() && !ended_file.exists()
+    });
+}
+
+#[test]
+fn clearing_the_scrollback_writes_the_file_again_without_the_cleared_lines() {
+    let (connection, terminals, _) = host_writing_files(TEST_QUIET);
+    let (shell, file) = open_and_print(&connection, &terminals);
+    wait_for_marker_in(&file);
+    connection.clear_scrollback(shell);
+    wait_for("the shell host writes the file without the marker", || {
+        !text_in(&file).contains("marker-42")
     });
 }
 

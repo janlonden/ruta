@@ -143,6 +143,11 @@ impl OutputState {
         output_reader::resize(&mut term, &mut images, size);
     }
 
+    /// Drops the scrollback and the lines above the cursor from the terminal state.
+    pub(crate) fn clear_scrollback(&self) {
+        output_reader::clear_scrollback(&mut self.term.lock());
+    }
+
     /// The scrollback and the screen with their colors and styles, as the shell host writes
     /// them to the terminal's file, which a window keeps of a terminal that it closes.
     pub(crate) fn text(&self) -> Vec<u8> {

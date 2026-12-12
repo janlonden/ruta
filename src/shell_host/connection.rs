@@ -325,6 +325,12 @@ impl Connection {
         });
     }
 
+    /// Drops the scrollback and the lines above the cursor from the shell host's terminal of
+    /// the shell, as "Clear scrollback" did in the window's.
+    pub(crate) fn clear_scrollback(&self, shell: ShellId) {
+        self.send(&ToHost::ClearScrollback { shell });
+    }
+
     /// Hangs up every shell of the shell host.
     pub(crate) fn end_all(&self) {
         self.state_writers.remove_all();

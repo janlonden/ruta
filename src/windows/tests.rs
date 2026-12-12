@@ -802,6 +802,25 @@ fn a_quit_and_a_new_start_show_the_same_terminals_with_their_earlier_output(
     });
 }
 
+#[gpui::test]
+fn a_cleared_scrollback_stays_cleared_after_a_quit_and_a_new_start(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("clear-relaunch").join("windows.json");
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    let before = print(windows[0], "before", cx_a);
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-k"));
+    quit(windows[0], cx_a);
+
+    let windows = start_on(&socket, &path, cx_b);
+    print(windows[0], "after", cx_b);
+    let text = scrollback_and_screen(windows[0], TerminalId(1), cx_b);
+    assert!(!text.contains(&before), "{text}");
+}
+
 /// How many character cells of terminal `id`'s screen show an image.
 #[cfg(unix)]
 fn cells_with_images(

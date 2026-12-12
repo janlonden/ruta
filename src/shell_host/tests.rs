@@ -467,6 +467,32 @@ fn a_connect_while_a_program_is_on_the_alternate_screen_shows_its_whole_screen()
 
 #[test]
 #[cfg(unix)]
+fn a_window_that_attaches_after_a_clear_of_the_scrollback_gets_no_cleared_line() {
+    use alacritty_terminal::grid::Dimensions;
+
+    let socket = new_socket();
+    serve_in_thread(&socket);
+    let folder = testing::folder("cleared");
+    let first = Connection::connect(&socket).unwrap();
+    let (shell, _) = first
+        .open(testing::shell_start(sh(), &folder, SIZE), &output_state())
+        .unwrap();
+    // 100 lines on a screen of 24 put the first ones in the scrollback and the last ones
+    // above the cursor's line.
+    first.input(shell, b"seq 1001 1100; touch done\r");
+    wait_for_file(&folder, "done");
+    first.clear_scrollback(shell);
+    drop(first);
+
+    let (_second, term, _) = attach(&socket, shell);
+    let term = term.lock();
+    let text = scrollback_and_screen(&term);
+    assert!(!text.contains("1010") && !text.contains("1095"), "{text}");
+    assert_eq!(term.history_size(), 0);
+}
+
+#[test]
+#[cfg(unix)]
 fn a_bell_that_no_window_received_rings_once_at_the_next_connect() {
     let socket = new_socket();
     serve_in_thread(&socket);
@@ -609,7 +635,8 @@ fn serve_late_answers_in_thread(socket: &Path) -> JoinHandle<()> {
                     | ToHost::Attach { .. }
                     | ToHost::HandOver { .. }
                     | ToHost::Detach { .. }
-                    | ToHost::ClaudeSession { .. } => {}
+                    | ToHost::ClaudeSession { .. }
+                    | ToHost::ClearScrollback { .. } => {}
                 }
             }
             if let [first, second] = lists[..] {
