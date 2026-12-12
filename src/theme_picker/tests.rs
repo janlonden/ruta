@@ -75,10 +75,34 @@ fn a_query_keeps_the_names_that_hold_each_word_and_selects_the_first() {
     assert_eq!(picker.on_trial(), (Appearance::Dark, "Gruvbox"));
     let picker = picker.with_query("TOKYO n");
     assert_eq!(names(&picker), ["Tokyo Night"]);
-    // A query that matches nothing leaves the theme that shows as it was.
-    let picker = picker.with_query("zzz");
+}
+
+#[test]
+fn with_no_theme_matching_the_theme_in_use_shows_and_enter_keeps_nothing() {
+    let picker = ThemePicker::new(
+        &config("[theme]\ndark = \"Nord\"\n"),
+        Appearance::Light,
+        Appearance::Light,
+    )
+    .with_query("dracula")
+    .with_appearance(Appearance::Dark)
+    .with_query("z");
+    assert_eq!(picker.on_trial(), (Appearance::Dark, "Solarized"));
+    let picker = picker.with_query("zz");
     assert_eq!(names(&picker), Vec::<&str>::new());
-    assert_eq!(picker.on_trial(), (Appearance::Dark, "Tokyo Night"));
+    assert_eq!(picker.on_trial(), (Appearance::Dark, "Nord"));
+    let (picker, reply) = picker.take(Key::Confirm);
+    assert_eq!(reply, Reply::Ignored);
+
+    // The list for dark selects the theme in use again, and the list for light keeps Dracula.
+    let picker = picker.with_appearance(Appearance::Light);
+    assert_eq!(picker.on_trial(), (Appearance::Light, "Dracula"));
+    let picker = picker.with_appearance(Appearance::Dark);
+    assert_eq!(picker.on_trial(), (Appearance::Dark, "Nord"));
+    assert_eq!(
+        picker.chosen(),
+        Some(vec![(Appearance::Light, "Dracula".to_string())])
+    );
 }
 
 #[test]

@@ -99,6 +99,37 @@ fn the_window_shows_the_selected_theme_and_enter_writes_the_theme_of_each_appear
     );
 }
 
+#[gpui::test]
+fn with_no_theme_matching_the_window_shows_the_theme_in_use_and_enter_does_nothing(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("choose-theme-no-match");
+    let (window, mut cx, path) = open_with_config(&folder, "editor = \"vim\"\n", cx);
+    choose_theme(&mut cx);
+    // "Solarized" holds a z, and no theme holds "zz".
+    cx.simulate_input("z");
+    cx.run_until_parked();
+    assert_ne!(
+        terminal_background(&mut cx),
+        Theme::light().terminal_background
+    );
+    cx.simulate_input("z");
+    cx.run_until_parked();
+    assert_eq!(
+        terminal_background(&mut cx),
+        Theme::light().terminal_background
+    );
+
+    press("enter", &mut cx);
+    assert_eq!(picker_appearance(&window, &mut cx), Some(Appearance::Light));
+    cx.executor().advance_clock(FOLDER_INTERVAL);
+    cx.run_until_parked();
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "editor = \"vim\"\n"
+    );
+}
+
 /// The name of the theme in use for `appearance`, from the config file the app last read.
 fn settings_theme_name(appearance: Appearance, cx: &mut VisualTestContext) -> String {
     cx.update(|_, cx| settings::config(cx).theme_name(appearance).to_string())
