@@ -739,7 +739,7 @@ impl Render for PreviewView {
         let keyed = |action: preview::Action| {
             let key = actions::shown_key(
                 actions::action(action.command).as_ref(),
-                Some(&self.focus_handle),
+                &self.focus_handle,
                 window,
             );
             (action, key)

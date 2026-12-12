@@ -303,3 +303,41 @@ fn a_right_click_on_the_more_entry_stops_there_and_opens_nothing() {
             .unwrap()
     );
 }
+
+/// The bounds of the toolbar's folder and of the "Commands" label. Both change when the label
+/// loses its key, because the toolbar centers the shorter middle.
+pub(super) fn middle_of_toolbar(cx: &mut VisualTestContext) -> [Bounds<Pixels>; 2] {
+    ["toolbar-folder", "commands-label"].map(|item| {
+        cx.debug_bounds(item)
+            .unwrap_or_else(|| panic!("the toolbar shows {item}"))
+    })
+}
+
+#[gpui::test]
+fn the_commands_label_keeps_its_key_while_a_sidebar_entry_is_dragged(cx: &mut TestAppContext) {
+    let repo = testing::repo("toolbar-drag-entry", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    let terminal = focused(&window, &mut cx);
+    wait_for("the sidebar lists the file", &mut cx, |cx| {
+        cx.debug_bounds("sidebar-entry-0").is_some()
+    });
+    let still = middle_of_toolbar(&mut cx);
+
+    let from = cx.debug_bounds("sidebar-entry-0").unwrap().center();
+    let to = title_bounds(terminal, &mut cx).bottom_left() + gpui::point(px(40.), px(40.));
+    let none = Modifiers::default();
+    cx.simulate_mouse_move(from, None, none);
+    cx.simulate_mouse_down(from, MouseButton::Left, none);
+    // The toolbar reads the key from the frame before, so the second step shows the first.
+    cx.simulate_mouse_move(to, MouseButton::Left, none);
+    cx.simulate_mouse_move(to + gpui::point(px(1.), px(0.)), MouseButton::Left, none);
+    cx.run_until_parked();
+    assert!(
+        cx.update(|_, cx| cx.has_active_drag()),
+        "the entry is dragged"
+    );
+    assert_eq!(middle_of_toolbar(&mut cx), still);
+
+    cx.simulate_mouse_up(to, MouseButton::Left, none);
+    cx.run_until_parked();
+}
