@@ -50,6 +50,7 @@ mod markdown;
 mod menu;
 mod minimized;
 mod mouse;
+mod palette;
 mod reload;
 mod reopen;
 mod restored;
@@ -396,6 +397,22 @@ fn palette_has_keyboard(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestCo
         .update(cx, |this, window, cx| {
             this.palette()
                 .is_some_and(|view| view.read(cx).focus_handle(cx).contains_focused(window, cx))
+        })
+        .unwrap()
+}
+
+/// The labels of the palette's entries.
+fn palette_labels(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<String> {
+    window
+        .read_with(cx, |this, cx| {
+            this.palette()
+                .unwrap()
+                .read(cx)
+                .palette()
+                .matches()
+                .iter()
+                .map(|entry| entry.label.clone())
+                .collect()
         })
         .unwrap()
 }

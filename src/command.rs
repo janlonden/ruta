@@ -2,6 +2,7 @@
 //! the command palette shows, and the default keys. This module is in the pure core.
 
 use crate::grid::Direction;
+use crate::sidebar::SidebarState;
 
 /// A command that a key, the palette, a menu or a click runs.
 // `CommandPalette` is the glossary's name for the command palette.
@@ -118,6 +119,25 @@ pub(crate) enum Command {
     ToggleMarkdownSource,
     /// Switches a diff in the preview between side by side and unified.
     ToggleSideBySideDiff,
+}
+
+/// Whether the window shows what the commands on a path act on: the sidebar's selected entry
+/// while the sidebar shows, or the file in the preview (`docs/design.md`, Command palette).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PathInView {
+    Shown,
+    Hidden,
+}
+
+impl PathInView {
+    /// What the window shows with `sidebar` and a preview open or not.
+    pub(crate) fn of(sidebar: SidebarState, preview_open: bool) -> PathInView {
+        if sidebar.shown || preview_open {
+            PathInView::Shown
+        } else {
+            PathInView::Hidden
+        }
+    }
 }
 
 /// Where a command's key works.
@@ -373,9 +393,17 @@ impl Command {
     /// and the entry runs from where the keyboard returns, so these would do nothing unless the
     /// palette opened from that place, where their keys already work. It leaves out "New
     /// terminal here", which the context menu of a sidebar entry offers (`docs/design.md`,
-    /// Mouse).
-    pub(crate) fn in_palette(self) -> bool {
-        !matches!(
+    /// Mouse). It lists the commands on a path only while `path` shows what they act on, so
+    /// that an entry never acts on a path that no part of the window shows.
+    pub(crate) fn in_palette(self, path: PathInView) -> bool {
+        let acts_on_path = matches!(
+            self,
+            Command::CopyPath
+                | Command::OpenInEditor
+                | Command::ShowInFileManager
+                | Command::OpenWithDefaultApp
+        );
+        let left_out = matches!(
             self,
             Command::CommandPalette
                 | Command::RestoreMinimized(_)
@@ -394,7 +422,8 @@ impl Command {
                 | Command::ClosePreview
                 | Command::ToggleMarkdownSource
                 | Command::ToggleSideBySideDiff
-        )
+        );
+        !left_out && (path == PathInView::Shown || !acts_on_path)
     }
 
     /// Where the command's key works.

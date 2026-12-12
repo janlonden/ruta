@@ -107,7 +107,7 @@ fn about_ruta_works_in_a_window_from_the_palette_and_has_no_key() {
     assert_eq!(about.default_keys(Platform::Linux), "");
     assert_eq!(about.default_keys(Platform::Windows), "");
     assert_eq!(about.scope(), Scope::Window);
-    assert!(about.in_palette());
+    assert!(about.in_palette(PathInView::Hidden));
     assert!(about.runs_in_window());
 }
 
@@ -132,6 +132,6 @@ fn switching_markdown_between_rendered_and_source_works_in_the_preview_and_not_t
     // Ctrl+Shift+V pastes in a terminal.
     assert_eq!(command.default_keys(Platform::Linux), "ctrl-shift-r");
     assert_eq!(command.scope(), Scope::Preview);
-    assert!(!command.in_palette());
+    assert!(!command.in_palette(PathInView::Shown));
     assert!(!command.runs_in_window());
 }

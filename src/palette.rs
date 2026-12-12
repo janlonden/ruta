@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use crate::claude_notifications::offer;
-use crate::command::{Command, Platform};
+use crate::command::{Command, PathInView, Platform};
 use crate::config::{Config, KeyLabel};
 use crate::grid::TerminalId;
 use crate::list::{List, Query, Scroll, Selection};
@@ -39,15 +39,16 @@ pub(crate) struct Entry {
 }
 
 /// One entry per minimized terminal, in the order given, then the entries of `offer` when there is
-/// one, then one per command that `Command::in_palette` allows, and last the entry that turns on
-/// Claude Code's notifications when `offers_claude_notifications` holds. An install offers
-/// "Install Ruta 0.4.0", a restart "Restart Ruta", and either one then the Update's release
-/// notes.
+/// one, then one per command that `Command::in_palette` allows with `path`, and last the entry
+/// that turns on Claude Code's notifications when `offers_claude_notifications` holds. An
+/// install offers "Install Ruta 0.4.0", a restart "Restart Ruta", and either one then the
+/// Update's release notes.
 pub(crate) fn entries(
     config: &Config,
     platform: Platform,
     minimized: &[MinimizedTerminal],
     offer: Option<Offer>,
+    path: PathInView,
     offers_claude_notifications: bool,
 ) -> Vec<Entry> {
     let key = |command: Command| config.key_label(command, platform);
@@ -74,7 +75,7 @@ pub(crate) fn entries(
         });
     let commands = Command::ALL
         .into_iter()
-        .filter(|command| command.in_palette())
+        .filter(|command| command.in_palette(path))
         .map(|command| Entry {
             label: command.label().to_string(),
             key: key(command),
