@@ -19,7 +19,7 @@ use crate::actions::{MinimizeWindow, Restart, WINDOW_CONTEXT, ZoomWindow, action
 use crate::arrangement::Arrangement;
 use crate::character_cells::CharacterCellSize;
 use crate::closed_terminals::ClosedTerminals;
-use crate::command::{Command, Platform};
+use crate::command::{Command, PathInView, Platform};
 use crate::grid::{CellShape, Direction, Grid, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove};
 use crate::look::{
@@ -866,6 +866,7 @@ impl RutaWindow {
             Platform::current(),
             &minimized,
             crate::updates::offer(cx),
+            PathInView::of(self.sidebar_state(cx), self.preview().is_some()),
             crate::claude_notifications::is_offered(cx),
         );
         self.open_box(Transition::OpenBox, window, cx, |window, cx| {

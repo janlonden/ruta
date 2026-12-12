@@ -41,22 +41,6 @@ fn pill_is_drawn(cx: &mut VisualTestContext) -> bool {
     cx.debug_bounds("update-pill").is_some()
 }
 
-/// The labels of the palette's entries.
-fn palette_labels(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<String> {
-    window
-        .read_with(cx, |this, cx| {
-            this.palette()
-                .unwrap()
-                .read(cx)
-                .palette()
-                .matches()
-                .iter()
-                .map(|entry| entry.label.clone())
-                .collect()
-        })
-        .unwrap()
-}
-
 #[gpui::test]
 fn the_toolbar_shows_the_update_pill_only_while_there_is_an_update(cx: &mut TestAppContext) {
     let (_window, mut cx) = open(&testing::folder("update-pill"), cx);
