@@ -41,14 +41,7 @@ const LEFT_OUT: usize = 25;
 
 #[test]
 fn the_palette_lists_every_command_but_itself_and_restore_with_its_key() {
-    let entries = entries(
-        &defaults(),
-        Platform::MacOs,
-        &[],
-        None,
-        PathInView::Shown,
-        false,
-    );
+    let entries = entries_for_macos();
     assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT);
     assert!(entries.iter().all(
         |entry| entry.target != Target::Command(Command::CommandPalette)
@@ -76,14 +69,11 @@ fn the_keys_follow_the_config_and_the_platform() {
         Platform::MacOs,
     )
     .unwrap();
-    let entries = entries(
-        &config,
-        Platform::MacOs,
-        &[],
-        None,
-        PathInView::Shown,
-        false,
-    );
+    let entries = Listing {
+        config,
+        ..Listing::macos()
+    }
+    .entries();
     let command_key = |command| {
         key(entries
             .iter()
@@ -99,14 +89,7 @@ fn the_keys_follow_the_config_and_the_platform() {
 
 #[test]
 fn the_palette_lists_the_splits_with_their_keys() {
-    let macos = entries(
-        &defaults(),
-        Platform::MacOs,
-        &[],
-        None,
-        PathInView::Shown,
-        false,
-    );
+    let macos = entries_for_macos();
     assert_eq!(key(labeled(&macos, "Split side by side")), Some("⌘D"));
     assert_eq!(
         key(labeled(&macos, "Split one above the other")),
@@ -126,14 +109,7 @@ fn the_palette_lists_the_splits_with_their_keys() {
 #[test]
 fn the_palette_lists_reopen_closed_terminal_with_its_key() {
     let label = "Reopen closed terminal";
-    let macos = entries(
-        &defaults(),
-        Platform::MacOs,
-        &[],
-        None,
-        PathInView::Shown,
-        false,
-    );
+    let macos = entries_for_macos();
     assert_eq!(key(labeled(&macos, label)), Some("⇧⌘T"));
     let linux = entries_for_linux();
     assert_eq!(key(labeled(&linux, label)), Some("Ctrl+Shift+Alt+T"));
@@ -159,26 +135,61 @@ fn the_palette_on_windows_shows_the_windows_keys() {
     assert_eq!(shown("New terminal"), Some("Ctrl+Shift+T"));
 }
 
+/// What the palette lists from, on macOS with the default keys, no minimized terminal, no
+/// update, a path in view and no offer of Claude Code's notifications. A test changes the
+/// fields its case is about.
+struct Listing<'a> {
+    config: Config,
+    platform: Platform,
+    minimized: &'a [MinimizedTerminal],
+    offer: Option<Offer<'a>>,
+    offers_claude_notifications: bool,
+}
+
+impl<'a> Listing<'a> {
+    fn macos() -> Listing<'a> {
+        Listing {
+            config: defaults(),
+            platform: Platform::MacOs,
+            minimized: &[],
+            offer: None,
+            offers_claude_notifications: false,
+        }
+    }
+
+    fn entries(&self) -> Vec<Entry> {
+        entries(
+            &self.config,
+            self.platform,
+            self.minimized,
+            self.offer,
+            PathInView::Shown,
+            self.offers_claude_notifications,
+        )
+    }
+}
+
+fn entries_for_macos() -> Vec<Entry> {
+    Listing::macos().entries()
+}
+
 fn entries_for_linux() -> Vec<Entry> {
-    entries(
-        &Config::defaults(Platform::Linux),
-        Platform::Linux,
-        &[],
-        None,
-        PathInView::Shown,
-        false,
-    )
+    Listing {
+        config: Config::defaults(Platform::Linux),
+        platform: Platform::Linux,
+        ..Listing::macos()
+    }
+    .entries()
 }
 
 fn entries_for_windows(minimized: &[MinimizedTerminal]) -> Vec<Entry> {
-    entries(
-        &Config::defaults(Platform::Windows),
-        Platform::Windows,
+    Listing {
+        config: Config::defaults(Platform::Windows),
+        platform: Platform::Windows,
         minimized,
-        None,
-        PathInView::Shown,
-        false,
-    )
+        ..Listing::macos()
+    }
+    .entries()
 }
 
 #[test]
@@ -189,14 +200,12 @@ fn each_minimized_terminal_has_an_entry_with_its_restore_key_before_the_commands
         Platform::MacOs,
     )
     .unwrap();
-    let entries = entries(
-        &config,
-        Platform::MacOs,
-        &minimized,
-        None,
-        PathInView::Shown,
-        false,
-    );
+    let entries = Listing {
+        config,
+        minimized: &minimized,
+        ..Listing::macos()
+    }
+    .entries();
     assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT + 2);
     assert_eq!(entries[0].label, "Restore npm run dev");
     assert_eq!(key(&entries[0]), Some("⌘1"));
@@ -210,14 +219,12 @@ fn each_minimized_terminal_has_an_entry_with_its_restore_key_before_the_commands
 fn an_update_has_an_install_entry_and_a_release_notes_entry_after_the_minimized_terminals() {
     let minimized = [minimized(3, "npm run dev")];
     let update = Update::example();
-    let entries = entries(
-        &defaults(),
-        Platform::MacOs,
-        &minimized,
-        Some(Offer::Install(&update)),
-        PathInView::Shown,
-        false,
-    );
+    let entries = Listing {
+        minimized: &minimized,
+        offer: Some(Offer::Install(&update)),
+        ..Listing::macos()
+    }
+    .entries();
     assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT + 3);
     assert_eq!(entries[0].target, Target::Minimized(TerminalId(3)));
     assert_eq!(entries[1].label, "Install Ruta 0.4.0");
@@ -232,14 +239,11 @@ fn an_update_has_an_install_entry_and_a_release_notes_entry_after_the_minimized_
 #[test]
 fn a_restart_lists_restart_ruta_in_place_of_the_install() {
     let update = Update::example();
-    let entries = entries(
-        &defaults(),
-        Platform::MacOs,
-        &[],
-        Some(Offer::Restart(Some(&update))),
-        PathInView::Shown,
-        false,
-    );
+    let entries = Listing {
+        offer: Some(Offer::Restart(Some(&update))),
+        ..Listing::macos()
+    }
+    .entries();
     assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT + 2);
     assert_eq!(entries[0].label, "Restart Ruta");
     assert_eq!(entries[0].key, None);
@@ -250,14 +254,11 @@ fn a_restart_lists_restart_ruta_in_place_of_the_install() {
 
 #[test]
 fn a_restart_without_an_update_lists_restart_ruta_alone() {
-    let entries = entries(
-        &defaults(),
-        Platform::MacOs,
-        &[],
-        Some(Offer::Restart(None)),
-        PathInView::Shown,
-        false,
-    );
+    let entries = Listing {
+        offer: Some(Offer::Restart(None)),
+        ..Listing::macos()
+    }
+    .entries();
     assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT + 1);
     assert_eq!(entries[0].target, Target::Restart);
     assert_eq!(entries[1].target, Target::Command(Command::NewTerminal));
@@ -267,14 +268,11 @@ fn a_restart_without_an_update_lists_restart_ruta_alone() {
 fn a_minimized_terminal_after_the_ninth_has_no_key() {
     let minimized: Vec<MinimizedTerminal> =
         (1..=10).map(|n| minimized(n, &format!("sh {n}"))).collect();
-    let entries = entries(
-        &defaults(),
-        Platform::MacOs,
-        &minimized,
-        None,
-        PathInView::Shown,
-        false,
-    );
+    let entries = Listing {
+        minimized: &minimized,
+        ..Listing::macos()
+    }
+    .entries();
     assert_eq!(key(&entries[8]), Some("⌘9"));
     assert_eq!(entries[9].label, "Restore sh 10");
     assert_eq!(entries[9].key, None);
@@ -282,14 +280,7 @@ fn a_minimized_terminal_after_the_ninth_has_no_key() {
 
 #[test]
 fn typing_keeps_the_entries_that_contain_every_word_in_any_case() {
-    let palette = Palette::new(entries(
-        &defaults(),
-        Platform::MacOs,
-        &[],
-        None,
-        PathInView::Shown,
-        false,
-    ));
+    let palette = Palette::new(entries_for_macos());
     let palette = palette.with_query("FOCUS");
     assert_eq!(
         labels(&palette),
@@ -304,14 +295,7 @@ fn typing_keeps_the_entries_that_contain_every_word_in_any_case() {
 
 #[test]
 fn a_shorter_query_brings_entries_back() {
-    let palette = Palette::new(entries(
-        &defaults(),
-        Platform::MacOs,
-        &[],
-        None,
-        PathInView::Shown,
-        false,
-    ));
+    let palette = Palette::new(entries_for_macos());
     let palette = palette.with_query("quité");
     assert_eq!(labels(&palette), Vec::<&str>::new());
     let palette = palette.with_query("quit");
@@ -321,14 +305,7 @@ fn a_shorter_query_brings_entries_back() {
 
 #[test]
 fn the_selection_starts_at_the_first_match_and_wraps_around() {
-    let palette = Palette::new(entries(
-        &defaults(),
-        Platform::MacOs,
-        &[],
-        None,
-        PathInView::Shown,
-        false,
-    ));
+    let palette = Palette::new(entries_for_macos());
     assert_eq!(palette.selected().unwrap().label, "New terminal");
     let palette = palette.select_previous();
     assert_eq!(
@@ -348,53 +325,28 @@ fn the_selection_starts_at_the_first_match_and_wraps_around() {
 
 #[test]
 fn the_wheel_scrolls_the_rows_and_leaves_the_selection_on_its_entry() {
-    let palette = Palette::new(entries(
-        &defaults(),
-        Platform::MacOs,
-        &[],
-        None,
-        PathInView::Shown,
-        false,
-    ))
-    .scrolled(5.);
+    let palette = Palette::new(entries_for_macos()).scrolled(5.);
     assert_eq!(palette.shown(), 5..17);
     assert_eq!(palette.selected().unwrap().label, "New terminal");
 }
 
 #[test]
 fn a_query_after_a_scroll_shows_the_best_match_at_the_top_selected() {
-    let palette = Palette::new(entries(
-        &defaults(),
-        Platform::MacOs,
-        &[],
-        None,
-        PathInView::Shown,
-        false,
-    ))
-    .scrolled(5.)
-    .with_query("focus");
+    let palette = Palette::new(entries_for_macos())
+        .scrolled(5.)
+        .with_query("focus");
     assert_eq!(palette.shown(), 0..4);
     assert_eq!(palette.selected().unwrap().label, "Focus left");
 }
 
 #[test]
 fn the_entry_of_claude_code_s_notifications_comes_last_and_has_no_key() {
-    let without = entries(
-        &defaults(),
-        Platform::MacOs,
-        &[],
-        None,
-        PathInView::Shown,
-        false,
-    );
-    let with = entries(
-        &defaults(),
-        Platform::MacOs,
-        &[],
-        None,
-        PathInView::Shown,
-        true,
-    );
+    let without = entries_for_macos();
+    let with = Listing {
+        offers_claude_notifications: true,
+        ..Listing::macos()
+    }
+    .entries();
     assert_eq!(with.len(), without.len() + 1);
     assert!(
         !with
