@@ -229,7 +229,8 @@ fn delete_run_folder_at_exit() {}
 /// The program is built with `cc` instead of copied from `/bin/sleep`. A copy of a system
 /// program on macOS needs a new signature (`docs/facts.md`, macOS). The tests that ran the
 /// re-signed copy passed on macOS 27 and timed out on the macos-15 runner of CI, as they do
-/// on macOS 27 when the copy has no slice that the Mac can run.
+/// on macOS 27 when the copy has no slice that the Mac can run. A Windows runner has no `cc`,
+/// so the program, and each test that runs it, is macOS and Linux only.
 #[cfg(unix)]
 pub(crate) fn install_sleep(program: &Path) {
     std::fs::create_dir_all(program.parent().unwrap()).unwrap();
