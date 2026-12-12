@@ -148,13 +148,13 @@ impl RutaWindow {
     }
 
     /// The number of changed files that the changes list shows.
-    #[cfg(all(test, unix))]
+    #[cfg(test)]
     pub(crate) fn changed_files(&self, cx: &App) -> usize {
         self.sidebar(cx).changed_files()
     }
 
     /// How the diff in the preview shows, or `None` while the preview shows no diff.
-    #[cfg(all(test, unix))]
+    #[cfg(test)]
     pub(crate) fn diff_form(&self, cx: &App) -> Option<crate::preview::DiffForm> {
         self.preview()?.read(cx).diff_form(cx)
     }

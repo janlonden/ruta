@@ -413,10 +413,6 @@ fn a_launch_restores_the_font_size_change_and_quitting_saves_it(cx: &mut TestApp
     assert_eq!(saved::load(&path).font_size_change, 5);
 }
 
-// Windows lacks nothing that this test needs. It skips Windows only because its helpers
-// `diff_form` and `changed_files`, in `src/window/sidebar.rs`, run only on macOS and Linux. So
-// do the preview's other window tests, in `src/window/tests`.
-#[cfg(unix)]
 #[gpui::test]
 fn a_launch_opens_a_diff_in_the_saved_form_and_a_quit_saves_the_last_switch(
     cx: &mut TestAppContext,
