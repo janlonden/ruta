@@ -19,12 +19,25 @@ pub(crate) fn utc_offset(at: u64) -> i64 {
 }
 
 /// The seconds that the local time was ahead of UTC at `at` seconds since the Unix epoch, or 0
-/// when the system can't say. Windows converts with the time zone's current rule for daylight
-/// saving time, so a time saved before a change of the clocks is an hour off.
+/// when the system can't say.
 #[cfg(windows)]
 pub(crate) fn utc_offset(at: u64) -> i64 {
-    use windows_sys::Win32::Foundation::FILETIME;
-    use windows_sys::Win32::Storage::FileSystem::FileTimeToLocalFileTime;
+    utc_offset_in(None, at)
+}
+
+/// The seconds that the local time of `zone`, or of the system's time zone for `None`, was
+/// ahead of UTC at `at` seconds since the Unix epoch, or 0 when the system can't say. The rule
+/// for daylight saving time of `at`'s date applies, as `localtime_r` applies it on macOS and
+/// Linux, so a time saved before a change of the clocks shows as the clocks read then.
+#[cfg(windows)]
+fn utc_offset_in(
+    zone: Option<&windows_sys::Win32::System::Time::TIME_ZONE_INFORMATION>,
+    at: u64,
+) -> i64 {
+    use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows_sys::Win32::System::Time::{
+        FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime,
+    };
 
     /// 100-nanosecond ticks from 1601-01-01, where a `FILETIME` counts from, to 1970-01-01.
     const EPOCH_TICKS: i64 = 116_444_736_000_000_000;
@@ -41,14 +54,25 @@ pub(crate) fn utc_offset(at: u64) -> i64 {
         dwLowDateTime: ticks as u32,
         dwHighDateTime: (ticks >> 32) as u32,
     };
-    let mut local = FILETIME {
-        dwLowDateTime: 0,
-        dwHighDateTime: 0,
+    let zone = zone.map_or(std::ptr::null(), std::ptr::from_ref);
+    let mut utc_parts = SYSTEMTIME::default();
+    let mut local_parts = SYSTEMTIME::default();
+    let mut local = FILETIME::default();
+    // SAFETY: every pointer is valid for the calls, and each call writes only to its last
+    // argument. A null `zone` asks for the system's time zone. A call that fails, such as for
+    // a year past 30827, stops the chain.
+    let converted = unsafe {
+        FileTimeToSystemTime(&raw const utc, &raw mut utc_parts) != 0
+            && SystemTimeToTzSpecificLocalTime(zone, &raw const utc_parts, &raw mut local_parts)
+                != 0
+            && SystemTimeToFileTime(&raw const local_parts, &raw mut local) != 0
     };
-    // SAFETY: both pointers are valid for the call, which writes only to `local`.
-    if unsafe { FileTimeToLocalFileTime(&raw const utc, &raw mut local) } == 0 {
+    if !converted {
         return 0;
     }
     let local_ticks = (i64::from(local.dwHighDateTime) << 32) | i64::from(local.dwLowDateTime);
     (local_ticks - ticks) / TICKS_PER_SECOND
 }
+
+#[cfg(all(test, windows))]
+mod tests;
