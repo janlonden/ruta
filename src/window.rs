@@ -643,7 +643,9 @@ impl RutaWindow {
             cx.on_focus_in(&focus_handle, window, move |this, window, cx| {
                 this.change_arrangement(|arrangement| arrangement.focus(id), window, cx);
                 this.see_focused(window, cx);
-                cx.notify();
+                // GPUI calls focus listeners inside a draw and drops a notify made there, so
+                // the window would draw the new focus only at the next key or output.
+                cx.defer_in(window, |_, _, cx| cx.notify());
             }),
         ];
         self.terminals.insert(

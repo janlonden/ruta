@@ -6,6 +6,7 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, toml_edit, the three platforms a
 
 - GPUI sends a modifier change only to the view that has the keyboard. A listener on an element inside the view never fires, so the link listener sits on the terminal view's `div`.
 - `on_focus` listeners run only while the window is active.
+- Focus listeners (`on_focus`, `on_focus_in`, `on_blur`) run at the end of `Window::draw`. A `cx.notify()` or `Window::refresh` there draws nothing until another event dirties the window, so a listener that changes what the window shows notifies from `cx.defer_in`.
 - `on_boxed_action` hands its listener the action it was registered with, not the one dispatched. Commands with a value (focus, swap, resize, restore) therefore have typed listeners.
 - `Context::observe_global_in` rebuilds a view when a global changes. `div().capture_key_down(..)` gets a key before a child such as Kit's editor does.
 - `BackgroundExecutor::timer` stops while the machine sleeps (macOS: `dispatch_after` on `mach_absolute_time`, Linux: a calloop timer on `CLOCK_MONOTONIC`). A long wait wakes often and compares `SystemTime`. Nobody has checked the Windows timer.
