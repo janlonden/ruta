@@ -903,6 +903,18 @@ fn a_key_reads_with_symbols_on_macos_and_words_on_linux() {
 }
 
 #[test]
+fn page_up_and_page_down_read_as_the_design_writes_them() {
+    assert_eq!(key_label("shift-pageup", Platform::MacOs), "⇧PageUp");
+    assert_eq!(key_label("shift-pagedown", Platform::MacOs), "⇧PageDown");
+    assert_eq!(key_label("pageup", Platform::Linux), "PageUp");
+    assert_eq!(
+        key_label("shift-pagedown", Platform::Linux),
+        "Shift+PageDown"
+    );
+    assert_eq!(key_label("ctrl-pageup", Platform::Windows), "Ctrl+PageUp");
+}
+
+#[test]
 fn a_key_splits_into_plain_text_the_modifier_symbols_and_the_last_key() {
     let parts = |keys, platform| {
         let label = key_label(keys, platform);

@@ -965,10 +965,19 @@ impl Stroke {
                 "tab" => "⇥".into(),
                 "backspace" => "⌫".into(),
                 "delete" => "⌦".into(),
-                key => capitalized(key),
+                key => word(key),
             },
-            Platform::Linux | Platform::Windows => capitalized(&self.key),
+            Platform::Linux | Platform::Windows => word(&self.key),
         }
+    }
+}
+
+/// A key's name as a word, as `docs/design.md` writes it: `Home`, `F1` and `PageUp`.
+fn word(key: &str) -> String {
+    match key {
+        "pageup" => "PageUp".into(),
+        "pagedown" => "PageDown".into(),
+        key => capitalized(key),
     }
 }
 
