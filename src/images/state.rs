@@ -63,10 +63,15 @@ impl Images {
         // that would end this one, and no semicolon. The arguments of a multipart file hold
         // semicolons, so they go in base64.
         if let Some(transfer) = &self.graphics.transfer {
-            state.extend_from_slice(b"\x1b_ruta-transfer;");
-            state.extend_from_slice(&transfer.control_text);
-            state.push(b';');
-            state.extend_from_slice(base64::encode(&transfer.data).as_bytes());
+            if let Some(data) = &transfer.data {
+                state.extend_from_slice(b"\x1b_ruta-transfer;");
+                state.extend_from_slice(&transfer.control_text);
+                state.push(b';');
+                state.extend_from_slice(base64::encode(data).as_bytes());
+            } else {
+                state.extend_from_slice(b"\x1b_ruta-dropped-transfer;");
+                state.extend_from_slice(&transfer.control_text);
+            }
             state.extend_from_slice(b"\x1b\\");
         }
         if let Some(multipart) = &self.graphics.multipart {
@@ -167,7 +172,14 @@ impl Graphics {
                 self.transfer = Some(Transfer {
                     controls: kitty::Controls::parse(text),
                     control_text: text.to_vec(),
-                    data,
+                    data: Some(data),
+                });
+            }
+            b"ruta-dropped-transfer" => {
+                self.transfer = Some(Transfer {
+                    controls: kitty::Controls::parse(text),
+                    control_text: text.to_vec(),
+                    data: None,
                 });
             }
             b"ruta-multipart" => {

@@ -22,7 +22,7 @@ impl Graphics {
             Some(at) => (&command[..at], &command[at + 1..]),
             None => (command, &[][..]),
         };
-        if let Some(mut transfer) = self.transfer.take() {
+        if let Some(transfer) = self.transfer.take() {
             let chunk = Controls::parse(text);
             let Some(bytes) = base64::decode(data) else {
                 return Ran {
@@ -30,13 +30,14 @@ impl Graphics {
                     forward: None,
                 };
             };
-            transfer.data.extend_from_slice(&bytes);
+            let transfer = transfer.with_chunk(&bytes, self.longest_transfer);
             if chunk.more {
                 self.transfer = Some(transfer);
                 return Ran::default();
             }
+            let data = transfer.data.ok_or(kitty::TOO_MUCH_DATA);
             return Ran {
-                reply: self.complete(term, &transfer.controls, Ok(transfer.data)),
+                reply: self.complete(term, &transfer.controls, data),
                 forward: None,
             };
         }
@@ -44,11 +45,12 @@ impl Graphics {
         let data = kitty::data(&controls, data);
         match data {
             Ok(Data::Direct(bytes)) if controls.more => {
-                self.transfer = Some(Transfer {
+                let transfer = Transfer {
                     controls,
                     control_text: text.to_vec(),
-                    data: bytes,
-                });
+                    data: Some(Vec::new()),
+                };
+                self.transfer = Some(transfer.with_chunk(&bytes, self.longest_transfer));
                 Ran::default()
             }
             Ok(Data::Direct(bytes)) => Ran {

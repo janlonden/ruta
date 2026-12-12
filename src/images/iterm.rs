@@ -9,9 +9,8 @@ use std::sync::Arc;
 use alacritty_terminal::event::EventListener;
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::term::Term;
-use alacritty_terminal::vte::ansi::Handler;
 
-use super::cells::Cursor;
+use super::cells::{self, Cursor};
 use super::kitty::CellSize;
 use super::store::{Drawn, Format, Image, ImageKey, Placement, Screen, Source};
 use super::{Graphics, Multipart, base64, headers, scanner};
@@ -292,12 +291,9 @@ impl Graphics {
         let Some(image) = base64::decode(file.contents).and_then(image) else {
             return;
         };
-        // A cursor that waits at the right edge for the next character moves to the next line
-        // first, as that character would.
-        if term.grid().cursor.input_needs_wrap {
-            term.linefeed();
-            term.carriage_return();
-        }
+        // The image shrinks to the columns from the cursor to the right edge, which a cursor
+        // that waits there has only after it moves to the next line.
+        cells::wrap_waiting_cursor(term);
         let grid = term.grid();
         let room = Room {
             columns: grid.columns() as u32,
