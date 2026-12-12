@@ -17,6 +17,7 @@ use crate::config::{self, KeyLabel};
 use crate::markdown::task::Gap;
 use crate::markdown::{Heading, LargeHeading};
 use crate::preview::PillWidths;
+use crate::terminal_size::TextInsets;
 use crate::themes::{Appearance, ThemeMode};
 use crate::{font_size, settings, theme_trial};
 
@@ -528,6 +529,23 @@ pub(crate) fn scaled(at_default: f32, cx: &App) -> f32 {
 /// buttons.
 pub(crate) fn toolbar_height(cx: &App) -> f32 {
     font_size::toolbar_height(font_size(cx))
+}
+
+/// The height of the row above a terminal's text with its mark and title. The search row at
+/// the bottom of a terminal has the same height.
+pub(crate) fn title_row_height(cx: &App) -> f32 {
+    scaled(TITLE_ROW_HEIGHT, cx)
+}
+
+/// What lies between a terminal's share of the grid and its text. The window lays a terminal
+/// out by it and measures a new shell's size by it, so the first paint resizes nothing.
+pub(crate) fn terminal_text_insets(cx: &App) -> TextInsets {
+    TextInsets {
+        gap: GAP,
+        title_row: title_row_height(cx),
+        padding: PADDING,
+        padding_bottom: PADDING_BOTTOM,
+    }
 }
 
 /// Picks the light or dark theme for an appearance. Returns whether the theme changed.

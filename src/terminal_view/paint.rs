@@ -26,7 +26,6 @@ use crate::look::{
     TEXT_LINE_THICKNESS,
 };
 use crate::settings;
-use crate::terminal_size::Size;
 
 /// Paints the visible character cells of one terminal and resizes the PTY to fit.
 pub(super) struct TerminalElement {
@@ -209,12 +208,8 @@ impl Element for TerminalElement {
             if !view.size_is_held {
                 view.size = character_cell
                     .terminal_size(f32::from(bounds.size.width), f32::from(bounds.size.height));
-                view.pty.resize(Size {
-                    columns: view.size.0,
-                    lines: view.size.1,
-                    cell_width: character_cell.width as u16,
-                    cell_height: character_cell.height as u16,
-                });
+                view.pty
+                    .resize(character_cell.pty_size(view.size.0, view.size.1));
             }
             view.size.1
         });

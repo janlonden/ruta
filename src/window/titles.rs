@@ -14,7 +14,7 @@ use crate::colors::Theme;
 use crate::grid::TerminalId;
 use crate::look::{
     self, ENDED_MARK_CHECK, ENDED_MARK_CROSS, ENDED_MARK_SIZE, ENDED_MARK_THICKNESS, MARK_SIZE,
-    PADDING, PART_GAP, TITLE_ROW_HEIGHT,
+    PADDING, PART_GAP,
 };
 use crate::over_grid::Transition;
 use crate::rename_field::{RenameEvent, RenameField};
@@ -125,7 +125,7 @@ impl RutaWindow {
             .flex_none()
             .items_center()
             .gap(px(PART_GAP))
-            .h(px(look::scaled(TITLE_ROW_HEIGHT, cx)))
+            .h(px(look::title_row_height(cx)))
             .px(px(PADDING))
             .child(render_mark(mark, theme))
             .child(title)

@@ -6,6 +6,8 @@ pub(crate) use alacritty_terminal::index::{Column, Line, Point, Side};
 pub(crate) use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::term::TermMode;
 
+use crate::terminal_size::Size;
+
 /// The size of one character cell, in pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct CharacterCellSize {
@@ -21,6 +23,18 @@ impl CharacterCellSize {
         let columns = (width / self.width).floor().max(2.) as u16;
         let lines = (height / self.height).floor().max(1.) as u16;
         (columns, lines)
+    }
+
+    /// The size of a terminal of `columns` by `lines` in these character cells, as the PTY and
+    /// the shell host take it. The window starts a shell at this size and the paint resizes it
+    /// to it, so both must build it alike, or the first paint resizes a new shell's PTY.
+    pub(crate) fn pty_size(self, columns: u16, lines: u16) -> Size {
+        Size {
+            columns,
+            lines,
+            cell_width: self.width as u16,
+            cell_height: self.height as u16,
+        }
     }
 
     /// The terminal point under a position relative to the terminal's top left corner, and

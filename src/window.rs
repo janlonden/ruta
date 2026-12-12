@@ -20,17 +20,18 @@ use crate::arrangement::Arrangement;
 use crate::character_cells::CharacterCellSize;
 use crate::closed_terminals::ClosedTerminals;
 use crate::command::{Command, PathInView, Platform};
-use crate::grid::{CellShape, Direction, Grid, Rect, Split, TerminalId};
+use crate::grid::{CellShape, Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove};
 use crate::look::{
     self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_OVER_GRID_TOP,
-    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, TITLE_ROW_HEIGHT,
-    VEIL_OPACITY, WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
+    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, VEIL_OPACITY,
+    WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
 };
 use crate::menu::Menu;
 use crate::over_grid::{Opener, OverGrid, Transition};
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
+use crate::pointer::Area;
 use crate::preview_view::PreviewView;
 use crate::pty::Pty;
 use crate::settings;
@@ -508,23 +509,20 @@ impl RutaWindow {
             return INITIAL_SIZE;
         };
         let grid = self.grid_size_on_screen(window, cx);
-        let (width, height) = text_area(
+        let text = look::terminal_text_insets(cx).text_area(
             rect,
             arrangement.grid(),
-            (f32::from(grid.width), f32::from(grid.height)),
-            look::scaled(TITLE_ROW_HEIGHT, cx),
+            Area {
+                width: f32::from(grid.width),
+                height: f32::from(grid.height),
+            },
         );
         let character_cell = CharacterCellSize {
             width: f32::from(look::character_width(window, cx)),
             height: f32::from(look::character_height(cx)),
         };
-        let (columns, lines) = character_cell.terminal_size(width, height);
-        Size {
-            columns,
-            lines,
-            cell_width: character_cell.width as u16,
-            cell_height: character_cell.height as u16,
-        }
+        let (columns, lines) = character_cell.terminal_size(text.width, text.height);
+        character_cell.pty_size(columns, lines)
     }
 
     /// Where the grid lies in this window, beside a sidebar of `sidebar_width` while it shows.
@@ -1019,14 +1017,14 @@ impl RutaWindow {
         });
         let columns = f32::from(self.arrangement.grid().columns());
         let rows = f32::from(self.arrangement.grid().rows());
-        // `text_area` measures the text by the same gap, title row and padding.
+        let insets = look::terminal_text_insets(cx);
         div()
             .absolute()
             .left(relative(f32::from(rect.x) / columns))
             .top(relative(f32::from(rect.y) / rows))
             .w(relative(f32::from(rect.width) / columns))
             .h(relative(f32::from(rect.height) / rows))
-            .p(px(GAP))
+            .p(px(insets.gap))
             .child(
                 div()
                     .relative()
@@ -1045,8 +1043,8 @@ impl RutaWindow {
                         div()
                             .flex_1()
                             .min_h_0()
-                            .px(px(PADDING))
-                            .pb(px(PADDING_BOTTOM))
+                            .px(px(insets.padding))
+                            .pb(px(insets.padding_bottom))
                             .children(view),
                     )
                     .map(|terminal| self.mark_drop_target(id, terminal, cx))
@@ -1276,18 +1274,6 @@ impl GridFrame {
             viewport.height - px(self.toolbar_height + padding.top + padding.bottom),
         )
     }
-}
-
-/// The width and the height in pixels of the text of a terminal at `rect` on `grid`, which
-/// the window draws at `grid_pixels`: the rectangle's share of the grid inside the gap, under
-/// a title row of `title_row` pixels and inside the padding, as `render_terminal` lays it out.
-fn text_area(rect: Rect, grid: &Grid, grid_pixels: (f32, f32), title_row: f32) -> (f32, f32) {
-    let width = grid_pixels.0 * f32::from(rect.width) / f32::from(grid.columns());
-    let height = grid_pixels.1 * f32::from(rect.height) / f32::from(grid.rows());
-    (
-        width - 2. * GAP - 2. * PADDING,
-        height - 2. * GAP - title_row - PADDING_BOTTOM,
-    )
 }
 
 /// A layer over the whole window that keeps the mouse from what lies under it, as the backdrop

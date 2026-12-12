@@ -25,6 +25,23 @@ fn a_tiny_terminal_still_has_two_columns_and_one_line() {
 }
 
 #[test]
+fn the_pty_size_carries_the_columns_and_lines_and_the_character_cell_in_whole_pixels() {
+    let character_cell = CharacterCellSize {
+        width: 7.8,
+        height: 18.,
+    };
+    assert_eq!(
+        character_cell.pty_size(80, 24),
+        Size {
+            columns: 80,
+            lines: 24,
+            cell_width: 7,
+            cell_height: 18,
+        }
+    );
+}
+
+#[test]
 fn a_position_maps_to_the_character_cell_under_it_and_the_half_of_that_character_cell() {
     let size = (10, 5);
     assert_eq!(

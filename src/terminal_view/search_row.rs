@@ -14,7 +14,7 @@ use gpui_kit::component::input::{self, Enter, InputEvent, InputState};
 
 use super::TerminalView;
 use crate::actions::{self, Find};
-use crate::look::{self, BAR_ITEM_GAP, TITLE_ROW_HEIGHT};
+use crate::look::{self, BAR_ITEM_GAP};
 use crate::search::Search;
 use crate::text_field;
 
@@ -259,7 +259,7 @@ impl TerminalView {
                 }))
                 .map(text_field::with_field_events)
                 .flex_none()
-                .h(px(look::scaled(TITLE_ROW_HEIGHT, cx)))
+                .h(px(look::title_row_height(cx)))
                 .flex()
                 .items_center()
                 .gap(px(BAR_ITEM_GAP))
