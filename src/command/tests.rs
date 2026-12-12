@@ -125,6 +125,50 @@ fn the_window_runs_its_own_commands_and_the_sidebars_commands_on_a_path() {
     assert!(!runs(Command::Quit));
 }
 
+/// The commands that act on the path of the sidebar's selected entry or the preview's file.
+const ON_A_PATH: [Command; 4] = [
+    Command::CopyPath,
+    Command::OpenInEditor,
+    Command::ShowInFileManager,
+    Command::OpenWithDefaultApp,
+];
+
+#[test]
+fn the_palette_lists_the_commands_on_a_path_while_the_window_shows_a_path() {
+    for command in ON_A_PATH {
+        assert!(command.in_palette(PathInView::Shown), "{command:?}");
+    }
+    assert!(Command::NewTerminal.in_palette(PathInView::Shown));
+}
+
+#[test]
+fn the_palette_leaves_out_only_the_commands_on_a_path_while_the_window_shows_no_path() {
+    for command in ON_A_PATH {
+        assert!(!command.in_palette(PathInView::Hidden), "{command:?}");
+    }
+    let listed = |command: &&Command| command.in_palette(PathInView::Hidden);
+    let shown = |command: &&Command| command.in_palette(PathInView::Shown);
+    assert_eq!(
+        Command::ALL.iter().filter(listed).count() + ON_A_PATH.len(),
+        Command::ALL.iter().filter(shown).count()
+    );
+}
+
+#[test]
+fn the_window_shows_a_path_while_the_sidebar_shows_or_a_preview_is_open() {
+    let shown = SidebarState {
+        shown: true,
+        ..SidebarState::default()
+    };
+    let hidden = SidebarState {
+        shown: false,
+        ..SidebarState::default()
+    };
+    assert_eq!(PathInView::of(shown, false), PathInView::Shown);
+    assert_eq!(PathInView::of(hidden, true), PathInView::Shown);
+    assert_eq!(PathInView::of(hidden, false), PathInView::Hidden);
+}
+
 #[test]
 fn switching_markdown_between_rendered_and_source_works_in_the_preview_and_not_the_palette() {
     let command = Command::from_name("toggle-markdown-source").unwrap();
