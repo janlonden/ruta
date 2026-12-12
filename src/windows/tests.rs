@@ -1574,6 +1574,41 @@ fn closing_the_last_window_keeps_its_terminals_without_asking(
     assert!(has_running_command(windows[0], cx));
 }
 
+// The first round of the status poll used to come `STATUS_INTERVAL` after the window opened,
+// so the window came back with the shell's name and the idle mark (audit finding 0602). The
+// test's clock doesn't move, so no round of the poll's timer runs.
+#[cfg(unix)]
+#[gpui::test]
+fn the_last_window_comes_back_with_the_title_and_mark_of_its_running_command(
+    cx_a: &mut TestAppContext,
+    cx_b: &mut TestAppContext,
+) {
+    let path = testing::folder("close-last-running").join("windows.json");
+    let (socket, _host) = shell_host();
+    let windows = start_on(&socket, &path, cx_a);
+    type_line_into(windows[0], SLEEP, cx_a);
+    wait_for("sleep runs", cx_a, |cx| has_running_command(windows[0], cx));
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
+    assert!(window_cx.simulate_close());
+    window_cx.update(|window, _| window.remove_window());
+    cx_a.run_until_parked();
+
+    let (windows, cx) = if cfg!(target_os = "macos") {
+        cx_a.update(|cx| cx.dispatch_action(&crate::actions::NewWindow));
+        (ruta_windows(cx_a), cx_a)
+    } else {
+        (start_on(&socket, &path, cx_b), cx_b)
+    };
+    assert_eq!(windows.len(), 1);
+    let title = windows[0]
+        .read_with(cx, |this, _| {
+            this.status(TerminalId(1)).unwrap().title().to_string()
+        })
+        .unwrap();
+    assert_eq!(title, "sleep");
+    assert_eq!(mark(windows[0], TerminalId(1), cx), Mark::Running);
+}
+
 #[gpui::test]
 fn end_all_terminals_and_quit_asks_ends_every_shell_and_the_shell_host_exits(
     cx: &mut TestAppContext,
