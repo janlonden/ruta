@@ -52,6 +52,17 @@ fi
 
 if [[ $- == *i* && -z ${__ruta_hooks-} ]]; then
     __ruta_hooks=1
+    # bash 4.4 and later print PS0 after they read a command line that isn't empty and before it
+    # runs, also for a line that is only a subshell, such as `(exit 3)`, which runs no DEBUG
+    # trap. `\#` in a prompt string counts those lines, so a prompt prints the end mark only
+    # when the count moved. An older bash keeps the DEBUG trap.
+    if ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4))); then
+        __ruta_number_prompt='\#'
+        __ruta_last_number=${__ruta_number_prompt@P}
+        PS0='\e]133;C\a'${PS0-}
+    else
+        __ruta_number_prompt=
+    fi
     # Set while the prompt waits for a command line, so that the commands of PROMPT_COMMAND
     # don't count as the user's.
     __ruta_at_prompt=
@@ -63,6 +74,13 @@ if [[ $- == *i* && -z ${__ruta_hooks-} ]]; then
     __ruta_precmd() {
         local ruta_status=$?
         __ruta_at_prompt=
+        if [[ -n $__ruta_number_prompt ]]; then
+            local ruta_number=${__ruta_number_prompt@P}
+            if [[ $ruta_number != "$__ruta_last_number" ]]; then
+                __ruta_last_number=$ruta_number
+                __ruta_command_ran=1
+            fi
+        fi
         if [[ -n $__ruta_command_ran ]]; then
             builtin printf '\033]133;D;%s\007' "$ruta_status"
             __ruta_command_ran=
@@ -97,12 +115,14 @@ if [[ $- == *i* && -z ${__ruta_hooks-} ]]; then
         fi
     }
 
-    # `trap -p` prints the trap as trap -- '<command>' DEBUG, with the command quoted.
-    __ruta_user_debug_trap=$(builtin trap -p DEBUG)
-    __ruta_user_debug_trap=${__ruta_user_debug_trap#trap -- }
-    __ruta_user_debug_trap=${__ruta_user_debug_trap% DEBUG}
-    builtin eval "__ruta_user_debug_trap=${__ruta_user_debug_trap:-''}"
-    builtin trap '__ruta_preexec' DEBUG
+    if [[ -z $__ruta_number_prompt ]]; then
+        # `trap -p` prints the trap as trap -- '<command>' DEBUG, with the command quoted.
+        __ruta_user_debug_trap=$(builtin trap -p DEBUG)
+        __ruta_user_debug_trap=${__ruta_user_debug_trap#trap -- }
+        __ruta_user_debug_trap=${__ruta_user_debug_trap% DEBUG}
+        builtin eval "__ruta_user_debug_trap=${__ruta_user_debug_trap:-''}"
+        builtin trap '__ruta_preexec' DEBUG
+    fi
 
     # bash 5.1 and later run each element of a PROMPT_COMMAND array.
     if [[ $(builtin declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a"* ]]; then

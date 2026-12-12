@@ -13,7 +13,7 @@ The shell host writes the three files at its start into a folder next to its soc
 ## Consequences
 
 - The user's own startup files run as they do without Ruta, a login shell included. Ruta's files read them in the shell's own order, so a bug in that order is a bug of Ruta's. `docs/facts.md` records what each shell reads.
-- Ruta's hooks run before the user's. A `.zshrc` that empties `precmd_functions`, or a `.bashrc` that sets the `DEBUG` trap later, loses the marks. A command in a subshell, such as `(exit 1)` in bash, runs without the `DEBUG` trap and prints no marks.
+- Ruta's hooks run before the user's. A `.zshrc` that empties `precmd_functions`, a `PROMPT_COMMAND` that sets `PS0` anew in bash 4.4 and later, or a `.bashrc` that sets the `DEBUG` trap later in an older bash, loses the marks. In bash before 4.4 a command line that is only a subshell, such as `(exit 1)`, runs without the `DEBUG` trap and prints no marks.
 - macOS's own bash is bash 3.2, which in POSIX mode reads its usual files and not `ENV`. It gets no integration, so its exit status stays unknown. A bash from Homebrew gets it.
 - fish 4.0 and later print the marks themselves, so Ruta's file for fish prints none there.
 - A shell inside ssh that prints its own marks reaches the scanner too. The ended mark's rules decide which marks count (`docs/design.md`, Titles and marks).

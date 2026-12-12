@@ -12,6 +12,7 @@ use crate::process;
 use crate::pty::hosted::with_local_bin;
 
 use crate::shell_host::tests::shared_connection;
+use crate::shell_integration::ExitStatus;
 use crate::testing::{self, sh, wait_for};
 
 /// Starts `/bin/sh` in `folder` on a PTY of `size` in the shell host that the tests share.
@@ -489,4 +490,62 @@ fn a_shell_that_prints_without_pause_holds_up_no_other_shell() {
     let pid = flood.pid() as i32;
     flood.hang_up();
     wait_for("the flood ends", || !process::exists(pid));
+}
+
+/// The bash on PATH when it is bash 4.4 or later, which prints `PS0` before each command line.
+fn bash_with_ps0() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let bash = std::env::split_paths(&path)
+        .map(|folder| folder.join("bash"))
+        .find(|file| file.is_file())?;
+    let version = std::process::Command::new(&bash)
+        .args(["-c", "echo \"${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}\""])
+        .output()
+        .ok()?;
+    let version = String::from_utf8_lossy(&version.stdout);
+    let mut numbers = version.split_whitespace().map(str::parse::<u32>);
+    let (Some(Ok(major)), Some(Ok(minor))) = (numbers.next(), numbers.next()) else {
+        return None;
+    };
+    (major, minor).ge(&(4, 4)).then_some(bash)
+}
+
+// macOS's own bash is 3.2, so this test checks something on Linux and with a newer bash.
+#[test]
+fn bash_marks_the_start_and_the_end_of_a_command_line_that_is_only_a_subshell() {
+    let Some(bash) = bash_with_ps0() else {
+        eprintln!("PATH has no bash 4.4 or later, so this test checks nothing");
+        return;
+    };
+    let folder = testing::folder("bash-subshell");
+    // A scratch home, so that the startup files of the user who runs the tests don't run.
+    let home = folder.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let start = ShellStart {
+        env: BTreeMap::from([("HOME".to_string(), home.display().to_string())]),
+        ..testing::shell_start(
+            Shell {
+                program: bash.display().to_string(),
+                args: Vec::new(),
+            },
+            &folder,
+            SIZE,
+        )
+    };
+    let (pty, _events) = Pty::spawn(&shared_connection(), start).unwrap();
+    wait_for("bash shows its prompt", || {
+        pty.command_report().is_at_prompt()
+    });
+    pty.write(b"(exit 3)\r".to_vec());
+    testing::wait_for_showing(
+        "the end mark of the subshell",
+        || pty.command_report().last_ended().is_some(),
+        || format!("the screen shows:\n{}", screen_text(&pty)),
+    );
+    let ended = pty.command_report().last_ended().unwrap();
+    assert_eq!(ended.exit_status, ExitStatus::Failed(3));
+    assert!(
+        ended.run_time.is_some(),
+        "no start mark came before the end mark"
+    );
 }
