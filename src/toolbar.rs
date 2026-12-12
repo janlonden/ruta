@@ -390,10 +390,12 @@ pub(crate) enum ToolbarPress {
 /// (`docs/design.md`, Toolbar). GPUI does nothing for a title bar's double click on Linux, so
 /// the window maximizes or restores itself there, as Windows does.
 pub(crate) fn press(platform: Platform, click_count: usize) -> ToolbarPress {
-    match (click_count, platform) {
-        (2, Platform::MacOs | Platform::Windows) => ToolbarPress::TitleBarDoubleClick,
-        (2, Platform::Linux) => ToolbarPress::ZoomWindow,
-        _ => ToolbarPress::MoveWindow,
+    if click_count != 2 {
+        return ToolbarPress::MoveWindow;
+    }
+    match platform {
+        Platform::MacOs | Platform::Windows => ToolbarPress::TitleBarDoubleClick,
+        Platform::Linux => ToolbarPress::ZoomWindow,
     }
 }
 
