@@ -345,17 +345,17 @@ fn binding_label(binding: &KeyBinding, platform: Platform) -> KeyLabel {
 }
 
 /// The key that runs `action`, as the window shows it beside a label: the binding that wins
-/// in the element of `within`, or where the keyboard is when `within` is `None`.
+/// in the element of `within`. A label of the whole window passes the window's own handle.
+/// GPUI's lookup without a handle matches the contexts of the last element the frame drew,
+/// such as a dragged sidebar entry or a tooltip, and not where the keyboard is.
 pub(crate) fn shown_key(
     action: &dyn Action,
-    within: Option<&FocusHandle>,
+    within: &FocusHandle,
     window: &Window,
 ) -> Option<KeyLabel> {
-    let binding = match within {
-        Some(focus_handle) => window.highest_precedence_binding_for_action_in(action, focus_handle),
-        None => window.highest_precedence_binding_for_action(action),
-    };
-    binding.map(|binding| binding_label(&binding, Platform::current()))
+    window
+        .highest_precedence_binding_for_action_in(action, within)
+        .map(|binding| binding_label(&binding, Platform::current()))
 }
 
 #[cfg(test)]

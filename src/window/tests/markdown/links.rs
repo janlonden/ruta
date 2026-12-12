@@ -1,8 +1,10 @@
 //! Links in Rendered Markdown.
 
-use gpui::{Modifiers, MouseButton};
+use std::time::Duration;
 
-use super::super::toolbar::app_with_real_text;
+use gpui::{Bounds, Modifiers, MouseButton};
+
+use super::super::toolbar::{app_with_real_text, middle_of_toolbar};
 use super::*;
 use crate::markdown_view::TopBlock;
 use crate::menu::Handoff;
@@ -172,4 +174,69 @@ fn a_hash_link_scrolls_its_heading_to_the_top() {
                 past_top: 0.,
             })
     });
+}
+
+/// Opens the rendered `README.md` of a repo with `files`, rests the pointer on the link at the
+/// start of its first line until the link's tooltip shows, and moves it along the link. It
+/// gives the bounds of the toolbar's middle before the pointer came, the window and the point
+/// on the link.
+fn rest_on_first_link(
+    name: &str,
+    files: &[(&str, &str)],
+    app: &mut TestAppContext,
+) -> (
+    [Bounds<Pixels>; 2],
+    WindowHandle<RutaWindow>,
+    Point<Pixels>,
+    VisualTestContext,
+) {
+    let repo = testing::repo(name, files);
+    let (window, mut cx) = open(&repo, app);
+    open_rendered(&window, &["README.md"], &mut cx);
+    let still = middle_of_toolbar(&mut cx);
+    let (at, _) = first_line(&mut cx);
+    let none = Modifiers::default();
+    cx.simulate_mouse_move(at, None, none);
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    // The toolbar reads its keys from the frame before. The steps along the link draw a frame
+    // with the tooltip and then one after it.
+    for step in [2., 4.] {
+        cx.simulate_mouse_move(at + point(px(step), px(0.)), None, none);
+        cx.run_until_parked();
+    }
+    (still, window, at, cx)
+}
+
+#[test]
+fn the_commands_label_keeps_its_key_while_a_links_tooltip_shows() {
+    let mut app = app_with_real_text();
+    let (still, _window, _at, mut cx) = rest_on_first_link(
+        "markdown-link-tooltip",
+        &[("README.md", "[Site](https://example.com/a)\n")],
+        &mut app,
+    );
+    assert_eq!(middle_of_toolbar(&mut cx), still);
+}
+
+// On the screen the label lost its key while the message showed, likely because the window
+// drew the toolbar once, right after the frame with the link's tooltip. The test platform draws
+// the window again after that, so this test passes without the fix too, and guards the end
+// state.
+#[test]
+fn the_commands_label_keeps_its_key_after_a_link_to_a_missing_file() {
+    let mut app = app_with_real_text();
+    let (still, window, at, mut cx) = rest_on_first_link(
+        "markdown-link-missing-key",
+        &[("README.md", "[Gone](docs/gone.md)\n")],
+        &mut app,
+    );
+    let none = Modifiers::default();
+    cx.simulate_mouse_down(at, MouseButton::Left, none);
+    cx.simulate_mouse_up(at, MouseButton::Left, none);
+    cx.run_until_parked();
+    wait_for("the message shows", &mut cx, |cx| {
+        matches!(preview(&window, cx), Some(Preview::Message(_)))
+    });
+    assert_eq!(middle_of_toolbar(&mut cx), still);
 }
