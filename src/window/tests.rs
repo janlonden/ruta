@@ -669,7 +669,8 @@ fn rgb(color: impl Into<gpui::Rgba>) -> Rgb {
 }
 
 /// Writes `bytes` into the focused terminal's screen as if its program had printed them, once
-/// the shell has printed its prompt, and paints the window again.
+/// the shell has printed its prompt and answered the resize of the first paint, and paints the
+/// window again.
 fn print(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, bytes: &str) {
     wait_until("a prompt", cx, window, |this, cx| {
         let id = this.arrangement().focused().unwrap();
@@ -678,6 +679,15 @@ fn print(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, bytes: &
         term.renderable_content()
             .display_iter
             .any(|cell| !cell.c.is_whitespace())
+    });
+    // bash draws its prompt again when its PTY is resized, which clears the cursor's line. It
+    // does so before it reads a key typed after the resize, so once a key and its erase are
+    // echoed, the answer can't land on the bytes.
+    type_into_shell(cx, window, b"x", "the shell echoes a key", |before| {
+        before == 'x'
+    });
+    type_into_shell(cx, window, b"\x7f", "the shell erases the key", |before| {
+        before != 'x'
     });
     window
         .read_with(cx, |this, cx| {
@@ -689,6 +699,30 @@ fn print(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, bytes: &
         })
         .unwrap();
     repaint(cx, window);
+}
+
+/// Writes `key` to the focused terminal's shell as if it were typed, and waits until the
+/// character before the cursor passes `echoed`.
+fn type_into_shell(
+    cx: &mut HeadlessAppContext,
+    window: WindowHandle<RutaWindow>,
+    key: &'static [u8],
+    what: &str,
+    echoed: impl Fn(char) -> bool,
+) {
+    window
+        .read_with(cx, |this, cx| {
+            let id = this.arrangement().focused().unwrap();
+            this.terminal(id).unwrap().read(cx).pty().write(key);
+        })
+        .unwrap();
+    wait_until(what, cx, window, |this, cx| {
+        let id = this.arrangement().focused().unwrap();
+        let view = this.terminal(id).unwrap().read(cx);
+        let term = view.pty().term().lock();
+        let cursor = term.grid().cursor.point;
+        cursor.column.0 > 0 && echoed(term.grid()[cursor.line][cursor.column - 1].c)
+    });
 }
 
 /// The smallest rectangle of device pixels, as ranges of x and y, that holds every pixel of
