@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use crate::grid::{Direction, Grid, GridSize, Rect, Refusal, Split, TerminalId};
+use crate::grid::{CellShape, Direction, Grid, GridSize, Rect, Refusal, Split, TerminalId};
 use crate::status::Status;
 
 /// The grid of a window, its minimized terminals, its focused terminal, whether that terminal
@@ -140,13 +140,13 @@ impl Arrangement {
 
     /// The arrangement with a new terminal that has the focus, and the new terminal's id. The
     /// terminal takes the largest hole, or with no hole splits the focused one along its
-    /// longer side.
+    /// longer side on screen, with cells of `cell`'s shape.
     ///
     /// # Errors
     ///
     /// Refuses as `split` does.
-    pub(crate) fn open(&self) -> Result<(Arrangement, TerminalId), Refusal> {
-        self.split(Split::LongerSide)
+    pub(crate) fn open(&self, cell: CellShape) -> Result<(Arrangement, TerminalId), Refusal> {
+        self.split(Split::LongerSide(cell))
     }
 
     /// The arrangement with a new terminal that splits the focused one as `split` says and
@@ -226,15 +226,15 @@ impl Arrangement {
     }
 
     /// The arrangement with a minimized terminal back on its old rectangle, cut out of the
-    /// terminals that grew into it, or splitting the focused terminal when that isn't
-    /// possible. The restored terminal gets the focus.
+    /// terminals that grew into it, or placed as `open` places a terminal with `cell` when
+    /// that isn't possible. The restored terminal gets the focus.
     ///
     /// # Errors
     ///
     /// Refuses a terminal that isn't minimized, and refuses as `Grid::restore` does.
-    pub(crate) fn restore(&self, id: TerminalId) -> Result<Arrangement, Refusal> {
+    pub(crate) fn restore(&self, id: TerminalId, cell: CellShape) -> Result<Arrangement, Refusal> {
         let rect = self.minimized_rect(id).ok_or(Refusal::UnknownTerminal)?;
-        let grid = self.grid.restore(id, rect, self.focused)?;
+        let grid = self.grid.restore(id, rect, self.focused, cell)?;
         let restored = self.with_grid(grid);
         let restored = match self.statuses.get(&id) {
             Some(status) => restored.with_status(id, status.restore()),
@@ -260,9 +260,9 @@ impl Arrangement {
     /// The arrangement with a new terminal that has the focus on `old`, a rectangle of a grid
     /// of `size`, and the new terminal's id. The rectangle takes the same share of the grid
     /// as it had of `size`, and is cut out of the terminals that grew into it, or the terminal
-    /// is placed as a new terminal is when that isn't possible, as a restore does. "Reopen
-    /// closed terminal" gives a closed terminal its rectangle back so (`docs/design.md`, Grid
-    /// and terminals).
+    /// is placed as `open` places a terminal with `cell` when that isn't possible, as a
+    /// restore does. "Reopen closed terminal" gives a closed terminal its rectangle back so
+    /// (`docs/design.md`, Grid and terminals).
     ///
     /// # Errors
     ///
@@ -271,10 +271,11 @@ impl Arrangement {
         &self,
         old: Rect,
         size: GridSize,
+        cell: CellShape,
     ) -> Result<(Arrangement, TerminalId), Refusal> {
         let id = TerminalId(self.next_id);
         let rect = old.scaled(size, self.grid.size());
-        let grid = self.grid.restore(id, rect, self.focused)?;
+        let grid = self.grid.restore(id, rect, self.focused, cell)?;
         let reopened = Arrangement {
             focused: Some(id),
             next_id: self.next_id + 1,
@@ -314,12 +315,12 @@ impl Arrangement {
         })
     }
 
-    /// The arrangement with terminal `id` focused, restored first when it is in the minimized
-    /// bar. Returns `None` for a terminal that the arrangement doesn't have, or one that
-    /// doesn't fit back on the grid.
+    /// The arrangement with terminal `id` focused, restored first with `cell` when it is in
+    /// the minimized bar. Returns `None` for a terminal that the arrangement doesn't have, or
+    /// one that doesn't fit back on the grid.
     #[must_use]
-    pub(crate) fn show(&self, id: TerminalId) -> Option<Arrangement> {
-        self.focus(id).or_else(|| self.restore(id).ok())
+    pub(crate) fn show(&self, id: TerminalId, cell: CellShape) -> Option<Arrangement> {
+        self.focus(id).or_else(|| self.restore(id, cell).ok())
     }
 
     /// The arrangement with the focus on the neighbour of the focused terminal in

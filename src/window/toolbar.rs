@@ -13,21 +13,22 @@ use gpui_kit::component::tooltip::Tooltip;
 use super::{RutaWindow, window_buttons};
 use crate::actions::{CommandPalette, RestoreMinimized, shown_key};
 use crate::claude_notifications::{self, offer};
+use crate::command::Platform;
 use crate::look::{
     self, BAR_ITEM_GAP, BRANCH_FLOOR, FOLDER_FLOOR, GAP, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH,
     MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, NOTIFICATIONS_PILL_ICON, PADDING, PART_GAP,
     TOOLBAR_INSET_MACOS, UPDATE_PILL_ICON,
 };
 use crate::status::MinimizedTerminal;
-use crate::toolbar::{self, Commands, Fit, Pill, PillWidths, Sizes, Wanted};
+use crate::toolbar::{self, Commands, Fit, Pill, PillWidths, Sizes, ToolbarPress, Wanted};
 use crate::updates;
 
 impl RutaWindow {
     /// The toolbar at the top of the window: the sidebar's two labels in `labels_width` above the
     /// sidebar, the focused terminal's folder in the middle, and the minimized bar at the right
     /// end, with the update pill, the notifications pill and on Windows the window buttons
-    /// after it. A drag on it moves the window, and a double click does what the system does
-    /// for a title bar.
+    /// after it. A press on it moves, maximizes or restores the window as `toolbar::press`
+    /// says.
     pub(super) fn render_toolbar(
         &self,
         labels_width: f32,
@@ -74,14 +75,14 @@ impl RutaWindow {
             .items_center()
             .overflow_hidden()
             // Windows moves the window on a drag of this area and maximizes it on a double
-            // click, where the two calls below do nothing. An item that takes a click stops
+            // click, where the calls below do nothing. An item that takes a click stops
             // the event, and Windows leaves that click alone.
             .window_control_area(WindowControlArea::Drag)
             .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
-                if event.click_count == 2 {
-                    window.titlebar_double_click();
-                } else {
-                    window.start_window_move();
+                match toolbar::press(Platform::current(), event.click_count) {
+                    ToolbarPress::MoveWindow => window.start_window_move(),
+                    ToolbarPress::TitleBarDoubleClick => window.titlebar_double_click(),
+                    ToolbarPress::ZoomWindow => window.zoom_window(),
                 }
             })
             .child(

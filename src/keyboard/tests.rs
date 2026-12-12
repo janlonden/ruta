@@ -1,13 +1,13 @@
 //! Tests of where the focus keys and the sidebar move the keyboard.
 
 use super::*;
-use crate::grid::{GridSize, Split, TerminalId};
+use crate::grid::{CellShape, GridSize, Split, TerminalId};
 use crate::sidebar::View;
 
 /// Two terminals side by side, with the right one focused.
 fn side_by_side() -> (Arrangement, TerminalId, TerminalId) {
     let arrangement = Arrangement::new(GridSize::new(24, 12).unwrap());
-    let (arrangement, left) = arrangement.open().unwrap();
+    let (arrangement, left) = arrangement.open(CellShape::SQUARE).unwrap();
     let (arrangement, right) = arrangement.split(Split::SideBySide).unwrap();
     (arrangement, left, right)
 }

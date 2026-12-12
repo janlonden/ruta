@@ -2,13 +2,13 @@
 
 use crate::arrangement::Arrangement;
 use crate::grid::tests::rect;
-use crate::grid::{Direction, GridSize, TerminalId};
+use crate::grid::{CellShape, Direction, GridSize, TerminalId};
 
 /// Two terminals side by side, each 12 columns wide.
 fn two() -> (Arrangement, TerminalId, TerminalId) {
     let arrangement = Arrangement::new(GridSize::new(24, 12).unwrap());
-    let (arrangement, left) = arrangement.open().unwrap();
-    let (arrangement, right) = arrangement.open().unwrap();
+    let (arrangement, left) = arrangement.open(CellShape::SQUARE).unwrap();
+    let (arrangement, right) = arrangement.open(CellShape::SQUARE).unwrap();
     (arrangement, left, right)
 }
 

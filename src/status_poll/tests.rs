@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use crate::config::NOTIFY_AFTER;
-use crate::grid::GridSize;
+use crate::grid::{CellShape, GridSize};
 use crate::process_probe::Foreground;
 use crate::shell_integration::{CommandMark, CommandReport, ExitStatus};
 use crate::status::{Ending, Mark};
@@ -12,8 +12,8 @@ use crate::status::{Ending, Mark};
 /// Two started terminals side by side, the second one focused.
 fn two_started() -> (Arrangement, TerminalId, TerminalId) {
     let arrangement = Arrangement::new(GridSize::new(24, 12).unwrap());
-    let (arrangement, first) = arrangement.open().unwrap();
-    let (arrangement, second) = arrangement.open().unwrap();
+    let (arrangement, first) = arrangement.open(CellShape::SQUARE).unwrap();
+    let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement
         .started(first, "zsh", None)
         .unwrap()

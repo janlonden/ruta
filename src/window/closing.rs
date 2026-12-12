@@ -54,7 +54,8 @@ impl RutaWindow {
         let Some(newest) = self.closed_terminals.newest() else {
             return;
         };
-        let Ok((arrangement, id)) = self.arrangement.reopen(newest.rect, newest.grid) else {
+        let cell = self.cell_shape(window, cx);
+        let Ok((arrangement, id)) = self.arrangement.reopen(newest.rect, newest.grid, cell) else {
             return;
         };
         let Some((closed, rest)) = std::mem::take(&mut self.closed_terminals).take_newest() else {

@@ -75,7 +75,7 @@ impl RutaWindow {
         self.change_over_grid(Transition::Command(command), window, cx);
         match command {
             Command::CommandPalette => self.open_palette(window, cx),
-            Command::NewTerminal => self.split_focused(Split::LongerSide, window, cx),
+            Command::NewTerminal => self.split_focused(self.longer_side(window, cx), window, cx),
             Command::NewTerminalInFolder => Self::new_terminal_in_chosen_folder(window, cx),
             Command::SplitSideBySide => self.split_focused(Split::SideBySide, window, cx),
             Command::SplitOneAboveTheOther => {

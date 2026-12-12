@@ -19,7 +19,7 @@ use crate::actions::{MinimizeWindow, Restart, WINDOW_CONTEXT, ZoomWindow, action
 use crate::arrangement::Arrangement;
 use crate::closed_terminals::ClosedTerminals;
 use crate::command::{Command, Platform};
-use crate::grid::{Direction, Rect, Split, TerminalId};
+use crate::grid::{CellShape, Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove};
 use crate::look::{
     self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_OVER_GRID_TOP,
@@ -44,10 +44,6 @@ use crate::theme_trial::{self, Change};
 use notifications::NotifyingMark;
 use over_grid::{Drawn, OpenBox, SubscribedView};
 use sidebar::FOLDER_INTERVAL;
-
-/// How a terminal that the app opens splits the focused terminal, such as the terminal of
-/// "Open in editor".
-const OPENED_SPLIT: Split = Split::LongerSide;
 
 /// The heading in the problems box over the line that says why a new terminal's shell
 /// couldn't start.
@@ -463,12 +459,42 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<TerminalId> {
-        self.split_terminal(OPENED_SPLIT, folder, None, window, cx)
+        self.split_terminal(self.longer_side(window, cx), folder, None, window, cx)
     }
 
     /// Whether the focused terminal is big enough for `open_terminal` to split it.
-    fn has_room_to_open_terminal(&self) -> bool {
-        self.arrangement.split(OPENED_SPLIT).is_ok()
+    fn has_room_to_open_terminal(&self, window: &Window, cx: &App) -> bool {
+        self.arrangement.split(self.longer_side(window, cx)).is_ok()
+    }
+
+    /// The split of "New terminal" and of a terminal that the app opens, such as the terminal
+    /// of "Open in editor": along the focused terminal's longer side on screen.
+    pub(super) fn longer_side(&self, window: &Window, cx: &App) -> Split {
+        Split::LongerSide(self.cell_shape(window, cx))
+    }
+
+    /// The shape of a cell of the grid as the window draws it, which decides a terminal's
+    /// longer side (`docs/design.md`, Grid and terminals).
+    pub(super) fn cell_shape(&self, window: &Window, cx: &App) -> CellShape {
+        let grid = self.grid_size_on_screen(window, cx);
+        self.arrangement
+            .grid()
+            .cell_shape(f32::from(grid.width), f32::from(grid.height))
+    }
+
+    /// The size of the grid in pixels, as `render` lays it out: under the toolbar, right of
+    /// the sidebar, and inside the gaps at the window's edges.
+    fn grid_size_on_screen(&self, window: &Window, cx: &App) -> gpui::Size<Pixels> {
+        let viewport = window.viewport_size();
+        let left = if self.sidebar_state(cx).shown {
+            self.sidebar_widths(window, cx).0
+        } else {
+            GAP
+        };
+        size(
+            viewport.width - px(left + GAP),
+            viewport.height - px(look::toolbar_height(cx) + GAP),
+        )
     }
 
     /// Adds a terminal that splits the focused one, and runs `shell` in it, or the shell that
@@ -868,7 +894,8 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) {
         self.close_preview(window, cx);
-        self.split_terminal(Split::LongerSide, folder, None, window, cx);
+        let split = self.longer_side(window, cx);
+        self.split_terminal(split, folder, None, window, cx);
     }
 
     /// Asks for a folder with the system's dialog, and opens a terminal there as
@@ -998,59 +1025,53 @@ impl RutaWindow {
             return None;
         };
         Some(deferred(
-            Self::backdrop(
-                div().child(view),
-                &[MouseButton::Left],
-                Self::click_outside_box,
-                cx,
-            )
-            .flex()
-            .justify_center()
-            .pt(px(look::toolbar_height(cx) + LIST_OVER_GRID_TOP)),
+            Self::backdrop(div().child(view), Self::click_outside_box, cx)
+                .flex()
+                .justify_center()
+                .pt(px(look::toolbar_height(cx) + LIST_OVER_GRID_TOP)),
         ))
     }
 
-    /// A layer over the whole window with `content` on it. A press of one of `buttons` beside
-    /// the content runs `close`, and a press on the content stays there.
+    /// A layer over the whole window with a box over the grid on it. A press of any mouse
+    /// button beside the box runs `close`, and a press on the box stays there
+    /// (`docs/design.md`, Mouse).
     fn backdrop(
         content: Div,
-        buttons: &[MouseButton],
         close: fn(&mut Self, &mut Window, &mut Context<Self>),
         cx: &Context<Self>,
     ) -> Div {
-        Self::closing_layer(buttons, close, cx).child(keeps_presses(content, buttons))
+        div()
+            .absolute()
+            .inset_0()
+            .occlude()
+            .on_any_mouse_down(cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                close(this, window, cx);
+            }))
+            .child(content.on_any_mouse_down(|_, _, cx| cx.stop_propagation()))
     }
 
     /// The veil over the grid behind a sheet, the preview's or the settings sheet's, with the
-    /// sheet's margin. A press of one of `buttons` on it runs `close`.
+    /// sheet's margin. A press of one of `buttons` on it runs `close`. The sheet on it keeps
+    /// its own presses through `keeps_presses`.
     fn veil(
         buttons: &[MouseButton],
         close: fn(&mut Self, &mut Window, &mut Context<Self>),
         cx: &Context<Self>,
     ) -> Div {
         let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
-        Self::closing_layer(buttons, close, cx)
-            .bg(veil)
-            .p(px(SHEET_MARGIN))
-    }
-
-    /// A layer over the whole window where a press of one of `buttons` runs `close`. Content
-    /// on it keeps its own presses through `keeps_presses`.
-    fn closing_layer(
-        buttons: &[MouseButton],
-        close: fn(&mut Self, &mut Window, &mut Context<Self>),
-        cx: &Context<Self>,
-    ) -> Div {
+        let layer = div().absolute().inset_0().occlude();
         buttons
             .iter()
-            .fold(div().absolute().inset_0().occlude(), |backdrop, &button| {
-                backdrop.on_mouse_down(
+            .fold(layer, |layer, &button| {
+                layer.on_mouse_down(
                     button,
                     cx.listener(move |this, _: &MouseDownEvent, window, cx| {
                         close(this, window, cx);
                     }),
                 )
             })
+            .bg(veil)
+            .p(px(SHEET_MARGIN))
     }
 
     /// The problems with the config file and the shell, over the bottom of the grid until

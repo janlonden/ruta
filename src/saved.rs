@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::arrangement::Arrangement;
-use crate::grid::{GridSize, Rect, TerminalId};
+use crate::grid::{CellShape, GridSize, Rect, TerminalId};
 use crate::preview::DiffForm;
 use crate::shell_host::{HostId, RunningShells, ShellId, file_name};
 use crate::sidebar::SidebarState;
@@ -180,7 +180,7 @@ fn grid_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<GridSi
 /// The window of a first launch on a grid of `size`: one terminal in `home`.
 fn first_launch(size: GridSize, home: &Path) -> Restored {
     let (arrangement, id) = Arrangement::new(size)
-        .open()
+        .open(CellShape::SQUARE)
         .expect("an empty grid has room for one terminal, as `GridSize::new` checks");
     Restored {
         arrangement,
@@ -211,7 +211,7 @@ fn open_one_by_one(
         |(arrangement, mut refused), (id, rect)| {
             let opened = refused
                 .is_empty()
-                .then(|| arrangement.open().ok())
+                .then(|| arrangement.open(CellShape::SQUARE).ok())
                 .flatten();
             let (arrangement, opened_id) = match opened {
                 Some((opened, opened_id)) => (opened, Some(opened_id)),
@@ -295,7 +295,7 @@ impl Restored {
     #[must_use]
     pub(crate) fn with_shells(self, shells: impl IntoIterator<Item = ShellId>) -> Restored {
         shells.into_iter().fold(self, |restored, shell| {
-            let (arrangement, id) = match restored.arrangement.open() {
+            let (arrangement, id) = match restored.arrangement.open(CellShape::SQUARE) {
                 Ok(opened) => opened,
                 Err(_) => restored.arrangement.open_minimized(),
             };

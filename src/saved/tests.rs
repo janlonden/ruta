@@ -72,9 +72,9 @@ pub(crate) fn two_windows() -> Vec<SavedWindow> {
 /// "server".
 fn arrangement() -> Arrangement {
     let arrangement = Arrangement::new(GridSize::new(24, 12).unwrap());
-    let (arrangement, first) = arrangement.open().unwrap();
-    let (arrangement, second) = arrangement.open().unwrap();
-    let (arrangement, third) = arrangement.open().unwrap();
+    let (arrangement, first) = arrangement.open(CellShape::SQUARE).unwrap();
+    let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
+    let (arrangement, third) = arrangement.open(CellShape::SQUARE).unwrap();
     assert_eq!(
         (first, second, third),
         (TerminalId(1), TerminalId(2), TerminalId(3))
@@ -653,7 +653,10 @@ fn a_minimized_terminal_saved_on_half_the_grid_restores_to_the_same_share() {
         sidebar: SidebarState::default(),
     };
     let restored = saved.rebuild(GridSize::new(48, 12).unwrap(), &scratch, Path::is_dir);
-    let arrangement = restored.arrangement.restore(TerminalId(3)).unwrap();
+    let arrangement = restored
+        .arrangement
+        .restore(TerminalId(3), CellShape::SQUARE)
+        .unwrap();
     assert_eq!(
         arrangement.grid().rect(TerminalId(3)),
         Some(rect(24, 0, 24, 12))

@@ -70,7 +70,8 @@ fn a_grid_size_that_the_terminals_do_not_fit_keeps_the_old_size_and_says_why(
     cx: &mut TestAppContext,
 ) {
     let (window, mut cx) = open(&testing::folder("grid-refused"), cx);
-    cx.simulate_keystrokes(&crate::test_keys("cmd-t cmd-t"));
+    // Three terminals side by side need 12 columns.
+    cx.simulate_keystrokes(&crate::test_keys("cmd-d cmd-d"));
     change_config("[grid]\ncolumns = 8\n", &mut cx);
     assert_eq!(grid_size(&window, &mut cx), (24, 12));
     assert_eq!(

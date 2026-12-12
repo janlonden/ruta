@@ -4,8 +4,8 @@ use super::*;
 
 /// An arrangement with two terminals side by side, the second focused.
 fn two_terminals() -> (Arrangement, TerminalId, TerminalId) {
-    let (arrangement, first) = arrangement().open().unwrap();
-    let (arrangement, second) = arrangement.open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
     (arrangement, first, second)
 }
 
@@ -40,7 +40,7 @@ fn the_window_shows_only_the_zoomed_terminal_over_the_whole_grid() {
 #[test]
 fn every_other_change_of_the_arrangement_ends_the_zoom() {
     let (arrangement, first, second) = two_terminals();
-    let (with_minimized, third) = arrangement.open().unwrap();
+    let (with_minimized, third) = arrangement.open(CellShape::SQUARE).unwrap();
     let with_minimized = with_minimized.minimize(third, None).unwrap();
     let zoomed = with_minimized.toggle_zoom().unwrap();
     assert_eq!(zoomed.zoomed(), Some(second));
@@ -51,7 +51,7 @@ fn every_other_change_of_the_arrangement_ends_the_zoom() {
             "a focus towards a neighbour",
             zoomed.focus_towards(Direction::Left).unwrap(),
         ),
-        ("a new terminal", zoomed.open().unwrap().0),
+        ("a new terminal", zoomed.open(CellShape::SQUARE).unwrap().0),
         ("a split", zoomed.split(Split::SideBySide).unwrap().0),
         ("a close", zoomed.close(first).unwrap()),
         (
@@ -59,7 +59,10 @@ fn every_other_change_of_the_arrangement_ends_the_zoom() {
             zoomed.close(third).unwrap(),
         ),
         ("a minimize", zoomed.minimize(first, None).unwrap()),
-        ("a restore", zoomed.restore(third).unwrap()),
+        (
+            "a restore",
+            zoomed.restore(third, CellShape::SQUARE).unwrap(),
+        ),
         ("a swap", zoomed.swap_towards(Direction::Left).unwrap()),
         ("a resize", zoomed.resize(Direction::Left).unwrap()),
         ("distribute evenly", zoomed.distribute_evenly()),
@@ -94,7 +97,7 @@ fn an_arrangement_without_a_focused_terminal_has_nothing_to_zoom() {
 #[test]
 fn a_shell_exit_behind_the_zoom_keeps_it_and_an_exit_of_the_zoomed_terminal_ends_it() {
     let (arrangement, first, second) = two_terminals();
-    let (with_minimized, third) = arrangement.open().unwrap();
+    let (with_minimized, third) = arrangement.open(CellShape::SQUARE).unwrap();
     let zoomed = with_minimized
         .minimize(third, None)
         .unwrap()
