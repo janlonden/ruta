@@ -9,7 +9,7 @@ use std::time::Instant;
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use gpui::{
-    Action, AnyElement, App, BackgroundExecutor, Bounds, Context, Div, Entity, FocusHandle,
+    Action, AnyElement, App, BackgroundExecutor, Bounds, Context, Div, Edges, Entity, FocusHandle,
     Focusable, IntoElement, MouseButton, MouseDownEvent, PathPromptOptions, Pixels, Render,
     SharedString, StyleRefinement, Subscription, Task, TitlebarOptions, Window, WindowBounds,
     WindowOptions, deferred, div, point, prelude::*, px, relative, size,
@@ -482,19 +482,18 @@ impl RutaWindow {
             .cell_shape(f32::from(grid.width), f32::from(grid.height))
     }
 
-    /// The size of the grid in pixels, as `render` lays it out: under the toolbar, right of
-    /// the sidebar, and inside the gaps at the window's edges.
+    /// The size of the grid in pixels, as `render` lays it out.
     fn grid_size_on_screen(&self, window: &Window, cx: &App) -> gpui::Size<Pixels> {
-        let viewport = window.viewport_size();
-        let left = if self.sidebar_state(cx).shown {
-            self.sidebar_widths(window, cx).0
-        } else {
-            GAP
-        };
-        size(
-            viewport.width - px(left + GAP),
-            viewport.height - px(look::toolbar_height(cx) + GAP),
-        )
+        self.grid_frame(self.sidebar_widths(window, cx).0, cx)
+            .grid_size(window.viewport_size())
+    }
+
+    /// Where the grid lies in this window, beside a sidebar of `sidebar_width` while it shows.
+    fn grid_frame(&self, sidebar_width: f32, cx: &App) -> GridFrame {
+        GridFrame {
+            sidebar_width: self.sidebar_state(cx).shown.then_some(sidebar_width),
+            toolbar_height: look::toolbar_height(cx),
+        }
     }
 
     /// Adds a terminal that splits the focused one, and runs `shell` in it, or the shell that
@@ -1156,6 +1155,7 @@ impl Render for RutaWindow {
             .collect();
         let can_drag = self.arrangement.can_drag();
         let (sidebar_width, labels_width) = self.sidebar_widths(window, cx);
+        let grid_padding = self.grid_frame(sidebar_width, cx).padding();
         div()
             .size_full()
             .key_context(WINDOW_CONTEXT)
@@ -1180,10 +1180,10 @@ impl Render for RutaWindow {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .pr(px(GAP))
-                            .pb(px(GAP))
-                            // The sidebar's own padding separates it from the grid.
-                            .when(!sidebar_shown, |column| column.pl(px(GAP)))
+                            .pt(px(grid_padding.top))
+                            .pr(px(grid_padding.right))
+                            .pb(px(grid_padding.bottom))
+                            .pl(px(grid_padding.left))
                             .child(
                                 div()
                                     .debug_selector(|| "grid".into())
@@ -1204,6 +1204,43 @@ impl Render for RutaWindow {
             )
             .children(self.render_list_over_grid(cx))
             .children(self.render_menu(window, cx))
+    }
+}
+
+/// Where the grid lies in a window: under the toolbar, right of the sidebar while it shows,
+/// and inside the gaps at the window's other edges. `render` lays the window out by it, and
+/// the window measures the grid's cells by it.
+struct GridFrame {
+    /// The sidebar's width, or `None` while it is hidden.
+    sidebar_width: Option<f32>,
+    toolbar_height: f32,
+}
+
+impl GridFrame {
+    /// The padding around the grid in its column under the toolbar and right of the sidebar:
+    /// the gaps at the window's right and bottom edges, and at its left edge while the sidebar
+    /// is hidden. The sidebar's own padding separates it from the grid.
+    fn padding(&self) -> Edges<f32> {
+        Edges {
+            top: 0.,
+            right: GAP,
+            bottom: GAP,
+            left: if self.sidebar_width.is_some() {
+                0.
+            } else {
+                GAP
+            },
+        }
+    }
+
+    /// The size of the grid in a window whose viewport is `viewport`.
+    fn grid_size(&self, viewport: gpui::Size<Pixels>) -> gpui::Size<Pixels> {
+        let padding = self.padding();
+        let left = self.sidebar_width.unwrap_or(0.) + padding.left;
+        size(
+            viewport.width - px(left + padding.right),
+            viewport.height - px(self.toolbar_height + padding.top + padding.bottom),
+        )
     }
 }
 
