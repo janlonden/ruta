@@ -348,9 +348,15 @@ fn fish_reports_a_failed_and_a_clean_command_and_reads_the_users_config(cx: &mut
 
 /// A PowerShell profile whose prompt shows the `$?` and `$LASTEXITCODE` that it reads, as
 /// prompt tools such as oh-my-posh read them.
+///
+/// pwsh prints its prompt before `PSReadLine` takes the terminal out of canonical mode. A line
+/// that the test types in between reaches `PSReadLine` with its Enter turned into a line feed,
+/// which `PSReadLine` reads as Ctrl+Enter, and Ctrl+Enter inserts a line above by default. Under
+/// load the line then never runs, so the profile makes Ctrl+Enter accept the line.
 const POWERSHELL_PROFILE: (&str, &str) = (
     ".config/powershell/Microsoft.PowerShell_profile.ps1",
-    "function prompt { $ok = $global:?; $code = $global:LASTEXITCODE; \
+    "Set-PSReadLineKeyHandler -Chord Ctrl+Enter -Function AcceptLine\n\
+     function prompt { $ok = $global:?; $code = $global:LASTEXITCODE; \
      'ruta-test ok=' + $ok + ' code=' + $code + '> ' }\n",
 );
 
