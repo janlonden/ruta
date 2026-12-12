@@ -295,6 +295,49 @@ fn frontmatter_with_a_long_value_wraps_it_in_its_column_and_its_values_start_at_
     );
 }
 
+#[test]
+fn frontmatter_with_a_quoted_value_and_lists_shows_their_source_text_in_the_value_column() {
+    let mut app = app_with_real_text();
+    let text = "---\ntitle: \"Ruta: a terminal\"\ntags: [one, two]\n\
+                authors:\n  - Jan\n  - Ann\nsummary: >-\n  Folded\n  text\n---\n\nText.\n";
+    let repo = testing::repo("markdown-frontmatter-source", &[("a.md", text)]);
+    let (window, mut cx) = open(&repo, &mut app);
+    open_rendered(&window, &["a.md"], &mut cx);
+    // GPUI looks a debug selector up by a static name.
+    let rows: Vec<_> = [
+        ("frontmatter-key-0", "frontmatter-value-0"),
+        ("frontmatter-key-1", "frontmatter-value-1"),
+        ("frontmatter-key-2", "frontmatter-value-2"),
+        ("frontmatter-key-3", "frontmatter-value-3"),
+    ]
+    .into_iter()
+    .map(|(key, value)| {
+        let mut bounds = |selector| {
+            cx.debug_bounds(selector)
+                .unwrap_or_else(|| panic!("{selector} is drawn"))
+        };
+        (bounds(key), bounds(value))
+    })
+    .collect();
+    let (_, first) = rows[0];
+    for (index, (key, value)) in rows.iter().enumerate() {
+        assert_eq!(value.left(), first.left(), "value {index}");
+        assert_eq!(value.top(), key.top(), "row {index}");
+    }
+    // The block list keeps its two lines, without the indent that only places them under
+    // their key.
+    let (_, list) = rows[2];
+    assert_eq!((list.size.height / first.size.height).round(), 2.);
+    let shown = rendered_text(&window, &mut cx).unwrap();
+    assert!(
+        shown.starts_with(
+            "title: \"Ruta: a terminal\"\ntags: [one, two]\nauthors: - Jan\n- Ann\n\
+             summary: Folded text\n"
+        ),
+        "{shown}"
+    );
+}
+
 /// A table, a code block, a quote and a rule, which fit on the sheet together.
 const ALL_BOXES: &str = "| Key | Value |\n| --- | --- |\n| one | two |\n\n\
                          ```rust\nfn main() {}\n```\n\n> A quote.\n\n---\n";
