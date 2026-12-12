@@ -12,7 +12,7 @@ use gpui::{
     Action, AnyElement, App, BackgroundExecutor, Bounds, Context, Div, Edges, Entity, FocusHandle,
     Focusable, IntoElement, MouseButton, MouseDownEvent, PathPromptOptions, Pixels, Render,
     SharedString, StyleRefinement, Subscription, Task, TitlebarOptions, Window, WindowBounds,
-    WindowOptions, deferred, div, point, prelude::*, px, relative, size,
+    WindowOptions, deferred, div, prelude::*, px, relative, size,
 };
 
 use crate::actions::{MinimizeWindow, Restart, WINDOW_CONTEXT, ZoomWindow, action};
@@ -25,7 +25,6 @@ use crate::keyboard::{self, FocusMove};
 use crate::look::{
     self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_OVER_GRID_TOP,
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, VEIL_OPACITY,
-    WINDOW_BUTTONS_X, WINDOW_BUTTONS_Y,
 };
 use crate::menu::Menu;
 use crate::over_grid::{Opener, OverGrid, Transition};
@@ -89,6 +88,8 @@ pub(crate) struct RutaWindow {
     _bounds: Subscription,
     _activation: Subscription,
     _settings: Subscription,
+    /// Moves the window buttons when a font size command changes the toolbar's height.
+    _font_size: Subscription,
     /// Rebuilds `problems` when a read of Claude Code's settings file or a "Turn on" changes
     /// what the box says about the file.
     _claude_notifications: Subscription,
@@ -157,7 +158,7 @@ impl RutaWindow {
             titlebar: Some(TitlebarOptions {
                 title: Some(crate::APP_NAME.into()),
                 appears_transparent: true,
-                traffic_light_position: Some(point(px(WINDOW_BUTTONS_X), px(WINDOW_BUTTONS_Y))),
+                traffic_light_position: Some(look::window_buttons_position(cx)),
             }),
             window_min_size: Some(size(px(MIN_WINDOW_WIDTH), px(MIN_WINDOW_HEIGHT))),
             // On Linux the desktop matches the window to the launcher entry `ruta.desktop`,
@@ -197,6 +198,10 @@ impl RutaWindow {
         });
         let settings =
             cx.observe_global_in::<settings::Settings>(window, RutaWindow::follow_settings);
+        let font_size =
+            cx.observe_global_in::<settings::FontSizeChange>(window, |_, window, cx| {
+                place_window_buttons(window, cx);
+            });
         let claude_notifications = cx
             .observe_global::<crate::claude_notifications::ClaudeNotifications>(
                 RutaWindow::refresh_problems,
@@ -240,6 +245,7 @@ impl RutaWindow {
             _bounds: bounds,
             _activation: activation,
             _settings: settings,
+            _font_size: font_size,
             _claude_notifications: claude_notifications,
             _write_problem: write_problem,
             _polls: polls,
@@ -778,6 +784,7 @@ impl RutaWindow {
         // through a change of the font size (`docs/design.md`, Terminal features).
         self.shell_problem = None;
         self.problems = problems(&self.arrangement, None, cx);
+        place_window_buttons(window, cx);
         cx.notify();
     }
 
@@ -1045,7 +1052,6 @@ impl RutaWindow {
                             .flex_1()
                             .min_h_0()
                             .px(px(insets.padding))
-                            .pb(px(insets.padding_bottom))
                             .children(view),
                     )
                     .map(|terminal| self.mark_drop_target(id, terminal, cx))
@@ -1138,6 +1144,16 @@ impl RutaWindow {
                 })),
         )
     }
+}
+
+/// Puts the middle of the macOS window buttons on the toolbar's middle, which moves with the
+/// font size (`docs/design.md`, Look). The other platforms have no system buttons over the
+/// toolbar.
+fn place_window_buttons(window: &Window, cx: &App) {
+    #[cfg(target_os = "macos")]
+    window.set_traffic_light_position(look::window_buttons_position(cx));
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, cx);
 }
 
 /// What a window with `arrangement` shows as wrong. The config file's problems, why the grid

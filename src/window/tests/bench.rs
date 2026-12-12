@@ -4,6 +4,7 @@ use std::time::SystemTime;
 
 use gpui::{
     Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, Point,
+    point,
 };
 
 use super::*;

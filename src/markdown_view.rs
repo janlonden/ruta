@@ -17,7 +17,6 @@ use gpui_kit::base::text::{
     MarkdownPlugin, TextView, TextViewState, TextViewStyle, markdown_ast,
 };
 use gpui_kit::component::text::FrontmatterPlugin;
-use gpui_kit::component::tooltip::Tooltip;
 
 use crate::colors::Theme;
 use crate::kit;
@@ -254,7 +253,7 @@ impl MarkdownView {
                     .ok();
                 }
             })
-            .link_tooltip(|url, window, cx| Tooltip::new(url.clone()).build(window, cx))
+            .link_tooltip(|url, window, cx| kit::tooltip(url.clone(), window, cx))
             .image_source({
                 let images = self.images.clone();
                 move |url| image_source(url, &images)

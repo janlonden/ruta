@@ -1,12 +1,12 @@
 //! The line that a path link names, which the preview marks in its text and scrolls to
-//! (`docs/design.md`, Look). This module is in the shell. GPUI Kit's editor draws the mark.
+//! (`docs/design.md`, Look). This module is in the shell. The preview draws the mark's gray
+//! under GPUI Kit's editor.
 
 use std::cell::Cell;
-use std::ops::Range;
 use std::rc::Rc;
 
-use gpui::{App, Context, Entity, IntoElement, point, px};
-use gpui_kit::component::input::{EditorState, LineDecoration, LineDecorationProvider, RopeExt};
+use gpui::{Bounds, ContentMask, Context, Entity, IntoElement, Styled, canvas, fill, point, px};
+use gpui_kit::component::input::{EditorState, RopeExt};
 
 use crate::kit;
 use crate::look;
@@ -17,7 +17,7 @@ use crate::preview;
 /// Look).
 pub(super) struct Mark {
     at: Position,
-    /// The marked row, counted from 0, which the editor's line decoration reads every frame.
+    /// The marked row, counted from 0, which the gray under the editor reads every frame.
     row: Rc<Cell<usize>>,
     /// Whether the editor has yet to scroll the row into its place, which it can only once it
     /// has laid out its text.
@@ -46,7 +46,6 @@ impl Mark {
         cx: &mut Context<EditorState>,
     ) {
         self.place_cursor(editor, text, cx);
-        editor.create_line_decorations_collection(Rc::new(MarkedRow(self.row.clone())), cx);
         self.scrolls.set(true);
     }
 
@@ -75,6 +74,11 @@ impl Mark {
             }
             let state = editor.read(cx);
             let (Some(line_height), Some(body)) = (state.line_height(), state.text_bounds()) else {
+                // Kit hasn't laid out the text yet. Nothing else may draw the preview again
+                // soon, and until a frame comes the body shows Kit's own scroll to the cursor.
+                // A notify within the frame draws nothing, so it waits for the frame's end.
+                let editor = editor.clone();
+                cx.defer(move |cx| editor.update(cx, |_, cx| cx.notify()));
                 return;
             };
             let display_row = state.display_map().buffer_line_to_display_row(row.get());
@@ -86,22 +90,38 @@ impl Mark {
             });
         })
     }
-}
 
-/// The background of the marked row: a selected entry's on the sheet (`docs/design.md`, Look).
-struct MarkedRow(Rc<Cell<usize>>);
-
-impl LineDecorationProvider for MarkedRow {
-    fn line_decorations(&self, rows: Range<usize>, cx: &App) -> Vec<LineDecoration> {
-        let row = self.0.get();
-        if !rows.contains(&row) {
-            return Vec::new();
-        }
-        let theme = look::theme(cx);
-        vec![
-            LineDecoration::new(row)
-                .with_background(look::selection(theme, theme.terminal_background)),
-        ]
+    /// An element that draws the gray of the marked row under `editor`: a selected entry's
+    /// background on the sheet, from `look::MARKED_ROW_LEAD` before the line's text to the editor's
+    /// right edge, with the corner of an entry at both ends (`docs/design.md`, Look). Kit's
+    /// own band of a row starts at the editor's left edge, across the line number. It paints
+    /// after every element has prepainted, so it reads the editor's layout of this frame, and
+    /// before the editor paints, so the text lies over it.
+    pub(super) fn band(&self, editor: &Entity<EditorState>) -> impl IntoElement + use<> {
+        let (editor, row) = (editor.clone(), self.row.clone());
+        canvas(
+            |_, _, _| {},
+            move |_, (), window, cx| {
+                let state = editor.read(cx);
+                let start = state.text().line_start_offset(row.get());
+                let (Some(body), Some(line), Some(text)) = (
+                    state.text_bounds(),
+                    state.row_bounds(row.get()),
+                    state.range_to_bounds(&(start..start)),
+                ) else {
+                    return;
+                };
+                let left = text.left() - px(look::MARKED_ROW_LEAD);
+                let band = Bounds::from_corners(point(left, line.top()), line.bottom_right());
+                let theme = look::theme(cx);
+                let gray = look::selection(theme, theme.terminal_background);
+                window.with_content_mask(Some(ContentMask { bounds: body }), |window| {
+                    window.paint_quad(fill(band, gray).corner_radii(px(look::ENTRY_CORNER_RADIUS)));
+                });
+            },
+        )
+        .absolute()
+        .size_full()
     }
 }
 

@@ -8,9 +8,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla,
     ImgResourceLoader, IntoElement, MouseButton, ObjectFit, Render, Resource,
-    SMOOTH_SVG_SCALE_FACTOR, Window, container_query, div, img, prelude::*, px,
+    SMOOTH_SVG_SCALE_FACTOR, SharedString, Window, container_query, div, img, prelude::*, px,
 };
 use gpui_kit::component::diff::{Diff, DiffFile, DiffMode, DiffState};
 use gpui_kit::component::input::{self, Editor, EditorState};
@@ -352,6 +352,12 @@ impl PreviewView {
         Some(self.mark.as_ref()?.scroller(self.text()?))
     }
 
+    /// The element that draws the marked line's gray under the text, or `None` without a mark
+    /// or a text.
+    fn mark_band(&self) -> Option<impl IntoElement + use<>> {
+        Some(self.mark.as_ref()?.band(self.text()?))
+    }
+
     /// The line and the column that the preview marks, which "Open in editor" passes on, or
     /// `None` without a mark.
     pub(crate) fn marked_at(&self) -> Option<Position> {
@@ -540,6 +546,9 @@ impl PreviewView {
             cx.new(|cx| {
                 EditorState::new(window, cx)
                     .language(language.to_string())
+                    // Kit draws the guides in its border color, the sheet's, so they showed
+                    // only as stripes across the marked line's gray.
+                    .indent_guides(false)
                     .default_value(text.to_string())
             })
         };
@@ -591,17 +600,7 @@ impl PreviewView {
     }
 
     fn render_body(&self, cx: &App) -> AnyElement {
-        let theme = look::theme(cx);
-        let message = |text: String| {
-            div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(look::hsla(theme.dim))
-                .child(text)
-                .into_any_element()
-        };
+        let dim = look::hsla(look::theme(cx).dim);
         match (&self.shown, &self.preview) {
             (Some(Shown::Text(editor) | Shown::MarkdownSource(editor)), _) => Editor::new(editor)
                 .readonly(true)
@@ -621,15 +620,7 @@ impl PreviewView {
                 .into_any_element(),
             (None, Some(Preview::Image(path))) => img(path.clone())
                 .object_fit(ObjectFit::ScaleDown)
-                .with_fallback({
-                    let dim = look::hsla(theme.dim);
-                    move || {
-                        div()
-                            .text_color(dim)
-                            .child("This image can't be shown.")
-                            .into_any_element()
-                    }
-                })
+                .with_fallback(move || message("This image can't be shown.", dim))
                 // Inset on every side, because GPUI keeps the image's own aspect ratio for
                 // the element, and a square image in a full-size element grew past the
                 // bottom of the preview.
@@ -637,14 +628,27 @@ impl PreviewView {
                 .inset_0()
                 .size_full()
                 .into_any_element(),
-            (None, Some(Preview::Message(text))) => message(text.clone()),
+            (None, Some(Preview::Message(text))) => message(text.clone(), dim),
             // The view of a text, Rendered Markdown or a diff is made after the preview arrives.
             (
                 None,
                 None | Some(Preview::Text { .. } | Preview::Diff(_) | Preview::Markdown { .. }),
-            ) => message("Loading…".into()),
+            ) => message("Loading…", dim),
         }
     }
+}
+
+/// A message of the preview, such as "The file was deleted.", in dim text in the middle of the
+/// body (`docs/design.md`, Look).
+fn message(text: impl Into<SharedString>, dim: Hsla) -> AnyElement {
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(dim)
+        .child(text.into())
+        .into_any_element()
 }
 
 /// The size that `img` draws the image file at `path` at, from GPUI's decode of the file,
@@ -825,6 +829,7 @@ impl Render for PreviewView {
                                     .absolute()
                                     .inset_0()
                                     .children(self.mark_scroller())
+                                    .children(self.mark_band())
                                     .child(self.render_body(cx)),
                             ),
                     )

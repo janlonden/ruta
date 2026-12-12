@@ -136,6 +136,45 @@ fn assert_items_fit(sidebar: bool, update: bool, claude_notifications: bool) {
     }
 }
 
+/// A title too wide for the minimized bar shows 22 characters and the ellipsis, and its box is
+/// as wide as that text, so its key is as far from it as from a whole title
+/// (`docs/design.md`, Minimized terminals). The first title has a space as its 23rd
+/// character, which the cut leaves out, and the second has none.
+#[test]
+fn a_cut_title_in_the_minimized_bar_is_as_wide_as_its_22_characters_and_the_ellipsis() {
+    let titles = [
+        "A title that a program set which is far too long",
+        "abcdefghijklmnopqrstuvwxyz0123456789",
+    ];
+    let mut app = app_with_real_text();
+    let (_window, mut cx) = open_without_sidebar(&testing::folder("toolbar-cut-title"), &mut app);
+    for title in titles {
+        press("cmd-t", &mut cx);
+        cx.dispatch_action(RenameTerminal);
+        testing::type_at_once(title, &mut cx);
+        cx.simulate_keystrokes("enter");
+        cx.dispatch_action(MinimizeTerminal);
+    }
+    cx.simulate_resize(size(px(1800.), px(600.)));
+    for change in [0, 4] {
+        cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        cx.run_until_parked();
+        for (position, title) in titles.iter().enumerate() {
+            let cut: String = title.chars().take(22).chain(['…']).collect();
+            let width = cx
+                .update(|window, cx| look::text_width(&cut, gpui::FontWeight::NORMAL, window, cx));
+            let shown = cx
+                .debug_bounds(format!("minimized-title-{position}").leak())
+                .unwrap();
+            // The layout rounds a box to whole pixels, and a character is 7.4 or more.
+            assert!(
+                (f32::from(shown.size.width) - width).abs() < 1.,
+                "at a change of {change}, {title:?} is {shown:?} wide, and {cut:?} is {width}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_toolbar_items_fit_beside_the_sidebar_at_every_width() {
     assert_items_fit(true, false, false);

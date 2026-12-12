@@ -7,7 +7,10 @@ use super::links::{link_modifier, point_with_link_modifier, preview_path, run};
 use super::mouse::text_point;
 use super::reload::{numbered_lines, source_text, text_scrolled};
 use super::*;
+use crate::over_grid::Opener;
+use crate::position::Position;
 use crate::preview_view::MarkedLine;
+use crate::sidebar::Target;
 
 /// The line that the preview marks and where it sits, or `None` without a mark.
 pub(super) fn marked_line(
@@ -62,6 +65,41 @@ fn a_click_on_a_path_with_a_line_opens_the_preview_with_that_line_in_view_and_ma
 
     press("escape", &mut cx);
     assert!(has_keyboard(&window, id, &mut cx));
+}
+
+#[gpui::test]
+fn a_preview_opened_at_a_line_at_font_size_16_puts_the_line_a_third_of_the_way_down(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("at-a-line-16", &[("src/grid.rs", &numbered_lines(""))]);
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+    cx.simulate_resize(size(px(1200.), px(800.)));
+    change_config("[font]\nsize = 16", &mut cx);
+    wait_for("the sidebar knows the folder", &mut cx, |cx| {
+        window
+            .read_with(cx, |this, cx| this.sidebar(cx).location().is_some())
+            .unwrap()
+    });
+
+    // The link's place in the terminal moves with the font size, so the test opens the
+    // preview as a click on the link does.
+    window
+        .update(&mut cx, |this, window, cx| {
+            let at = Position {
+                line: 42,
+                column: None,
+            };
+            let target = Target::File(repo.join("src/grid.rs"));
+            this.open_preview(target, Some(at), Opener::Terminal, window, cx);
+        })
+        .unwrap();
+    wait_for("the preview marks a line", &mut cx, |cx| {
+        marked_line(&window, cx).is_some()
+    });
+    cx.run_until_parked();
+    let marked = marked_line(&window, &mut cx).unwrap();
+    assert_eq!(marked.line, 42);
+    assert!(sits_a_third_down(marked), "{marked:?}");
 }
 
 #[gpui::test]
@@ -140,9 +178,6 @@ fn open_in_editor_from_a_preview_opened_at_a_line_passes_the_line_and_the_column
 mod screenshots {
     use super::*;
     use crate::colors::Theme;
-    use crate::over_grid::Opener;
-    use crate::position::Position;
-    use crate::sidebar::Target;
 
     /// Ten short lines, so most of each row is the background.
     const SHORT_LINES: &str = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n";
@@ -150,10 +185,13 @@ mod screenshots {
     /// The line numbers' column.
     const NUMBERS: Range<f32> = 300.0..345.0;
 
-    /// Opens `a.txt` at line 3 as a link from the terminal does, in dark or light mode, and
-    /// returns the frame.
-    fn shot(name: &str, dark: bool) -> RgbaImage {
-        let repo = testing::repo(name, &[("a.txt", SHORT_LINES)]);
+    /// Lines in a block, indented by 4 spaces, so the marked line 3 starts with an indent.
+    const INDENTED_LINES: &str = "fn a() {\n    b\n    c\n    d\n}\n";
+
+    /// Opens `a.txt` with `text` at line 3 as a link from the terminal does, in dark or light
+    /// mode, and returns the frame.
+    fn shot(name: &str, text: &str, dark: bool) -> RgbaImage {
+        let repo = testing::repo(name, &[("a.txt", text)]);
         let (mut cx, window) = screenshot_window_with_sidebar(&repo);
         follow_appearance(&mut cx, window, appearance(dark));
         wait_until("the sidebar lists the file", &mut cx, window, |this, cx| {
@@ -193,7 +231,7 @@ mod screenshots {
         theme: &Theme,
         dark: bool,
     ) {
-        let image = shot(name, dark);
+        let image = shot(name, SHORT_LINES, dark);
         let rows = marked_rows(&image, theme);
         let (Some(&top), Some(&bottom)) = (rows.first(), rows.last()) else {
             panic!("no row has the background of a selected entry");
@@ -226,6 +264,87 @@ mod screenshots {
             "shot-at-a-line-light",
             &Theme::light(),
             false,
+        );
+    }
+
+    /// Where the text of a line starts, before the indent of `INDENTED_LINES`. GPUI Kit drew an
+    /// indent guide there, which is how it was measured.
+    const TEXT: f32 = 352.5;
+
+    /// Where the gray of the marked line ends: the right edge of GPUI Kit's editor.
+    const BAND_END: f32 = 666.5;
+
+    /// Checks the marked line's gray against variant B of prototype 09 (`docs/design.md`,
+    /// Look): it starts 6 pixels before the text with the corner of an entry at both ends,
+    /// the number sits on the sheet, and no line of another color cuts the gray.
+    fn the_marked_lines_gray_starts_before_the_text(name: &str, theme: &Theme, dark: bool) {
+        let image = shot(name, INDENTED_LINES, dark);
+        let selection = rgb(look::selection(theme, theme.terminal_background));
+        let rows = marked_rows(&image, theme);
+        let (Some(&top), Some(&bottom)) = (rows.first(), rows.last()) else {
+            panic!("no row has the background of a selected entry");
+        };
+        let rows = top..bottom + 1. / SCALE;
+        let middle = row(f32::midpoint(top, bottom));
+        // Jan picked 6 pixels in prototype 09.
+        let start = TEXT - 6.;
+        // The number and the space up to the gray have the sheet's background.
+        assert!(
+            !area_has(
+                &image,
+                NUMBERS.start..start - 0.5,
+                rows.clone(),
+                is(selection)
+            ),
+            "the gray reaches the number"
+        );
+        assert!(area_is(
+            &image,
+            start + 0.5..TEXT,
+            middle.clone(),
+            selection
+        ));
+        // The indent of 4 spaces holds no glyph, so it is all gray.
+        let indent = TEXT..TEXT + 20.;
+        assert!(
+            area_is(&image, indent, rows.clone(), selection),
+            "a line cuts the gray"
+        );
+        assert!(area_is(
+            &image,
+            BAND_END - 6.0..BAND_END - 0.5,
+            middle,
+            selection
+        ));
+        // The corners are round, so the gray's corner pixels have the sheet's background.
+        for x in [start, BAND_END - 0.5] {
+            let column = x..x + 1. / SCALE;
+            assert!(
+                !area_has(&image, column.clone(), row(top), is(selection)),
+                "corner at {x}"
+            );
+            assert!(
+                !area_has(&image, column, row(bottom), is(selection)),
+                "corner at {x}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_marked_lines_gray_starts_before_the_text_with_round_corners_in_light_mode() {
+        the_marked_lines_gray_starts_before_the_text(
+            "shot-at-a-line-band-light",
+            &Theme::light(),
+            false,
+        );
+    }
+
+    #[test]
+    fn the_marked_lines_gray_starts_before_the_text_with_round_corners_in_dark_mode() {
+        the_marked_lines_gray_starts_before_the_text(
+            "shot-at-a-line-band-dark",
+            &Theme::dark(),
+            true,
         );
     }
 }

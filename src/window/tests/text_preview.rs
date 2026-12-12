@@ -6,6 +6,7 @@ use super::toolbar::app_with_real_text;
 use super::*;
 use crate::actions::{OpenEntry, ShowFileTree, ToggleMarkdownSource};
 use crate::colors::Theme;
+use crate::preview_view::Search;
 
 /// Each line of the text preview that the editor has laid out, counted from zero, with the rows
 /// it takes.
@@ -121,5 +122,66 @@ mod screenshots {
     fn the_source_of_a_markdown_file_has_the_sheets_background() {
         let image = shot("shot-text-markdown-source", "a.md", SHORT_LINES, true);
         assert!(gap_is_background(&image, &Theme::dark()));
+    }
+
+    /// GPUI Kit's search bar at the top of the body, with its field at the left and the count
+    /// in the middle.
+    const SEARCH_BAR: (Range<f32>, Range<f32>) = (300.0..677.0, 112.0..152.0);
+
+    /// Opens `a.txt` with `SHORT_LINES` in dark or light mode and opens its search.
+    fn search_shot(name: &str, dark: bool) -> RgbaImage {
+        let repo = testing::repo(name, &[("a.txt", SHORT_LINES)]);
+        let (mut cx, window) = screenshot_window_with_sidebar(&repo);
+        follow_appearance(&mut cx, window, appearance(dark));
+        wait_until("the sidebar lists the file", &mut cx, window, |this, cx| {
+            this.sidebar(cx).location().is_some()
+        });
+        dispatch(&mut cx, window, ShowFileTree);
+        dispatch(&mut cx, window, OpenEntry);
+        wait_until("the text is shown", &mut cx, window, |this, cx| {
+            this.preview()
+                .is_some_and(|view| view.read(cx).source_text(cx).is_some())
+        });
+        dispatch(&mut cx, window, gpui_kit::component::input::Search);
+        wait_until("the search is open", &mut cx, window, |this, cx| {
+            this.preview().is_some_and(|view| {
+                view.read(cx).search(cx) == Some(Search::Open { replacing: false })
+            })
+        });
+        let image = screenshot(&mut cx, window);
+        dump(&image, name);
+        image
+    }
+
+    /// Checks that each row of device pixels across the search bar has the sheet's background
+    /// in most of its pixels. The text of the count and the caret take a few, and a band of
+    /// another color or a frame around the field takes most of a row.
+    fn the_search_bar_has_the_sheets_background(name: &str, theme: &Theme, dark: bool) {
+        let image = search_shot(name, dark);
+        let (xs, ys) = SEARCH_BAR;
+        let width = device(&xs).len();
+        for y in device(&ys) {
+            let sheet = count(
+                &image,
+                xs.clone(),
+                row(y as f32 / SCALE),
+                is(theme.terminal_background),
+            );
+            assert!(
+                sheet * 10 >= width * 8,
+                "row {}: {sheet} of {width}",
+                y as f32 / SCALE
+            );
+        }
+    }
+
+    #[test]
+    fn the_search_bar_and_its_field_have_the_sheets_background_and_no_frame_in_dark_mode() {
+        the_search_bar_has_the_sheets_background("shot-text-search-dark", &Theme::dark(), true);
+    }
+
+    #[test]
+    fn the_search_bar_and_its_field_have_the_sheets_background_and_no_frame_in_light_mode() {
+        the_search_bar_has_the_sheets_background("shot-text-search-light", &Theme::light(), false);
     }
 }

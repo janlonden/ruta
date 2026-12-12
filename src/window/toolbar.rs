@@ -8,16 +8,16 @@ use gpui::{
     App, Context, Div, FocusHandle, FontWeight, IntoElement, MouseButton, MouseDownEvent,
     SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px,
 };
-use gpui_kit::component::tooltip::Tooltip;
 
 use super::{RutaWindow, window_buttons};
 use crate::actions::{CommandPalette, RestoreMinimized, shown_key};
 use crate::claude_notifications::{self, offer};
 use crate::command::Platform;
+use crate::kit;
 use crate::look::{
     self, BAR_ITEM_GAP, BRANCH_FLOOR, FOLDER_FLOOR, GAP, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH,
-    MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, NOTIFICATIONS_PILL_ICON, PADDING, PART_GAP,
-    TOOLBAR_INSET_MACOS, UPDATE_PILL_ICON,
+    MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_CUT_WIDTH, MINIMIZED_TITLE_MAX_WIDTH,
+    NOTIFICATIONS_PILL_ICON, PADDING, PART_GAP, TOOLBAR_INSET_MACOS, UPDATE_PILL_ICON,
 };
 use crate::status::MinimizedTerminal;
 use crate::toolbar::{self, Commands, Fit, Pill, PillWidths, Sizes, ToolbarPress, Wanted};
@@ -41,7 +41,7 @@ impl RutaWindow {
         let left_width = if sidebar_shown { labels_width } else { inset };
         let folder = self.focused_folder_label(cx);
         let branch = self.branch_label(cx).map(Arc::clone);
-        let minimized = self.arrangement.minimized_terminals();
+        let minimized = shown_titles(self.arrangement.minimized_terminals(), window, cx);
         let update_label = updates::offer(cx).map(|offer| SharedString::from(offer.pill_label()));
         let room = f32::from(window.viewport_size().width) - left_width;
         let fit = measured_fit(
@@ -183,7 +183,7 @@ impl RutaWindow {
             .mr(px(MINIMIZED_BAR_PADDING))
             .child(look::pill(shown, None, look::theme(cx), cx).debug_selector(move || id.into()))
             .when(pill == Pill::Icon, |element| {
-                element.tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+                element.tooltip(move |window, cx| kit::tooltip(label.clone(), window, cx))
             })
     }
 
@@ -231,6 +231,29 @@ pub(super) fn inset(window: &Window) -> f32 {
     }
 }
 
+/// `minimized` with each title as the minimized bar shows it: whole up to the width of 24
+/// characters, and cut to 22 characters and the ellipsis past it. The bar draws the cut text
+/// itself, so a cut title's box is as wide as its text, and its key is as far from it as from a
+/// whole title (`docs/design.md`, Minimized terminals).
+fn shown_titles(
+    minimized: Vec<MinimizedTerminal>,
+    window: &Window,
+    cx: &App,
+) -> Vec<MinimizedTerminal> {
+    let max = look::scaled(MINIMIZED_TITLE_MAX_WIDTH, cx);
+    let cut_width = look::scaled(MINIMIZED_TITLE_CUT_WIDTH, cx);
+    minimized
+        .into_iter()
+        .map(|terminal| {
+            if look::text_width(&terminal.title, FontWeight::NORMAL, window, cx) <= max {
+                return terminal;
+            }
+            let title = look::cut_text(&terminal.title, cut_width, cx).to_string();
+            MinimizedTerminal { title, ..terminal }
+        })
+        .collect()
+}
+
 /// The toolbar's items that may show.
 #[derive(Clone, Copy)]
 struct Shown<'a> {
@@ -265,13 +288,12 @@ fn measured_fit(
     };
     let key_width =
         |key: Option<crate::config::KeyLabel>| look::key_width(key.as_ref(), window, cx);
-    let title_max = look::scaled(MINIMIZED_TITLE_MAX_WIDTH, cx);
     let entries = minimized
         .iter()
         .enumerate()
         .map(|(position, terminal)| {
             let key = shown_key(&RestoreMinimized(position), within, window);
-            MARK_SIZE + PART_GAP + width(&terminal.title).min(title_max) + key_width(key)
+            MARK_SIZE + PART_GAP + width(&terminal.title) + key_width(key)
         })
         .collect();
     let wanted = Wanted {
