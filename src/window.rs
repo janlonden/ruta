@@ -539,18 +539,17 @@ impl RutaWindow {
         opened
     }
 
-    /// Starts the shell of `start`, below its restored text. A Claude Code session that the
-    /// restored shell names is resumed in the new shell, with a line typed as the user would
-    /// type it, so that it shows in the shell's history (`docs/design.md`, Windows and
-    /// quitting). When the shell can't start, the problems box says why, and the window's
-    /// terminals stay as they were because none of them has changed yet.
+    /// Starts the shell of `start`, below its restored text, and resumes the Claude Code
+    /// session that the restored shell names. When the shell can't start, the problems box
+    /// says why, and the window's terminals stay as they were because none of them has
+    /// changed yet.
     fn start_shell(&mut self, start: NewShell, cx: &mut Context<Self>) -> Option<ShellToShow> {
         let NewShell {
             folder,
             shell,
             restored,
         } = start;
-        let (pty, events) = match shell_host::spawn(&shell, folder, &restored.restored_text, cx) {
+        let (pty, events) = match shell_host::spawn(&shell, folder, &restored, cx) {
             Ok(spawned) => spawned,
             Err(error) => {
                 let problem = format!(
@@ -563,12 +562,6 @@ impl RutaWindow {
             }
         };
         self.set_shell_problem(None, cx);
-        // The shell has started, and it reads the line once it shows its prompt.
-        if let Some(session) = &restored.claude_session {
-            pty.write(
-                crate::claude_session::resume_line(session, Platform::current()).into_bytes(),
-            );
-        }
         Some(ShellToShow { pty, events, shell })
     }
 

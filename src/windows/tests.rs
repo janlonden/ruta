@@ -1,5 +1,6 @@
 //! These tests start the app's windows from a saved file in a scratch folder. Each terminal
-//! runs a real `/bin/sh`, or `cmd.exe` on Windows.
+//! runs a real `/bin/sh`, or `cmd.exe` on Windows, except in the tests of the resume line in
+//! PowerShell after a restart.
 
 use std::path::{Path, PathBuf};
 
@@ -10,13 +11,16 @@ use super::*;
 use crate::actions::bind_default_keys;
 #[cfg(unix)]
 use crate::claude_notifications;
+use crate::claude_session::SessionId;
+use crate::command::Platform;
+use crate::config::Config;
 use crate::grid::tests::rect;
 use crate::grid::{GridSize, TerminalId};
 use crate::preview::DiffForm;
-use crate::saved::tests::terminal;
+use crate::saved::tests::{hosted, terminal};
 use crate::saved::{self, SavedWindow};
 use crate::settings;
-use crate::shell_host::ShellId;
+use crate::shell_host::{HostId, ShellId};
 use crate::sidebar::{SidebarState, View};
 use crate::status::Mark;
 #[cfg(unix)]
@@ -1227,7 +1231,6 @@ fn a_launch_after_end_all_terminals_and_quit_shows_empty_terminals(
 }
 
 /// The id of the Claude Code session in the session file of the tests.
-#[cfg(unix)]
 const SESSION: &str = "83dbcdc2-77e6-4905-acf2-3eb2563223cd";
 
 /// Whether a terminal file next to the saved windows at `saved_path` records `SESSION`.
@@ -1327,6 +1330,119 @@ fn a_launch_after_a_restart_types_claude_resume_into_the_new_shell_of_a_terminal
     });
     // The launch typed into both new shells at once, if it typed into the first.
     assert!(!screen(windows[0], TerminalId(1), cx_b).contains("--resume"));
+}
+
+/// How long a test waits for PowerShell. It can take more than the tests' usual 5 seconds to
+/// start on a busy CI runner, as in `src/pty/tests/shell_integration.rs`.
+const POWERSHELL_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Starts the app as a launch after a reboot does, with one saved terminal whose terminal file
+/// records `SESSION` and whose new shell is `shell`, and checks that the shell runs `claude
+/// --resume` with the session and then runs a line that the test types. The `claude` that it
+/// runs writes its arguments to a file.
+fn assert_a_launch_after_a_restart_runs_claude_resume_in(shell: Shell, cx: &mut TestAppContext) {
+    let scratch = testing::folder("restart-resume");
+    let path = scratch.join("windows.json");
+    let host = HostId(1);
+    let session = SessionId::new(SESSION);
+    crate::shell_host::tests::write_terminal_file(
+        &scratch.join("terminals"),
+        host,
+        ShellId(1),
+        b"",
+        session,
+    );
+    let window = SavedWindow {
+        bounds: None,
+        grid: Some(GridSize::new(24, 12).unwrap()),
+        terminals: vec![hosted(rect(0, 0, 24, 12), 1)],
+        minimized: vec![],
+        focused: Some(0),
+        sidebar: SidebarState {
+            shown: false,
+            view: View::FileTree,
+        },
+    };
+    let saved = saved::Saved {
+        shell_host: Some(host),
+        ..saved_windows(vec![window], 0)
+    };
+    saved::save(&path, &saved).unwrap();
+    let bin = scratch.join("bin");
+    let arguments = testing::install_claude_that_records_its_arguments(&bin);
+    let mut config = Config::defaults(Platform::current());
+    config.env = [("PATH".to_string(), testing::path_with_first(&bin))].into();
+    cx.update(|cx| settings::apply(Ok(config), cx));
+
+    // No shell host knows the saved shell, as after a reboot.
+    cx.update(crate::window::connect_to_test_shell_host);
+    let window = launch_running(&path, shell, cx)[0];
+    let id = focused_terminal(window, cx);
+    let resume = format!("--resume {SESSION}");
+    wait_for_powershell("the new shell runs claude --resume", window, id, cx, |_| {
+        std::fs::read_to_string(&arguments).is_ok_and(|read| read.contains(&resume))
+    });
+    // PowerShell reads keys at the prompt after a program, which prints the D mark.
+    wait_for_powershell("the prompt after claude", window, id, cx, |cx| {
+        window
+            .read_with(cx, |this, cx| {
+                let view = this.terminal(id).unwrap().read(cx);
+                view.pty().command_report().last_ended().is_some()
+            })
+            .unwrap()
+    });
+    type_line_into(window, "'after-' + 6*7", cx);
+    wait_for_powershell("the typed line runs", window, id, cx, |cx| {
+        screen(window, id, cx).contains("after-42")
+    });
+}
+
+/// Runs the app until `condition` holds, for up to `POWERSHELL_WAIT`. A failure prints the
+/// screen of terminal `id`.
+fn wait_for_powershell(
+    what: &str,
+    window: WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut TestAppContext,
+    mut condition: impl FnMut(&mut TestAppContext) -> bool,
+) {
+    let shown = std::cell::RefCell::new(String::new());
+    testing::wait_up_to(
+        POWERSHELL_WAIT,
+        what,
+        || {
+            cx.run_until_parked();
+            *shown.borrow_mut() = screen(window, id, cx);
+            condition(cx)
+        },
+        || format!("the screen shows {:?}", shown.borrow()),
+    );
+}
+
+// pwsh shows its first prompt before it reads keys, and a line typed then doesn't run
+// (`docs/facts.md`, PowerShell). GitHub's macOS runners have pwsh.
+#[cfg(unix)]
+#[gpui::test]
+fn a_launch_after_a_restart_runs_claude_resume_in_a_new_pwsh(cx: &mut TestAppContext) {
+    let Some(pwsh) = testing::shell_in_scratch_home("pwsh", &["-NoLogo"], &[]) else {
+        return;
+    };
+    assert_a_launch_after_a_restart_runs_claude_resume_in(pwsh, cx);
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn a_launch_after_a_restart_runs_claude_resume_in_a_new_pwsh_without_psreadline(
+    cx: &mut TestAppContext,
+) {
+    let profile = (
+        ".config/powershell/Microsoft.PowerShell_profile.ps1",
+        "Remove-Module PSReadLine\n",
+    );
+    let Some(pwsh) = testing::shell_in_scratch_home("pwsh", &["-NoLogo"], &[profile]) else {
+        return;
+    };
+    assert_a_launch_after_a_restart_runs_claude_resume_in(pwsh, cx);
 }
 
 /// Makes the FIFO `bell` in `folder` and types a command into the focused terminal that

@@ -111,15 +111,16 @@ fn a_shell_that_exits_leaves_nothing_to_reopen(cx: &mut TestAppContext) {
     assert_eq!(rects(&window, &mut cx), vec![(first, rect(0, 0, 24, 12))]);
 }
 
-#[gpui::test]
-fn a_reopened_terminal_that_ran_claude_code_types_claude_resume_into_its_new_shell(
+/// Opens a window in the scratch folder `scratch` with two terminals, runs a program named
+/// `claude` in the second with the session `SESSION`, waits until the poll reads the session,
+/// and closes that terminal.
+fn close_a_terminal_that_ran_claude_code(
+    scratch: &Path,
     cx: &mut TestAppContext,
-) {
-    const SESSION: &str = "83dbcdc2-77e6-4905-acf2-3eb2563223cd";
-    let scratch = testing::folder("reopen-claude");
+) -> (WindowHandle<RutaWindow>, VisualTestContext) {
     let sessions = scratch.join("sessions");
     std::fs::create_dir_all(&sessions).unwrap();
-    let (window, mut cx) = open_without_sidebar(&scratch, cx);
+    let (window, mut cx) = open_without_sidebar(scratch, cx);
     cx.update(|_, cx| crate::window::set_claude_sessions_folder(sessions.clone(), cx));
     cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
     let second = focused(&window, &mut cx);
@@ -148,7 +149,18 @@ fn a_reopened_terminal_that_ran_claude_code_types_claude_resume_into_its_new_she
     cx.simulate_prompt_answer("Close");
     cx.run_until_parked();
     assert_eq!(rects(&window, &mut cx).len(), 1);
+    (window, cx)
+}
 
+/// The id of the Claude Code session in the session file of the tests.
+const SESSION: &str = "83dbcdc2-77e6-4905-acf2-3eb2563223cd";
+
+#[gpui::test]
+fn a_reopened_terminal_that_ran_claude_code_types_claude_resume_into_its_new_shell(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) =
+        close_a_terminal_that_ran_claude_code(&testing::folder("reopen-claude"), cx);
     cx.dispatch_action(ReopenClosedTerminal);
     let reopened = focused(&window, &mut cx);
     let resume = format!("claude --resume {SESSION}");
@@ -158,4 +170,65 @@ fn a_reopened_terminal_that_ran_claude_code_types_claude_resume_into_its_new_she
             .find(REOPENED)
             .is_some_and(|line| shown[line..].contains(&resume))
     });
+}
+
+/// Runs the app until the file `arguments` of `testing::install_claude_that_records_its_arguments`
+/// shows that `claude` ran with `--resume SESSION`, for up to 30 seconds, as long as the tests
+/// wait for pwsh. A failure prints the screen of terminal `id`.
+fn wait_for_claude_resume(
+    arguments: &Path,
+    window: &WindowHandle<RutaWindow>,
+    id: TerminalId,
+    cx: &mut VisualTestContext,
+) {
+    let resume = format!("--resume {SESSION}");
+    let shown = std::cell::RefCell::new(String::new());
+    testing::wait_up_to(
+        std::time::Duration::from_secs(30),
+        "claude runs with --resume",
+        || {
+            cx.run_until_parked();
+            *shown.borrow_mut() = screen_text(window, id, cx);
+            std::fs::read_to_string(arguments).is_ok_and(|read| read.contains(&resume))
+        },
+        || format!("the screen shows {:?}", shown.borrow()),
+    );
+}
+
+// pwsh shows its first prompt before it reads keys, and a line typed then doesn't run
+// (`docs/facts.md`, PowerShell). GitHub's macOS runners have pwsh.
+#[gpui::test]
+fn a_reopened_terminal_that_ran_claude_code_runs_claude_resume_in_a_new_pwsh_and_its_history(
+    cx: &mut TestAppContext,
+) {
+    let Some(pwsh) = testing::shell_in_scratch_home("pwsh", &["-NoLogo"], &[]) else {
+        return;
+    };
+    let scratch = testing::folder("reopen-claude-pwsh");
+    let (window, mut cx) = close_a_terminal_that_ran_claude_code(&scratch, cx);
+    let resume_bin = scratch.join("resume-bin");
+    let arguments = testing::install_claude_that_records_its_arguments(&resume_bin);
+    apply_config_with(
+        |config| {
+            config.shell = Some(pwsh);
+            config.env = [("PATH".to_string(), testing::path_with_first(&resume_bin))].into();
+        },
+        &mut cx,
+    );
+
+    cx.dispatch_action(ReopenClosedTerminal);
+    let reopened = focused(&window, &mut cx);
+    wait_for_claude_resume(&arguments, &window, reopened, &mut cx);
+    // pwsh reads keys at the prompt after a program, which prints the D mark.
+    wait_for("the prompt after claude", &mut cx, |cx| {
+        window
+            .read_with(cx, |this, cx| {
+                let view = this.terminal(reopened).unwrap().read(cx);
+                view.pty().command_report().last_ended().is_some()
+            })
+            .unwrap()
+    });
+    std::fs::remove_file(&arguments).unwrap();
+    cx.simulate_keystrokes("up enter");
+    wait_for_claude_resume(&arguments, &window, reopened, &mut cx);
 }

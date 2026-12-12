@@ -1,18 +1,10 @@
 //! These tests start PowerShell in a window on Windows, without the machine's profile, and
-//! check what its shell integration reports, and that `shell-integration = false` turns it
-//! off (`docs/design.md`, "Terminal features").
-
-use std::cell::RefCell;
-use std::time::Duration;
+//! check what its shell integration reports, that it runs the line that resumes a Claude Code
+//! session after a restart, and that `shell-integration = false` turns it off
+//! (`docs/design.md`, "Terminal features" and "Windows and quitting").
 
 use super::*;
-use crate::command::Platform;
-use crate::config::Config;
 use crate::shell_integration::ExitStatus;
-
-/// How long a test waits for PowerShell. It can take more than the tests' usual 5 seconds to
-/// start on a busy CI runner, as in `src/pty/tests/shell_integration.rs`.
-const POWERSHELL_WAIT: Duration = Duration::from_secs(30);
 
 /// `program`, PowerShell 7 or Windows PowerShell, without the banner and the profile.
 fn powershell(program: &str) -> Shell {
@@ -51,28 +43,6 @@ fn start_in(
         screen(window, id, cx).contains("PS ")
     });
     (window, id)
-}
-
-/// Runs the app until `condition` holds, for up to `POWERSHELL_WAIT`. A failure prints the
-/// screen of terminal `id`.
-fn wait_for_powershell(
-    what: &str,
-    window: WindowHandle<RutaWindow>,
-    id: TerminalId,
-    cx: &mut TestAppContext,
-    mut condition: impl FnMut(&mut TestAppContext) -> bool,
-) {
-    let shown = RefCell::new(String::new());
-    testing::wait_up_to(
-        POWERSHELL_WAIT,
-        what,
-        || {
-            cx.run_until_parked();
-            *shown.borrow_mut() = screen(window, id, cx);
-            condition(cx)
-        },
-        || format!("the screen shows {:?}", shown.borrow()),
-    );
 }
 
 /// The exit status of the last command that the shell of terminal `id` reported.
@@ -130,6 +100,20 @@ fn powershell_7_reports_the_exit_status_of_each_command(cx: &mut TestAppContext)
 #[gpui::test]
 fn windows_powershell_reports_the_exit_status_of_each_command(cx: &mut TestAppContext) {
     assert_powershell_reports_each_exit_status("powershell.exe", cx);
+}
+
+#[gpui::test]
+fn powershell_7_runs_claude_resume_after_a_restart(cx: &mut TestAppContext) {
+    if Shell::login().program != "pwsh.exe" {
+        eprintln!("PowerShell 7 isn't on PATH, so this test checks nothing");
+        return;
+    }
+    assert_a_launch_after_a_restart_runs_claude_resume_in(powershell("pwsh.exe"), cx);
+}
+
+#[gpui::test]
+fn windows_powershell_runs_claude_resume_after_a_restart(cx: &mut TestAppContext) {
+    assert_a_launch_after_a_restart_runs_claude_resume_in(powershell("powershell.exe"), cx);
 }
 
 #[gpui::test]

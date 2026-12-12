@@ -92,6 +92,60 @@ pub(crate) fn without_inherited(line: &str) -> String {
     }
 }
 
+/// A shell that a test starts: a program with the shell's name in a scratch folder, which
+/// runs the shell of that name on PATH with `HOME` and fish's XDG folders in a scratch home
+/// folder that holds `files`. Returns `None` when PATH has no such shell, or when it is
+/// macOS's own bash.
+#[cfg(unix)]
+pub(crate) fn shell_in_scratch_home(
+    name: &str,
+    args: &[&str],
+    files: &[(&str, &str)],
+) -> Option<Shell> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let Some(real) = std::env::split_paths(&path)
+        .map(|folder| folder.join(name))
+        .find(|file| file.is_file())
+    else {
+        eprintln!("{name} isn't on PATH, so this test checks nothing");
+        return None;
+    };
+    if cfg!(target_os = "macos") && real == Path::new("/bin/bash") {
+        eprintln!("macOS's own bash gets no shell integration, so this test checks nothing");
+        return None;
+    }
+    let home = folder(&format!("{name}-home"));
+    for (file, text) in files {
+        write(&home, file, text);
+    }
+    let home = home.display();
+    let wrapper = write_with_mode(
+        &folder(&format!("{name}-program")),
+        name,
+        &format!(
+            "#!/bin/sh\n{}\n",
+            without_inherited(&format!(
+                "HOME='{home}' XDG_CONFIG_HOME='{home}/.config' \
+                 XDG_DATA_HOME='{home}/.local/share' exec '{}' \"$@\"",
+                real.display()
+            ))
+        ),
+        0o755,
+    );
+    // On Linux a shell that another test thread forks while the file is open for writing
+    // keeps it open until its exec, and the program can't start until then.
+    wait_for("the shell's program can run", || {
+        std::process::Command::new(&wrapper)
+            .args(["-c", "true"])
+            .output()
+            .is_ok()
+    });
+    Some(Shell {
+        program: wrapper.display().to_string(),
+        args: args.iter().map(|&arg| arg.into()).collect(),
+    })
+}
+
 /// A line that makes `/bin/sh` read lines without editing, echo or a prompt, and print the
 /// `A` mark that a shell with integration prints at its prompt. After it, a line that a test
 /// writes to the shell starts a command without a byte of output.
@@ -221,6 +275,44 @@ fn delete_run_folder_at_exit() {
 /// folder of the run stays there.
 #[cfg(windows)]
 fn delete_run_folder_at_exit() {}
+
+/// Puts a program named `claude` into `folder` that writes its arguments into the file
+/// `arguments` beside it, and returns that file. A shell whose PATH starts with `folder`
+/// runs it in place of Claude Code: a batch file on Windows, which PowerShell finds by its
+/// `.cmd`, and a script of `/bin/sh` elsewhere.
+pub(crate) fn install_claude_that_records_its_arguments(folder: &Path) -> PathBuf {
+    let arguments = folder.join("arguments");
+    #[cfg(windows)]
+    write(
+        folder,
+        "claude.cmd",
+        &format!("@>\"{}\" echo %*\r\n", arguments.display()),
+    );
+    #[cfg(unix)]
+    {
+        let program = write_with_mode(
+            folder,
+            "claude",
+            &format!("#!/bin/sh\necho \"$@\" > '{}'\n", arguments.display()),
+            0o755,
+        );
+        // On Linux a shell that another test thread forks while the file is open for writing
+        // keeps it open until its exec, and the program can't start until then.
+        wait_for("the program can run", || {
+            Command::new(&program).output().is_ok()
+        });
+    }
+    arguments
+}
+
+/// The PATH of the tests' process with `folder` in front of it.
+pub(crate) fn path_with_first(folder: &Path) -> String {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::join_paths(std::iter::once(folder.to_path_buf()).chain(std::env::split_paths(&path)))
+        .unwrap()
+        .into_string()
+        .unwrap()
+}
 
 /// Puts a program at `program` that sleeps for the seconds of its argument, as `sleep` does,
 /// so a test can run a command with the program's file name. Fails the test when the program

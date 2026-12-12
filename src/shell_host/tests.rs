@@ -98,15 +98,19 @@ pub(crate) fn serve_in_thread_writing_to(
     session_end.recv().unwrap()
 }
 
-/// Writes the file of the shell `shell` of the shell host `host` into `terminals` with `text`,
-/// as the shell host writes it.
-// The screenshot tests use it, which need a text system of macOS or Linux.
-#[cfg(unix)]
-pub(crate) fn write_terminal_file(terminals: &Path, host: HostId, shell: ShellId, text: &[u8]) {
+/// Writes the file of the shell `shell` of the shell host `host` into `terminals` with `text`
+/// and `claude_session`, as the shell host writes it.
+pub(crate) fn write_terminal_file(
+    terminals: &Path,
+    host: HostId,
+    shell: ShellId,
+    text: &[u8],
+    claude_session: Option<crate::claude_session::SessionId>,
+) {
     let file = terminal_file::TerminalFile {
         saved: std::time::SystemTime::now(),
         text: text.to_vec(),
-        claude_session: None,
+        claude_session,
     };
     files::write_terminal(terminals, &file_name(host, shell), &file).unwrap();
 }

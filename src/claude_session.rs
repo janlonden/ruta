@@ -1,6 +1,6 @@
 //! Claude Code's session file, `sessions/<pid>.json` in its config folder, which names the
 //! session that a Claude Code process runs, which terminals' sessions the shell host must
-//! hear of, and the line that resumes a session in a new shell after a restart
+//! hear of, and how a new shell gets the line that resumes a session after a restart
 //! (`docs/design.md`, Windows and quitting). This module is in the pure
 //! core, and its child `file` reads the file.
 
@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::claude_settings;
 use crate::command::Platform;
 use crate::grid::TerminalId;
+use crate::shell_integration::{IntegrationStart, ShellIntegration};
 
 pub(crate) mod file;
 
@@ -77,9 +78,40 @@ pub(crate) fn changed_sessions<'a>(
         .collect()
 }
 
-/// The line that resumes the Claude Code session `id`, with the platform's Enter key.
-pub(crate) fn resume_line(id: &SessionId, platform: Platform) -> String {
-    format!("claude --resume {}{}", id.as_str(), platform.enter())
+/// How a new shell gets the line that resumes a Claude Code session (`docs/design.md`, Windows
+/// and quitting).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Resume {
+    /// Ruta types the line, with the platform's Enter key, once the shell has started.
+    Typed(String),
+    /// The shell starts with the line in the variable `name`, and Ruta's PowerShell script
+    /// runs it as the shell's first command line. pwsh doesn't run a line typed before it
+    /// reads keys (`docs/facts.md`, PowerShell).
+    Variable { name: &'static str, line: String },
+}
+
+impl Resume {
+    /// How the shell that `program` starts with `arguments` and `integration` on `platform`
+    /// resumes the session `id`.
+    pub(crate) fn of(
+        id: &SessionId,
+        program: &str,
+        arguments: &[String],
+        integration: ShellIntegration,
+        platform: Platform,
+    ) -> Resume {
+        let line = format!("claude --resume {}", id.as_str());
+        let runs_script = integration == ShellIntegration::On
+            && IntegrationStart::runs_powershell_script(program, arguments);
+        if runs_script {
+            Resume::Variable {
+                name: IntegrationStart::POWERSHELL_FIRST_LINE,
+                line,
+            }
+        } else {
+            Resume::Typed(line + &platform.enter().to_string())
+        }
+    }
 }
 
 #[cfg(test)]

@@ -52,15 +52,39 @@ impl IntegrationStart {
     /// own, and else `$LASTEXITCODE`, which only a program sets (`docs/facts.md`, PowerShell).
     /// The wrapper reads `$?` first and sets it back before the user's prompt runs, because
     /// prompt tools such as oh-my-posh read it, and it leaves `$LASTEXITCODE` alone. Where
-    /// `PSReadLine` reads the command line, `OSC 133 ; C` follows a line that isn't blank. The
-    /// script has no double quotes, so the quoting of its argument can't break it.
+    /// `PSReadLine` reads the command line, `OSC 133 ; C` follows a line that isn't blank.
+    ///
+    /// A line in the variable `POWERSHELL_FIRST_LINE` is the shell's first command line, in
+    /// place of one that Ruta would type: pwsh shows its first prompt before `PSReadLine`
+    /// reads keys, and a line typed in between doesn't run (`docs/facts.md`, PowerShell). The
+    /// script takes the variable out of the environment, so no program that the shell starts
+    /// gets it. The first read of a line shows the line after the prompt and returns it
+    /// without reading keys. `PSReadLine` has no history until its first read, so the script
+    /// appends the line to `PSReadLine`'s history file, which that first read loads. With
+    /// `HistorySaveStyle` set to `SaveNothing` it writes nothing, because `PSReadLine` then
+    /// loads the shell's own history, which holds the line. Without `PSReadLine` the first read is the script's own, and it removes itself
+    /// once it has returned the line, so pwsh reads the next line itself.
+    ///
+    /// The script has no double quotes, so the quoting of its argument can't break it.
     const POWERSHELL_SCRIPT: &str = "$global:RutaPrompt = $function:prompt; \
          $global:RutaHistory = -1; \
          $global:RutaError = $Error | Select-Object -First 1; \
-         if (Test-Path function:PSConsoleHostReadLine) { \
+         $global:RutaFirstLine = $env:RUTA_FIRST_LINE; \
+         Remove-Item env:RUTA_FIRST_LINE -ErrorAction Ignore; \
          $global:RutaReadLine = $function:PSConsoleHostReadLine; \
+         if ($global:RutaReadLine -or $global:RutaFirstLine) { \
          function global:PSConsoleHostReadLine { \
-         $line = & $global:RutaReadLine; \
+         if ($global:RutaFirstLine) { \
+         $line = $global:RutaFirstLine; \
+         $global:RutaFirstLine = $null; \
+         [Console]::WriteLine($line); \
+         $options = if (Get-Module PSReadLine) { Get-PSReadLineOption }; \
+         if ($options -and $options.HistorySaveStyle -ne 'SaveNothing') { \
+         $null = New-Item -ItemType Directory -Force -ErrorAction Ignore \
+         -Path (Split-Path $options.HistorySavePath); \
+         Add-Content -LiteralPath $options.HistorySavePath -Value $line -ErrorAction Ignore }; \
+         if (-not $global:RutaReadLine) { Remove-Item function:PSConsoleHostReadLine } } \
+         else { $line = & $global:RutaReadLine }; \
          if ($line -match '\\S') { [Console]::Write('{0}]133;C{0}\\' -f [char]27) }; \
          $line } }; \
          function global:prompt { \
@@ -87,6 +111,17 @@ impl IntegrationStart {
          $global:RutaError = $Error[0]; \
          $marks + $prompt }";
 
+    /// The variable whose line pwsh and powershell with integration run as their first command
+    /// line. `POWERSHELL_SCRIPT` names it.
+    pub(crate) const POWERSHELL_FIRST_LINE: &str = "RUTA_FIRST_LINE";
+
+    /// Whether the shell that `program` starts with `arguments` runs `POWERSHELL_SCRIPT` when
+    /// it has shell integration: PowerShell whose arguments don't run a command or a file of
+    /// the user's, which take the rest of the command line.
+    pub(crate) fn runs_powershell_script(program: &str, arguments: &[String]) -> bool {
+        ShellName::of_program(program) == ShellName::PowerShell && !runs_users_own(arguments)
+    }
+
     /// The variable that holds cmd's prompt.
     const CMD_PROMPT: &str = "PROMPT";
 
@@ -98,7 +133,7 @@ impl IntegrationStart {
     /// that the shell would otherwise get, such as cmd's `PROMPT` or zsh's `ZDOTDIR`.
     /// `startup_files` is the folder that holds `STARTUP_FILES`, and zsh, bash and fish get
     /// no integration without it. PowerShell whose arguments run a command or a file of the
-    /// user's gets none, because those take the rest of the command line.
+    /// user's gets none (`runs_powershell_script`).
     pub(crate) fn for_shell(
         program: &str,
         arguments: &[String],
@@ -109,7 +144,11 @@ impl IntegrationStart {
         let shell = ShellName::of_program(program);
         let startup_files = startup_files.and_then(Path::to_str);
         match (shell, startup_files) {
-            (ShellName::PowerShell, _) if runs_users_own(arguments) => IntegrationStart::default(),
+            (ShellName::PowerShell, _)
+                if !IntegrationStart::runs_powershell_script(program, arguments) =>
+            {
+                IntegrationStart::default()
+            }
             (ShellName::PowerShell, _) => IntegrationStart {
                 trailing: vec![
                     "-NoExit".into(),

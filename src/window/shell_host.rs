@@ -9,6 +9,8 @@ use std::sync::Arc;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{App, AsyncApp};
 
+use crate::claude_session::Resume;
+use crate::command::Platform;
 use crate::process_probe::{self, ProbedShell};
 use crate::pty::Pty;
 use crate::settings;
@@ -147,10 +149,12 @@ pub(crate) fn take_restored_shell(name: Option<&str>, cx: &mut App) -> RestoredS
 }
 
 /// Starts `shell` in `folder` in a new PTY, with shell integration unless the config file
-/// turns it off, and returns it with the receiver of its events. The terminal shows
-/// `restored_text` above the new shell, and keeps the lines of scrollback that the config file
-/// sets now. The shell gets the `[env]` table that the config file sets now (`docs/design.md`,
-/// Terminal features).
+/// turns it off, and returns it with the receiver of its events. The terminal shows the
+/// restored text of `restored` above the new shell, and keeps the lines of scrollback that the
+/// config file sets now. The shell gets the `[env]` table that the config file sets now
+/// (`docs/design.md`, Terminal features). A Claude Code session of `restored` is resumed in
+/// the new shell, with a line that shows in the shell's history (`docs/design.md`, Windows and
+/// quitting).
 ///
 /// # Errors
 ///
@@ -158,7 +162,7 @@ pub(crate) fn take_restored_shell(name: Option<&str>, cx: &mut App) -> RestoredS
 pub(crate) fn spawn(
     shell: &Shell,
     folder: &Path,
-    restored_text: &[u8],
+    restored: &RestoredShell,
     cx: &App,
 ) -> anyhow::Result<(Pty, UnboundedReceiver<FeedEvent>)> {
     match cx.try_global::<ShellHost>() {
@@ -167,16 +171,34 @@ pub(crate) fn spawn(
             ..
         }) => {
             let config = settings::config(cx);
+            let resume = restored.claude_session.as_ref().map(|session| {
+                Resume::of(
+                    session,
+                    &shell.program,
+                    &shell.args,
+                    config.shell_integration,
+                    Platform::current(),
+                )
+            });
+            let mut env = config.env.clone();
+            if let Some(Resume::Variable { name, line }) = &resume {
+                env.insert((*name).to_owned(), line.clone());
+            }
             let start = ShellStart {
                 shell: shell.clone(),
-                env: config.env.clone(),
+                env,
                 folder: folder.to_path_buf(),
                 size: INITIAL_SIZE,
                 scrollback: config.scrollback,
-                restored_text: restored_text.to_vec(),
+                restored_text: restored.restored_text.clone(),
                 shell_integration: config.shell_integration,
             };
-            Pty::spawn(connection, start)
+            let (pty, events) = Pty::spawn(connection, start)?;
+            // The shell has started, and it reads the line once it shows its prompt.
+            if let Some(Resume::Typed(line)) = resume {
+                pty.write(line.into_bytes());
+            }
+            Ok((pty, events))
         }
         Some(ShellHost {
             connection: Err(problem),

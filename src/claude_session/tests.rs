@@ -1,5 +1,5 @@
-//! Tests of the read of Claude Code's session file, from files in a scratch folder, and of the
-//! sessions that the shell host must hear of.
+//! Tests of the read of Claude Code's session file, from files in a scratch folder, of the
+//! sessions that the shell host must hear of, and of how a new shell gets the resume line.
 
 use std::ffi::OsStr;
 use std::path::Path;
@@ -82,15 +82,71 @@ fn the_sessions_are_in_the_config_folder() {
     );
 }
 
+/// How `program` started with `arguments` and `integration` on `platform` resumes the session
+/// `83dbcdc2`.
+fn resume(
+    program: &str,
+    arguments: &[&str],
+    integration: ShellIntegration,
+    platform: Platform,
+) -> Resume {
+    let arguments: Vec<String> = arguments.iter().map(|&argument| argument.into()).collect();
+    Resume::of(&id("83dbcdc2"), program, &arguments, integration, platform)
+}
+
 #[test]
-fn the_resume_line_ends_with_the_enter_of_the_platform() {
+fn the_typed_resume_line_ends_with_the_enter_of_the_platform() {
     assert_eq!(
-        resume_line(&id("83dbcdc2"), Platform::MacOs),
-        "claude --resume 83dbcdc2\n"
+        resume("/bin/zsh", &["-l"], ShellIntegration::On, Platform::MacOs),
+        Resume::Typed("claude --resume 83dbcdc2\n".into())
     );
     assert_eq!(
-        resume_line(&id("83dbcdc2"), Platform::Windows),
-        "claude --resume 83dbcdc2\r"
+        resume("cmd.exe", &[], ShellIntegration::On, Platform::Windows),
+        Resume::Typed("claude --resume 83dbcdc2\r".into())
+    );
+}
+
+#[test]
+fn powershell_with_integration_gets_the_resume_line_in_a_variable_on_every_platform() {
+    for (program, platform) in [
+        ("pwsh.exe", Platform::Windows),
+        (
+            r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+            Platform::Windows,
+        ),
+        ("/opt/homebrew/bin/pwsh", Platform::MacOs),
+        ("pwsh", Platform::Linux),
+    ] {
+        assert_eq!(
+            resume(program, &["-NoLogo"], ShellIntegration::On, platform),
+            Resume::Variable {
+                name: "RUTA_FIRST_LINE",
+                line: "claude --resume 83dbcdc2".into()
+            },
+            "{program}"
+        );
+    }
+}
+
+#[test]
+fn powershell_without_rutas_script_gets_the_resume_line_typed() {
+    assert_eq!(
+        resume(
+            "pwsh.exe",
+            &["-NoLogo"],
+            ShellIntegration::Off,
+            Platform::Windows
+        ),
+        Resume::Typed("claude --resume 83dbcdc2\r".into())
+    );
+    assert_eq!(
+        resume(
+            "pwsh",
+            &["-Command", "Get-Date"],
+            ShellIntegration::On,
+            Platform::Linux
+        ),
+        Resume::Typed("claude --resume 83dbcdc2\n".into())
     );
 }
 

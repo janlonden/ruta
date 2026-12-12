@@ -87,6 +87,14 @@ fn the_powershell_script_prints_the_folder_and_the_osc_133_marks_and_has_no_doub
 }
 
 #[test]
+fn the_powershell_script_reads_its_first_line_from_the_variable_and_takes_it_out() {
+    let script = IntegrationStart::POWERSHELL_SCRIPT;
+    let variable = IntegrationStart::POWERSHELL_FIRST_LINE;
+    assert!(script.contains(&format!("$env:{variable};")));
+    assert!(script.contains(&format!("Remove-Item env:{variable} ")));
+}
+
+#[test]
 fn cmd_gets_a_prompt_that_reports_the_folder_before_the_users_prompt() {
     assert_eq!(
         for_shell(

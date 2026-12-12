@@ -210,55 +210,6 @@ fn a_notification_sequence_after_a_long_command_posts_beside_the_ended_marks_not
     assert_eq!(dismissed, tags);
 }
 
-/// A shell that a test starts: a program with the shell's name in a scratch folder, which
-/// runs the shell of that name on PATH with `HOME` and fish's XDG folders in a scratch home
-/// folder that holds `files`. Returns `None` when PATH has no such shell, or when it is
-/// macOS's own bash.
-fn shell_in_scratch_home(name: &str, args: &[&str], files: &[(&str, &str)]) -> Option<Shell> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let Some(real) = std::env::split_paths(&path)
-        .map(|folder| folder.join(name))
-        .find(|file| file.is_file())
-    else {
-        eprintln!("{name} isn't on PATH, so this test checks nothing");
-        return None;
-    };
-    if cfg!(target_os = "macos") && real == Path::new("/bin/bash") {
-        eprintln!("macOS's own bash gets no shell integration, so this test checks nothing");
-        return None;
-    }
-    let home = testing::folder(&format!("{name}-home"));
-    for (file, text) in files {
-        testing::write(&home, file, text);
-    }
-    let home = home.display();
-    let wrapper = testing::write_with_mode(
-        &testing::folder(&format!("{name}-program")),
-        name,
-        &format!(
-            "#!/bin/sh\n{}\n",
-            testing::without_inherited(&format!(
-                "HOME='{home}' XDG_CONFIG_HOME='{home}/.config' \
-                 XDG_DATA_HOME='{home}/.local/share' exec '{}' \"$@\"",
-                real.display()
-            ))
-        ),
-        0o755,
-    );
-    // On Linux a shell that another test thread forks while the file is open for writing
-    // keeps it open until its exec, and the program can't start until then.
-    testing::wait_for("the shell's program can run", || {
-        std::process::Command::new(&wrapper)
-            .args(["-c", "true"])
-            .output()
-            .is_ok()
-    });
-    Some(Shell {
-        program: wrapper.display().to_string(),
-        args: args.iter().map(|&arg| arg.into()).collect(),
-    })
-}
-
 /// Opens a window whose terminal runs `shell` with the config file `config`, and waits until
 /// the shell has read the startup file that sets `$ruta_test` to `startup_mark`.
 fn open_shell(
@@ -304,7 +255,7 @@ const ZSH_FILES: [(&str, &str); 2] = [
 
 #[gpui::test]
 fn zsh_reports_a_failed_and_a_clean_command_and_reads_the_users_zdotdir(cx: &mut TestAppContext) {
-    let Some(zsh) = shell_in_scratch_home("zsh", &["-l"], &ZSH_FILES) else {
+    let Some(zsh) = testing::shell_in_scratch_home("zsh", &["-l"], &ZSH_FILES) else {
         return;
     };
     let (window, mut cx, id) = open_shell(zsh, "", "from-zdotdir", cx);
@@ -314,7 +265,7 @@ fn zsh_reports_a_failed_and_a_clean_command_and_reads_the_users_zdotdir(cx: &mut
 #[gpui::test]
 fn bash_reports_a_failed_and_a_clean_command_and_reads_the_users_bashrc(cx: &mut TestAppContext) {
     let files = [(".bashrc", "ruta_test=from-bashrc\n")];
-    let Some(bash) = shell_in_scratch_home("bash", &[], &files) else {
+    let Some(bash) = testing::shell_in_scratch_home("bash", &[], &files) else {
         return;
     };
     let (window, mut cx, id) = open_shell(bash, "", "from-bashrc", cx);
@@ -329,7 +280,7 @@ fn a_login_bash_reports_a_failed_and_a_clean_command_and_reads_the_users_bash_pr
         (".bash_profile", "ruta_test=from-bash-profile\n"),
         (".bashrc", "ruta_test=from-bashrc\n"),
     ];
-    let Some(bash) = shell_in_scratch_home("bash", &["-l"], &files) else {
+    let Some(bash) = testing::shell_in_scratch_home("bash", &["-l"], &files) else {
         return;
     };
     let (window, mut cx, id) = open_shell(bash, "", "from-bash-profile", cx);
@@ -339,7 +290,7 @@ fn a_login_bash_reports_a_failed_and_a_clean_command_and_reads_the_users_bash_pr
 #[gpui::test]
 fn fish_reports_a_failed_and_a_clean_command_and_reads_the_users_config(cx: &mut TestAppContext) {
     let files = [(".config/fish/config.fish", "set -g ruta_test from-config\n")];
-    let Some(fish) = shell_in_scratch_home("fish", &["-l"], &files) else {
+    let Some(fish) = testing::shell_in_scratch_home("fish", &["-l"], &files) else {
         return;
     };
     let (window, mut cx, id) = open_shell(fish, "", "from-config", cx);
@@ -389,7 +340,8 @@ fn wait_for_pwsh_text(
 fn pwsh_reports_each_exit_status_and_the_users_prompt_still_reads_the_last_result(
     cx: &mut TestAppContext,
 ) {
-    let Some(pwsh) = shell_in_scratch_home("pwsh", &["-NoLogo"], &[POWERSHELL_PROFILE]) else {
+    let Some(pwsh) = testing::shell_in_scratch_home("pwsh", &["-NoLogo"], &[POWERSHELL_PROFILE])
+    else {
         return;
     };
     let folder = testing::folder("exit-status-pwsh");
@@ -435,8 +387,8 @@ fn without_shell_integration_a_failed_command_in_zsh_or_bash_leaves_the_exit_sta
     cx: &mut TestAppContext,
 ) {
     let shells = [
-        shell_in_scratch_home("zsh", &["-l"], &ZSH_FILES).map(|zsh| (zsh, "from-zdotdir")),
-        shell_in_scratch_home("bash", &[], &[(".bashrc", "ruta_test=from-bashrc\n")])
+        testing::shell_in_scratch_home("zsh", &["-l"], &ZSH_FILES).map(|zsh| (zsh, "from-zdotdir")),
+        testing::shell_in_scratch_home("bash", &[], &[(".bashrc", "ruta_test=from-bashrc\n")])
             .map(|bash| (bash, "from-bashrc")),
     ];
     for (shell, startup_mark) in shells.into_iter().flatten() {
@@ -461,8 +413,8 @@ fn reported_folder(
 #[gpui::test]
 fn zsh_and_bash_report_the_folder_at_each_prompt_without_its_links(cx: &mut TestAppContext) {
     let shells = [
-        shell_in_scratch_home("zsh", &["-l"], &ZSH_FILES).map(|zsh| (zsh, "from-zdotdir")),
-        shell_in_scratch_home("bash", &[], &[(".bashrc", "ruta_test=from-bashrc\n")])
+        testing::shell_in_scratch_home("zsh", &["-l"], &ZSH_FILES).map(|zsh| (zsh, "from-zdotdir")),
+        testing::shell_in_scratch_home("bash", &[], &[(".bashrc", "ruta_test=from-bashrc\n")])
             .map(|bash| (bash, "from-bashrc")),
     ];
     for (shell, startup_mark) in shells.into_iter().flatten() {

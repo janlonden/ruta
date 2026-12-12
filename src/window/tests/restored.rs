@@ -16,7 +16,7 @@ use crate::sidebar::SidebarState;
 fn restored_window(folder: &Path, text: &[u8]) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
     let terminals = folder.join("terminals");
     let host = HostId(1);
-    crate::shell_host::tests::write_terminal_file(&terminals, host, ShellId(1), text);
+    crate::shell_host::tests::write_terminal_file(&terminals, host, ShellId(1), text, None);
     let saved = Saved {
         windows: vec![SavedWindow {
             bounds: None,
