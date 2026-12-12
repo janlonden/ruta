@@ -558,17 +558,19 @@ impl Status {
         self.name.as_deref()
     }
 
-    /// The rename, else the title the program set, else the command in the foreground, else
-    /// the command of the ended mark, else the shell's name.
+    /// The rename, else the command of the ended mark, else the title the program set, else
+    /// the command in the foreground, else the shell's name. The ended mark's command comes
+    /// before the program's title, because a shell such as fish sets a title at every prompt
+    /// (`docs/design.md`, "Titles and marks").
     pub(crate) fn title(&self) -> &str {
         self.name
             .as_deref()
-            .or(self.program_title.as_deref())
-            .or(self.command.as_deref())
             .or(self
                 .ended
                 .as_ref()
                 .and_then(|ended| ended.command.as_deref()))
+            .or(self.program_title.as_deref())
+            .or(self.command.as_deref())
             .unwrap_or(&self.shell)
     }
 

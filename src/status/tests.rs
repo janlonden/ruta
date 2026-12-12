@@ -727,6 +727,29 @@ fn the_notification_keeps_the_title_of_the_run_when_the_shell_sets_its_prompt_ti
 }
 
 #[test]
+fn the_ended_mark_titles_the_terminal_with_its_command_before_the_programs_title() {
+    // fish sets the title "~/p" at its prompt, and a rename still wins over the command.
+    let clock = Clock::new();
+    let place = Place::InInactiveWindow;
+    let titled = Status::new("fish").set_program_title(Some("~/p")).unwrap();
+    let ended = after_command(&titled, "make", 30., ExitStatus::Failed(2), place, &clock);
+    assert_eq!(ended.title(), "make");
+    assert_eq!(ended.rename("build").title(), "build");
+    assert_eq!(ended.see().unwrap().title(), "~/p");
+
+    // A command that only its shell's marks reported has no name.
+    let report = clock.reported(Some(0.1), 0.2, ExitStatus::Failed(1));
+    let reported = polled(
+        &titled.minimize(),
+        found(None, Some(report)),
+        place,
+        clock.round(0.5),
+    );
+    assert_eq!(reported.mark(), Mark::Ended(Ending::Failed));
+    assert_eq!(reported.title(), "~/p");
+}
+
+#[test]
 fn the_notification_takes_a_title_the_program_set_while_it_ran() {
     let clock = Clock::new();
     let place = Place::InInactiveWindow;
