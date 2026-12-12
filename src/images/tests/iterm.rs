@@ -125,6 +125,18 @@ fn an_image_wider_than_the_columns_left_of_the_line_shrinks_to_them() {
 }
 
 #[test]
+fn an_inline_file_after_text_that_fills_the_line_joins_that_line_when_a_resize_widens_the_terminal()
+{
+    let mut terminal = Terminal::new();
+    terminal.print(&b"x".repeat(20));
+    // 16 by 16 pixels are 2 by 1 character cells of 8 by 16.
+    terminal.print(&inline_file("inline=1", &png_header(16, 16)));
+    terminal.resize_to(30);
+
+    assert_eq!(terminal.shown_columns(0, 20..22), [Some(0), Some(1)]);
+}
+
+#[test]
 fn an_image_that_shrinks_to_the_right_edge_is_as_wide_as_the_columns_to_it() {
     let mut terminal = Terminal::new();
     // 200 by 22 pixels are 25 columns of 8. Shrunk to 20 columns, the image is 17.6 pixels

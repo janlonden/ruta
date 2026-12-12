@@ -54,6 +54,17 @@ fn a_sixel_image_after_text_that_fills_the_line_starts_on_the_next_line() {
 }
 
 #[test]
+fn a_sixel_image_after_text_that_fills_the_line_joins_that_line_when_a_resize_widens_the_terminal()
+{
+    let mut terminal = Terminal::new();
+    terminal.print(&b"x".repeat(20));
+    terminal.print(b"\x1bPq#1;2;100;0;0#1!3~\x1b\\");
+    terminal.resize_to(30);
+
+    assert_eq!(terminal.shown_columns(0, 20..21), [Some(0)]);
+}
+
+#[test]
 fn a_sixel_image_without_raster_attributes_takes_its_size_from_its_sixels_and_reads_hls() {
     let mut terminal = Terminal::new();
     // DEC's hue 120 is red. The sixel `@` sets only the top row of its band.

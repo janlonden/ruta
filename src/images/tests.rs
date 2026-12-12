@@ -1,6 +1,8 @@
 //! Tests of the images that Kitty's graphics protocol puts in a terminal, driven through the
 //! output that a program writes.
 
+use std::ops::Range;
+
 use alacritty_terminal::event::VoidListener;
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::{Column, Line};
@@ -54,6 +56,19 @@ impl Terminal {
     fn cursor(&self) -> (i32, usize) {
         let point = self.term.grid().cursor.point;
         (point.line.0, point.column.0)
+    }
+
+    /// Changes the terminal to `columns` columns, as a resize of its terminal does.
+    fn resize_to(&mut self, columns: u16) {
+        let size = Size { columns, ..SIZE };
+        crate::output_reader::resize(&mut self.term, &mut self.images, size);
+    }
+
+    /// The columns of the placement that the character cells of `columns` on `line` show.
+    fn shown_columns(&self, line: i32, columns: Range<usize>) -> Vec<Option<u32>> {
+        columns
+            .map(|column| self.shown_at(line, column).map(|shown| shown.column))
+            .collect()
     }
 }
 
@@ -155,6 +170,30 @@ fn a_placement_after_text_that_fills_the_line_starts_on_the_next_line() {
         .collect();
     assert_eq!(columns, [Some(0), Some(1), Some(2), Some(3)]);
     assert_eq!(terminal.cursor(), (1, 4));
+}
+
+#[test]
+fn a_placement_after_text_that_fills_the_line_joins_that_line_when_a_resize_widens_the_terminal() {
+    let mut terminal = Terminal::new();
+    terminal.print(&b"x".repeat(20));
+    terminal.print(&command("a=T,f=100,c=4,r=1", &png(2, 2)));
+    terminal.resize_to(30);
+
+    assert_eq!(
+        terminal.shown_columns(0, 20..24),
+        [Some(0), Some(1), Some(2), Some(3)]
+    );
+}
+
+#[test]
+fn a_placement_after_text_that_fills_the_line_with_line_wrap_off_sits_in_the_last_column() {
+    let mut terminal = Terminal::new();
+    terminal.print(b"\x1b[?7l");
+    terminal.print(&b"x".repeat(20));
+    terminal.print(&command("a=T,f=100,c=4,r=1", &png(2, 2)));
+
+    assert_eq!(terminal.shown_columns(0, 19..20), [Some(0)]);
+    assert_eq!(terminal.shown_at(1, 0), None);
 }
 
 #[test]

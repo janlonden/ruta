@@ -10,8 +10,8 @@ use std::ops::Range;
 use alacritty_terminal::event::EventListener;
 use alacritty_terminal::grid::{Dimensions, Grid, GridCell};
 use alacritty_terminal::index::{Column, Line};
-use alacritty_terminal::term::Term;
-use alacritty_terminal::term::cell::{Cell, Hyperlink};
+use alacritty_terminal::term::cell::{Cell, Flags, Hyperlink};
+use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{Color, Handler, NamedColor};
 
 use super::store::PlacementKey;
@@ -99,12 +99,16 @@ pub(crate) fn foreground_without_mark(cell: &Cell) -> Color {
 
 /// Moves a cursor that waits at the right edge for the next character to the start of the next
 /// line, as that character would, so an image of any protocol starts there and not in the last
-/// column of a full line (`docs/design.md`, Terminal features).
+/// column of a full line (`docs/design.md`, Terminal features). It wraps as alacritty wraps a
+/// character, whose own wrap is private: only with line wrap (DECAWM) on, and with the full
+/// line marked as wrapped, so a resize reflows the image with that line.
 pub(crate) fn wrap_waiting_cursor<L: EventListener>(term: &mut Term<L>) {
-    if term.grid().cursor.input_needs_wrap {
-        term.linefeed();
-        term.carriage_return();
+    if !term.grid().cursor.input_needs_wrap || !term.mode().contains(TermMode::LINE_WRAP) {
+        return;
     }
+    term.grid_mut().cursor_cell().flags.insert(Flags::WRAPLINE);
+    term.linefeed();
+    term.carriage_return();
 }
 
 /// Marks the character cells of a placement of `columns` by `rows` at the cursor, and moves the
