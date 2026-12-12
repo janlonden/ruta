@@ -189,8 +189,8 @@ mod screenshots {
     const INDENTED_LINES: &str = "fn a() {\n    b\n    c\n    d\n}\n";
 
     /// Opens `a.txt` with `text` at line 3 as a link from the terminal does, in dark or light
-    /// mode, and returns the frame.
-    fn shot(name: &str, text: &str, dark: bool) -> RgbaImage {
+    /// mode, and returns the frame and the marked line.
+    fn shot(name: &str, text: &str, dark: bool) -> (RgbaImage, MarkedLine) {
         let repo = testing::repo(name, &[("a.txt", text)]);
         let (mut cx, window) = screenshot_window_with_sidebar(&repo);
         follow_appearance(&mut cx, window, appearance(dark));
@@ -213,7 +213,14 @@ mod screenshots {
         });
         let image = screenshot(&mut cx, window);
         dump(&image, name);
-        image
+        let marked = window
+            .read_with(&cx, |this, cx| {
+                this.preview()
+                    .and_then(|view| view.read(cx).marked_line(cx))
+            })
+            .unwrap()
+            .unwrap();
+        (image, marked)
     }
 
     /// The logical rows, between the sheet's title row and its row of actions, whose right part
@@ -231,7 +238,7 @@ mod screenshots {
         theme: &Theme,
         dark: bool,
     ) {
-        let image = shot(name, SHORT_LINES, dark);
+        let (image, _) = shot(name, SHORT_LINES, dark);
         let rows = marked_rows(&image, theme);
         let (Some(&top), Some(&bottom)) = (rows.first(), rows.last()) else {
             panic!("no row has the background of a selected entry");
@@ -267,10 +274,6 @@ mod screenshots {
         );
     }
 
-    /// Where the text of a line starts, before the indent of `INDENTED_LINES`. GPUI Kit drew an
-    /// indent guide there, which is how it was measured.
-    const TEXT: f32 = 352.5;
-
     /// Where the gray of the marked line ends: the right edge of GPUI Kit's editor.
     const BAND_END: f32 = 666.5;
 
@@ -278,7 +281,11 @@ mod screenshots {
     /// Look): it starts 6 pixels before the text with the corner of an entry at both ends,
     /// the number sits on the sheet, and no line of another color cuts the gray.
     fn the_marked_lines_gray_starts_before_the_text(name: &str, theme: &Theme, dark: bool) {
-        let image = shot(name, INDENTED_LINES, dark);
+        // The text's place comes from the layout, because the gutter's width follows the
+        // font's digits, and Kit's mono font differs between the platforms and, on Linux, between
+        // runs (`docs/facts.md`).
+        let (image, marked) = shot(name, INDENTED_LINES, dark);
+        let text = marked.text;
         let selection = rgb(look::selection(theme, theme.terminal_background));
         let rows = marked_rows(&image, theme);
         let (Some(&top), Some(&bottom)) = (rows.first(), rows.last()) else {
@@ -287,7 +294,7 @@ mod screenshots {
         let rows = top..bottom + 1. / SCALE;
         let middle = row(f32::midpoint(top, bottom));
         // Jan picked 6 pixels in prototype 09.
-        let start = TEXT - 6.;
+        let start = text - 6.;
         // The number and the space up to the gray have the sheet's background.
         assert!(
             !area_has(
@@ -300,12 +307,13 @@ mod screenshots {
         );
         assert!(area_is(
             &image,
-            start + 0.5..TEXT,
+            start + 0.5..text,
             middle.clone(),
             selection
         ));
-        // The indent of 4 spaces holds no glyph, so it is all gray.
-        let indent = TEXT..TEXT + 20.;
+        // The indent of 4 spaces holds no glyph, so it is all gray. The round corner ends at
+        // the text, so a pixel that the text starts in can hold the corner's edge.
+        let indent = (text * SCALE).ceil() / SCALE..marked.glyph;
         assert!(
             area_is(&image, indent, rows.clone(), selection),
             "a line cuts the gray"
