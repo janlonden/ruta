@@ -1,5 +1,6 @@
 //! The decisions of Rendered Markdown (`docs/design.md`, Rendered Markdown): which key scrolls
-//! how far, which headings are large, and in its children, which image shows its file (`image`), where a link leads
+//! how far, which headings are large, and in its children, how frontmatter splits into keys
+//! and values (`frontmatter`), which image shows its file (`image`), where a link leads
 //! (`link`) and how a task list reads (`task`). This module is in the pure core, and
 //! `markdown_view` in the shell draws the text.
 
@@ -7,6 +8,7 @@ use markdown::mdast::Node;
 
 use crate::keys::{KeyPress, Modifiers};
 
+pub(crate) mod frontmatter;
 mod image;
 pub(crate) mod link;
 pub(crate) mod task;

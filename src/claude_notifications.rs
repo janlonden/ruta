@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use gpui::{App, AppContext, Global, PromptLevel, Window};
+use gpui::{App, AppContext, Global, PromptButton, PromptLevel, Window};
 
 use crate::claude_settings::{self, file};
 use crate::window::{Problems, home_folder};
@@ -15,8 +15,10 @@ pub(crate) mod offer;
 // The tests run a copy of `/bin/sleep` in `/bin/sh`.
 #[cfg(all(test, unix))]
 pub(crate) mod testing;
+#[cfg(test)]
+mod tests;
 
-use offer::{ANSWERS, Answer, DETAIL, Offer, QUESTION};
+use offer::{Answer, DETAIL, Offer, QUESTION};
 
 /// Claude Code's settings file and what Ruta knows about the offer.
 #[derive(Default)]
@@ -117,11 +119,23 @@ pub(crate) fn problems(cx: &App) -> Option<Problems> {
 /// Asks the question, and after "Turn on" adds Ruta's hook to the file off the main thread.
 /// "Not now" hides the notifications pill for good, and the state file keeps it from the next
 /// save.
+/// The question's answers as the dialog's buttons. macOS and Windows give Esc only to a cancel
+/// button, and GPUI makes one from a text only when the text is "Cancel".
+fn buttons() -> [PromptButton; 2] {
+    Answer::ALL.map(|answer| {
+        if answer.is_cancel() {
+            PromptButton::cancel(answer.label())
+        } else {
+            PromptButton::new(answer.label())
+        }
+    })
+}
+
 pub(crate) fn ask(window: &mut Window, cx: &mut App) {
     let Some(path) = path(cx) else {
         return;
     };
-    let answer = window.prompt(PromptLevel::Info, QUESTION, Some(DETAIL), &ANSWERS, cx);
+    let answer = window.prompt(PromptLevel::Info, QUESTION, Some(DETAIL), &buttons(), cx);
     cx.spawn(async move |cx| {
         // An error is a prompt that went away without an answer, as when its window closed.
         match answer.await.ok().and_then(Answer::at) {

@@ -395,9 +395,11 @@ fn image_source(url: &SharedUri, images: &Images) -> ImageSource {
     )
 }
 
-/// YAML frontmatter as a list of its keys and values, parsed by Kit's frontmatter plugin. Kit's
-/// own renderer draws the keys at a larger size on a gray column, and the design draws them
-/// at the size of the prose (`docs/design.md`, Look).
+/// YAML frontmatter as a list of its keys and values. Kit's frontmatter plugin reads a plain
+/// value, and folds a `>-` or `|-` block. It declines the whole frontmatter for one value it
+/// can't read, such as a list or a quoted value, so Ruta asks it for each entry alone and shows
+/// the source text of a declined value. Kit's own renderer draws the keys at a larger size on
+/// a gray column, and the design draws them at the size of the prose (`docs/design.md`, Look).
 struct Frontmatter;
 
 /// The keys and values of YAML frontmatter, split once while parsing, so drawing them
@@ -418,20 +420,29 @@ impl MarkdownPlugin for Frontmatter {
         node: &markdown_ast::Node,
         cx: &MarkdownParseContext<'_>,
     ) -> Option<MarkdownNode> {
-        let parsed = FrontmatterPlugin::new().parse(node, cx)?;
-        // Kit's node has one `key: value` per line as its text, and keeps its data private.
-        let entries = parsed
-            .as_text()
-            .lines()
-            .map(|line| {
-                let (key, value) = line.split_once(": ").unwrap_or((line, ""));
-                (key.to_string().into(), value.to_string().into())
-            })
-            .collect();
+        let markdown_ast::Node::Yaml(yaml) = node else {
+            return None;
+        };
+        let entries: Vec<(SharedString, SharedString)> =
+            markdown::frontmatter::entries(&yaml.value)
+                .into_iter()
+                .map(|entry| {
+                    let value = kit_value(&entry.source, cx).unwrap_or(entry.value);
+                    (entry.key.into(), value.into())
+                })
+                .collect();
+        if entries.is_empty() {
+            return None;
+        }
+        let text = entries
+            .iter()
+            .map(|(key, value)| format!("{key}: {value}"))
+            .collect::<Vec<_>>()
+            .join("\n");
         Some(
             MarkdownNode::new(FRONTMATTER, Entries(entries))
-                .text(parsed.as_text().to_string())
-                .markdown(parsed.as_markdown().to_string()),
+                .text(text)
+                .markdown(cx.node_source(node).unwrap_or(&yaml.value).to_string()),
         )
     }
 
@@ -465,6 +476,20 @@ impl MarkdownPlugin for Frontmatter {
                     }),
             )
     }
+}
+
+/// The value of the one entry of frontmatter whose lines are `source`, as Kit's frontmatter
+/// plugin reads it, or `None` when it declines it.
+fn kit_value(source: &str, cx: &MarkdownParseContext<'_>) -> Option<String> {
+    let node = markdown_ast::Node::Yaml(markdown_ast::Yaml {
+        value: source.to_string(),
+        position: None,
+    });
+    let parsed = FrontmatterPlugin::new().parse(&node, cx)?;
+    // Kit's node has `key: value` as its text, and keeps its data private. Kit reads only a
+    // key of letters, digits, `-` and `_`, so the first `: ` ends the key.
+    let (_, value) = parsed.as_text().split_once(": ")?;
+    Some(value.to_string())
 }
 
 /// The cell of the frontmatter that holds `text`, the key or the value of the entry at `index`.
