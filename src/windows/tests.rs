@@ -413,7 +413,9 @@ fn a_launch_restores_the_font_size_change_and_quitting_saves_it(cx: &mut TestApp
     assert_eq!(saved::load(&path).font_size_change, 5);
 }
 
-// The preview's other window tests, in `window/tests`, run only on macOS and Linux too.
+// Windows lacks nothing that this test needs. It skips Windows only because the helpers it
+// reads, `diff_form` and `changed_files` in `src/window/sidebar.rs`, and the preview's other
+// window tests, in `window/tests`, run only on macOS and Linux.
 #[cfg(unix)]
 #[gpui::test]
 fn a_launch_opens_a_diff_in_the_saved_form_and_a_quit_saves_the_last_switch(
@@ -708,6 +710,8 @@ fn saved_folder(path: &Path) -> Option<PathBuf> {
     Some(saved.windows.first()?.terminals.first()?.folder.clone())
 }
 
+// The test needs a `cd` without output. `testing::QUIET_PROMPT` quiets `/bin/sh`, and on
+// Windows a shell's folder reaches Ruta only through its prompt's OSC 9;9, which is output.
 #[cfg(unix)]
 #[gpui::test]
 fn after_a_key_ends_the_rest_of_the_status_poll_its_next_round_saves_the_folder_of_a_quiet_cd(
@@ -823,8 +827,8 @@ fn cells_with_images(
         .unwrap()
 }
 
-// The test prints the image with `cat`, and a Windows terminal goes through ConPTY, which
-// nobody has checked with Kitty's protocol.
+// The test prints the image with `cat`, which cmd lacks, and a Windows terminal goes through
+// ConPTY, which nobody has checked with Kitty's protocol.
 #[cfg(unix)]
 #[gpui::test]
 fn an_image_shows_again_after_a_quit_and_a_new_start(
@@ -1265,6 +1269,8 @@ fn wait_for_terminal_file(
     });
 }
 
+// The test runs a program named `claude` that `testing::install_sleep` builds with `cc`, which
+// a Windows runner lacks.
 #[cfg(unix)]
 #[gpui::test]
 fn a_terminal_whose_claude_code_ended_records_no_session(cx: &mut TestAppContext) {
@@ -1276,6 +1282,8 @@ fn a_terminal_whose_claude_code_ended_records_no_session(cx: &mut TestAppContext
     wait_for_terminal_file(&path, &log_out, cx, false);
 }
 
+// The test runs a program named `claude` that `testing::install_sleep` builds with `cc`, which
+// a Windows runner lacks.
 #[cfg(unix)]
 #[gpui::test]
 fn a_launch_after_a_restart_types_claude_resume_into_the_new_shell_of_a_terminal_that_ran_it(
@@ -1359,6 +1367,7 @@ fn a_bell_rung_while_no_window_is_connected_sets_the_attention_mark_at_the_launc
     assert_eq!(mark(windows[0], TerminalId(1), cx_b), Mark::Attention);
 }
 
+// Windows has no FIFO for the test to hold the bell back with.
 #[cfg(unix)]
 #[gpui::test]
 fn a_bell_rung_before_the_quit_sets_no_mark_at_the_launch(
@@ -1861,6 +1870,8 @@ fn answer_not_now_on_the_pill(window: WindowHandle<RutaWindow>, cx: &mut TestApp
     assert!(!claude_notifications_pill_is_drawn(window, cx));
 }
 
+// The test runs a program named `claude` that `testing::install_sleep` builds with `cc`, which
+// a Windows runner lacks.
 #[cfg(unix)]
 #[gpui::test]
 fn quitting_saves_the_answer_not_now_to_the_pill_of_claude_codes_notifications(
@@ -1877,6 +1888,8 @@ fn quitting_saves_the_answer_not_now_to_the_pill_of_claude_codes_notifications(
     assert!(saved::load(&path).claude_notifications_declined);
 }
 
+// The test runs a program named `claude` that `testing::install_sleep` builds with `cc`, which
+// a Windows runner lacks.
 #[cfg(unix)]
 #[gpui::test]
 fn the_answer_not_now_to_claude_codes_notifications_is_saved_once_the_pause_ends(
@@ -1895,6 +1908,8 @@ fn the_answer_not_now_to_claude_codes_notifications_is_saved_once_the_pause_ends
     assert!(saved::load(&path).claude_notifications_declined);
 }
 
+// The test runs a program named `claude` that `testing::install_sleep` builds with `cc`, which
+// a Windows runner lacks.
 #[cfg(unix)]
 #[gpui::test]
 fn a_launch_from_a_state_file_with_the_answer_not_now_shows_no_pill(cx: &mut TestAppContext) {
@@ -1912,6 +1927,8 @@ fn a_launch_from_a_state_file_with_the_answer_not_now_shows_no_pill(cx: &mut Tes
     assert!(!claude_notifications_pill_is_drawn(windows[0], cx));
 }
 
+// The test runs a program named `claude` that `testing::install_sleep` builds with `cc`, which
+// a Windows runner lacks.
 #[cfg(unix)]
 #[gpui::test]
 fn a_launch_from_a_state_file_with_the_answer_not_now_to_claude_codes_bell_shows_no_pill(
