@@ -5,12 +5,12 @@
 
 use std::time::Instant;
 
-use gpui::{AsyncWindowContext, Context, WeakEntity, Window};
+use gpui::{App, AsyncWindowContext, Context, WeakEntity, Window};
 
 use super::{RutaWindow, claude_session};
 use crate::claude_session::TerminalSessions;
 use crate::grid::TerminalId;
-use crate::process_probe::{self, Answer};
+use crate::process_probe::{self, Answer, ProbedShell};
 use crate::pty::Pty;
 use crate::settings;
 use crate::status::Round;
@@ -39,6 +39,32 @@ pub(super) async fn take_status_round(
 }
 
 impl RutaWindow {
+    /// Takes a round of the status poll on the main thread, so that a window that opens on
+    /// running shells, after the last window closed or at a launch, shows each terminal's title
+    /// and mark from its first frame (`docs/design.md`, "Titles and marks"). On macOS and
+    /// Linux the probe costs a few system calls per shell, and on Windows one snapshot of the
+    /// processes, as the question at a window's close does. The round reads no session file,
+    /// because that is disk, and the poll's next round reads them.
+    pub(super) fn take_first_status_round(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let asked = Instant::now();
+        let (ids, shells) = self.probed_shells(cx);
+        let found = ids.into_iter().zip(process_probe::probe(&shells)).collect();
+        let input = RoundInput {
+            found,
+            sessions: None,
+            asked,
+        };
+        self.take_round(input, window, cx);
+    }
+
+    /// Each terminal and the shell that the process probe asks about for it.
+    fn probed_shells(&self, cx: &App) -> (Vec<TerminalId>, Vec<ProbedShell>) {
+        self.terminals
+            .iter()
+            .map(|(&id, terminal)| (id, terminal.view.read(cx).pty().probed_shell()))
+            .unzip()
+    }
+
     /// Takes the round of the status poll of `input` and applies its changes.
     fn take_round(&mut self, input: RoundInput, window: &Window, cx: &mut Context<Self>) {
         let RoundInput {
@@ -110,11 +136,7 @@ async fn probe(
     // the instant is taken before the probe asks.
     let asked = Instant::now();
     let (ids, shells, sessions_folder) = this.update(cx, |this, cx| {
-        let (ids, shells): (Vec<TerminalId>, Vec<_>) = this
-            .terminals
-            .iter()
-            .map(|(&id, terminal)| (id, terminal.view.read(cx).pty().probed_shell()))
-            .unzip();
+        let (ids, shells) = this.probed_shells(cx);
         (ids, shells, claude_session::sessions_folder(cx))
     })?;
     let input = cx

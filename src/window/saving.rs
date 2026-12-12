@@ -59,6 +59,7 @@ impl RutaWindow {
                 None => this.take_out_terminal(terminal.id, take_out, window, cx),
             }
         }
+        this.take_first_status_round(window, cx);
         this.focus_terminal(window, cx);
         this
     }
