@@ -20,13 +20,9 @@ fn menus(minimized: &[String]) -> Vec<Menu> {
     // Every other command, and each one that someone adds, has the palette's name in the menus.
     #[allow(clippy::wildcard_enum_match_arm)]
     let command = |command: Command| MenuItem::Action {
-        // The design's names, which are shorter than the palette's for three commands. The app
-        // menu of a macOS app names its settings "Settings…".
+        // The app menu of a macOS app names its settings "Settings…".
         name: match command {
-            Command::ShowFileTree => "Show file tree",
-            Command::ShowChangesList => "Show changes list",
             Command::Settings => "Settings…",
-            Command::ZoomTerminal => "Zoom terminal",
             other => other.label(),
         }
         .into(),

@@ -135,3 +135,33 @@ fn the_window_menu_has_one_item_per_minimized_terminal() {
     let restore = action.as_any().downcast_ref::<RestoreMinimized>().unwrap();
     assert_eq!(restore, &RestoreMinimized(1));
 }
+
+#[test]
+fn each_command_of_the_menu_bar_has_the_palettes_name() {
+    // The menus have no submenu and no system menu of GPUI's MenuItem.
+    #[allow(clippy::wildcard_enum_match_arm)]
+    let items: Vec<_> = menus(&[])
+        .into_iter()
+        .flat_map(|menu| menu.items)
+        .filter_map(|item| match item {
+            MenuItem::Action { name, action, .. } => Some((name.to_string(), action)),
+            _ => None,
+        })
+        .collect();
+    let commands: Vec<_> = items
+        .iter()
+        .filter_map(|(name, item_action)| {
+            let command = Command::ALL
+                .into_iter()
+                .find(|command| action(*command).partial_eq(item_action.as_ref()))?;
+            Some((command, name.as_str()))
+        })
+        .collect();
+    // Every item but the system's Minimize and Zoom runs a command.
+    assert_eq!(commands.len(), items.len() - 2);
+    let renamed: Vec<_> = commands
+        .into_iter()
+        .filter(|(command, name)| *command != Command::Settings && *name != command.label())
+        .collect();
+    assert_eq!(renamed, []);
+}
