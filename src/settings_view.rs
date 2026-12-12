@@ -17,9 +17,8 @@ use crate::command::{Command, Platform};
 use crate::list::{Key, List, Reply};
 use crate::list_view::{QueryField, note_row, query_line};
 use crate::look::{
-    self, ENTRY_CORNER_RADIUS, LINE_HEIGHT, LIST_PADDING, PALETTE_WIDTH,
-    PREVIEW_ACTIONS_ROW_HEIGHT, QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING,
-    SETTINGS_EXPLANATION_LINES,
+    self, ENTRY_CORNER_RADIUS, LIST_PADDING, PALETTE_WIDTH, PREVIEW_ACTIONS_ROW_HEIGHT,
+    QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING, SETTINGS_EXPLANATION_LINES,
 };
 use crate::settings::{self, Settings};
 use crate::settings_sheet::{
@@ -269,7 +268,8 @@ impl SettingsView {
                 .flex_1()
                 .min_w_0()
                 .text_color(look::hsla(theme.foreground))
-                .child(text_field::input(&editing.input, cx)),
+                // The text keeps to the right, where the row showed the value.
+                .child(text_field::input(&editing.input, cx).text_right()),
             None => render_value(&drawn.value, selected, theme, cx),
         };
         let line = div()
@@ -310,11 +310,11 @@ impl SettingsView {
     }
 
     /// The explanation under the list, which names the selected row's key and explains it.
-    /// Its room for text keeps the sheet's height as the selection moves. It grows past that
-    /// room only when the sheet is too narrow for the text, so the text never runs under the
-    /// pill below it.
-    fn render_explanation(&self, theme: &Theme, cx: &App) -> Div {
-        let room = look::font_size(cx) * LINE_HEIGHT * SETTINGS_EXPLANATION_LINES;
+    /// Its room for text, counted in the lines that GPUI draws it with, keeps the sheet's
+    /// height as the selection moves. It grows past that room only when the sheet is too
+    /// narrow for the text, so the text never runs under the pill below it.
+    fn render_explanation(&self, theme: &Theme, window: &Window, cx: &App) -> Div {
+        let room = look::text_line_height(window, cx) * SETTINGS_EXPLANATION_LINES;
         let explanation = div()
             .flex_none()
             .px(px(QUERY_PADDING_X))
@@ -391,7 +391,7 @@ impl Focusable for SettingsView {
 }
 
 impl Render for SettingsView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
         let rows: Vec<Stateful<Div>> = self
             .sheet
@@ -424,6 +424,7 @@ impl Render for SettingsView {
                 cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenConfig)),
             );
         look::sheet(cx)
+            .debug_selector(|| "settings-sheet".into())
             .key_context(PALETTE_CONTEXT)
             .map(text_field::with_field_events)
             .on_action(cx.listener(|view, _: &Confirm, window, cx| {
@@ -457,7 +458,7 @@ impl Render for SettingsView {
                     })
                     .children(rows),
             )
-            .child(self.render_explanation(&theme, cx))
+            .child(self.render_explanation(&theme, window, cx))
             .child(
                 div()
                     .flex()

@@ -1,0 +1,106 @@
+//! Where the boxes over the grid and the settings sheet lie across the window, from
+//! `docs/design.md`, sections "Look" and "Settings sheet": in the middle of the grid, and at
+//! least the sheet's margin from each side of the grid. Their query starts where the text of
+//! their rows starts.
+
+use gpui::{Bounds, TestAppContext};
+
+use super::*;
+use crate::look::{ROW_PADDING, SHEET_MARGIN};
+
+/// The font sizes that each test checks: the default, and one at which the sheet's width at
+/// that size is wider than the grid less its margins.
+const SIZES: [f32; 2] = [12., 16.];
+
+/// A window 1100 by 700 pixels with the sidebar, as the audit had it.
+fn wide_window(name: &str, cx: &mut TestAppContext) -> VisualTestContext {
+    let (_window, cx) = open(&testing::folder(name), cx);
+    cx.simulate_resize(size(px(1100.), px(700.)));
+    cx
+}
+
+fn set_font_size(font_size: f32, cx: &mut VisualTestContext) {
+    change_config(&format!("[font]\nsize = {font_size}"), cx);
+}
+
+fn left_and_right(bounds: Bounds<Pixels>) -> (f32, f32) {
+    (f32::from(bounds.left()), f32::from(bounds.right()))
+}
+
+/// Checks that the element of `selector` lies in the middle of the grid, as wide as `width`
+/// at the default font size scaled to `font_size`, and narrower where that leaves less than the
+/// sheet's margin at each side of the grid.
+fn assert_in_middle_of_grid(
+    selector: &'static str,
+    width: f32,
+    font_size: f32,
+    cx: &mut VisualTestContext,
+) {
+    let (grid_left, grid_right) = left_and_right(bounds("grid", cx));
+    let (left, right) = left_and_right(bounds(selector, cx));
+    let at = format!(
+        "{selector} at size {font_size}: {left} to {right} in a grid from {grid_left} to {grid_right}"
+    );
+    assert!(
+        (f32::midpoint(left, right) - f32::midpoint(grid_left, grid_right)).abs() < 0.5,
+        "{at} lies in the middle of the grid"
+    );
+    let room = grid_right - grid_left - 2. * SHEET_MARGIN;
+    let wanted = (width * font_size / 12.).min(room);
+    assert!((right - left - wanted).abs() < 0.5, "{at} is {wanted} wide");
+}
+
+#[gpui::test]
+fn the_settings_sheet_and_choose_theme_in_its_place_keep_the_sheets_margin_from_the_grid(
+    cx: &mut TestAppContext,
+) {
+    let mut cx = wide_window("box-places-sheet", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        press("cmd-,", &mut cx);
+        assert_in_middle_of_grid("settings-sheet", 580., font_size, &mut cx);
+
+        type_line("theme for light", &mut cx);
+        assert_in_middle_of_grid("list-box", 580., font_size, &mut cx);
+        press("escape escape", &mut cx);
+    }
+}
+
+#[gpui::test]
+fn the_palette_and_the_boxes_drawn_like_it_sit_in_the_middle_of_the_grid(cx: &mut TestAppContext) {
+    let mut cx = wide_window("box-places-lists", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        for keys in ["cmd-shift-p", "cmd-p", "cmd-shift-f"] {
+            press(keys, &mut cx);
+            assert_in_middle_of_grid("list-box", 580., font_size, &mut cx);
+            press("escape", &mut cx);
+        }
+        cx.dispatch_action(crate::actions::ChooseTheme);
+        assert_in_middle_of_grid("list-box", 580., font_size, &mut cx);
+        press("escape", &mut cx);
+
+        cx.dispatch_action(crate::actions::ShowWelcome);
+        assert_in_middle_of_grid("welcome-box", 420., font_size, &mut cx);
+        press("escape", &mut cx);
+    }
+}
+
+/// Where the text of the row of `selector` starts.
+fn row_text_left(selector: &'static str, cx: &mut VisualTestContext) -> Pixels {
+    bounds(selector, cx).left() + px(ROW_PADDING)
+}
+
+#[gpui::test]
+fn the_query_and_the_explanation_start_where_the_rows_text_starts(cx: &mut TestAppContext) {
+    let mut cx = wide_window("box-places-text", cx);
+    press("cmd-shift-p", &mut cx);
+    assert_eq!(
+        bounds("query-field", &mut cx).left(),
+        row_text_left("palette-row-0", &mut cx)
+    );
+    press("escape cmd-,", &mut cx);
+    let row = row_text_left("setting-font.family", &mut cx);
+    assert_eq!(bounds("query-field", &mut cx).left(), row);
+    assert_eq!(bounds("settings-explanation", &mut cx).left(), row);
+}
