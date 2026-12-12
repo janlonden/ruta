@@ -227,19 +227,19 @@ impl ThemePicker {
         ThemePicker { selection, ..self }.with_selected_name()
     }
 
-    /// The picker whose list that shows records the name at the selection. A selection in an
-    /// empty list keeps the name it had.
+    /// The picker whose list that shows records the name at the selection. A query that
+    /// matches no theme selects the theme in use again, so the windows show no theme that no
+    /// row shows (`docs/design.md`, "Choose theme").
     fn with_selected_name(self) -> ThemePicker {
-        let Some(name) = self
+        let name = self
             .matches()
             .get(self.selection.index())
-            .map(|entry| entry.name.to_string())
-        else {
-            return self;
-        };
-        self.change_shown(|themes| Themes {
-            selected: name,
-            ..themes
+            .map(|entry| entry.name.to_string());
+        self.change_shown(|themes| {
+            let selected = name
+                .or_else(|| themes.in_use().map(str::to_string))
+                .unwrap_or(themes.selected);
+            Themes { selected, ..themes }
         })
     }
 }
@@ -257,8 +257,11 @@ impl List for ThemePicker {
         ThemePicker { selection, ..self }.with_selected_name()
     }
 
-    /// Enter keeps the selection even when the query matches nothing.
+    /// Enter does nothing while the query matches no theme, as in the palette.
     fn chosen(&self) -> Option<Kept> {
+        if self.matches().is_empty() {
+            return None;
+        }
         let first = self.window_appearance;
         let kept = [first, first.other()]
             .into_iter()
