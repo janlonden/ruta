@@ -6,7 +6,6 @@
 //! in the edge layer.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
-#[cfg(unix)]
 use std::ffi::{OsStr, OsString};
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::Path;
@@ -609,10 +608,29 @@ fn path_for_shells() -> Option<String> {
     with_local_bin(&path, Path::new(&home))?.into_string().ok()
 }
 
+/// The PATH that Ruta's shells get, from the app's `path` and `home` and the `[env]` table
+/// `user_env`: the table's PATH, else on macOS and Linux `path` with `~/.local/bin` in front
+/// where `with_local_bin` puts it, else `path`. The check of the config file's `shell` key
+/// looks for the program on it (`docs/design.md`, Terminal features).
+pub(crate) fn shells_path(
+    path: &OsStr,
+    home: Option<&OsStr>,
+    user_env: &BTreeMap<String, String>,
+) -> OsString {
+    user_env
+        .iter()
+        .find(|(name, _)| is_same_variable(name, "PATH"))
+        .map(|(_, table_path)| OsString::from(table_path))
+        .or_else(|| {
+            home.filter(|_| cfg!(unix))
+                .and_then(|home| with_local_bin(path, Path::new(home)))
+        })
+        .unwrap_or_else(|| path.to_os_string())
+}
+
 /// `path` with `home`'s `.local/bin` as its first entry, or `None` when that folder is
 /// missing or already on `path`. An empty `home` counts as unknown, because it would give
 /// the relative folder `.local/bin`.
-#[cfg(unix)]
 pub(super) fn with_local_bin(path: &OsStr, home: &Path) -> Option<OsString> {
     let local_bin = home.join(".local/bin");
     if home.as_os_str().is_empty()

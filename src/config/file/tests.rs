@@ -154,3 +154,46 @@ fn a_file_that_isnt_valid_toml_stays_as_it_is_and_the_write_says_why() {
         "[font\nsize = 13\n"
     );
 }
+
+/// Loads the config file with `text` from a scratch folder, with the app's PATH `app_path` and
+/// the home folder `home`.
+fn load_shell_config(text: &str, app_path: &Path, home: &Path) -> Result<Config, ConfigError> {
+    let folder = testing::folder("shell-config");
+    testing::write(&folder, "config.toml", text);
+    load_with(
+        &folder.join("config.toml"),
+        Platform::MacOs,
+        app_path.as_os_str(),
+        Some(home.as_os_str()),
+    )
+}
+
+#[cfg(unix)]
+#[test]
+fn a_shell_program_in_local_bin_is_found_though_the_apps_path_lacks_it() {
+    let home = testing::folder("shell-home");
+    testing::write_with_mode(&home, ".local/bin/myshell", "", 0o755);
+    let text = "shell = [\"myshell\"]\n";
+
+    assert!(load_shell_config(text, Path::new("/nowhere"), &home).is_ok());
+}
+
+#[test]
+fn a_shell_program_is_looked_for_on_the_path_of_the_env_table() {
+    let home = testing::folder("shell-home-without-local-bin");
+    let folder = testing::folder("shell-on-path");
+    testing::write_with_mode(&folder, "myshell", "", 0o755);
+    let on_table_path = format!(
+        "shell = [\"myshell\"]\n[env]\nPATH = '{}'\n",
+        folder.display()
+    );
+    let off_table_path = "shell = [\"myshell\"]\n[env]\nPATH = '/nowhere'\n";
+
+    assert!(load_shell_config(&on_table_path, Path::new("/nowhere"), &home).is_ok());
+    assert_eq!(
+        load_shell_config(off_table_path, &folder, &home).map_err(|error| error.problems),
+        Err(vec![
+            "shell: myshell is neither a file that can run nor a program on PATH".to_string()
+        ])
+    );
+}

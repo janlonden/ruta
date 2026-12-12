@@ -1,7 +1,7 @@
 //! Reading the config file from disk. This module is in the edge layer: it reads `HOME`,
 //! `XDG_CONFIG_HOME` or `APPDATA`, the file and the theme files, and
 //! `Config::parse_with_themes` checks what it hands over. It also looks for the shell program
-//! on the disk and on `PATH`.
+//! on the disk and on the `PATH` of Ruta's shells.
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
@@ -40,14 +40,30 @@ fn themes_folder(path: &Path) -> PathBuf {
 /// Returns the problems that `Config::parse_with_themes` finds, one problem when a file exists
 /// but can't be read, or the problem that the shell program doesn't exist.
 pub(crate) fn load(path: &Path, platform: Platform) -> Result<Config, ConfigError> {
+    load_with(
+        path,
+        platform,
+        &std::env::var_os("PATH").unwrap_or_default(),
+        std::env::var_os("HOME").as_deref(),
+    )
+}
+
+/// `load` with the app's PATH `app_path` and its home folder `home`. The shell program is
+/// looked for on the PATH that Ruta's shells get from them and the `[env]` table.
+fn load_with(
+    path: &Path,
+    platform: Platform,
+    app_path: &OsStr,
+    home: Option<&OsStr>,
+) -> Result<Config, ConfigError> {
     let can_not_read = |error: anyhow::Error| ConfigError {
         problems: vec![format!("{error:#}")],
     };
     let text = read(path).map_err(can_not_read)?.unwrap_or_default();
     let theme_files = read_theme_files(&themes_folder(path)).map_err(can_not_read)?;
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    Config::parse_with_themes(&text, &theme_files, platform)?
-        .with_shell_found(|program| is_program(program, &path, platform))
+    let config = Config::parse_with_themes(&text, &theme_files, platform)?;
+    let path = crate::pty::hosted::shells_path(app_path, home, &config.env);
+    config.with_shell_found(|program| is_program(program, &path, platform))
 }
 
 /// The text of each `.toml` file in `folder` by its name without `.toml`. A missing folder has
