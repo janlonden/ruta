@@ -232,7 +232,7 @@ impl TerminalView {
         let theme = look::theme(cx).clone();
         let field = row.field_handle(cx);
         // Kit's field binds Esc, so its binding names the key beside "close".
-        let key = actions::shown_key(&input::Escape, Some(&field), window);
+        let key = actions::shown_key(&input::Escape, &field, window);
         let close = look::action_label("close", key.as_ref(), &theme, cx)
             .id("search-row-close")
             .debug_selector(|| "search-row-close".into())

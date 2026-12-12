@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    App, Context, Div, FontWeight, IntoElement, MouseButton, MouseDownEvent, SharedString,
-    Stateful, Window, WindowControlArea, div, prelude::*, px,
+    App, Context, Div, FocusHandle, FontWeight, IntoElement, MouseButton, MouseDownEvent,
+    SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px,
 };
 use gpui_kit::component::tooltip::Tooltip;
 
@@ -53,6 +53,7 @@ impl RutaWindow {
                 offers_claude_notifications: claude_notifications::shows_pill(cx),
             },
             room,
+            &self.focus_handle,
             window,
             cx,
         );
@@ -119,14 +120,9 @@ impl RutaWindow {
                             .debug_selector(|| "toolbar-branch".into())
                             .child(SharedString::from(branch))
                     }))
-                    .children(Self::render_commands_label(fit.commands, window, cx)),
+                    .children(self.render_commands_label(fit.commands, window, cx)),
             )
-            .child(Self::render_minimized_bar(
-                minimized,
-                fit.shown_entries,
-                window,
-                cx,
-            ))
+            .child(self.render_minimized_bar(minimized, fit.shown_entries, window, cx))
             .children(
                 update_label
                     .zip(fit.update)
@@ -152,12 +148,13 @@ impl RutaWindow {
     /// The "Commands" label of the toolbar, with the palette's key while `commands` keeps it.
     /// A click on it opens the command palette.
     fn render_commands_label(
+        &self,
         commands: Commands,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement> {
         let key = match commands {
-            Commands::WithKey => shown_key(&CommandPalette, None, window),
+            Commands::WithKey => shown_key(&CommandPalette, &self.focus_handle, window),
             Commands::WithoutKey => None,
             Commands::Hidden => return None,
         };
@@ -245,8 +242,14 @@ struct Shown<'a> {
 }
 
 /// What the toolbar shows of `shown` in `room`, the width right of the sidebar's labels, from
-/// the measured widths of its items.
-fn measured_fit(shown: Shown, room: f32, window: &Window, cx: &Context<RutaWindow>) -> Fit {
+/// the measured widths of its items, with the keys that bind in the element of `keys`.
+fn measured_fit(
+    shown: Shown,
+    room: f32,
+    keys: &FocusHandle,
+    window: &Window,
+    cx: &Context<RutaWindow>,
+) -> Fit {
     let Shown {
         folder,
         branch,
@@ -267,7 +270,7 @@ fn measured_fit(shown: Shown, room: f32, window: &Window, cx: &Context<RutaWindo
         .iter()
         .enumerate()
         .map(|(position, terminal)| {
-            let key = shown_key(&RestoreMinimized(position), None, window);
+            let key = shown_key(&RestoreMinimized(position), keys, window);
             MARK_SIZE + PART_GAP + width(&terminal.title).min(title_max) + key_width(key)
         })
         .collect();
@@ -275,7 +278,7 @@ fn measured_fit(shown: Shown, room: f32, window: &Window, cx: &Context<RutaWindo
         folder: folder.map(width),
         branch: branch.map(width),
         commands: width("Commands"),
-        commands_key: key_width(shown_key(&CommandPalette, None, window)),
+        commands_key: key_width(shown_key(&CommandPalette, keys, window)),
         entries,
         more: MARK_SIZE + PART_GAP + width(&toolbar::more_label(minimized.len())),
         update: update_label.map(|label| pill_widths(label, UPDATE_PILL_ICON)),
