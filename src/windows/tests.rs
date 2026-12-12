@@ -175,7 +175,6 @@ fn running_shells(socket: &Path) -> usize {
 /// quit closes the window's connection at once, and the shell host's thread of that
 /// connection forgets the window later. Until then the shell host sends the window's output
 /// to it, and the output counts as received.
-#[cfg(unix)]
 fn wait_until_no_window_is_connected(socket: &Path) {
     let asking = crate::shell_host::Connection::connect(socket).unwrap();
     testing::wait_for("the shell host forgets the window", || {
@@ -814,6 +813,9 @@ fn a_cleared_scrollback_stays_cleared_after_a_quit_and_a_new_start(
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx_a);
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-k"));
     quit(windows[0], cx_a);
+    // The shell host handles the quit window's messages in order, and the new start's in a
+    // thread of its own, so the clear is done once the shell host has forgotten the window.
+    wait_until_no_window_is_connected(&socket);
 
     let windows = start_on(&socket, &path, cx_b);
     print(windows[0], "after", cx_b);
