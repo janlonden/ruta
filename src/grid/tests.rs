@@ -40,15 +40,15 @@ fn each_side_of_a_rectangle_lies_on_the_cell_boundary_it_faces() {
 #[test]
 fn the_first_terminal_covers_the_whole_grid() {
     let mut grid = Grid::new(GridSize::new(24, 12).unwrap());
-    grid = grid.add(A, None).unwrap();
+    grid = grid.add(A, None, CellShape::SQUARE).unwrap();
     assert_eq!(grid.rect(A), Some(rect(0, 0, 24, 12)));
 }
 
 #[test]
 fn a_new_terminal_splits_a_wide_focused_terminal_into_left_and_right_halves() {
     let mut grid = Grid::new(GridSize::new(24, 12).unwrap());
-    grid = grid.add(A, None).unwrap();
-    grid = grid.add(B, Some(A)).unwrap();
+    grid = grid.add(A, None, CellShape::SQUARE).unwrap();
+    grid = grid.add(B, Some(A), CellShape::SQUARE).unwrap();
     assert_eq!(grid.rect(A), Some(rect(0, 0, 12, 12)));
     assert_eq!(grid.rect(B), Some(rect(12, 0, 12, 12)));
 }
@@ -60,7 +60,7 @@ fn a_new_terminal_splits_a_tall_focused_terminal_into_top_and_bottom_halves() {
         [(A, rect(0, 0, 8, 12)), (B, rect(8, 0, 16, 12))],
     )
     .unwrap();
-    grid = grid.add(C, Some(A)).unwrap();
+    grid = grid.add(C, Some(A), CellShape::SQUARE).unwrap();
     assert_eq!(grid.rect(A), Some(rect(0, 0, 8, 6)));
     assert_eq!(grid.rect(C), Some(rect(0, 6, 8, 6)));
 }
@@ -68,8 +68,8 @@ fn a_new_terminal_splits_a_tall_focused_terminal_into_top_and_bottom_halves() {
 #[test]
 fn an_odd_size_gives_the_extra_cell_to_the_focused_terminal() {
     let mut grid = Grid::new(GridSize::new(25, 12).unwrap());
-    grid = grid.add(A, None).unwrap();
-    grid = grid.add(B, Some(A)).unwrap();
+    grid = grid.add(A, None, CellShape::SQUARE).unwrap();
+    grid = grid.add(B, Some(A), CellShape::SQUARE).unwrap();
     assert_eq!(grid.rect(A), Some(rect(0, 0, 13, 12)));
     assert_eq!(grid.rect(B), Some(rect(13, 0, 12, 12)));
 }
@@ -83,7 +83,10 @@ fn a_new_terminal_is_refused_when_a_half_would_be_narrower_than_4_cells() {
     ];
     let grid = Grid::with_terminals(GridSize::new(24, 12).unwrap(), start).unwrap();
     // A is 6 by 4, so it splits along its width into halves 3 cells wide.
-    assert_eq!(grid.add(C, Some(A)), Err(Refusal::BelowSmallestSize));
+    assert_eq!(
+        grid.add(C, Some(A), CellShape::SQUARE),
+        Err(Refusal::BelowSmallestSize)
+    );
     assert_eq!(grid.rect(A), Some(rect(0, 0, 6, 4)));
     assert_eq!(grid.rect(C), None);
 }
@@ -95,7 +98,7 @@ fn a_terminal_2_cells_high_can_still_split_along_its_width() {
         [(A, rect(0, 0, 24, 2)), (B, rect(0, 2, 24, 10))],
     )
     .unwrap();
-    grid = grid.add(C, Some(A)).unwrap();
+    grid = grid.add(C, Some(A), CellShape::SQUARE).unwrap();
     assert_eq!(grid.rect(A), Some(rect(0, 0, 12, 2)));
     assert_eq!(grid.rect(C), Some(rect(12, 0, 12, 2)));
 }
@@ -107,18 +110,46 @@ fn a_square_terminal_splits_into_left_and_right_halves() {
         [(A, rect(0, 0, 12, 12)), (B, rect(12, 0, 12, 12))],
     )
     .unwrap();
-    grid = grid.add(C, Some(B)).unwrap();
+    grid = grid.add(C, Some(B), CellShape::SQUARE).unwrap();
     assert_eq!(grid.rect(B), Some(rect(12, 0, 6, 12)));
     assert_eq!(grid.rect(C), Some(rect(18, 0, 6, 12)));
 }
 
 #[test]
+fn the_longer_side_is_measured_on_screen() {
+    let grid = Grid::with_terminals(
+        GridSize::new(24, 12).unwrap(),
+        [(A, rect(0, 0, 12, 12)), (B, rect(12, 0, 12, 12))],
+    )
+    .unwrap();
+    // 12 by 12 cells of the default window are about 415 pixels wide and 650 high.
+    let tall = grid.cell_shape(830., 650.);
+    let split = grid.add(C, Some(B), tall).unwrap();
+    assert_eq!(split.rect(B), Some(rect(12, 0, 12, 6)));
+    assert_eq!(split.rect(C), Some(rect(12, 6, 12, 6)));
+    // On a grid of 2000 by 600 pixels, 12 by 12 cells are 1000 pixels wide and 600 high.
+    let wide = grid.cell_shape(2000., 600.);
+    let split = grid.add(C, Some(B), wide).unwrap();
+    assert_eq!(split.rect(B), Some(rect(12, 0, 6, 12)));
+    assert_eq!(split.rect(C), Some(rect(18, 0, 6, 12)));
+}
+
+#[test]
 fn a_new_terminal_needs_a_focused_terminal_in_the_grid_unless_the_grid_is_empty() {
     let mut grid = Grid::new(GridSize::new(24, 12).unwrap());
-    grid = grid.add(A, None).unwrap();
-    assert_eq!(grid.add(B, None), Err(Refusal::UnknownTerminal));
-    assert_eq!(grid.add(B, Some(C)), Err(Refusal::UnknownTerminal));
-    assert_eq!(grid.add(A, Some(A)), Err(Refusal::DuplicateTerminal));
+    grid = grid.add(A, None, CellShape::SQUARE).unwrap();
+    assert_eq!(
+        grid.add(B, None, CellShape::SQUARE),
+        Err(Refusal::UnknownTerminal)
+    );
+    assert_eq!(
+        grid.add(B, Some(C), CellShape::SQUARE),
+        Err(Refusal::UnknownTerminal)
+    );
+    assert_eq!(
+        grid.add(A, Some(A), CellShape::SQUARE),
+        Err(Refusal::DuplicateTerminal)
+    );
 }
 
 #[test]
@@ -247,7 +278,7 @@ fn a_hole_that_four_terminals_surround_stays_open() {
 fn the_next_new_terminal_takes_the_hole() {
     let mut grid = pinwheel();
     grid = grid.remove(E).unwrap().0;
-    grid = grid.add(TerminalId(6), Some(A)).unwrap();
+    grid = grid.add(TerminalId(6), Some(A), CellShape::SQUARE).unwrap();
     assert_eq!(grid.rect(TerminalId(6)), Some(rect(8, 4, 8, 4)));
     assert_eq!(grid.rect(A), Some(rect(0, 0, 16, 4)));
 }
@@ -285,7 +316,7 @@ fn restoring_a_terminal_cuts_its_old_rectangle_out_of_the_terminals_that_grew_in
     ];
     let mut grid = Grid::with_terminals(GridSize::new(24, 12).unwrap(), start).unwrap();
     let (removed, old) = grid.remove(B).unwrap();
-    grid = removed.restore(B, old, Some(A)).unwrap();
+    grid = removed.restore(B, old, Some(A), CellShape::SQUARE).unwrap();
     assert_eq!(grid.rect(A), Some(rect(0, 0, 8, 12)));
     assert_eq!(grid.rect(B), Some(rect(8, 0, 8, 12)));
     assert_eq!(grid.rect(C), Some(rect(16, 0, 8, 12)));
@@ -300,7 +331,7 @@ fn restoring_cuts_from_above_and_below() {
     ];
     let mut grid = Grid::with_terminals(GridSize::new(24, 12).unwrap(), start).unwrap();
     let (removed, old) = grid.remove(B).unwrap();
-    grid = removed.restore(B, old, Some(A)).unwrap();
+    grid = removed.restore(B, old, Some(A), CellShape::SQUARE).unwrap();
     assert_eq!(grid.rect(A), Some(rect(0, 0, 24, 4)));
     assert_eq!(grid.rect(B), Some(rect(0, 4, 24, 4)));
     assert_eq!(grid.rect(C), Some(rect(0, 8, 24, 4)));
@@ -310,7 +341,7 @@ fn restoring_cuts_from_above_and_below() {
 fn restoring_a_terminal_into_a_hole_takes_the_hole() {
     let mut grid = pinwheel();
     let (removed, old) = grid.remove(E).unwrap();
-    grid = removed.restore(E, old, Some(A)).unwrap();
+    grid = removed.restore(E, old, Some(A), CellShape::SQUARE).unwrap();
     assert_eq!(grid.rect(E), Some(rect(8, 4, 8, 4)));
 }
 
@@ -321,7 +352,9 @@ fn restoring_splits_the_focused_terminal_when_the_cut_would_split_another_termin
         [(A, rect(0, 0, 24, 6)), (B, rect(0, 6, 24, 6))],
     )
     .unwrap();
-    grid = grid.restore(C, rect(8, 0, 8, 12), Some(A)).unwrap();
+    grid = grid
+        .restore(C, rect(8, 0, 8, 12), Some(A), CellShape::SQUARE)
+        .unwrap();
     assert_eq!(grid.rect(A), Some(rect(0, 0, 12, 6)));
     assert_eq!(grid.rect(C), Some(rect(12, 0, 12, 6)));
     assert_eq!(grid.rect(B), Some(rect(0, 6, 24, 6)));
@@ -334,7 +367,9 @@ fn restoring_splits_the_focused_terminal_when_the_cut_would_leave_a_terminal_too
         [(A, rect(0, 0, 10, 12)), (B, rect(10, 0, 14, 12))],
     )
     .unwrap();
-    grid = grid.restore(C, rect(0, 0, 8, 12), Some(B)).unwrap();
+    grid = grid
+        .restore(C, rect(0, 0, 8, 12), Some(B), CellShape::SQUARE)
+        .unwrap();
     assert_eq!(grid.rect(A), Some(rect(0, 0, 10, 12)));
     assert_eq!(grid.rect(B), Some(rect(10, 0, 7, 12)));
     assert_eq!(grid.rect(C), Some(rect(17, 0, 7, 12)));
@@ -343,17 +378,19 @@ fn restoring_splits_the_focused_terminal_when_the_cut_would_leave_a_terminal_too
 #[test]
 fn restoring_splits_the_focused_terminal_when_the_old_rectangle_does_not_fit_the_grid() {
     let mut grid = Grid::new(GridSize::new(12, 6).unwrap());
-    grid = grid.add(A, None).unwrap();
-    grid = grid.restore(B, rect(12, 0, 12, 12), Some(A)).unwrap();
+    grid = grid.add(A, None, CellShape::SQUARE).unwrap();
+    grid = grid
+        .restore(B, rect(12, 0, 12, 12), Some(A), CellShape::SQUARE)
+        .unwrap();
     assert_eq!(grid.rect(B), Some(rect(6, 0, 6, 6)));
 }
 
 #[test]
 fn restoring_a_terminal_that_is_in_the_grid_is_refused() {
     let mut grid = Grid::new(GridSize::new(24, 12).unwrap());
-    grid = grid.add(A, None).unwrap();
+    grid = grid.add(A, None, CellShape::SQUARE).unwrap();
     assert_eq!(
-        grid.restore(A, rect(0, 0, 12, 12), Some(A)),
+        grid.restore(A, rect(0, 0, 12, 12), Some(A), CellShape::SQUARE),
         Err(Refusal::DuplicateTerminal)
     );
 }
@@ -423,7 +460,7 @@ fn a_terminal_at_the_bottom_border_resizes_its_top_edge_the_way_the_arrow_points
 #[test]
 fn a_terminal_that_covers_the_grid_cannot_be_resized() {
     let mut grid = Grid::new(GridSize::new(24, 12).unwrap());
-    grid = grid.add(A, None).unwrap();
+    grid = grid.add(A, None, CellShape::SQUARE).unwrap();
     assert_eq!(grid.resize(A, Direction::Right), Err(Refusal::OutsideGrid));
     assert_eq!(grid.resize(A, Direction::Up), Err(Refusal::OutsideGrid));
 }
@@ -723,7 +760,7 @@ fn thousands_of_random_operations_keep_terminals_inside_the_grid_apart_and_all_t
                 (0 | 1, _) => {
                     let id = TerminalId(next_id);
                     next_id += 1;
-                    let result = grid.add(id, focused);
+                    let result = grid.add(id, focused, CellShape::SQUARE);
                     if result.is_ok() {
                         in_grid.insert(id);
                     }
@@ -739,7 +776,7 @@ fn thousands_of_random_operations_keep_terminals_inside_the_grid_apart_and_all_t
                 }
                 (3, _) if !minimized.is_empty() => {
                     let (id, old) = minimized.remove(random.below(minimized.len()));
-                    let result = grid.restore(id, old, focused);
+                    let result = grid.restore(id, old, focused, CellShape::SQUARE);
                     match result {
                         Ok(_) => {
                             in_grid.insert(id);

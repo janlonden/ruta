@@ -11,8 +11,8 @@ use crate::status::{EndedNotification, Ending, Found, Mark, Round};
 
 /// Two started terminals side by side, the second one focused.
 fn two_started() -> (Arrangement, TerminalId, TerminalId) {
-    let (arrangement, first) = arrangement().open().unwrap();
-    let (arrangement, second) = arrangement.open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement
         .started(first, "zsh", None)
         .unwrap()
@@ -27,7 +27,7 @@ fn title(arrangement: &Arrangement, id: TerminalId) -> &str {
 
 #[test]
 fn a_terminal_has_no_title_until_its_shell_starts() {
-    let (arrangement, id) = arrangement().open().unwrap();
+    let (arrangement, id) = arrangement().open(CellShape::SQUARE).unwrap();
     assert_eq!(arrangement.status(id), None);
     let started = arrangement.started(id, "zsh", Some("api")).unwrap();
     assert_eq!(title(&started, id), "api");
@@ -36,8 +36,8 @@ fn a_terminal_has_no_title_until_its_shell_starts() {
 
 #[test]
 fn a_terminal_that_starts_in_the_minimized_bar_gets_the_ended_mark_when_its_command_ends() {
-    let (arrangement, first) = arrangement().open().unwrap();
-    let (arrangement, second) = arrangement.open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
     let minimized = arrangement.minimize(second, None).unwrap();
     let started = minimized
         .started(first, "zsh", None)
@@ -64,7 +64,7 @@ fn minimizing_takes_the_command_typed_after_the_last_poll() {
         ended.minimized_terminals()[0].mark,
         Mark::Ended(Ending::Finished)
     );
-    let restored = ended.restore(second).unwrap();
+    let restored = ended.restore(second, CellShape::SQUARE).unwrap();
     assert_eq!(restored.status(second).unwrap().mark(), Mark::Idle);
 }
 
@@ -157,7 +157,7 @@ fn a_minimized_terminal_keeps_the_attention_mark_until_it_is_restored_and_seen()
     let minimized = arrangement.minimize(first, None).unwrap();
     let rung = minimized.ring(first, true).unwrap().arrangement;
     assert_eq!(rung.minimized_terminals()[0].mark, Mark::Attention);
-    let restored = rung.restore(first).unwrap();
+    let restored = rung.restore(first, CellShape::SQUARE).unwrap();
     assert_eq!(restored.effects_since(&rung).dismissed, []);
     let seen = restored.see_focused().unwrap();
     assert_eq!(seen.effects_since(&restored).dismissed, [first]);
@@ -166,13 +166,13 @@ fn a_minimized_terminal_keeps_the_attention_mark_until_it_is_restored_and_seen()
 #[test]
 fn showing_a_terminal_focuses_it_and_restores_it_from_the_minimized_bar() {
     let (arrangement, first, _) = two_started();
-    let shown = arrangement.show(first).unwrap();
+    let shown = arrangement.show(first, CellShape::SQUARE).unwrap();
     assert_eq!(shown.focused(), Some(first));
     let minimized = arrangement.minimize(first, None).unwrap();
-    let restored = minimized.show(first).unwrap();
+    let restored = minimized.show(first, CellShape::SQUARE).unwrap();
     assert_eq!(restored.focused(), Some(first));
     assert_eq!(restored.minimized_terminals().len(), 0);
-    assert_eq!(arrangement.show(TerminalId(9)), None);
+    assert_eq!(arrangement.show(TerminalId(9), CellShape::SQUARE), None);
 }
 
 #[test]
@@ -191,7 +191,7 @@ fn a_change_saves_only_when_a_launch_would_restore_something_else() {
     assert!(saves(&focused, &arrangement));
     let minimized = arrangement.minimize(second, None).unwrap();
     assert!(saves(&minimized, &arrangement));
-    let (split, _) = arrangement.open().unwrap();
+    let (split, _) = arrangement.open(CellShape::SQUARE).unwrap();
     assert!(saves(&split, &arrangement));
 }
 

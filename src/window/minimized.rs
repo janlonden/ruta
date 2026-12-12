@@ -32,7 +32,7 @@ impl RutaWindow {
     /// restoring comes here, and a box over the grid and the preview close, because they cover
     /// the grid and would stay drawn without the keyboard.
     pub(super) fn restore(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
-        let Ok(restored) = self.arrangement.restore(id) else {
+        let Ok(restored) = self.arrangement.restore(id, self.cell_shape(window, cx)) else {
             return;
         };
         self.set_arrangement(restored, window, cx);

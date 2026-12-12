@@ -40,7 +40,7 @@ pub(crate) fn poll_commands(
 
 #[test]
 fn a_grid_of_the_size_the_config_file_asks_for_has_no_problem() {
-    let (arrangement, _) = arrangement().open().unwrap();
+    let (arrangement, _) = arrangement().open(CellShape::SQUARE).unwrap();
     assert_eq!(
         arrangement.grid_problem(GridSize::new(24, 12).unwrap()),
         None
@@ -49,7 +49,7 @@ fn a_grid_of_the_size_the_config_file_asks_for_has_no_problem() {
 
 #[test]
 fn a_grid_that_kept_its_size_says_why() {
-    let (arrangement, _) = arrangement().open().unwrap();
+    let (arrangement, _) = arrangement().open(CellShape::SQUARE).unwrap();
     assert_eq!(
         arrangement
             .grid_problem(GridSize::new(30, 15).unwrap())
@@ -60,31 +60,34 @@ fn a_grid_that_kept_its_size_says_why() {
 
 #[test]
 fn the_first_terminal_covers_the_grid_and_has_the_focus() {
-    let (arrangement, first) = arrangement().open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
     assert_eq!(arrangement.grid().rect(first), Some(rect(0, 0, 24, 12)));
     assert_eq!(arrangement.focused(), Some(first));
 }
 
 #[test]
 fn a_new_terminal_splits_the_focused_one_and_takes_the_focus() {
-    let (arrangement, first) = arrangement().open().unwrap();
-    let (arrangement, second) = arrangement.open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
     assert_ne!(first, second);
     assert_eq!(arrangement.grid().rect(first), Some(rect(0, 0, 12, 12)));
     assert_eq!(arrangement.grid().rect(second), Some(rect(12, 0, 12, 12)));
     assert_eq!(arrangement.focused(), Some(second));
 
     let arrangement = arrangement.focus(first).unwrap();
-    let (arrangement, third) = arrangement.open().unwrap();
+    let (arrangement, third) = arrangement.open(CellShape::SQUARE).unwrap();
     assert_eq!(arrangement.grid().rect(third), Some(rect(6, 0, 6, 12)));
 }
 
 #[test]
 fn a_refused_new_terminal_keeps_the_arrangement() {
     let arrangement = Arrangement::new(GridSize::new(8, 2).unwrap());
-    let (arrangement, first) = arrangement.open().unwrap();
-    let (arrangement, second) = arrangement.open().unwrap();
-    assert_eq!(arrangement.open(), Err(Refusal::BelowSmallestSize));
+    let (arrangement, first) = arrangement.open(CellShape::SQUARE).unwrap();
+    let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
+    assert_eq!(
+        arrangement.open(CellShape::SQUARE),
+        Err(Refusal::BelowSmallestSize)
+    );
     assert_eq!(arrangement.focused(), Some(second));
     assert_eq!(arrangement.grid().terminals().count(), 2);
     assert_eq!(arrangement.grid().rect(first), Some(rect(0, 0, 4, 2)));
@@ -92,10 +95,10 @@ fn a_refused_new_terminal_keeps_the_arrangement() {
 
 #[test]
 fn ids_are_not_reused_after_a_close() {
-    let (arrangement, first) = arrangement().open().unwrap();
-    let (arrangement, second) = arrangement.open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement.close(second).unwrap();
-    let (_, third) = arrangement.open().unwrap();
+    let (_, third) = arrangement.open(CellShape::SQUARE).unwrap();
     assert_ne!(third, second);
     assert_ne!(third, first);
 }
@@ -126,8 +129,8 @@ fn closing_the_focused_terminal_focuses_the_one_that_took_its_place() {
 
 #[test]
 fn closing_a_terminal_without_the_focus_keeps_the_focus() {
-    let (arrangement, first) = arrangement().open().unwrap();
-    let (arrangement, second) = arrangement.open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement.focus(first).unwrap();
     let arrangement = arrangement.close(second).unwrap();
     assert_eq!(
@@ -139,7 +142,7 @@ fn closing_a_terminal_without_the_focus_keeps_the_focus() {
 
 #[test]
 fn closing_the_last_terminal_leaves_no_focus() {
-    let (arrangement, first) = arrangement().open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement.close(first).unwrap();
     assert_eq!(arrangement.focused(), None);
     assert!(arrangement.is_empty());
@@ -147,15 +150,15 @@ fn closing_the_last_terminal_leaves_no_focus() {
 
 #[test]
 fn closing_an_unknown_terminal_changes_nothing() {
-    let (arrangement, first) = arrangement().open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
     assert_eq!(arrangement.close(TerminalId(99)), None);
     assert_eq!(arrangement.focused(), Some(first));
 }
 
 #[test]
 fn focus_moves_to_the_neighbour_in_a_direction() {
-    let (arrangement, left) = arrangement().open().unwrap();
-    let (arrangement, right) = arrangement.open().unwrap();
+    let (arrangement, left) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, right) = arrangement.open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement.focus_towards(Direction::Left).unwrap();
     assert_eq!(arrangement.focused(), Some(left));
     assert_eq!(arrangement.focus_towards(Direction::Left), None);
@@ -166,15 +169,15 @@ fn focus_moves_to_the_neighbour_in_a_direction() {
 
 #[test]
 fn focusing_an_unknown_terminal_changes_nothing() {
-    let (arrangement, first) = arrangement().open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
     assert_eq!(arrangement.focus(TerminalId(99)), None);
     assert_eq!(arrangement.focused(), Some(first));
 }
 
 #[test]
 fn swap_moves_the_focused_terminal_and_it_keeps_the_focus() {
-    let (arrangement, left) = arrangement().open().unwrap();
-    let (arrangement, right) = arrangement.open().unwrap();
+    let (arrangement, left) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, right) = arrangement.open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement.swap_towards(Direction::Left).unwrap();
     assert_eq!(arrangement.grid().rect(right), Some(rect(0, 0, 12, 12)));
     assert_eq!(arrangement.grid().rect(left), Some(rect(12, 0, 12, 12)));
@@ -183,7 +186,7 @@ fn swap_moves_the_focused_terminal_and_it_keeps_the_focus() {
 
 #[test]
 fn swap_without_a_neighbour_is_refused() {
-    let (arrangement, _) = arrangement().open().unwrap();
+    let (arrangement, _) = arrangement().open(CellShape::SQUARE).unwrap();
     assert_eq!(
         arrangement.swap_towards(Direction::Up),
         Err(Refusal::UnknownTerminal)
@@ -192,8 +195,8 @@ fn swap_without_a_neighbour_is_refused() {
 
 #[test]
 fn resize_moves_the_right_or_bottom_edge_of_the_focused_terminal() {
-    let (arrangement, left) = arrangement().open().unwrap();
-    let (arrangement, right) = arrangement.open().unwrap();
+    let (arrangement, left) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, right) = arrangement.open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement.focus(left).unwrap();
     let arrangement = arrangement.resize(Direction::Right).unwrap();
     assert_eq!(arrangement.grid().rect(left), Some(rect(0, 0, 13, 12)));
@@ -216,8 +219,8 @@ fn commands_in_an_empty_arrangement_are_refused() {
 
 #[test]
 fn distribute_evenly_gives_equal_widths() {
-    let (arrangement, a) = arrangement().open().unwrap();
-    let (arrangement, b) = arrangement.open().unwrap();
+    let (arrangement, a) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, b) = arrangement.open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement.resize(Direction::Left).unwrap();
     let arrangement = arrangement.distribute_evenly();
     assert_eq!(arrangement.grid().rect(a), Some(rect(0, 0, 12, 12)));
@@ -226,8 +229,8 @@ fn distribute_evenly_gives_equal_widths() {
 
 #[test]
 fn minimizing_takes_a_terminal_out_of_the_grid_and_lists_it() {
-    let (arrangement, first) = arrangement().open().unwrap();
-    let (arrangement, second) = arrangement.open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement.minimize(second, None).unwrap();
     assert_eq!(arrangement.grid().rect(second), None);
     assert_eq!(arrangement.grid().rect(first), Some(rect(0, 0, 24, 12)));
@@ -237,16 +240,16 @@ fn minimizing_takes_a_terminal_out_of_the_grid_and_lists_it() {
 
 #[test]
 fn restoring_returns_every_terminal_to_its_earlier_rectangle_and_focuses_it() {
-    let (arrangement, first) = arrangement().open().unwrap();
-    let (arrangement, second) = arrangement.open().unwrap();
-    let (arrangement, third) = arrangement.open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
+    let (arrangement, third) = arrangement.open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement.focus(first).unwrap();
-    let (arrangement, fourth) = arrangement.open().unwrap();
+    let (arrangement, fourth) = arrangement.open(CellShape::SQUARE).unwrap();
     let before: Vec<_> = arrangement.grid().terminals().collect();
 
     let arrangement = arrangement.minimize(second, None).unwrap();
     let arrangement = arrangement.focus(first).unwrap();
-    let arrangement = arrangement.restore(second).unwrap();
+    let arrangement = arrangement.restore(second, CellShape::SQUARE).unwrap();
     assert_eq!(arrangement.grid().terminals().collect::<Vec<_>>(), before);
     assert_eq!(arrangement.focused(), Some(second));
     assert_eq!(arrangement.minimized(), Vec::new());
@@ -255,24 +258,27 @@ fn restoring_returns_every_terminal_to_its_earlier_rectangle_and_focuses_it() {
 
 #[test]
 fn the_last_terminal_can_be_minimized_and_restored() {
-    let (arrangement, first) = arrangement().open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement.minimize(first, None).unwrap();
     assert_eq!(arrangement.grid().terminals().count(), 0);
     assert_eq!(arrangement.focused(), None);
     assert!(!arrangement.is_empty());
 
-    let arrangement = arrangement.restore(first).unwrap();
+    let arrangement = arrangement.restore(first, CellShape::SQUARE).unwrap();
     assert_eq!(arrangement.grid().rect(first), Some(rect(0, 0, 24, 12)));
 }
 
 #[test]
 fn closing_a_minimized_terminal_takes_it_off_the_minimized_bar() {
-    let (arrangement, first) = arrangement().open().unwrap();
-    let (arrangement, second) = arrangement.open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement.minimize(second, None).unwrap();
     let arrangement = arrangement.close(second).unwrap();
     assert_eq!(arrangement.minimized(), Vec::new());
-    assert_eq!(arrangement.restore(second), Err(Refusal::UnknownTerminal));
+    assert_eq!(
+        arrangement.restore(second, CellShape::SQUARE),
+        Err(Refusal::UnknownTerminal)
+    );
     assert_eq!(arrangement.focused(), Some(first));
 }
 
@@ -291,11 +297,13 @@ fn a_saved_minimized_terminal_restores_to_its_rectangle_and_new_ids_come_after_i
         Some(rect(12, 0, 12, 12))
     );
 
-    let (arrangement, new) = arrangement.open().unwrap();
+    let (arrangement, new) = arrangement.open(CellShape::SQUARE).unwrap();
     assert_eq!(new, TerminalId(8));
 
     let arrangement = arrangement.close(new).unwrap();
-    let arrangement = arrangement.restore(TerminalId(7)).unwrap();
+    let arrangement = arrangement
+        .restore(TerminalId(7), CellShape::SQUARE)
+        .unwrap();
     assert_eq!(
         arrangement.grid().rect(TerminalId(7)),
         Some(rect(12, 0, 12, 12))
@@ -307,8 +315,8 @@ fn a_saved_minimized_terminal_restores_to_its_rectangle_and_new_ids_come_after_i
 fn a_minimized_terminal_restores_to_the_same_share_of_a_grid_with_twice_the_columns() {
     // Two terminals on the left half, so a restore that falls back to a split gives a
     // quarter of the grid and not the right half.
-    let (arrangement, top) = arrangement().open().unwrap();
-    let (arrangement, right) = arrangement.open().unwrap();
+    let (arrangement, top) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, right) = arrangement.open(CellShape::SQUARE).unwrap();
     let (arrangement, _) = arrangement
         .focus(top)
         .unwrap()
@@ -319,7 +327,7 @@ fn a_minimized_terminal_restores_to_the_same_share_of_a_grid_with_twice_the_colu
         .unwrap()
         .set_grid_size(GridSize::new(48, 12).unwrap())
         .unwrap();
-    let arrangement = arrangement.restore(right).unwrap();
+    let arrangement = arrangement.restore(right, CellShape::SQUARE).unwrap();
     assert_eq!(arrangement.grid().rect(right), Some(rect(24, 0, 24, 12)));
 }
 
@@ -335,7 +343,9 @@ fn a_minimized_terminal_that_scales_below_the_smallest_size_restores_as_a_split(
     .with_minimized([(TerminalId(2), rect(9, 0, 4, 12))])
     .set_grid_size(GridSize::new(8, 12).unwrap())
     .unwrap();
-    let arrangement = arrangement.restore(TerminalId(2)).unwrap();
+    let arrangement = arrangement
+        .restore(TerminalId(2), CellShape::SQUARE)
+        .unwrap();
     assert_eq!(
         arrangement.grid().terminals().collect::<Vec<_>>(),
         vec![
@@ -349,7 +359,7 @@ fn a_minimized_terminal_that_scales_below_the_smallest_size_restores_as_a_split(
 fn a_split_side_by_side_gives_the_new_terminal_the_right_half_and_the_focus() {
     let arrangement = Arrangement::new(GridSize::new(12, 24).unwrap());
     // The first terminal is higher than wide, so "new terminal" would stack the halves.
-    let (arrangement, first) = arrangement.open().unwrap();
+    let (arrangement, first) = arrangement.open(CellShape::SQUARE).unwrap();
     let (arrangement, second) = arrangement.split(Split::SideBySide).unwrap();
     assert_eq!(arrangement.grid().rect(first), Some(rect(0, 0, 6, 24)));
     assert_eq!(arrangement.grid().rect(second), Some(rect(6, 0, 6, 24)));
@@ -358,7 +368,7 @@ fn a_split_side_by_side_gives_the_new_terminal_the_right_half_and_the_focus() {
 
 #[test]
 fn a_split_one_above_the_other_stacks_the_halves_even_when_the_terminal_is_wider() {
-    let (arrangement, first) = arrangement().open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
     let (arrangement, second) = arrangement.split(Split::OneAboveTheOther).unwrap();
     assert_eq!(arrangement.grid().rect(first), Some(rect(0, 0, 24, 6)));
     assert_eq!(arrangement.grid().rect(second), Some(rect(0, 6, 24, 6)));
@@ -368,7 +378,7 @@ fn a_split_one_above_the_other_stacks_the_halves_even_when_the_terminal_is_wider
 #[test]
 fn a_split_below_the_smallest_size_is_refused_and_keeps_the_arrangement() {
     let arrangement = Arrangement::new(GridSize::new(24, 3).unwrap());
-    let (arrangement, first) = arrangement.open().unwrap();
+    let (arrangement, first) = arrangement.open(CellShape::SQUARE).unwrap();
     assert_eq!(
         arrangement.split(Split::OneAboveTheOther),
         Err(Refusal::BelowSmallestSize)
@@ -392,7 +402,7 @@ fn thousands_of_random_commands_keep_every_terminal_once_the_focus_on_the_grid_a
         Direction::Down,
     ];
     let splits = [
-        Split::LongerSide,
+        Split::LongerSide(CellShape::SQUARE),
         Split::SideBySide,
         Split::OneAboveTheOther,
     ];
@@ -451,7 +461,7 @@ fn thousands_of_random_commands_keep_every_terminal_once_the_focus_on_the_grid_a
                 }
                 (3, _) if !minimized.is_empty() => {
                     let id = minimized[random.below(minimized.len())];
-                    let restored = arrangement.restore(id).ok();
+                    let restored = arrangement.restore(id, CellShape::SQUARE).ok();
                     if let Some(restored) = &restored {
                         minimized.retain(|minimized| *minimized != id);
                         assert_eq!(restored.focused(), Some(id));
@@ -557,14 +567,14 @@ mod zoom;
 
 #[test]
 fn a_reopened_terminal_takes_its_rectangle_back_from_the_terminals_that_grew_into_it() {
-    let (arrangement, first) = arrangement().open().unwrap();
-    let (arrangement, second) = arrangement.open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
     let old = arrangement.rect_of(second).unwrap();
     let arrangement = arrangement.close(second).unwrap();
     assert_eq!(arrangement.grid().rect(first), Some(rect(0, 0, 24, 12)));
 
     let (arrangement, reopened) = arrangement
-        .reopen(old, GridSize::new(24, 12).unwrap())
+        .reopen(old, GridSize::new(24, 12).unwrap(), CellShape::SQUARE)
         .unwrap();
     assert_ne!(reopened, second);
     assert_eq!(arrangement.grid().rect(reopened), Some(rect(12, 0, 12, 12)));
@@ -575,36 +585,48 @@ fn a_reopened_terminal_takes_its_rectangle_back_from_the_terminals_that_grew_int
 #[test]
 fn a_reopened_terminal_that_cant_take_its_rectangle_back_is_placed_as_a_new_terminal() {
     // The rectangle of the closed terminal would leave the terminal under it 1 row high.
-    let (arrangement, first) = arrangement().open().unwrap();
+    let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
     let (arrangement, _) = arrangement
-        .reopen(rect(0, 0, 24, 11), GridSize::new(24, 12).unwrap())
+        .reopen(
+            rect(0, 0, 24, 11),
+            GridSize::new(24, 12).unwrap(),
+            CellShape::SQUARE,
+        )
         .unwrap();
     assert_eq!(arrangement.grid().rect(first), Some(rect(0, 0, 12, 12)));
 }
 
 #[test]
 fn a_reopened_terminal_takes_the_same_share_of_a_grid_of_another_size() {
-    let (arrangement, _) = arrangement().open().unwrap();
+    let (arrangement, _) = arrangement().open(CellShape::SQUARE).unwrap();
     let (arrangement, reopened) = arrangement
-        .reopen(rect(6, 0, 6, 6), GridSize::new(12, 6).unwrap())
+        .reopen(
+            rect(6, 0, 6, 6),
+            GridSize::new(12, 6).unwrap(),
+            CellShape::SQUARE,
+        )
         .unwrap();
     assert_eq!(arrangement.grid().rect(reopened), Some(rect(12, 0, 12, 12)));
 }
 
 #[test]
 fn a_reopen_ends_the_zoom() {
-    let (arrangement, _) = arrangement().open().unwrap();
+    let (arrangement, _) = arrangement().open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement.toggle_zoom().unwrap();
     let (arrangement, _) = arrangement
-        .reopen(rect(12, 0, 12, 12), GridSize::new(24, 12).unwrap())
+        .reopen(
+            rect(12, 0, 12, 12),
+            GridSize::new(24, 12).unwrap(),
+            CellShape::SQUARE,
+        )
         .unwrap();
     assert_eq!(arrangement.zoomed(), None);
 }
 
 #[test]
 fn the_rectangle_of_a_minimized_terminal_is_the_one_it_covered() {
-    let (arrangement, _) = arrangement().open().unwrap();
-    let (arrangement, second) = arrangement.open().unwrap();
+    let (arrangement, _) = arrangement().open(CellShape::SQUARE).unwrap();
+    let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement.minimize(second, None).unwrap();
     assert_eq!(arrangement.rect_of(second), Some(rect(12, 0, 12, 12)));
 }

@@ -3,7 +3,7 @@
 
 use gpui::{App, Context, IntoElement, MouseButton, SharedString, Window, prelude::*};
 
-use super::{OPENED_SPLIT, RutaWindow, home_folder};
+use super::{RutaWindow, home_folder};
 use crate::command::Platform;
 use crate::look::UPDATE_PILL_ICON;
 use crate::over_grid::Transition;
@@ -45,19 +45,19 @@ impl RutaWindow {
             .install_terminal
             .filter(|id| self.terminals.contains_key(id));
         if let Some(id) = open {
-            if let Some(shown) = self.arrangement.show(id) {
+            if let Some(shown) = self.arrangement.show(id, self.cell_shape(window, cx)) {
                 self.set_arrangement(shown, window, cx);
                 self.change_over_grid(Transition::TerminalTakesKeyboard, window, cx);
             }
             return;
         }
         // A refused split leaves the keyboard where it is, so the preview stays open with it.
-        if !self.has_room_to_open_terminal() {
+        if !self.has_room_to_open_terminal(window, cx) {
             return;
         }
         let shell = update::install_runs_powershell(Platform::current()).then(Shell::login);
-        let Some(id) =
-            self.split_terminal(OPENED_SPLIT, &home_folder(), shell.as_ref(), window, cx)
+        let split = self.longer_side(window, cx);
+        let Some(id) = self.split_terminal(split, &home_folder(), shell.as_ref(), window, cx)
         else {
             return;
         };

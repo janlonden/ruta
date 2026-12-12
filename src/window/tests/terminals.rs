@@ -68,6 +68,43 @@ fn cmd_t_splits_the_focused_terminal_and_cmd_w_closes_it(cx: &mut TestAppContext
 }
 
 #[gpui::test]
+fn the_second_new_terminal_of_a_default_window_stacks_the_halves_of_a_tall_terminal(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open(&testing::folder("tall"), cx);
+    cx.simulate_resize(size(px(DEFAULT_WINDOW_WIDTH), px(DEFAULT_WINDOW_HEIGHT)));
+    let first = focused(&window, &mut cx);
+    press("cmd-t", &mut cx);
+    let second = focused(&window, &mut cx);
+    // Beside the sidebar, a terminal of 12 by 12 cells is about 415 pixels wide and 650 high.
+    press("cmd-t", &mut cx);
+    let third = focused(&window, &mut cx);
+    assert_eq!(
+        rects(&window, &mut cx),
+        vec![
+            (first, rect(0, 0, 12, 12)),
+            (second, rect(12, 0, 12, 6)),
+            (third, rect(12, 6, 12, 6)),
+        ]
+    );
+}
+
+#[gpui::test]
+fn the_window_measures_the_grid_at_the_size_it_draws_it(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("measure"), cx);
+    for case in ["with the sidebar", "without it"] {
+        let drawn = bounds("grid", &mut cx).size;
+        let measured = window
+            .update(&mut cx, |this, window, cx| {
+                this.grid_size_on_screen(window, cx)
+            })
+            .unwrap();
+        assert_eq!(measured, drawn, "{case}");
+        press("cmd-b", &mut cx);
+    }
+}
+
+#[gpui::test]
 fn closing_a_terminal_ends_its_shell_while_the_view_is_still_held(cx: &mut TestAppContext) {
     // The last painted frame holds the view until the next frame, and macOS paints no frame
     // while the screen is locked.

@@ -220,13 +220,35 @@ impl Direction {
 }
 
 /// How a new terminal splits the focused terminal in half.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Split {
-    /// Side by side when the terminal is at least as wide as it is high, in cells, and one
-    /// above the other otherwise.
-    LongerSide,
+    /// Side by side when the terminal is at least as wide as it is high on screen, where each
+    /// cell has the shape given, and one above the other otherwise.
+    LongerSide(CellShape),
     SideBySide,
     OneAboveTheOther,
+}
+
+/// The size of one cell of the grid on screen, which decides a terminal's longer side
+/// (`docs/design.md`, Grid and terminals). Only the ratio of the two sides matters.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct CellShape {
+    width: f32,
+    height: f32,
+}
+
+impl CellShape {
+    /// A cell as wide as it is high, for a placement before a window has a size, such as a
+    /// launch's. It counts the longer side in cells.
+    pub(crate) const SQUARE: CellShape = CellShape {
+        width: 1.,
+        height: 1.,
+    };
+
+    /// Whether a terminal of `rect` is at least as wide as it is high on screen.
+    fn is_wide(self, rect: Rect) -> bool {
+        f32::from(rect.width) * self.width >= f32::from(rect.height) * self.height
+    }
 }
 
 /// Lets one piece of code handle widths and heights alike.
@@ -519,15 +541,30 @@ impl Grid {
             .filter(move |rect| axis.start(*rect) == edge)
     }
 
+    /// The shape of a cell when the grid is drawn `width` by `height` pixels.
+    #[must_use]
+    pub(crate) fn cell_shape(&self, width: f32, height: f32) -> CellShape {
+        CellShape {
+            width: width / f32::from(self.size.columns),
+            height: height / f32::from(self.size.rows),
+        }
+    }
+
     /// The grid with a new terminal. In an empty grid it covers the whole grid. Otherwise it
     /// takes the largest hole, and with no hole it splits the focused terminal in half along
-    /// its longer side and takes the right or bottom half.
+    /// its longer side on screen, with cells of `cell`'s shape, and takes the right or bottom
+    /// half.
     ///
     /// # Errors
     ///
     /// Refuses as `split` does.
-    pub(crate) fn add(&self, id: TerminalId, focused: Option<TerminalId>) -> Result<Grid, Refusal> {
-        self.split(id, focused, Split::LongerSide)
+    pub(crate) fn add(
+        &self,
+        id: TerminalId,
+        focused: Option<TerminalId>,
+        cell: CellShape,
+    ) -> Result<Grid, Refusal> {
+        self.split(id, focused, Split::LongerSide(cell))
     }
 
     /// The grid with a new terminal as `add` places it, but with the focused terminal split
@@ -551,7 +588,7 @@ impl Grid {
         if self.terminals.is_empty() {
             return Ok(self.with([(id, self.whole())]));
         }
-        if split == Split::LongerSide
+        if matches!(split, Split::LongerSide(_))
             && let Some(hole) = self.largest_hole()
         {
             return Ok(self.with([(id, hole)]).filled());
@@ -559,8 +596,7 @@ impl Grid {
         let focused_id = focused.ok_or(Refusal::UnknownTerminal)?;
         let old = self.rect(focused_id).ok_or(Refusal::UnknownTerminal)?;
         let side_by_side = match split {
-            // The grid has no pixel sizes, so the longer side is measured in cells.
-            Split::LongerSide => old.width >= old.height,
+            Split::LongerSide(cell) => cell.is_wide(old),
             Split::SideBySide => true,
             Split::OneAboveTheOther => false,
         };
@@ -608,8 +644,8 @@ impl Grid {
     }
 
     /// The grid with a terminal back at `old`, the rectangle it covered, cut out of the
-    /// terminals that grew into it. When that isn't possible, it splits the focused terminal
-    /// as `add` does.
+    /// terminals that grew into it. When that isn't possible, it places the terminal as `add`
+    /// does with cells of `cell`'s shape.
     ///
     /// # Errors
     ///
@@ -619,13 +655,14 @@ impl Grid {
         id: TerminalId,
         old: Rect,
         focused: Option<TerminalId>,
+        cell: CellShape,
     ) -> Result<Grid, Refusal> {
         if self.terminals.contains_key(&id) {
             return Err(Refusal::DuplicateTerminal);
         }
         match self.cut_out(old) {
             Some(cut) => Ok(cut.with([(id, old)]).filled()),
-            None => self.add(id, focused),
+            None => self.add(id, focused, cell),
         }
     }
 

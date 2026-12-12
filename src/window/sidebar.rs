@@ -367,7 +367,7 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) {
         // A refused split leaves the keyboard where it is, so the preview stays open with it.
-        if !self.has_room_to_open_terminal() {
+        if !self.has_room_to_open_terminal(window, cx) {
             return;
         }
         let Some(id) = self.open_terminal(&editor::folder(root, path), window, cx) else {
