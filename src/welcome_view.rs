@@ -15,7 +15,7 @@ use crate::list_view::{
 };
 use crate::look::{
     self, CONFIRMATION_WIDTH, LIST_PADDING, PART_GAP, QUERY_PADDING_BOTTOM, QUERY_PADDING_TOP,
-    ROW_PADDING, WELCOME_SPACE,
+    QUERY_PADDING_X, WELCOME_SPACE,
 };
 use crate::settings;
 use crate::welcome::{self, ActionRow, HEADING, KeyRow, NOTE, Welcome};
@@ -136,6 +136,7 @@ impl Render for WelcomeView {
             .child(SharedString::new_static(NOTE));
         let space = || div().h(px(WELCOME_SPACE));
         look::box_over_grid(cx)
+            .debug_selector(|| "welcome-box".into())
             .key_context(PALETTE_CONTEXT)
             .track_focus(&self.focus_handle)
             .map(|welcome| with_list_keys(welcome, cx))
@@ -146,7 +147,7 @@ impl Render for WelcomeView {
             .child(
                 // The heading starts where the rows' text starts.
                 div()
-                    .px(px(LIST_PADDING + ROW_PADDING))
+                    .px(px(QUERY_PADDING_X))
                     .pt(px(QUERY_PADDING_TOP))
                     .pb(px(QUERY_PADDING_BOTTOM))
                     .font_weight(FontWeight::MEDIUM)

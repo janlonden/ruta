@@ -148,8 +148,9 @@ pub(crate) const LIST_OVER_GRID_TOP: f32 = 48.;
 /// The width of the palette, the file search and the search in files at the default font size,
 /// wide enough for the longest label next to its Linux key.
 pub(crate) const PALETTE_WIDTH: f32 = 580.;
-/// The space around the palette's query, left and right.
-pub(crate) const QUERY_PADDING_X: f32 = 16.;
+/// The space around the palette's query, left and right, so the query starts where the text
+/// of the rows under it starts.
+pub(crate) const QUERY_PADDING_X: f32 = LIST_PADDING + ROW_PADDING;
 /// The space above the palette's query.
 pub(crate) const QUERY_PADDING_TOP: f32 = 12.;
 /// The space under the palette's query. With the space around the rows it puts the first row
@@ -304,7 +305,7 @@ pub(crate) const TASK_BOX_GAP: f32 = 8.;
 pub(crate) const TASK_CHECK: [(f32, f32); 3] = [(0.24, 0.52), (0.42, 0.7), (0.76, 0.3)];
 
 /// How much of the text color a selected entry's background has.
-const SELECTION_STRENGTH: f32 = 0.06;
+pub(crate) const SELECTION_STRENGTH: f32 = 0.06;
 
 /// A shadow under a box.
 struct Shadow {
@@ -456,6 +457,15 @@ pub(crate) fn font(cx: &App) -> Font {
         },
         ..gpui::font(font_family(cx))
     }
+}
+
+/// The height of a line of a `div`'s text in `window`: GPUI's default line height for the font
+/// size, snapped to device pixels as GPUI snaps it when it lays the text out.
+pub(crate) fn text_line_height(window: &Window, cx: &App) -> f32 {
+    let line_height = gpui::TextStyle::default()
+        .line_height
+        .to_pixels(px(font_size(cx)).into(), window.rem_size());
+    f32::from(window.pixel_snap(line_height))
 }
 
 /// `element` with the text style of a window's root: the one font, the font size and the text

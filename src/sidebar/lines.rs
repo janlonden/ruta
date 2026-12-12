@@ -54,8 +54,14 @@ pub(crate) struct ShownEntry {
     pub(crate) mark: Arc<str>,
     /// Whether the entry is a folder.
     pub(crate) is_folder: bool,
-    /// The file's name in the file tree, or the change's path.
+    /// The file's name in the file tree, or the change's path, as a drag shows it.
     pub(crate) text: Arc<str>,
+    /// The file's name, which the row shows first.
+    pub(crate) name: Arc<str>,
+    /// What the row shows dim after a change's name: its folder, and the old path of a
+    /// renamed change. `None` in the file tree and for a change at the root
+    /// (`docs/design.md`, Sidebar).
+    pub(crate) folder: Option<Arc<str>>,
     /// The added and removed lines of a change.
     pub(crate) lines: Option<LineCounts>,
     /// An ignored file is dim.
@@ -142,6 +148,8 @@ fn shown_entry(entry: &Entry) -> ShownEntry {
                 Some(from) => format!("{} → {}", from.display(), change.path.display()).into(),
                 None => change.path.display().to_string().into(),
             },
+            name: file_name(&change.path),
+            folder: change_folder(change),
             lines: change.lines.map(|(added, removed)| LineCounts {
                 added: format!("+{added}").into(),
                 removed: format!("−{removed}").into(),
@@ -156,15 +164,35 @@ fn shown_entry(entry: &Entry) -> ShownEntry {
                 (false, _) => " ".into(),
             },
             is_folder: file.is_folder,
-            text: file
-                .path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into(),
+            text: file_name(&file.path),
+            name: file_name(&file.path),
+            folder: None,
             lines: None,
             dim: file.ignored,
         },
+    }
+}
+
+fn file_name(path: &Path) -> Arc<str> {
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into()
+}
+
+/// The dim part of a change's row. The old path of a rename follows the folder, so the row
+/// cuts it before the folder.
+fn change_folder(change: &Change) -> Option<Arc<str>> {
+    let folder = change
+        .path
+        .parent()
+        .map(|folder| folder.display().to_string())
+        .filter(|folder| !folder.is_empty());
+    match (folder, &change.from) {
+        (None, None) => None,
+        (Some(folder), None) => Some(folder.into()),
+        (None, Some(from)) => Some(format!("← {}", from.display()).into()),
+        (Some(folder), Some(from)) => Some(format!("{folder} ← {}", from.display()).into()),
     }
 }
 

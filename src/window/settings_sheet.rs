@@ -51,7 +51,7 @@ impl RutaWindow {
             return None;
         };
         let buttons = [MouseButton::Left];
-        let sheet = div().max_h_full().flex().child(view);
+        let sheet = div().max_w_full().max_h_full().flex().child(view);
         Some(
             Self::veil(&buttons, Self::click_outside_box, cx)
                 .flex()

@@ -183,10 +183,10 @@ impl Render for SidebarView {
         let message = sidebar
             .message()
             .map(|message| SharedString::from(Arc::clone(message)));
-        // The selected entry has a faint fill, and the focused terminal's background while the
-        // sidebar has the keyboard (`docs/design.md`, Look).
+        // The selected entry has a faint fill, and a box's background while the sidebar has
+        // the keyboard (`docs/design.md`, Look).
         let selection = if focused {
-            look::hsla(theme.terminal_background)
+            look::hsla(theme.box_background)
         } else {
             look::selection(&theme, theme.window_background)
         };
@@ -284,7 +284,8 @@ impl Click {
     }
 }
 
-/// One entry, with the background `selection` when it is the selected one.
+/// One entry, with the background `selection` when it is the selected one. The selected
+/// entry keeps it under the pointer, because GPUI draws the hover's over it.
 fn render_entry(
     line: gpui::Div,
     click: &Click,
@@ -299,7 +300,9 @@ fn render_entry(
     line.id(("sidebar-entry", index))
         .debug_selector(move || format!("sidebar-entry-{index}"))
         .cursor_pointer()
-        .hover(move |line| line.bg(hover))
+        .when(selection.is_none(), |line| {
+            line.hover(move |line| line.bg(hover))
+        })
         .on_mouse_down(MouseButton::Left, click.handler(false))
         .on_mouse_down(MouseButton::Right, click.handler(false))
         .on_drag(
@@ -327,12 +330,27 @@ fn render_entry(
                 .child(SharedString::from(&shown.mark)),
         )
         .child(
+            // The name takes the room it needs first, so a change's folder is cut before it
+            // (`docs/design.md`, Sidebar).
             div()
                 .flex_1()
                 .min_w_0()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .child(SharedString::from(&shown.text)),
+                .flex()
+                .gap(px(PART_GAP))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .child(SharedString::from(&shown.name)),
+                )
+                .children(shown.folder.as_ref().map(|folder| {
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(look::hsla(theme.dim))
+                        .child(SharedString::from(folder))
+                })),
         )
         .children(shown.lines.as_ref().map(|counts| {
             div()

@@ -32,6 +32,7 @@ use crate::testing::{self, png, sh};
 mod at_a_line;
 mod attention;
 mod bench;
+mod box_places;
 mod boxes;
 mod choose_theme;
 mod claude_notifications;
@@ -62,6 +63,7 @@ mod sheet;
 #[cfg(target_os = "macos")]
 mod shots;
 mod sidebar;
+mod sidebar_rows;
 mod sidebar_width;
 mod terminals;
 mod text_lines;

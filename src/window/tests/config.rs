@@ -804,11 +804,11 @@ mod screenshots {
         dispatch(&mut cx, window, CommandPalette);
         let image = screenshot(&mut cx, window);
         dump(&image, "palette");
-        // The palette is 580 pixels wide in the middle of 720, and starts 48 pixels under the
-        // toolbar. The strip between its left edge and its rows, from under its corner down
-        // past the field, has only the box color, so no line runs around the box or under the
-        // field.
-        assert!(area_is(&image, 70.0..75.0, 98.0..150.0, RED));
+        // The grid runs from 260 to 717, so the palette keeps 28 pixels at each side of it,
+        // from 288 to 689, and starts 48 pixels under the toolbar. The strip between its left
+        // edge and its rows, from under its corner down past the field, has only the box
+        // color, so no line runs around the box or under the field.
+        assert!(area_is(&image, 288.0..293.0, 98.0..150.0, RED));
     }
 
     #[test]

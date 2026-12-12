@@ -1061,16 +1061,24 @@ impl RutaWindow {
     }
 
     /// The palette, the file search, the search in files or the welcome near the top of the
-    /// window, over the grid. A click beside it closes it.
-    fn render_list_over_grid(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+    /// window, in the middle of the grid that lies `grid` from the window's edges. It keeps the
+    /// sheet's margin from each side of the grid, as the settings sheet does. A click beside
+    /// it closes it, also a click on the sidebar.
+    fn render_list_over_grid(
+        &self,
+        grid: Edges<f32>,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement> {
         let Drawn::List(view) = self.drawn_box(cx)? else {
             return None;
         };
         Some(deferred(
-            Self::backdrop(div().child(view), Self::click_outside_box, cx)
+            Self::backdrop(div().max_w_full().child(view), Self::click_outside_box, cx)
                 .flex()
                 .justify_center()
-                .pt(px(look::toolbar_height(cx) + LIST_OVER_GRID_TOP)),
+                .pt(px(look::toolbar_height(cx) + LIST_OVER_GRID_TOP))
+                .pl(px(grid.left + SHEET_MARGIN))
+                .pr(px(grid.right + SHEET_MARGIN)),
         ))
     }
 
@@ -1204,7 +1212,8 @@ impl Render for RutaWindow {
             .collect();
         let can_drag = self.arrangement.can_drag();
         let (sidebar_width, labels_width) = self.sidebar_widths(window, cx);
-        let grid_padding = self.grid_frame(sidebar_width, cx).padding();
+        let grid_frame = self.grid_frame(sidebar_width, cx);
+        let grid_padding = grid_frame.padding();
         div()
             .size_full()
             .key_context(WINDOW_CONTEXT)
@@ -1251,7 +1260,7 @@ impl Render for RutaWindow {
                         row.child(self.render_sidebar_edge(sidebar_width, cx))
                     }),
             )
-            .children(self.render_list_over_grid(cx))
+            .children(self.render_list_over_grid(grid_frame.insets(), cx))
             .children(self.render_menu(window, cx))
     }
 }
@@ -1282,13 +1291,23 @@ impl GridFrame {
         }
     }
 
+    /// How far the grid's edges lie from the window's.
+    fn insets(&self) -> Edges<f32> {
+        let padding = self.padding();
+        Edges {
+            top: self.toolbar_height + padding.top,
+            right: padding.right,
+            bottom: padding.bottom,
+            left: self.sidebar_width.unwrap_or(0.) + padding.left,
+        }
+    }
+
     /// The size of the grid in a window whose viewport is `viewport`.
     fn grid_size(&self, viewport: gpui::Size<Pixels>) -> gpui::Size<Pixels> {
-        let padding = self.padding();
-        let left = self.sidebar_width.unwrap_or(0.) + padding.left;
+        let insets = self.insets();
         size(
-            viewport.width - px(left + padding.right),
-            viewport.height - px(self.toolbar_height + padding.top + padding.bottom),
+            viewport.width - px(insets.left + insets.right),
+            viewport.height - px(insets.top + insets.bottom),
         )
     }
 }

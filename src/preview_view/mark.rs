@@ -133,6 +133,10 @@ pub(crate) struct MarkedLine {
     pub(crate) line: usize,
     /// How far down the body the line's top sits, as a share of the body's height.
     pub(crate) place: f32,
+    /// The window's x where the line's text starts, before its indent.
+    pub(crate) text: f32,
+    /// The window's x where the line's first glyph that isn't a space or a tab starts.
+    pub(crate) glyph: f32,
 }
 
 #[cfg(all(test, unix))]
@@ -147,9 +151,24 @@ impl Mark {
         }
         let body = editor.text_bounds()?;
         let bounds = editor.row_bounds(row)?;
+        let start = editor.text().line_start_offset(row);
+        let indent: usize = editor
+            .text()
+            .slice_line(row)
+            .chars()
+            .take_while(|c| matches!(c, ' ' | '\t'))
+            .map(char::len_utf8)
+            .sum();
+        let x = |offset: usize| {
+            editor
+                .range_to_bounds(&(offset..offset))
+                .map(|bounds| f32::from(bounds.left()))
+        };
         Some(MarkedLine {
             line: row + 1,
             place: (bounds.top() - body.top()) / body.size.height,
+            text: x(start)?,
+            glyph: x(start + indent)?,
         })
     }
 }
