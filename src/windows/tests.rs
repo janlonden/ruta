@@ -19,11 +19,11 @@ use crate::settings;
 use crate::shell_host::ShellId;
 use crate::sidebar::{SidebarState, View};
 use crate::status::Mark;
+#[cfg(unix)]
+use crate::status_poll::STATUS_INTERVAL;
 use crate::testing::{self, sh};
 use crate::updates;
 use crate::window::RutaWindow;
-#[cfg(unix)]
-use crate::window::STATUS_INTERVAL;
 
 #[cfg(windows)]
 mod shell_integration;
@@ -1279,7 +1279,8 @@ fn wait_for_terminal_file(
     recorded: bool,
 ) {
     wait_for("the shell host writes the session", cx, |cx| {
-        cx.executor().advance_clock(crate::window::STATUS_INTERVAL);
+        cx.executor()
+            .advance_clock(crate::status_poll::STATUS_INTERVAL);
         cx.run_until_parked();
         log_out();
         a_terminal_file_records_the_session(saved_path) == recorded

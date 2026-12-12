@@ -6,7 +6,7 @@ use std::io::Write as _;
 use super::store::{
     Drawn, Format, Image, ImageKey, Placement, PlacementKey, Screen, Source, Stored,
 };
-use super::{Graphics, Images, Multipart, Transfer, base64, kitty};
+use super::{Graphics, Images, Multipart, Transfer, TransferData, base64, kitty};
 
 impl Images {
     /// The commands of Ruta's own that rebuild these images in the window that connects, which
@@ -63,14 +63,17 @@ impl Images {
         // that would end this one, and no semicolon. The arguments of a multipart file hold
         // semicolons, so they go in base64.
         if let Some(transfer) = &self.graphics.transfer {
-            if let Some(data) = &transfer.data {
-                state.extend_from_slice(b"\x1b_ruta-transfer;");
-                state.extend_from_slice(&transfer.control_text);
-                state.push(b';');
-                state.extend_from_slice(base64::encode(data).as_bytes());
-            } else {
-                state.extend_from_slice(b"\x1b_ruta-dropped-transfer;");
-                state.extend_from_slice(&transfer.control_text);
+            match &transfer.data {
+                TransferData::Held(data) => {
+                    state.extend_from_slice(b"\x1b_ruta-transfer;");
+                    state.extend_from_slice(&transfer.control_text);
+                    state.push(b';');
+                    state.extend_from_slice(base64::encode(data).as_bytes());
+                }
+                TransferData::Dropped => {
+                    state.extend_from_slice(b"\x1b_ruta-dropped-transfer;");
+                    state.extend_from_slice(&transfer.control_text);
+                }
             }
             state.extend_from_slice(b"\x1b\\");
         }
@@ -172,14 +175,14 @@ impl Graphics {
                 self.transfer = Some(Transfer {
                     controls: kitty::Controls::parse(text),
                     control_text: text.to_vec(),
-                    data: Some(data),
+                    data: TransferData::Held(data),
                 });
             }
             b"ruta-dropped-transfer" => {
                 self.transfer = Some(Transfer {
                     controls: kitty::Controls::parse(text),
                     control_text: text.to_vec(),
-                    data: None,
+                    data: TransferData::Dropped,
                 });
             }
             b"ruta-multipart" => {

@@ -241,8 +241,8 @@ fn a_transmission_in_chunks_whose_data_passes_the_limit_is_dropped_and_its_last_
     assert_eq!(replies, Vec::<String>::new());
     let transfer = terminal.images.graphics.transfer.as_ref();
     assert_eq!(
-        transfer.map(|transfer| transfer.data.is_some()),
-        Some(false),
+        transfer.map(|transfer| &transfer.data),
+        Some(&TransferData::Dropped),
         "the transfer reads its chunks to the last and holds none of their data"
     );
 

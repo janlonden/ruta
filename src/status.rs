@@ -172,8 +172,8 @@ pub(crate) struct Status {
     awaits_report: Option<Instant>,
     /// The exit status of a `D` mark that the round which saw the command end set aside,
     /// because its `C` mark came more than one round after the round that first saw the
-    /// command. The next round
-    /// gives it to the ended mark, unless a newer `D` mark arrived by then.
+    /// command. The next round gives it to the ended mark, unless a newer `D` mark arrived by
+    /// then.
     held_exit: Option<ExitStatus>,
     /// Whether the program rang the bell, and the terminal hasn't been the focused terminal
     /// of the active window since.

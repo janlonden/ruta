@@ -62,8 +62,8 @@ fn load_with(
     let text = read(path).map_err(can_not_read)?.unwrap_or_default();
     let theme_files = read_theme_files(&themes_folder(path)).map_err(can_not_read)?;
     let config = Config::parse_with_themes(&text, &theme_files, platform)?;
-    let path = crate::pty::hosted::shells_path(app_path, home, &config.env);
-    config.with_shell_found(|program| is_program(program, &path, platform))
+    let path_variable = crate::pty::hosted::shells_path(app_path, home, &config.env);
+    config.with_shell_found(|program| is_program(program, &path_variable, platform))
 }
 
 /// The text of each `.toml` file in `folder` by its name without `.toml`. A missing folder has

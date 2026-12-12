@@ -97,21 +97,30 @@ struct Transfer {
     controls: kitty::Controls,
     /// The text of `controls` as it came, which the state of a shell host's terminal carries.
     control_text: Vec<u8>,
-    /// The data so far, or `None` once it passed the longest transfer. A dropped transfer still
-    /// reads its chunks, so they start no new command, and its last chunk gets `EFBIG`.
-    data: Option<Vec<u8>>,
+    data: TransferData,
+}
+
+/// The data of a transmission in chunks.
+#[derive(Clone, Debug, PartialEq)]
+enum TransferData {
+    /// The data so far.
+    Held(Vec<u8>),
+    /// The data passed the longest transfer and is gone. A dropped transfer still reads its
+    /// chunks, so they start no new command, and its last chunk gets `EFBIG`.
+    Dropped,
 }
 
 impl Transfer {
-    /// The transfer with `bytes` after its data, or with none once they pass `longest`.
+    /// The transfer with `bytes` after its data, or dropped once they pass `longest`.
+    #[must_use]
     fn with_chunk(self, bytes: &[u8], longest: usize) -> Transfer {
-        let data = self
-            .data
-            .filter(|data| data.len() + bytes.len() <= longest)
-            .map(|mut data| {
+        let data = match self.data {
+            TransferData::Held(mut data) if data.len() + bytes.len() <= longest => {
                 data.extend_from_slice(bytes);
-                data
-            });
+                TransferData::Held(data)
+            }
+            TransferData::Held(_) | TransferData::Dropped => TransferData::Dropped,
+        };
         Transfer { data, ..self }
     }
 }

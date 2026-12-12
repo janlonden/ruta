@@ -10,7 +10,7 @@ use crate::grid::Direction;
 use crate::look::TOOLBAR_HEIGHT;
 use crate::process;
 use crate::status::Mark;
-use crate::window::STATUS_INTERVAL;
+use crate::status_poll::STATUS_INTERVAL;
 
 #[gpui::test]
 fn a_window_starts_with_one_terminal_that_has_the_keyboard(cx: &mut TestAppContext) {

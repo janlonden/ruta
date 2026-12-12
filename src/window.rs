@@ -38,7 +38,7 @@ use crate::shell_host::{RestoredShell, ShellId};
 use crate::shell_integration::CommandReport;
 use crate::shell_program::{Shell, ShellKind};
 use crate::status::EndedNotification;
-use crate::status_poll::{StatusPoll, Wait};
+use crate::status_poll::{STATUS_INTERVAL, StatusPoll, Wait};
 use crate::terminal_view::{TerminalEvent, TerminalView};
 use crate::theme_trial::{self, Change};
 use notifications::NotifyingMark;
@@ -1039,10 +1039,7 @@ impl RutaWindow {
         close: fn(&mut Self, &mut Window, &mut Context<Self>),
         cx: &Context<Self>,
     ) -> Div {
-        div()
-            .absolute()
-            .inset_0()
-            .occlude()
+        occluding_layer()
             .on_any_mouse_down(cx.listener(move |this, _: &MouseDownEvent, window, cx| {
                 close(this, window, cx);
             }))
@@ -1058,10 +1055,9 @@ impl RutaWindow {
         cx: &Context<Self>,
     ) -> Div {
         let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
-        let layer = div().absolute().inset_0().occlude();
         buttons
             .iter()
-            .fold(layer, |layer, &button| {
+            .fold(occluding_layer(), |layer, &button| {
                 layer.on_mouse_down(
                     button,
                     cx.listener(move |this, _: &MouseDownEvent, window, cx| {
@@ -1101,9 +1097,9 @@ impl RutaWindow {
 
 /// What a window with `arrangement` shows as wrong. The config file's problems, why the grid
 /// kept its size, why a write to the file failed and why its watch doesn't see changes come
-/// under a heading that names the file,
-/// why a shell couldn't start under its own, and why Claude Code's notifications didn't turn on under a
-/// heading that names Claude Code's settings file. No parts means nothing is wrong.
+/// under a heading that names the file, why a shell couldn't start under its own, and why
+/// Claude Code's notifications didn't turn on under a heading that names Claude Code's
+/// settings file. No parts means nothing is wrong.
 fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) -> Vec<Problems> {
     let config_lines: Vec<SharedString> = settings::problems(cx)
         .iter()
@@ -1244,6 +1240,12 @@ impl GridFrame {
     }
 }
 
+/// A layer over the whole window that keeps the mouse from what lies under it, as the backdrop
+/// of a box over the grid and the veil behind a sheet are.
+fn occluding_layer() -> Div {
+    div().absolute().inset_0().occlude()
+}
+
 /// `content` with a press of one of `buttons` stopped there, so that it doesn't reach the
 /// layer under it.
 fn keeps_presses(content: Div, buttons: &[MouseButton]) -> Div {
@@ -1287,7 +1289,6 @@ mod toolbar;
 mod updates;
 mod welcome;
 mod window_buttons;
-pub(crate) use crate::status_poll::STATUS_INTERVAL;
 pub(crate) use claude_session::find_claude_sessions;
 #[cfg(all(test, unix))]
 pub(crate) use claude_session::set_claude_sessions_folder;

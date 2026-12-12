@@ -138,8 +138,8 @@ fn fish_quoted(bytes: &[u8]) -> String {
 }
 
 /// The control character `character` as fish's escape. Above `\x7f`, fish 3 rejects `\x` and
-/// fish 4 reads it as a byte, so a control character there gets `\u`. An escape is always followed by another escape or a
-/// quote, so a digit after it never joins its number.
+/// fish 4 reads it as a byte, so a control character there gets `\u`. An escape is always
+/// followed by another escape or a quote, so a digit after it never joins its number.
 fn fish_escaped(character: char) -> String {
     match character {
         '\t' => r"\t".to_string(),

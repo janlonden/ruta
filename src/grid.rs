@@ -552,8 +552,8 @@ impl Grid {
 
     /// The grid with a new terminal. In an empty grid it covers the whole grid. Otherwise it
     /// takes the largest hole, and with no hole it splits the focused terminal in half along
-    /// its longer side on screen, with cells of `cell`'s shape, and takes the right or bottom
-    /// half.
+    /// its longer side on screen, with cells of the shape `cell_shape`, and takes the right or
+    /// bottom half.
     ///
     /// # Errors
     ///
@@ -562,9 +562,9 @@ impl Grid {
         &self,
         id: TerminalId,
         focused: Option<TerminalId>,
-        cell: CellShape,
+        cell_shape: CellShape,
     ) -> Result<Grid, Refusal> {
-        self.split(id, focused, Split::LongerSide(cell))
+        self.split(id, focused, Split::LongerSide(cell_shape))
     }
 
     /// The grid with a new terminal as `add` places it, but with the focused terminal split
@@ -645,7 +645,7 @@ impl Grid {
 
     /// The grid with a terminal back at `old`, the rectangle it covered, cut out of the
     /// terminals that grew into it. When that isn't possible, it places the terminal as `add`
-    /// does with cells of `cell`'s shape.
+    /// does with cells of the shape `cell_shape`.
     ///
     /// # Errors
     ///
@@ -655,14 +655,14 @@ impl Grid {
         id: TerminalId,
         old: Rect,
         focused: Option<TerminalId>,
-        cell: CellShape,
+        cell_shape: CellShape,
     ) -> Result<Grid, Refusal> {
         if self.terminals.contains_key(&id) {
             return Err(Refusal::DuplicateTerminal);
         }
         match self.cut_out(old) {
             Some(cut) => Ok(cut.with([(id, old)]).filled()),
-            None => self.add(id, focused, cell),
+            None => self.add(id, focused, cell_shape),
         }
     }
 

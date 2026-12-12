@@ -8,8 +8,9 @@ use std::path::Path;
 
 use gpui::{VisualTestContext, WindowHandle};
 
+use crate::status_poll::STATUS_INTERVAL;
 use crate::testing;
-use crate::window::{RutaWindow, STATUS_INTERVAL};
+use crate::window::RutaWindow;
 
 /// Runs a program at `program` that sleeps, as `sleep` does, in the focused terminal of
 /// `window` and waits until the window's poll has seen it, which starts a read of the settings

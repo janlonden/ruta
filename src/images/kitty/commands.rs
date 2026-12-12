@@ -8,7 +8,9 @@ use alacritty_terminal::term::Term;
 
 use super::{Controls, Data, Error};
 use crate::images::store::{Image, ImageKey, Stored};
-use crate::images::{Forwarding, Graphics, Ran, Transfer, base64, cells, kitty, screen_of};
+use crate::images::{
+    Forwarding, Graphics, Ran, Transfer, TransferData, base64, cells, kitty, screen_of,
+};
 
 impl Graphics {
     /// Runs a command of Kitty's graphics protocol, `command` after its `G`.
@@ -35,7 +37,10 @@ impl Graphics {
                 self.transfer = Some(transfer);
                 return Ran::default();
             }
-            let data = transfer.data.ok_or(kitty::TOO_MUCH_DATA);
+            let data = match transfer.data {
+                TransferData::Held(data) => Ok(data),
+                TransferData::Dropped => Err(kitty::TOO_MUCH_DATA),
+            };
             return Ran {
                 reply: self.complete(term, &transfer.controls, data),
                 forward: None,
@@ -48,7 +53,7 @@ impl Graphics {
                 let transfer = Transfer {
                     controls,
                     control_text: text.to_vec(),
-                    data: Some(Vec::new()),
+                    data: TransferData::Held(Vec::new()),
                 };
                 self.transfer = Some(transfer.with_chunk(&bytes, self.longest_transfer));
                 Ran::default()
