@@ -9,7 +9,7 @@ use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
     App, Bounds, Context, EventEmitter, FocusHandle, Focusable, Hitbox, IntoElement, Pixels, Point,
-    Render, Subscription, Task, Window, div, prelude::*,
+    Render, Subscription, Task, Window, div, prelude::*, px,
 };
 
 use crate::actions::{ScrollPageDown, ScrollPageUp, ScrollToBottom, ScrollToTop, TERMINAL_CONTEXT};
@@ -331,7 +331,9 @@ impl Render for TerminalView {
         self.follow_blink(window, cx);
         // The search row is inside the terminal's focus handle, so the window sees the
         // terminal take the keyboard when the row's field takes it. Its field's own keys are
-        // deeper than the terminal's, so they win while it has the keyboard.
+        // deeper than the terminal's, so they win while it has the keyboard. The row sits on
+        // the terminal's bottom edge, as the title row sits on its top edge, and the space
+        // under the text stays above the row (`docs/design.md`, Look).
         div()
             .size_full()
             .flex()
@@ -352,8 +354,10 @@ impl Render for TerminalView {
             .on_scroll(cx.listener(Self::scroll))
             .child(
                 div()
+                    .debug_selector(|| "terminal-text".into())
                     .flex_1()
                     .min_h_0()
+                    .mb(px(look::terminal_text_insets(cx).padding_bottom))
                     .child(TerminalElement { view: cx.entity() }),
             )
             .children(self.render_search_row(window, cx))

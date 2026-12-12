@@ -252,6 +252,7 @@ impl TerminalView {
         });
         Some(
             div()
+                .debug_selector(|| "search-row".into())
                 // The field lets Enter and Esc go on to the element around it.
                 .on_action(cx.listener(Self::step))
                 .on_action(cx.listener(|this, _: &input::Escape, window, cx| {

@@ -11,7 +11,7 @@ use super::titles::render_mark;
 use crate::actions::{RestoreMinimized, shown_key};
 use crate::arrangement::Arrangement;
 use crate::grid::TerminalId;
-use crate::look::{self, BAR_ITEM_GAP, MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, PART_GAP};
+use crate::look::{self, BAR_ITEM_GAP, MINIMIZED_BAR_PADDING, PART_GAP};
 use crate::over_grid::Transition;
 use crate::status::MinimizedTerminal;
 use crate::toolbar;
@@ -70,7 +70,6 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = look::theme(cx).clone();
-        let title_max = px(look::scaled(MINIMIZED_TITLE_MAX_WIDTH, cx));
         let hidden = minimized.split_off(shown.min(minimized.len()));
         let entries: Vec<_> = minimized
             .into_iter()
@@ -87,8 +86,8 @@ impl RutaWindow {
                     .child(render_mark(terminal.mark, &theme))
                     .child(
                         div()
-                            .max_w(title_max)
-                            .truncate()
+                            .debug_selector(move || format!("minimized-title-{position}"))
+                            .whitespace_nowrap()
                             .child(SharedString::from(terminal.title)),
                     )
                     .children(key.map(|key| look::key_label(&key, &theme, cx)))
