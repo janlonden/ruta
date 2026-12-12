@@ -8,12 +8,12 @@ use gpui::{
     App, Context, Div, FocusHandle, FontWeight, IntoElement, MouseButton, MouseDownEvent,
     SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px,
 };
-use gpui_kit::component::tooltip::Tooltip;
 
 use super::{RutaWindow, window_buttons};
 use crate::actions::{CommandPalette, RestoreMinimized, shown_key};
 use crate::claude_notifications::{self, offer};
 use crate::command::Platform;
+use crate::kit;
 use crate::look::{
     self, BAR_ITEM_GAP, BRANCH_FLOOR, FOLDER_FLOOR, GAP, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH,
     MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_MAX_WIDTH, NOTIFICATIONS_PILL_ICON, PADDING, PART_GAP,
@@ -183,7 +183,7 @@ impl RutaWindow {
             .mr(px(MINIMIZED_BAR_PADDING))
             .child(look::pill(shown, None, look::theme(cx), cx).debug_selector(move || id.into()))
             .when(pill == Pill::Icon, |element| {
-                element.tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+                element.tooltip(move |window, cx| kit::tooltip(label.clone(), window, cx))
             })
     }
 

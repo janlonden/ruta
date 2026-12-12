@@ -182,6 +182,10 @@ pub(crate) const WELCOME_SPACE: f32 = ANSWERS_TOP;
 /// The corner of a row of the palette, the file search and the context menu, of a
 /// confirmation's answer, of an entry of the sidebar and of a pill in the preview.
 pub(crate) const ENTRY_CORNER_RADIUS: f32 = 6.;
+/// How far the gray of the preview's marked line starts before the line's text: the corner of
+/// an entry, so the gray's straight edge starts where the text starts. Jan picked it in
+/// prototype 09.
+pub(crate) const MARKED_ROW_LEAD: f32 = ENTRY_CORNER_RADIUS;
 
 /// The width of the sidebar at the default font size.
 pub(crate) const SIDEBAR_WIDTH: f32 = 260.;

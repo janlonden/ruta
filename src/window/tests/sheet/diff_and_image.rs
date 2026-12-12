@@ -272,3 +272,37 @@ fn a_wide_image_taller_than_the_body_gets_a_sheet_as_wide_as_it_is_drawn() {
         assert!(is_long(&xs, 974), "{xs:?}");
     }
 }
+
+/// Opens a PNG file that holds text, which GPUI can't decode, and returns the rectangle of
+/// device pixels in the body that differ from the sheet once the message shows.
+fn broken_image_message(name: &str, theme: &Theme, dark: bool) -> (Range<u32>, Range<u32>) {
+    let (mut cx, window) = open_first_change(name, dark, |repo| {
+        testing::write(repo, "broken.png", "not a png");
+    });
+    let (xs, ys) = BODY;
+    let not_sheet = |pixel: Rgb| pixel != theme.terminal_background;
+    let mut image = screenshot(&mut cx, window);
+    testing::wait_for("the message shows", || {
+        cx.run_until_parked();
+        repaint(&mut cx, window);
+        image = screenshot(&mut cx, window);
+        area_has(&image, xs.clone(), ys.clone(), not_sheet)
+    });
+    dump(&image, name);
+    extent_where(&image, xs, ys, not_sheet)
+}
+
+/// Whether `extent`'s middle lies within 2 logical pixels of `body`'s middle.
+fn in_the_middle(extent: &Range<u32>, body: &Range<f32>) -> bool {
+    let middle = (extent.start + extent.end) as f32 / 2. / SCALE;
+    (middle - f32::midpoint(body.start, body.end)).abs() <= 2.
+}
+
+#[test]
+fn an_image_that_cant_be_shown_has_its_message_in_the_middle_of_the_body() {
+    for (theme, dark) in [(Theme::light(), false), (Theme::dark(), true)] {
+        let (xs, ys) = broken_image_message(&shot("broken-image", dark), &theme, dark);
+        assert!(in_the_middle(&xs, &BODY.0), "{xs:?}");
+        assert!(in_the_middle(&ys, &BODY.1), "{ys:?}");
+    }
+}
