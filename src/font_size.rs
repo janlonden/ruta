@@ -52,5 +52,12 @@ pub(crate) fn toolbar_height(font_size: f32) -> f32 {
     (TOOLBAR_MINIMUM * scale(font_size)).max(TOOLBAR_MINIMUM)
 }
 
+/// How far below their place at the default font size the macOS window buttons sit at
+/// `font_size`: half of what the toolbar grew, so their middle stays on the toolbar's middle
+/// (`docs/design.md`, Look).
+pub(crate) fn window_buttons_shift(font_size: f32) -> f32 {
+    (toolbar_height(font_size) - TOOLBAR_MINIMUM) / 2.
+}
+
 #[cfg(test)]
 mod tests;

@@ -140,6 +140,41 @@ fn cmd_f_opens_the_search_row_with_the_keyboard(cx: &mut TestAppContext) {
     assert!(!has_keyboard(&window, id, &mut cx));
 }
 
+/// The search row mirrors the title row: its middle is as far from the terminal's bottom edge
+/// as the title row's middle is from the top edge, and the space under the text stays above it
+/// (`docs/design.md`, Look). Checked at the default font size and at 16.
+#[gpui::test]
+fn the_search_row_sits_on_the_bottom_edge_with_the_space_under_the_text_above_it(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-bottom-edge"), cx);
+    let id = focused(&window, &mut cx);
+    press("cmd-f", &mut cx);
+    for change in [0, 4] {
+        cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        cx.run_until_parked();
+        let terminal = cx
+            .debug_bounds(format!("terminal-{}: focused", id.0).leak())
+            .unwrap();
+        let title = cx
+            .debug_bounds(format!("title-row-{}: Idle", id.0).leak())
+            .unwrap();
+        let row = cx.debug_bounds("search-row").unwrap();
+        let text = cx.debug_bounds("terminal-text").unwrap();
+        assert_eq!(row.bottom(), terminal.bottom(), "at a change of {change}");
+        assert_eq!(
+            terminal.bottom() - row.center().y,
+            title.center().y - terminal.top(),
+            "at a change of {change}"
+        );
+        assert_eq!(
+            row.top() - text.bottom(),
+            px(PADDING_BOTTOM),
+            "at a change of {change}"
+        );
+    }
+}
+
 #[gpui::test]
 fn typing_goes_to_the_newest_match_and_scrolls_the_scrollback_to_it(cx: &mut TestAppContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("find-typing"), cx);

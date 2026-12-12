@@ -8,8 +8,8 @@ use std::time::Duration;
 use alacritty_terminal::vte::ansi::Rgb;
 use gpui::{
     App, BoxShadow, Div, Font, FontFallbacks, FontFeatures, FontWeight, Global, Hsla, IntoElement,
-    ParentElement, Pixels, Rgba, SharedString, Styled, TextRun, Window, WindowAppearance, div,
-    point, px,
+    ParentElement, Pixels, Point, Rgba, SharedString, Styled, TextRun, TruncateFrom, Window,
+    WindowAppearance, div, point, px,
 };
 
 use crate::colors::{Theme, mix};
@@ -36,7 +36,7 @@ pub(crate) const CORNER_RADIUS: f32 = 8.;
 /// The space between a terminal's left or right edge and its text, and between the preview's
 /// sheet and its body.
 pub(crate) const PADDING: f32 = 12.;
-/// The space under a terminal's text.
+/// The space under a terminal's text, which stays above the search row while the row is open.
 pub(crate) const PADDING_BOTTOM: f32 = 10.;
 /// The height of the toolbar at the top of the window at the default font size.
 #[cfg(all(test, unix))]
@@ -55,9 +55,10 @@ pub(crate) const MIN_WINDOW_WIDTH: f32 = 400.;
 pub(crate) const MIN_WINDOW_HEIGHT: f32 = 250.;
 /// How far from the window's left edge macOS draws the close, minimize and zoom buttons,
 /// which sit at the toolbar's left end.
-pub(crate) const WINDOW_BUTTONS_X: f32 = 14.;
-/// How far from the window's top edge macOS draws the close, minimize and zoom buttons.
-pub(crate) const WINDOW_BUTTONS_Y: f32 = 13.;
+const WINDOW_BUTTONS_X: f32 = 14.;
+/// How far from the window's top edge macOS draws the close, minimize and zoom buttons at the
+/// default font size, where their middle is on the toolbar's middle.
+const WINDOW_BUTTONS_Y: f32 = 13.;
 /// The width from the left edge of the close button to the right edge of the zoom button.
 /// macOS 26 and later draw buttons 14 pixels wide, with 23 pixels from one button's left edge
 /// to the next. Earlier versions draw smaller buttons, which leaves a wider gap after them.
@@ -89,9 +90,14 @@ pub(crate) const MINIMIZED_BAR_PADDING: f32 = 16.;
 /// The largest part of the toolbar's width right of the sidebar's labels that the minimized
 /// bar takes.
 pub(crate) const MINIMIZED_BAR_MAX_WIDTH: f32 = 0.5;
-/// The widest a minimized terminal's title gets in the minimized bar at the default font size:
-/// 24 characters of SF Mono at 12 pixels, which are 178.03 wide.
+/// The widest a minimized terminal's title shows whole in the minimized bar at the default
+/// font size: 24 characters of SF Mono at 12 pixels, which are 178.03 wide.
 pub(crate) const MINIMIZED_TITLE_MAX_WIDTH: f32 = 179.;
+/// The width that a title wider than `MINIMIZED_TITLE_MAX_WIDTH` is cut to with its ellipsis,
+/// at the default font size: 23 characters of SF Mono at 12 pixels, which are 170.61 wide. So
+/// a cut title shows 22 characters and the ellipsis, as Jan chose from variant A of the
+/// terminal chrome prototype.
+pub(crate) const MINIMIZED_TITLE_CUT_WIDTH: f32 = 171.;
 /// The width the toolbar keeps of the folder before it hides it, at the default font size:
 /// 12 characters of SF Mono at 12 pixels, which are 89.02 wide.
 pub(crate) const FOLDER_FLOOR: f32 = 90.;
@@ -531,14 +537,22 @@ pub(crate) fn toolbar_height(cx: &App) -> f32 {
     font_size::toolbar_height(font_size(cx))
 }
 
+/// Where macOS draws the close, minimize and zoom buttons at the toolbar's left end: their
+/// middle on the toolbar's middle at the font size.
+pub(crate) fn window_buttons_position(cx: &App) -> Point<Pixels> {
+    let y = WINDOW_BUTTONS_Y + font_size::window_buttons_shift(font_size(cx));
+    point(px(WINDOW_BUTTONS_X), px(y))
+}
+
 /// The height of the row above a terminal's text with its mark and title. The search row at
 /// the bottom of a terminal has the same height.
 pub(crate) fn title_row_height(cx: &App) -> f32 {
     scaled(TITLE_ROW_HEIGHT, cx)
 }
 
-/// What lies between a terminal's share of the grid and its text. The window lays a terminal
-/// out by it and measures a new shell's size by it, so the first paint resizes nothing.
+/// What lies between a terminal's share of the grid and its text. The window and the
+/// terminal's view lay a terminal out by it, and the window measures a new shell's size by it,
+/// so the first paint resizes nothing.
 pub(crate) fn terminal_text_insets(cx: &App) -> TextInsets {
     TextInsets {
         gap: GAP,
@@ -628,6 +642,29 @@ pub(crate) fn text_width(text: &str, weight: FontWeight, window: &Window, cx: &A
         .text_system()
         .layout_line(text, px(font_size(cx)), &[run], None);
     f32::from(layout.width)
+}
+
+/// `text` cut at its end to fit in `width` with an ellipsis, as a text element with
+/// `truncate` cuts it, which leaves out the spaces and punctuation before the ellipsis. The
+/// caller decides that `text` needs the cut.
+pub(crate) fn cut_text(text: &str, width: f32, cx: &App) -> SharedString {
+    let run = TextRun {
+        len: text.len(),
+        font: font(cx),
+        color: Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let mut wrapper = cx.text_system().line_wrapper(font(cx), px(font_size(cx)));
+    let (cut, _) = wrapper.truncate_line(
+        SharedString::from(text.to_owned()),
+        px(width),
+        "…",
+        &[run],
+        TruncateFrom::End,
+    );
+    cut
 }
 
 /// The width of what `key_label` draws for `label`.

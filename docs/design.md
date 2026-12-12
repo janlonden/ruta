@@ -88,6 +88,7 @@ The file name of the shell program, in any case and without `.exe`, picks how a 
 ## Find in the scrollback
 
 - `⌘F` on macOS and `Ctrl+Shift+F` on Linux and Windows open the search row at the bottom of the focused terminal, with the keyboard in its field. The row belongs to that one terminal, so it is not a box over the grid, and it stays open while another terminal has the keyboard. `Ctrl+F` on Linux and Windows goes to the program, as Ctrl and a letter do in other terminals. The key on an open row selects its query.
+- The search row has the title row's height and sits on the terminal's bottom edge, as the title row sits on its top edge, so the row's text is as far from the bottom edge as the title is from the top edge. The 10 pixels of space under the terminal's text stay above the row. Jan chose this, variant A of the terminal chrome prototype (commit `bab150e` on the branch `prototype/terminal-chrome`, which never merges), on 2026-12-12.
 - The search covers the scrollback and the screen. On the alternate screen it covers the screen only, because that screen has no scrollback.
 - The query is plain text, with no regex. It ignores case unless it has a capital letter.
 - Each change to the query goes to the most recent match, the one nearest the bottom, highlights it and scrolls the terminal so the match shows. The current match has the yellow of the 16 colors behind it, and its text takes the terminal's background color.
@@ -156,14 +157,14 @@ Claude Code sends nothing to Ruta when it waits for the user, because its defaul
 
 - Minimizing takes a terminal out of the grid. Its process keeps running, and its neighbours share its cells.
 - The minimized bar at the right end of the toolbar lists the minimized terminals. It is empty when no terminal is minimized.
-- The minimized bar takes at most half of the toolbar's width right of the sidebar's labels. A title longer than 24 characters ends in an ellipsis. The mark and the key never shorten.
+- The minimized bar takes at most half of the toolbar's width right of the sidebar's labels. A title longer than 24 characters shows at most its first 22 characters and an ellipsis, with no space or punctuation before the ellipsis. The title takes only the width of what it shows, so the key is as far from a cut title as from a whole one. Jan chose this, variant A of the terminal chrome prototype, on 2026-12-12. The mark and the key never shorten.
 - The bar shows as many whole entries as fit, from the start, and leaves out the rest from the end. A terminal keeps its position and its restore key when the bar leaves it out, and a terminal minimized into a full bar is left out at once.
 - A "+N" entry at the end counts the terminals the bar leaves out. Its mark is the most urgent of their marks: attention, then the cross of a failed command, then the check, then running, then idle. A click on it opens the command palette, which lists the minimized terminals first. A right-click on it does nothing.
 - Restoring a terminal gives it back its old rectangle, cut out of the terminals that grew into it. When that isn't possible, it is placed as a new terminal is: it takes the largest hole of at least 4 by 2 cells, or splits the focused terminal along its longer side when the grid has no such hole.
 
 ## Toolbar
 
-- The toolbar is the top 40 pixels of the window. On macOS it takes the place of the title bar, and the system's close, minimize and zoom buttons sit at its left end.
+- The toolbar is the top 40 pixels of the window. On macOS it takes the place of the title bar, and the system's close, minimize and zoom buttons sit at its left end. Their middle sits on the toolbar's middle at every font size: their top is 13 pixels from the window's top edge at the default size, plus half of what the toolbar grew. Jan chose this, variant A of the terminal chrome prototype, on 2026-12-12.
 - On Windows the toolbar takes the place of the title bar too, and Ruta draws minimize, maximize and close at its right end, after the minimized bar, the update pill and the notifications pill. They look as Windows 11 draws them: each 46 pixels wide and as high as the toolbar, with a glyph of Segoe Fluent Icons, a faint background under the pointer and red behind close. Maximize shows the restore glyph while the window is maximized. A system without Segoe Fluent Icons, such as Windows 10, gets the glyphs drawn as lines. Windows itself handles a click on a button, so Windows 11 shows its snap layouts while the pointer is over maximize.
 - Above the sidebar the toolbar has the sidebar's two labels. In the middle it shows the focused terminal's folder, with `~` for the home folder, then the branch of its repo, and the "Commands" label. At its right end it has the minimized bar, and after it the update pill while there is an Update or an install has changed Ruta's program file (see "Updates"), and the notifications pill while Ruta offers it (see "Claude Code's notifications").
 - The branch is dim, like the folder. A detached HEAD shows the first 7 characters of its commit hash, a repo without commits shows the branch it will commit to, and a folder outside a repo shows no branch. The sidebar reads the branch with the changes, from one `git status`, so a `git switch` shows when the changes list updates.
@@ -179,7 +180,7 @@ Claude Code sends nothing to Ruta when it waits for the user, because its defaul
   8. The notifications pill drops its label and shows only the glyph `●`, with its label in a tooltip.
   9. The notifications pill hides.
   10. The update pill drops its label and shows only the glyph `↓`, with its label in a tooltip.
-- The widths of 12, 16 and 24 characters are those of SF Mono at 12 pixels, and they grow with the font size like the other toolbar sizes.
+- The widths of 12, 16 and 24 characters, and of the 23 that a cut title fills with its ellipsis, are those of SF Mono at 12 pixels, and they grow with the font size like the other toolbar sizes.
 - Dragging the toolbar moves the window. A double click on it does what a double click on a title bar does on macOS, by the system's setting. On Linux and Windows it maximizes the window or restores it.
 
 ## Sidebar
