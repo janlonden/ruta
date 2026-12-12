@@ -157,9 +157,7 @@ fn kitty(random: &mut Random) -> Generated {
             }
         }
         7 => {
-            // A transmission in chunks, with a later chunk after the first. Its chunks stay
-            // small, so how much data a transmission may hold is left out until ticket 0901
-            // decides it.
+            // A transmission in chunks, with a later chunk after the first.
             let encoded = base64::encode(&data);
             let half = encoded.len() / 2 / 4 * 4;
             let mut bytes =
