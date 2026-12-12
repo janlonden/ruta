@@ -538,6 +538,35 @@ fn ssh_that_ends_before_its_local_d_mark_arrives_gets_the_local_exit_status() {
 }
 
 #[test]
+fn a_command_whose_c_mark_arrives_within_one_round_after_the_poll_saw_it_keeps_its_exit_status() {
+    // The round that first saw the command ran a few ms before the shell's C mark reached
+    // the window. A C mark later than one round after it comes from a shell inside the
+    // command.
+    let clock = Clock::new();
+    let place = Place::InActiveWindow;
+    let after_c_mark_at = |started: f32| {
+        let sleep = polled(
+            &Status::new("bash"),
+            found(Some("sleep"), None),
+            place,
+            clock.round(0.),
+        );
+        let report = clock.reported(Some(started), 29.9, ExitStatus::Failed(1));
+        let ended = polled(&sleep, found(None, Some(report)), place, clock.round(30.));
+        polled(&ended, found(None, Some(report)), place, clock.round(30.5))
+    };
+    let raced = after_c_mark_at(0.014);
+    assert_eq!(raced.mark(), Mark::Ended(Ending::Failed));
+    assert_eq!(
+        raced.ended_notification().unwrap().body,
+        "Failed with exit code 1"
+    );
+
+    let inside = after_c_mark_at(0.6);
+    assert_eq!(inside.mark(), Mark::Ended(Ending::Finished));
+}
+
+#[test]
 fn a_command_that_the_poll_first_sees_right_after_another_gets_the_exit_status_of_its_d_mark() {
     // The user typed `npm test` while `make` ran, and the shell started it within one round
     // of the end of `make`, so no round saw the shell idle between the two.
@@ -695,6 +724,29 @@ fn the_notification_keeps_the_title_of_the_run_when_the_shell_sets_its_prompt_ti
     let report = clock.reported(Some(0.), 29.9, ExitStatus::Failed(2));
     let ended = polled(&prompt, found(None, Some(report)), place, clock.round(30.));
     assert_eq!(ended.ended_notification().unwrap().title, "make ~/p");
+}
+
+#[test]
+fn the_ended_mark_titles_the_terminal_with_its_command_before_the_programs_title() {
+    // fish sets the title "~/p" at its prompt, and a rename still wins over the command.
+    let clock = Clock::new();
+    let place = Place::InInactiveWindow;
+    let titled = Status::new("fish").set_program_title(Some("~/p")).unwrap();
+    let ended = after_command(&titled, "make", 30., ExitStatus::Failed(2), place, &clock);
+    assert_eq!(ended.title(), "make");
+    assert_eq!(ended.rename("build").title(), "build");
+    assert_eq!(ended.see().unwrap().title(), "~/p");
+
+    // A command that only its shell's marks reported has no name.
+    let report = clock.reported(Some(0.1), 0.2, ExitStatus::Failed(1));
+    let reported = polled(
+        &titled.minimize(),
+        found(None, Some(report)),
+        place,
+        clock.round(0.5),
+    );
+    assert_eq!(reported.mark(), Mark::Ended(Ending::Failed));
+    assert_eq!(reported.title(), "~/p");
 }
 
 #[test]
