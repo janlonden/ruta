@@ -129,6 +129,22 @@ fn dragging_a_title_onto_another_terminal_swaps_the_two(cx: &mut TestAppContext)
     assert_eq!(rect_of(&window, left, &mut cx), right_rect);
     assert_eq!(rect_of(&window, right, &mut cx), left_rect);
     assert_eq!(focused(&window, &mut cx), left);
+    assert!(has_keyboard(&window, left, &mut cx));
+}
+
+#[gpui::test]
+fn a_press_on_a_title_gives_its_terminal_the_keyboard(cx: &mut TestAppContext) {
+    let (window, mut cx, left) = two_terminals("title-press", cx);
+    let title = grid_point(4., 0., &mut cx) + point(px(0.), px(GAP + TITLE_ROW_HEIGHT / 2.));
+    cx.simulate_click(title, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(focused(&window, &mut cx), left);
+    assert!(has_keyboard(&window, left, &mut cx));
+
+    testing::type_line_at_once("clear; echo title-$((6*7))", &mut cx);
+    wait_for("the shell prints the line", &mut cx, |cx| {
+        screen_text(&window, left, cx).starts_with("title-42")
+    });
 }
 
 #[gpui::test]
