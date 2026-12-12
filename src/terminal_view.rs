@@ -115,6 +115,9 @@ pub(crate) struct TerminalView {
     /// How many times the terminal's text was laid out for a paint.
     #[cfg(all(test, unix))]
     paints: usize,
+    /// How many times the view learned of output that its shell printed.
+    #[cfg(all(test, unix))]
+    outputs: usize,
     _events: Task<()>,
     _focus: [Subscription; 2],
     _release: Subscription,
@@ -192,6 +195,8 @@ impl TerminalView {
             decodes: images::Decodes::default(),
             #[cfg(all(test, unix))]
             paints: 0,
+            #[cfg(all(test, unix))]
+            outputs: 0,
             edge_scroll: None,
             _events: events,
             _focus: focus,
@@ -223,6 +228,12 @@ impl TerminalView {
         self.paints
     }
 
+    /// How many times the view learned of output that its shell printed.
+    #[cfg(all(test, unix))]
+    pub(crate) fn outputs(&self) -> usize {
+        self.outputs
+    }
+
     /// The cursor's character cell in window coordinates from the last paint, or `None` while
     /// the cursor is scrolled out of view.
     #[cfg(all(test, unix))]
@@ -238,6 +249,10 @@ impl TerminalView {
     }
 
     fn handle_event(&mut self, event: FeedEvent, cx: &mut Context<Self>) {
+        #[cfg(all(test, unix))]
+        if event.tells_of_output() {
+            self.outputs += 1;
+        }
         match event {
             FeedEvent::Terminal(event) => self.handle_terminal_event(event, cx),
             FeedEvent::Notification(text) => cx.emit(TerminalEvent::AskedForAttention(Some(text))),

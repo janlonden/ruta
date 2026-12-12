@@ -236,8 +236,19 @@ fn paints(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) -> Vec<
         .unwrap()
 }
 
+/// How many times each of the eight terminals has learned of output of its shell.
+fn outputs(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) -> Vec<usize> {
+    window
+        .read_with(cx, |this, cx| {
+            (1..=8)
+                .map(|id| this.terminal(TerminalId(id)).unwrap().read(cx).outputs())
+                .collect()
+        })
+        .unwrap()
+}
+
 /// The eight terminals of `eight_terminals` in a folder named `name`, with the config file's
-/// `config`, once every shell shows its prompt and has answered the resize of the first paint.
+/// `config`, once every shell shows its prompt.
 fn settled_eight_terminals(
     name: &str,
     config: &str,
@@ -258,11 +269,6 @@ fn settled_eight_terminals(
             })
         },
     );
-    // The shells may still answer the resize of the first paint.
-    for _ in 0..4 {
-        cx.advance_clock(CURSOR_BLINK);
-        cx.run_until_parked();
-    }
     (cx, window)
 }
 
@@ -274,17 +280,26 @@ fn a_phase_of_the_blink_paints_only_the_terminal_whose_cursor_blinks() {
     let focused = window
         .read_with(&cx, |this, _| this.arrangement().focused().unwrap())
         .unwrap();
-
-    let before = paints(&mut cx, window);
-    cx.advance_clock(CURSOR_BLINK);
-    cx.run_until_parked();
-    let after = paints(&mut cx, window);
-
-    let painted: Vec<usize> = after.iter().zip(&before).map(|(a, b)| a - b).collect();
     let expected: Vec<usize> = (1..=8)
         .map(|id| usize::from(TerminalId(id) == focused))
         .collect();
-    assert_eq!(painted, expected);
+
+    // A shell may answer the resize of the first paint after its prompt shows, and the output
+    // paints its terminal in whatever phase it arrives, so the test measures a phase in which
+    // no shell printed.
+    for _ in 0..20 {
+        let before = paints(&mut cx, window);
+        let outputs_before = outputs(&mut cx, window);
+        cx.advance_clock(CURSOR_BLINK);
+        cx.run_until_parked();
+        if outputs(&mut cx, window) == outputs_before {
+            let after = paints(&mut cx, window);
+            let painted: Vec<usize> = after.iter().zip(&before).map(|(a, b)| a - b).collect();
+            assert_eq!(painted, expected);
+            return;
+        }
+    }
+    panic!("a shell printed in each of 20 phases of the blink");
 }
 
 /// A terminal that reuses its last paint draws again when the config file changes its theme,
