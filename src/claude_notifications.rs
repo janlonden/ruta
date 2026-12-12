@@ -116,9 +116,6 @@ pub(crate) fn problems(cx: &App) -> Option<Problems> {
     })
 }
 
-/// Asks the question, and after "Turn on" adds Ruta's hook to the file off the main thread.
-/// "Not now" hides the notifications pill for good, and the state file keeps it from the next
-/// save.
 /// The question's answers as the dialog's buttons. macOS and Windows give Esc only to a cancel
 /// button, and GPUI makes one from a text only when the text is "Cancel".
 fn buttons() -> [PromptButton; 2] {
@@ -131,6 +128,9 @@ fn buttons() -> [PromptButton; 2] {
     })
 }
 
+/// Asks the question, and after "Turn on" adds Ruta's hook to the file off the main thread.
+/// "Not now" hides the notifications pill for good, and the state file keeps it from the next
+/// save.
 pub(crate) fn ask(window: &mut Window, cx: &mut App) {
     let Some(path) = path(cx) else {
         return;
