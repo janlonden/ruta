@@ -104,10 +104,14 @@ fn powershell_reads_a_doubled_single_quote_as_one_and_a_curly_quote_as_a_straigh
 }
 
 #[test]
-fn powershell_gets_a_control_character_as_an_escape_in_double_quotes() {
+fn powershell_gets_a_control_character_as_a_subexpression_in_double_quotes() {
     assert_eq!(
         typed_for(ShellKind::PowerShell, "/tmp/a\tb $x \"y\" `z").as_deref(),
-        Some("\"/tmp/a`u{9}b `$x `\"y`\" ``z\" ")
+        Some("\"/tmp/a$([char]0x9)b `$x `\"y`\" ``z\" ")
+    );
+    assert_eq!(
+        typed_for(ShellKind::PowerShell, "C:\\a\u{85}1").as_deref(),
+        Some("\"C:\\a$([char]0x85)1\" ")
     );
 }
 

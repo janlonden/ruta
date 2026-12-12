@@ -156,8 +156,8 @@ fn is_plain(character: char) -> bool {
 
 /// The path as PowerShell reads it. A path of plain characters stays as it is, so a dropped
 /// program still runs, and a path with another character goes in single quotes. A control
-/// character can't be written inside single quotes, so such a path goes in double quotes with
-/// PowerShell's escapes.
+/// character can't be written inside single quotes, so such a path goes in double quotes, with
+/// a subexpression for each control character and a backtick before each special character.
 fn powershell_quoted(path: &str) -> String {
     if path.chars().all(is_plain_on_windows) {
         return path.to_string();
@@ -180,7 +180,9 @@ fn powershell_quoted(path: &str) -> String {
     let inside: String = path
         .chars()
         .map(|character| match character {
-            control if control.is_control() => format!("`u{{{:x}}}", u32::from(control)),
+            // Windows PowerShell 5.1 has no `` `u{…} `` escape, and it reads a subexpression
+            // as pwsh does.
+            control if control.is_control() => format!("$([char]0x{:x})", u32::from(control)),
             special if "`$\"“”„".contains(special) => format!("`{special}"),
             other => other.to_string(),
         })
