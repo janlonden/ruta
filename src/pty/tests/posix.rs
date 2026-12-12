@@ -4,7 +4,7 @@
 use super::*;
 use alacritty_terminal::event::Event;
 use alacritty_terminal::term::TermMode;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -204,6 +204,25 @@ impl Drop for Readers {
     }
 }
 
+/// The file descriptors of the test program that stay open across an exec, by number. Each
+/// shell that the program starts inherits them, unless the shell closes them. A step of a
+/// GitHub Actions runner gets two such pipes, the ends of the runner's own channel between its
+/// two processes, and passes them on to `cargo test`.
+fn descriptors_kept_across_exec() -> BTreeSet<String> {
+    std::fs::read_dir("/dev/fd")
+        .unwrap()
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.parse().is_ok_and(kept_across_exec))
+        .collect()
+}
+
+/// Whether `fd` is open and lacks close-on-exec.
+fn kept_across_exec(fd: libc::c_int) -> bool {
+    // SAFETY: F_GETFD only reads the flags of `fd`, and a closed `fd` gives -1.
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+    flags >= 0 && flags & libc::FD_CLOEXEC == 0
+}
+
 /// A line that has the shell print `held-<number>` for each of its file descriptors that is a
 /// pipe, each on a line of its own, and then `checked-fds`, which the line that the terminal
 /// echoes doesn't hold.
@@ -211,6 +230,9 @@ const PRINT_HELD_PIPES: &[u8] = b"for f in /dev/fd/*; do [ -p \"$f\" ] && printf
 
 #[test]
 fn a_test_shell_holds_no_pipe_of_a_child_that_another_thread_starts() {
+    // A pipe that the test program held before it started its shells is no pipe of another
+    // thread's child.
+    let inherited = descriptors_kept_across_exec();
     // std on macOS makes a child's pipe and marks it close-on-exec in two steps, and a shell
     // forked between the two keeps the pipe (`docs/facts.md`, macOS). A read of the child's
     // output then waits for the shell to end. Before the shells of `testing::sh` closed what
@@ -233,9 +255,13 @@ fn a_test_shell_holds_no_pipe_of_a_child_that_another_thread_starts() {
         });
         for shell in &shells {
             let screen = screen_text(shell);
+            let held = screen
+                .lines()
+                .filter_map(|line| line.trim_end().strip_prefix("held-"))
+                .any(|fd| !inherited.contains(fd));
             assert!(
-                !screen.lines().any(|line| line.starts_with("held-")),
-                "the shell holds a pipe:\n{screen}"
+                !held,
+                "the shell holds a pipe, and the test program held {inherited:?}:\n{screen}"
             );
         }
     }
