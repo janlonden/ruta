@@ -16,6 +16,7 @@ use crate::actions::{
     CloseFolder, LeaveSidebar, OpenEntry, OpenFolder, SIDEBAR_CONTEXT, SelectNextEntry,
     SelectPreviousEntry,
 };
+use crate::list_view;
 use crate::look::{
     self, ENTRY_CORNER_RADIUS, ENTRY_PADDING, PART_GAP, ROW_HEIGHT, SIDEBAR_INDENT, SIDEBAR_INSET,
 };
@@ -337,13 +338,8 @@ fn render_entry(
                 .min_w_0()
                 .flex()
                 .gap(px(PART_GAP))
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .child(SharedString::from(&shown.name)),
-                )
-                .children(shown.folder.as_ref().map(|folder| {
+                .child(list_view::name_cell(&shown.name))
+                .children(shown.folder_and_old_path.as_ref().map(|folder| {
                     div()
                         .flex_1()
                         .min_w_0()

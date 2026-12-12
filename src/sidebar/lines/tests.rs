@@ -66,7 +66,7 @@ fn a_renamed_change_shows_both_paths_and_its_line_counts() {
     };
     assert_eq!(&*shown.text, "old.rs → new.rs");
     assert_eq!(&*shown.name, "new.rs");
-    assert_eq!(shown.folder.as_deref(), Some("← old.rs"));
+    assert_eq!(shown.folder_and_old_path.as_deref(), Some("← old.rs"));
     assert_eq!(&*shown.mark, "R");
     let counts = shown.lines.as_ref().expect("a change has line counts");
     assert_eq!((&*counts.added, &*counts.removed), ("+1", "−0"));
@@ -87,7 +87,7 @@ fn a_change_shows_its_file_name_first_and_its_folder_after_it() {
         .iter()
         .filter_map(|line| match line {
             Line::Heading(_) => None,
-            Line::Entry { shown, .. } => Some((&*shown.name, shown.folder.as_deref())),
+            Line::Entry { shown, .. } => Some((&*shown.name, shown.folder_and_old_path.as_deref())),
         })
         .collect();
     assert_eq!(
@@ -113,7 +113,7 @@ fn a_change_at_the_root_and_a_file_of_the_tree_have_no_folder() {
                 Line::Heading(_) => None,
                 Line::Entry { shown, .. } => Some((
                     shown.name.to_string(),
-                    shown.folder.as_deref().map(str::to_owned),
+                    shown.folder_and_old_path.as_deref().map(str::to_owned),
                 )),
             })
             .collect()

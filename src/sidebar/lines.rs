@@ -61,7 +61,7 @@ pub(crate) struct ShownEntry {
     /// What the row shows dim after a change's name: its folder, and the old path of a
     /// renamed change. `None` in the file tree and for a change at the root
     /// (`docs/design.md`, Sidebar).
-    pub(crate) folder: Option<Arc<str>>,
+    pub(crate) folder_and_old_path: Option<Arc<str>>,
     /// The added and removed lines of a change.
     pub(crate) lines: Option<LineCounts>,
     /// An ignored file is dim.
@@ -149,27 +149,30 @@ fn shown_entry(entry: &Entry) -> ShownEntry {
                 None => change.path.display().to_string().into(),
             },
             name: file_name(&change.path),
-            folder: change_folder(change),
+            folder_and_old_path: folder_and_old_path(change),
             lines: change.lines.map(|(added, removed)| LineCounts {
                 added: format!("+{added}").into(),
                 removed: format!("−{removed}").into(),
             }),
             dim: false,
         },
-        Entry::File { file, expanded } => ShownEntry {
-            depth: file.depth,
-            mark: match (file.is_folder, expanded) {
-                (true, true) => "▾".into(),
-                (true, false) => "▸".into(),
-                (false, _) => " ".into(),
-            },
-            is_folder: file.is_folder,
-            text: file_name(&file.path),
-            name: file_name(&file.path),
-            folder: None,
-            lines: None,
-            dim: file.ignored,
-        },
+        Entry::File { file, expanded } => {
+            let name = file_name(&file.path);
+            ShownEntry {
+                depth: file.depth,
+                mark: match (file.is_folder, expanded) {
+                    (true, true) => "▾".into(),
+                    (true, false) => "▸".into(),
+                    (false, _) => " ".into(),
+                },
+                is_folder: file.is_folder,
+                text: Arc::clone(&name),
+                name,
+                folder_and_old_path: None,
+                lines: None,
+                dim: file.ignored,
+            }
+        }
     }
 }
 
@@ -182,7 +185,7 @@ fn file_name(path: &Path) -> Arc<str> {
 
 /// The dim part of a change's row. The old path of a rename follows the folder, so the row
 /// cuts it before the folder.
-fn change_folder(change: &Change) -> Option<Arc<str>> {
+fn folder_and_old_path(change: &Change) -> Option<Arc<str>> {
     let folder = change
         .path
         .parent()
