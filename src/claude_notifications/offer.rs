@@ -27,25 +27,29 @@ pub(crate) enum Answer {
 }
 
 impl Answer {
-    /// The answers in the order the dialog shows them.
-    const ALL: [Answer; 2] = [Answer::TurnOn, Answer::NotNow];
+    /// The answers in the order the dialog shows them. The first one is the dialog's default,
+    /// which Return picks.
+    pub(crate) const ALL: [Answer; 2] = [Answer::TurnOn, Answer::NotNow];
 
     /// The answer's text in the dialog.
-    const fn label(self) -> &'static str {
+    pub(crate) const fn label(self) -> &'static str {
         match self {
             Answer::TurnOn => "Turn on",
             Answer::NotNow => "Not now",
         }
     }
 
-    /// The answer that the dialog gives as the position `index` in `ANSWERS`.
+    /// Whether Esc picks the answer, as it picks "Cancel" in Ruta's other questions
+    /// (`docs/design.md`, Mouse).
+    pub(crate) const fn is_cancel(self) -> bool {
+        matches!(self, Answer::NotNow)
+    }
+
+    /// The answer that the dialog gives as the position `index` in `ALL`.
     pub(crate) fn at(index: usize) -> Option<Answer> {
         Answer::ALL.get(index).copied()
     }
 }
-
-/// The texts of the answers, as the dialog takes them.
-pub(crate) const ANSWERS: [&str; 2] = [Answer::ALL[0].label(), Answer::ALL[1].label()];
 
 /// The heading in the problems box when Ruta can't add its hook to the file at `path`.
 pub(crate) fn problem_heading(path: &Path) -> String {
