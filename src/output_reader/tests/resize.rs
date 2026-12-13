@@ -1,0 +1,219 @@
+//! Where the screen sits in a terminal's lines after a resize: a screen with empty rows under
+//! the cursor keeps its top row, and a full screen keeps its last rows.
+
+use std::fmt::Write as _;
+
+use alacritty_terminal::event::VoidListener;
+use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::index::{Column, Line};
+
+use super::*;
+use crate::images;
+use crate::testing::{self, Random};
+
+const DIGITS: &str = "0123456789012345678901234567890123456789012345678901234567890123456789\
+                      012345678901234567890123456789";
+
+/// The output of the ticket's steps: lines that `clear` moves into the scrollback, then a
+/// short line, a line of 100 digits and another short line, with the cursor under them while
+/// a command runs.
+fn cleared_output() -> String {
+    let older = numbered("older", 30);
+    format!("{older}\x1b[H\x1b[2Jfirst-line\r\n{DIGITS}\r\nlast-line\r\n")
+}
+
+/// `count` lines named `name` and their number from 1, each with its line end.
+fn numbered(name: &str, count: usize) -> String {
+    (1..=count).fold(String::new(), |mut output, line| {
+        let _ = write!(output, "{name}-{line}\r\n");
+        output
+    })
+}
+
+fn size(columns: u16, lines: u16) -> Size {
+    Size {
+        columns,
+        lines,
+        ..SIZE
+    }
+}
+
+struct Shown {
+    term: Term<VoidListener>,
+    images: Images,
+}
+
+impl Shown {
+    fn printing(size: Size, output: &str) -> Self {
+        let mut term = new_term(size, SCROLLBACK, VoidListener);
+        let mut parser: Processor<StdSyncHandler> = Processor::new();
+        parser.advance(&mut term, output.as_bytes());
+        Shown {
+            term,
+            images: Images::new(size, images::no_files),
+        }
+    }
+
+    fn resized(mut self, columns: u16, lines: u16) -> Self {
+        resize(&mut self.term, &mut self.images, size(columns, lines));
+        self
+    }
+
+    /// The text of each row of the screen, without the spaces at its end.
+    fn rows(&self) -> Vec<String> {
+        let grid = self.term.grid();
+        (0..grid.screen_lines() as i32)
+            .map(|line| {
+                let row = &grid[Line(line)];
+                let text: String = (0..grid.columns()).map(|c| row[Column(c)].c).collect();
+                text.trim_end().to_owned()
+            })
+            .collect()
+    }
+
+    fn cursor_line(&self) -> i32 {
+        self.term.grid().cursor.point.line.0
+    }
+
+    fn history_size(&self) -> usize {
+        self.term.grid().history_size()
+    }
+}
+
+// alacritty's reflow keeps the cursor on its row and moves the rows that new wraps add into the
+// scrollback, even with empty rows under the cursor (audit finding 0603).
+#[test]
+fn a_narrower_terminal_keeps_its_first_rows_on_the_screen_while_a_command_runs() {
+    let shown = Shown::printing(size(120, 24), &cleared_output()).resized(61, 24);
+    assert_eq!(
+        shown.rows()[..5],
+        ["first-line", &DIGITS[..61], &DIGITS[61..], "last-line", ""]
+    );
+    assert_eq!(shown.cursor_line(), 4);
+}
+
+#[test]
+fn a_narrower_terminal_takes_only_the_empty_rows_under_the_cursor() {
+    let fill = numbered("fill", 17);
+    let output = format!("\x1b[H\x1b[2Jfirst-line\r\n{DIGITS}\r\n{DIGITS}\r\n{DIGITS}\r\n{fill}");
+    let before = Shown::printing(size(120, 24), &output);
+    assert_eq!(before.cursor_line(), 21);
+
+    // The three lines of digits wrap into three more rows, and two empty rows lie under the
+    // cursor, so one row moves into the scrollback.
+    let shown = before.resized(61, 24);
+    assert_eq!(shown.rows()[0], &DIGITS[..61]);
+    assert_eq!(shown.rows()[22], "fill-17");
+    assert_eq!(shown.cursor_line(), 23);
+}
+
+#[test]
+fn a_narrower_and_then_wider_terminal_shows_the_rows_it_showed_before() {
+    let before = Shown::printing(size(120, 24), &cleared_output());
+    let (rows, cursor_line, history_size) =
+        (before.rows(), before.cursor_line(), before.history_size());
+
+    // A larger font size and back gives fewer columns and lines, and then the first ones again.
+    let shown = before.resized(61, 20).resized(120, 24);
+    assert_eq!(shown.rows(), rows);
+    assert_eq!(shown.cursor_line(), cursor_line);
+    assert_eq!(shown.history_size(), history_size);
+}
+
+#[test]
+fn a_taller_terminal_with_empty_rows_under_the_cursor_keeps_its_top_row() {
+    let shown = Shown::printing(size(120, 24), &cleared_output()).resized(120, 30);
+    assert_eq!(shown.rows()[0], "first-line");
+    assert_eq!(shown.cursor_line(), 3);
+}
+
+#[test]
+fn a_taller_full_screen_shows_more_of_the_scrollback_above_its_rows() {
+    let output = numbered("line", 40);
+    let before = Shown::printing(size(120, 24), &output);
+    assert_eq!(before.rows()[0], "line-18");
+
+    let shown = before.resized(120, 30);
+    assert_eq!(shown.rows()[0], "line-12");
+    assert_eq!(shown.cursor_line(), 29);
+}
+
+/// Output of lines of any length, some with wide characters and some without a line end, with
+/// `clear` among them.
+fn generated_output(random: &mut Random) -> String {
+    (0..random.below(60))
+        .map(|_| match random.below(10) {
+            0 => "\x1b[H\x1b[2J".to_owned(),
+            1 => "\r\n".to_owned(),
+            _ => {
+                let line: String = (0..random.below(200))
+                    .map(|i| {
+                        if random.one_in(15) {
+                            '日'
+                        } else {
+                            char::from(b'a' + (i % 26) as u8)
+                        }
+                    })
+                    .collect();
+                let end = if random.one_in(5) { "" } else { "\r\n" };
+                format!("{line}{end}")
+            }
+        })
+        .collect()
+}
+
+fn generated_size(random: &mut Random) -> Size {
+    size(4 + random.below(120) as u16, 2 + random.below(40) as u16)
+}
+
+/// The text of every row from the first of the scrollback down to the last row with text.
+fn rows_from_the_top(term: &Term<VoidListener>) -> Vec<String> {
+    let grid = term.grid();
+    let mut rows: Vec<String> = (grid.topmost_line().0..grid.screen_lines() as i32)
+        .map(|line| {
+            let row = &grid[Line(line)];
+            let text: String = (0..grid.columns()).map(|c| row[Column(c)].c).collect();
+            text.trim_end().to_owned()
+        })
+        .collect();
+    let kept = rows
+        .iter()
+        .rposition(|row| !row.is_empty())
+        .map_or(0, |last| last + 1);
+    rows.truncate(kept);
+    rows
+}
+
+// The screen moves only between the scrollback and the empty rows under the cursor, so a
+// resize keeps every row of text, as alacritty's reflow does. Where the cursor lands can differ
+// from alacritty's, because alacritty's wider grid can move the cursor of a line without an end
+// to a row of its own when rows lie under the cursor, and not when the cursor is on the last row
+// (`docs/facts.md`, alacritty_terminal).
+#[test]
+fn generated_resizes_keep_every_row_of_text_and_the_cursor_on_the_screen() {
+    let mut random = Random(0xBB67_AE85_84CA_A73B);
+    for case in 0..testing::cases(200, 3_000) {
+        let start = generated_size(&mut random);
+        let output = generated_output(&mut random);
+        let mut shown = Shown::printing(start, &output);
+        let mut alacritty = new_term(start, SCROLLBACK, VoidListener);
+        let mut parser: Processor<StdSyncHandler> = Processor::new();
+        parser.advance(&mut alacritty, output.as_bytes());
+        for _ in 0..=random.below(3) {
+            let size = generated_size(&mut random);
+            shown = shown.resized(size.columns, size.lines);
+            alacritty.resize(size);
+            let cursor = shown.term.grid().cursor.point.line.0;
+            assert!(
+                (0..i32::from(size.lines)).contains(&cursor),
+                "case {case}: the cursor is on row {cursor} of {}",
+                size.lines
+            );
+            assert_eq!(
+                rows_from_the_top(&shown.term),
+                rows_from_the_top(&alacritty),
+                "case {case}: {output:?}"
+            );
+        }
+    }
+}

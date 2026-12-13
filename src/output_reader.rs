@@ -224,9 +224,14 @@ fn shell_host_numbers() -> Vec<&'static [u8]> {
 }
 
 /// Reflows `term` to the shell's new `size`, whose character cells size the later placements
-/// of `images`.
+/// of `images`. A screen with empty rows under the cursor keeps its top row
+/// (`docs/design.md`, Terminal features).
 pub(crate) fn resize<L: EventListener>(term: &mut Term<L>, images: &mut Images, size: Size) {
+    let top = top_row::before(term);
     term.resize(size);
+    if let Some(top) = top {
+        top_row::keep(term, top);
+    }
     images.resize(size);
 }
 
@@ -243,6 +248,8 @@ pub(crate) fn clear_scrollback<L: EventListener>(term: &mut Term<L>) {
     }
     term.clear_screen(ClearMode::Saved);
 }
+
+mod top_row;
 
 #[cfg(test)]
 mod tests;

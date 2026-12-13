@@ -498,3 +498,4 @@ fn text_that_looks_like_a_sequence_without_its_escape_gives_nothing() {
 }
 
 mod generated;
+mod resize;

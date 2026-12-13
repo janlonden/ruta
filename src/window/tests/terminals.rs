@@ -367,6 +367,35 @@ fn cmd_d_splits_side_by_side_and_cmd_shift_d_one_above_the_other(cx: &mut TestAp
     );
 }
 
+// alacritty's reflow kept the cursor on its row and moved the rows that new wraps added into the
+// scrollback, so a split hid the first rows of a running command's output (audit finding 0603).
+#[gpui::test]
+fn a_split_keeps_the_first_rows_of_a_running_commands_output_on_the_screen(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("split-running"), cx);
+    let first = focused(&window, &mut cx);
+    let (columns, _) = columns_and_rows(&window, first, &mut cx);
+    // A line one character shorter than the terminal fits on one row until the split halves it.
+    testing::type_line_at_once(
+        &format!(
+            "clear; echo first-$((6*7)); printf '%0{}d\\n' 0; echo last-$((6*7)); read x",
+            columns - 1
+        ),
+        &mut cx,
+    );
+    wait_for("the shell prints the last line", &mut cx, |cx| {
+        screen_text(&window, first, cx).contains("last-42")
+    });
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    wait_for("the split narrows the first terminal", &mut cx, |cx| {
+        columns_and_rows(&window, first, cx).0 < columns
+    });
+    let screen = screen_text(&window, first, &mut cx);
+    assert!(screen.starts_with("first-42"), "{screen}");
+}
+
 #[gpui::test]
 fn a_split_starts_in_the_focused_terminals_folder(cx: &mut TestAppContext) {
     let folder = testing::folder("split-folder");
