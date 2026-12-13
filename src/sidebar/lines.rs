@@ -183,8 +183,8 @@ fn file_name(path: &Path) -> Arc<str> {
         .into()
 }
 
-/// The dim part of a change's row. The old path of a rename follows the folder, so the row
-/// cuts it before the folder.
+/// The dim part of a change's row. The old path of a rename follows the folder, and the row
+/// cuts the part at its start, as the file search cuts a folder.
 fn folder_and_old_path(change: &Change) -> Option<Arc<str>> {
     let folder = change
         .path

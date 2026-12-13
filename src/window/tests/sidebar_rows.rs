@@ -156,7 +156,7 @@ fn a_name_too_long_for_its_row_in_the_file_tree_ends_in_an_ellipsis() {
 }
 
 #[test]
-fn a_change_shows_its_file_name_first_and_its_folder_dim_and_cut_after_it() {
+fn a_change_shows_its_file_name_first_and_its_folder_dim_after_it_with_its_start_cut() {
     let path = "a/very/deep/folder/structure/with/many/levels/file.txt";
     let repo = testing::repo("shot-sidebar-deep-change", &[(path, "a\n")]);
     write(&repo, path, "a\nb\n");
@@ -208,9 +208,22 @@ fn a_change_shows_its_file_name_first_and_its_folder_dim_and_cut_after_it() {
             ),
             "only the dim folder in the look {look:?}"
         );
+        // The end of a path names the folder, so the folder starts with the ellipsis and
+        // keeps its end, as in the file search.
         assert!(
-            ellipsis_at(&image, End::End, folder, line, rows.character, background),
-            "a cut folder in the look {look:?}"
+            ellipsis_at(
+                &image,
+                End::Start,
+                folder.clone(),
+                line.clone(),
+                rows.character,
+                background
+            ),
+            "a folder cut at its start in the look {look:?}"
+        );
+        assert!(
+            !ellipsis_at(&image, End::End, folder, line, rows.character, background),
+            "a folder that keeps its end in the look {look:?}"
         );
     }
 }

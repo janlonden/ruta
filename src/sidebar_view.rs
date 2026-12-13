@@ -339,14 +339,12 @@ fn render_entry(
                 .flex()
                 .gap(px(PART_GAP))
                 .child(list_view::name_cell(&shown.name))
-                .children(shown.folder_and_old_path.as_ref().map(|folder| {
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_color(look::hsla(theme.dim))
-                        .child(SharedString::from(folder))
-                })),
+                .children(
+                    shown
+                        .folder_and_old_path
+                        .as_ref()
+                        .and_then(|folder| list_view::folder_cell(folder, theme)),
+                ),
         )
         .children(shown.lines.as_ref().map(|counts| {
             div()
