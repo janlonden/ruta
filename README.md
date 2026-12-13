@@ -38,12 +38,12 @@ Ruta runs on macOS, Linux and Windows. `docs/config.md` describes the config fil
 
 ## Size
 
-Ruta 0.7.0 for Apple Silicon is a 5.9 MB download, and its app takes 20.1 MB installed. The Intel app is a download of its own. The other terminals' official macOS downloads each hold one app for both Apple Silicon and Intel.
+Ruta 0.7.0 for Apple Silicon is a 6.0 MB download, and its app takes 20.2 MB installed. The Intel app is a download of its own. The other terminals' official macOS downloads each hold one app for both Apple Silicon and Intel.
 
 | App | Version | Download | Installed app |
 | --- | --- | --- | --- |
 | Alacritty | 0.17.0 | 5.9 MB dmg | 14 MB |
-| **Ruta, Apple Silicon** | **0.7.0** | **5.9 MB tar.xz** | **20.1 MB** |
+| **Ruta, Apple Silicon** | **0.7.0** | **6.0 MB tar.xz** | **20.2 MB** |
 | Ghostty | 1.4.0 | 32.5 MB dmg | 67 MB |
 | iTerm2 | 3.7.9 | 74.5 MB zip | 275 MB |
 | Kitty | 0.51.1 | 77.2 MB dmg | 247 MB |
