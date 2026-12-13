@@ -1,6 +1,5 @@
 //! The escape sequences that rebuild the shell host's terminal of a shell in a new terminal:
-//! the scrollback, the screens, the cursor, the modes, the colors and the title, as tmux
-//! sends on attach (ADR 0009). This module is in the pure core.
+//! the scrollback, the screens, the cursor, the modes, the colors and the title (ADR 0009). This module is in the pure core.
 
 use std::fmt::{Display, Write};
 

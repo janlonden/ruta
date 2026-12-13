@@ -394,7 +394,7 @@ impl Element for TerminalElement {
         }
 
         if !marked_text.is_empty() && cursor_visible {
-            // The composing text covers the cursor, underlined, as in other terminals.
+            // The composing text covers the cursor, underlined.
             let mut run = text_run(&base_font, look::hsla(theme.foreground), Flags::UNDERLINE);
             run.len = marked_text.len();
             let line = window.text_system().shape_line(

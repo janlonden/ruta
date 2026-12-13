@@ -19,7 +19,7 @@ pub(crate) fn quoted_path(path: &Path, kind: ShellKind) -> String {
 
 /// The text that a drop of `paths` on a terminal types, quoted for its shell, which
 /// `keys::paste` then sends (`docs/design.md`, Mouse), or `None` for a drop of no paths. A
-/// space follows the last path, as in Terminal.app and iTerm2, so the next word starts apart.
+/// space follows the last path, so the next word starts apart.
 pub(crate) fn dropped_paths(paths: &[PathBuf], kind: ShellKind) -> Option<String> {
     if paths.is_empty() {
         return None;

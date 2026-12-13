@@ -212,8 +212,7 @@ idle_cpu() {
 }
 
 # The shell of the launches that measure number 1: it writes its start time to the file
-# shell-started in HOME and becomes zsh. The competitors' table of docs/performance.md took its
-# launch the same way, because Ghostty and Alacritty write no first frame.
+# shell-started in HOME and becomes zsh.
 cat >"$root/shell.sh" <<'EOF'
 #!/bin/sh
 perl -MTime::HiRes=time -e 'printf "%.6f\n", time' >"$HOME/shell-started.partial"

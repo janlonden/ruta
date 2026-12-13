@@ -10,7 +10,7 @@ Windows has no `/proc/<pid>/cwd` and no `proc_pidinfo`. The process's working fo
 
 ## Considered options
 
-- **A line in the user's PowerShell profile**, as Windows Terminal documents. It works, but the sidebar is wrong until each user finds and adds the line.
+- **A line in the user's PowerShell profile**. It works, but the sidebar is wrong until each user finds and adds the line.
 - **Reading the folder from the process's memory** (`NtQueryInformationProcess` and `ReadProcessMemory`). It needs unsafe calls into undocumented structures and is still wrong for PowerShell.
 - **OSC 133 marks for running and idle.** They need a PSReadLine hook as well as the prompt function. Ruta instead counts a terminal as running while its shell has a child process, which also works for shells without integration.
 

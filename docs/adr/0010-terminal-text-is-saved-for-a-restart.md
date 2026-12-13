@@ -6,7 +6,7 @@ The shell host writes the scrollback and the screen of each parsed terminal (ADR
 
 ## Trade-offs
 
-- **Terminal text on disk, against the secrets it can hold.** A program can print a token or a password, and the file keeps it until the shell ends. Only the current user can open the folder and its files: mode 0700 and 0600 on macOS and Linux, and an access list with only the user's account on Windows. iTerm2 and Ghostty keep their restored text the same way.
+- **Terminal text on disk, against the secrets it can hold.** A program can print a token or a password, and the file keeps it until the shell ends. Only the current user can open the folder and its files: mode 0700 and 0600 on macOS and Linux, and an access list with only the user's account on Windows.
 - **`claude --resume` from an undocumented file, against waiting for a documented way.** `~/.claude/sessions/<pid>.json` is not in Claude Code's docs and can change in any release. `claude agents --json` is documented, but nobody has confirmed that it lists plain interactive sessions. When the file is missing or has no session id, Ruta types nothing, so a change to the file loses the resume and not the text.
 
 ## Considered options

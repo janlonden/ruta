@@ -305,8 +305,7 @@ impl TerminalView {
         cx.notify();
     }
 
-    /// Sends input to the shell. Input clears the selection and scrolls to the bottom, as in
-    /// other terminals.
+    /// Sends input to the shell. Input clears the selection and scrolls to the bottom.
     fn send_input(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
         {
             let mut term = self.pty.term().lock();

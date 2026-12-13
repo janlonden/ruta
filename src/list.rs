@@ -104,7 +104,7 @@ pub(crate) fn previous(index: usize, count: usize) -> usize {
 
 /// The selected row of the palette, the file search or the search in files, the first of the rows
 /// that show, and the part of a row that the wheel turned. The wheel moves the rows and leaves the
-/// selection, as in VS Code's palette, so the first row that shows is state of its own
+/// selection, so the first row that shows is state of its own
 /// (`docs/design.md`, "Command palette").
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Selection {

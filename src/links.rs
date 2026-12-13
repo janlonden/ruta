@@ -200,7 +200,7 @@ pub(crate) struct Places<'a> {
 }
 
 /// Whether `modifiers` are the ones that show and open links: `⌘` alone on macOS and Ctrl
-/// alone on Linux and Windows, as in Ghostty.
+/// alone on Linux and Windows.
 pub(crate) fn is_link_modifier(modifiers: Modifiers, platform: Platform) -> bool {
     let link = match platform {
         Platform::MacOs => Modifiers {
@@ -668,7 +668,7 @@ fn starts_with(line: &[Character], prefix: &str) -> bool {
 }
 
 /// Whether `symbol` can be part of a URL in the text. White space, control characters, quotes
-/// and the brackets that usually surround a URL end it, as in Alacritty.
+/// and the brackets that usually surround a URL end it.
 fn is_url_character(symbol: char) -> bool {
     !symbol.is_whitespace() && !symbol.is_control() && !"<>\"{}|^`⟨⟩".contains(symbol)
 }

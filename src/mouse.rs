@@ -285,7 +285,7 @@ struct Report {
 }
 
 /// Whether clicks, drags and the wheel inside the text go to the program instead of selecting
-/// and scrolling. Shift held down selects, as in other terminals.
+/// and scrolling. Shift held down selects.
 fn goes_to_program(mode: TermMode, shift: bool) -> bool {
     mode.intersects(TermMode::MOUSE_MODE) && !shift
 }
