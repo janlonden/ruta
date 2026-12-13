@@ -176,6 +176,8 @@ fn open_in_editor_from_a_preview_opened_at_a_line_passes_the_line_and_the_column
 /// the sidebar. The sheet spans x = 288 to 689, its text starts at x = 300, and the line
 /// numbers end before x = 345.
 mod screenshots {
+    use gpui::{Modifiers, PlatformInput, ScrollDelta, ScrollEvent, TouchPhase, point};
+
     use super::*;
     use crate::colors::Theme;
 
@@ -354,5 +356,105 @@ mod screenshots {
             &Theme::dark(),
             true,
         );
+    }
+
+    /// Sixty lines, each with an indent of 4 spaces and tall letters, so the ink of a line
+    /// reaches the place where the preview cuts it.
+    fn tall_lines() -> String {
+        "    MMMMMMMM\n".repeat(60)
+    }
+
+    /// The marked line of the preview in a screenshot window.
+    fn marked(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) -> MarkedLine {
+        window
+            .read_with(cx, |this, cx| {
+                this.preview()
+                    .and_then(|view| view.read(cx).marked_line(cx))
+            })
+            .unwrap()
+            .expect("the preview marks a line")
+    }
+
+    /// Turns the wheel over the marked line until its bottom sits an eighth of its height below
+    /// the top of Kit's text, where Kit still lays it out. Kit lays out the text below a padding
+    /// narrower than a line, so the line is then half under the sheet's title row.
+    fn scroll_under_the_title_row(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) {
+        for _ in 0..4 {
+            let line = marked(cx, window);
+            let height = line.bottom - line.top;
+            let goal = line.text_top - 0.875 * height;
+            if (line.top - goal).abs() < 0.5 {
+                return;
+            }
+            let at = point(px(line.glyph_x), px(f32::midpoint(line.top, line.bottom)));
+            let event = ScrollEvent {
+                position: at,
+                delta: ScrollDelta::Lines(point(0., (goal - line.top) / height)),
+                modifiers: Modifiers::default(),
+                touch_phase: TouchPhase::Moved,
+                ..Default::default()
+            };
+            send(cx, window, PlatformInput::Scroll(event));
+            repaint(cx, window);
+        }
+        panic!("the wheel doesn't bring the line under the title row");
+    }
+
+    #[test]
+    fn a_marked_line_half_under_the_title_row_has_its_gray_on_the_part_that_shows() {
+        let repo = testing::repo("shot-at-a-line-under-title", &[("a.txt", &tall_lines())]);
+        let (mut cx, window) = screenshot_window_with_sidebar(&repo);
+        wait_until("the sidebar lists the file", &mut cx, window, |this, cx| {
+            this.sidebar(cx).location().is_some()
+        });
+        for (index, look) in LOOKS.into_iter().enumerate() {
+            set_look(&mut cx, window, look);
+            // The scroll of the last look may have left the line out of the text at this
+            // font size, so the preview opens again.
+            window
+                .update(&mut cx, |this, window, cx| {
+                    let at = Position {
+                        line: 30,
+                        column: None,
+                    };
+                    let target = Target::File(repo.join("a.txt"));
+                    this.open_preview(target, Some(at), Opener::Terminal, window, cx);
+                })
+                .unwrap();
+            wait_until("the preview marks the line", &mut cx, window, |this, cx| {
+                this.preview()
+                    .is_some_and(|view| view.read(cx).marked_line(cx).is_some())
+            });
+            scroll_under_the_title_row(&mut cx, window);
+            let line = marked(&mut cx, window);
+            let image = screenshot(&mut cx, window);
+            dump(&image, &format!("at-a-line-under-title-{index}"));
+            let theme = cx.update(|cx| look::theme(cx).clone());
+            let selection = rgb(look::selection(&theme, theme.terminal_background));
+            let letters = line.glyph_x..line.glyph_x + 40.;
+            let ink = |rows: Range<f32>| {
+                let (_, ys) = extent_where(&image, letters.clone(), rows, ink_on(selection));
+                ys.start as f32 / SCALE..ys.end as f32 / SCALE
+            };
+            // The line below shows whole, so the marked line shows less of its letters.
+            let shown = ink(line.top..line.bottom);
+            let whole = ink(line.bottom..2. * line.bottom - line.top);
+            assert!(
+                shown.end - shown.start < whole.end - whole.start - 1.,
+                "the line is cut in the look {look:?}"
+            );
+            // The indent holds no glyph, so its gray shows where the text is cut.
+            let indent = (line.text_x * SCALE).ceil() / SCALE..line.glyph_x;
+            assert!(
+                area_is(&image, indent.clone(), shown.start..line.bottom, selection),
+                "the gray covers the part that shows in the look {look:?}"
+            );
+            let (_, gray) = extent_where(&image, indent, line.top..line.bottom, is(selection));
+            assert_eq!(
+                gray.start as f32 / SCALE,
+                shown.start,
+                "the gray starts where the text is cut in the look {look:?}"
+            );
+        }
     }
 }

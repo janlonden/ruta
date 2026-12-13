@@ -97,15 +97,19 @@ impl Mark {
     /// own band of a row starts at the editor's left edge, across the line number. It paints
     /// after every element has prepainted, so it reads the editor's layout of this frame, and
     /// before the editor paints, so the text lies over it.
+    ///
+    /// The element fills the body, as the editor does. Kit cuts the text at the editor's edges
+    /// and lays it out inside a padding, so the band is cut at the element's edges, which are
+    /// the editor's, and not at the text's layout (`text_bounds`). Kit's search bar takes the
+    /// top of the editor, and its background covers the band.
     pub(super) fn band(&self, editor: &Entity<EditorState>) -> impl IntoElement + use<> {
         let (editor, row) = (editor.clone(), self.row.clone());
         canvas(
             |_, _, _| {},
-            move |_, (), window, cx| {
+            move |body, (), window, cx| {
                 let state = editor.read(cx);
                 let start = state.text().line_start_offset(row.get());
-                let (Some(body), Some(line), Some(text)) = (
-                    state.text_bounds(),
+                let (Some(line), Some(text)) = (
                     state.row_bounds(row.get()),
                     state.range_to_bounds(&(start..start)),
                 ) else {
@@ -137,6 +141,11 @@ pub(crate) struct MarkedLine {
     pub(crate) text_x: f32,
     /// The window's x where the line's first glyph that isn't a space or a tab starts.
     pub(crate) glyph_x: f32,
+    /// The window's y of the line's top and bottom.
+    pub(crate) top: f32,
+    pub(crate) bottom: f32,
+    /// The window's y where GPUI Kit lays out the editor's text, below the editor's padding.
+    pub(crate) text_top: f32,
 }
 
 #[cfg(all(test, unix))]
@@ -169,6 +178,9 @@ impl Mark {
             place: (bounds.top() - body.top()) / body.size.height,
             text_x: x(start)?,
             glyph_x: x(start + indent)?,
+            top: f32::from(bounds.top()),
+            bottom: f32::from(bounds.bottom()),
+            text_top: f32::from(body.top()),
         })
     }
 }
