@@ -195,3 +195,19 @@ fn shift_and_a_right_click_in_mouse_mode_open_the_menu(cx: &mut TestAppContext) 
     assert!(menu_labels(&window, &mut cx).is_some());
     assert!(!screen_text(&window, id, &mut cx).contains("^[["));
 }
+
+#[gpui::test]
+fn a_menu_moved_inside_the_window_ends_where_the_terminals_end(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("text-menu-edge"), cx);
+    let id = focused(&window, &mut cx);
+    let terminal = bounds(format!("terminal-{}: focused", id.0).leak(), &mut cx);
+    // A right-click in the text near the bottom right corner, where the menu has no room.
+    right_click(
+        terminal.bottom_right() - gpui::point(px(30.), px(30.)),
+        &mut cx,
+    );
+    assert!(menu_labels(&window, &mut cx).is_some());
+    let menu = bounds("menu", &mut cx);
+    assert_eq!(menu.right(), terminal.right());
+    assert_eq!(menu.bottom(), terminal.bottom());
+}

@@ -173,8 +173,10 @@ pub(crate) const ROW_GAP: f32 = 16.;
 /// The width of the context menu at the default font size, wide enough for the longest
 /// label next to a Linux key.
 pub(crate) const MENU_WIDTH: f32 = 340.;
-/// The least space between the context menu and the window's edge.
-pub(crate) const MENU_MARGIN: f32 = 4.;
+/// The least space between the context menu and the window's edge. It is how far the
+/// terminals' boxes are from the window's edges, so a menu moved inside the window ends where
+/// the terminals end.
+pub(crate) const MENU_MARGIN: f32 = 2. * GAP;
 /// The width of a confirmation at the default font size.
 pub(crate) const CONFIRMATION_WIDTH: f32 = 420.;
 /// The space between a confirmation's edge and its content.
