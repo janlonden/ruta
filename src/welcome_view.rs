@@ -3,8 +3,8 @@
 //! the action row that runs, which the window carries out after it closes the box.
 
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement, Render,
-    SharedString, Subscription, Window, div, prelude::*, px,
+    App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, SharedString,
+    Subscription, Window, div, prelude::*, px,
 };
 
 use crate::actions::PALETTE_CONTEXT;
@@ -15,7 +15,7 @@ use crate::list_view::{
 };
 use crate::look::{
     self, CONFIRMATION_WIDTH, LIST_PADDING, PART_GAP, QUERY_PADDING_BOTTOM, QUERY_PADDING_TOP,
-    QUERY_PADDING_X, WELCOME_SPACE,
+    QUERY_PADDING_X, WELCOME_HEADING_WEIGHT, WELCOME_SPACE,
 };
 use crate::settings;
 use crate::welcome::{self, ActionRow, HEADING, KeyRow, NOTE, Welcome};
@@ -150,7 +150,7 @@ impl Render for WelcomeView {
                     .px(px(QUERY_PADDING_X))
                     .pt(px(QUERY_PADDING_TOP))
                     .pb(px(QUERY_PADDING_BOTTOM))
-                    .font_weight(FontWeight::MEDIUM)
+                    .font_weight(WELCOME_HEADING_WEIGHT)
                     .child(HEADING),
             )
             .child(

@@ -7,9 +7,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, Context, Entity, EventEmitter, FocusHandle, FontWeight, ImageCacheError, ImageSource,
-    IntoElement, KeyDownEvent, ListOffset, Render, ScrollEvent, SharedString, SharedUri,
-    StyleRefinement, Task, WeakEntity, Window, div, prelude::*, px, relative, rems,
+    App, Context, Entity, EventEmitter, FocusHandle, ImageCacheError, ImageSource, IntoElement,
+    KeyDownEvent, ListOffset, Render, ScrollEvent, SharedString, SharedUri, StyleRefinement, Task,
+    WeakEntity, Window, div, prelude::*, px, relative, rems,
 };
 use gpui_kit::base::TextSelectionLayer;
 use gpui_kit::base::text::{
@@ -21,10 +21,11 @@ use gpui_kit::component::text::FrontmatterPlugin;
 use crate::colors::Theme;
 use crate::kit;
 use crate::look::{
-    self, CORNER_RADIUS, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX, MARKDOWN_BAR_THICKNESS,
-    MARKDOWN_BOX_MIX, MARKDOWN_BOX_PADDING_X, MARKDOWN_BOX_PADDING_Y, MARKDOWN_FONT,
-    MARKDOWN_LINE_HEIGHT, MARKDOWN_PADDING, PADDING, QUOTE_BAR_MIX, QUOTE_TEXT_MIX, RULE_MIX,
-    RULE_SPACE, RULE_WIDTH, TABLE_HEAD_MIX,
+    self, CORNER_RADIUS, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX, LARGE_HEADING_WEIGHT,
+    LOWER_HEADING_WEIGHT, MARKDOWN_BAR_THICKNESS, MARKDOWN_BOX_MIX, MARKDOWN_BOX_PADDING_X,
+    MARKDOWN_BOX_PADDING_Y, MARKDOWN_FONT, MARKDOWN_LINE_HEIGHT, MARKDOWN_PADDING, PADDING,
+    QUOTE_BAR_MIX, QUOTE_TEXT_MIX, RULE_MIX, RULE_SPACE, RULE_WIDTH, TABLE_HEAD_MIX,
+    TABLE_HEAD_WEIGHT,
 };
 use crate::markdown::{self, Heading, Images, Scroll, link};
 use crate::settings;
@@ -596,7 +597,7 @@ fn style(window: &Window, cx: &App) -> TextViewStyle {
                 .bg(look::text_mix(theme, TABLE_HEAD_MIX))
                 .border_color(gpui::transparent_black())
                 .text_color(dim)
-                .font_weight(FontWeight::MEDIUM),
+                .font_weight(TABLE_HEAD_WEIGHT),
         )
         .with_table_cell(
             StyleRefinement::default()
@@ -612,8 +613,8 @@ fn style(window: &Window, cx: &App) -> TextViewStyle {
             let heading = markdown::heading(level);
             // The lower headings stand apart from the prose by weight and color, not size.
             let (weight, color) = match heading {
-                Heading::Large(_) => (FontWeight::SEMIBOLD, foreground),
-                Heading::Lower => (FontWeight::MEDIUM, dim),
+                Heading::Large(_) => (LARGE_HEADING_WEIGHT, foreground),
+                Heading::Lower => (LOWER_HEADING_WEIGHT, dim),
             };
             StyleRefinement::default()
                 .text_size(px(body * look::markdown_heading_scale(heading)))

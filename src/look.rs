@@ -304,6 +304,38 @@ pub(crate) const TASK_BOX_GAP: f32 = 8.;
 /// side of the box's inside from its top left corner.
 pub(crate) const TASK_CHECK: [(f32, f32); 3] = [(0.24, 0.52), (0.42, 0.7), (0.76, 0.3)];
 
+/// The weight of the one font, which all text has unless a weight below gives it its own.
+pub(crate) const TEXT_WEIGHT: FontWeight = FontWeight::NORMAL;
+/// The weight of terminal text that the shell marks bold.
+pub(crate) const BOLD_TEXT_WEIGHT: FontWeight = FontWeight::BOLD;
+/// The weight of a terminal's title in its title row.
+pub(crate) const TITLE_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of the sidebar's label in the toolbar that names the current view.
+pub(crate) const CURRENT_VIEW_LABEL_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of the last key of a key label, such as `P` in `⇧⌘P`, because the eye looks for
+/// the letter.
+pub(crate) const KEY_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of the current one of a few options in a row: a value of a selected choice in
+/// the settings sheet, and "Light" or "Dark" in "Choose theme".
+pub(crate) const CURRENT_OPTION_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of a confirmation's message.
+pub(crate) const CONFIRMATION_MESSAGE_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of a file's name beside its dim folder: in the preview's title row and in a
+/// heading of the search in files.
+pub(crate) const FILE_NAME_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of the heading "Welcome to Ruta".
+pub(crate) const WELCOME_HEADING_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of the config key at the top of the settings sheet's explanation.
+pub(crate) const CONFIG_KEY_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of each match in a line of the search in files.
+pub(crate) const MATCH_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of a table's head row in Rendered Markdown.
+pub(crate) const TABLE_HEAD_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of the headings of levels 1 to 3 of Rendered Markdown.
+pub(crate) const LARGE_HEADING_WEIGHT: FontWeight = FontWeight::SEMIBOLD;
+/// The weight of the headings of levels 4 to 6 of Rendered Markdown.
+pub(crate) const LOWER_HEADING_WEIGHT: FontWeight = FontWeight::MEDIUM;
+
 /// How much of the text color a selected entry's background has.
 pub(crate) const SELECTION_STRENGTH: f32 = 0.06;
 
@@ -449,6 +481,7 @@ pub(crate) fn font(cx: &App) -> Font {
     let config = settings::config(cx);
     let fallbacks = &config.font_fallbacks;
     Font {
+        weight: TEXT_WEIGHT,
         fallbacks: (!fallbacks.is_empty()).then(|| FontFallbacks(Arc::clone(fallbacks))),
         features: if config.ligatures {
             FontFeatures::default()
@@ -622,7 +655,7 @@ pub(crate) fn key_label(label: &KeyLabel, theme: &Theme, cx: &App) -> Div {
         .child(
             div()
                 .text_color(hsla(theme.foreground))
-                .font_weight(FontWeight::MEDIUM)
+                .font_weight(KEY_WEIGHT)
                 .child(SharedString::from(label.key())),
         )
 }
@@ -686,9 +719,9 @@ pub(crate) fn key_label_width(label: &KeyLabel, window: &Window, cx: &App) -> f3
     let width = |text: &str, weight| text_width(text, weight, window, cx);
     let symbols: f32 = label
         .symbols()
-        .map(|symbol| width(symbol, FontWeight::NORMAL) + scaled(KEY_SYMBOL_GAP, cx))
+        .map(|symbol| width(symbol, TEXT_WEIGHT) + scaled(KEY_SYMBOL_GAP, cx))
         .sum();
-    width(label.plain(), FontWeight::NORMAL) + symbols + width(label.key(), FontWeight::MEDIUM)
+    width(label.plain(), TEXT_WEIGHT) + symbols + width(label.key(), KEY_WEIGHT)
 }
 
 /// One of a few options in a row, such as "Light" and "Dark" in "Choose theme" or `on` and
@@ -701,7 +734,7 @@ pub(crate) fn option_label(is_current: bool, theme: &Theme) -> Div {
         theme.dim
     }));
     if is_current {
-        label.font_weight(FontWeight::MEDIUM)
+        label.font_weight(CURRENT_OPTION_WEIGHT)
     } else {
         label
     }
@@ -715,7 +748,7 @@ pub(crate) fn pill_widths(
     cx: &App,
 ) -> PillWidths {
     PillWidths {
-        label: text_width(label, FontWeight::NORMAL, window, cx) + 2. * PILL_PADDING_X,
+        label: text_width(label, TEXT_WEIGHT, window, cx) + 2. * PILL_PADDING_X,
         key: key_width(key, window, cx),
     }
 }
