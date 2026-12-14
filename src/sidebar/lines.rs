@@ -9,6 +9,10 @@ use std::sync::Arc;
 use super::{Entry, Sidebar, VIEWS, View};
 use crate::git::{Area, Change};
 
+/// The mark before an open folder's name. Its width sets the file tree's indent, because a
+/// folder's children start under the folder's name.
+pub(crate) const OPEN_FOLDER_MARK: &str = "▾";
+
 /// One line of the sidebar's list.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Line {
@@ -161,7 +165,7 @@ fn shown_entry(entry: &Entry) -> ShownEntry {
             ShownEntry {
                 depth: file.depth,
                 mark: match (file.is_folder, expanded) {
-                    (true, true) => "▾".into(),
+                    (true, true) => OPEN_FOLDER_MARK.into(),
                     (true, false) => "▸".into(),
                     (false, _) => " ".into(),
                 },

@@ -478,6 +478,8 @@ The look is variant C of the look prototype, with the hairlines taken out as in 
 - In a terminal without the focus the title is dim. Everything under the title row is drawn at full opacity, as in the focused terminal.
 - The toolbar and the sidebar have the window's background, and no line separates them from the grid.
 - The sidebar's first row, an entry or a heading of the changes list, starts level with the grid's top edge, where the first terminal starts. The space between the sidebar's entries and the grid equals the space between two terminals, 6 pixels.
+- A folder's children start their arrow where the folder's name starts, at every font size. Each level of the file tree is indented by the width of the arrow in the one font and the 6 pixels between the arrow and the name.
+- A dragged sidebar entry is a box over the grid as high as an entry, with its name in the middle and 8 pixels left and right of it, as in the entry.
 - Nothing is drawn during a resize: no grid lines and no size. The terminals follow the edge and stop at the cells.
 - The accent color marks a running terminal, the selected text, and the terminal that a dragged title would swap with.
 - A selected entry of the sidebar, the palette, the file search or the search in files has a faint gray background. While the sidebar has the keyboard, its selected entry has the background of a box over the grid: white in light mode and one step brighter than the focused terminal in dark mode. The sidebar's selected entry keeps its background under the pointer, so a click on an entry shows at once that the sidebar has the keyboard. Jan chose this, variant B of the sidebar rows prototype (commit `4df5698` on the branch `prototype/sidebar-rows`, which never merges), on 2026-12-12.

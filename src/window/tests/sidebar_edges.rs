@@ -1,9 +1,11 @@
 //! The sidebar's rows line up with the grid: the first row starts level with the first
-//! terminal's top, and the entries end as far from the grid as terminals are from each other
-//! (`docs/design.md`, Look).
+//! terminal's top, and the entries end as far from the grid as terminals are from each other.
+//! A folder's children start their arrow where its name starts, and a dragged entry has an
+//! entry's height (`docs/design.md`, Look).
 
-use gpui::{Bounds, TestAppContext};
+use gpui::{Bounds, Modifiers, MouseButton, TestAppContext, point};
 
+use super::toolbar::app_with_real_text;
 use super::*;
 use crate::actions::{ShowChangesList, ShowFileTree};
 use crate::testing::write;
@@ -73,4 +75,61 @@ fn a_selected_entry_ends_as_far_from_the_grid_as_terminals_are_from_each_other(
     let first = terminal_bounds(left, "unfocused", &mut cx);
     let second = terminal_bounds(right, "focused", &mut cx);
     assert_eq!(first.left() - entry.right(), second.left() - first.right());
+}
+
+#[test]
+fn a_folders_child_starts_its_arrow_where_the_folders_name_starts_at_12_and_16() {
+    let mut app = app_with_real_text();
+    let repo = testing::repo("sidebar-edges-indent", &[("src/util/lib.rs", "")]);
+    let (window, mut cx) = open(&repo, &mut app);
+    wait_for("the sidebar lists the folder", &mut cx, |cx| {
+        entries(&window, cx) == ["src"]
+    });
+    click_at(bounds("sidebar-arrow-0", &mut cx).center(), 1, &mut cx);
+    wait_for("the folder opens", &mut cx, |cx| {
+        entries(&window, cx) == ["src", "src/util"]
+    });
+    for change in [0, 4] {
+        cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        assert_eq!(
+            bounds("sidebar-arrow-1", &mut cx).left(),
+            bounds("sidebar-name-0", &mut cx).left(),
+            "at a change of {change}"
+        );
+    }
+}
+
+#[test]
+fn a_dragged_entry_is_as_high_as_an_entry_with_its_name_in_the_middle_at_12_and_16() {
+    let mut app = app_with_real_text();
+    let repo = testing::repo("sidebar-edges-dragged", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, &mut app);
+    wait_for("the sidebar lists the file", &mut cx, |cx| {
+        entries(&window, cx) == ["a.txt"]
+    });
+    for change in [0, 4] {
+        cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        let entry = bounds("sidebar-entry-0", &mut cx);
+        let from = entry.center();
+        let to = point(from.x + px(200.), from.y + px(100.));
+        cx.simulate_mouse_move(from, None, Modifiers::default());
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+        let dragged = bounds("sidebar-dragged-entry", &mut cx);
+        let name = bounds("sidebar-dragged-name", &mut cx);
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        assert_eq!(
+            dragged.size.height, entry.size.height,
+            "the height at a change of {change}"
+        );
+        // The layout rounds each edge to a device pixel, half a pixel on the test's screen,
+        // so the space above and under the name may differ by that.
+        let above = f32::from(name.top() - dragged.top());
+        let under = f32::from(dragged.bottom() - name.bottom());
+        assert!(
+            (above - under).abs() <= 0.5,
+            "at a change of {change} the name has {above} above it and {under} under it"
+        );
+    }
 }

@@ -17,6 +17,7 @@ use crate::config::{self, KeyLabel};
 use crate::markdown::task::Gap;
 use crate::markdown::{Heading, LargeHeading};
 use crate::preview::PillWidths;
+use crate::sidebar::OPEN_FOLDER_MARK;
 use crate::terminal_size::TextInsets;
 use crate::themes::{Appearance, ThemeMode};
 use crate::{font_size, settings, theme_trial};
@@ -204,8 +205,6 @@ pub(crate) const SIDEBAR_TOP_INSET: f32 = GAP;
 /// terminal, it puts the entries as far from the grid as two terminals are from each other
 /// (`docs/design.md`, Look).
 pub(crate) const SIDEBAR_RIGHT_INSET: f32 = GAP;
-/// How far each level of the file tree is indented.
-pub(crate) const SIDEBAR_INDENT: f32 = 14.;
 /// The space between the left or right edge of a sidebar entry or heading and its content.
 pub(crate) const ENTRY_PADDING: f32 = 8.;
 /// The space between the parts of a title, an entry or an action: a mark, a text, a key and
@@ -678,6 +677,14 @@ pub(crate) fn character_width(window: &Window, cx: &App) -> Pixels {
     text_system
         .advance(font_id, px(font_size(cx)), 'm')
         .map_or(px(FALLBACK_CHARACTER_CELL_WIDTH), |advance| advance.width)
+}
+
+/// How far each level of the file tree is indented: the box of an open folder's mark in the
+/// one font at the font size, and `PART_GAP`. So a folder's children start their mark where
+/// the folder's name starts, at every font size. A text element rounds its width up to a whole
+/// pixel, so the mark's box is its advance rounded up.
+pub(crate) fn sidebar_indent(window: &Window, cx: &App) -> f32 {
+    text_width(OPEN_FOLDER_MARK, TEXT_WEIGHT, window, cx).ceil() + PART_GAP
 }
 
 /// The width of `text` in the one font at the font size and `weight`, as a text element draws
