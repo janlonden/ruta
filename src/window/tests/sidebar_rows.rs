@@ -9,7 +9,9 @@ use gpui::{
 
 use super::*;
 use crate::actions::ShowChangesList;
-use crate::look::{self, ENTRY_PADDING, PART_GAP, ROW_HEIGHT, SIDEBAR_INSET, SIDEBAR_WIDTH};
+use crate::look::{
+    self, ENTRY_PADDING, PART_GAP, ROW_HEIGHT, SIDEBAR_INSET, SIDEBAR_TOP_INSET, SIDEBAR_WIDTH,
+};
 use crate::testing::write;
 
 /// Where the sidebar's lines lie at the current font size, and the width of a character, in
@@ -24,7 +26,7 @@ struct Rows {
 impl Rows {
     fn of(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) -> Rows {
         cx.update_window(window.into(), |_, window, cx| Rows {
-            top: look::toolbar_height(cx),
+            top: look::toolbar_height(cx) + SIDEBAR_TOP_INSET,
             height: look::scaled(ROW_HEIGHT, cx),
             width: look::scaled(SIDEBAR_WIDTH, cx),
             character: look::text_width("m", FontWeight::NORMAL, window, cx),

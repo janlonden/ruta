@@ -196,8 +196,16 @@ pub(crate) const MARKED_ROW_LEAD: f32 = ENTRY_CORNER_RADIUS;
 
 /// The width of the sidebar at the default font size.
 pub(crate) const SIDEBAR_WIDTH: f32 = 260.;
-/// The space between the sidebar's edges and its entries, and under its last entry.
+/// The space between the sidebar's left edge and its entries, and under its last entry. It
+/// matches how far the terminals' boxes are from the window's left and bottom edges.
 pub(crate) const SIDEBAR_INSET: f32 = 2. * GAP;
+/// The space above the sidebar's first row. It is the gap above each terminal, so the first
+/// row starts level with the first terminal's top (`docs/design.md`, Look).
+pub(crate) const SIDEBAR_TOP_INSET: f32 = GAP;
+/// The space between the sidebar's right edge and its entries. With the gap left of each
+/// terminal, it puts the entries as far from the grid as two terminals are from each other
+/// (`docs/design.md`, Look).
+pub(crate) const SIDEBAR_RIGHT_INSET: f32 = GAP;
 /// How far each level of the file tree is indented.
 pub(crate) const SIDEBAR_INDENT: f32 = 14.;
 /// The space between the left or right edge of a sidebar entry or heading and its content.

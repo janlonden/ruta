@@ -19,6 +19,7 @@ use crate::actions::{
 use crate::list_view;
 use crate::look::{
     self, ENTRY_CORNER_RADIUS, ENTRY_PADDING, PART_GAP, ROW_HEIGHT, SIDEBAR_INDENT, SIDEBAR_INSET,
+    SIDEBAR_RIGHT_INSET, SIDEBAR_TOP_INSET,
 };
 use crate::pointer::Position;
 use crate::sidebar::{Effect, Line, Press, SelectedLine, ShownEntry, Sidebar, Target};
@@ -200,11 +201,16 @@ impl Render for SidebarView {
                 .map(|line| {
                     // The line spans the sidebar, and the entry inside it ends short of both
                     // edges.
-                    let line_div = div().h(px(line_height)).w_full().px(px(SIDEBAR_INSET));
+                    let line_div = div()
+                        .h(px(line_height))
+                        .w_full()
+                        .pl(px(SIDEBAR_INSET))
+                        .pr(px(SIDEBAR_RIGHT_INSET));
                     let inner = div().size_full().flex().items_center();
                     match &lines[line] {
                         Line::Heading(heading) => line_div.child(
                             inner
+                                .debug_selector(move || format!("sidebar-heading-{line}"))
                                 .px(px(ENTRY_PADDING))
                                 .text_color(look::hsla(theme.dim))
                                 .child(*heading),
@@ -240,13 +246,15 @@ impl Render for SidebarView {
             .size_full()
             .flex()
             .flex_col()
+            .pt(px(SIDEBAR_TOP_INSET))
             .pb(px(SIDEBAR_INSET))
             .child(list)
             .children(message.map(|message| {
                 div()
                     .flex_none()
                     .pt(px(SIDEBAR_INSET))
-                    .px(px(SIDEBAR_INSET + ENTRY_PADDING))
+                    .pl(px(SIDEBAR_INSET + ENTRY_PADDING))
+                    .pr(px(SIDEBAR_RIGHT_INSET + ENTRY_PADDING))
                     .text_color(look::hsla(dim))
                     .child(message)
             }))
