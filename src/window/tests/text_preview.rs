@@ -124,11 +124,11 @@ mod screenshots {
         assert!(gap_is_background(&image, &Theme::dark()));
     }
 
-    /// GPUI Kit's search bar at the top of the body, with its field at the left and the count
-    /// in the middle.
-    const SEARCH_BAR: (Range<f32>, Range<f32>) = (300.0..677.0, 112.0..152.0);
+    /// The Search row under the title row, between the placeholder of its empty field and
+    /// "close", where a band of another color or a frame around the field would show.
+    const SEARCH_ROW: (Range<f32>, Range<f32>) = (425.0..615.0, 112.0..142.0);
 
-    /// Opens `a.txt` with `SHORT_LINES` in dark or light mode and opens its search.
+    /// Opens `a.txt` with `SHORT_LINES` in dark or light mode and opens its Search row.
     fn search_shot(name: &str, dark: bool) -> RgbaImage {
         let repo = testing::repo(name, &[("a.txt", SHORT_LINES)]);
         let (mut cx, window) = screenshot_window_with_sidebar(&repo);
@@ -144,21 +144,20 @@ mod screenshots {
         });
         dispatch(&mut cx, window, gpui_kit::component::input::Search);
         wait_until("the search is open", &mut cx, window, |this, cx| {
-            this.preview().is_some_and(|view| {
-                view.read(cx).search(cx) == Some(Search::Open { replacing: false })
-            })
+            this.preview()
+                .is_some_and(|view| view.read(cx).search(cx) == Some(Search::Open))
         });
         let image = screenshot(&mut cx, window);
         dump(&image, name);
         image
     }
 
-    /// Checks that each row of device pixels across the search bar has the sheet's background
-    /// in most of its pixels. The text of the count and the caret take a few, and a band of
-    /// another color or a frame around the field takes most of a row.
-    fn the_search_bar_has_the_sheets_background(name: &str, theme: &Theme, dark: bool) {
+    /// Checks that each row of device pixels across the Search row has the sheet's background
+    /// in most of its pixels. A band of another color or a frame around the field takes most of
+    /// a row.
+    fn the_search_row_has_the_sheets_background(name: &str, theme: &Theme, dark: bool) {
         let image = search_shot(name, dark);
-        let (xs, ys) = SEARCH_BAR;
+        let (xs, ys) = SEARCH_ROW;
         let width = device(&xs).len();
         for y in device(&ys) {
             let sheet = count(
@@ -176,12 +175,12 @@ mod screenshots {
     }
 
     #[test]
-    fn the_search_bar_and_its_field_have_the_sheets_background_and_no_frame_in_dark_mode() {
-        the_search_bar_has_the_sheets_background("shot-text-search-dark", &Theme::dark(), true);
+    fn the_search_row_and_its_field_have_the_sheets_background_and_no_frame_in_dark_mode() {
+        the_search_row_has_the_sheets_background("shot-text-search-dark", &Theme::dark(), true);
     }
 
     #[test]
-    fn the_search_bar_and_its_field_have_the_sheets_background_and_no_frame_in_light_mode() {
-        the_search_bar_has_the_sheets_background("shot-text-search-light", &Theme::light(), false);
+    fn the_search_row_and_its_field_have_the_sheets_background_and_no_frame_in_light_mode() {
+        the_search_row_has_the_sheets_background("shot-text-search-light", &Theme::light(), false);
     }
 }

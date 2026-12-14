@@ -157,7 +157,7 @@ The staged, unstaged and untracked files, with their added and removed line coun
 _Avoid_: Git panel, status
 
 **Search row**:
-The row at the bottom of a **Terminal** with the field that finds text in its scrollback and screen, a note with the current match's place and the number of matches or that nothing matches, and a "close" label. It belongs to that one terminal and is not a **Box over the grid**.
+The row with a field that finds text, a note with the current match's place and the number of matches or that nothing matches, and a "close" label. A **Terminal**'s sits at its bottom, finds text in its scrollback and screen, and belongs to that one terminal. The **Preview**'s sits under its title row and finds text in the file it shows. Neither is a **Box over the grid**.
 _Avoid_: Find bar, search bar, search box, overlay
 
 **Preview**:

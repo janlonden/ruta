@@ -82,6 +82,7 @@ mod saved;
 mod search;
 mod search_in_files;
 mod search_in_files_view;
+mod search_row;
 pub mod settings;
 mod settings_sheet;
 mod settings_view;

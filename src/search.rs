@@ -1,13 +1,14 @@
 //! Find in a terminal's scrollback, from `docs/design.md`, section "Find in the scrollback":
 //! the matches of a plain-text query, their order, the case rule and which match Enter and
-//! Shift+Enter go to. This module is in the pure core.
+//! Shift+Enter go to. The Preview's Search row takes its case rule and its note from here too.
+//! This module is in the pure core.
 
 use alacritty_terminal::Term;
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::{Column, Direction, Point};
 use alacritty_terminal::term::search::{Match, RegexIter, RegexSearch};
 
-/// What the search row says when the query finds nothing.
+/// What a Search row says when the query finds nothing.
 const NO_MATCH: &str = "No match";
 
 /// The matches of one query in a terminal's scrollback and screen, and the current match.
@@ -90,17 +91,10 @@ impl Search {
         }
     }
 
-    /// What the search row says about the matches: "No match", or the current match's place
-    /// counted from the newest and the number of matches, such as "3 of 17". An empty query
-    /// looks for nothing, so it has no note.
+    /// What the search row says about the matches, with the current match's place counted
+    /// from the newest.
     pub(crate) fn note(&self) -> Option<String> {
-        if self.query.is_empty() {
-            return None;
-        }
-        if self.matches.is_empty() {
-            return Some(NO_MATCH.to_string());
-        }
-        Some(format!("{} of {}", self.current + 1, self.matches.len()))
+        note(&self.query, self.current, self.matches.len())
     }
 
     /// The walk over the matches in `term` that the paint takes with the character cells it
@@ -209,6 +203,20 @@ fn regex(query: &str) -> Option<RegexSearch> {
     // An escaped query is a valid regex, and alacritty's limits on the size of a regex are far
     // above a query that a person types, so a failure here has no case to show.
     RegexSearch::new(&pattern).ok()
+}
+
+/// What a Search row, a terminal's or the Preview's, says about `count` matches of `query`
+/// whose current one has the index `current`: "No match", or the current match's place and
+/// the number of matches, such as "3 of 17". An empty query looks for nothing, so it has no
+/// note.
+pub(crate) fn note(query: &str, current: usize, count: usize) -> Option<String> {
+    if query.is_empty() {
+        return None;
+    }
+    if count == 0 {
+        return Some(NO_MATCH.to_string());
+    }
+    Some(format!("{} of {count}", current + 1))
 }
 
 /// Whether `query` matches case exactly, which a capital letter in it asks for. A query in

@@ -53,6 +53,7 @@ mod menu;
 mod minimized;
 mod mouse;
 mod palette;
+mod preview_search;
 mod reload;
 mod reopen;
 mod restored;

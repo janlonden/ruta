@@ -33,7 +33,7 @@ fn state(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Sideb
 }
 
 /// Waits for the file tree to list `files`, and opens the preview of the first one.
-fn open_text_preview(
+pub(super) fn open_text_preview(
     window: &WindowHandle<RutaWindow>,
     files: &[&str],
     cx: &mut VisualTestContext,
@@ -504,13 +504,10 @@ fn cmd_f_searches_the_text_preview_and_escape_closes_the_search_before_the_previ
     assert!(!searching(&window, &mut cx));
     assert!(preview(&window, &mut cx).is_some());
 
-    // Kit's replace key opens the search without the replace field, because the preview is
-    // read-only.
+    // Kit's replace key opens the Search row too, which has no replace field, because the
+    // preview is read-only.
     cx.simulate_keystrokes(&label("cmd-shift-f", "ctrl-h"));
-    assert_eq!(
-        search(&window, &mut cx),
-        Some(Search::Open { replacing: false })
-    );
+    assert_eq!(search(&window, &mut cx), Some(Search::Open));
     cx.simulate_keystrokes(&crate::test_keys("escape escape"));
     assert_eq!(preview(&window, &mut cx), None);
 }

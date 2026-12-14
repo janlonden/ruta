@@ -597,8 +597,8 @@ pub(crate) fn window_buttons_position(cx: &App) -> Point<Pixels> {
     point(px(WINDOW_BUTTONS_X), px(y))
 }
 
-/// The height of the row above a terminal's text with its mark and title. The search row at
-/// the bottom of a terminal has the same height.
+/// The height of the row above a terminal's text with its mark and title. The Search row, at
+/// the bottom of a terminal and under the Preview's title row, has the same height.
 pub(crate) fn title_row_height(cx: &App) -> f32 {
     scaled(TITLE_ROW_HEIGHT, cx)
 }
