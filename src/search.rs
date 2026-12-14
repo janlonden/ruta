@@ -1,7 +1,7 @@
 //! Find in a terminal's scrollback, from `docs/design.md`, section "Find in the scrollback":
 //! the matches of a plain-text query, their order, the case rule and which match Enter and
-//! Shift+Enter go to. The Preview's Search row takes its case rule and its note from here too.
-//! This module is in the pure core.
+//! Shift+Enter go to. The Preview's Search row takes its case rule, its note and its stop at
+//! the ends from here too. This module is in the pure core.
 
 use alacritty_terminal::Term;
 use alacritty_terminal::grid::Dimensions;
@@ -217,6 +217,17 @@ pub(crate) fn note(query: &str, current: usize, count: usize) -> Option<String> 
         return Some(NO_MATCH.to_string());
     }
     Some(format!("{} of {count}", current + 1))
+}
+
+/// Whether the match at index `current` of `count` matches is the last one, or with `backward`
+/// the first one. A Search row stops there and doesn't go round to the other end
+/// (`docs/design.md`, "Find in the scrollback"). Without a match it is at both ends.
+pub(crate) fn is_at_end(current: usize, count: usize, backward: bool) -> bool {
+    if backward {
+        current == 0
+    } else {
+        current + 1 >= count
+    }
 }
 
 /// Whether `query` matches case exactly, which a capital letter in it asks for. A query in

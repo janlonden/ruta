@@ -297,6 +297,19 @@ impl PreviewView {
         self.search_row.as_ref()?.note()
     }
 
+    /// The text in the field of the open Search row.
+    #[cfg(all(test, unix))]
+    pub(crate) fn search_query(&self, cx: &App) -> Option<String> {
+        Some(self.search_row.as_ref()?.query(cx))
+    }
+
+    /// The text selected in the editor, or `None` for a preview without text.
+    #[cfg(all(test, unix))]
+    pub(crate) fn selected_text(&self, cx: &App) -> Option<String> {
+        self.text()
+            .map(|editor| editor.read(cx).selected_text().to_string())
+    }
+
     /// The focus handle that gives the preview the keyboard. The Kit view of a text or a diff
     /// takes it, so the arrow keys move in it.
     pub(crate) fn keyboard_handle(&self, cx: &App) -> FocusHandle {
@@ -487,17 +500,22 @@ impl PreviewView {
         self.show_search_note(cx);
     }
 
-    /// Goes to the next match on Enter and to the previous one on Shift+Enter.
+    /// Goes to the next match on Enter and to the previous one on Shift+Enter, and stops at the
+    /// last and the first match.
     fn step(&mut self, enter: &Enter, _: &mut Window, cx: &mut Context<Self>) {
         let Some(editor) = self.text().cloned() else {
             return;
         };
+        let matcher = &editor.read(cx).search_session().matcher;
+        let at_end = search::is_at_end(matcher.current_match_index(), matcher.len(), enter.shift);
         editor.update(cx, |editor, cx| {
-            if enter.shift {
-                editor.previous_search_match(cx);
-            } else {
-                editor.next_search_match(cx);
+            // Kit's moves go round at the ends, and only they scroll. At an end, a step back
+            // and on again keeps the match current and scrolls it into view, as a terminal's
+            // Search row does.
+            if at_end {
+                go_to_match(editor, !enter.shift, cx);
             }
+            go_to_match(editor, enter.shift, cx);
         });
         self.show_search_note(cx);
     }
@@ -754,6 +772,16 @@ fn decoded_size(path: &Arc<Path>, window: &mut Window, cx: &mut App) -> Option<I
         pixels.height.0 as u32,
         SMOOTH_SVG_SCALE_FACTOR,
     ))
+}
+
+/// Makes the next match of the editor's search current, or with `backward` the previous one,
+/// and scrolls the text so it shows.
+fn go_to_match(editor: &mut EditorState, backward: bool, cx: &mut Context<EditorState>) {
+    if backward {
+        editor.previous_search_match(cx);
+    } else {
+        editor.next_search_match(cx);
+    }
 }
 
 /// Kit's mode for a diff that shows in `form`.
