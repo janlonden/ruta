@@ -1,6 +1,7 @@
 //! The sidebar's rows line up with the grid: the first row starts level with the first
-//! terminal's top, and the entries end as far from the grid as terminals are from each other
-//! (`docs/design.md`, Look).
+//! terminal's top, and the entries end as far from the grid as terminals are from each other.
+//! Where no window buttons sit at the toolbar's left end, the sidebar's labels start where the
+//! text of its entries starts (`docs/design.md`, Look).
 
 use gpui::{Bounds, TestAppContext};
 
@@ -73,4 +74,25 @@ fn a_selected_entry_ends_as_far_from_the_grid_as_terminals_are_from_each_other(
     let first = terminal_bounds(left, "unfocused", &mut cx);
     let second = terminal_bounds(right, "focused", &mut cx);
     assert_eq!(first.left() - entry.right(), second.left() - first.right());
+}
+
+#[gpui::test]
+fn in_full_screen_the_sidebars_labels_start_where_its_text_starts_at_12_and_16(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("sidebar-edges-labels", &[("src/a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    wait_for("the file tree lists the folder", &mut cx, |cx| {
+        entries(&window, cx) == ["src"]
+    });
+    cx.simulate_keystrokes(&crate::test_keys("ctrl-cmd-f"));
+    assert!(cx.update(|window, _| window.is_fullscreen()));
+    for change in [0, 4] {
+        cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        assert_eq!(
+            bounds("sidebar-label-files", &mut cx).left(),
+            bounds("sidebar-arrow-0", &mut cx).left(),
+            "at a change of {change}"
+        );
+    }
 }

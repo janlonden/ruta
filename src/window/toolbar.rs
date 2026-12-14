@@ -15,9 +15,10 @@ use crate::claude_notifications::{self, offer};
 use crate::command::Platform;
 use crate::kit;
 use crate::look::{
-    self, BAR_ITEM_GAP, BRANCH_FLOOR, FOLDER_FLOOR, GAP, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH,
+    self, BAR_ITEM_GAP, BRANCH_FLOOR, FOLDER_FLOOR, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH,
     MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_CUT_WIDTH, MINIMIZED_TITLE_MAX_WIDTH,
-    NOTIFICATIONS_PILL_ICON, PADDING, PART_GAP, TEXT_WEIGHT, TOOLBAR_INSET_MACOS, UPDATE_PILL_ICON,
+    NOTIFICATIONS_PILL_ICON, PADDING, PART_GAP, TEXT_WEIGHT, TOOLBAR_INSET, TOOLBAR_INSET_MACOS,
+    UPDATE_PILL_ICON,
 };
 use crate::status::MinimizedTerminal;
 use crate::toolbar::{self, Commands, Fit, Pill, PillWidths, Sizes, ToolbarPress, Wanted};
@@ -229,7 +230,7 @@ pub(super) fn inset(window: &Window) -> f32 {
     if cfg!(target_os = "macos") && !window.is_fullscreen() {
         TOOLBAR_INSET_MACOS
     } else {
-        PADDING + GAP
+        TOOLBAR_INSET
     }
 }
 

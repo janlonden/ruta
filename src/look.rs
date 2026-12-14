@@ -67,6 +67,10 @@ const WINDOW_BUTTONS_SPAN: f32 = 60.;
 /// the close, minimize and zoom buttons over the toolbar. The zoom button gets the same space
 /// after it as the items of the toolbar have between them.
 pub(crate) const TOOLBAR_INSET_MACOS: f32 = WINDOW_BUTTONS_X + WINDOW_BUTTONS_SPAN + BAR_ITEM_GAP;
+/// How far the toolbar's content starts from the left edge where no window buttons sit at its
+/// left end: in macOS full screen, on Linux and on Windows. The sidebar's labels then start
+/// where the text of the sidebar's entries starts (`docs/design.md`, Look).
+pub(crate) const TOOLBAR_INSET: f32 = SIDEBAR_INSET + ENTRY_PADDING;
 /// The width of each of the minimize, maximize and close buttons that Ruta draws at the
 /// toolbar's right end on Windows, as Windows 11 draws them in a title bar.
 pub(crate) const WINDOW_BUTTON_WIDTH: f32 = 46.;
