@@ -45,6 +45,11 @@ impl RutaWindow {
         let titles = self.shown_titles.titles();
         let update_label = updates::offer(cx).map(|offer| SharedString::from(offer.pill_label()));
         let room = f32::from(window.viewport_size().width) - left_width;
+        let over_sidebar = if sidebar_shown {
+            labels_width - self.sidebar_labels_end(window, cx)
+        } else {
+            0.
+        };
         let fit = measured_fit(
             Shown {
                 folder: folder.as_deref(),
@@ -54,6 +59,7 @@ impl RutaWindow {
                 offers_claude_notifications: claude_notifications::shows_pill(cx),
             },
             room,
+            over_sidebar,
             &self.focus_handle,
             window,
             cx,
@@ -95,7 +101,7 @@ impl RutaWindow {
                     .gap(px(BAR_ITEM_GAP))
                     .pl(px(inset))
                     .when(sidebar_shown, |left| {
-                        left.w(px(left_width))
+                        left.w(px(left_width - fit.over_sidebar))
                             .children(self.render_sidebar_labels(cx))
                     }),
             )
@@ -306,11 +312,13 @@ struct Shown<'a> {
     offers_claude_notifications: bool,
 }
 
-/// What the toolbar shows of `shown` in `room`, the width right of the sidebar's labels, from
-/// the measured widths of its items, with the keys that bind in the element of `within`.
+/// What the toolbar shows of `shown` in `room`, the width right of the sidebar, and
+/// `over_sidebar`, the width between the sidebar's labels and its right edge, from the
+/// measured widths of its items, with the keys that bind in the element of `within`.
 fn measured_fit(
     shown: Shown,
     room: f32,
+    over_sidebar: f32,
     within: &FocusHandle,
     window: &Window,
     cx: &Context<RutaWindow>,
@@ -351,6 +359,7 @@ fn measured_fit(
     };
     let sizes = Sizes {
         room,
+        over_sidebar,
         window_buttons: window_buttons::width(),
         folder_floor: look::scaled(FOLDER_FLOOR, cx),
         branch_floor: look::scaled(BRANCH_FLOOR, cx),

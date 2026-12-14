@@ -247,6 +247,45 @@ fn the_toolbar_items_and_both_pills_fit_at_every_width() {
     assert_items_fit(false, true, true);
 }
 
+/// At font size 16 in a window 1100 wide, the notifications pill leaves the middle less room
+/// right of the sidebar than the folder and the branch keep at their floors. The space over
+/// the sidebar right of its labels holds them, so neither hides.
+#[test]
+fn the_folder_and_the_branch_take_the_room_over_the_sidebar_before_they_hide() {
+    let mut app = app_with_real_text();
+    let repo = testing::repo("toolbar-over-sidebar", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, &mut app);
+    wait_for("the toolbar has the branch", &mut cx, |cx| {
+        window
+            .read_with(cx, |this, cx| this.branch_label(cx).is_some())
+            .unwrap()
+    });
+    cx.update(|_, cx| settings::set_font_size_change(4, cx));
+    offer_claude_notifications(&mut cx);
+    let items = items_at(1100., &mut cx);
+    let shown: Vec<&str> = items.iter().map(|(item, _)| *item).collect();
+    assert_eq!(
+        shown,
+        [
+            "sidebar-label-files",
+            "sidebar-label-changes",
+            "toolbar-folder",
+            "toolbar-branch",
+            "commands-label",
+            "notifications-pill",
+        ]
+    );
+    for pair in items.windows(2) {
+        let [(left_item, left), (right_item, right)] = pair else {
+            unreachable!("windows(2) gives pairs");
+        };
+        assert!(
+            left.right() <= right.left(),
+            "{left_item} overlaps {right_item}: {left:?} and {right:?}"
+        );
+    }
+}
+
 #[test]
 fn the_notifications_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_label() {
     let mut app = app_with_real_text();

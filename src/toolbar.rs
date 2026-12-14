@@ -43,8 +43,12 @@ pub(crate) struct PillWidths {
 /// font size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Sizes {
-    /// The width right of the sidebar's labels.
+    /// The width right of the sidebar, or right of its labels where they pass its edge.
     pub(crate) room: f32,
+    /// The width over the sidebar between its labels and its right edge, left of `room`. The
+    /// middle takes it once the folder and the branch are at their floors, before an item
+    /// hides.
+    pub(crate) over_sidebar: f32,
     /// The width of the window buttons at the right end, which Ruta draws on Windows. It is
     /// zero on the other platforms.
     pub(crate) window_buttons: f32,
@@ -97,6 +101,8 @@ pub(crate) struct Fit {
     pub(crate) update: Option<Pill>,
     /// How the notifications pill shows, or `None` while Ruta doesn't offer it.
     pub(crate) claude_notifications: Option<Pill>,
+    /// How far the middle reaches left over the sidebar, up to `Sizes::over_sidebar`.
+    pub(crate) over_sidebar: f32,
 }
 
 /// How the two pills at the right end show.
@@ -159,6 +165,12 @@ impl Sizes {
     fn items_room(&self) -> f32 {
         self.room - self.window_buttons
     }
+
+    /// Whether the middle at `floor_width` fits beside a minimized bar of `bar_width`, with
+    /// the room over the sidebar.
+    fn middle_fits(&self, floor_width: f32, bar_width: f32) -> bool {
+        floor_width <= self.items_room() - bar_width + self.over_sidebar
+    }
 }
 
 /// The toolbar's items that fit in `sizes.room` beside the window buttons. The pills take
@@ -183,9 +195,13 @@ pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
     pills.shown(wanted, place(wanted, &beside(pills), Middle::NOTHING, 0))
 }
 
-/// Whether the empty middle and the "+N" entry fit in `sizes.room`.
+/// Whether the empty middle and the "+N" entry fit in `sizes.room` and the room over the
+/// sidebar.
 fn fits_beside_more_entry(wanted: &Wanted, sizes: &Sizes) -> bool {
-    Middle::NOTHING.floor_width(wanted, sizes) <= sizes.items_room() - bar_width(wanted, sizes, 0)
+    sizes.middle_fits(
+        Middle::NOTHING.floor_width(wanted, sizes),
+        bar_width(wanted, sizes, 0),
+    )
 }
 
 /// The items of the middle and the minimized bar that fit in `sizes.room`, beside the window
@@ -193,7 +209,10 @@ fn fits_beside_more_entry(wanted: &Wanted, sizes: &Sizes) -> bool {
 fn fit_items(wanted: &Wanted, sizes: &Sizes) -> Fit {
     let capped = entries_within(wanted, sizes, sizes.items_room() * sizes.bar_max_width);
     let fits = |middle: Middle, entries: usize| {
-        middle.floor_width(wanted, sizes) <= sizes.items_room() - bar_width(wanted, sizes, entries)
+        sizes.middle_fits(
+            middle.floor_width(wanted, sizes),
+            bar_width(wanted, sizes, entries),
+        )
     };
     if let Some(entries) = (0..=capped)
         .rev()
@@ -286,7 +305,7 @@ fn middle_width(items: [Option<f32>; 3], sizes: &Sizes) -> f32 {
 
 /// The toolbar with the items of `middle` and `entries` minimized entries. The branch and
 /// then the folder give up what the middle needs beyond the room the bar leaves it, each down
-/// to its floor.
+/// to its floor, and the middle takes the rest from over the sidebar.
 fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, entries: usize) -> Fit {
     let items = middle.wanted(wanted);
     let [folder, branch, _] = items;
@@ -306,6 +325,7 @@ fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, entries: usize) -> Fit 
         shown_entries: entries,
         update: None,
         claude_notifications: None,
+        over_sidebar: (excess - branch_cut - folder_cut).min(sizes.over_sidebar),
     }
 }
 

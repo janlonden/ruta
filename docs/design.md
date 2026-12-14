@@ -173,13 +173,14 @@ Claude Code sends nothing to Ruta when it waits for the user, because its defaul
   1. The minimized bar shrinks to its cap.
   2. The branch shortens down to 16 characters.
   3. The folder shortens down to 12 characters.
-  4. The minimized bar leaves out entries from the end until only "+N" is left.
-  5. The branch hides.
-  6. The folder hides.
-  7. The "Commands" label drops its key, and then hides.
-  8. The notifications pill drops its label and shows only the glyph `●`, with its label in a tooltip.
-  9. The notifications pill hides.
-  10. The update pill drops its label and shows only the glyph `↓`, with its label in a tooltip.
+  4. The middle reaches left over the sidebar, until it starts 12 pixels after the sidebar's labels.
+  5. The minimized bar leaves out entries from the end until only "+N" is left.
+  6. The branch hides.
+  7. The folder hides.
+  8. The "Commands" label drops its key, and then hides.
+  9. The notifications pill drops its label and shows only the glyph `●`, with its label in a tooltip.
+  10. The notifications pill hides.
+  11. The update pill drops its label and shows only the glyph `↓`, with its label in a tooltip.
 - The widths of 12, 16 and 24 characters, and of the 23 that a cut title fills with its ellipsis, are those of SF Mono at 12 pixels, and they grow with the font size like the other toolbar sizes.
 - Dragging the toolbar moves the window. A double click on it does what a double click on a title bar does on macOS, by the system's setting. On Linux and Windows it maximizes the window or restores it.
 
