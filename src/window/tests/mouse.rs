@@ -39,7 +39,12 @@ pub(super) fn text_point(x: f32, line: f32) -> Point<Pixels> {
     point(px(left + x), px(top + (line + 0.5) * LINE))
 }
 
-fn drag(from: Point<Pixels>, to: Point<Pixels>, modifiers: Modifiers, cx: &mut VisualTestContext) {
+pub(super) fn drag(
+    from: Point<Pixels>,
+    to: Point<Pixels>,
+    modifiers: Modifiers,
+    cx: &mut VisualTestContext,
+) {
     cx.simulate_mouse_move(from, None, modifiers);
     cx.simulate_mouse_down(from, MouseButton::Left, modifiers);
     let steps = 4;

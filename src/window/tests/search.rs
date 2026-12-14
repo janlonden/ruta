@@ -5,7 +5,7 @@
 use alacritty_terminal::grid::Dimensions;
 use gpui::{Modifiers, TestAppContext};
 
-use super::mouse::text_point;
+use super::mouse::{drag, selection, text_point};
 use super::*;
 use crate::actions::Find;
 use crate::colors::Theme;
@@ -543,6 +543,32 @@ fn cmd_f_in_the_open_row_selects_the_query_so_typing_replaces_it(cx: &mut TestAp
         })
         .unwrap();
     assert_eq!(query, "x");
+}
+
+#[gpui::test]
+fn cmd_f_with_a_selection_opens_the_row_with_an_empty_query(cx: &mut TestAppContext) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("find-selection"), cx);
+    let id = focused(&window, &mut cx);
+    testing::type_line_at_once("clear; echo select-$((6*7))", &mut cx);
+    wait_for("the shell prints the line", &mut cx, |cx| {
+        screen_text(&window, id, cx).starts_with("select-42")
+    });
+    drag(
+        text_point(1., 0.),
+        text_point(60., 0.),
+        Modifiers::default(),
+        &mut cx,
+    );
+    let selected = selection(&window, id, &mut cx).unwrap_or_default();
+    assert!(selected.starts_with("select"), "selected {selected:?}");
+
+    press("cmd-f", &mut cx);
+    let query = window
+        .read_with(&cx, |this, cx| {
+            this.terminal(id).unwrap().read(cx).search_query(cx)
+        })
+        .unwrap();
+    assert_eq!(query.as_deref(), Some(""));
 }
 
 #[gpui::test]

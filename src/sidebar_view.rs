@@ -18,7 +18,7 @@ use crate::actions::{
 };
 use crate::list_view;
 use crate::look::{
-    self, ENTRY_CORNER_RADIUS, ENTRY_PADDING, PART_GAP, ROW_HEIGHT, SIDEBAR_INDENT, SIDEBAR_INSET,
+    self, ENTRY_CORNER_RADIUS, ENTRY_PADDING, PART_GAP, ROW_HEIGHT, SIDEBAR_INSET,
     SIDEBAR_RIGHT_INSET, SIDEBAR_TOP_INSET,
 };
 use crate::pointer::Position;
@@ -42,9 +42,18 @@ pub(crate) struct DraggedEntry {
 
 impl Render for DraggedEntry {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The box is an entry's height with the name in its middle, as the entry it left.
         look::root_text(look::box_over_grid(cx), cx)
+            .debug_selector(|| "sidebar-dragged-entry".into())
+            .h(px(look::scaled(ROW_HEIGHT, cx)))
+            .flex()
+            .items_center()
             .px(px(ENTRY_PADDING))
-            .child(SharedString::from(Arc::clone(&self.name)))
+            .child(
+                div()
+                    .debug_selector(|| "sidebar-dragged-name".into())
+                    .child(SharedString::from(Arc::clone(&self.name))),
+            )
     }
 }
 
@@ -194,6 +203,7 @@ impl Render for SidebarView {
         };
         let count = lines.len();
         let line_height = look::scaled(ROW_HEIGHT, cx);
+        let indent = look::sidebar_indent(window, cx);
         let view = cx.entity();
         let list = uniform_list("sidebar", count, move |range, _, _| {
             let theme = &theme;
@@ -225,6 +235,7 @@ impl Render for SidebarView {
                             shown,
                             theme,
                             (selected == Some(*index)).then_some(selection),
+                            indent,
                         )),
                     }
                 })
@@ -302,6 +313,7 @@ fn render_entry(
     shown: &ShownEntry,
     theme: &crate::colors::Theme,
     selection: Option<Hsla>,
+    indent: f32,
 ) -> gpui::Stateful<gpui::Div> {
     let text_color = theme.text(shown.dim);
     let hover = look::selection(theme, theme.window_background);
@@ -325,7 +337,7 @@ fn render_entry(
         .rounded(px(ENTRY_CORNER_RADIUS))
         .when_some(selection, gpui::Styled::bg)
         .text_color(look::hsla(text_color))
-        .pl(px(ENTRY_PADDING + shown.depth as f32 * SIDEBAR_INDENT))
+        .pl(px(ENTRY_PADDING + shown.depth as f32 * indent))
         .pr(px(ENTRY_PADDING))
         .gap(px(PART_GAP))
         .child(
@@ -346,7 +358,10 @@ fn render_entry(
                 .min_w_0()
                 .flex()
                 .gap(px(PART_GAP))
-                .child(list_view::name_cell(&shown.name))
+                .child(
+                    list_view::name_cell(&shown.name)
+                        .debug_selector(move || format!("sidebar-name-{index}")),
+                )
                 .children(
                     shown
                         .folder_and_old_path

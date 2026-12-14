@@ -93,6 +93,16 @@ fn shift_enter_goes_to_newer_matches_and_stops_at_the_newest() {
 }
 
 #[test]
+fn only_the_last_and_the_first_match_are_at_an_end() {
+    assert!(is_at_end(2, 3, false));
+    assert!(!is_at_end(1, 3, false));
+    assert!(is_at_end(0, 3, true));
+    assert!(!is_at_end(1, 3, true));
+    assert!(is_at_end(0, 0, false));
+    assert!(is_at_end(0, 0, true));
+}
+
+#[test]
 fn enter_and_shift_enter_without_a_match_change_nothing() {
     let term = term(20, 5, "ab\r\n");
     let search = Search::find(&term, "xy");

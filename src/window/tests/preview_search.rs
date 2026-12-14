@@ -91,3 +91,73 @@ fn the_note_ends_as_far_from_close_in_the_preview_as_in_a_terminal(cx: &mut Test
     type_query("one", &mut cx);
     assert_eq!(note_to_close(&mut cx), in_terminal);
 }
+
+#[gpui::test]
+fn enter_and_shift_enter_in_the_preview_stop_at_the_last_and_the_first_match(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo(
+        "preview-search-ends",
+        &[("a.txt", "one\ntwo\none\nthree\none\n")],
+    );
+    let (window, mut cx) = open(&repo, cx);
+    open_text_preview(&window, &["a.txt"], &mut cx);
+    find_in_preview(&mut cx);
+    type_query("one", &mut cx);
+    let mut notes = Vec::new();
+    for key in [
+        "shift-enter",
+        "enter",
+        "enter",
+        "enter",
+        "shift-enter",
+        "shift-enter",
+        "shift-enter",
+    ] {
+        press(key, &mut cx);
+        notes.push(shown_note(&window, &mut cx).unwrap());
+    }
+    assert_eq!(
+        notes,
+        [
+            "1 of 3", "2 of 3", "3 of 3", "3 of 3", "2 of 3", "1 of 3", "1 of 3"
+        ]
+    );
+}
+
+/// Reads the preview of `window` with `read`.
+fn read_preview<T>(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+    read: impl FnOnce(&PreviewView, &App) -> Option<T>,
+) -> Option<T> {
+    window
+        .read_with(cx, |this, cx| {
+            this.preview().and_then(|view| read(view.read(cx), cx))
+        })
+        .unwrap()
+}
+
+/// A terminal's find key ignores a selection, as the test
+/// `cmd_f_with_a_selection_opens_the_row_with_an_empty_query` of `search.rs` shows, so the
+/// preview's does too.
+#[gpui::test]
+fn the_find_key_with_a_selection_opens_the_row_with_an_empty_query_as_in_a_terminal(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("preview-search-selection", &[("a.txt", "one\ntwo\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    open_text_preview(&window, &["a.txt"], &mut cx);
+    cx.simulate_keystrokes(&label("cmd-a", "ctrl-a"));
+    cx.run_until_parked();
+    assert_eq!(
+        read_preview(&window, &mut cx, PreviewView::selected_text).as_deref(),
+        Some("one\ntwo\n")
+    );
+
+    find_in_preview(&mut cx);
+    assert_eq!(
+        read_preview(&window, &mut cx, PreviewView::search_query).as_deref(),
+        Some("")
+    );
+}
