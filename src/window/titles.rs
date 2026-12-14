@@ -13,8 +13,8 @@ use super::{OpenBox, RutaWindow, focus_word};
 use crate::colors::Theme;
 use crate::grid::TerminalId;
 use crate::look::{
-    self, ENDED_MARK_CHECK, ENDED_MARK_CROSS, ENDED_MARK_SIZE, ENDED_MARK_THICKNESS, MARK_SIZE,
-    PADDING, PART_GAP, TITLE_WEIGHT,
+    self, ENDED_MARK_CHECK, ENDED_MARK_CROSS, ENDED_MARK_SIZE, ENDED_MARK_THICKNESS,
+    MARK_RING_THICKNESS, MARK_SIZE, PADDING, PART_GAP, TITLE_WEIGHT,
 };
 use crate::over_grid::Transition;
 use crate::rename_field::{RenameEvent, RenameField};
@@ -153,7 +153,7 @@ pub(super) fn render_mark(mark: Mark, theme: &Theme) -> AnyElement {
         .flex_none()
         .size(px(MARK_SIZE))
         .rounded_full()
-        .border_1();
+        .border(px(MARK_RING_THICKNESS));
     match fill {
         Some(color) => dot.bg(look::hsla(color)).border_color(look::hsla(color)),
         None => dot.border_color(look::hsla(theme.dim)),

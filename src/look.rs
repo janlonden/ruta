@@ -110,6 +110,9 @@ pub(crate) const FOLDER_FLOOR: f32 = 90.;
 pub(crate) const BRANCH_FLOOR: f32 = 119.;
 /// The width and height of a terminal's mark.
 pub(crate) const MARK_SIZE: f32 = 7.;
+/// The line around a terminal's dot mark, which shows as a hollow ring while the terminal is
+/// idle.
+pub(crate) const MARK_RING_THICKNESS: f32 = 1.;
 /// The width and height of the cross and the check of the ended mark, which stand out of the
 /// place of `MARK_SIZE` by the same amount on each side, so the title starts where it starts
 /// after a dot.
@@ -310,6 +313,10 @@ const MARKDOWN_ITEM_GAP: f32 = 0.25;
 const TASK_BOX_SCALE: f32 = 0.8;
 /// The corner of the checkbox of a task list item in Rendered Markdown.
 pub(crate) const TASK_BOX_CORNER: f32 = 3.;
+/// The line of the checkbox of a task list item in Rendered Markdown and of its check. It is
+/// the ring of an idle terminal's mark, because "Look" in `docs/design.md` draws the checkbox
+/// as that mark.
+pub(crate) const TASK_BOX_THICKNESS: f32 = MARK_RING_THICKNESS;
 /// The space between the checkbox of a task list item in Rendered Markdown and its text.
 pub(crate) const TASK_BOX_GAP: f32 = 8.;
 /// The check in the checkbox of a done task: a line through these points, each a share of the
