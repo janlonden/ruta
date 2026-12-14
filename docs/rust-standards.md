@@ -119,6 +119,8 @@ The code is fast by construction. `bench.sh` measures the speed numbers of `docs
 - A length that grows with the font size goes through `look::scaled`. Gaps, corners and padding keep their pixel sizes, as "Look" in `docs/design.md` says.
 - The config file keeps its current styling keys and gains none for this.
 - A new value that is close to an existing one reuses the existing one. When the two cannot be one, ask Jan, because merging changes how the app looks.
+- A value that must equal another, so that an edge or a gap lines up with its neighbour, is defined from that value in `look.rs`, as `SIDEBAR_INSET` is from `GAP`. A window test checks that the two edges or gaps match on the screen.
+- Two values that are equal by chance keep their own names when their roles differ, so a change to one role leaves the other. Two names become one only when they name one role, and only with Jan's pick.
 
 ## Comments and docs
 
