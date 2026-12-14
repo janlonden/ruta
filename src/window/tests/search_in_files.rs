@@ -162,7 +162,7 @@ mod screenshots {
         let theme = Theme::light();
         // The row of the match, under the heading row of the file. The box runs from 288 to
         // 689, in the middle of the grid beside the sidebar.
-        let row = 172.0..194.0;
+        let row = 152.0..174.0;
         let before_the_match = 348.0..488.0;
         let the_match = 503.0..543.0;
         assert!(area_has(

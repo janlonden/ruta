@@ -143,8 +143,6 @@ pub(crate) const HIGHLIGHT_SHARE: f32 = 0.35;
 /// key and two lines that explain it. The sheet keeps its height as the selection moves.
 pub(crate) const SETTINGS_EXPLANATION_LINES: f32 = 3.;
 
-/// How far below the toolbar the palette, the file search and the search in files start.
-pub(crate) const LIST_OVER_GRID_TOP: f32 = 48.;
 /// The width of the palette, the file search and the search in files at the default font size,
 /// wide enough for the longest label next to its Linux key.
 pub(crate) const PALETTE_WIDTH: f32 = 580.;
@@ -225,8 +223,8 @@ pub(crate) const VEIL_OPACITY: f32 = 0.72;
 /// up to four digits and 80 characters on one row. Only an image drawn wider than its body
 /// widens it.
 pub(crate) const SHEET_WIDTH: f32 = 700.;
-/// The space between the grid's edge and the preview's sheet: above and below it, and at
-/// each side when the grid is narrower than the sheet's widest.
+/// The space between the grid's edge and a sheet or a box over the grid: above a sheet and a
+/// box, below a sheet, and at each side when the grid is narrower than the sheet or the box.
 pub(crate) const SHEET_MARGIN: f32 = 28.;
 /// The height of the preview's title row, with the file's name and folder in the middle and
 /// "Close" at its right end, at the default font size.

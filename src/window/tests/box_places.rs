@@ -1,7 +1,7 @@
-//! Where the boxes over the grid and the settings sheet lie across the window, from
-//! `docs/design.md`, sections "Look" and "Settings sheet": in the middle of the grid, and at
-//! least the sheet's margin from each side of the grid. Their query starts where the text of
-//! their rows starts.
+//! Where the boxes over the grid and the settings sheet lie in the window, from
+//! `docs/design.md`, sections "Look" and "Settings sheet": in the middle of the grid, at
+//! least the sheet's margin from each side of the grid, and the sheet's margin under the
+//! toolbar. Their query starts where the text of their rows starts.
 
 use gpui::{Bounds, TestAppContext};
 
@@ -82,6 +82,49 @@ fn the_palette_and_the_boxes_drawn_like_it_sit_in_the_middle_of_the_grid(cx: &mu
 
         cx.dispatch_action(crate::actions::ShowWelcome);
         assert_in_middle_of_grid("welcome-box", 420., font_size, &mut cx);
+        press("escape", &mut cx);
+    }
+}
+
+/// Checks that the element of `selector` starts the sheet's margin under the toolbar.
+fn assert_sheet_margin_under_toolbar(
+    selector: &'static str,
+    font_size: f32,
+    cx: &mut VisualTestContext,
+) {
+    let toolbar_bottom = f32::from(bounds("toolbar", cx).bottom());
+    let top = f32::from(bounds(selector, cx).top());
+    assert!(
+        (top - toolbar_bottom - SHEET_MARGIN).abs() < 0.5,
+        "{selector} at size {font_size} starts at {top}, {SHEET_MARGIN} under the toolbar's \
+         bottom at {toolbar_bottom}"
+    );
+}
+
+#[gpui::test]
+fn every_box_over_the_grid_and_the_settings_sheet_start_the_sheets_margin_under_the_toolbar(
+    cx: &mut TestAppContext,
+) {
+    let mut cx = wide_window("box-places-top", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        press("cmd-,", &mut cx);
+        assert_sheet_margin_under_toolbar("settings-sheet", font_size, &mut cx);
+        type_line("theme for light", &mut cx);
+        assert_sheet_margin_under_toolbar("list-box", font_size, &mut cx);
+        press("escape escape", &mut cx);
+
+        for keys in ["cmd-shift-p", "cmd-p", "cmd-shift-f"] {
+            press(keys, &mut cx);
+            assert_sheet_margin_under_toolbar("list-box", font_size, &mut cx);
+            press("escape", &mut cx);
+        }
+        cx.dispatch_action(crate::actions::ChooseTheme);
+        assert_sheet_margin_under_toolbar("list-box", font_size, &mut cx);
+        press("escape", &mut cx);
+
+        cx.dispatch_action(crate::actions::ShowWelcome);
+        assert_sheet_margin_under_toolbar("welcome-box", font_size, &mut cx);
         press("escape", &mut cx);
     }
 }

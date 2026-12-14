@@ -136,6 +136,7 @@ impl RutaWindow {
         // The buttons are beside the drag area and not in it, because Windows takes the first
         // control area under the pointer in the order GPUI paints them.
         div()
+            .debug_selector(|| "toolbar".into())
             .flex_none()
             .h(px(look::toolbar_height(cx)))
             .flex()
