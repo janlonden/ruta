@@ -4,9 +4,9 @@
 
 use alacritty_terminal::vte::ansi::Rgb;
 use gpui::{
-    AnyElement, App, Bounds, Context, Div, Entity, Focusable, FontWeight, IntoElement, LineCap,
-    LineJoin, PathBuilder, PathStyle, Pixels, StrokeOptions, Subscription, Window, canvas, div,
-    point, prelude::*, px,
+    AnyElement, App, Bounds, Context, Div, Entity, Focusable, IntoElement, LineCap, LineJoin,
+    PathBuilder, PathStyle, Pixels, StrokeOptions, Subscription, Window, canvas, div, point,
+    prelude::*, px,
 };
 
 use super::{OpenBox, RutaWindow, focus_word};
@@ -14,7 +14,7 @@ use crate::colors::Theme;
 use crate::grid::TerminalId;
 use crate::look::{
     self, ENDED_MARK_CHECK, ENDED_MARK_CROSS, ENDED_MARK_SIZE, ENDED_MARK_THICKNESS, MARK_SIZE,
-    PADDING, PART_GAP,
+    PADDING, PART_GAP, TITLE_WEIGHT,
 };
 use crate::over_grid::Transition;
 use crate::rename_field::{RenameEvent, RenameField};
@@ -116,7 +116,7 @@ impl RutaWindow {
                 .overflow_hidden()
                 .text_ellipsis()
                 .whitespace_nowrap()
-                .font_weight(FontWeight::MEDIUM)
+                .font_weight(TITLE_WEIGHT)
                 .text_color(look::hsla(color))
                 .child(status.map_or_else(String::new, |status| status.title().to_string()))
                 .into_any_element(),

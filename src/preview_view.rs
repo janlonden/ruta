@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
     ImgResourceLoader, IntoElement, MouseButton, ObjectFit, Render, Resource,
     SMOOTH_SVG_SCALE_FACTOR, SharedString, Window, container_query, div, img, prelude::*, px,
 };
@@ -24,7 +24,8 @@ use crate::command::Command;
 use crate::config::KeyLabel;
 use crate::kit;
 use crate::look::{
-    self, NAME_FOLDER_GAP, PADDING, PILL_GAP, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT,
+    self, FILE_NAME_WEIGHT, NAME_FOLDER_GAP, PADDING, PILL_GAP, PREVIEW_ACTIONS_ROW_HEIGHT,
+    PREVIEW_TITLE_ROW_HEIGHT,
 };
 use crate::markdown::link::{self, Link};
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
@@ -791,7 +792,7 @@ impl Render for PreviewView {
                                         div()
                                             .debug_selector(|| "preview-name".into())
                                             .flex_none()
-                                            .font_weight(FontWeight::MEDIUM)
+                                            .font_weight(FILE_NAME_WEIGHT)
                                             .child(self.title_row.name.clone()),
                                     )
                                     .child(
