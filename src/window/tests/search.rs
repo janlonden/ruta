@@ -9,6 +9,7 @@ use super::mouse::text_point;
 use super::*;
 use crate::actions::Find;
 use crate::colors::Theme;
+use crate::look::PADDING_BOTTOM;
 use crate::terminal_view::OUTPUT_PAUSE;
 
 /// Prints three lines "found 1" to "found 3" into terminal `id`, each 100 lines above the

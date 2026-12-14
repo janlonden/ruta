@@ -24,7 +24,7 @@ use crate::grid::{CellShape, Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove};
 use crate::look::{
     self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, MIN_WINDOW_HEIGHT,
-    MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, VEIL_OPACITY,
+    MIN_WINDOW_WIDTH, PADDING, SHEET_MARGIN, VEIL_OPACITY,
 };
 use crate::menu::Menu;
 use crate::over_grid::{Opener, OverGrid, Transition};
@@ -1136,15 +1136,23 @@ impl RutaWindow {
                 .left(px(GAP))
                 .right(px(GAP))
                 .bottom(px(GAP))
-                .px(px(PADDING))
-                .py(px(PADDING_BOTTOM))
-                .children(self.problems.iter().flat_map(|problems| {
-                    let heading = div()
-                        .text_color(look::hsla(red))
-                        .child(problems.heading.clone());
-                    std::iter::once(heading)
-                        .chain(problems.lines.iter().map(|line| div().child(line.clone())))
-                })),
+                .p(px(PADDING))
+                .debug_selector(|| "problems".into())
+                .children(
+                    self.problems
+                        .iter()
+                        .flat_map(|problems| {
+                            let heading = div()
+                                .text_color(look::hsla(red))
+                                .child(problems.heading.clone());
+                            std::iter::once(heading)
+                                .chain(problems.lines.iter().map(|line| div().child(line.clone())))
+                        })
+                        .enumerate()
+                        .map(|(index, line)| {
+                            line.debug_selector(move || format!("problems-line-{index}"))
+                        }),
+                ),
         )
     }
 }
