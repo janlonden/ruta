@@ -17,8 +17,8 @@ use crate::kit;
 use crate::look::{
     self, BAR_ITEM_GAP, BRANCH_FLOOR, FOLDER_FLOOR, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH,
     MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_CUT_WIDTH, MINIMIZED_TITLE_MAX_WIDTH,
-    NOTIFICATIONS_PILL_ICON, PADDING, PART_GAP, TEXT_WEIGHT, TOOLBAR_INSET, TOOLBAR_INSET_MACOS,
-    UPDATE_PILL_ICON,
+    NOTIFICATIONS_PILL_ICON, PADDING, PART_GAP, TEXT_WEIGHT, TOOLBAR_END_INSET, TOOLBAR_INSET,
+    TOOLBAR_INSET_MACOS, UPDATE_PILL_ICON,
 };
 use crate::status::MinimizedTerminal;
 use crate::toolbar::{self, Commands, Fit, Pill, PillWidths, Sizes, ToolbarPress, Wanted};
@@ -125,15 +125,25 @@ impl RutaWindow {
                     .children(self.render_commands_label(fit.commands, window, cx)),
             )
             .child(self.render_minimized_bar(minimized, titles, fit.shown_entries, window, cx))
-            .children(
-                update_label
-                    .zip(fit.update)
-                    .map(|(label, pill)| Self::render_update_pill(label, pill, cx)),
-            )
-            .children(
-                fit.claude_notifications
-                    .map(|pill| Self::render_claude_notifications_pill(pill, cx)),
-            );
+            .when(fit.shows_pill(), |items| {
+                items.child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(MINIMIZED_BAR_PADDING))
+                        .mr(px(TOOLBAR_END_INSET))
+                        .children(
+                            update_label
+                                .zip(fit.update)
+                                .map(|(label, pill)| Self::render_update_pill(label, pill, cx)),
+                        )
+                        .children(
+                            fit.claude_notifications
+                                .map(|pill| Self::render_claude_notifications_pill(pill, cx)),
+                        ),
+                )
+            });
         // The buttons are beside the drag area and not in it, because Windows takes the first
         // control area under the pointer in the order GPUI paints them.
         div()
@@ -183,7 +193,6 @@ impl RutaWindow {
         div()
             .id(id)
             .flex_none()
-            .mr(px(MINIMIZED_BAR_PADDING))
             .child(look::pill(shown, None, look::theme(cx), cx).debug_selector(move || id.into()))
             .when(pill == Pill::Icon, |element| {
                 element.tooltip(move |window, cx| kit::tooltip(label.clone(), window, cx))
@@ -324,10 +333,9 @@ fn measured_fit(
         offers_claude_notifications,
     } = shown;
     let width = |text: &str| look::text_width(text, TEXT_WEIGHT, window, cx);
-    // `render_pill` keeps the bar's padding after the pill.
     let pill_widths = |label: &str, icon: &str| PillWidths {
-        label: look::pill_widths(label, None, window, cx).label + MINIMIZED_BAR_PADDING,
-        icon: look::pill_widths(icon, None, window, cx).label + MINIMIZED_BAR_PADDING,
+        label: look::pill_widths(label, None, window, cx).label,
+        icon: look::pill_widths(icon, None, window, cx).label,
     };
     let key_width =
         |key: Option<crate::config::KeyLabel>| look::key_width(key.as_ref(), window, cx);
@@ -358,6 +366,8 @@ fn measured_fit(
         gap: BAR_ITEM_GAP,
         middle_padding: 2. * PADDING,
         bar_padding: 2. * MINIMIZED_BAR_PADDING,
+        pill_gap: MINIMIZED_BAR_PADDING,
+        pills_end: TOOLBAR_END_INSET,
         bar_max_width: MINIMIZED_BAR_MAX_WIDTH,
     };
     toolbar::fit(&wanted, &sizes)

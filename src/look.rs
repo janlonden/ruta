@@ -90,8 +90,13 @@ pub(crate) const CLOSE_BUTTON_HOVER_GLYPH: Rgb = crate::colors::rgb(0x00ff_ffff)
 /// in the middle of the toolbar, the entries of the minimized bar, and the field and the
 /// labels of a terminal's search row.
 pub(crate) const BAR_ITEM_GAP: f32 = 20.;
-/// The space between the minimized bar's ends and its entries.
-pub(crate) const MINIMIZED_BAR_PADDING: f32 = 16.;
+/// The space between the last pill's box and the toolbar's right end. It is how far the
+/// terminals' boxes are from the window's right edge, so the pill's box ends where theirs end
+/// (`docs/design.md`, Toolbar).
+pub(crate) const TOOLBAR_END_INSET: f32 = 2. * GAP;
+/// The space between the minimized bar's ends and its entries, and between two pills. Without
+/// a pill, the bar's last entry ends where a pill's text would end.
+pub(crate) const MINIMIZED_BAR_PADDING: f32 = TOOLBAR_END_INSET + PILL_PADDING_X;
 /// The largest part of the toolbar's width right of the sidebar's labels that the minimized
 /// bar takes.
 pub(crate) const MINIMIZED_BAR_MAX_WIDTH: f32 = 0.5;

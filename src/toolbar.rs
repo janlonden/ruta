@@ -30,7 +30,7 @@ pub(crate) struct Wanted {
     pub(crate) claude_notifications: Option<PillWidths>,
 }
 
-/// The widths a pill at the right end takes, with the space after it.
+/// The widths of a pill's box at the right end.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PillWidths {
     /// The pill with its label, such as "Update 0.4.0".
@@ -58,6 +58,10 @@ pub(crate) struct Sizes {
     pub(crate) middle_padding: f32,
     /// The space at the two ends of the minimized bar together.
     pub(crate) bar_padding: f32,
+    /// The space between two pills.
+    pub(crate) pill_gap: f32,
+    /// The space after the last pill, which the toolbar has only while a pill shows.
+    pub(crate) pills_end: f32,
     /// The widest the minimized bar gets, as a part of `room` less the window buttons.
     pub(crate) bar_max_width: f32,
 }
@@ -99,6 +103,13 @@ pub(crate) struct Fit {
     pub(crate) claude_notifications: Option<Pill>,
 }
 
+impl Fit {
+    /// Whether a pill shows, which gives the toolbar the space after the last pill.
+    pub(crate) fn shows_pill(&self) -> bool {
+        self.update.is_some() || self.claude_notifications.is_some()
+    }
+}
+
 /// How the two pills at the right end show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Pills {
@@ -132,16 +143,23 @@ impl Pills {
         claude_notifications: None,
     };
 
-    /// The width that the pills of `wanted` take.
-    fn width(self, wanted: &Wanted) -> f32 {
+    /// The width that the pills of `wanted` take, with the space between them and after the
+    /// last.
+    fn width(self, wanted: &Wanted, sizes: &Sizes) -> f32 {
         let width = |widths: Option<PillWidths>, pill: Option<Pill>| {
-            widths.zip(pill).map_or(0., |(widths, pill)| match pill {
+            widths.zip(pill).map(|(widths, pill)| match pill {
                 Pill::Label => widths.label,
                 Pill::Icon => widths.icon,
             })
         };
-        width(wanted.update, Some(self.update))
-            + width(wanted.claude_notifications, self.claude_notifications)
+        let shown = [
+            width(wanted.update, Some(self.update)),
+            width(wanted.claude_notifications, self.claude_notifications),
+        ];
+        if shown.iter().all(Option::is_none) {
+            return 0.;
+        }
+        row_width(shown.into_iter().flatten(), sizes.pill_gap) + sizes.pills_end
     }
 
     /// The toolbar's `fit` with these pills, for the pills that `wanted` has.
@@ -167,7 +185,7 @@ impl Sizes {
 #[must_use]
 pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
     let beside = |pills: Pills| Sizes {
-        room: sizes.room - pills.width(wanted),
+        room: sizes.room - pills.width(wanted, sizes),
         ..*sizes
     };
     let [labels, dropping @ ..] = Pills::DROPPING;

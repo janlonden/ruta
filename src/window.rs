@@ -1290,7 +1290,9 @@ struct GridFrame {
 impl GridFrame {
     /// The padding around the grid in its column under the toolbar and right of the sidebar:
     /// the gaps at the window's right and bottom edges, and at its left edge while the sidebar
-    /// is hidden. The sidebar's own padding separates it from the grid.
+    /// is hidden. The sidebar's own padding separates it from the grid. The top has none,
+    /// because the toolbar's space under its text counts as part of the gap, so the grid's top
+    /// edge is the toolbar's bottom (`docs/design.md`, Look).
     fn padding(&self) -> Edges<f32> {
         Edges {
             top: 0.,

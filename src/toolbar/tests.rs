@@ -2,8 +2,8 @@ use super::*;
 use crate::grid::TerminalId;
 
 /// Sizes with round numbers: a gap of 20 between items, 24 of padding around the middle and
-/// 32 around the minimized bar, a folder that keeps 90, a branch that keeps 120 and no window
-/// buttons.
+/// 32 around the minimized bar, 16 between two pills and 6 after the last, a folder that keeps
+/// 90, a branch that keeps 120 and no window buttons.
 fn sizes(room: f32) -> Sizes {
     Sizes {
         room,
@@ -13,6 +13,8 @@ fn sizes(room: f32) -> Sizes {
         gap: 20.,
         middle_padding: 24.,
         bar_padding: 32.,
+        pill_gap: 16.,
+        pills_end: 6.,
         bar_max_width: 0.5,
     }
 }
@@ -189,13 +191,13 @@ fn the_commands_label_drops_its_key_and_then_hides() {
     assert_eq!(commands(20.), Commands::Hidden);
 }
 
-/// The items of `short_entries` with an Update, whose pill takes 100 with its label and 30
-/// as an icon.
+/// The items of `short_entries` with an Update, whose pill is 94 wide with its label and 24
+/// as an icon. With the 6 after it, it takes 100 and 30.
 fn with_update() -> Wanted {
     Wanted {
         update: Some(PillWidths {
-            label: 100.,
-            icon: 30.,
+            label: 94.,
+            icon: 24.,
         }),
         ..short_entries()
     }
@@ -246,13 +248,14 @@ fn the_update_pill_drops_its_label_once_everything_else_but_the_more_entry_hides
     assert_eq!(fit(20.).update, Some(Pill::Icon));
 }
 
-/// The items of `with_update` with the notifications pill, which takes 120 with its label and 30 as
-/// an icon.
+/// The items of `with_update` with the notifications pill, which is 114 wide with its label and
+/// 24 as an icon. Alone, with the 6 after it, it takes 120 and 30. After the update pill it
+/// takes 16 more.
 fn with_both_pills() -> Wanted {
     Wanted {
         claude_notifications: Some(PillWidths {
-            label: 120.,
-            icon: 30.,
+            label: 114.,
+            icon: 24.,
         }),
         ..with_update()
     }
@@ -261,12 +264,13 @@ fn with_both_pills() -> Wanted {
 #[test]
 fn the_notifications_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_label() {
     let fit = |room| fit(&with_both_pills(), &sizes(room));
-    // The empty middle takes 24, "+N" 62, the update pill 100 and the notifications pill 120.
-    assert_eq!(fit(306.).commands, Commands::Hidden);
-    assert_eq!(fit(306.).claude_notifications, Some(Pill::Label));
+    // The empty middle takes 24, "+N" 62, the update pill 94, the notifications pill 114,
+    // the 16 between the pills and the 6 after them.
+    assert_eq!(fit(316.).commands, Commands::Hidden);
+    assert_eq!(fit(316.).claude_notifications, Some(Pill::Label));
     // The notifications pill's icon gives back 90, which the "Commands" label doesn't get.
     assert_eq!(
-        fit(305.),
+        fit(315.),
         Fit {
             folder: None,
             branch: None,
@@ -276,10 +280,10 @@ fn the_notifications_pill_drops_its_label_and_hides_before_the_update_pill_drops
             claude_notifications: Some(Pill::Icon),
         }
     );
-    // The notifications pill's icon takes 30.
-    assert_eq!(fit(216.).claude_notifications, Some(Pill::Icon));
-    assert_eq!(fit(215.).claude_notifications, None);
-    assert_eq!(fit(215.).update, Some(Pill::Label));
+    // The notifications pill's icon takes 24 and the 16 before it.
+    assert_eq!(fit(226.).claude_notifications, Some(Pill::Icon));
+    assert_eq!(fit(225.).claude_notifications, None);
+    assert_eq!(fit(225.).update, Some(Pill::Label));
     assert_eq!(fit(186.).update, Some(Pill::Label));
     assert_eq!(fit(185.).update, Some(Pill::Icon));
     assert_eq!(fit(185.).claude_notifications, None);
@@ -389,13 +393,26 @@ fn the_items_never_take_more_than_the_room_until_everything_but_the_more_entry_h
                 };
                 let middle = middle_width([fit.folder, fit.branch, commands], &sizes);
                 let width = |widths: Option<PillWidths>, pill: Option<Pill>| {
-                    widths.zip(pill).map_or(0., |(widths, pill)| match pill {
+                    widths.zip(pill).map(|(widths, pill)| match pill {
                         Pill::Label => widths.label,
                         Pill::Icon => widths.icon,
                     })
                 };
-                let pill = width(wanted.update, fit.update)
-                    + width(wanted.claude_notifications, fit.claude_notifications);
+                let pills: Vec<f32> = [
+                    width(wanted.update, fit.update),
+                    width(wanted.claude_notifications, fit.claude_notifications),
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
+                let pill = match pills.len() {
+                    0 => 0.,
+                    count => {
+                        pills.iter().sum::<f32>()
+                            + sizes.pill_gap * (count - 1) as f32
+                            + sizes.pills_end
+                    }
+                };
                 let everything_hidden = fit.commands == Commands::Hidden
                     && fit.shown_entries == 0
                     && fit.update != Some(Pill::Label)
