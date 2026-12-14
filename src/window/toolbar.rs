@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    App, Context, Div, FocusHandle, Font, FontWeight, IntoElement, MouseButton, MouseDownEvent,
-    SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px,
+    App, Context, Div, FocusHandle, Font, IntoElement, MouseButton, MouseDownEvent, SharedString,
+    Stateful, Window, WindowControlArea, div, prelude::*, px,
 };
 
 use super::{RutaWindow, window_buttons};
@@ -17,7 +17,7 @@ use crate::kit;
 use crate::look::{
     self, BAR_ITEM_GAP, BRANCH_FLOOR, FOLDER_FLOOR, GAP, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH,
     MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_CUT_WIDTH, MINIMIZED_TITLE_MAX_WIDTH,
-    NOTIFICATIONS_PILL_ICON, PADDING, PART_GAP, TOOLBAR_INSET_MACOS, UPDATE_PILL_ICON,
+    NOTIFICATIONS_PILL_ICON, PADDING, PART_GAP, TEXT_WEIGHT, TOOLBAR_INSET_MACOS, UPDATE_PILL_ICON,
 };
 use crate::status::MinimizedTerminal;
 use crate::toolbar::{self, Commands, Fit, Pill, PillWidths, Sizes, ToolbarPress, Wanted};
@@ -287,7 +287,7 @@ impl ShownTitles {
 /// is as wide as its text, and its key is as far from it as from a whole title
 /// (`docs/design.md`, Minimized terminals).
 fn shown_title(title: &str, window: &Window, cx: &App) -> SharedString {
-    if look::text_width(title, FontWeight::NORMAL, window, cx)
+    if look::text_width(title, TEXT_WEIGHT, window, cx)
         <= look::scaled(MINIMIZED_TITLE_MAX_WIDTH, cx)
     {
         return SharedString::from(title.to_owned());
@@ -322,7 +322,7 @@ fn measured_fit(
         update_label,
         offers_claude_notifications,
     } = shown;
-    let width = |text: &str| look::text_width(text, FontWeight::NORMAL, window, cx);
+    let width = |text: &str| look::text_width(text, TEXT_WEIGHT, window, cx);
     // `render_pill` keeps the bar's padding after the pill.
     let pill_widths = |label: &str, icon: &str| PillWidths {
         label: look::pill_widths(label, None, window, cx).label + MINIMIZED_BAR_PADDING,

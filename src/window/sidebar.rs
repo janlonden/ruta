@@ -15,7 +15,8 @@ use crate::command::{Command, Platform};
 use crate::editor;
 use crate::keyboard;
 use crate::look::{
-    self, PADDING, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT, SHEET_WIDTH,
+    self, CURRENT_VIEW_LABEL_WEIGHT, PADDING, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT,
+    SHEET_WIDTH, TEXT_WEIGHT,
 };
 use crate::menu::Handoff;
 use crate::over_grid::{Opener, Transition};
@@ -66,9 +67,9 @@ impl SidebarLabel {
     /// The current view's label has medium weight.
     pub(super) fn weight(&self) -> FontWeight {
         if self.is_current {
-            FontWeight::MEDIUM
+            CURRENT_VIEW_LABEL_WEIGHT
         } else {
-            FontWeight::NORMAL
+            TEXT_WEIGHT
         }
     }
 }

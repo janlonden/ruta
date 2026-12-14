@@ -6,8 +6,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement,
-    MouseButton, Render, SharedString, Stateful, Subscription, Window, div, prelude::*, px,
+    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton,
+    Render, SharedString, Stateful, Subscription, Window, div, prelude::*, px,
 };
 use gpui_kit::component::input::InputState;
 
@@ -17,8 +17,9 @@ use crate::command::{Command, Platform};
 use crate::list::{Key, List, Reply};
 use crate::list_view::{QueryField, note_row, query_line};
 use crate::look::{
-    self, ENTRY_CORNER_RADIUS, LIST_PADDING, PALETTE_WIDTH, PREVIEW_ACTIONS_ROW_HEIGHT,
-    QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING, SETTINGS_EXPLANATION_LINES,
+    self, CONFIG_KEY_WEIGHT, ENTRY_CORNER_RADIUS, LIST_PADDING, PALETTE_WIDTH,
+    PREVIEW_ACTIONS_ROW_HEIGHT, QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING,
+    SETTINGS_EXPLANATION_LINES,
 };
 use crate::settings::{self, Settings};
 use crate::settings_sheet::{
@@ -328,7 +329,7 @@ impl SettingsView {
                     .child(
                         div()
                             .text_color(look::hsla(theme.foreground))
-                            .font_weight(FontWeight::MEDIUM)
+                            .font_weight(CONFIG_KEY_WEIGHT)
                             .child(setting.key()),
                     )
                     .child(setting.explanation()),
