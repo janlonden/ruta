@@ -23,8 +23,8 @@ use crate::command::{Command, PathInView, Platform};
 use crate::grid::{CellShape, Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove};
 use crate::look::{
-    self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_OVER_GRID_TOP,
-    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, VEIL_OPACITY,
+    self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, MIN_WINDOW_HEIGHT,
+    MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, VEIL_OPACITY,
 };
 use crate::menu::Menu;
 use crate::over_grid::{Opener, OverGrid, Transition};
@@ -1064,9 +1064,9 @@ impl RutaWindow {
     }
 
     /// The palette, the file search, the search in files or the welcome near the top of the
-    /// window, in the middle of the grid that lies `grid` from the window's edges. It keeps the
-    /// sheet's margin from each side of the grid, as the settings sheet does. A click beside
-    /// it closes it, also a click on the sidebar.
+    /// grid, in the middle of the grid that lies `grid` from the window's edges. It keeps the
+    /// sheet's margin from the grid's top and from each side of the grid, as the settings sheet
+    /// does. A click beside it closes it, also a click on the sidebar.
     fn render_list_over_grid(
         &self,
         grid: Edges<f32>,
@@ -1079,7 +1079,7 @@ impl RutaWindow {
             Self::backdrop(div().max_w_full().child(view), Self::click_outside_box, cx)
                 .flex()
                 .justify_center()
-                .pt(px(look::toolbar_height(cx) + LIST_OVER_GRID_TOP))
+                .pt(px(grid.top + SHEET_MARGIN))
                 .pl(px(grid.left + SHEET_MARGIN))
                 .pr(px(grid.right + SHEET_MARGIN)),
         ))
