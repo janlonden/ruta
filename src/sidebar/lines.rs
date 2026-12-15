@@ -203,6 +203,9 @@ fn folder_and_old_path(change: &Change) -> Option<Arc<str>> {
     }
 }
 
+/// The toolbar's label of the changes list while the number of changed files has one digit.
+pub(crate) const SHORTEST_CHANGES_LABEL: &str = "Changes 0";
+
 /// The toolbar's label of the changes list: "Changes" and the number of changed files. The
 /// toolbar draws it on every frame, so it is made once for each listing.
 #[derive(Clone, Debug, PartialEq)]

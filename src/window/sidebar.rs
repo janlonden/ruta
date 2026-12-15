@@ -54,6 +54,9 @@ pub(super) struct WindowSidebar {
     _listings: Subscription,
 }
 
+/// The toolbar's label of the file tree.
+pub(super) const FILES_LABEL: &str = "Files";
+
 /// One of the sidebar's two labels in the toolbar.
 pub(super) struct SidebarLabel {
     /// The view that a click on the label switches to.
@@ -405,7 +408,7 @@ impl RutaWindow {
         [
             SidebarLabel {
                 view: View::FileTree,
-                text: SharedString::new_static("Files"),
+                text: SharedString::new_static(FILES_LABEL),
                 selector: "sidebar-label-files",
                 is_current: current == View::FileTree,
             },
