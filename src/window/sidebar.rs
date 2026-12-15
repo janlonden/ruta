@@ -16,6 +16,7 @@ use crate::editor;
 use crate::keyboard;
 use crate::look::{
     self, CURRENT_VIEW_LABEL_WEIGHT, PADDING, PREVIEW_BAR_HEIGHT, SHEET_WIDTH, TEXT_WEIGHT,
+    VEIL_OPACITY,
 };
 use crate::menu::Handoff;
 use crate::over_grid::{Opener, Transition};
@@ -496,7 +497,12 @@ impl RutaWindow {
                 .justify_center()
                 .child(super::keeps_presses(sheet, &buttons))
         });
-        Some(Self::veil(&buttons, Self::close_preview, cx).child(room))
+        let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
+        Some(
+            Self::sheet_layer(&buttons, Self::close_preview, cx)
+                .bg(veil)
+                .child(room),
+        )
     }
 }
 

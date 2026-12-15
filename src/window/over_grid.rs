@@ -40,7 +40,7 @@ pub(super) type OverGridTransition = Transition<OpenBox, SubscribedView<PreviewV
 pub(super) enum Drawn {
     /// Near the top of the window, as the palette is drawn.
     List(AnyView),
-    /// In the middle of the grid over the veil, as the settings sheet is drawn.
+    /// In the middle of the grid, as the settings sheet is drawn.
     Sheet(AnyView),
     /// Where its kind draws it: the context menu at the pointer and the rename field in the
     /// title row.

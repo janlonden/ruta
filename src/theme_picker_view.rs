@@ -13,7 +13,7 @@ use crate::colors::Theme;
 use crate::command::{Command, Platform};
 use crate::list::{List, Scroll, shown_rows};
 use crate::list_view::{
-    ListView, QueryField, frame_with, query_line, row_on, with_list_keys, with_wheel,
+    ListView, QueryField, frame_with, query_line, row, with_list_keys, with_wheel,
 };
 use crate::look::{self, ROW_GAP};
 use crate::settings;
@@ -164,7 +164,7 @@ impl ThemePickerView {
             Place::Sheet => {
                 let dismiss =
                     settings::config(cx).key_label(Command::PaletteDismiss, Platform::current());
-                let pill = look::pill("Back", dismiss.as_ref(), theme, cx)
+                let pill = look::box_pill("Back", dismiss.as_ref(), theme, cx)
                     .id("theme-picker-back")
                     .debug_selector(|| "theme-picker-back".into())
                     .cursor_pointer()
@@ -223,10 +223,6 @@ impl Focusable for ThemePickerView {
 impl Render for ThemePickerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
-        let surface = match self.place {
-            Place::Palette => theme.box_background,
-            Place::Sheet => theme.terminal_background,
-        };
         let matches = self.picker.matches();
         let selected = self.picker.selected_index();
         let rows = shown_rows(&matches, self.picker.shown())
@@ -238,7 +234,7 @@ impl Render for ThemePickerView {
                         .text_color(look::hsla(theme.dim))
                         .child(SharedString::from(note))
                 });
-                row_on(index, index == selected, surface, &theme, cx)
+                row(index, index == selected, &theme, cx)
                     .debug_selector(move || format!("theme-row-{index}"))
                     .on_mouse_down(
                         MouseButton::Left,
@@ -266,7 +262,6 @@ impl Render for ThemePickerView {
         let back = self.render_back(&theme, cx);
         let query_line = query_line(&self.query, Some(appearances), back, window, cx);
         frame_with(query_line, rows, note, &theme, cx)
-            .bg(look::hsla(surface))
             .map(|picker| with_list_keys(picker, cx))
             .map(|picker| with_wheel(picker, cx))
             .on_action(cx.listener(|view, _: &OtherAppearance, window, cx| {

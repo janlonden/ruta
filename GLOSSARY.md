@@ -165,7 +165,7 @@ The sheet over the middle of the **Grid**, with the terminals drawn behind a vei
 _Avoid_: Viewer, popup
 
 **Settings sheet**:
-The sheet over the middle of the **Grid**, drawn like the **Preview**'s over the same veil, that lists the common keys of the config file with their values, finds them by a typed query, and writes a changed value into the file. "Settings" opens it. It is a **Box over the grid**, so Esc closes it and gives the keyboard back.
+The sheet over the middle of the **Grid**, with the look of the **Command palette** and without the **Preview**'s veil, that lists the common keys of the config file with their values, finds them by a typed query, and writes a changed value into the file. "Settings" opens it. It is a **Box over the grid**, so Esc closes it and gives the keyboard back.
 _Avoid_: Settings window, preferences, options
 
 **Welcome**:

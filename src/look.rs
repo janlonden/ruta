@@ -860,9 +860,31 @@ pub(crate) fn action_label(
         .children(key.map(|key| key_label(key, theme, cx)))
 }
 
-/// A preview's action or the update pill: `action_label` on the background of a selected entry
-/// on the sheet, with the corner of an entry.
+/// A pill of the preview or the toolbar, on the background of a selected entry on the focused
+/// terminal's background, which the preview's sheet has.
 pub(crate) fn pill(
+    label: impl IntoElement,
+    key: Option<&KeyLabel>,
+    theme: &Theme,
+    cx: &App,
+) -> Div {
+    pill_on(theme.terminal_background, label, key, theme, cx)
+}
+
+/// A pill of the settings sheet or of "Choose theme" in its place, on the background of a
+/// selected entry in a box over the grid.
+pub(crate) fn box_pill(
+    label: impl IntoElement,
+    key: Option<&KeyLabel>,
+    theme: &Theme,
+    cx: &App,
+) -> Div {
+    pill_on(theme.box_background, label, key, theme, cx)
+}
+
+/// `action_label` on the background of a selected entry on `base`, with the corner of an entry.
+fn pill_on(
+    base: Rgb,
     label: impl IntoElement,
     key: Option<&KeyLabel>,
     theme: &Theme,
@@ -872,7 +894,7 @@ pub(crate) fn pill(
         .px(px(PILL_PADDING_X))
         .py(px(PILL_PADDING_Y))
         .rounded(px(ENTRY_CORNER_RADIUS))
-        .bg(selection(theme, theme.terminal_background))
+        .bg(selection(theme, base))
 }
 
 /// `tooltip` with the look of a box over the grid and a pill's padding: the box color, the
@@ -889,8 +911,8 @@ pub(crate) fn tooltip<E: Styled>(tooltip: E, cx: &App) -> E {
         .m(px(TOOLTIP_MARGIN))
 }
 
-/// The box of the palette, the file search, the context menu, a confirmation and a dragged
-/// sidebar entry, which lie over the grid: the box color, the corner of a box and two shadows
+/// The box of the palette, the file search, the settings sheet, the context menu, a confirmation
+/// and a dragged sidebar entry, which lie over the grid: the box color, the corner of a box and two shadows
 /// under it. A dragged sidebar entry takes an entry's corner in place of the box's.
 pub(crate) fn box_over_grid(cx: &App) -> Div {
     shadowed_box(&BOX_SHADOWS_DARK, &BOX_SHADOWS_LIGHT, cx)

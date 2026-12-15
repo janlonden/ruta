@@ -301,7 +301,7 @@ impl SettingsView {
                 .text_color(look::hsla(theme.red()))
                 .child(problem)
         });
-        let fill = look::selection(theme, theme.terminal_background);
+        let fill = look::selection(theme, theme.box_background);
         div()
             .id(("setting", index))
             .debug_selector(move || format!("setting-{}", setting.key()))
@@ -420,7 +420,7 @@ impl Render for SettingsView {
             .map(|(index, drawn)| self.render_row(index, drawn, &theme, window, cx))
             .collect();
         let dismiss = palette_key(Command::PaletteDismiss, cx);
-        let close = look::pill("Close", dismiss.as_ref(), &theme, cx)
+        let close = look::box_pill("Close", dismiss.as_ref(), &theme, cx)
             .debug_selector(|| "settings-close".into())
             .on_mouse_down(
                 MouseButton::Left,
@@ -429,7 +429,7 @@ impl Render for SettingsView {
         // The keyboard reaches the pill after the last setting, and the text color shows it
         // there.
         let open_config_selected = self.sheet.selected() == Row::OpenConfig;
-        let open_config = look::pill("Open the config file", None, &theme, cx)
+        let open_config = look::box_pill("Open the config file", None, &theme, cx)
             .debug_selector(|| "settings-open-config".into())
             .when(open_config_selected, |pill| {
                 pill.text_color(look::hsla(theme.foreground))
@@ -438,7 +438,7 @@ impl Render for SettingsView {
                 MouseButton::Left,
                 cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenConfig)),
             );
-        look::sheet(cx)
+        look::box_over_grid(cx)
             .debug_selector(|| "settings-sheet".into())
             .key_context(PALETTE_CONTEXT)
             .map(text_field::with_field_events)

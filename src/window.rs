@@ -24,7 +24,7 @@ use crate::grid::{CellShape, Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove};
 use crate::look::{
     self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, MIN_WINDOW_HEIGHT,
-    MIN_WINDOW_WIDTH, PADDING, SHEET_MARGIN, VEIL_OPACITY,
+    MIN_WINDOW_WIDTH, PADDING, SHEET_MARGIN,
 };
 use crate::menu::Menu;
 use crate::over_grid::{Opener, OverGrid, Transition};
@@ -1100,15 +1100,15 @@ impl RutaWindow {
             .child(content.on_any_mouse_down(|_, _, cx| cx.stop_propagation()))
     }
 
-    /// The veil over the grid behind a sheet, the preview's or the settings sheet's, with the
+    /// The layer over the grid behind a sheet, the preview's or the settings sheet's, with the
     /// sheet's margin. A press of one of `buttons` on it runs `close`. The sheet on it keeps
-    /// its own presses through `keeps_presses`.
-    fn veil(
+    /// its own presses through `keeps_presses`. It has no color of its own. The preview gives it
+    /// the veil's.
+    fn sheet_layer(
         buttons: &[MouseButton],
         close: fn(&mut Self, &mut Window, &mut Context<Self>),
         cx: &Context<Self>,
     ) -> Div {
-        let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
         buttons
             .iter()
             .fold(occluding_layer(), |layer, &button| {
@@ -1119,7 +1119,6 @@ impl RutaWindow {
                     }),
                 )
             })
-            .bg(veil)
             .p(px(SHEET_MARGIN))
     }
 
@@ -1334,7 +1333,7 @@ fn focus_word(focused: bool) -> &'static str {
 }
 
 /// A layer over the whole window that keeps the mouse from what lies under it, as the backdrop
-/// of a box over the grid and the veil behind a sheet are.
+/// of a box over the grid and the layer behind a sheet are.
 fn occluding_layer() -> Div {
     div().absolute().inset_0().occlude()
 }
