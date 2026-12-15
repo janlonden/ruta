@@ -748,7 +748,7 @@ pub(crate) fn character_width(window: &Window, cx: &App) -> Pixels {
 /// the folder's name starts, at every font size. A text element rounds its width up to a whole
 /// pixel, so the mark's box is its advance rounded up.
 pub(crate) fn sidebar_indent(window: &Window, cx: &App) -> f32 {
-    text_width(OPEN_FOLDER_MARK, TEXT_WEIGHT, window, cx).ceil() + PART_GAP
+    text_box_width(OPEN_FOLDER_MARK, TEXT_WEIGHT, window, cx) + PART_GAP
 }
 
 /// The width of `text` in the one font at the font size and `weight`, as a text element draws
@@ -766,6 +766,12 @@ pub(crate) fn text_width(text: &str, weight: FontWeight, window: &Window, cx: &A
         .text_system()
         .layout_line(text, px(font_size(cx)), &[run], None);
     f32::from(layout.width)
+}
+
+/// The width of the box of a text element with `text`, which rounds `text_width` up to a whole
+/// pixel (`docs/facts.md`, GPUI). A row of text elements is as wide as the sum of these.
+pub(crate) fn text_box_width(text: &str, weight: FontWeight, window: &Window, cx: &App) -> f32 {
+    text_width(text, weight, window, cx).ceil()
 }
 
 /// `text` cut at its end to fit in `width` with an ellipsis, as a text element with
@@ -793,7 +799,7 @@ pub(crate) fn cut_text(text: &str, width: f32, cx: &App) -> SharedString {
 
 /// The width of what `key_label` draws for `label`.
 pub(crate) fn key_label_width(label: &KeyLabel, window: &Window, cx: &App) -> f32 {
-    let width = |text: &str, weight| text_width(text, weight, window, cx);
+    let width = |text: &str, weight| text_box_width(text, weight, window, cx);
     let symbols: f32 = label
         .symbols()
         .map(|symbol| width(symbol, TEXT_WEIGHT) + scaled(KEY_SYMBOL_GAP, cx))
@@ -825,7 +831,7 @@ pub(crate) fn pill_widths(
     cx: &App,
 ) -> PillWidths {
     PillWidths {
-        label: text_width(label, TEXT_WEIGHT, window, cx) + 2. * PILL_PADDING_X,
+        label: text_box_width(label, TEXT_WEIGHT, window, cx) + 2. * PILL_PADDING_X,
         key: key_width(key, window, cx),
     }
 }

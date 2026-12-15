@@ -38,13 +38,13 @@ impl RutaWindow {
     /// Where the toolbar's two labels above the sidebar end with their part's padding, from the
     /// window's left edge.
     pub(super) fn sidebar_labels_end(&self, window: &Window, cx: &App) -> f32 {
-        // A text element rounds its width up to a whole pixel. Where the labels set the
-        // sidebar's width, the sum of their exact widths ended the sidebar up to a pixel per
-        // label left of the drawn labels, and the folder started that much closer to them.
+        // Where the labels set the sidebar's width, the sum of their exact widths ended the
+        // sidebar up to a pixel per label left of the drawn labels, and the folder started
+        // that much closer to them.
         let labels: f32 = self
             .sidebar_labels(cx)
             .iter()
-            .map(|label| look::text_width(&label.text, label.weight(), window, cx).ceil())
+            .map(|label| look::text_box_width(&label.text, label.weight(), window, cx))
             .sum();
         toolbar::inset(window) + labels + BAR_ITEM_GAP + BAR_PART_PADDING
     }

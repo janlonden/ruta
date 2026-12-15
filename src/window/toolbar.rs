@@ -46,11 +46,8 @@ impl RutaWindow {
         let titles = self.shown_titles.titles();
         let update_label = updates::offer(cx).map(|offer| SharedString::from(offer.pill_label()));
         let room = f32::from(window.viewport_size().width) - left_width;
-        let over_sidebar = if sidebar_shown {
-            labels_width - self.sidebar_labels_end(window, cx)
-        } else {
-            0.
-        };
+        let over_sidebar =
+            sidebar_shown.then(|| labels_width - self.sidebar_labels_end(window, cx));
         let fit = measured_fit(
             Shown {
                 folder: folder.as_deref(),
@@ -102,7 +99,7 @@ impl RutaWindow {
                     .gap(px(BAR_ITEM_GAP))
                     .pl(px(inset))
                     .when(sidebar_shown, |left| {
-                        left.w(px(left_width - fit.over_sidebar))
+                        left.w(px(left_width - fit.over_sidebar.unwrap_or(0.)))
                             .children(self.render_sidebar_labels(cx))
                     }),
             )
@@ -112,7 +109,10 @@ impl RutaWindow {
                     .min_w_0()
                     .flex()
                     .items_center()
-                    .justify_center()
+                    .map(|middle| match fit.over_sidebar {
+                        Some(_) => middle.justify_start(),
+                        None => middle.justify_center(),
+                    })
                     .gap(px(BAR_ITEM_GAP))
                     .px(px(BAR_PART_PADDING))
                     .children(fit.folder.zip(folder).map(|(width, folder)| {
@@ -325,12 +325,13 @@ struct Shown<'a> {
 }
 
 /// What the toolbar shows of `shown` in `room`, the width right of the sidebar, and
-/// `over_sidebar`, the width between the sidebar's labels and its right edge, from the
-/// measured widths of its items, with the keys that bind in the element of `within`.
+/// `over_sidebar`, the width between the sidebar's labels and its right edge or `None` while
+/// the sidebar hides, from the measured widths of its items, with the keys that bind in the
+/// element of `within`.
 fn measured_fit(
     shown: Shown,
     room: f32,
-    over_sidebar: f32,
+    over_sidebar: Option<f32>,
     within: &FocusHandle,
     window: &Window,
     cx: &Context<RutaWindow>,
@@ -342,7 +343,7 @@ fn measured_fit(
         update_label,
         offers_claude_notifications,
     } = shown;
-    let width = |text: &str| look::text_width(text, TEXT_WEIGHT, window, cx);
+    let width = |text: &str| look::text_box_width(text, TEXT_WEIGHT, window, cx);
     let pill_widths = |label: &str, icon: &str| PillWidths {
         label: look::pill_widths(label, None, window, cx).label,
         icon: look::pill_widths(icon, None, window, cx).label,

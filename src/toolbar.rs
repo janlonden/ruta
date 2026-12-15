@@ -45,10 +45,10 @@ pub(crate) struct PillWidths {
 pub(crate) struct Sizes {
     /// The width right of the sidebar, or right of its labels where they pass its edge.
     pub(crate) room: f32,
-    /// The width over the sidebar between its labels and its right edge, left of `room`. The
-    /// middle takes it once the folder and the branch are at their floors, before an item
-    /// hides.
-    pub(crate) over_sidebar: f32,
+    /// The width over the sidebar between its labels and its right edge, left of `room`, or
+    /// `None` while the sidebar hides. The middle takes it once the folder and the branch are
+    /// at their floors, before an item hides.
+    pub(crate) over_sidebar: Option<f32>,
     /// The width of the window buttons at the right end, which Ruta draws on Windows. It is
     /// zero on the other platforms.
     pub(crate) window_buttons: f32,
@@ -111,8 +111,11 @@ pub(crate) struct Fit {
     pub(crate) update: Option<Pill>,
     /// How the notifications pill shows, or `None` while Ruta doesn't offer it.
     pub(crate) claude_notifications: Option<Pill>,
-    /// How far the middle reaches left over the sidebar, up to `Sizes::over_sidebar`.
-    pub(crate) over_sidebar: f32,
+    /// How far the middle reaches left over the sidebar, up to `Sizes::over_sidebar`, or
+    /// `None` while it keeps right of the sidebar and centers its items there. A middle that
+    /// reaches starts its items at its left end, so once it reaches all the way, the folder
+    /// starts one gap after the sidebar's labels (`docs/design.md`, Toolbar).
+    pub(crate) over_sidebar: Option<f32>,
 }
 
 impl Fit {
@@ -190,10 +193,15 @@ impl Sizes {
         self.room - self.window_buttons
     }
 
+    /// The most room the middle takes over the sidebar.
+    fn reach(&self) -> f32 {
+        self.over_sidebar.unwrap_or(0.)
+    }
+
     /// Whether the middle at `floor_width` fits beside a minimized bar of `bar_width`, with
     /// the room over the sidebar.
     fn middle_fits(&self, floor_width: f32, bar_width: f32) -> bool {
-        floor_width <= self.items_room() - bar_width + self.over_sidebar
+        floor_width <= self.items_room() - bar_width + self.reach()
     }
 }
 
@@ -216,7 +224,10 @@ pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
         .into_iter()
         .find(|&pills| fits_beside_more_entry(wanted, &beside(pills)))
         .unwrap_or(Pills::FEWEST);
-    pills.shown(wanted, place(wanted, &beside(pills), Middle::NOTHING, 0))
+    pills.shown(
+        wanted,
+        place(wanted, &beside(pills), Middle::NOTHING, 0, Reach::All),
+    )
 }
 
 /// Whether the empty middle and the "+N" entry fit in `sizes.room` and the room over the
@@ -242,13 +253,30 @@ fn fit_items(wanted: &Wanted, sizes: &Sizes) -> Fit {
         .rev()
         .find(|&entries| fits(Middle::ALL, entries))
     {
-        return place(wanted, sizes, Middle::ALL, entries);
+        // The middle reaches over the sidebar before the bar leaves out an entry below its
+        // cap (`docs/design.md`, Toolbar).
+        let reach = if entries == capped {
+            Reach::AsNeeded
+        } else {
+            Reach::All
+        };
+        return place(wanted, sizes, Middle::ALL, entries, reach);
     }
     let middle = Middle::HIDING
         .into_iter()
         .find(|&middle| fits(middle, 0))
         .unwrap_or(Middle::NOTHING);
-    place(wanted, sizes, middle, 0)
+    place(wanted, sizes, middle, 0, Reach::All)
+}
+
+/// How far the middle reaches over the sidebar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reach {
+    /// As far as the middle needs once the branch and the folder are at their floors.
+    AsNeeded,
+    /// All the way to the sidebar's labels, once the bar leaves out an entry below its cap or
+    /// the middle hides an item.
+    All,
 }
 
 /// The items of the middle that the toolbar may show.
@@ -329,12 +357,17 @@ fn middle_width(items: [Option<f32>; 3], sizes: &Sizes) -> f32 {
 
 /// The toolbar with the items of `middle` and `entries` minimized entries. The branch and
 /// then the folder give up what the middle needs beyond the room the bar leaves it, each down
-/// to its floor, and the middle takes the rest from over the sidebar.
-fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, entries: usize) -> Fit {
+/// to its floor. With `Reach::AsNeeded` the middle then takes the rest from over the sidebar,
+/// and with `Reach::All` that room counts as the middle's from the start.
+fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, entries: usize, reach: Reach) -> Fit {
     let items = middle.wanted(wanted);
     let [folder, branch, _] = items;
     let width = middle_width(items, sizes);
-    let room = sizes.items_room() - bar_width(wanted, sizes, entries);
+    let reached = match reach {
+        Reach::AsNeeded => 0.,
+        Reach::All => sizes.reach(),
+    };
+    let room = sizes.items_room() - bar_width(wanted, sizes, entries) + reached;
     let excess = (width - room).max(0.);
     let branch_cut = branch.map_or(0., |branch| {
         excess.min(branch - branch.min(sizes.branch_floor))
@@ -349,7 +382,16 @@ fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, entries: usize) -> Fit 
         shown_entries: entries,
         update: None,
         claude_notifications: None,
-        over_sidebar: (excess - branch_cut - folder_cut).min(sizes.over_sidebar),
+        over_sidebar: match reach {
+            Reach::AsNeeded => {
+                let needed = excess - branch_cut - folder_cut;
+                sizes
+                    .over_sidebar
+                    .filter(|_| needed > 0.)
+                    .map(|most| needed.min(most))
+            }
+            Reach::All => sizes.over_sidebar,
+        },
     }
 }
 

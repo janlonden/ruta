@@ -1,4 +1,5 @@
-//! The toolbar's items fit in the window with a long branch and long minimized titles, two
+//! The toolbar's items fit in the window with a long branch and long minimized titles, the
+//! middle reaches over the sidebar before it cuts the folder or the branch, two
 //! neighbouring items of a full toolbar are one gap apart, the last pill ends where the
 //! rightmost terminal ends, and a right-click on the minimized bar goes no further. The window lays out with the real text system, so the text has its real
 //! widths.
@@ -539,4 +540,110 @@ fn the_commands_label_keeps_its_key_while_a_sidebar_entry_is_dragged(cx: &mut Te
 
     cx.simulate_mouse_up(to, MouseButton::Left, none);
     cx.run_until_parked();
+}
+
+/// The bounds of `item` among `items`, if it shows.
+fn bounds_of(item: &str, items: &[(&str, Bounds<Pixels>)]) -> Option<Bounds<Pixels>> {
+    items
+        .iter()
+        .find_map(|(shown, bounds)| (*shown == item).then_some(*bounds))
+}
+
+/// Checks that the folder starts `BAR_ITEM_GAP` after the sidebar's labels among the toolbar's
+/// `items` at `width`.
+fn folder_starts_one_gap_after_the_labels(width: u32, items: &[(&str, Bounds<Pixels>)]) {
+    let [Some(labels), Some(folder)] =
+        ["sidebar-label-changes", "toolbar-folder"].map(|item| bounds_of(item, items))
+    else {
+        panic!("the toolbar shows the labels and the folder at {width}: {items:?}");
+    };
+    let gap = f32::from(folder.left()) - f32::from(labels.right());
+    // The layout rounds each edge to a device pixel, half a pixel on the test's screen.
+    assert!(
+        (gap - look::BAR_ITEM_GAP).abs() <= 1.,
+        "the folder starts {gap} after the sidebar's labels at {width}: {items:?}"
+    );
+}
+
+/// At font size 16, with two minimized terminals and the notifications pill, the toolbar gives
+/// up space in the order of `docs/design.md`, Toolbar. While the folder and the branch show,
+/// each keeps its floor or its whole text. The middle reaches all the way over the sidebar,
+/// until the folder starts `BAR_ITEM_GAP` after the sidebar's labels, before the bar leaves
+/// out an entry and before the branch hides. The test's folder is a long path that shows its
+/// floor.
+#[test]
+fn the_middle_reaches_over_the_sidebar_before_it_cuts_the_folder_or_the_branch() {
+    let mut app = app_with_real_text();
+    let repo = testing::repo("toolbar-reach", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, &mut app);
+    wait_for("the toolbar has the branch", &mut cx, |cx| {
+        window
+            .read_with(cx, |this, cx| this.branch_label(cx).is_some())
+            .unwrap()
+    });
+    for _ in 0..2 {
+        press("cmd-t", &mut cx);
+        cx.dispatch_action(MinimizeTerminal);
+    }
+    assert_eq!(minimized(&window, &mut cx).len(), 2);
+    cx.update(|_, cx| settings::set_font_size_change(4, cx));
+    offer_claude_notifications(&mut cx);
+    let (folder, branch) = window
+        .read_with(&cx, |this, cx| {
+            (
+                this.focused_folder_label(cx).unwrap(),
+                this.branch_label(cx).unwrap().to_string(),
+            )
+        })
+        .unwrap();
+    let (folder_floor, folder_width, branch_width) = cx.update(|window, cx| {
+        let width = |text: &str| look::text_width(text, look::TEXT_WEIGHT, window, cx);
+        (
+            look::scaled(look::FOLDER_FLOOR, cx),
+            width(&folder),
+            width(&branch),
+        )
+    });
+    let mut seen = [false; 2];
+    for width in (700..=1400).rev().step_by(5) {
+        let items = items_at(width as f32, &mut cx);
+        let shown = |item| bounds_of(item, &items).map(|bounds| f32::from(bounds.size.width));
+        match (shown("toolbar-folder"), shown("toolbar-branch")) {
+            (Some(shown_folder), Some(shown_branch)) => {
+                seen[0] = true;
+                assert!(
+                    shown_folder >= folder_width.min(folder_floor) - 1.,
+                    "the folder {folder:?} is cut below its floor of {folder_floor} at \
+                     {width}: {items:?}"
+                );
+                assert!(
+                    shown_branch >= branch_width - 1.,
+                    "the branch {branch:?} of {branch_width} is cut at {width}: {items:?}"
+                );
+            }
+            (Some(_), None) => {
+                seen[1] = true;
+                folder_starts_one_gap_after_the_labels(width, &items);
+            }
+            (None, _) => {}
+        }
+    }
+    assert_eq!(
+        seen,
+        [true, true],
+        "some width shows the folder and the branch, and some the folder alone"
+    );
+    // At 1140 on macOS the bar holds an entry within its cap and leaves out both. Linux draws
+    // the toolbar's text in DejaVu Sans Mono with longer key labels, so its widths differ.
+    if cfg!(target_os = "macos") {
+        let items = items_at(1140., &mut cx);
+        let shown: Vec<&str> = items.iter().map(|(item, _)| *item).collect();
+        assert!(
+            shown.contains(&"toolbar-branch")
+                && shown.contains(&"minimized-more")
+                && !shown.contains(&"minimized-0"),
+            "{items:?}"
+        );
+        folder_starts_one_gap_after_the_labels(1140, &items);
+    }
 }
