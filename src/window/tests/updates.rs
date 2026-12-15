@@ -275,3 +275,100 @@ fn a_reload_that_turns_the_checks_off_hides_restart_ruta_until_they_are_on_again
     change_config("check-for-updates = true\n", &mut cx);
     assert!(pill_reads("Restart Ruta", &mut cx));
 }
+
+/// The update pill's tooltip in a screenshot window too narrow for the pill's label.
+mod screenshots {
+    use std::time::Duration;
+
+    use gpui::{Modifiers, MouseMoveEvent, PlatformInput, point};
+
+    use super::*;
+    use crate::colors::Theme;
+
+    /// A window of 220 by 240 logical pixels in dark mode with an update, whose pill shows
+    /// only its icon, with the pointer resting on the icon until the tooltip shows. It gives
+    /// the screenshot and the rows of the pill.
+    fn tooltip_shot() -> (RgbaImage, Range<u32>) {
+        let folder = testing::folder("shot-update-tooltip");
+        let (mut cx, window) = open_headless_with(
+            size(px(220.), px(240.)),
+            |cx| {
+                updates::start(cx);
+                updates::set_update(Some(Update::example()), cx);
+            },
+            |window, cx| RutaWindow::new(sh(), &folder, window, cx).without_sidebar(cx),
+        );
+        follow_appearance(&mut cx, window, appearance(true));
+        repaint(&mut cx, window);
+        let theme = Theme::dark();
+        let pill = is(rgb(look::selection(&theme, theme.terminal_background)));
+        let (xs, ys) = extent_where(&screenshot(&mut cx, window), 0.0..220.0, 0.0..40.0, pill);
+        let at = point(
+            px((xs.start + xs.end) as f32 / 2. / SCALE),
+            px((ys.start + ys.end) as f32 / 2. / SCALE),
+        );
+        send(
+            &mut cx,
+            window,
+            PlatformInput::MouseMove(MouseMoveEvent {
+                position: at,
+                pressed_button: None,
+                modifiers: Modifiers::default(),
+            }),
+        );
+        cx.advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        repaint(&mut cx, window);
+        (screenshot(&mut cx, window), ys)
+    }
+
+    #[test]
+    fn the_tooltip_has_a_boxs_color_no_line_and_a_pills_height() {
+        let (image, pill) = tooltip_shot();
+        let theme = Theme::dark();
+        let under = 0.0..220.0;
+        // The rows of device pixels that the tooltip's box fills, more than 20 logical pixels
+        // of each. The edges of letters and corners blend into the box color here and there.
+        let rows: Vec<u32> = (0..image.height())
+            .filter(|&y| {
+                count(
+                    &image,
+                    under.clone(),
+                    row(y as f32 / SCALE),
+                    is(theme.box_background),
+                ) > (20. * SCALE) as usize
+            })
+            .collect();
+        let (Some(top), Some(bottom)) = (rows.first(), rows.last()) else {
+            panic!("no box under the pill");
+        };
+        let height = (bottom + 1 - top) as f32 / SCALE;
+        let pill = (pill.end - pill.start) as f32 / SCALE;
+        assert!(
+            (height - pill).abs() <= 0.5,
+            "{height} high, the pill {pill}"
+        );
+        // Kit's own tooltip is white with a light gray line in dark mode too. The box and a
+        // pixel around it hold neither.
+        let ys = *top as f32 / SCALE - 1.0..(bottom + 1) as f32 / SCALE + 1.;
+        let (xs, _) = extent_where(&image, under, ys.clone(), is(theme.box_background));
+        let xs = xs.start as f32 / SCALE - 1.0..xs.end as f32 / SCALE + 1.;
+        let white = Rgb {
+            r: 255,
+            g: 255,
+            b: 255,
+        };
+        let line = Rgb {
+            r: 229,
+            g: 229,
+            b: 229,
+        };
+        for color in [white, line] {
+            let near_color = near(look::hsla(color).into());
+            assert!(
+                !area_has(&image, xs.clone(), ys.clone(), near_color),
+                "{color:?}"
+            );
+        }
+    }
+}

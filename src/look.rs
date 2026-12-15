@@ -272,6 +272,9 @@ pub(crate) const PILL_GAP: f32 = 8.;
 const PILL_PADDING_X: f32 = 10.;
 /// The space between a pill's top or bottom edge and its label.
 const PILL_PADDING_Y: f32 = 4.;
+/// The space around a tooltip, which keeps it off the pointer. It is Kit's `m_3`, which GPUI
+/// counts from the pointer.
+const TOOLTIP_MARGIN: f32 = 12.;
 /// What the update pill shows in place of its label in a narrow toolbar.
 pub(crate) const UPDATE_PILL_ICON: &str = "↓";
 /// What the notifications pill shows in place of its label in a narrow toolbar: the dot of the
@@ -850,6 +853,20 @@ pub(crate) fn pill(
         .bg(selection(theme, theme.terminal_background))
 }
 
+/// `tooltip` with the look of a box over the grid and a pill's padding: the box color, the
+/// corner and the shadows of a box, no line, and the one font at the font size
+/// (`docs/design.md`, Look). Kit draws its tooltip in its own colors and sizes first.
+pub(crate) fn tooltip<E: Styled>(tooltip: E, cx: &App) -> E {
+    root_text(tooltip, cx)
+        .bg(hsla(theme(cx).box_background))
+        .rounded(px(CORNER_RADIUS))
+        .shadow(box_shadows(&BOX_SHADOWS_DARK, &BOX_SHADOWS_LIGHT, cx))
+        .border_0()
+        .px(px(PILL_PADDING_X))
+        .py(px(PILL_PADDING_Y))
+        .m(px(TOOLTIP_MARGIN))
+}
+
 /// The box of the palette, the file search, the context menu, a confirmation and a dragged
 /// sidebar entry, which lie over the grid: the box color, the corner of a box and two shadows
 /// under it.
@@ -872,8 +889,16 @@ pub(crate) fn sheet(cx: &App) -> Div {
 /// A box with the box color and shadows under it: `dark` in dark mode and `light` in light
 /// mode. No line is drawn around it (`docs/design.md`, Look).
 fn shadowed_box(dark: &[Shadow], light: &[Shadow], cx: &App) -> Div {
+    div()
+        .bg(hsla(theme(cx).box_background))
+        .rounded(px(CORNER_RADIUS))
+        .shadow(box_shadows(dark, light, cx))
+}
+
+/// The shadows under a box: `dark` in dark mode and `light` in light mode.
+fn box_shadows(dark: &[Shadow], light: &[Shadow], cx: &App) -> Vec<BoxShadow> {
     let shadows = if is_dark(cx) { dark } else { light };
-    let shadows = shadows
+    shadows
         .iter()
         .map(|shadow| BoxShadow {
             color: gpui::black().opacity(shadow.opacity),
@@ -883,11 +908,7 @@ fn shadowed_box(dark: &[Shadow], light: &[Shadow], cx: &App) -> Div {
             spread_radius: Pixels::ZERO,
             inset: false,
         })
-        .collect();
-    div()
-        .bg(hsla(theme(cx).box_background))
-        .rounded(px(CORNER_RADIUS))
-        .shadow(shadows)
+        .collect()
 }
 
 /// A color of the theme as GPUI's color type.
