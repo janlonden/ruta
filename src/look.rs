@@ -565,6 +565,11 @@ pub(crate) fn text_line_height(window: &Window, cx: &App) -> f32 {
     f32::from(window.pixel_snap(line_height))
 }
 
+/// The height of a pill: one line of text with the pill's padding above and below it.
+pub(crate) fn pill_height(window: &Window, cx: &App) -> f32 {
+    text_line_height(window, cx) + 2. * PILL_PADDING_Y
+}
+
 /// `element` with the text style of a window's root: the one font, the font size and the text
 /// color. A view drawn outside a window's root, such as a dialog or a dragged entry, takes it
 /// too, because it inherits no text style.
