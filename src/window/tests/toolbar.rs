@@ -1,6 +1,7 @@
-//! The toolbar's items fit in the window with a long branch and long minimized titles, and a
-//! right-click on the minimized bar goes no further. The window lays out with the real text
-//! system, so the text has its real widths.
+//! The toolbar's items fit in the window with a long branch and long minimized titles, the
+//! last pill ends where the rightmost terminal ends, and a right-click on the minimized bar
+//! goes no further. The window lays out with the real text system, so the text has its real
+//! widths.
 
 use gpui::{Bounds, Modifiers, MouseUpEvent, TestAppContext, TestDispatcher};
 
@@ -321,6 +322,29 @@ fn the_update_pill_keeps_its_label_until_only_the_more_entry_is_left_beside_it()
     assert!(
         pill_width(&narrowest) < with_label,
         "the pill drops its label: {narrowest:?}"
+    );
+}
+
+#[gpui::test]
+fn the_last_pills_box_ends_where_the_rightmost_terminals_box_ends(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("toolbar-right-end"), cx);
+    let terminal = focused(&window, &mut cx);
+    find_update(&mut cx);
+    for change in [0, 4] {
+        cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        let edge = bounds(format!("terminal-{}: focused", terminal.0).leak(), &mut cx).right();
+        assert_eq!(
+            bounds("update-pill", &mut cx).right(),
+            edge,
+            "the update pill alone at a change of {change}"
+        );
+    }
+    offer_claude_notifications(&mut cx);
+    let edge = bounds(format!("terminal-{}: focused", terminal.0).leak(), &mut cx).right();
+    assert_eq!(
+        bounds("notifications-pill", &mut cx).right(),
+        edge,
+        "the notifications pill after the update pill"
     );
 }
 
