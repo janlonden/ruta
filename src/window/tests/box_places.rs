@@ -6,7 +6,7 @@
 use gpui::{Bounds, TestAppContext};
 
 use super::*;
-use crate::look::{PILL_PADDING_X, ROW_PADDING, SHEET_MARGIN};
+use crate::look::{ROW_PADDING, SHEET_MARGIN};
 
 /// The font sizes that each test checks: the default, and one at which the sheet's width at
 /// that size is wider than the grid less its margins.
@@ -165,25 +165,20 @@ fn a_settings_rows_text_starts_as_far_inside_its_row_as_a_sidebar_entrys_text(
     assert_eq!(row_text - row, entry_text - entry);
 }
 
-/// Where the text of the pill of `selector` ends: its box less the space right of its text.
-fn pill_text_right(selector: &'static str, cx: &mut VisualTestContext) -> Pixels {
-    bounds(selector, cx).right() - px(PILL_PADDING_X)
-}
-
 #[gpui::test]
-fn the_pill_in_a_query_line_ends_its_text_where_the_rows_text_ends(cx: &mut TestAppContext) {
+fn the_pill_in_a_query_line_ends_its_box_where_the_rows_text_ends(cx: &mut TestAppContext) {
     let mut cx = wide_window("box-places-pill", cx);
     for font_size in SIZES {
         set_font_size(font_size, &mut cx);
         press("cmd-,", &mut cx);
         assert_eq!(
-            pill_text_right("settings-close", &mut cx),
+            bounds("settings-close", &mut cx).right(),
             bounds("setting-value-font.family", &mut cx).right(),
             "the settings sheet at size {font_size}"
         );
         type_line("theme for light", &mut cx);
         assert_eq!(
-            pill_text_right("theme-picker-back", &mut cx),
+            bounds("theme-picker-back", &mut cx).right(),
             bounds("theme-note-0", &mut cx).right(),
             "choose theme at size {font_size}"
         );

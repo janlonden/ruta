@@ -336,8 +336,8 @@ pub(crate) fn frame_with(
 }
 
 /// The query field of a box over the grid, with `beside` at its right and `pill` after it. A
-/// pill ends its text where the rows' text ends, so its box reaches into the line's right
-/// padding (`docs/design.md`, Look).
+/// pill in a sheet's top right corner ends its box where the rows' text ends
+/// (`docs/design.md`, Look).
 pub(crate) fn query_line(
     query: &QueryField,
     beside: Option<AnyElement>,

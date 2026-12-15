@@ -25,7 +25,7 @@ use crate::config::KeyLabel;
 use crate::kit;
 use crate::look::{
     self, CORNER_PILL_INSET, FILE_NAME_WEIGHT, NAME_FOLDER_GAP, PADDING, PILL_GAP,
-    PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT, QUERY_PADDING_X,
+    PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT,
 };
 use crate::markdown::link::{self, Link};
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
@@ -934,10 +934,10 @@ impl Render for PreviewView {
                     )
                     .children(self.search_row.as_ref().map(|row| {
                         // The field starts where the body's text starts, and "close" ends
-                        // where the text of "Close" above it ends (`docs/design.md`, Look).
+                        // where the box of "Close" above it ends (`docs/design.md`, Look).
                         row.render(Self::step, Self::close_search, window, cx)
                             .pl(px(PADDING))
-                            .pr(px(QUERY_PADDING_X))
+                            .pr(px(CORNER_PILL_INSET))
                     }))
                     // Absolute, so an image's own size can't stretch the preview. The rows
                     // above and below hold the body's space at its top and bottom.

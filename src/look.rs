@@ -250,12 +250,12 @@ pub(crate) const PREVIEW_ACTIONS_ROW_HEIGHT: f32 = 48.;
 /// The space between two pills in the row of the preview's actions.
 pub(crate) const PILL_GAP: f32 = 8.;
 /// The space between a pill's left or right edge and its label or key.
-pub(crate) const PILL_PADDING_X: f32 = 10.;
+const PILL_PADDING_X: f32 = 10.;
 /// The space between a sheet's right edge and a pill in its top right corner: the Preview's
 /// "Close", the settings sheet's "Close" and the "Back" of "Choose theme". The pill ends its
-/// text where the text under it ends, the query's space less the pill's own. The preview's
-/// title row has it at its left too. Jan picked it in prototype 08.
-pub(crate) const CORNER_PILL_INSET: f32 = QUERY_PADDING_X - PILL_PADDING_X;
+/// box where the text under it ends. The preview's title row has it at its left too, and its
+/// Search row at its right. Jan picked it, variant Y of prototype 08.
+pub(crate) const CORNER_PILL_INSET: f32 = QUERY_PADDING_X;
 /// The space between a pill's top or bottom edge and its label.
 const PILL_PADDING_Y: f32 = 4.;
 /// What the update pill shows in place of its label in a narrow toolbar.
