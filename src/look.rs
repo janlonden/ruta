@@ -308,9 +308,15 @@ pub(crate) const MARKDOWN_BOX_MIX: f32 = 0.045;
 /// How much of the text color the background of a table's head row in Rendered Markdown has.
 pub(crate) const TABLE_HEAD_MIX: f32 = 0.09;
 /// The space between the left or right edge of a box in Rendered Markdown and its text: a
-/// table's cell, a code block and the frontmatter. It is also the space between a quote's bar
-/// and its text.
+/// table's cell and the frontmatter. It is also the space between a quote's bar and its text.
 pub(crate) const MARKDOWN_BOX_PADDING_X: f32 = 14.;
+/// How far Kit's label of a code block's language ends from the block's right edge in Rendered
+/// Markdown. Kit draws the label at its own place and takes none from Ruta, so this names
+/// Kit's number.
+pub(crate) const KIT_CODE_LABEL_INSET: f32 = 12.;
+/// The space between the left or right edge of a code block in Rendered Markdown and its code,
+/// which ends where the label of its language ends.
+pub(crate) const CODE_BLOCK_PADDING_X: f32 = KIT_CODE_LABEL_INSET;
 /// The space between the top or bottom edge of a table's cell or the frontmatter in Rendered
 /// Markdown and its text.
 pub(crate) const MARKDOWN_BOX_PADDING_Y: f32 = 8.;

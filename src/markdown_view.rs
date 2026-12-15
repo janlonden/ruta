@@ -21,11 +21,11 @@ use gpui_kit::component::text::FrontmatterPlugin;
 use crate::colors::Theme;
 use crate::kit;
 use crate::look::{
-    self, CORNER_RADIUS, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX, LARGE_HEADING_WEIGHT,
-    LOWER_HEADING_WEIGHT, MARKDOWN_BAR_THICKNESS, MARKDOWN_BOX_MIX, MARKDOWN_BOX_PADDING_X,
-    MARKDOWN_BOX_PADDING_Y, MARKDOWN_FONT, MARKDOWN_LINE_HEIGHT, MARKDOWN_PADDING, PADDING,
-    QUOTE_BAR_MIX, QUOTE_TEXT_MIX, RULE_MIX, RULE_SPACE, RULE_WIDTH, TABLE_HEAD_MIX,
-    TABLE_HEAD_WEIGHT,
+    self, CODE_BLOCK_PADDING_X, CORNER_RADIUS, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX,
+    LARGE_HEADING_WEIGHT, LOWER_HEADING_WEIGHT, MARKDOWN_BAR_THICKNESS, MARKDOWN_BOX_MIX,
+    MARKDOWN_BOX_PADDING_X, MARKDOWN_BOX_PADDING_Y, MARKDOWN_FONT, MARKDOWN_LINE_HEIGHT,
+    MARKDOWN_PADDING, PADDING, QUOTE_BAR_MIX, QUOTE_TEXT_MIX, RULE_MIX, RULE_SPACE, RULE_WIDTH,
+    TABLE_HEAD_MIX, TABLE_HEAD_WEIGHT,
 };
 use crate::markdown::{self, Heading, Images, Scroll, link};
 use crate::settings;
@@ -567,13 +567,14 @@ fn style(window: &Window, cx: &App) -> TextViewStyle {
                 .text_size(px(look::inline_code_size(cx))),
         )
         // Kit's own label names the language in the top right corner, and Kit's top padding
-        // makes room for it only in a block that has a language, so `pt` stays unset.
+        // makes room for it only in a block that has a language, so `pt` stays unset. The code
+        // keeps the label's distance from the block's sides.
         .with_code_block(
             StyleRefinement::default()
                 .font_family(look::font_family(cx))
                 .rounded(px(CORNER_RADIUS))
                 .border_color(window_background)
-                .px(px(MARKDOWN_BOX_PADDING_X)),
+                .px(px(CODE_BLOCK_PADDING_X)),
         )
         // The paragraphs of a quote take its text color.
         .with_blockquote_style(
