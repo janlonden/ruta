@@ -331,7 +331,7 @@ fn a_long_folder_in_the_file_search_starts_with_an_ellipsis() {
         let shot = shown.shot(look, &format!("file-search-long-folder-{index}"));
         let name = shown.text_width("inner2.txt", FontWeight::NORMAL);
         let (xs, ys) = shot.selected_row();
-        let folder = xs.start + ROW_PADDING + name + ROW_GAP..xs.end - ROW_PADDING;
+        let folder = xs.start + ROW_PADDING + name + NAME_FOLDER_GAP..xs.end - ROW_PADDING;
         let ellipsis_at = |end| shot.ellipsis_at(end, folder.clone(), ys.clone(), shot.fill());
         assert!(
             ellipsis_at(End::Start) && !ellipsis_at(End::End),

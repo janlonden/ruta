@@ -279,8 +279,21 @@ impl SettingsView {
             .justify_between()
             .gap(px(ROW_GAP))
             .h(px(look::scaled(ROW_HEIGHT, cx)))
-            .child(div().flex_none().child(setting.label()))
-            .child(div().flex_1().min_w_0().flex().justify_end().child(shown));
+            .child(
+                div()
+                    .debug_selector(move || format!("setting-label-{}", setting.key()))
+                    .flex_none()
+                    .child(setting.label()),
+            )
+            .child(
+                div()
+                    .debug_selector(move || format!("setting-value-{}", setting.key()))
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .justify_end()
+                    .child(shown),
+            );
         let problem = drawn.problem.clone().map(|problem| {
             div()
                 .pb(px(LIST_PADDING))
@@ -445,7 +458,7 @@ impl Render for SettingsView {
             .max_h_full()
             .flex()
             .flex_col()
-            .child(query_line(&self.query, Some(close.into_any_element()), cx).flex_none())
+            .child(query_line(&self.query, None, Some(close.into_any_element()), cx).flex_none())
             .child(
                 div()
                     .id("settings-rows")

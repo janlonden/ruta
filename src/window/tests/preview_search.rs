@@ -161,3 +161,19 @@ fn the_find_key_with_a_selection_opens_the_row_with_an_empty_query_as_in_a_termi
         Some("")
     );
 }
+
+#[gpui::test]
+fn the_search_rows_close_ends_where_the_box_of_the_title_rows_close_ends(cx: &mut TestAppContext) {
+    let repo = testing::repo("preview-search-close-end", &[("a.txt", "one\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    open_text_preview(&window, &["a.txt"], &mut cx);
+    find_in_preview(&mut cx);
+    for change in [0, 4] {
+        cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        assert_eq!(
+            bounds("search-row-close", &mut cx).right(),
+            bounds("preview-Close", &mut cx).right(),
+            "at a change of {change}"
+        );
+    }
+}
