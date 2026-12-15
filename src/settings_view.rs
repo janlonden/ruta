@@ -17,9 +17,8 @@ use crate::command::{Command, Platform};
 use crate::list::{Key, List, Reply};
 use crate::list_view::{QueryField, note_row, query_line};
 use crate::look::{
-    self, CONFIG_KEY_WEIGHT, ENTRY_CORNER_RADIUS, LIST_PADDING, PALETTE_WIDTH,
-    PREVIEW_ACTIONS_ROW_HEIGHT, QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING,
-    SETTINGS_EXPLANATION_LINES,
+    self, CONFIG_KEY_WEIGHT, ENTRY_CORNER_RADIUS, LIST_PADDING, PALETTE_WIDTH, PREVIEW_BAR_HEIGHT,
+    QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING, SETTINGS_EXPLANATION_LINES,
 };
 use crate::settings::{self, Settings};
 use crate::settings_sheet::{
@@ -281,8 +280,21 @@ impl SettingsView {
             .justify_between()
             .gap(px(ROW_GAP))
             .h(px(look::scaled(ROW_HEIGHT, cx)))
-            .child(div().flex_none().child(setting.label()))
-            .child(div().flex_1().min_w_0().flex().justify_end().child(shown));
+            .child(
+                div()
+                    .debug_selector(move || format!("setting-label-{}", setting.key()))
+                    .flex_none()
+                    .child(setting.label()),
+            )
+            .child(
+                div()
+                    .debug_selector(move || format!("setting-value-{}", setting.key()))
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .justify_end()
+                    .child(shown),
+            );
         let problem = drawn.problem.clone().map(|problem| {
             div()
                 .pb(px(LIST_PADDING))
@@ -447,7 +459,16 @@ impl Render for SettingsView {
             .max_h_full()
             .flex()
             .flex_col()
-            .child(query_line(&self.query, Some(close.into_any_element()), window, cx).flex_none())
+            .child(
+                query_line(
+                    &self.query,
+                    None,
+                    Some(close.into_any_element()),
+                    window,
+                    cx,
+                )
+                .flex_none(),
+            )
             .child(
                 div()
                     .id("settings-rows")
@@ -468,7 +489,7 @@ impl Render for SettingsView {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .h(px(look::scaled(PREVIEW_ACTIONS_ROW_HEIGHT, cx)))
+                    .h(px(look::scaled(PREVIEW_BAR_HEIGHT, cx)))
                     .child(open_config),
             )
     }

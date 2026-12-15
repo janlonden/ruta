@@ -15,8 +15,7 @@ use crate::command::{Command, Platform};
 use crate::editor;
 use crate::keyboard;
 use crate::look::{
-    self, CURRENT_VIEW_LABEL_WEIGHT, PADDING, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT,
-    SHEET_WIDTH, TEXT_WEIGHT,
+    self, CURRENT_VIEW_LABEL_WEIGHT, PADDING, PREVIEW_BAR_HEIGHT, SHEET_WIDTH, TEXT_WEIGHT,
 };
 use crate::menu::Handoff;
 use crate::over_grid::{Opener, Transition};
@@ -481,8 +480,8 @@ impl RutaWindow {
                 usual: look::scaled(SHEET_WIDTH, cx),
                 widest: f32::from(room.width),
                 body_height: f32::from(room.height)
-                    - look::scaled(PREVIEW_TITLE_ROW_HEIGHT, cx)
-                    - look::scaled(PREVIEW_ACTIONS_ROW_HEIGHT, cx),
+                    - look::scaled(PREVIEW_BAR_HEIGHT, cx)
+                    - look::scaled(PREVIEW_BAR_HEIGHT, cx),
                 body_padding: PADDING,
             }
             .sheet_width(fit);

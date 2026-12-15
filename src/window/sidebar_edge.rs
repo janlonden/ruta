@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use super::{RutaWindow, toolbar};
-use crate::look::{self, BAR_ITEM_GAP, EDGE_REACH, SIDEBAR_WIDTH};
+use crate::look::{self, BAR_ITEM_GAP, BAR_PART_PADDING, EDGE_REACH, SIDEBAR_WIDTH};
 use crate::settings;
 use crate::sidebar_width::{self, Room};
 
@@ -35,14 +35,15 @@ impl RutaWindow {
         }
     }
 
-    /// Where the toolbar's two labels above the sidebar end, from the window's left edge.
-    fn sidebar_labels_end(&self, window: &Window, cx: &App) -> f32 {
+    /// Where the toolbar's two labels above the sidebar end with their part's padding, from the
+    /// window's left edge.
+    pub(super) fn sidebar_labels_end(&self, window: &Window, cx: &App) -> f32 {
         let labels: f32 = self
             .sidebar_labels(cx)
             .iter()
             .map(|label| look::text_width(&label.text, label.weight(), window, cx))
             .sum();
-        toolbar::inset(window) + labels + BAR_ITEM_GAP
+        toolbar::inset(window) + labels + BAR_ITEM_GAP + BAR_PART_PADDING
     }
 
     /// The saved width, or the width of the drag while the edge is dragged.

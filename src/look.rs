@@ -90,13 +90,17 @@ pub(crate) const CLOSE_BUTTON_HOVER_GLYPH: Rgb = crate::colors::rgb(0x00ff_ffff)
 /// in the middle of the toolbar, the entries of the minimized bar, and the field and the
 /// labels of a terminal's search row.
 pub(crate) const BAR_ITEM_GAP: f32 = 20.;
+/// The space at the ends of each part of the toolbar: after the sidebar's labels, and at both
+/// ends of the middle, of the minimized bar and of the pills. Two items of neighbouring parts
+/// are then as far apart as two items of one part (`docs/design.md`, Toolbar).
+pub(crate) const BAR_PART_PADDING: f32 = BAR_ITEM_GAP / 2.;
 /// The space between the last pill's box and the toolbar's right end. It is how far the
 /// terminals' boxes are from the window's right edge, so the pill's box ends where theirs end
 /// (`docs/design.md`, Toolbar).
 pub(crate) const TOOLBAR_END_INSET: f32 = 2. * GAP;
-/// The space between the minimized bar's ends and its entries, and between two pills. Without
-/// a pill, the bar's last entry ends where a pill's text would end.
-pub(crate) const MINIMIZED_BAR_PADDING: f32 = TOOLBAR_END_INSET + PILL_PADDING_X;
+/// The space after the toolbar's last part while no pill shows. With that part's
+/// `BAR_PART_PADDING`, its last text ends where a pill's text would end.
+pub(crate) const TOOLBAR_TEXT_END: f32 = TOOLBAR_END_INSET + PILL_PADDING_X - BAR_PART_PADDING;
 /// The largest part of the toolbar's width right of the sidebar's labels that the minimized
 /// bar takes.
 pub(crate) const MINIMIZED_BAR_MAX_WIDTH: f32 = 0.5;
@@ -175,8 +179,9 @@ pub(crate) const LIST_PADDING: f32 = 6.;
 /// answers and the sidebar at the default font size.
 pub(crate) const ROW_HEIGHT: f32 = 26.;
 /// The space between a row's left or right edge and its text, in the palette, the file
-/// search, the context menu and the confirmation's answers.
-pub(crate) const ROW_PADDING: f32 = 12.;
+/// search, the context menu and the confirmation's answers. It is a sidebar entry's, so every
+/// selectable row starts its text at one inset. Jan picked it in prototype 09.
+pub(crate) const ROW_PADDING: f32 = ENTRY_PADDING;
 /// The space between a row's label and its key in the palette and the context menu.
 pub(crate) const ROW_GAP: f32 = 16.;
 /// The width of the context menu at the default font size, wide enough for the longest
@@ -200,7 +205,8 @@ pub(crate) const ANSWERS_TOP: f32 = 8.;
 /// a confirmation's answers.
 pub(crate) const WELCOME_SPACE: f32 = ANSWERS_TOP;
 /// The corner of a row of the palette, the file search and the context menu, of a
-/// confirmation's answer, of an entry of the sidebar and of a pill in the preview.
+/// confirmation's answer, of an entry of the sidebar, of a dragged sidebar entry and of a pill
+/// in the preview.
 pub(crate) const ENTRY_CORNER_RADIUS: f32 = 6.;
 /// How far the gray of the preview's marked line starts before the line's text: the corner of
 /// an entry, so the gray's straight edge starts where the text starts. Jan picked it in
@@ -239,12 +245,11 @@ pub(crate) const SHEET_WIDTH: f32 = 700.;
 /// The space between the grid's edge and a sheet or a box over the grid: above a sheet and a
 /// box, below a sheet, and at each side when the grid is narrower than the sheet or the box.
 pub(crate) const SHEET_MARGIN: f32 = 28.;
-/// The height of the preview's title row, with the file's name and folder in the middle and
-/// "Close" at its right end, at the default font size.
-pub(crate) const PREVIEW_TITLE_ROW_HEIGHT: f32 = 44.;
-/// The height of the row under the preview's body with the other actions, at the default font
-/// size.
-pub(crate) const PREVIEW_ACTIONS_ROW_HEIGHT: f32 = 48.;
+/// The height of a sheet's bar at the default font size: the preview's title row, with the
+/// file's name and folder in the middle and "Close" at its right end, and the row under a
+/// sheet's body with its actions. One height puts the pills as far from the sheet's top edge as
+/// from its bottom edge (`docs/design.md`, Look).
+pub(crate) const PREVIEW_BAR_HEIGHT: f32 = 44.;
 /// The space that Kit's editor keeps at its left, before the line numbers. Kit sets its editor's
 /// padding from its size on every render and takes none from Ruta, so this names Kit's number.
 pub(crate) const KIT_EDITOR_GUTTER_PADDING: f32 = 6.;
@@ -270,6 +275,11 @@ pub(crate) const KIT_HUNK_TEXT_SIZE: f32 = 12.;
 pub(crate) const PILL_GAP: f32 = 8.;
 /// The space between a pill's left or right edge and its label or key.
 const PILL_PADDING_X: f32 = 10.;
+/// The space between a sheet's right edge and a pill in its top right corner: the Preview's
+/// "Close", the settings sheet's "Close" and the "Back" of "Choose theme". The pill ends its
+/// box where the text under it ends. The preview's title row has it at its left too, and its
+/// Search row at its right. Jan picked it, variant Y of prototype 08.
+pub(crate) const CORNER_PILL_INSET: f32 = QUERY_PADDING_X;
 /// The space between a pill's top or bottom edge and its label.
 const PILL_PADDING_Y: f32 = 4.;
 /// The space around a tooltip, which keeps it off the pointer. It is Kit's `m_3`, which GPUI
@@ -281,8 +291,9 @@ pub(crate) const UPDATE_PILL_ICON: &str = "↓";
 /// attention mark, which Claude Code's notifications bring. SF Mono has the glyph, and a font
 /// without it gets it from the platform's fallback (`docs/design.md`, Look).
 pub(crate) const NOTIFICATIONS_PILL_ICON: &str = "●";
-/// The space between a file's name and its folder: in the preview's title row and in a
-/// heading of the search in files.
+/// The space between a file's name and its folder: in the preview's title row, in a row of the
+/// file search and in a heading of the search in files. A sidebar entry keeps `PART_GAP`
+/// between them, because the sidebar is narrow (`docs/design.md`, Look).
 pub(crate) const NAME_FOLDER_GAP: f32 = 10.;
 /// The space between the column of keys and the column of values in the frontmatter of
 /// Rendered Markdown.
@@ -869,7 +880,7 @@ pub(crate) fn tooltip<E: Styled>(tooltip: E, cx: &App) -> E {
 
 /// The box of the palette, the file search, the context menu, a confirmation and a dragged
 /// sidebar entry, which lie over the grid: the box color, the corner of a box and two shadows
-/// under it.
+/// under it. A dragged sidebar entry takes an entry's corner in place of the box's.
 pub(crate) fn box_over_grid(cx: &App) -> Div {
     shadowed_box(&BOX_SHADOWS_DARK, &BOX_SHADOWS_LIGHT, cx)
 }

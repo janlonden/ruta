@@ -147,3 +147,41 @@ fn the_query_and_the_explanation_start_where_the_rows_text_starts(cx: &mut TestA
     assert_eq!(bounds("query-field", &mut cx).left(), row);
     assert_eq!(bounds("settings-explanation", &mut cx).left(), row);
 }
+
+#[gpui::test]
+fn a_settings_rows_text_starts_as_far_inside_its_row_as_a_sidebar_entrys_text(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("box-places-row-inset", &[("src/a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    wait_for("the sidebar lists the folder", &mut cx, |cx| {
+        entries(&window, cx) == ["src"]
+    });
+    let entry = bounds("sidebar-entry-0", &mut cx).left();
+    let entry_text = bounds("sidebar-arrow-0", &mut cx).left();
+    press("cmd-,", &mut cx);
+    let row = bounds("setting-font.family", &mut cx).left();
+    let row_text = bounds("setting-label-font.family", &mut cx).left();
+    assert_eq!(row_text - row, entry_text - entry);
+}
+
+#[gpui::test]
+fn the_pill_in_a_query_line_ends_its_box_where_the_rows_text_ends(cx: &mut TestAppContext) {
+    let mut cx = wide_window("box-places-pill", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        press("cmd-,", &mut cx);
+        assert_eq!(
+            bounds("settings-close", &mut cx).right(),
+            bounds("setting-value-font.family", &mut cx).right(),
+            "the settings sheet at size {font_size}"
+        );
+        type_line("theme for light", &mut cx);
+        assert_eq!(
+            bounds("theme-picker-back", &mut cx).right(),
+            bounds("theme-note-0", &mut cx).right(),
+            "choose theme at size {font_size}"
+        );
+        press("escape escape", &mut cx);
+    }
+}

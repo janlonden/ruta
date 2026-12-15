@@ -343,8 +343,9 @@ mod screenshots {
         let background = Theme::light().terminal_background;
         // The sheet is 580 pixels wide in the middle of the grid, 28 pixels under its top. The
         // strip at its left edge, under its corner and beside the query, has the focused
-        // terminal's background, and the veil beside it dims the terminal under it.
-        assert!(area_is(&image, 165.0..175.0, 80.0..100.0, background));
+        // terminal's background, and the veil beside it dims the terminal under it. The strip
+        // ends before the query, which starts 14 pixels inside the sheet.
+        assert!(area_is(&image, 165.0..172.0, 80.0..100.0, background));
         assert!(!area_has(&image, 800.0..820.0, 80.0..100.0, is(background)));
     }
 
@@ -362,7 +363,7 @@ mod screenshots {
         dump(&image, "settings-field");
         // The field of "Font size" holds "12" in the selected row, whose label and value have
         // the text color. The sheet runs from 160 to 740 in the grid's middle, and a row's text
-        // ends 6 and 12 pixels inside its right edge, at 722. The rows lie from 120 to 340,
+        // ends 6 and 8 pixels inside its right edge, at 726. The rows lie from 120 to 340,
         // between the pills that have the selected row's background too.
         let theme = Theme::light();
         let fill = look::selection(&theme, theme.terminal_background);
@@ -376,7 +377,7 @@ mod screenshots {
         );
         let right = xs.end as f32 / SCALE;
         assert!(
-            (712.0..=722.0).contains(&right),
+            (716.0..=726.0).contains(&right),
             "the value in the field ends at {right}, at the row's right end"
         );
     }

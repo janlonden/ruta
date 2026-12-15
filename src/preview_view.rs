@@ -24,8 +24,8 @@ use crate::command::Command;
 use crate::config::KeyLabel;
 use crate::kit;
 use crate::look::{
-    self, FILE_NAME_WEIGHT, KIT_EDITOR_GUTTER_PADDING, KIT_EDITOR_PADDING_X, NAME_FOLDER_GAP,
-    PADDING, PILL_GAP, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT, ROW_GAP,
+    self, CORNER_PILL_INSET, FILE_NAME_WEIGHT, KIT_EDITOR_GUTTER_PADDING, KIT_EDITOR_PADDING_X,
+    NAME_FOLDER_GAP, PADDING, PILL_GAP, PREVIEW_BAR_HEIGHT, ROW_GAP,
 };
 use crate::markdown::link::{self, Link};
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
@@ -919,8 +919,8 @@ impl Render for PreviewView {
                         div()
                             .debug_selector(|| "preview-title-row".into())
                             .flex_none()
-                            .h(px(look::scaled(PREVIEW_TITLE_ROW_HEIGHT, cx)))
-                            .px(px(PADDING))
+                            .h(px(look::scaled(PREVIEW_BAR_HEIGHT, cx)))
+                            .px(px(CORNER_PILL_INSET))
                             .flex()
                             .items_center()
                             .child(div().flex_1())
@@ -961,9 +961,11 @@ impl Render for PreviewView {
                             ))),
                     )
                     .children(self.search_row.as_ref().map(|row| {
-                        // Under the title row, its ends where the title row's are.
+                        // The field starts where the body's text starts, and "close" ends
+                        // where the box of "Close" above it ends (`docs/design.md`, Look).
                         row.render(Self::step, Self::close_search, window, cx)
-                            .px(px(PADDING))
+                            .pl(px(PADDING))
+                            .pr(px(CORNER_PILL_INSET))
                     }))
                     // Absolute, so an image's own size can't stretch the preview. The rows
                     // above and below hold the body's space at its top and bottom.
@@ -987,7 +989,7 @@ impl Render for PreviewView {
                         div()
                             .debug_selector(|| "preview-actions".into())
                             .flex_none()
-                            .h(px(look::scaled(PREVIEW_ACTIONS_ROW_HEIGHT, cx)))
+                            .h(px(look::scaled(PREVIEW_BAR_HEIGHT, cx)))
                             .child(container_query(move |room, window, cx| {
                                 let widths = row.iter().map(|(action, key)| {
                                     look::pill_widths(action.label, key.as_ref(), window, cx)

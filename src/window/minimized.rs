@@ -11,7 +11,7 @@ use super::titles::render_mark;
 use crate::actions::{RestoreMinimized, shown_key};
 use crate::arrangement::Arrangement;
 use crate::grid::TerminalId;
-use crate::look::{self, BAR_ITEM_GAP, MINIMIZED_BAR_PADDING, PART_GAP};
+use crate::look::{self, BAR_ITEM_GAP, BAR_PART_PADDING, PART_GAP};
 use crate::over_grid::Transition;
 use crate::status::MinimizedTerminal;
 use crate::toolbar;
@@ -132,12 +132,14 @@ impl RutaWindow {
                 .on_mouse_up(MouseButton::Right, stop_propagation);
             Self::opens_palette(entry, cx)
         });
+        let shows_entry = !entries.is_empty() || more.is_some();
         div()
             .flex()
             .flex_none()
             .items_center()
             .gap(px(BAR_ITEM_GAP))
-            .px(px(MINIMIZED_BAR_PADDING))
+            // `toolbar::fit` gives an empty bar no width.
+            .when(shows_entry, |bar| bar.px(px(BAR_PART_PADDING)))
             .children(entries)
             .children(more)
     }

@@ -330,8 +330,8 @@ fn at_72_pixels_the_sidebar_row_and_the_preview_rows_hold_their_text(cx: &mut Te
     let sheet = bounds("preview-sheet", &mut cx);
     let (title_row, actions_row) = cx.update(|_, cx| {
         (
-            look::scaled(look::PREVIEW_TITLE_ROW_HEIGHT, cx),
-            look::scaled(look::PREVIEW_ACTIONS_ROW_HEIGHT, cx),
+            look::scaled(look::PREVIEW_BAR_HEIGHT, cx),
+            look::scaled(look::PREVIEW_BAR_HEIGHT, cx),
         )
     });
     let close = bounds("preview-Close", &mut cx);

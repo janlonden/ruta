@@ -11,7 +11,7 @@ use crate::actions::{OpenEntry, ShowChangesList};
 use crate::colors::Theme;
 
 /// The x and y of the sheet's body.
-const BODY: (Range<f32>, Range<f32>) = (490.5..1166.5, 112.0..721.0);
+const BODY: (Range<f32>, Range<f32>) = (490.5..1166.5, 112.0..725.0);
 
 /// A file of 60 lines, of which every seventh is longer than 80 characters.
 fn source() -> String {
@@ -264,12 +264,12 @@ fn an_image_1000_by_2000_is_scaled_down_to_the_bodys_height_on_the_usual_sheet()
 
 #[test]
 fn a_wide_image_taller_than_the_body_gets_a_sheet_as_wide_as_it_is_drawn() {
-    // At the body's 609 pixels of height, 1600 by 1000 is drawn about 974 wide, less than the
+    // At the body's 613 pixels of height, 1600 by 1000 is drawn about 981 wide, less than the
     // widest body of 1057.
     for dark in [false, true] {
         let (xs, ys) = image_extent(&shot("wide-and-tall-image", dark), 1600, 1000, dark);
         assert!(spans(&ys, BODY.1), "{ys:?}");
-        assert!(is_long(&xs, 974), "{xs:?}");
+        assert!(is_long(&xs, 981), "{xs:?}");
     }
 }
 

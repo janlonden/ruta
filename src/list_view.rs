@@ -17,8 +17,8 @@ use crate::colors::Theme;
 use crate::config::KeyLabel;
 use crate::list::{Key, List, Query, Reply, Scroll};
 use crate::look::{
-    self, ENTRY_CORNER_RADIUS, LIST_PADDING, PALETTE_WIDTH, QUERY_PADDING_BOTTOM,
-    QUERY_PADDING_TOP, QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING,
+    self, CORNER_PILL_INSET, ENTRY_CORNER_RADIUS, LIST_PADDING, NAME_FOLDER_GAP, PALETTE_WIDTH,
+    QUERY_PADDING_BOTTOM, QUERY_PADDING_TOP, QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING,
 };
 use crate::text_field;
 use alacritty_terminal::vte::ansi::Rgb;
@@ -260,6 +260,18 @@ pub(crate) fn folder_cell(folder: impl Into<SharedString>, theme: &Theme) -> Opt
     })
 }
 
+/// A file's name and its folder in one part of a row, `NAME_FOLDER_GAP` apart, as a row of the
+/// file search and a heading of the search in files show them.
+pub(crate) fn name_and_folder(name: Div, folder: Option<Div>) -> Div {
+    div()
+        .flex_1()
+        .flex()
+        .min_w_0()
+        .gap(px(NAME_FOLDER_GAP))
+        .child(name)
+        .children(folder)
+}
+
 /// `row` with a command's label on the left and its key on the right, as the palette and the
 /// context menu show a command.
 pub(crate) fn with_label_and_key(
@@ -290,21 +302,19 @@ pub(crate) fn frame(
             .child(count)
             .into_any_element()
     });
-    frame_with(query, count, rows, notes, theme, window, cx)
+    let query_line = query_line(query, count, None, window, cx);
+    frame_with(query_line, rows, notes, theme, cx)
 }
 
-/// `frame` with `beside` at the right of the query field, as "Choose theme" puts its labels
-/// "Light" and "Dark" there.
+/// `frame` with its `query_line` built by the caller, as "Choose theme" puts its labels
+/// "Light" and "Dark" beside the query, and "Back" after them in the settings sheet's place.
 pub(crate) fn frame_with(
-    query: &QueryField,
-    beside: Option<AnyElement>,
+    query_line: Div,
     rows: Vec<Stateful<Div>>,
     notes: impl IntoIterator<Item = SharedString>,
     theme: &Theme,
-    window: &Window,
     cx: &mut App,
 ) -> Div {
-    let query_line = query_line(query, beside, window, cx);
     look::box_over_grid(cx)
         .debug_selector(|| "list-box".into())
         .key_context(PALETTE_CONTEXT)
@@ -324,18 +334,27 @@ pub(crate) fn frame_with(
         )
 }
 
-/// The query field of a box over the grid, with `beside` at its right.
+/// The query field of a box over the grid, with `beside` at its right and `pill` after it. A
+/// pill in a sheet's top right corner ends its box where the rows' text ends
+/// (`docs/design.md`, Look).
 pub(crate) fn query_line(
     query: &QueryField,
     beside: Option<AnyElement>,
+    pill: Option<AnyElement>,
     window: &Window,
     cx: &mut App,
 ) -> Div {
+    let right = if pill.is_some() {
+        CORNER_PILL_INSET
+    } else {
+        QUERY_PADDING_X
+    };
     div()
         .flex()
         .items_center()
         .gap(px(ROW_GAP))
-        .px(px(QUERY_PADDING_X))
+        .pl(px(QUERY_PADDING_X))
+        .pr(px(right))
         .pt(px(QUERY_PADDING_TOP))
         .pb(px(QUERY_PADDING_BOTTOM))
         .child(
@@ -346,6 +365,7 @@ pub(crate) fn query_line(
                 .child(query.field(window, cx)),
         )
         .children(beside.map(|beside| div().flex_none().whitespace_nowrap().child(beside)))
+        .children(pill.map(|pill| div().flex_none().whitespace_nowrap().child(pill)))
 }
 
 /// A dim line with the height of a row in place of the rows, such as "No theme matches".

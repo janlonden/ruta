@@ -17,10 +17,10 @@ use crate::colors::Theme;
 use crate::file_search::Reading;
 use crate::git::Location;
 use crate::list_view::{
-    ListView, QueryField, chosen_on_click, folder_cell, frame, name_cell, row, unselectable_row,
-    with_list_keys, with_wheel,
+    ListView, QueryField, chosen_on_click, folder_cell, frame, name_and_folder, name_cell, row,
+    unselectable_row, with_list_keys, with_wheel,
 };
-use crate::look::{self, FILE_NAME_WEIGHT, MATCH_WEIGHT, NAME_FOLDER_GAP};
+use crate::look::{self, FILE_NAME_WEIGHT, MATCH_WEIGHT};
 use crate::position::Position;
 use crate::search_in_files::{self, Hit, PlainQuery, Row, SearchInFiles};
 
@@ -226,15 +226,14 @@ fn heading(
 ) -> gpui::Stateful<gpui::Div> {
     let dim = look::hsla(theme.dim);
     unselectable_row(("search-in-files-heading", position), cx)
-        .child(
-            div()
-                .flex_1()
-                .flex()
-                .min_w_0()
-                .gap(px(NAME_FOLDER_GAP))
-                .child(name_cell(SharedString::from(name)).font_weight(FILE_NAME_WEIGHT))
-                .children(folder_cell(SharedString::from(folder), theme)),
-        )
+        .child(name_and_folder(
+            name_cell(SharedString::from(name))
+                .debug_selector(move || format!("search-in-files-name-{position}"))
+                .font_weight(FILE_NAME_WEIGHT),
+            folder_cell(SharedString::from(folder), theme).map(|folder| {
+                folder.debug_selector(move || format!("search-in-files-folder-{position}"))
+            }),
+        ))
         .child(
             div()
                 .flex_none()
