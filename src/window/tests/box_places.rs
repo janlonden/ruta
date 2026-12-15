@@ -6,7 +6,7 @@
 use gpui::{Bounds, TestAppContext};
 
 use super::*;
-use crate::look::{ROW_PADDING, SHEET_MARGIN};
+use crate::look::{PILL_PADDING_X, ROW_PADDING, SHEET_MARGIN};
 
 /// The font sizes that each test checks: the default, and one at which the sheet's width at
 /// that size is wider than the grid less its margins.
@@ -146,4 +146,47 @@ fn the_query_and_the_explanation_start_where_the_rows_text_starts(cx: &mut TestA
     let row = row_text_left("setting-font.family", &mut cx);
     assert_eq!(bounds("query-field", &mut cx).left(), row);
     assert_eq!(bounds("settings-explanation", &mut cx).left(), row);
+}
+
+#[gpui::test]
+fn a_settings_rows_text_starts_as_far_inside_its_row_as_a_sidebar_entrys_text(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("box-places-row-inset", &[("src/a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    wait_for("the sidebar lists the folder", &mut cx, |cx| {
+        entries(&window, cx) == ["src"]
+    });
+    let entry = bounds("sidebar-entry-0", &mut cx).left();
+    let entry_text = bounds("sidebar-arrow-0", &mut cx).left();
+    press("cmd-,", &mut cx);
+    let row = bounds("setting-font.family", &mut cx).left();
+    let row_text = bounds("setting-label-font.family", &mut cx).left();
+    assert_eq!(row_text - row, entry_text - entry);
+}
+
+/// Where the text of the pill of `selector` ends: its box less the space right of its text.
+fn pill_text_right(selector: &'static str, cx: &mut VisualTestContext) -> Pixels {
+    bounds(selector, cx).right() - px(PILL_PADDING_X)
+}
+
+#[gpui::test]
+fn the_pill_in_a_query_line_ends_its_text_where_the_rows_text_ends(cx: &mut TestAppContext) {
+    let mut cx = wide_window("box-places-pill", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        press("cmd-,", &mut cx);
+        assert_eq!(
+            pill_text_right("settings-close", &mut cx),
+            bounds("setting-value-font.family", &mut cx).right(),
+            "the settings sheet at size {font_size}"
+        );
+        type_line("theme for light", &mut cx);
+        assert_eq!(
+            pill_text_right("theme-picker-back", &mut cx),
+            bounds("theme-note-0", &mut cx).right(),
+            "choose theme at size {font_size}"
+        );
+        press("escape escape", &mut cx);
+    }
 }

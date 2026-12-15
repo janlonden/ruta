@@ -6,6 +6,7 @@ use gpui::TestAppContext;
 
 use super::sidebar::open_text_preview;
 use super::*;
+use crate::look::PILL_PADDING_X;
 
 /// Opens the Search row of the text preview with the preview's find key. Kit binds the key, so
 /// it isn't one of Ruta's commands that `test_keys` knows.
@@ -160,4 +161,21 @@ fn the_find_key_with_a_selection_opens_the_row_with_an_empty_query_as_in_a_termi
         read_preview(&window, &mut cx, PreviewView::search_query).as_deref(),
         Some("")
     );
+}
+
+#[gpui::test]
+fn the_search_rows_close_ends_where_the_text_of_the_title_rows_close_ends(cx: &mut TestAppContext) {
+    let repo = testing::repo("preview-search-close-end", &[("a.txt", "one\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    open_text_preview(&window, &["a.txt"], &mut cx);
+    find_in_preview(&mut cx);
+    for change in [0, 4] {
+        cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        let pill_text_end = bounds("preview-Close", &mut cx).right() - px(PILL_PADDING_X);
+        assert_eq!(
+            bounds("search-row-close", &mut cx).right(),
+            pill_text_end,
+            "at a change of {change}"
+        );
+    }
 }

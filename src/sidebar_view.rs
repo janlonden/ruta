@@ -42,10 +42,12 @@ pub(crate) struct DraggedEntry {
 
 impl Render for DraggedEntry {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // The box is an entry's height with the name in its middle, as the entry it left.
+        // The box is an entry's height and corner with the name in its middle, as the entry
+        // it left.
         look::root_text(look::box_over_grid(cx), cx)
             .debug_selector(|| "sidebar-dragged-entry".into())
             .h(px(look::scaled(ROW_HEIGHT, cx)))
+            .rounded(px(ENTRY_CORNER_RADIUS))
             .flex()
             .items_center()
             .px(px(ENTRY_PADDING))

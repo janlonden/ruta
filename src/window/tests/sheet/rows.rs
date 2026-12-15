@@ -6,6 +6,7 @@ use gpui::{Bounds, FontWeight, TestAppContext};
 
 use super::super::toolbar::app_with_real_text;
 use super::*;
+use crate::look::CORNER_PILL_INSET;
 
 /// A window of 1600 by 800 logical pixels with the sidebar hidden, showing `path`, the one
 /// file of a repo, in the preview.
@@ -19,7 +20,7 @@ fn preview_of(
 }
 
 #[test]
-fn the_name_is_in_the_middle_of_the_top_row_and_close_ends_at_the_rows_padding() {
+fn the_name_is_in_the_middle_of_the_top_row_and_close_ends_at_the_corner_pills_inset() {
     let mut app = app_with_real_text();
     let (_, mut cx) = preview_of("rows-middle", "docs/a.txt", &mut app);
     let (sheet, row) = (sheet(&mut cx), bounds("preview-title-row", &mut cx));
@@ -31,7 +32,7 @@ fn the_name_is_in_the_middle_of_the_top_row_and_close_ends_at_the_rows_padding()
         "{title:?} in {row:?}"
     );
     let close = bounds("preview-Close", &mut cx);
-    assert_eq!(f32::from(row.right() - close.right()), 12.);
+    assert_eq!(f32::from(row.right() - close.right()), CORNER_PILL_INSET);
 }
 
 #[gpui::test]
@@ -56,12 +57,28 @@ fn a_folder_longer_than_the_row_is_cut_short_and_close_stays_inside_the_sheet() 
     assert!(f32::from(shown.size.width) < full, "{shown:?}");
     let close = bounds("preview-Close", &mut cx);
     assert!(shown.right() <= close.left(), "{shown:?} {close:?}");
-    assert_eq!(f32::from(row.right() - close.right()), 12.);
+    assert_eq!(f32::from(row.right() - close.right()), CORNER_PILL_INSET);
     assert!(close.right() <= sheet.right() && close.left() >= sheet.left());
     let name = bounds("preview-name", &mut cx);
     let full = cx.update(|window, cx| look::text_width("a.txt", FontWeight::MEDIUM, window, cx));
     assert!(f32::from(name.size.width) >= full.floor(), "{name:?}");
-    assert!(name.left() >= row.left() + px(12.), "{name:?}");
+    assert!(
+        name.left() >= row.left() + px(CORNER_PILL_INSET),
+        "{name:?}"
+    );
+}
+
+#[gpui::test]
+fn close_is_as_far_from_the_right_edge_in_the_preview_as_in_the_settings_sheet(
+    cx: &mut TestAppContext,
+) {
+    let (_, mut cx) = preview_of("rows-close-place", "a.txt", cx);
+    let in_preview = sheet(&mut cx).right() - bounds("preview-Close", &mut cx).right();
+    click("preview-Close", 1, &mut cx);
+    press("cmd-,", &mut cx);
+    let in_settings =
+        bounds("settings-sheet", &mut cx).right() - bounds("settings-close", &mut cx).right();
+    assert_eq!(in_preview, in_settings);
 }
 
 /// The bounds of the actions that the preview shows, by their debug selectors.
