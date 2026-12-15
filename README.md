@@ -38,7 +38,7 @@ Ruta runs on macOS, Linux and Windows. `docs/config.md` describes the config fil
 
 ## Size
 
-Ruta 0.7.0 for Apple Silicon is a 6.0 MB download, and its app takes 20.2 MB installed. The Intel app is a download of its own. The installed size is `du -sk` of the unpacked app. A MB is 1,024 KB of 1,024 bytes, the unit of `du -sk`. `docs/performance.md` has the size of every Ruta archive and how it was measured.
+Ruta 0.7.1 for Apple Silicon is a 6.0 MB download, and its app takes 20.3 MB installed. The Intel app is a download of its own. The installed size is `du -sk` of the unpacked app. A MB is 1,024 KB of 1,024 bytes, the unit of `du -sk`. `docs/performance.md` has the size of every Ruta archive and how it was measured.
 
 ## Docs
 
