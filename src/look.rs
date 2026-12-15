@@ -251,6 +251,21 @@ pub(crate) const KIT_EDITOR_GUTTER_PADDING: f32 = 6.;
 /// The space that Kit's editor keeps at its right, where its text wraps. Kit takes none from
 /// Ruta, so this names Kit's number.
 pub(crate) const KIT_EDITOR_PADDING_X: f32 = 10.;
+/// The height of a line of a diff in the preview, as a multiple of the font size. Kit's diff
+/// draws it and takes no size from Ruta, so this and the three values after it name what Kit
+/// draws, for "Look" in `docs/design.md`, and no code reads them.
+#[expect(dead_code, reason = "Kit's diff takes no size from Ruta")]
+pub(crate) const KIT_DIFF_LINE_HEIGHT: f32 = 1.6;
+/// The height of the row at the start of a hunk of a diff, at every font size. Kit draws it.
+#[expect(dead_code, reason = "Kit's diff takes no size from Ruta")]
+pub(crate) const KIT_HUNK_ROW_HEIGHT: f32 = 24.;
+/// The space at the left and the right of the text of the row at the start of a hunk. Kit
+/// draws it.
+#[expect(dead_code, reason = "Kit's diff takes no size from Ruta")]
+pub(crate) const KIT_HUNK_ROW_PADDING_X: f32 = 12.;
+/// The size of the text of the row at the start of a hunk, at every font size. Kit draws it.
+#[expect(dead_code, reason = "Kit's diff takes no size from Ruta")]
+pub(crate) const KIT_HUNK_TEXT_SIZE: f32 = 12.;
 /// The space between two pills in the row of the preview's actions.
 pub(crate) const PILL_GAP: f32 = 8.;
 /// The space between a pill's left or right edge and its label or key.
