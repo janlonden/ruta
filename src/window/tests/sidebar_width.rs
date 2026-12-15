@@ -47,7 +47,9 @@ fn a_drag_stops_at_the_labels_and_at_half_the_window(cx: &mut TestAppContext) {
     let character = character(&mut cx);
 
     drag_sidebar_edge(-1000., &mut cx);
-    let labels_end = f32::from(bounds("sidebar-label-changes", &mut cx).right());
+    // The labels keep their part's padding after them (`docs/design.md`, Toolbar).
+    let labels_end =
+        f32::from(bounds("sidebar-label-changes", &mut cx).right()) + look::BAR_PART_PADDING;
     let width = sidebar_width(&mut cx);
     assert!(width >= labels_end && width >= 20. * character, "{width}");
     assert!(

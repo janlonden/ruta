@@ -60,12 +60,18 @@ pub(crate) struct Sizes {
     pub(crate) gap: f32,
     /// The space at the two ends of the middle together.
     pub(crate) middle_padding: f32,
-    /// The space at the two ends of the minimized bar together.
+    /// The space at the two ends of the minimized bar together, which the bar has only while
+    /// it shows an entry.
     pub(crate) bar_padding: f32,
     /// The space between two pills.
     pub(crate) pill_gap: f32,
+    /// The space before the first pill.
+    pub(crate) pills_start: f32,
     /// The space after the last pill, which the toolbar has only while a pill shows.
     pub(crate) pills_end: f32,
+    /// The space after the middle or the minimized bar, which the toolbar has only while no
+    /// pill shows.
+    pub(crate) text_end: f32,
     /// The widest the minimized bar gets, as a part of `room` less the window buttons.
     pub(crate) bar_max_width: f32,
 }
@@ -149,8 +155,8 @@ impl Pills {
         claude_notifications: None,
     };
 
-    /// The width that the pills of `wanted` take, with the space between them and after the
-    /// last.
+    /// The width that the pills of `wanted` take, with the space before, between and after
+    /// them, or the space at the toolbar's end when none shows.
     fn width(self, wanted: &Wanted, sizes: &Sizes) -> f32 {
         let width = |widths: Option<PillWidths>, pill: Option<Pill>| {
             widths.zip(pill).map(|(widths, pill)| match pill {
@@ -163,9 +169,9 @@ impl Pills {
             width(wanted.claude_notifications, self.claude_notifications),
         ];
         if shown.iter().all(Option::is_none) {
-            return 0.;
+            return sizes.text_end;
         }
-        row_width(shown.into_iter().flatten(), sizes.pill_gap) + sizes.pills_end
+        sizes.pills_start + row_width(shown.into_iter().flatten(), sizes.pill_gap) + sizes.pills_end
     }
 
     /// The toolbar's `fit` with these pills, for the pills that `wanted` has.
@@ -357,8 +363,12 @@ fn entries_within(wanted: &Wanted, sizes: &Sizes, limit: f32) -> usize {
 }
 
 /// The width of the minimized bar with `shown` entries from the start, and the "+N" entry
-/// when that leaves some out.
+/// when that leaves some out. Without a minimized terminal the bar takes nothing, so the
+/// middle's neighbour is the first pill or the toolbar's end.
 fn bar_width(wanted: &Wanted, sizes: &Sizes, shown: usize) -> f32 {
+    if wanted.entries.is_empty() {
+        return 0.;
+    }
     let more = (shown < wanted.entries.len()).then_some(wanted.more);
     let items = wanted.entries[..shown].iter().copied().chain(more);
     sizes.bar_padding + row_width(items, sizes.gap)

@@ -15,10 +15,10 @@ use crate::claude_notifications::{self, offer};
 use crate::command::Platform;
 use crate::kit;
 use crate::look::{
-    self, BAR_ITEM_GAP, BRANCH_FLOOR, FOLDER_FLOOR, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH,
-    MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_CUT_WIDTH, MINIMIZED_TITLE_MAX_WIDTH,
-    NOTIFICATIONS_PILL_ICON, PADDING, PART_GAP, TEXT_WEIGHT, TOOLBAR_END_INSET, TOOLBAR_INSET,
-    TOOLBAR_INSET_MACOS, UPDATE_PILL_ICON,
+    self, BAR_ITEM_GAP, BAR_PART_PADDING, BRANCH_FLOOR, FOLDER_FLOOR, MARK_SIZE,
+    MINIMIZED_BAR_MAX_WIDTH, MINIMIZED_TITLE_CUT_WIDTH, MINIMIZED_TITLE_MAX_WIDTH,
+    NOTIFICATIONS_PILL_ICON, PART_GAP, TEXT_WEIGHT, TOOLBAR_END_INSET, TOOLBAR_INSET,
+    TOOLBAR_INSET_MACOS, TOOLBAR_TEXT_END, UPDATE_PILL_ICON,
 };
 use crate::status::MinimizedTerminal;
 use crate::toolbar::{self, Commands, Fit, Pill, PillWidths, Sizes, ToolbarPress, Wanted};
@@ -114,7 +114,7 @@ impl RutaWindow {
                     .items_center()
                     .justify_center()
                     .gap(px(BAR_ITEM_GAP))
-                    .px(px(PADDING))
+                    .px(px(BAR_PART_PADDING))
                     .children(fit.folder.zip(folder).map(|(width, folder)| {
                         // The end of a path names the folder, so the start gives way.
                         dim_label(width)
@@ -131,13 +131,15 @@ impl RutaWindow {
                     .children(self.render_commands_label(fit.commands, window, cx)),
             )
             .child(self.render_minimized_bar(minimized, titles, fit.shown_entries, window, cx))
+            .when(!fit.shows_pill(), |items| items.pr(px(TOOLBAR_TEXT_END)))
             .when(fit.shows_pill(), |items| {
                 items.child(
                     div()
                         .flex_none()
                         .flex()
                         .items_center()
-                        .gap(px(MINIMIZED_BAR_PADDING))
+                        .gap(px(BAR_ITEM_GAP))
+                        .pl(px(BAR_PART_PADDING))
                         .mr(px(TOOLBAR_END_INSET))
                         .children(
                             update_label
@@ -373,10 +375,12 @@ fn measured_fit(
         folder_floor: look::scaled(FOLDER_FLOOR, cx),
         branch_floor: look::scaled(BRANCH_FLOOR, cx),
         gap: BAR_ITEM_GAP,
-        middle_padding: 2. * PADDING,
-        bar_padding: 2. * MINIMIZED_BAR_PADDING,
-        pill_gap: MINIMIZED_BAR_PADDING,
+        middle_padding: 2. * BAR_PART_PADDING,
+        bar_padding: 2. * BAR_PART_PADDING,
+        pill_gap: BAR_ITEM_GAP,
+        pills_start: BAR_PART_PADDING,
         pills_end: TOOLBAR_END_INSET,
+        text_end: TOOLBAR_TEXT_END,
         bar_max_width: MINIMIZED_BAR_MAX_WIDTH,
     };
     toolbar::fit(&wanted, &sizes)

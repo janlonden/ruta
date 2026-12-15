@@ -1,6 +1,6 @@
-//! The toolbar's items fit in the window with a long branch and long minimized titles, the
-//! last pill ends where the rightmost terminal ends, and a right-click on the minimized bar
-//! goes no further. The window lays out with the real text system, so the text has its real
+//! The toolbar's items fit in the window with a long branch and long minimized titles, two
+//! neighbouring items of a full toolbar are one gap apart, the last pill ends where the
+//! rightmost terminal ends, and a right-click on the minimized bar goes no further. The window lays out with the real text system, so the text has its real
 //! widths.
 
 use gpui::{Bounds, Modifiers, MouseUpEvent, TestAppContext, TestDispatcher};
@@ -283,6 +283,53 @@ fn the_folder_and_the_branch_take_the_room_over_the_sidebar_before_they_hide() {
         assert!(
             left.right() <= right.left(),
             "{left_item} overlaps {right_item}: {left:?} and {right:?}"
+        );
+    }
+}
+
+/// In a full toolbar, with the sidebar at its least width, a minimized entry and both pills,
+/// two neighbouring items are `BAR_ITEM_GAP` apart, in one part and across two parts
+/// (`docs/design.md`, Toolbar). The 20 characters that the sidebar keeps at least may put its
+/// edge past its labels, and then the folder starts `BAR_PART_PADDING` after that edge.
+#[test]
+fn neighbouring_items_of_a_full_toolbar_are_one_gap_apart() {
+    let mut app = app_with_real_text();
+    let (_window, mut cx) = crowded_window(true, &mut app);
+    find_update(&mut cx);
+    offer_claude_notifications(&mut cx);
+    cx.update(|_, cx| settings::set_sidebar_width(Some(1), cx));
+    let items = items_at(1400., &mut cx);
+    let shown: Vec<&str> = items.iter().map(|(item, _)| *item).collect();
+    assert_eq!(
+        shown,
+        [
+            "sidebar-label-files",
+            "sidebar-label-changes",
+            "toolbar-folder",
+            "toolbar-branch",
+            "commands-label",
+            "minimized-0",
+            "minimized-more",
+            "update-pill",
+            "notifications-pill",
+        ]
+    );
+    let sidebar_edge = f32::from(cx.debug_bounds("sidebar").unwrap().right());
+    for pair in items.windows(2) {
+        let [(left_item, left), (right_item, right)] = pair else {
+            unreachable!("windows(2) gives pairs");
+        };
+        let left_end = f32::from(left.right());
+        let expected = if *right_item == "toolbar-folder" {
+            look::BAR_ITEM_GAP.max(sidebar_edge + look::BAR_PART_PADDING - left_end)
+        } else {
+            look::BAR_ITEM_GAP
+        };
+        let gap = f32::from(right.left()) - left_end;
+        // The layout rounds each edge to a device pixel, half a pixel on the test's screen.
+        assert!(
+            (gap - expected).abs() <= 1.,
+            "{left_item} to {right_item} is {gap}, not {expected}: {items:?}"
         );
     }
 }

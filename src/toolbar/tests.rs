@@ -2,8 +2,9 @@ use super::*;
 use crate::grid::TerminalId;
 
 /// Sizes with round numbers: a gap of 20 between items, 24 of padding around the middle and
-/// 32 around the minimized bar, 16 between two pills and 6 after the last, a folder that keeps
-/// 90, a branch that keeps 120 and no window buttons.
+/// 32 around the minimized bar, nothing before the first pill, 16 between two pills and 6
+/// after the last, nothing at the end without a pill, a folder that keeps 90, a branch that
+/// keeps 120 and no window buttons.
 fn sizes(room: f32) -> Sizes {
     Sizes {
         room,
@@ -15,7 +16,9 @@ fn sizes(room: f32) -> Sizes {
         middle_padding: 24.,
         bar_padding: 32.,
         pill_gap: 16.,
+        pills_start: 0.,
         pills_end: 6.,
+        text_end: 0.,
         bar_max_width: 0.5,
     }
 }
@@ -231,6 +234,21 @@ fn the_folder_hides_after_the_branch() {
 }
 
 #[test]
+fn without_a_minimized_terminal_the_bar_takes_no_room() {
+    let wanted = Wanted {
+        entries: Vec::new(),
+        ..wanted()
+    };
+    // The middle wants 860, and the end without a pill takes 6.
+    let sizes = |room| Sizes {
+        text_end: 6.,
+        ..sizes(room)
+    };
+    assert_eq!(fit(&wanted, &sizes(866.)).branch, Some(400.));
+    assert_eq!(fit(&wanted, &sizes(865.)).branch, Some(399.));
+}
+
+#[test]
 fn the_commands_label_drops_its_key_and_then_hides() {
     let commands = |room| fit(&short_entries(), &sizes(room)).commands;
     // The middle takes 120 with the key and 84 without it, and "+N" takes 62.
@@ -435,6 +453,8 @@ fn the_items_never_take_more_than_the_room_until_everything_but_the_more_entry_h
             for room in (0..2400).step_by(7).map(|room| room as f32) {
                 let sizes = Sizes {
                     window_buttons,
+                    pills_start: 10.,
+                    text_end: 6.,
                     ..sizes(room)
                 };
                 let fit = fit(&wanted, &sizes);
@@ -459,9 +479,10 @@ fn the_items_never_take_more_than_the_room_until_everything_but_the_more_entry_h
                 .flatten()
                 .collect();
                 let pill = match pills.len() {
-                    0 => 0.,
+                    0 => sizes.text_end,
                     count => {
-                        pills.iter().sum::<f32>()
+                        sizes.pills_start
+                            + pills.iter().sum::<f32>()
                             + sizes.pill_gap * (count - 1) as f32
                             + sizes.pills_end
                     }

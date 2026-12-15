@@ -90,13 +90,17 @@ pub(crate) const CLOSE_BUTTON_HOVER_GLYPH: Rgb = crate::colors::rgb(0x00ff_ffff)
 /// in the middle of the toolbar, the entries of the minimized bar, and the field and the
 /// labels of a terminal's search row.
 pub(crate) const BAR_ITEM_GAP: f32 = 20.;
+/// The space at the ends of each part of the toolbar: after the sidebar's labels, and at both
+/// ends of the middle, of the minimized bar and of the pills. Two items of neighbouring parts
+/// are then as far apart as two items of one part (`docs/design.md`, Toolbar).
+pub(crate) const BAR_PART_PADDING: f32 = BAR_ITEM_GAP / 2.;
 /// The space between the last pill's box and the toolbar's right end. It is how far the
 /// terminals' boxes are from the window's right edge, so the pill's box ends where theirs end
 /// (`docs/design.md`, Toolbar).
 pub(crate) const TOOLBAR_END_INSET: f32 = 2. * GAP;
-/// The space between the minimized bar's ends and its entries, and between two pills. Without
-/// a pill, the bar's last entry ends where a pill's text would end.
-pub(crate) const MINIMIZED_BAR_PADDING: f32 = TOOLBAR_END_INSET + PILL_PADDING_X;
+/// The space after the toolbar's last part while no pill shows. With that part's
+/// `BAR_PART_PADDING`, its last text ends where a pill's text would end.
+pub(crate) const TOOLBAR_TEXT_END: f32 = TOOLBAR_END_INSET + PILL_PADDING_X - BAR_PART_PADDING;
 /// The largest part of the toolbar's width right of the sidebar's labels that the minimized
 /// bar takes.
 pub(crate) const MINIMIZED_BAR_MAX_WIDTH: f32 = 0.5;
