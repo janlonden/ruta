@@ -127,6 +127,7 @@ The code is fast by construction. `bench.sh` measures the speed numbers of `docs
 - A comment says why. It does not repeat the code or describe the change. The commit message does that.
 - Every public item has a `///` comment of one sentence or more. A private item has one when its purpose is not clear from its name and type.
 - A comment names the domain term and the design section it comes from when a rule is not obvious, for example "`docs/design.md`, Grid and terminals".
+- No doc or comment compares Ruta with another app: no sizes or speeds of other terminals, and no "as in Ghostty". Names of libraries, protocols and programs that run in Ruta are fine.
 - Prose in comments, docs and commits follows the writing rules in Jan's global `CLAUDE.md`.
 
 ## Tests
