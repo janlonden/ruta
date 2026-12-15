@@ -73,8 +73,19 @@ fn the_line_numbers_start_12_inside_the_sheet_and_the_text_starts_the_row_gap_af
         .unwrap()
         .expect("the preview shows text");
     assert_eq!(gutter - f32::from(sheet.left()), look::PADDING);
-    // A file under 1,000 lines has a column of three digits for its numbers.
-    let digit = cx.update(|window, cx| f32::from(look::character_width(window, cx)));
+    // A file under 1,000 lines has a column of three digits for its numbers, each as wide as
+    // the widest digit of the font that Kit's editor draws in. That is Kit's mono font, and
+    // not always the one font: on Linux Ruta's default font is Kit's own default, which Kit
+    // swaps for a guess that is `.SystemUIFont` in tests (`docs/facts.md`, GPUI Kit).
+    let digit = cx.update(|window, cx| {
+        let kit = gpui_kit::component::Theme::global(cx);
+        let text_system = window.text_system();
+        let font = text_system.resolve_font(&gpui::font(kit.mono_font_family.clone()));
+        "0123456789"
+            .chars()
+            .map(|digit| f32::from(text_system.layout_width(font, kit.mono_font_size, digit)))
+            .fold(0., f32::max)
+    });
     let numbers = 3. * digit;
     assert!(
         (text - gutter - numbers - look::ROW_GAP).abs() < 0.01,
