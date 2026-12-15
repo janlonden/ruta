@@ -7,6 +7,7 @@ use crate::grid::TerminalId;
 fn sizes(room: f32) -> Sizes {
     Sizes {
         room,
+        over_sidebar: 0.,
         window_buttons: 0.,
         folder_floor: 90.,
         branch_floor: 120.,
@@ -47,6 +48,7 @@ fn a_wide_toolbar_shows_everything_but_the_entries_past_the_bars_cap() {
             shown_entries: 2,
             update: None,
             claude_notifications: None,
+            over_sidebar: 0.,
         }
     );
 }
@@ -64,6 +66,7 @@ fn the_branch_truncates_once_the_bar_is_at_its_cap() {
             shown_entries: 1,
             update: None,
             claude_notifications: None,
+            over_sidebar: 0.,
         }
     );
 }
@@ -81,6 +84,7 @@ fn the_folder_truncates_once_the_branch_is_at_its_floor() {
             shown_entries: 1,
             update: None,
             claude_notifications: None,
+            over_sidebar: 0.,
         }
     );
 }
@@ -102,6 +106,48 @@ fn the_window_buttons_take_their_width_before_the_other_items() {
             shown_entries: 1,
             update: None,
             claude_notifications: None,
+            over_sidebar: 0.,
+        }
+    );
+}
+
+#[test]
+fn the_middle_takes_the_room_over_the_sidebar_once_the_folder_and_the_branch_are_at_their_floors() {
+    // The bar keeps only "+N" in 62, which leaves the middle 338 right of the sidebar. At its
+    // floors the middle takes 370, so it reaches 32 over the sidebar.
+    let over = |over_sidebar| {
+        fit(
+            &wanted(),
+            &Sizes {
+                over_sidebar,
+                ..sizes(400.)
+            },
+        )
+    };
+    assert_eq!(
+        over(100.),
+        Fit {
+            folder: Some(90.),
+            branch: Some(120.),
+            commands: Commands::WithKey,
+            shown_entries: 0,
+            update: None,
+            claude_notifications: None,
+            over_sidebar: 32.,
+        }
+    );
+    // With 30 over the sidebar the branch hides, and the folder shortens to the 338 right of
+    // the sidebar.
+    assert_eq!(
+        over(30.),
+        Fit {
+            folder: Some(198.),
+            branch: None,
+            commands: Commands::WithKey,
+            shown_entries: 0,
+            update: None,
+            claude_notifications: None,
+            over_sidebar: 0.,
         }
     );
 }
@@ -130,6 +176,7 @@ fn the_bar_drops_entries_below_its_cap_until_only_the_more_entry_is_left() {
             shown_entries: 1,
             update: None,
             claude_notifications: None,
+            over_sidebar: 0.,
         }
     );
     // "+N" alone takes 62 and leaves the middle 438.
@@ -142,6 +189,7 @@ fn the_bar_drops_entries_below_its_cap_until_only_the_more_entry_is_left() {
             shown_entries: 0,
             update: None,
             claude_notifications: None,
+            over_sidebar: 0.,
         }
     );
 }
@@ -159,6 +207,7 @@ fn the_branch_hides_once_only_the_more_entry_is_left() {
             shown_entries: 0,
             update: None,
             claude_notifications: None,
+            over_sidebar: 0.,
         }
     );
 }
@@ -176,6 +225,7 @@ fn the_folder_hides_after_the_branch() {
             shown_entries: 0,
             update: None,
             claude_notifications: None,
+            over_sidebar: 0.,
         }
     );
 }
@@ -220,6 +270,7 @@ fn the_update_pill_takes_its_width_before_the_other_items() {
             shown_entries: 1,
             update: Some(Pill::Label),
             claude_notifications: None,
+            over_sidebar: 0.,
         }
     );
 }
@@ -243,6 +294,7 @@ fn the_update_pill_drops_its_label_once_everything_else_but_the_more_entry_hides
             shown_entries: 0,
             update: Some(Pill::Icon),
             claude_notifications: None,
+            over_sidebar: 0.,
         }
     );
     assert_eq!(fit(20.).update, Some(Pill::Icon));
@@ -278,6 +330,7 @@ fn the_notifications_pill_drops_its_label_and_hides_before_the_update_pill_drops
             shown_entries: 0,
             update: Some(Pill::Label),
             claude_notifications: Some(Pill::Icon),
+            over_sidebar: 0.,
         }
     );
     // The notifications pill's icon takes 24 and the 16 before it.

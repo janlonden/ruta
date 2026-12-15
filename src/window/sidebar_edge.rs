@@ -36,7 +36,7 @@ impl RutaWindow {
     }
 
     /// Where the toolbar's two labels above the sidebar end, from the window's left edge.
-    fn sidebar_labels_end(&self, window: &Window, cx: &App) -> f32 {
+    pub(super) fn sidebar_labels_end(&self, window: &Window, cx: &App) -> f32 {
         let labels: f32 = self
             .sidebar_labels(cx)
             .iter()
