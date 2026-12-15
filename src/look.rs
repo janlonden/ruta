@@ -245,12 +245,11 @@ pub(crate) const SHEET_WIDTH: f32 = 700.;
 /// The space between the grid's edge and a sheet or a box over the grid: above a sheet and a
 /// box, below a sheet, and at each side when the grid is narrower than the sheet or the box.
 pub(crate) const SHEET_MARGIN: f32 = 28.;
-/// The height of the preview's title row, with the file's name and folder in the middle and
-/// "Close" at its right end, at the default font size.
-pub(crate) const PREVIEW_TITLE_ROW_HEIGHT: f32 = 44.;
-/// The height of the row under the preview's body with the other actions, at the default font
-/// size.
-pub(crate) const PREVIEW_ACTIONS_ROW_HEIGHT: f32 = 48.;
+/// The height of a sheet's bar at the default font size: the preview's title row, with the
+/// file's name and folder in the middle and "Close" at its right end, and the row under a
+/// sheet's body with its actions. One height puts the pills as far from the sheet's top edge as
+/// from its bottom edge (`docs/design.md`, Look).
+pub(crate) const PREVIEW_BAR_HEIGHT: f32 = 44.;
 /// The space between two pills in the row of the preview's actions.
 pub(crate) const PILL_GAP: f32 = 8.;
 /// The space between a pill's left or right edge and its label or key.
