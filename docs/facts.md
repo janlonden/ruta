@@ -68,6 +68,7 @@ Behavior of GPUI, GPUI Kit, alacritty_terminal, toml_edit, the three platforms a
 - `Editor::appearance(false)` drops the box, border and focus ring. The gutter has its own background, `Theme::highlight_theme.style.editor_gutter_background`. `EditorState::line_number(false)` hides the numbers and is read only when the editor is made. `EditorState::row_bounds(row)` divided by the line height gives how many rows a line wraps onto.
 - Kit's list stops the wheel event, so a wheel listener around `TextView` runs only beside the list. `ScrollBounce` turns a wheel line into `window.line_height()` at event time.
 - Among the views Ruta draws, only Kit's diff reads `colors.muted`.
+- Kit's `Input` sets its frame to `h_8` and a line height of 1.25 rem, and then applies the caller's style (`input.rs:928-951`), so `Styled::h` and `line_height` replace both. `Input::h`, its own method, sets the height of a field of many lines only, and method lookup picks it over `Styled::h`.
 - Kit's text field binds its keys in `init` of `gpui-base-0.12.0/src/input/base/state.rs`, in the key context `Input`. Many bindings sit behind `#[cfg(target_os = ..)]`: deleting the previous word is `alt-backspace` on macOS and `ctrl-backspace` elsewhere, and `ctrl-home` and `ctrl-end` exist only off macOS. A key test on the Mac checks only the macOS bindings.
 
 ## alacritty_terminal 0.26 and vte 0.15

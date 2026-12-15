@@ -135,7 +135,7 @@ impl Focusable for FileSearchView {
 }
 
 impl Render for FileSearchView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
         let selected = self.search.selected_index();
         let rows = shown_rows(self.search.matches(), self.search.shown())
@@ -157,6 +157,7 @@ impl Render for FileSearchView {
             rows,
             note.map(SharedString::from),
             &theme,
+            window,
             cx,
         )
         .map(|search| with_list_keys(search, cx))

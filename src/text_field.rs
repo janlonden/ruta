@@ -30,16 +30,23 @@ pub(crate) fn new(
 }
 
 /// The element that draws the field, with no border, no padding and no focus ring, so it sits
-/// in a row as plain text does.
-pub(crate) fn input(state: &Entity<InputState>, cx: &mut App) -> Input {
+/// in a row as plain text does. It is one line of a `div`'s text high, with that line height,
+/// as the text of the rows around it (`docs/design.md`, Look).
+pub(crate) fn input(state: &Entity<InputState>, window: &Window, cx: &mut App) -> Input {
     // Kit reads its colors and font from its own theme, and the font size or the config file
     // may change while the field is open.
     kit::follow_look(cx);
-    Input::new(state)
+    // Kit's own height and line height stay 32 and 20 at every font size. Ruta's style applies
+    // after Kit's.
+    let line = px(look::text_line_height(window, cx));
+    let input = Input::new(state)
         .appearance(false)
         .focus_bordered(false)
         .p_0()
         .text_size(px(look::font_size(cx)))
+        .line_height(line);
+    // Input's own `h` sets the height of a field of many lines only.
+    Styled::h(input, line)
 }
 
 /// `element` around a field, with the menu bar's Copy and Paste acting on the field while it

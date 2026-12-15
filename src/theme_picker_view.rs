@@ -214,7 +214,7 @@ impl Focusable for ThemePickerView {
 }
 
 impl Render for ThemePickerView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
         let surface = match self.place {
             Place::Palette => theme.box_background,
@@ -255,13 +255,21 @@ impl Render for ThemePickerView {
             .is_empty()
             .then_some(SharedString::new_static("No theme matches"));
         let appearances = self.render_appearances(&theme, cx).into_any_element();
-        frame_with(&self.query, Some(appearances), rows, note, &theme, cx)
-            .bg(look::hsla(surface))
-            .map(|picker| with_list_keys(picker, cx))
-            .map(|picker| with_wheel(picker, cx))
-            .on_action(cx.listener(|view, _: &OtherAppearance, window, cx| {
-                let other = view.picker.appearance().other();
-                view.show_appearance(other, window, cx);
-            }))
+        frame_with(
+            &self.query,
+            Some(appearances),
+            rows,
+            note,
+            &theme,
+            window,
+            cx,
+        )
+        .bg(look::hsla(surface))
+        .map(|picker| with_list_keys(picker, cx))
+        .map(|picker| with_wheel(picker, cx))
+        .on_action(cx.listener(|view, _: &OtherAppearance, window, cx| {
+            let other = view.picker.appearance().other();
+            view.show_appearance(other, window, cx);
+        }))
     }
 }

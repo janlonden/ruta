@@ -163,8 +163,8 @@ impl QueryField {
     }
 
     /// The element that draws the field.
-    pub(crate) fn field(&self, cx: &mut App) -> gpui_kit::component::input::Input {
-        text_field::input(&self.input, cx)
+    pub(crate) fn field(&self, window: &Window, cx: &mut App) -> gpui_kit::component::input::Input {
+        text_field::input(&self.input, window, cx)
     }
 
     /// Empties the field without handing the change to the list, and shows `placeholder` in
@@ -281,6 +281,7 @@ pub(crate) fn frame(
     rows: Vec<Stateful<Div>>,
     notes: impl IntoIterator<Item = SharedString>,
     theme: &Theme,
+    window: &Window,
     cx: &mut App,
 ) -> Div {
     let count = count.map(|count| {
@@ -289,7 +290,7 @@ pub(crate) fn frame(
             .child(count)
             .into_any_element()
     });
-    frame_with(query, count, rows, notes, theme, cx)
+    frame_with(query, count, rows, notes, theme, window, cx)
 }
 
 /// `frame` with `beside` at the right of the query field, as "Choose theme" puts its labels
@@ -300,9 +301,10 @@ pub(crate) fn frame_with(
     rows: Vec<Stateful<Div>>,
     notes: impl IntoIterator<Item = SharedString>,
     theme: &Theme,
+    window: &Window,
     cx: &mut App,
 ) -> Div {
-    let query_line = query_line(query, beside, cx);
+    let query_line = query_line(query, beside, window, cx);
     look::box_over_grid(cx)
         .debug_selector(|| "list-box".into())
         .key_context(PALETTE_CONTEXT)
@@ -323,7 +325,12 @@ pub(crate) fn frame_with(
 }
 
 /// The query field of a box over the grid, with `beside` at its right.
-pub(crate) fn query_line(query: &QueryField, beside: Option<AnyElement>, cx: &mut App) -> Div {
+pub(crate) fn query_line(
+    query: &QueryField,
+    beside: Option<AnyElement>,
+    window: &Window,
+    cx: &mut App,
+) -> Div {
     div()
         .flex()
         .items_center()
@@ -336,7 +343,7 @@ pub(crate) fn query_line(query: &QueryField, beside: Option<AnyElement>, cx: &mu
                 .debug_selector(|| "query-field".into())
                 .flex_1()
                 .min_w_0()
-                .child(query.field(cx)),
+                .child(query.field(window, cx)),
         )
         .children(beside.map(|beside| div().flex_none().whitespace_nowrap().child(beside)))
 }

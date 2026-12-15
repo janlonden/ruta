@@ -208,7 +208,7 @@ impl Render for SearchInFilesView {
             .search
             .notes(self.reading)
             .map(SharedString::new_static);
-        frame(&self.query, count, rows, notes, &theme, cx)
+        frame(&self.query, count, rows, notes, &theme, window, cx)
             .map(|search| with_list_keys(search, cx))
             .map(|search| with_wheel(search, cx))
     }

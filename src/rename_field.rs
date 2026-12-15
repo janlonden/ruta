@@ -56,9 +56,10 @@ impl Focusable for RenameField {
 }
 
 impl Render for RenameField {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx);
         div()
+            .debug_selector(|| "rename-field".into())
             // The field lets Enter and Esc go on to the element around it.
             .on_action(cx.listener(|this, _: &Enter, _, cx| {
                 let text = this.input.read(cx).value().to_string();
@@ -71,6 +72,6 @@ impl Render for RenameField {
             .flex_1()
             .min_w_0()
             .text_color(look::hsla(theme.foreground))
-            .child(text_field::input(&self.input, cx))
+            .child(text_field::input(&self.input, window, cx))
     }
 }

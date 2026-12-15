@@ -256,6 +256,7 @@ impl SettingsView {
         index: usize,
         drawn: &Drawn,
         theme: &Theme,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let setting = drawn.setting;
@@ -266,11 +267,12 @@ impl SettingsView {
             .filter(|editing| editing.setting == setting)
         {
             Some(editing) => div()
+                .debug_selector(|| "setting-field".into())
                 .flex_1()
                 .min_w_0()
                 .text_color(look::hsla(theme.foreground))
                 // The text keeps to the right, where the row showed the value.
-                .child(text_field::input(&editing.input, cx).text_right()),
+                .child(text_field::input(&editing.input, window, cx).text_right()),
             None => render_value(&drawn.value, selected, theme, cx),
         };
         let line = div()
@@ -403,7 +405,7 @@ impl Render for SettingsView {
                 Row::Setting(setting) => Some((index, self.drawn(*setting)?)),
                 Row::OpenConfig => None,
             })
-            .map(|(index, drawn)| self.render_row(index, drawn, &theme, cx))
+            .map(|(index, drawn)| self.render_row(index, drawn, &theme, window, cx))
             .collect();
         let dismiss = palette_key(Command::PaletteDismiss, cx);
         let close = look::pill("Close", dismiss.as_ref(), &theme, cx)
@@ -445,7 +447,7 @@ impl Render for SettingsView {
             .max_h_full()
             .flex()
             .flex_col()
-            .child(query_line(&self.query, Some(close.into_any_element()), cx).flex_none())
+            .child(query_line(&self.query, Some(close.into_any_element()), window, cx).flex_none())
             .child(
                 div()
                     .id("settings-rows")

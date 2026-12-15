@@ -124,7 +124,7 @@ impl SearchRow {
                     .flex_1()
                     .min_w_0()
                     .text_color(look::hsla(theme.foreground))
-                    .child(text_field::input(&self.input, cx)),
+                    .child(text_field::input(&self.input, window, cx)),
             )
             .children(note)
             .child(close_label)
