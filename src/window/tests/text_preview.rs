@@ -54,6 +54,35 @@ fn a_file_of_1200_lines_of_80_characters_shows_each_line_on_one_row() {
     assert!(each_on_one_row(&end, 1199), "{end:?}");
 }
 
+#[test]
+fn the_line_numbers_start_12_inside_the_sheet_and_the_text_starts_the_row_gap_after_them() {
+    let mut app = app_with_real_text();
+    let (window, mut cx, _) = window_with_file(
+        "text-gutter",
+        "a.txt",
+        b"one\ntwo\n",
+        size(px(1600.), px(800.)),
+        &mut app,
+    );
+    let sheet = bounds("preview-sheet", &mut cx);
+    let (gutter, text) = window
+        .read_with(&cx, |this, cx| {
+            this.preview()
+                .and_then(|view| view.read(cx).gutter_and_text_left(cx))
+        })
+        .unwrap()
+        .expect("the preview shows text");
+    assert_eq!(gutter - f32::from(sheet.left()), look::PADDING);
+    // A file under 1,000 lines has a column of three digits for its numbers.
+    let digit = cx.update(|window, cx| f32::from(look::character_width(window, cx)));
+    let numbers = 3. * digit;
+    assert!(
+        (text - gutter - numbers - look::ROW_GAP).abs() < 0.01,
+        "the text starts {} after the gutter, with numbers {numbers} wide",
+        text - gutter
+    );
+}
+
 /// Screenshots of a text file in the sheet, in a window of 720 by 360 logical pixels with the
 /// sidebar. The grid starts at x = 260, and the sheet runs from x = 288 to x = 689.
 mod screenshots {

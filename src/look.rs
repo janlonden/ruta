@@ -245,6 +245,12 @@ pub(crate) const PREVIEW_TITLE_ROW_HEIGHT: f32 = 44.;
 /// The height of the row under the preview's body with the other actions, at the default font
 /// size.
 pub(crate) const PREVIEW_ACTIONS_ROW_HEIGHT: f32 = 48.;
+/// The space that Kit's editor keeps at its left, before the line numbers. Kit sets its editor's
+/// padding from its size on every render and takes none from Ruta, so this names Kit's number.
+pub(crate) const KIT_EDITOR_GUTTER_PADDING: f32 = 6.;
+/// The space that Kit's editor keeps at its right, where its text wraps. Kit takes none from
+/// Ruta, so this names Kit's number.
+pub(crate) const KIT_EDITOR_PADDING_X: f32 = 10.;
 /// The space between two pills in the row of the preview's actions.
 pub(crate) const PILL_GAP: f32 = 8.;
 /// The space between a pill's left or right edge and its label or key.

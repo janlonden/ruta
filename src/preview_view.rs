@@ -13,7 +13,7 @@ use gpui::{
     SMOOTH_SVG_SCALE_FACTOR, SharedString, Window, container_query, div, img, prelude::*, px,
 };
 use gpui_kit::component::diff::{Diff, DiffFile, DiffMode, DiffState};
-use gpui_kit::component::input::{self, Editor, EditorState, Enter};
+use gpui_kit::component::input::{self, Editor, EditorState, Enter, GutterStyle};
 
 use crate::actions::{
     self, ClosePreview, PREVIEW_CONTEXT, SIDEBAR_CONTEXT, ToggleMarkdownSource,
@@ -24,8 +24,8 @@ use crate::command::Command;
 use crate::config::KeyLabel;
 use crate::kit;
 use crate::look::{
-    self, FILE_NAME_WEIGHT, NAME_FOLDER_GAP, PADDING, PILL_GAP, PREVIEW_ACTIONS_ROW_HEIGHT,
-    PREVIEW_TITLE_ROW_HEIGHT,
+    self, FILE_NAME_WEIGHT, KIT_EDITOR_GUTTER_PADDING, KIT_EDITOR_PADDING_X, NAME_FOLDER_GAP,
+    PADDING, PILL_GAP, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT, ROW_GAP,
 };
 use crate::markdown::link::{self, Link};
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
@@ -360,6 +360,18 @@ impl PreviewView {
         )
     }
 
+    /// Where the text preview's gutter and its first line's text start, in the window's x, or
+    /// `None` for a preview without text or before the editor is laid out.
+    #[cfg(all(test, unix))]
+    pub(crate) fn gutter_and_text_left(&self, cx: &App) -> Option<(f32, f32)> {
+        let editor = self.text()?.read(cx);
+        let text = editor.range_to_bounds(&(0..0))?;
+        Some((
+            f32::from(editor.input_bounds().left()),
+            f32::from(text.left()),
+        ))
+    }
+
     /// The text that the Rendered Markdown shows, or `None` for a preview without it.
     #[cfg(all(test, unix))]
     pub(crate) fn rendered_text(&self, cx: &App) -> Option<String> {
@@ -653,6 +665,9 @@ impl PreviewView {
                     // Kit draws the guides in its border color, the sheet's, so they would
                     // show nowhere but as stripes across the marked line's gray.
                     .indent_guides(false)
+                    // The fold column would stand between the sheet's padding and the line
+                    // numbers, and the preview is read-only.
+                    .folding(false)
                     .default_value(text.to_string())
             })
         };
@@ -708,12 +723,25 @@ impl PreviewView {
     fn render_body(&self, cx: &App) -> AnyElement {
         let dim = look::hsla(look::theme(cx).dim);
         match (&self.shown, &self.preview) {
-            (Some(Shown::Text(editor) | Shown::MarkdownSource(editor)), _) => Editor::new(editor)
-                .readonly(true)
-                // A text file sits straight on the sheet, with no box of Kit's around it
-                // (`docs/design.md`, Sidebar).
-                .appearance(false)
-                .size_full()
+            (Some(Shown::Text(editor) | Shown::MarkdownSource(editor)), _) => div()
+                // Kit pads its editor by its own numbers, so the editor reaches past the body by
+                // them, and the numbers start and the text wraps at the body's edges
+                // (`docs/design.md`, Look).
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(px(-KIT_EDITOR_GUTTER_PADDING))
+                .right(px(-KIT_EDITOR_PADDING_X))
+                .child(
+                    Editor::new(editor)
+                        .readonly(true)
+                        // A text file sits straight on the sheet, with no box of Kit's around
+                        // it (`docs/design.md`, Sidebar).
+                        .appearance(false)
+                        // The numbers stand as far from the text as in the search in files.
+                        .gutter_style(GutterStyle::default().with_gap(px(ROW_GAP)))
+                        .size_full(),
+                )
                 .into_any_element(),
             (Some(Shown::Markdown(view)), _) => view.clone().into_any_element(),
             (Some(Shown::Diff(diff)), _) => Diff::new(diff)
