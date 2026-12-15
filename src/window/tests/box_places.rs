@@ -185,3 +185,18 @@ fn the_pill_in_a_query_line_ends_its_box_where_the_rows_text_ends(cx: &mut TestA
         press("escape escape", &mut cx);
     }
 }
+
+#[gpui::test]
+fn a_query_line_is_as_high_without_a_pill_as_with_one(cx: &mut TestAppContext) {
+    let mut cx = wide_window("box-places-query-line", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        press("cmd-shift-p", &mut cx);
+        let palette = bounds("query-line", &mut cx).size.height;
+        press("escape", &mut cx);
+        press("cmd-,", &mut cx);
+        let settings = bounds("query-line", &mut cx).size.height;
+        press("escape", &mut cx);
+        assert_eq!(palette, settings, "at size {font_size}");
+    }
+}

@@ -350,6 +350,7 @@ pub(crate) fn query_line(
         QUERY_PADDING_X
     };
     div()
+        .debug_selector(|| "query-line".into())
         .flex()
         .items_center()
         .gap(px(ROW_GAP))
@@ -358,11 +359,21 @@ pub(crate) fn query_line(
         .pt(px(QUERY_PADDING_TOP))
         .pb(px(QUERY_PADDING_BOTTOM))
         .child(
+            // As high as a pill, so a query line with a "Close" or "Back" pill and one without
+            // are one height, and the rows under them start at one place.
             div()
-                .debug_selector(|| "query-field".into())
                 .flex_1()
                 .min_w_0()
-                .child(query.field(window, cx)),
+                .h(px(look::pill_height(window, cx)))
+                .flex()
+                .items_center()
+                .child(
+                    div()
+                        .debug_selector(|| "query-field".into())
+                        .flex_1()
+                        .min_w_0()
+                        .child(query.field(window, cx)),
+                ),
         )
         .children(beside.map(|beside| div().flex_none().whitespace_nowrap().child(beside)))
         .children(pill.map(|pill| div().flex_none().whitespace_nowrap().child(pill)))
