@@ -35,6 +35,27 @@ fn the_name_is_in_the_middle_of_the_top_row_and_close_ends_at_the_corner_pills_i
     assert_eq!(f32::from(row.right() - close.right()), CORNER_PILL_INSET);
 }
 
+#[test]
+fn close_is_as_far_from_the_sheets_top_as_the_actions_are_from_its_bottom() {
+    let mut app = app_with_real_text();
+    let (_, mut cx) = preview_of("rows-bars", "a.txt", &mut app);
+    for change in [0, 4] {
+        cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        cx.run_until_parked();
+        let sheet = sheet(&mut cx);
+        let close = bounds("preview-Close", &mut cx);
+        let (_, action) = pills(&mut cx)[0];
+        let above = f32::from(close.top() - sheet.top());
+        let below = f32::from(sheet.bottom() - action.bottom());
+        // GPUI snaps each edge to a device pixel, half a point here, so the two spaces of
+        // 8.25 may round to 8 and 8.5.
+        assert!(
+            (above - below).abs() <= 0.5,
+            "at a change of {change}: {above} above Close, {below} under the actions"
+        );
+    }
+}
+
 #[gpui::test]
 fn the_body_lies_12_pixels_from_the_sheets_sides_between_the_two_rows(cx: &mut TestAppContext) {
     let (_, mut cx) = preview_of("rows-body", "a.txt", cx);
@@ -95,12 +116,12 @@ fn pills(cx: &mut VisualTestContext) -> Vec<(&'static str, Bounds<Pixels>)> {
     .collect()
 }
 
-/// Checks that `pills` lie side by side in the row of actions, which is 48 pixels high, under
+/// Checks that `pills` lie side by side in the row of actions, which is 44 pixels high, under
 /// the body and in the middle of the sheet.
 fn lie_under_the_body_in_the_middle(pills: &[(&str, Bounds<Pixels>)], cx: &mut VisualTestContext) {
     let (sheet, body) = (sheet(cx), bounds("preview-body", cx));
     let row = bounds("preview-actions", cx);
-    assert_eq!(f32::from(row.size.height), 48.);
+    assert_eq!(f32::from(row.size.height), 44.);
     assert!(row.top() >= body.bottom() && row.bottom() <= sheet.bottom());
     for (selector, pill) in pills {
         assert!(
