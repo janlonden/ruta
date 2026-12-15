@@ -285,13 +285,23 @@ mod screenshots {
     use super::*;
     use crate::colors::Theme;
 
-    /// A window of 220 by 240 logical pixels in dark mode with an update, whose pill shows
+    /// The window's width: 126 logical pixels right of the toolbar's inset, too few for the
+    /// pill's label beside the middle's padding. The inset differs by platform, because macOS
+    /// keeps room for its window buttons, so a Linux window as wide as the Mac's had room for
+    /// the label and showed no tooltip.
+    const WIDTH: f32 = if cfg!(target_os = "macos") {
+        look::TOOLBAR_INSET_MACOS
+    } else {
+        look::TOOLBAR_INSET
+    } + 126.;
+
+    /// A window of `WIDTH` by 240 logical pixels in dark mode with an update, whose pill shows
     /// only its icon, with the pointer resting on the icon until the tooltip shows. It gives
     /// the screenshot and the rows of the pill.
     fn tooltip_shot() -> (RgbaImage, Range<u32>) {
         let folder = testing::folder("shot-update-tooltip");
         let (mut cx, window) = open_headless_with(
-            size(px(220.), px(240.)),
+            size(px(WIDTH), px(240.)),
             |cx| {
                 updates::start(cx);
                 updates::set_update(Some(Update::example()), cx);
@@ -302,7 +312,7 @@ mod screenshots {
         repaint(&mut cx, window);
         let theme = Theme::dark();
         let pill = is(rgb(look::selection(&theme, theme.terminal_background)));
-        let (xs, ys) = extent_where(&screenshot(&mut cx, window), 0.0..220.0, 0.0..40.0, pill);
+        let (xs, ys) = extent_where(&screenshot(&mut cx, window), 0.0..WIDTH, 0.0..40.0, pill);
         let at = point(
             px((xs.start + xs.end) as f32 / 2. / SCALE),
             px((ys.start + ys.end) as f32 / 2. / SCALE),
@@ -326,7 +336,7 @@ mod screenshots {
     fn the_tooltip_has_a_boxs_color_no_line_and_a_pills_height() {
         let (image, pill) = tooltip_shot();
         let theme = Theme::dark();
-        let under = 0.0..220.0;
+        let under = 0.0..WIDTH;
         // The rows of device pixels that the tooltip's box fills, more than 20 logical pixels
         // of each. The edges of letters and corners blend into the box color here and there.
         let rows: Vec<u32> = (0..image.height())
