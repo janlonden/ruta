@@ -192,7 +192,8 @@ fn serve_on(
     watch: impl FnOnce(serve::SessionEnd),
 ) -> anyhow::Result<()> {
     if let Some(listener) = serve::bind(socket)? {
-        serve::serve(&listener, socket, terminals, QUIET, watch);
+        let resolve = serve::without_links;
+        serve::serve(&listener, socket, terminals, QUIET, resolve, watch);
     }
     Ok(())
 }

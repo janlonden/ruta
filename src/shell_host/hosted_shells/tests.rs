@@ -270,6 +270,46 @@ fn a_folder_that_no_window_received_comes_with_the_state_at_the_next_attach() {
     assert_eq!(after.reported, None, "the state held the folder");
 }
 
+/// The shell host resolves a reported folder without the lock that the shells are under, so a
+/// window can end the shell in the meantime.
+#[test]
+fn a_shell_that_ended_while_its_folder_was_resolved_gets_no_folder_and_stays_gone() {
+    let (mut shells, now) = shell_host();
+    let window = shells.connect();
+    let shell = open(&mut shells, window);
+    let kept = open(&mut shells, window);
+    let reported = wrote(&mut shells, shell, &report("/work/a"), now).reported;
+    let after = shells.message(window, ToHost::End { shell }, now);
+    assert_eq!(after, ends(&[shell], &[file_of(shell)]));
+
+    assert_eq!(shells.folder_resolved(shell, reported.unwrap()), None);
+    assert_eq!(listed(&mut shells, window), [kept]);
+    let (_, _, folder) = attach(&mut shells, window, kept);
+    assert_eq!(folder, None, "the folder of another shell");
+}
+
+/// As above, with a window that attaches the shell in the meantime. It gets the folder that
+/// the shell host knew with the state, and the resolved one after it.
+#[test]
+fn a_window_that_attached_a_shell_while_its_folder_was_resolved_gets_the_folder() {
+    let (mut shells, now) = shell_host();
+    let first = shells.connect();
+    let shell = open(&mut shells, first);
+    let before = wrote(&mut shells, shell, &report("/work/a"), now).reported;
+    let _ = shells.folder_resolved(shell, before.unwrap());
+    let bytes = [b"read-42".to_vec(), report("/work/b")].concat();
+    let reported = wrote(&mut shells, shell, &bytes, now).reported;
+
+    let second = shells.connect();
+    let (state, _, folder) = attach(&mut shells, second, shell);
+    assert!(state.contains("read-42"), "{state}");
+    assert_eq!(folder, Some(PathBuf::from("/work/a")));
+
+    let frame = shells.folder_resolved(shell, reported.unwrap());
+    let sent_folder = folder_sent(frame.as_ref());
+    assert_eq!(sent_folder, Some((second, PathBuf::from("/work/b"))));
+}
+
 #[test]
 fn a_detach_by_a_window_that_doesnt_own_the_shell_changes_nothing() {
     let (mut shells, now) = shell_host();

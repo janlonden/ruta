@@ -75,7 +75,8 @@ fn serve_in_thread_with_files_in(socket: &Path, terminals: PathBuf) -> JoinHandl
     let listener = serve::bind(socket).unwrap().unwrap();
     let socket = socket.to_path_buf();
     std::thread::spawn(move || {
-        serve::serve(&listener, &socket, &terminals, terminal_file::QUIET, |_| {});
+        let (quiet, resolve) = (terminal_file::QUIET, serve::without_links);
+        serve::serve(&listener, &socket, &terminals, quiet, resolve, |_| {});
     })
 }
 
@@ -91,9 +92,9 @@ pub(crate) fn serve_in_thread_writing_to(
     let (socket, terminals) = (socket.to_path_buf(), terminals.to_path_buf());
     let (sender, session_end) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        serve::serve(&listener, &socket, &terminals, quiet, |session_end| {
-            sender.send(session_end).unwrap();
-        });
+        let resolve = serve::without_links;
+        let watch = |session_end| sender.send(session_end).unwrap();
+        serve::serve(&listener, &socket, &terminals, quiet, resolve, watch);
     });
     session_end.recv().unwrap()
 }
@@ -730,7 +731,7 @@ fn scrollback_and_screen(term: &Term<Listener>) -> String {
 }
 
 /// The text on the screen of `term`, one line per row.
-fn screen(term: &Term<Listener>) -> String {
+pub(super) fn screen(term: &Term<Listener>) -> String {
     let mut text = String::new();
     let mut line = None;
     for cell in term.renderable_content().display_iter {

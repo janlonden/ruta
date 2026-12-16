@@ -64,12 +64,14 @@ pub(crate) fn bind(pipe: &Path) -> anyhow::Result<Option<StreamListener>> {
 /// is connected, and then removes the socket at `socket`. A named pipe goes away with its
 /// listener. It writes the file of each terminal to the folder `terminals` once the terminal's
 /// output has stopped for `quiet`, and hands `watch` what writes every terminal at the end of
-/// the session.
+/// the session. `resolve` gives a folder that a shell reported without its links, which the app
+/// does with `without_links`.
 pub(crate) fn serve(
     listener: &StreamListener,
     socket: &Path,
     terminals: &Path,
     quiet: Duration,
+    resolve: impl Fn(PathBuf) -> PathBuf + Send + Sync + 'static,
     watch: impl FnOnce(SessionEnd),
 ) {
     let host = Arc::new(Host {
@@ -83,6 +85,7 @@ pub(crate) fn serve(
         startup_files: write_startup_files(socket),
         terminals: terminals.to_path_buf(),
         quiet,
+        resolve: Box::new(resolve),
         disk: Mutex::new(()),
         output_waits: Condvar::new(),
     });
@@ -167,6 +170,9 @@ struct Host {
     terminals: PathBuf,
     /// How long a terminal's output must stop before the shell host writes its file.
     quiet: Duration,
+    /// Gives a folder that a shell reported without its links, which can take as long as a
+    /// network mount takes to answer.
+    resolve: Box<dyn Fn(PathBuf) -> PathBuf + Send + Sync>,
     /// Held while the terminal files are written or removed, so that a write that took a
     /// terminal's text before its shell ended is on disk before the removal of its file.
     disk: Mutex<()>,
@@ -190,14 +196,14 @@ struct Registry {
 /// (`status_poll`). A folder that is gone, such as one that a shell over ssh reported, stays as
 /// the shell wrote it.
 #[cfg(unix)]
-fn without_links(folder: PathBuf) -> PathBuf {
+pub(super) fn without_links(folder: PathBuf) -> PathBuf {
     std::fs::canonicalize(&folder).unwrap_or(folder)
 }
 
 /// `folder`, which a shell reported, as the shell wrote it. The process probe answers with it
 /// on Windows (ADR 0005), and resolving it would add the `\\?\` prefix.
 #[cfg(windows)]
-fn without_links(folder: PathBuf) -> PathBuf {
+pub(super) fn without_links(folder: PathBuf) -> PathBuf {
     folder
 }
 
@@ -449,6 +455,20 @@ struct HostedOutput {
     id: ShellId,
 }
 
+impl HostedOutput {
+    /// Resolves the links of `reported`, the folder that the shell's last read reports, and
+    /// sends the folder to the shell's window. Resolving reads the disk, which a network mount
+    /// that stalls holds up, so the caller has let go of the registry and has handed on the
+    /// output of the read. The other shells and the windows then go on, and only this shell's
+    /// later output waits.
+    fn send_resolved(&self, reported: PathBuf) {
+        let folder = (self.host.resolve)(reported);
+        let mut registry = self.host.lock();
+        let frame = registry.shells.folder_resolved(self.id, folder);
+        registry.send_all(frame);
+    }
+}
+
 impl ShellOutput for HostedOutput {
     /// Parses the shell's output into its terminal, keeps the folder it reports, and sends
     /// both to its window when one is connected.
@@ -460,13 +480,10 @@ impl ShellOutput for HostedOutput {
             // The thread that writes the files waits for no later output than this.
             self.host.output_waits.notify_all();
         }
-        // Resolving the links reads the disk, which a network mount can hold up, so the
-        // output is with the window's writer thread before it.
-        let folder = after
-            .reported
-            .map(without_links)
-            .and_then(|folder| registry.shells.folder_resolved(self.id, folder));
-        registry.send_all(folder);
+        drop(registry);
+        if let Some(reported) = after.reported {
+            self.send_resolved(reported);
+        }
         after.deadline
     }
 

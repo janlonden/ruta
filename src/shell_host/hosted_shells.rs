@@ -84,8 +84,8 @@ pub(crate) struct AfterOutput {
     pub(crate) output: Option<WindowFrame>,
     /// The folder that the read reports, as the shell wrote it, when the shell wrote its last
     /// report differently. The shell host resolves its links, which reads the disk and can
-    /// take as long as a network mount takes to answer, and then tells
-    /// `HostedShells::folder_resolved`.
+    /// take as long as a network mount takes to answer, without the lock that `HostedShells`
+    /// is under, and then tells `HostedShells::folder_resolved`.
     pub(crate) reported: Option<PathBuf>,
     /// Whether the thread that writes the terminal files must wake, because the shell's file
     /// had all its output until this read.
@@ -171,7 +171,7 @@ impl HostedShell {
     /// The folder that the shell reported as `written` in a read, when the shell wrote its
     /// last report differently, which it then keeps as the last one. A shell with integration
     /// reports its folder at each prompt, and resolving a folder's links reads the disk on the
-    /// output thread under the shell host's lock, so only such a report is resolved.
+    /// output thread and takes the shell host's lock again, so only such a report is resolved.
     fn changed_report(&mut self, written: Option<PathBuf>) -> Option<PathBuf> {
         let written = written.filter(|written| self.written_folder.as_ref() != Some(written))?;
         self.written_folder = Some(written.clone());
@@ -494,7 +494,9 @@ impl HostedShells {
     /// Keeps `folder` as the folder of the shell `id`: the one that `AfterOutput::reported`
     /// named, with its links resolved. Returns the message for the shell's window when the
     /// folder differs from the one the shell reported before, which follows the output that
-    /// held the report.
+    /// held the report. While the folder was resolved, the shell can have ended, and then
+    /// nothing is kept or sent. Another window can have attached it too. That window got the
+    /// folder before this one with the shell's state, and gets this one here.
     #[must_use]
     pub(crate) fn folder_resolved(&mut self, id: ShellId, folder: PathBuf) -> Option<WindowFrame> {
         let window = self.window_of(id);
