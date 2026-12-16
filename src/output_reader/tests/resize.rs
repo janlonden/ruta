@@ -4,8 +4,8 @@
 use std::fmt::Write as _;
 
 use alacritty_terminal::event::VoidListener;
-use alacritty_terminal::grid::Dimensions;
-use alacritty_terminal::index::{Column, Line};
+use alacritty_terminal::grid::{Dimensions, Scroll};
+use alacritty_terminal::index::{Column, Line, Point};
 
 use super::*;
 use crate::images;
@@ -57,6 +57,24 @@ impl Shown {
     fn resized(mut self, columns: u16, lines: u16) -> Self {
         resize(&mut self.term, &mut self.images, size(columns, lines));
         self
+    }
+
+    fn after(mut self, output: &str) -> Self {
+        Processor::<StdSyncHandler>::new().advance(&mut self.term, output.as_bytes());
+        self
+    }
+
+    fn scrolled_back(mut self, rows: i32) -> Self {
+        self.term.scroll_display(Scroll::Delta(rows));
+        self
+    }
+
+    /// The text of the first row that the view shows, scrolled back or not.
+    fn first_row_in_view(&self) -> String {
+        let grid = self.term.grid();
+        let row = &grid[Line(-(grid.display_offset() as i32))];
+        let text: String = (0..grid.columns()).map(|c| row[Column(c)].c).collect();
+        text.trim_end().to_owned()
     }
 
     /// The text of each row of the screen, without the spaces at its end.
@@ -138,6 +156,75 @@ fn a_taller_full_screen_shows_more_of_the_scrollback_above_its_rows() {
     assert_eq!(shown.cursor_line(), 29);
 }
 
+const ENTER_ALTERNATE: &str = "\x1b[?1049h";
+const LEAVE_ALTERNATE: &str = "\x1b[?1049l";
+
+// A program such as vim shows the alternate screen, and the shell's screen under it reflows too.
+#[test]
+fn a_resize_while_a_program_is_on_the_alternate_screen_keeps_the_shells_top_row() {
+    let before = Shown::printing(size(120, 24), &cleared_output());
+    let rows = before.rows();
+
+    let narrow = before
+        .after(ENTER_ALTERNATE)
+        .resized(61, 24)
+        .after(LEAVE_ALTERNATE);
+    assert_eq!(
+        narrow.rows()[..5],
+        ["first-line", &DIGITS[..61], &DIGITS[61..], "last-line", ""]
+    );
+    assert_eq!(narrow.cursor_line(), 4);
+    assert_eq!(narrow.resized(120, 24).rows(), rows);
+}
+
+#[test]
+fn a_resize_on_the_alternate_screen_leaves_its_text_and_its_keyboard_flags() {
+    let output = format!(
+        "{}{ENTER_ALTERNATE}\x1b[=5;1u\x1b[2;1Hedited",
+        cleared_output()
+    );
+    let before = Shown::printing(size(120, 24), &output);
+    let mode = *before.term.mode();
+    let shown = before.resized(61, 20);
+    assert_eq!(shown.rows()[1], "edited");
+    assert_eq!(*shown.term.mode(), mode);
+}
+
+#[test]
+fn a_taller_or_narrower_terminal_that_is_scrolled_back_keeps_the_first_row_in_view() {
+    for (columns, lines) in [(120, 30), (61, 24), (61, 30), (120, 10)] {
+        let before = Shown::printing(size(120, 24), &cleared_output()).scrolled_back(3);
+        let first = before.first_row_in_view();
+        assert!(first.starts_with("older-"), "{first}");
+        let shown = before.resized(columns, lines);
+        assert_eq!(shown.first_row_in_view(), first, "{columns} by {lines}");
+    }
+}
+
+// A completion list under the prompt leaves rows with text under the cursor.
+#[test]
+fn a_narrower_terminal_keeps_the_cursors_line_above_long_lines_under_it() {
+    let list = format!("\r\n{DIGITS}").repeat(5);
+    let older = numbered("older", 30);
+    let output = format!("{older}\x1b[H\x1b[2J$ list{list}\x1b[1;7H");
+    let before = Shown::printing(size(120, 24), &output);
+    let rows = before.rows();
+
+    let narrow = before.resized(61, 24);
+    assert_eq!(narrow.rows()[..3], ["$ list", &DIGITS[..61], &DIGITS[61..]]);
+    assert_eq!(
+        narrow.term.grid().cursor.point,
+        Point::new(Line(0), Column(6))
+    );
+
+    let wide = narrow.resized(120, 24);
+    assert_eq!(wide.rows(), rows);
+    assert_eq!(
+        wide.term.grid().cursor.point,
+        Point::new(Line(0), Column(6))
+    );
+}
+
 /// Output of lines of any length, some with wide characters and some without a line end, with
 /// `clear` among them.
 fn generated_output(random: &mut Random) -> String {
@@ -201,8 +288,20 @@ fn generated_resizes_keep_every_row_of_text_and_the_cursor_on_the_screen() {
         parser.advance(&mut alacritty, output.as_bytes());
         for _ in 0..=random.below(3) {
             let size = generated_size(&mut random);
-            shown = shown.resized(size.columns, size.lines);
+            // A program such as vim may show the alternate screen during the resize.
+            let (enter, leave) = if random.one_in(3) {
+                (ENTER_ALTERNATE, LEAVE_ALTERNATE)
+            } else {
+                ("", "")
+            };
+            shown = shown
+                .scrolled_back(random.below(5) as i32)
+                .after(enter)
+                .resized(size.columns, size.lines)
+                .after(leave);
+            parser.advance(&mut alacritty, enter.as_bytes());
             alacritty.resize(size);
+            parser.advance(&mut alacritty, leave.as_bytes());
             let cursor = shown.term.grid().cursor.point.line.0;
             assert!(
                 (0..i32::from(size.lines)).contains(&cursor),

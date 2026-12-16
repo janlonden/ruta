@@ -12,6 +12,7 @@ use alacritty_terminal::vte::ansi::{Color, CursorShape, CursorStyle, NamedColor,
 
 use crate::cursor;
 use crate::images;
+use crate::output_reader::keyboard_flags;
 
 /// What a window that connects rebuilds of the shell host's terminal.
 #[derive(Clone, Debug, PartialEq)]
@@ -77,13 +78,6 @@ const LAYOUT: Flags = Flags::WRAPLINE
     .union(Flags::WIDE_CHAR)
     .union(Flags::WIDE_CHAR_SPACER)
     .union(Flags::LEADING_WIDE_CHAR_SPACER);
-
-/// The Kitty keyboard flags of `mode` as the protocol numbers them.
-#[must_use]
-pub(crate) fn keyboard_flags(mode: TermMode) -> u32 {
-    (mode & TermMode::KITTY_KEYBOARD_PROTOCOL).bits()
-        >> TermMode::DISAMBIGUATE_ESC_CODES.bits().trailing_zeros()
-}
 
 /// The colors of `colors`, which alacritty's `Colors` keeps in a type that can't be compared
 /// or printed.

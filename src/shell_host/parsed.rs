@@ -11,12 +11,11 @@ use std::time::Instant;
 
 use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::term::{Term, TermMode};
-use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 
 use super::screens::{self, Alternate, Screens};
 use crate::images::{self, Images};
 use crate::locking::lock;
-use crate::output_reader::{self, OutputReader};
+use crate::output_reader::{self, OutputReader, with_primary_screen};
 use crate::terminal_size::Size;
 
 /// Whether a window received the bytes of an output.
@@ -211,7 +210,14 @@ fn build<L: EventListener>(
     make: impl Fn(&Screens) -> Vec<u8>,
 ) -> Vec<u8> {
     if term.mode().contains(TermMode::ALT_SCREEN) {
-        on_the_alternate_screen(term, title, make)
+        let mode = *term.mode();
+        with_primary_screen(term, |term, alternate| {
+            let shown = Alternate {
+                grid: alternate,
+                primary_keyboard: *term.mode(),
+            };
+            make(&screens_of(term, Some(shown), mode, title))
+        })
     } else {
         make(&screens_of(term, None, *term.mode(), title))
     }
@@ -232,34 +238,6 @@ fn screens_of<'a, L>(
         cursor_style: term.cursor_style(),
         title,
     }
-}
-
-/// What `make` makes of the screens of `term` while a program shows the alternate screen.
-/// alacritty's `Term` shows the normal screen under it only after `swap_alt`, and the swap
-/// back clears the alternate screen, so a copy of it goes back in place.
-fn on_the_alternate_screen<L: EventListener>(
-    term: &mut Term<L>,
-    title: Option<&str>,
-    make: impl Fn(&Screens) -> Vec<u8>,
-) -> Vec<u8> {
-    let mode = *term.mode();
-    let alternate = term.grid().clone();
-    term.swap_alt();
-    let shown = Alternate {
-        grid: &alternate,
-        primary_keyboard: *term.mode(),
-    };
-    let state = make(&screens_of(term, Some(shown), mode, title));
-    term.swap_alt();
-    *term.grid_mut() = alternate;
-    // The swaps set the Kitty keyboard flags from the top of their stack, which a program
-    // may have replaced without a push.
-    let flags = mode & TermMode::KITTY_KEYBOARD_PROTOCOL;
-    if *term.mode() & TermMode::KITTY_KEYBOARD_PROTOCOL != flags {
-        let replace = format!("\x1b[={};1u", screens::keyboard_flags(flags));
-        Processor::<StdSyncHandler>::new().advance(term, replace.as_bytes());
-    }
-    state
 }
 
 #[cfg(test)]

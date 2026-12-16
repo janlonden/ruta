@@ -23,7 +23,9 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use alacritty_terminal::event::EventListener;
-use alacritty_terminal::term::{Config, Term};
+use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::index::Line;
+use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::{ClearMode, Handler, Processor, StdSyncHandler};
 
 use crate::character_cells;
@@ -224,13 +226,29 @@ fn shell_host_numbers() -> Vec<&'static [u8]> {
 }
 
 /// Reflows `term` to the shell's new `size`, whose character cells size the later placements
-/// of `images`. A screen with empty rows under the cursor keeps its top row
-/// (`docs/design.md`, Terminal features).
+/// of `images`. A screen with empty rows at its bottom keeps its top row (`docs/design.md`,
+/// Terminal features).
 pub(crate) fn resize<L: EventListener>(term: &mut Term<L>, images: &mut Images, size: Size) {
-    let top = top_row::before(term);
-    term.resize(size);
-    if let Some(top) = top {
-        top_row::keep(term, top);
+    if term.mode().contains(TermMode::ALT_SCREEN) {
+        // `Term::resize` then finds the primary screen at its new size and leaves it alone.
+        with_primary_screen(term, |term, _| {
+            let grid = term.grid_mut();
+            let kept = top_row::before(grid);
+            grid.resize(true, size.screen_lines(), size.columns());
+            if let Some(kept) = kept {
+                top_row::keep(grid, kept);
+            }
+        });
+        term.resize(size);
+    } else {
+        let kept = top_row::before(term.grid());
+        term.resize(size);
+        if let Some(kept) = kept {
+            let up = top_row::keep(term.grid_mut(), kept);
+            let screen = Line(0)..Line(term.screen_lines() as i32);
+            let selection = term.selection.take();
+            term.selection = selection.and_then(|selection| selection.rotate(term, &screen, up));
+        }
     }
     images.resize(size);
 }
@@ -249,7 +267,10 @@ pub(crate) fn clear_scrollback<L: EventListener>(term: &mut Term<L>) {
     term.clear_screen(ClearMode::Saved);
 }
 
+mod primary_screen;
 mod top_row;
+
+pub(crate) use primary_screen::{keyboard_flags, with_primary_screen};
 
 #[cfg(test)]
 mod tests;
