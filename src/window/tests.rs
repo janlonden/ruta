@@ -22,9 +22,9 @@ use crate::command::Platform;
 use crate::config::{COLUMNS, Config, ROWS};
 use crate::grid::Rect;
 use crate::grid::tests::rect;
-use crate::preview::Preview;
-use crate::preview_view::Search;
+use crate::preview::{Preview, Search};
 use crate::shell_host::Listener;
+use crate::shell_host_connection::connect_to_test_host;
 use crate::sidebar::Entry;
 use crate::status::MinimizedTerminal;
 use crate::testing::{self, png, sh};
@@ -111,7 +111,7 @@ fn open_running(
     cx.update(|cx| {
         settings::apply(Config::parse(config, Platform::current()), cx);
         start_notifications(cx);
-        connect_to_test_shell_host(cx);
+        connect_to_test_host(cx);
     });
     let window = cx
         .update(|cx| {
@@ -466,7 +466,7 @@ fn preview(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Opt
     window
         .read_with(cx, |this, cx| {
             this.preview()
-                .and_then(|view| view.read(cx).preview().cloned())
+                .and_then(|view| view.read(cx).content(cx).preview().cloned())
         })
         .unwrap()
 }
@@ -552,7 +552,7 @@ fn open_headless_with(
     cx.allow_parking();
     cx.update(|cx| {
         settings::apply(Ok(Config::defaults(Platform::current())), cx);
-        connect_to_test_shell_host(cx);
+        connect_to_test_host(cx);
         prepare(cx);
     });
     let window = cx

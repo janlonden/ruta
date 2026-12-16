@@ -7,11 +7,10 @@ use gpui::{
     point,
 };
 
+use super::restored::{open_ready, restored};
 use super::*;
-use crate::grid::GridSize;
 use crate::look::{CURSOR_BLINK, TOOLBAR_HEIGHT};
-use crate::saved::{Saved, SavedTerminal, SavedWindow};
-use crate::sidebar::SidebarState;
+use crate::saved::{SavedTerminal, ready};
 
 /// The lines of the frame log at `path`.
 fn log_lines(path: &Path) -> Vec<String> {
@@ -82,35 +81,8 @@ fn eight_terminals(folder: &Path) -> (HeadlessAppContext, WindowHandle<RutaWindo
             shell: None,
         })
         .collect();
-    let saved = Saved {
-        windows: vec![SavedWindow {
-            bounds: None,
-            grid: Some(GridSize::new(COLUMNS, ROWS).unwrap()),
-            terminals,
-            minimized: vec![],
-            focused: Some(0),
-            sidebar: SidebarState {
-                shown: false,
-                ..SidebarState::default()
-            },
-        }],
-        ..Saved::default()
-    };
-    let window = saved
-        .restore(
-            GridSize::new(COLUMNS, ROWS).unwrap(),
-            folder,
-            |_| true,
-            None,
-        )
-        .remove(0);
-    open_headless_with(
-        BENCH_WINDOW,
-        |_| {},
-        move |window_cx, cx| {
-            RutaWindow::from_saved(sh(), window.restored, window.sidebar, window_cx, cx)
-        },
-    )
+    let windows = restored(terminals, folder, None);
+    open_ready(ready(windows, None, HashMap::new()), BENCH_WINDOW)
 }
 
 /// The window position of the boundary of column `column`, a quarter down the grid.

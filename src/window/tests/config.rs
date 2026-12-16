@@ -38,7 +38,12 @@ fn the_font_tries_the_fallbacks_of_the_config_file_in_order(cx: &mut TestAppCont
 }
 
 fn problems_of_settings(cx: &mut VisualTestContext) -> Vec<String> {
-    cx.update(|_, cx| settings::problems(cx).to_vec())
+    cx.update(|_, cx| {
+        settings::problems(cx)
+            .iter()
+            .map(|problem| problem.text.clone())
+            .collect()
+    })
 }
 
 #[gpui::test]

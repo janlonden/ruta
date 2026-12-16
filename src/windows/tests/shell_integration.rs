@@ -36,7 +36,7 @@ fn start_in(
     };
     saved::save(&path, &saved_windows(vec![window], 0)).unwrap();
     cx.update(|cx| settings::apply(Config::parse(config, Platform::current()), cx));
-    cx.update(crate::window::connect_to_test_shell_host);
+    cx.update(shell_host_connection::connect_to_test_host);
     let window = launch_running(&path, shell, cx)[0];
     let id = focused_terminal(window, cx);
     wait_for_powershell("PowerShell's first prompt", window, id, cx, |cx| {

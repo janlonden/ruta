@@ -11,7 +11,7 @@ use crate::confirmation_view::ask_before_ending;
 use crate::ending::Close;
 use crate::grid::TerminalId;
 use crate::pty::Pty;
-use crate::saved::{Restored, SavedWindow, WindowBounds};
+use crate::saved::{ReadyStart, Restored, SavedWindow, WindowBounds};
 use crate::shell_program::Shell;
 use crate::sidebar::SidebarState;
 
@@ -21,7 +21,7 @@ impl RutaWindow {
     /// an idle shell in its folder, below the text that a shell host saved of its old shell.
     pub(crate) fn from_saved(
         shell: Shell,
-        restored: Restored,
+        restored: Restored<ReadyStart>,
         sidebar: SidebarState,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -38,17 +38,19 @@ impl RutaWindow {
             let folder = &terminal.folder;
             // A shell that ended since the launch listed it takes its terminal out, as an exit
             // does.
-            let (started, take_out): (_, TakeOut) = if let Some(hosted) = terminal.shell {
-                (ShellToShow::attach(hosted, folder, cx), Arrangement::exit)
-            } else {
-                let file = terminal.terminal_file.as_deref();
-                let start = NewShell {
-                    folder,
-                    shell: this.shell_to_run(None, cx),
-                    size: this.text_size(&this.arrangement, terminal.id, window, cx),
-                    restored: super::shell_host::take_restored_shell(file, cx),
-                };
-                (this.start_shell(start, cx), Arrangement::close)
+            let (started, take_out): (_, TakeOut) = match terminal.start {
+                ReadyStart::Running(listed) => {
+                    (ShellToShow::attach(listed, folder, cx), Arrangement::exit)
+                }
+                ReadyStart::New(restored) => {
+                    let start = NewShell {
+                        folder,
+                        shell: this.shell_to_run(None, cx),
+                        size: this.text_size(&this.arrangement, terminal.id, window, cx),
+                        restored,
+                    };
+                    (this.start_shell(start, cx), Arrangement::close)
+                }
             };
             match started {
                 Some(started) => {

@@ -1,6 +1,6 @@
 //! What the preview shows for a file or a change: text, Rendered Markdown, an image, a diff or
-//! a message. This
-//! module is in the pure core, and `preview/read.rs` in the edge reads the file or runs git.
+//! a message, and what a reload, Find and Esc do to it. This module is in the pure core, and
+//! `preview/read.rs` in the edge reads the file or runs git.
 
 use std::path::{Path, PathBuf};
 
@@ -249,6 +249,100 @@ impl MarkdownForm {
             MarkdownForm::Rendered => MarkdownForm::Source,
             MarkdownForm::Source => MarkdownForm::Rendered,
         }
+    }
+}
+
+/// What happens to the body of the preview.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum BodyChange {
+    /// The body stays as it is.
+    Nothing,
+    /// The editor takes the new text. It keeps its scroll, and the mark stays on its line
+    /// number (`docs/design.md`, Sidebar and Look).
+    Text,
+    /// The body gets a new view. Rendered Markdown keeps its scroll when it follows Rendered
+    /// Markdown (`docs/design.md`, Rendered Markdown).
+    View,
+    /// The image at this path was read again or is gone, so the body gets a new view and
+    /// GPUI's decode of the old file is dropped.
+    Image(PathBuf),
+}
+
+/// What a reload does to the body of a preview that showed `before`, or `None` while it still
+/// loaded, and that shows `now` after it, with a Markdown file in `form`.
+#[must_use]
+pub(crate) fn reload(before: Option<&Preview>, now: &Preview, form: MarkdownForm) -> BodyChange {
+    // The path of a changed image is the same, so this comes before the comparison.
+    if let Some(path) = before.and_then(Preview::image_path) {
+        return BodyChange::Image(path.to_path_buf());
+    }
+    if before == Some(now) {
+        return BodyChange::Nothing;
+    }
+    let same_editor = match now {
+        Preview::Text { .. } => matches!(before, Some(Preview::Text { .. })),
+        Preview::Markdown { .. } => {
+            form == MarkdownForm::Source && matches!(before, Some(Preview::Markdown { .. }))
+        }
+        Preview::Image(_) | Preview::Diff(_) | Preview::Message(_) => false,
+    };
+    if same_editor {
+        BodyChange::Text
+    } else {
+        BodyChange::View
+    }
+}
+
+/// The Search row of a preview that shows text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Search {
+    /// The Search row is closed.
+    Closed,
+    /// The Search row is open, and the text highlights its matches.
+    Open,
+}
+
+/// What Find does in the preview.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Find {
+    /// The preview shows no text to search, as for a diff and an image.
+    Nothing,
+    /// The Search row opens.
+    OpenRow,
+    /// The Markdown file shows as source first, and then the Search row opens.
+    OpenRowOnSource,
+    /// The open Search row selects its query, so typing replaces it.
+    SelectQuery,
+}
+
+/// What Find does in a preview that shows a Markdown file in `form`, or no Markdown file, with
+/// the Search row `search` of its text, or `None` without text (`docs/design.md`, Sidebar and
+/// Rendered Markdown).
+#[must_use]
+pub(crate) fn find(form: Option<MarkdownForm>, search: Option<Search>) -> Find {
+    match (form, search) {
+        (Some(MarkdownForm::Rendered), _) => Find::OpenRowOnSource,
+        (_, None) => Find::Nothing,
+        (_, Some(Search::Closed)) => Find::OpenRow,
+        (_, Some(Search::Open)) => Find::SelectQuery,
+    }
+}
+
+/// What Esc closes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Close {
+    SearchRow,
+    Preview,
+}
+
+/// What Esc closes in a preview with the Search row `search` of its text, or `None` without
+/// text. The row's field closes the row on Esc itself, but the text passes Esc on, so with the
+/// keyboard in the text the preview's Esc closes the row first (`docs/design.md`, Sidebar).
+#[must_use]
+pub(crate) fn close(search: Option<Search>) -> Close {
+    match search {
+        Some(Search::Open) => Close::SearchRow,
+        Some(Search::Closed) | None => Close::Preview,
     }
 }
 

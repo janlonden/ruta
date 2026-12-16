@@ -35,7 +35,8 @@ use crate::preview_view::PreviewView;
 use crate::pty::Pty;
 use crate::settings;
 use crate::shell_host::FeedEvent;
-use crate::shell_host::{RestoredShell, ShellId};
+use crate::shell_host::{ListedShell, RestoredShell};
+use crate::shell_host_connection;
 use crate::shell_integration::CommandReport;
 use crate::shell_program::{Shell, ShellKind};
 use crate::status::EndedNotification;
@@ -118,7 +119,7 @@ struct Terminal {
 type TakeOut = fn(&Arrangement, TerminalId) -> Option<Arrangement>;
 
 /// What the window starts a new shell with. The config file adds the rest of its shell start
-/// in `shell_host::spawn`.
+/// in `shell_host_connection::spawn`.
 struct NewShell<'a> {
     folder: &'a Path,
     shell: Shell,
@@ -138,11 +139,15 @@ struct ShellToShow {
 }
 
 impl ShellToShow {
-    /// `hosted`, a shell that runs in the shell host, or `None` when it ended since the launch
-    /// listed it.
-    fn attach(hosted: ShellId, saved_folder: &Path, cx: &App) -> Option<ShellToShow> {
-        let (pty, events, shell) = shell_host::attach(hosted, saved_folder, cx)?;
-        Some(ShellToShow { pty, events, shell })
+    /// `listed`, a shell that the shell host listed, with the program that its start named, or
+    /// `None` when it ended since.
+    fn attach(listed: ListedShell, saved_folder: &Path, cx: &App) -> Option<ShellToShow> {
+        let (pty, events) = shell_host_connection::attach(&listed, saved_folder, cx)?;
+        Some(ShellToShow {
+            pty,
+            events,
+            shell: listed.program,
+        })
     }
 }
 
@@ -600,7 +605,8 @@ impl RutaWindow {
             size,
             restored,
         } = start;
-        let (pty, events) = match shell_host::spawn(&shell, folder, size, &restored, cx) {
+        let (pty, events) = match shell_host_connection::spawn(&shell, folder, size, &restored, cx)
+        {
             Ok(spawned) => spawned,
             Err(error) => {
                 let problem = format!(
@@ -1190,7 +1196,7 @@ fn place_window_buttons(window: &Window, cx: &App) {
 fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) -> Vec<Problems> {
     let config_lines: Vec<SharedString> = settings::problems(cx)
         .iter()
-        .cloned()
+        .map(|problem| problem.text.clone())
         .chain(arrangement.grid_problem(settings::config(cx).grid))
         .chain(settings::write_problem(cx).map(str::to_string))
         .chain(settings::watch_problems(cx).iter().cloned())
@@ -1386,6 +1392,7 @@ mod minimized;
 mod mouse;
 mod notifications;
 mod over_grid;
+mod preview;
 mod search_in_files;
 mod settings_sheet;
 mod sidebar;
@@ -1405,17 +1412,6 @@ pub(crate) use notifications::start_notifications;
 pub(crate) use sidebar_edge::tests::drag_sidebar_edge;
 
 mod saving;
-mod shell_host;
-#[cfg(all(test, unix))]
-pub(crate) use shell_host::keep_restored_shells;
-pub(crate) use shell_host::{
-    connect_to_shell_host, disconnect_from_shell_host, end_all_shells,
-    end_shell_host_of_other_version, hand_over, other_version_shells, read_terminal_files,
-    remove_left_over_terminal_files, running_commands, running_shells, set_terminals_folder,
-    shell_count, shell_host_id, window_requests,
-};
-#[cfg(test)]
-pub(crate) use shell_host::{connect_to_test_shell_host, connect_to_test_shell_host_at};
 
 // The window tests type POSIX commands into `/bin/sh`, and the screenshot tests need a text
 // system that GPUI makes public on macOS and Linux only.

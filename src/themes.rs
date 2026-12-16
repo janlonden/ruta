@@ -9,7 +9,7 @@ use alacritty_terminal::vte::ansi::Rgb;
 use serde::Deserialize;
 
 use crate::colors::{Theme, rgb};
-use crate::config::toml_problem;
+use crate::config::{Problem, toml_problem};
 
 /// The name of Ruta's own theme, the default for light and for dark.
 pub(crate) const RUTA: &str = "Ruta";
@@ -143,9 +143,10 @@ impl ThemeFile {
     ///
     /// # Errors
     ///
-    /// Returns every problem in the text, each starting with the file's name: TOML that
-    /// doesn't parse, and keys or colors that the app refuses.
-    pub(crate) fn parse(name: &str, text: &str) -> Result<ThemeFile, Vec<String>> {
+    /// Returns every problem in the text: TOML that doesn't parse, and keys or colors that the
+    /// app refuses. Each line starts with the file's name, and no problem has a key, because
+    /// the key is not one of the config file.
+    pub(crate) fn parse(name: &str, text: &str) -> Result<ThemeFile, Vec<Problem>> {
         ThemeFile::parse_over(name, text, &Theme::light(), &Theme::dark())
     }
 
@@ -155,13 +156,17 @@ impl ThemeFile {
         text: &str,
         light: &Theme,
         dark: &Theme,
-    ) -> Result<ThemeFile, Vec<String>> {
+    ) -> Result<ThemeFile, Vec<Problem>> {
         let path = format!("themes/{name}.toml");
-        let table: ColorsTable = toml::from_str(text)
-            .map_err(|error| vec![format!("{path}: {}", toml_problem(text, &error))])?;
-        let (light, dark, problems) = table.apply(&format!("{path}: "), light, dark);
+        let in_file = |text: &str| Problem::of_file(format!("{path}: {text}"));
+        let table: ColorsTable =
+            toml::from_str(text).map_err(|error| vec![in_file(&toml_problem(text, &error))])?;
+        let (light, dark, problems) = table.apply("", light, dark);
         if !problems.is_empty() {
-            return Err(problems);
+            return Err(problems
+                .iter()
+                .map(|problem| in_file(&problem.text))
+                .collect());
         }
         Ok(ThemeFile {
             name: name.into(),
@@ -224,13 +229,13 @@ pub(crate) struct ColorsTable {
 impl ColorsTable {
     /// The colors of the table for light on top of `light`, and of the table for dark on top of
     /// `dark`, or `None` for a table that is left out, and the problems with the colors that
-    /// it refuses. `prefix` comes before `light` and `dark` in a problem.
+    /// it refuses. `prefix` comes before `light` and `dark` in the key of a problem.
     pub(crate) fn apply(
         self,
         prefix: &str,
         light: &Theme,
         dark: &Theme,
-    ) -> (Option<Theme>, Option<Theme>, Vec<String>) {
+    ) -> (Option<Theme>, Option<Theme>, Vec<Problem>) {
         let (light, mut problems) = self.light.map_or((None, Vec::new()), |table| {
             let (theme, problems) = table.apply(&format!("{prefix}light"), light);
             (Some(theme), problems)
@@ -275,21 +280,25 @@ struct ColorTable {
 impl ColorTable {
     /// `theme` with the colors of this table, and the problems with the colors that it
     /// refuses. A refused color keeps its value in `theme`.
-    fn apply(self, table: &str, theme: &Theme) -> (Theme, Vec<String>) {
+    fn apply(self, table: &str, theme: &Theme) -> (Theme, Vec<Problem>) {
         let mut problems = Vec::new();
         let mut color = |name: &str, value: Option<&str>, old: Rgb| {
             let Some(value) = value else {
                 return old;
             };
-            parse_color(&format!("{table}.{name}"), value).unwrap_or_else(|problem| {
-                problems.push(problem);
+            parse_color(value).unwrap_or_else(|| {
+                let key = format!("{table}.{name}");
+                let text = format!("{key}: {value} is not a color like #4271ae");
+                problems.push(Problem::of_key(key, text));
                 old
             })
         };
         let ansi = self.ansi.as_deref();
-        let ansi_length = ansi
-            .filter(|ansi| ansi.len() != 16)
-            .map(|ansi| format!("{table}.ansi must have 16 colors, not {}", ansi.len()));
+        let ansi_length = ansi.filter(|ansi| ansi.len() != 16).map(|ansi| {
+            let key = format!("{table}.ansi");
+            let text = format!("{key} must have 16 colors, not {}", ansi.len());
+            Problem::of_key(key, text)
+        });
         let theme = Theme {
             window_background: color(
                 "window-background",
@@ -327,14 +336,13 @@ impl ColorTable {
     }
 }
 
-/// The color in `value`, written as `#rrggbb`, or the problem with it.
-fn parse_color(name: &str, value: &str) -> Result<Rgb, String> {
+/// The color in `value`, or `None` when it isn't written as `#rrggbb`.
+fn parse_color(value: &str) -> Option<Rgb> {
     value
         .strip_prefix('#')
         .filter(|hex| hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
         .and_then(|hex| u32::from_str_radix(hex, 16).ok())
         .map(rgb)
-        .ok_or_else(|| format!("{name}: {value} is not a color like #4271ae"))
 }
 
 #[cfg(test)]

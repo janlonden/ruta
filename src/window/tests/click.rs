@@ -14,7 +14,7 @@ fn preview_path(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -
         .read_with(cx, |this, cx| {
             this.preview().map(|view| {
                 view.read(cx)
-                    .path()
+                    .path(cx)
                     .file_name()
                     .unwrap()
                     .to_string_lossy()

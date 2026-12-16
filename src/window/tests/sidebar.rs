@@ -8,7 +8,7 @@ use crate::actions::{
     MinimizeTerminal, OpenEntry, ShowChangesList, ShowFileTree, ShowInFileManager,
 };
 use crate::menu::Handoff;
-use crate::preview_view::Search;
+use crate::preview::Search;
 use crate::sidebar::{SidebarState, View};
 use crate::testing::{write, write_bytes};
 use crate::window::sidebar::Handoffs;
@@ -636,7 +636,7 @@ mod screenshots {
 
     fn has_preview(this: &RutaWindow, cx: &App) -> bool {
         this.preview()
-            .is_some_and(|view| view.read(cx).preview().is_some())
+            .is_some_and(|view| view.read(cx).content(cx).preview().is_some())
     }
 
     #[test]

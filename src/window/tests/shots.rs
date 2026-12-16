@@ -188,7 +188,7 @@ impl Shots {
     fn wait_for_preview(&mut self) {
         self.wait("the preview loads", |this, cx| {
             this.preview()
-                .is_some_and(|view| view.read(cx).preview().is_some())
+                .is_some_and(|view| view.read(cx).content(cx).preview().is_some())
         });
         self.settle(500);
     }
@@ -585,7 +585,7 @@ fn open_window(repo: &Path) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
     cx.allow_parking();
     cx.update(|cx| {
         settings::apply(Ok(Config::defaults(Platform::current())), cx);
-        connect_to_test_shell_host(cx);
+        connect_to_test_host(cx);
     });
     // `-d` leaves out the system's startup files, such as macOS's `/etc/zshrc_Apple_Terminal`,
     // so the shell reads only the scratch home's `.zshrc`.

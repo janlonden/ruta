@@ -33,14 +33,14 @@ use crate::window::RutaWindow;
 mod shell_integration;
 
 fn start(saved_path: &Path, cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWindow>> {
-    cx.update(crate::window::connect_to_test_shell_host);
+    cx.update(shell_host_connection::connect_to_test_host);
     launch(saved_path, cx)
 }
 
 /// Starts the app as its first launch does, with no state file at `saved_path`, so it shows
 /// the welcome.
 fn first_start(saved_path: &Path, cx: &mut TestAppContext) -> Vec<WindowHandle<RutaWindow>> {
-    cx.update(crate::window::connect_to_test_shell_host);
+    cx.update(shell_host_connection::connect_to_test_host);
     launch_with(saved_path, cx)
 }
 
@@ -51,7 +51,7 @@ fn start_on(
     saved_path: &Path,
     cx: &mut TestAppContext,
 ) -> Vec<WindowHandle<RutaWindow>> {
-    cx.update(|cx| crate::window::connect_to_test_shell_host_at(socket, cx));
+    cx.update(|cx| shell_host_connection::connect_to_test_host_at(socket, cx));
     launch(saved_path, cx)
 }
 
@@ -503,7 +503,7 @@ fn the_first_window_opens_with_the_grid_size_and_font_of_the_config_file(cx: &mu
     let saved_path = scratch.join("windows.json");
     cx.executor().allow_parking();
     cx.update(|cx| {
-        crate::window::connect_to_test_shell_host(cx);
+        shell_host_connection::connect_to_test_host(cx);
         settings::watch(
             config_path,
             move |cx| start_with(Some(saved_path), sh(), cx),
@@ -927,7 +927,7 @@ fn a_launch_that_shows_a_running_shell_keeps_the_quoting_and_name_of_its_program
     std::fs::write(&pwsh, "#!/bin/sh\nexec /bin/sh\n").unwrap();
     std::fs::set_permissions(&pwsh, std::fs::Permissions::from_mode(0o755)).unwrap();
     let (socket, _host) = shell_host();
-    cx_a.update(|cx| crate::window::connect_to_test_shell_host_at(&socket, cx));
+    cx_a.update(|cx| shell_host_connection::connect_to_test_host_at(&socket, cx));
     let program = Shell {
         program: pwsh.to_string_lossy().into_owned(),
         args: vec![],
@@ -1375,7 +1375,7 @@ fn assert_a_launch_after_a_restart_runs_claude_resume_in(shell: Shell, cx: &mut 
     cx.update(|cx| settings::apply(Ok(config), cx));
 
     // No shell host knows the saved shell, as after a reboot.
-    cx.update(crate::window::connect_to_test_shell_host);
+    cx.update(shell_host_connection::connect_to_test_host);
     let window = launch_running(&path, shell, cx)[0];
     let id = focused_terminal(window, cx);
     let resume = format!("--resume {SESSION}");
@@ -1806,6 +1806,38 @@ fn a_launch_that_finds_a_shell_host_of_another_version_restarts_once_it_has_ende
             Vec::new()
         ))
     );
+}
+
+#[gpui::test]
+fn a_launch_that_finds_a_shell_host_of_another_version_removes_no_terminal_file(
+    cx: &mut TestAppContext,
+) {
+    let scratch = testing::folder("other-version-files");
+    let path = scratch.join("windows.json");
+    let terminals = scratch.join("terminals");
+    // The saved windows name the first file, so the launch reads it, and not the second.
+    for shell in [4, 5] {
+        crate::shell_host::tests::write_terminal_file(
+            &terminals,
+            HostId(7),
+            ShellId(shell),
+            b"saved",
+            None,
+        );
+    }
+    let mut windows = two_windows(&scratch);
+    windows[0].terminals[0].shell = Some(ShellId(4));
+    let saved = saved::Saved {
+        shell_host: Some(HostId(7)),
+        ..saved_windows(windows, 0)
+    };
+    saved::save(&path, &saved).unwrap();
+    let socket = crate::shell_host::tests::new_socket();
+    crate::shell_host::tests::serve_another_version_in_thread(&socket, 3);
+    let windows = start_on(&socket, &path, cx);
+    assert_eq!(windows.len(), 2);
+    cx.run_until_parked();
+    assert_eq!(terminal_files(&path).len(), 2);
 }
 
 #[gpui::test]

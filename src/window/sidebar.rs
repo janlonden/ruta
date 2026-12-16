@@ -1,4 +1,4 @@
-//! The sidebar in a window, the preview over the grid, and their commands, from
+//! The sidebar in a window, and the commands of the sidebar and the preview, from
 //! `docs/design.md`, section "Sidebar". This module is in the shell.
 
 use std::path::PathBuf;
@@ -7,22 +7,18 @@ use std::time::Duration;
 
 use gpui::{
     App, ClipboardItem, Context, Div, Entity, Focusable, FontWeight, IntoElement, MouseButton,
-    SharedString, Subscription, Window, container_query, div, prelude::*, px,
+    SharedString, Subscription, Window, div, prelude::*, px,
 };
 
 use super::RutaWindow;
 use crate::command::{Command, Platform};
 use crate::editor;
 use crate::keyboard;
-use crate::look::{
-    self, CURRENT_VIEW_LABEL_WEIGHT, PADDING, PREVIEW_BAR_HEIGHT, SHEET_WIDTH, TEXT_WEIGHT,
-    VEIL_OPACITY,
-};
+use crate::look::{self, CURRENT_VIEW_LABEL_WEIGHT, TEXT_WEIGHT};
 use crate::menu::Handoff;
 use crate::over_grid::{Opener, Transition};
 use crate::position::Position;
-use crate::preview::SheetRoom;
-use crate::preview_view::{PreviewEvent, PreviewView};
+use crate::preview_view::PreviewView;
 use crate::settings;
 use crate::sidebar::{self, Sidebar, SidebarState, View};
 use crate::sidebar_listing::{Listed, SidebarListing};
@@ -96,9 +92,9 @@ impl WindowSidebar {
                 SidebarEvent::Leave => this.leave_sidebar(window, cx),
             });
         let sidebar_changes = cx.observe(&view, |_, _, cx| cx.notify());
-        let listings = cx.subscribe_in(&listing, window, |this, _, _: &Listed, window, cx| {
+        let listings = cx.subscribe_in(&listing, window, |this, _, _: &Listed, _, cx| {
             if let Some(preview) = this.preview().cloned() {
-                preview.update(cx, |preview, cx| preview.refresh_change(window, cx));
+                preview.update(cx, PreviewView::refresh_change);
             }
         });
         WindowSidebar {
@@ -157,17 +153,6 @@ impl RutaWindow {
         self.sidebar(cx).changed_files()
     }
 
-    /// How the diff in the preview shows, or `None` while the preview shows no diff.
-    #[cfg(test)]
-    pub(crate) fn diff_form(&self, cx: &App) -> Option<crate::preview::DiffForm> {
-        self.preview()?.read(cx).diff_form(cx)
-    }
-
-    /// The preview, while it is open.
-    pub(super) fn preview(&self) -> Option<&Entity<PreviewView>> {
-        self.over_grid.preview().map(|open| &open.view)
-    }
-
     /// Moves the sidebar to the focused terminal's folder: the one its shell reported last
     /// while the folder poll rests, else its foreground process's, or on Windows the one its
     /// shell last reported (ADR 0005).
@@ -197,12 +182,6 @@ impl RutaWindow {
             .read(cx)
             .focus_handle(cx)
             .is_focused(window)
-    }
-
-    /// Whether the preview or its read-only editor has the keyboard.
-    pub(super) fn preview_has_keyboard(&self, window: &Window, cx: &Context<Self>) -> bool {
-        self.preview()
-            .is_some_and(|view| view.read(cx).focus_handle(cx).contains_focused(window, cx))
     }
 
     /// Shows the sidebar, or hides it and gives the keyboard to the focused terminal when the
@@ -259,51 +238,16 @@ impl RutaWindow {
     }
 
     /// The root of the file tree, once the sidebar has found it.
-    fn root(&self, cx: &Context<Self>) -> Option<std::path::PathBuf> {
+    pub(super) fn root(&self, cx: &Context<Self>) -> Option<std::path::PathBuf> {
         self.sidebar(cx)
             .location()
             .map(|location| location.root.clone())
     }
 
-    /// Opens the preview of `target` over the grid, at the line of `at` when a link names one.
-    /// `opener` says where the keyboard goes when it closes.
-    pub(super) fn open_preview(
-        &mut self,
-        target: crate::sidebar::Target,
-        at: Option<Position>,
-        opener: Opener,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(root) = self.root(cx) else {
-            return;
-        };
-        let view = cx.new(|cx| PreviewView::new(target, at, &root, window, cx));
-        let subscribed = Self::open_subscribed_view(
-            view,
-            window,
-            cx,
-            |this, event: &PreviewEvent, window, cx| match event {
-                PreviewEvent::Close => this.close_preview(window, cx),
-                // The system's default app of a folder is the file manager, which opens the
-                // folder itself. "Show in file manager" would select it in its parent.
-                PreviewEvent::OpenFolder(path) => {
-                    hand_off(Handoff::OpenWithDefaultApp, path, cx);
-                }
-            },
-        );
-        self.change_over_grid(Transition::OpenPreview(subscribed, opener), window, cx);
-    }
-
-    /// Closes the preview and gives the keyboard back to where the preview opened from.
-    pub(super) fn close_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.change_over_grid(Transition::ClosePreview, window, cx);
-    }
-
     /// The file in the preview, or the selected entry of the sidebar.
     fn current_path(&self, cx: &Context<Self>) -> Option<std::path::PathBuf> {
         match self.preview() {
-            Some(preview) => Some(preview.read(cx).path().to_path_buf()),
+            Some(preview) => Some(preview.read(cx).path(cx).to_path_buf()),
             None => self.sidebar(cx).selected_path(),
         }
     }
@@ -344,7 +288,7 @@ impl RutaWindow {
         };
         let at = self
             .preview()
-            .and_then(|preview| preview.read(cx).marked_at());
+            .and_then(|preview| preview.read(cx).marked_at(cx));
         let root = self.root(cx);
         self.open_in_editor_from(root.as_deref(), &path, at, window, cx);
     }
@@ -468,44 +412,6 @@ impl RutaWindow {
     /// The branch of the focused terminal's repo, which the toolbar shows after the folder.
     pub(super) fn branch_label<'a>(&self, cx: &'a App) -> Option<&'a Arc<str>> {
         self.sidebar(cx).branch()
-    }
-
-    /// The preview's sheet in the middle of the grid, over a veil that lets the terminals show
-    /// through and takes their clicks (`docs/design.md`, Look). A click on the veil closes the
-    /// preview, as Esc does. The sheet's width depends on the room inside the veil's margins,
-    /// so the sheet is laid out once GPUI knows that room.
-    pub(super) fn render_preview(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
-        let view = self.preview()?.clone();
-        let buttons = [MouseButton::Left];
-        let room = container_query(move |room, window, cx| {
-            // An update and not a read, because the decode of an image needs the app mutably.
-            let fit = view.update(cx, |view, cx| view.sheet_fit(window, cx));
-            let width = SheetRoom {
-                usual: look::scaled(SHEET_WIDTH, cx),
-                widest: f32::from(room.width),
-                body_height: f32::from(room.height)
-                    - look::scaled(PREVIEW_BAR_HEIGHT, cx)
-                    - look::scaled(PREVIEW_BAR_HEIGHT, cx),
-                body_padding: PADDING,
-            }
-            .sheet_width(fit);
-            let sheet = look::sheet(cx)
-                .debug_selector(|| "preview-sheet".into())
-                .h_full()
-                .w(px(width))
-                .child(view);
-            div()
-                .size_full()
-                .flex()
-                .justify_center()
-                .child(super::keeps_presses(sheet, &buttons))
-        });
-        let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
-        Some(
-            Self::sheet_layer(&buttons, Self::close_preview, cx)
-                .bg(veil)
-                .child(room),
-        )
     }
 }
 
