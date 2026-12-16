@@ -1,6 +1,9 @@
 //! Tests of the preview's content on a scratch folder, without a window.
 
-use futures::channel::mpsc::UnboundedReceiver;
+use std::cell::RefCell;
+
+use futures::channel::mpsc::{UnboundedReceiver, unbounded};
+use futures::channel::oneshot;
 use gpui::{Entity, TestAppContext};
 
 use super::*;
@@ -18,19 +21,65 @@ struct Content {
 
 /// The content of `target` in the file tree rooted at `root`, marked at `at`, once it loaded.
 fn open(target: Target, at: Option<Position>, root: &Path, cx: &mut TestAppContext) -> Content {
-    cx.executor().allow_parking();
     let entity = cx.new(|cx| PreviewContent::new(target, at, root, SHORT, cx));
+    loaded(entity, cx)
+}
+
+/// The content of `entity`, which was made just now, once it loaded.
+fn loaded(entity: Entity<PreviewContent>, cx: &mut TestAppContext) -> Content {
+    cx.executor().allow_parking();
     let events = cx.events(&entity);
     let mut content = Content { entity, events };
     assert_eq!(content.preview(cx), None);
     cx.run_until_parked();
-    assert_eq!(content.events(), [ContentEvent::Body(BodyChange::View)]);
+    assert_eq!(
+        content.every_event(),
+        [ContentEvent::Body(BodyChange::View)]
+    );
     content
 }
 
 /// The content of the file `name` in `folder`, once it loaded.
 fn open_file(folder: &Path, name: &str, cx: &mut TestAppContext) -> Content {
     open(Target::File(folder.join(name)), None, folder, cx)
+}
+
+/// The watches that a content started and that aren't ready. A watch that a test makes ready
+/// reports no change, so what the content then shows comes from the start of the watch. The
+/// system's own watch may report a write that came before it.
+#[derive(Clone, Default)]
+struct HeldWatches(Rc<RefCell<Vec<oneshot::Sender<()>>>>);
+
+impl HeldWatches {
+    /// The content of the file `name` in `folder`, once it loaded and while its watch isn't
+    /// ready.
+    fn open_file(&self, folder: &Path, name: &str, cx: &mut TestAppContext) -> Content {
+        let held = self.0.clone();
+        let start_watch: StartWatch = Rc::new(move |_| {
+            let (make_ready, ready) = oneshot::channel();
+            held.borrow_mut().push(make_ready);
+            async move {
+                ready.await.unwrap();
+                let (sender, events) = unbounded();
+                (notify::recommended_watcher(sender), events)
+            }
+            .boxed()
+        });
+        let target = Target::File(folder.join(name));
+        let entity =
+            cx.new(|cx| PreviewContent::with_watch(target, None, folder, SHORT, start_watch, cx));
+        loaded(entity, cx)
+    }
+
+    /// Makes the watch of the file that the content shows ready, and runs the app until the
+    /// content has nothing more to do.
+    fn make_ready(&self, cx: &mut TestAppContext) {
+        let make_ready = self.0.borrow_mut().pop().unwrap();
+        make_ready.send(()).unwrap();
+        cx.run_until_parked();
+        cx.executor().advance_clock(SHORT);
+        cx.run_until_parked();
+    }
 }
 
 impl Content {
@@ -58,9 +107,16 @@ impl Content {
     /// The events since the last read. The watcher may report the write that came before the
     /// watch, and a reload that changes nothing says nothing about the test.
     fn events(&mut self) -> Vec<ContentEvent> {
-        std::iter::from_fn(|| self.events.try_recv().ok())
+        self.every_event()
+            .into_iter()
             .filter(|event| *event != ContentEvent::Body(BodyChange::Nothing))
             .collect()
+    }
+
+    /// The events since the last read, with one `ContentEvent::Body` for each time that the
+    /// content read its file.
+    fn every_event(&mut self) -> Vec<ContentEvent> {
+        std::iter::from_fn(|| self.events.try_recv().ok()).collect()
     }
 
     fn switch_form(&self, cx: &mut TestAppContext) -> BodyChange {
@@ -311,4 +367,93 @@ fn a_link_to_anything_but_a_file_is_reported_and_opens_nothing(cx: &mut TestAppC
     assert_eq!(cx.opened_url(), None);
     assert_eq!(content.path(cx), folder.join("a.md"));
     assert_eq!(content.text(cx).as_deref(), Some("# A\n"));
+}
+
+#[gpui::test]
+fn a_write_before_the_watch_is_ready_shows_once_it_is(cx: &mut TestAppContext) {
+    let folder = testing::folder("content-early-write");
+    write(&folder, "a.txt", "a\n");
+    let watches = HeldWatches::default();
+    let mut content = watches.open_file(&folder, "a.txt", cx);
+    write(&folder, "a.txt", "a\nb\n");
+    cx.run_until_parked();
+    assert_eq!(content.text(cx).as_deref(), Some("a\n"));
+    watches.make_ready(cx);
+    assert_eq!(content.text(cx).as_deref(), Some("a\nb\n"));
+    assert_eq!(content.events(), [ContentEvent::Body(BodyChange::Text)]);
+}
+
+#[gpui::test]
+fn an_image_written_before_the_watch_is_ready_is_read_again_once(cx: &mut TestAppContext) {
+    let folder = testing::folder("content-early-image");
+    // The view decodes the image and not the content, so any bytes do.
+    write(&folder, "a.png", "one");
+    let watches = HeldWatches::default();
+    let mut content = watches.open_file(&folder, "a.png", cx);
+    write(&folder, "a.png", "another");
+    watches.make_ready(cx);
+    let image = folder.join("a.png");
+    assert_eq!(
+        content.every_event(),
+        [ContentEvent::Body(BodyChange::Image(image))]
+    );
+}
+
+#[gpui::test]
+fn a_file_made_before_the_watch_is_ready_shows_once_it_is(cx: &mut TestAppContext) {
+    let folder = testing::folder("content-early-file");
+    let watches = HeldWatches::default();
+    let content = watches.open_file(&folder, "a.txt", cx);
+    assert_eq!(
+        content.preview(cx),
+        Some(message("The file `a.txt` doesn't exist."))
+    );
+    write(&folder, "a.txt", "a\n");
+    watches.make_ready(cx);
+    assert_eq!(content.text(cx).as_deref(), Some("a\n"));
+}
+
+#[gpui::test]
+fn a_file_deleted_before_the_watch_is_ready_says_so_once_it_is(cx: &mut TestAppContext) {
+    let folder = testing::folder("content-early-delete");
+    write(&folder, "a.txt", "a\n");
+    let watches = HeldWatches::default();
+    let content = watches.open_file(&folder, "a.txt", cx);
+    std::fs::remove_file(folder.join("a.txt")).unwrap();
+    watches.make_ready(cx);
+    assert_eq!(content.preview(cx), Some(message("The file was deleted.")));
+}
+
+#[gpui::test]
+fn a_write_before_the_watch_of_a_followed_link_is_ready_shows_once_it_is(cx: &mut TestAppContext) {
+    let folder = testing::folder("content-early-link");
+    write(&folder, "a.md", "[b](b.md)\n");
+    write(&folder, "b.md", "B\n");
+    let watches = HeldWatches::default();
+    let mut content = watches.open_file(&folder, "a.md", cx);
+    watches.make_ready(cx);
+    content.follow("b.md", cx);
+    write(&folder, "b.md", "B\nC\n");
+    watches.make_ready(cx);
+    assert_eq!(content.text(cx).as_deref(), Some("B\nC\n"));
+}
+
+#[gpui::test]
+fn a_file_that_didnt_change_is_read_once_when_it_opens(cx: &mut TestAppContext) {
+    let folder = testing::folder("content-read-once");
+    write(&folder, "a.txt", "a\n");
+    write(&folder, "a.md", "[b](b.md)\n");
+    write(&folder, "b.md", "B\n");
+    write(&folder, "a.png", "one");
+    let watches = HeldWatches::default();
+    for name in ["a.txt", "a.png", "missing.txt", "a.md"] {
+        let mut content = watches.open_file(&folder, name, cx);
+        watches.make_ready(cx);
+        assert_eq!(content.every_event(), [], "{name}");
+        if name == "a.md" {
+            content.follow("b.md", cx);
+            watches.make_ready(cx);
+            assert_eq!(content.every_event(), [], "b.md");
+        }
+    }
 }
