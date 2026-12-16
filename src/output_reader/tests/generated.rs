@@ -90,11 +90,13 @@ fn output(random: &mut Random) -> Vec<u8> {
 /// up to its end.
 fn marks(output: &[u8]) -> Vec<(usize, CommandMark)> {
     let mut sequences = Sequences::keeping(COMMAND_MARK_NUMBERS);
-    output
-        .iter()
-        .zip(1..)
-        .filter_map(|(&byte, end)| Some((end, command_mark(sequences.step(byte)?)?)))
-        .collect()
+    let mut rest = output.iter();
+    std::iter::from_fn(|| {
+        let mark = command_mark(sequences.next_in(&mut rest)?);
+        Some((output.len() - rest.len(), mark))
+    })
+    .filter_map(|(end, mark)| Some((end, mark?)))
+    .collect()
 }
 
 /// Whether `commands`, after a read that ended `mark` and no other, tells of that mark.
@@ -229,10 +231,8 @@ fn each_generated_osc_sequence_keeps_the_rules_of_its_kind() {
     for case in 0..testing::cases(300, 5_000) {
         let output = output(&mut random);
         let mut sequences = Sequences::keeping(&numbers);
-        for &byte in &output {
-            let Some(sequence) = sequences.step(byte) else {
-                continue;
-            };
+        let mut rest = output.iter();
+        while let Some(sequence) = sequences.next_in(&mut rest) {
             let (Sequence::Whole(bytes) | Sequence::Cut(bytes)) = sequence;
             assert!(
                 bytes.len() <= 16 * 1024,

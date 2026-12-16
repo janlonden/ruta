@@ -35,7 +35,7 @@ use crate::images::{Forwarding, Images};
 use crate::notification_sequence::{
     AnyText, NOTIFICATION_NUMBERS, NotificationText, Notifications,
 };
-use crate::osc::{Sequence, Sequences};
+use crate::osc::Sequences;
 use crate::shell_integration::{COMMAND_MARK_NUMBERS, CommandMark, CommandReport, command_mark};
 use crate::shell_integration::{FOLDER_NUMBERS, folder};
 use crate::terminal_size::Size;
@@ -168,11 +168,14 @@ impl OutputReader<WindowRole> {
     fn find(&mut self, bytes: &[u8]) -> (Vec<CommandMark>, Option<NotificationText>) {
         let mut marks = Vec::new();
         let mut notification = None;
-        self.frame(bytes, |role, sequence| {
+        // The image scanner hands the OSC sequences that it doesn't take to vte unchanged, so
+        // each role frames them in the whole read (`docs/facts.md`, alacritty_terminal).
+        let mut rest = bytes.iter();
+        while let Some(sequence) = self.sequences.next_in(&mut rest) {
             marks.extend(command_mark(sequence));
-            let finished = role.notifications.take(sequence);
-            notification = notification.take().or(finished);
-        });
+            let finished = self.role.notifications.take(sequence);
+            notification = notification.or(finished);
+        }
         (marks, notification)
     }
 
@@ -229,12 +232,11 @@ impl OutputReader<ShellHostRole> {
     fn find(&mut self, bytes: &[u8]) -> (Option<PathBuf>, bool) {
         let mut last_folder = None;
         let mut notified = false;
-        self.frame(bytes, |role, sequence| {
-            if let Some(folder) = folder(sequence) {
-                last_folder = Some(folder);
-            }
-            notified |= role.notifications.take(sequence).is_some();
-        });
+        let mut rest = bytes.iter();
+        while let Some(sequence) = self.sequences.next_in(&mut rest) {
+            last_folder = folder(sequence).or(last_folder);
+            notified |= self.role.notifications.take(sequence).is_some();
+        }
         (last_folder, notified)
     }
 }
@@ -246,19 +248,6 @@ impl<R> OutputReader<R> {
             parser: Processor::new(),
             sequences: Sequences::keeping(numbers),
             role,
-        }
-    }
-
-    /// Hands `found` each sequence that ends in `bytes` and that the role looks for.
-    // Every byte that a shell writes passes through here, so the framing and the role change
-    // in place.
-    fn frame(&mut self, bytes: &[u8], mut found: impl FnMut(&mut R, Sequence)) {
-        // The image scanner hands the OSC sequences that it doesn't take to vte unchanged, so
-        // they are framed in the whole read (`docs/facts.md`, alacritty_terminal).
-        for &byte in bytes {
-            if let Some(sequence) = self.sequences.step(byte) {
-                found(&mut self.role, sequence);
-            }
         }
     }
 
