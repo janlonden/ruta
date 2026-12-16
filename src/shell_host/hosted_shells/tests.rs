@@ -358,7 +358,7 @@ fn a_terminal_file_is_due_after_the_quiet_time_and_not_before() {
     let (mut shells, start) = shell_host();
     let window = shells.connect();
     let shell = open(&mut shells, window);
-    assert_eq!(shells.next_write(start, QUIET), NextWrite::AfterOutput);
+    assert_eq!(shells.next_write(start, QUIET), NextWrite::WhenWoken);
 
     let after = wrote(&mut shells, shell, b"marker-42", start);
     assert!(after.wakes_writer, "the writer waited for an output");
@@ -375,7 +375,7 @@ fn a_terminal_file_is_due_after_the_quiet_time_and_not_before() {
     assert_eq!(*name, file_of(shell));
     assert!(text.contains("marker-42"), "{text}");
 
-    assert_eq!(shells.next_write(due, QUIET), NextWrite::AfterOutput);
+    assert_eq!(shells.next_write(due, QUIET), NextWrite::WhenWoken);
     assert_eq!(written(&mut shells, Occasion::At(due + QUIET)), []);
 }
 
@@ -403,7 +403,7 @@ fn a_new_shells_file_waits_for_its_first_output_and_then_holds_the_restored_text
     let (shell, _) = shells.started(window, RequestId(1), shell);
     assert_eq!(
         shells.next_write(start + QUIET, QUIET),
-        NextWrite::AfterOutput
+        NextWrite::WhenWoken
     );
 
     wrote(&mut shells, shell, b"$ ", start);
@@ -427,7 +427,7 @@ fn the_end_of_the_session_writes_every_terminal_also_one_whose_file_had_all_its_
     assert!(files[1].1.contains("busy-42"), "{files:?}");
     assert_eq!(
         shells.next_write(start + QUIET, QUIET),
-        NextWrite::AfterOutput
+        NextWrite::WhenWoken
     );
 }
 
@@ -512,12 +512,12 @@ fn the_shell_host_is_done_when_the_last_shell_ended_and_no_window_is_connected()
 
     shells.disconnect(window);
     assert!(!shells.end_when_idle(), "with two shells");
-    shells.exited(first);
+    let _ = shells.exited(first);
     assert!(!shells.end_when_idle(), "with one shell");
     assert!(!shells.is_done());
     assert_ne!(shells.next_write(now, QUIET), NextWrite::Never);
 
-    shells.exited(second);
+    let _ = shells.exited(second);
     assert!(shells.end_when_idle());
     assert!(shells.is_done());
     assert_eq!(shells.next_write(now, QUIET), NextWrite::Never);
@@ -529,7 +529,7 @@ fn the_shell_host_is_not_done_while_a_window_is_connected_to_no_shell() {
     assert!(!shells.is_done(), "before the first window");
     let window = shells.connect();
     let shell = open(&mut shells, window);
-    shells.exited(shell);
+    let _ = shells.exited(shell);
     assert!(!shells.end_when_idle());
 
     shells.disconnect(window);
@@ -664,7 +664,7 @@ fn the_hello_counts_the_shells_and_the_list_has_each_with_its_process_and_its_si
         shell: second,
         size,
     };
-    shells.message(window, resize, now);
+    let _ = shells.message(window, resize, now);
 
     let hello = ToHost::Hello { version: VERSION };
     let counted = ToWindow::Hello {

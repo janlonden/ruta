@@ -101,8 +101,9 @@ pub(crate) enum NextWrite {
     Now,
     /// The first file is due after this long, unless output arrives before.
     After(Duration),
-    /// Every file has all the output of its terminal, so the next write follows an output.
-    AfterOutput,
+    /// Every file has all the output of its terminal, so the thread waits until an output or
+    /// a change to a file wakes it.
+    WhenWoken,
     /// The shell host is done.
     Never,
 }
@@ -269,6 +270,7 @@ impl HostedShells {
     }
 
     /// What the shell host does after `message` from `window`, which arrived at `now`.
+    #[must_use]
     pub(crate) fn message(
         &mut self,
         window: WindowId,
@@ -426,6 +428,7 @@ impl HostedShells {
     /// Keeps `shell`, which started for the open that `window` sent with `request`, and whose
     /// output goes to that window. Returns the shell's number and the answer for the window,
     /// which goes before the shell's first output.
+    #[must_use]
     pub(crate) fn started(
         &mut self,
         window: WindowId,
@@ -451,6 +454,7 @@ impl HostedShells {
     /// shell's terminal, and keeps the folder that they report, with its links resolved by
     /// `resolve`. Returns `None` for a shell that is gone.
     // Every byte that a shell writes passes through here, so the shell changes in place.
+    #[must_use]
     pub(crate) fn output(
         &mut self,
         id: ShellId,
@@ -488,6 +492,7 @@ impl HostedShells {
     }
 
     /// Forgets the shell `id`, which exited by itself.
+    #[must_use]
     pub(crate) fn exited(&mut self, id: ShellId) -> AfterExit {
         let window = self.window_of(id);
         self.shells.remove(&id);
@@ -535,12 +540,13 @@ impl HostedShells {
         match terminal_file::next_due(last_outputs, quiet) {
             Some(due) if due <= now => NextWrite::Now,
             Some(due) => NextWrite::After(due - now),
-            None => NextWrite::AfterOutput,
+            None => NextWrite::WhenWoken,
         }
     }
 
     /// The name and the content of the file of each terminal that is due at `occasion`, which
     /// the shell host writes at `saved`. Each file then has all the output of its terminal.
+    #[must_use]
     pub(crate) fn take_due_files(
         &mut self,
         occasion: Occasion,

@@ -245,7 +245,7 @@ impl Host {
                         .unwrap_or_else(PoisonError::into_inner)
                         .0
                 }
-                NextWrite::AfterOutput => self
+                NextWrite::WhenWoken => self
                     .output_waits
                     .wait(registry)
                     .unwrap_or_else(PoisonError::into_inner),
