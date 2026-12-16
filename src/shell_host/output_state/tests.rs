@@ -54,8 +54,8 @@ fn exit_status(state: &OutputState) -> Option<ExitStatus> {
 #[test]
 fn the_events_of_a_read_follow_its_parse_in_one_order_and_the_view_draws_last() {
     let (state, mut events) = new_state();
-    // The read asks for an image that the terminal lacks, posts and ends a command before the
-    // bell and the query for the cursor's place.
+    // The bell and the query for the cursor's place come last in the read, and their events
+    // come first.
     state
         .state_writer()
         .write(b"\x1b]9;Done\x07\x1b]133;C\x07\x1b]133;D;1\x07\x1b_Ga=p,i=7\x1b\\\x07\x1b[6n");
@@ -102,4 +102,22 @@ fn a_read_that_waits_in_a_synchronized_update_reports_and_posts_without_a_draw()
     assert_eq!(exit_status(&state), Some(ExitStatus::Failed(2)));
     writer.end_sync();
     assert_eq!(sent(&mut events), [Sent::Bell, Sent::Wakeup]);
+}
+
+/// The state of the shell host's terminal comes from the shell host and not from the program,
+/// so nothing in it reports, posts or gets a reply.
+#[test]
+fn the_state_that_rebuilds_the_terminal_rings_only_the_bell_that_no_window_received() {
+    for (bell, expected) in [
+        (true, vec![Sent::Bell, Sent::Wakeup]),
+        (false, vec![Sent::Wakeup]),
+    ] {
+        let (state, mut events) = new_state();
+        state.state_writer().replay(
+            b"text\x1b]133;C\x07\x1b]9;Done\x07\x1b_Ga=p,i=7\x1b\\",
+            bell,
+        );
+        assert_eq!(sent(&mut events), expected);
+        assert_eq!(state.command_report(), CommandReport::default());
+    }
 }
