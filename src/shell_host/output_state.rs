@@ -18,8 +18,8 @@ use super::parsed::text_of;
 use crate::images::{self, Images};
 use crate::locking::lock;
 use crate::notification_sequence::NotificationText;
-use crate::output_reader::{self, Notification, OutputReader, ParsedRead};
-use crate::shell_integration::{CommandMark, CommandReport};
+use crate::output_reader::{self, OutputReader, WindowRole};
+use crate::shell_integration::CommandReport;
 use crate::terminal_size::Size;
 
 /// What the connection's reader thread tells the view of a shell's terminal.
@@ -172,7 +172,7 @@ impl OutputState {
 /// The output state of one shell as the connection's reader thread writes it.
 pub(super) struct StateWriter {
     state: OutputState,
-    reader: OutputReader,
+    reader: OutputReader<WindowRole>,
 }
 
 impl StateWriter {
@@ -180,29 +180,23 @@ impl StateWriter {
     /// report, writes the replies to the image commands to the shell, posts a notification,
     /// and asks the view to draw, unless every byte waits in a synchronized update.
     pub(super) fn write(&mut self, bytes: &[u8]) {
-        // The framing runs before the terminal's locks, which the view's paint waits for.
-        let framed = self.reader.frame(bytes);
-        let parsed = self.parse(bytes);
+        let read = self
+            .reader
+            .read(bytes, || self.state.locked(), Instant::now);
         let listener = &self.state.listener;
-        if !framed.marks.is_empty() {
-            let now = Instant::now();
-            let mut reported = lock(&self.state.reported);
-            reported.commands = framed
-                .marks
-                .iter()
-                .fold(reported.commands, |report, &mark| report.after(mark, now));
+        if let Some(commands) = read.commands {
+            lock(&self.state.reported).commands = commands.report;
+            if commands.started {
+                listener.send(FeedEvent::Reported);
+            }
         }
-        if framed.marks.contains(&CommandMark::CommandStart) {
-            listener.send(FeedEvent::Reported);
-        }
-        for reply in parsed.replies {
+        for reply in read.replies {
             listener.send_event(Event::PtyWrite(reply));
         }
-        match framed.notification {
-            Some(Notification::Text(text)) => listener.send(FeedEvent::Notification(text)),
-            Some(Notification::AsBell) | None => {}
+        if let Some(text) = read.notification {
+            listener.send(FeedEvent::Notification(text));
         }
-        if parsed.shown {
+        if read.shown {
             listener.send_event(Event::Wakeup);
         }
     }
@@ -223,19 +217,14 @@ impl StateWriter {
     /// no window received (`docs/design.md`, Windows and quitting). The state asks no query,
     /// so no reply goes to the program.
     pub(super) fn replay(&mut self, state: &[u8], bell: bool) {
-        // The state holds no sequence that the window's reader finds, so it isn't framed, and
-        // its replies go nowhere.
-        let _ = self.parse(state);
+        {
+            let (mut term, mut images) = self.state.locked();
+            self.reader.rebuild(&mut term, &mut images, state);
+        }
         if bell {
             self.state.listener.send_event(Event::Bell);
         }
         self.state.listener.send_event(Event::Wakeup);
-    }
-
-    /// Parses `bytes` into the terminal state and its images.
-    fn parse<'a>(&mut self, bytes: &'a [u8]) -> ParsedRead<'a> {
-        let (mut term, mut images) = self.state.locked();
-        self.reader.parse(&mut term, &mut images, bytes)
     }
 
     /// Ends a synchronized update that timed out, as alacritty's `EventLoop` does.
@@ -250,3 +239,6 @@ impl StateWriter {
         self.state.listener.send_event(Event::Exit);
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -3,12 +3,10 @@
 //! Notifications and Terminal features). The inputs are valid sequences with near-valid
 //! changes, split into reads at random places.
 
-use alacritty_terminal::event::VoidListener;
-
 use super::*;
 use crate::notification_sequence::NotificationText;
 use crate::osc::{Sequence, Sequences};
-use crate::shell_integration::command_mark;
+use crate::shell_integration::{CommandMark, command_mark};
 use crate::testing::{self, Random, near_valid, reads};
 
 /// Texts that a program puts in a field, with letters of more than one byte, `%` escapes and
@@ -88,22 +86,47 @@ fn output(random: &mut Random) -> Vec<u8> {
         .collect()
 }
 
-/// What `reader` makes of `reads`, read into a terminal and its images in order.
-fn read_all(mut reader: OutputReader, reads: &[&[u8]]) -> Framed {
-    let mut term = new_term(SIZE, 10, VoidListener);
-    let mut images = Images::new(SIZE, images::no_files);
-    reads
-        .iter()
-        .map(|read| reader.read(&mut term, &mut images, read).framed)
-        .fold(Framed::default(), |all, read| Framed {
-            marks: [all.marks, read.marks].concat(),
-            notifications: all
-                .notifications
-                .into_iter()
-                .chain(read.notification)
-                .collect(),
-            folders: all.folders.into_iter().chain(read.folder).collect(),
-        })
+/// The marks that the framing finds in `output`, in order, each with the length of `output`
+/// up to its end.
+fn marks(output: &[u8]) -> Vec<(usize, CommandMark)> {
+    let mut sequences = Sequences::keeping(COMMAND_MARK_NUMBERS);
+    let mut rest = output.iter();
+    std::iter::from_fn(|| {
+        let mark = command_mark(sequences.next_in(&mut rest)?);
+        Some((output.len() - rest.len(), mark))
+    })
+    .filter_map(|(end, mark)| Some((end, mark?)))
+    .collect()
+}
+
+/// Whether `commands`, after a read that ended `mark` and no other, tells of that mark.
+fn tells_of(commands: MarkedCommands, mark: CommandMark) -> bool {
+    let MarkedCommands { report, started } = commands;
+    match mark {
+        CommandMark::PromptStart | CommandMark::CommandLineStart => {
+            report.is_at_prompt() && !started
+        }
+        CommandMark::CommandStart => report.command_start().is_some() && started,
+        CommandMark::CommandEnd(exit_status) => {
+            let ended = report.last_ended().map(|ended| ended.exit_status);
+            ended == Some(exit_status) && report.command_start().is_none() && !started
+        }
+    }
+}
+
+/// What the shell host makes of `bytes`, with no bell heard, so that only a notification asks
+/// for attention.
+fn read_without_bells<'a>(
+    terminal: &mut Terminal<ShellHostRole>,
+    bytes: &'a [u8],
+) -> ShellHostRead<'a> {
+    let Terminal {
+        reader,
+        term,
+        images,
+        ..
+    } = terminal;
+    reader.read(term, images, bytes, || false)
 }
 
 /// Fails the test unless the notification follows "Notifications" of `docs/design.md`: no
@@ -125,31 +148,72 @@ fn check_text(text: &NotificationText, case: usize) {
 #[test]
 fn generated_osc_sequences_give_the_same_report_in_any_reads_and_keep_their_rules() {
     let mut random = Random(0x6A09_E667_F3BC_C908);
+    let now = Instant::now();
     for case in 0..testing::cases(300, 5_000) {
         let output = output(&mut random);
         let reads = reads(&mut random, &output);
-        for reader in [OutputReader::window, OutputReader::shell_host] {
-            let whole = read_all(reader(), &[&output]);
-            // The terminal's parse of the reads is the whole read's, so only the framing counts.
-            let split = framed(reader(), &reads);
-            assert_eq!(split.marks, whole.marks, "case {case}: {output:?}");
-            assert_eq!(
-                split.notifications.first(),
-                whole.notifications.first(),
-                "case {case}: {output:?}"
-            );
-            assert_eq!(
-                split.folders.last(),
-                whole.folders.last(),
-                "case {case}: {output:?}"
-            );
-            for notification in [whole.notifications, split.notifications].concat() {
-                match notification {
-                    Notification::Text(text) => check_text(&text, case),
-                    Notification::AsBell => {}
-                }
-            }
+
+        let whole = Terminal::of_a_window().read_at(&output, now);
+        let mut terminal = Terminal::of_a_window();
+        let split: Vec<WindowRead> = reads
+            .iter()
+            .map(|read| terminal.read_at(read, now))
+            .collect();
+        assert_eq!(
+            split
+                .iter()
+                .rev()
+                .find_map(|read| read.commands)
+                .map(|commands| commands.report),
+            whole.commands.map(|commands| commands.report),
+            "case {case}: {output:?}"
+        );
+        let notifications: Vec<&NotificationText> = split
+            .iter()
+            .filter_map(|read| read.notification.as_ref())
+            .collect();
+        assert_eq!(
+            notifications.first().copied(),
+            whole.notification.as_ref(),
+            "case {case}: {output:?}"
+        );
+        for text in notifications {
+            check_text(text, case);
         }
+
+        // Reads that each end at the end of a mark show every mark in a report of its own.
+        let mut terminal = Terminal::of_a_window();
+        let mut rest = 0;
+        for (end, mark) in marks(&output) {
+            let commands = terminal.read_at(&output[rest..end], now).commands;
+            assert!(
+                commands.is_some_and(|commands| tells_of(commands, mark)),
+                "case {case}, {mark:?}: {output:?}"
+            );
+            rest = end;
+        }
+        assert_eq!(
+            terminal.read_at(&output[rest..], now).commands,
+            None,
+            "case {case}: {output:?}"
+        );
+
+        let whole = read_without_bells(&mut Terminal::of_the_shell_host(), &output);
+        let mut terminal = Terminal::of_the_shell_host();
+        let split: Vec<ShellHostRead> = reads
+            .iter()
+            .map(|read| read_without_bells(&mut terminal, read))
+            .collect();
+        assert_eq!(
+            split.iter().any(|read| read.attention),
+            whole.attention,
+            "case {case}: {output:?}"
+        );
+        assert_eq!(
+            split.iter().rev().find_map(|read| read.folder.as_ref()),
+            whole.folder.as_ref(),
+            "case {case}: {output:?}"
+        );
     }
 }
 
@@ -167,10 +231,8 @@ fn each_generated_osc_sequence_keeps_the_rules_of_its_kind() {
     for case in 0..testing::cases(300, 5_000) {
         let output = output(&mut random);
         let mut sequences = Sequences::keeping(&numbers);
-        for &byte in &output {
-            let Some(sequence) = sequences.step(byte) else {
-                continue;
-            };
+        let mut rest = output.iter();
+        while let Some(sequence) = sequences.next_in(&mut rest) {
             let (Sequence::Whole(bytes) | Sequence::Cut(bytes)) = sequence;
             assert!(
                 bytes.len() <= 16 * 1024,

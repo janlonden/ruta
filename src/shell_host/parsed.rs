@@ -4,8 +4,6 @@
 //! in the pure core, and its terminal changes in place, as `docs/rust-standards.md` allows on
 //! a hot path.
 
-use std::borrow::Cow;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -15,7 +13,7 @@ use alacritty_terminal::term::{Term, TermMode};
 use super::screens::{self, Alternate, Screens};
 use crate::images::{self, Images};
 use crate::locking::lock;
-use crate::output_reader::{self, OutputReader, with_primary_screen};
+use crate::output_reader::{self, OutputReader, ShellHostRead, ShellHostRole, with_primary_screen};
 use crate::terminal_size::Size;
 
 /// Whether a window received the bytes of an output.
@@ -52,10 +50,9 @@ struct Heard {
 pub(crate) struct Listener(Arc<Mutex<Heard>>);
 
 impl Listener {
-    /// Keeps a bell, or a notification sequence, which counts as one for the attention mark
-    /// (`docs/design.md`, Notifications).
-    fn ring(&self) {
-        lock(&self.0).bell = true;
+    /// Whether a bell rang since the last call.
+    fn take_bell(&self) -> bool {
+        std::mem::take(&mut lock(&self.0).bell)
     }
 }
 
@@ -66,7 +63,7 @@ impl EventListener for Listener {
         match event {
             Event::Title(title) => lock(&self.0).title = Some(title),
             Event::ResetTitle => lock(&self.0).title = None,
-            Event::Bell => self.ring(),
+            Event::Bell => lock(&self.0).bell = true,
             // The replies and the requests that need a window go nowhere, and the rest tell
             // a view to draw, which the shell host has none of.
             _ => {}
@@ -74,22 +71,11 @@ impl EventListener for Listener {
     }
 }
 
-/// What the parsed terminal made of a read of the shell's output.
-pub(crate) struct Parsed<'a> {
-    /// When the synchronized update in progress times out, which `end_sync` then acts on.
-    pub(crate) deadline: Option<Instant>,
-    /// The output for the window, with the data of each image file that a program named in
-    /// place of the file's name (`output_reader::Pass`).
-    pub(crate) forward: Cow<'a, [u8]>,
-    /// The last folder that the read reports.
-    pub(crate) folder: Option<PathBuf>,
-}
-
 /// The parsed terminal of one shell.
 pub(crate) struct ParsedTerminal {
     term: Term<Listener>,
     images: Images,
-    reader: OutputReader,
+    reader: OutputReader<ShellHostRole>,
     listener: Listener,
     /// Whether a bell rang in output that no window received since the last connect.
     unreceived_bell: bool,
@@ -110,20 +96,16 @@ impl ParsedTerminal {
     }
 
     /// Parses `bytes` that the shell wrote, with the images that they hold, in the shell
-    /// host's role of the output reader. A notification sequence counts as a bell for the
-    /// attention mark (`docs/design.md`, Notifications).
+    /// host's role of the output reader.
     // Every byte that a shell writes passes through here, so the terminal changes in place.
-    pub(crate) fn advance<'a>(&mut self, bytes: &'a [u8], delivery: Delivery) -> Parsed<'a> {
-        let pass = self.reader.read(&mut self.term, &mut self.images, bytes);
-        if pass.framed.notification.is_some() {
-            self.listener.ring();
-        }
-        self.note_bell(delivery);
-        Parsed {
-            deadline: self.sync_deadline(),
-            forward: pass.parsed.forward.unwrap_or(Cow::Borrowed(bytes)),
-            folder: pass.framed.folder,
-        }
+    pub(crate) fn advance<'a>(&mut self, bytes: &'a [u8], delivery: Delivery) -> ShellHostRead<'a> {
+        let read = self
+            .reader
+            .read(&mut self.term, &mut self.images, bytes, || {
+                self.listener.take_bell()
+            });
+        self.note_attention(read.attention, delivery);
+        read
     }
 
     /// When the synchronized update in progress times out.
@@ -135,7 +117,7 @@ impl ParsedTerminal {
     /// the next one times out.
     pub(crate) fn end_sync(&mut self, delivery: Delivery) -> Option<Instant> {
         self.reader.end_sync(&mut self.term);
-        self.note_bell(delivery);
+        self.note_attention(self.listener.take_bell(), delivery);
         self.sync_deadline()
     }
 
@@ -150,10 +132,9 @@ impl ParsedTerminal {
         output_reader::clear_scrollback(&mut self.term);
     }
 
-    /// Keeps a bell that rang in output that no window received.
-    fn note_bell(&mut self, delivery: Delivery) {
-        let rang = std::mem::take(&mut lock(&self.listener.0).bell);
-        self.unreceived_bell |= rang && delivery == Delivery::Kept;
+    /// Keeps `attention`, which a program asked for, when no window received its output.
+    fn note_attention(&mut self, attention: bool, delivery: Delivery) {
+        self.unreceived_bell |= attention && delivery == Delivery::Kept;
     }
 
     /// What a window that attaches the shell gets: the state, with the images first, and

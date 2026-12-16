@@ -61,13 +61,28 @@ impl Sequences {
         }
     }
 
-    /// Takes the next byte of output. Returns the OSC sequence of a kept number that the byte
-    /// ends, which BEL or `ESC \` does.
+    /// Takes bytes from `output` up to the end of the next OSC sequence of a kept number,
+    /// which BEL or `ESC \` ends, and returns that sequence. Returns `None` once it took every
+    /// byte of `output`, and a later output then goes on with a sequence that hasn't ended.
     // Every byte of a terminal's output passes through here, so the buffer stays from read to
-    // read and never grows past `LONGEST_SEQUENCE`. A sequence of another number, such as an
-    // OSC 1337 image of megabytes, is dropped at the first byte that no kept number has there,
-    // and none of its bytes is copied.
-    pub(crate) fn step(&mut self, byte: u8) -> Option<Sequence<'_>> {
+    // read and never grows past `LONGEST_SEQUENCE`. Both roles of the output reader run this
+    // one loop, because the compiler inlines `step` only while it has one caller. With `step`
+    // as a call for each byte, the `cat` of 100 MB in `docs/performance.md` took 17 % longer.
+    pub(crate) fn next_in(&mut self, output: &mut std::slice::Iter<u8>) -> Option<Sequence<'_>> {
+        output.any(|&byte| self.step(byte)).then(|| {
+            let sequence = self.sequence.as_slice();
+            if self.cut {
+                Sequence::Cut(sequence)
+            } else {
+                Sequence::Whole(sequence)
+            }
+        })
+    }
+
+    /// Takes the next byte of output, and says whether it ends a sequence of a kept number. A
+    /// sequence of another number, such as an OSC 1337 image of megabytes, is dropped at the
+    /// first byte that no kept number has there, and none of its bytes is copied.
+    fn step(&mut self, byte: u8) -> bool {
         let (state, ended) = match (self.state, byte) {
             (State::Sequence, BELL) | (State::SequenceEscape { kept: true }, b'\\') => {
                 (State::Text, true)
@@ -106,15 +121,7 @@ impl Sequences {
             (State::Text | State::Escape | State::SequenceEscape { .. }, _) => (State::Text, false),
         };
         self.state = state;
-        if !ended {
-            return None;
-        }
-        let sequence = self.sequence.as_slice();
-        Some(if self.cut {
-            Sequence::Cut(sequence)
-        } else {
-            Sequence::Whole(sequence)
-        })
+        ended
     }
 
     /// Whether a kept number goes on with `byte` after the digits read so far.
