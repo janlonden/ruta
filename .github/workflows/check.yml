@@ -1,18 +1,22 @@
 # Runs the gate of docs/rust-standards.md on macOS, Linux on x86_64 and aarch64, and Windows,
-# for each push to main and each pull request. The macOS and Linux runners are the ones
-# release.yml builds on.
+# for each push to main and each pull request, and for a release, which release.yml calls it
+# for. The macOS and Linux runners are the ones release.yml builds on.
 name: Check
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
   gate:
+    # The push of a release holds main and the tag, and release.yml runs this gate for the tag.
+    # A run for the same commit on main would test it twice.
+    if: github.ref_type == 'tag' || !startsWith(github.event.head_commit.message, 'Ruta 0.')
     strategy:
       # A failure on one platform doesn't cancel the others, so each run shows all four.
       fail-fast: false
@@ -38,7 +42,8 @@ jobs:
           rustup component add rustfmt clippy
       # The crates that cargo downloaded, and each platform's build. ~/.cargo/bin is left
       # out, because it holds rustup and the toolchain that the runner image installs.
-      - uses: actions/cache@v4
+      - id: cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry/index
@@ -68,3 +73,14 @@ jobs:
       # install.sh runs only on macOS and Linux.
       - if: runner.os != 'Windows'
         run: ./install-test.sh
+      # Only a tag's own runs can read a cache that it saves, and the caches of one run fill
+      # GitHub's 10 GB for the repo, so a release would push out the ones of main.
+      - if: github.ref_type != 'tag' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}

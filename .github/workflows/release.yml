@@ -1,9 +1,10 @@
 # Builds a release when a tag such as v0.1.0 is pushed. docs/releasing.md has the steps.
 #
 # The release starts as a draft with install.sh and install.ps1, and each build uploads its
-# archive and the archive's checksum to it. The last job publishes it, so
+# archive and the archive's checksum to it. The gate of check.yml runs next to the builds. The
+# last job publishes the release when the gate and every build passed, so
 # `releases/latest/download` in the install scripts never points at a release with a file
-# missing.
+# missing or a failed test.
 name: Release
 
 on:
@@ -37,6 +38,9 @@ env:
     ruta-windows-x86_64.zip   12 30
 
 jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
   draft:
     runs-on: ubuntu-latest
     steps:
@@ -75,7 +79,7 @@ jobs:
           binary=target/release/Ruta.app/Contents/MacOS/ruta
           for arch in arm64 x86_64; do
             # Rust names Apple Silicon aarch64, where lipo and the archive's name say arm64.
-            target=$(echo "$arch" | sed 's/arm64/aarch64/')-apple-darwin
+            target=${arch/arm64/aarch64}-apple-darwin
             macos/bundle.sh "target/$target/release/ruta"
             lipo "$binary" -verify_arch "$arch" ||
               { echo "The app for $arch has a binary of '$(lipo -archs "$binary")'."; exit 1; }
@@ -163,7 +167,7 @@ jobs:
         run: gh release upload $env:TAG $env:ARCHIVE "$env:ARCHIVE.sha256"
 
   publish:
-    needs: [macos, linux, windows]
+    needs: [check, macos, linux, windows]
     runs-on: ubuntu-latest
     steps:
       - run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
