@@ -168,9 +168,9 @@ pub(crate) struct Config {
     pub(crate) env: BTreeMap<String, String>,
     /// The commands that have a key, and the key as the file writes it.
     keys: BTreeMap<Command, String>,
-    /// The keys of the settings that the file sets, which the settings sheet draws in the text
-    /// color (`docs/design.md`, Settings sheet).
-    set_keys: Vec<&'static str>,
+    /// The file's TOML, which says which keys the file sets. The settings sheet draws those in
+    /// the text color (`docs/design.md`, Settings sheet).
+    file: toml::Table,
 }
 
 /// Everything wrong with a config file, one line per problem.
@@ -221,7 +221,7 @@ impl Config {
                 .map(|command| (command, command.default_keys(platform).to_string()))
                 .filter(|(_, keys)| !keys.is_empty())
                 .collect(),
-            set_keys: Vec::new(),
+            file: toml::Table::new(),
         }
     }
 
@@ -261,11 +261,14 @@ impl Config {
         theme_files: &BTreeMap<String, String>,
         platform: Platform,
     ) -> Result<Config, ConfigError> {
-        let file: File = toml::from_str(text).map_err(|error| ConfigError {
+        let refused = |error: toml::de::Error| ConfigError {
             problems: vec![toml_problem(text, &error)],
-        })?;
+        };
+        // `File` comes from the text and not from the table, because only the text gives a
+        // problem its line.
+        let file: File = toml::from_str(text).map_err(refused)?;
         let mut config = Config {
-            set_keys: file.set_keys(),
+            file: toml::from_str(text).map_err(refused)?,
             ..Config::defaults(platform)
         };
         let (user_themes, mut problems) = theme_files.iter().fold(
@@ -502,10 +505,15 @@ impl Config {
         }
     }
 
-    /// Whether the file sets `key`, one of the keys that the settings sheet shows. A key that
-    /// the file leaves out has its default.
+    /// Whether the file sets the dotted `key`, such as `font.size`. A key that the file leaves
+    /// out has its default.
     pub(crate) fn sets(&self, key: &str) -> bool {
-        self.set_keys.contains(&key)
+        let mut parts = key.split('.');
+        parts
+            .next()
+            .and_then(|first| self.file.get(first))
+            .and_then(|value| parts.try_fold(value, |table, part| table.get(part)))
+            .is_some()
     }
 
     /// The name of the theme in use for `appearance`.
@@ -1157,36 +1165,6 @@ struct File {
     cursor: Option<CursorTable>,
     // `toml::Value` for the reason of `theme_mode`.
     env: Option<BTreeMap<String, toml::Value>>,
-}
-
-impl File {
-    /// The keys of the settings sheet's rows that the file sets.
-    fn set_keys(&self) -> Vec<&'static str> {
-        let font = self.font.as_ref();
-        let theme = self.theme.as_ref();
-        [
-            (FONT_FAMILY, font.is_some_and(|font| font.family.is_some())),
-            (FONT_SIZE, font.is_some_and(|font| font.size.is_some())),
-            (THEME_MODE, self.theme_mode.is_some()),
-            (
-                Appearance::Light.theme_key(),
-                theme.is_some_and(|theme| theme.light.is_some()),
-            ),
-            (
-                Appearance::Dark.theme_key(),
-                theme.is_some_and(|theme| theme.dark.is_some()),
-            ),
-            (SHELL, self.shell.is_some()),
-            (SHELL_INTEGRATION, self.shell_integration.is_some()),
-            (OPTION_AS_META, self.option_as_meta.is_some()),
-            (EDITOR, self.editor.is_some()),
-            (CHECK_FOR_UPDATES, self.check_for_updates.is_some()),
-            (NOTIFY_AFTER_SECONDS, self.notify_after_seconds.is_some()),
-        ]
-        .into_iter()
-        .filter_map(|(key, is_set)| is_set.then_some(key))
-        .collect()
-    }
 }
 
 #[derive(Deserialize, Default)]

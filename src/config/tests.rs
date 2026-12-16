@@ -642,6 +642,48 @@ fn a_value_of_the_wrong_type_for_a_row_of_the_settings_sheet_is_a_problem_that_n
 }
 
 #[test]
+fn a_value_of_the_wrong_type_shows_its_problem_on_its_row_of_the_settings_sheet_and_on_no_other() {
+    for setting in Setting::ALL {
+        // No setting takes a date.
+        let problems = problems(&format!("{} = 1979-05-27\n", setting.key()));
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        for row in Setting::ALL {
+            assert_eq!(
+                settings_sheet::problem(row, &problems),
+                (row == setting).then_some(problems[0].as_str()),
+                "{row:?}"
+            );
+        }
+    }
+}
+
+/// A value that the file may give `setting`, as TOML writes it.
+fn allowed_value(setting: Setting) -> &'static str {
+    match setting {
+        Setting::FontFamily => r#""Menlo""#,
+        Setting::FontSize => "14",
+        Setting::ThemeMode => r#""system""#,
+        Setting::ThemeLight | Setting::ThemeDark => r#""Ruta""#,
+        Setting::Shell => r#"["/bin/sh"]"#,
+        Setting::ShellIntegration | Setting::CheckForUpdates => "true",
+        Setting::OptionAsMeta => "false",
+        Setting::Editor => r#""vim""#,
+        Setting::NotifyAfterSeconds => "10",
+    }
+}
+
+#[test]
+fn a_file_sets_the_key_of_a_setting_that_it_holds_and_no_other_also_with_the_default_value() {
+    for setting in Setting::ALL {
+        let text = format!("{} = {}\n", setting.key(), allowed_value(setting));
+        let config = parse(&text).unwrap();
+        for row in Setting::ALL {
+            assert_eq!(config.sets(row.key()), row == setting, "{text}{row:?}");
+        }
+    }
+}
+
+#[test]
 fn the_editor_command_is_kept() {
     let config = parse("editor = \"nvim\"\n").unwrap();
     assert_eq!(config.editor.as_deref(), Some("nvim"));
