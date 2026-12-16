@@ -1,6 +1,6 @@
 # Performance
 
-This file holds Ruta's numbers, one row per release in each table. A release adds its row when it ships. A number that no one measured for a release says "not measured yet".
+This file holds Ruta's numbers. Every release adds a row to the table under Size when it ships. The tables under Tests and Speed get a row only for a release that changes the second number of the version, such as 0.8.0. A number that no one measured for a release says "not measured yet".
 
 Measure on Jan's Mac (Apple Silicon, 12 cores). Run each measurement twice and keep the second, because the first run after a build warms the disk cache. Don't measure while another build or test run uses the cores.
 
@@ -62,7 +62,7 @@ With `RUTA_BENCH` set to the path of a file, the app writes the end of its first
 
 The 0.6.1 row was measured with `bench.sh` on the tag `v0.6.1` with the commit that added the bench applied on top, in a separate worktree, right before the 0.7.0 row, because 0.6.1 has no `RUTA_BENCH` and no test that drags the edge. The 0.7.0 row before the speed track was measured with `bench.sh` on the code before the speed track changed any, when the bench measured launch only to the first frame. Its launch to the first shell was measured on 2026-12-10, on the same code, with the method that `bench.sh` uses now. In every row the memory per terminal is below zero, because one terminal on the whole grid holds about as many character cells as eight terminals that share it, and a terminal at its prompt has no scrollback yet. What a terminal costs beyond its character cells is smaller than the difference between two launches.
 
-The speed track changes the code of the row "0.7.0 before the speed track", and the 0.7.0 row gets the numbers of `bench.sh` when 0.7.0 ships. Each change was measured by runs that alternate the code before and after it. With every change of the track so far, the numbers are these:
+The speed track changes the code of the row "0.7.0 before the speed track", and 0.7.0 shipped without a run of `bench.sh`, so the table has no row for it. Each change was measured by runs that alternate the code before and after it. With every change of the track, the numbers are these:
 
 - Launch: 133.5 ms to the first shell (122 to 146 ms) and 175 ms to the first frame (131 to 200 ms), the median of 18 launches. One run of `bench.sh` with the shell host's output on a thread of its own measured 129 ms and 176 ms, with runs of 118 to 137 ms, so the launch changed by less than the spread of one bench.
 - Throughput: 0.544 s, the median of 16 runs (0.512 to 0.558 s). The shell host reads a shell's PTY on one thread and parses its output on another.

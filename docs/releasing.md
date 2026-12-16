@@ -2,11 +2,15 @@
 
 A tag such as `v0.2.0` makes `.github/workflows/release.yml` build and publish a GitHub Release. `docs/adr/0004-releases-with-an-install-script.md` and `docs/adr/0006-a-windows-release-with-a-powershell-install-script.md` have the reasons for the setup.
 
-1. Set the new version in `Cargo.toml`, in both version strings of `macos/Info.plist` and in the three places `site/index.html` names it (the version link, its release link and the footer), then run `cargo build` so `Cargo.lock` follows. `build.rs` takes the version of `ruta.exe` from `Cargo.toml`.
-2. Write the release notes in `docs/releases/<version>.md`, such as `docs/releases/0.2.0.md`. They list what a user notices since the last release, grouped under headings, from `git log --no-merges v<last version>..`. The files of earlier releases show the form. When `VERSION` in `src/shell_host/protocol.rs` changed since the last release (`git diff v<last version>.. -- src/shell_host/protocol.rs`), the notes say so: the restart after the update ends every terminal, because the new Ruta can't talk to the old shell host (`docs/design.md`, Updates).
-3. Read `README.md` and `site/index.html` against the notes. Each describes what the notes list, and neither still names behavior that the release removed or changed, such as a setting that went away or a step it made needless. After 0.6.0 both still told users to make Claude Code ring the bell, which 0.6.0 removed. The notes of the releases since the README and the page last changed (`git log -1 -- README.md site/index.html`) count too. The sizes that both show for Ruta, and the version they name, match the release's row in `docs/performance.md`, Size.
-4. Run `./check.sh`, which runs the gate on the Mac and in the Linux container, and clippy for Windows (`docs/rust-standards.md`).
-5. Commit, tag and push:
+1. List the branches that hold work outside `main`, and tell Jan what each one holds and whether the release should wait for it. A finished fix once stayed on its branch through a release because its ticket didn't say that it was built:
+
+        git branch --no-merged main --format='%(refname:short)' | grep -vE '^(prototype/|gh-pages$)'
+
+2. Set the new version in `Cargo.toml`, in both version strings of `macos/Info.plist` and in the three places `site/index.html` names it (the version link, its release link and the footer), then run `cargo build` so `Cargo.lock` follows. `build.rs` takes the version of `ruta.exe` from `Cargo.toml`.
+3. Write the release notes in `docs/releases/<version>.md`, such as `docs/releases/0.2.0.md`. They list what a user notices since the last release, grouped under headings, from `git log --no-merges v<last version>..`. The files of earlier releases show the form. When `VERSION` in `src/shell_host/protocol.rs` changed since the last release (`git diff v<last version>.. -- src/shell_host/protocol.rs`), the notes say so: the restart after the update ends every terminal, because the new Ruta can't talk to the old shell host (`docs/design.md`, Updates).
+4. Read `README.md` and `site/index.html` against the notes. Each describes what the notes list, and neither still names behavior that the release removed or changed, such as a setting that went away or a step it made needless. After 0.6.0 both still told users to make Claude Code ring the bell, which 0.6.0 removed. The notes of the releases since the README and the page last changed (`git log -1 -- README.md site/index.html`) count too. The sizes that both show for Ruta, and the version they name, match the release's row in `docs/performance.md`, Size. A release that changes the second number of the version, such as 0.8.0, also gets a row under Tests and under Speed there, measured before the release.
+5. Run `./check.sh`, which runs the gate on the Mac and in the Linux container, and clippy for Windows (`docs/rust-standards.md`).
+6. Commit, tag and push:
 
         git add docs/releases/0.2.0.md
         git commit -am "Ruta 0.2.0"
