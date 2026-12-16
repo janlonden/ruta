@@ -6,7 +6,6 @@ use gpui::{App, Context, IntoElement, MouseButton, SharedString, Window, prelude
 use super::{RutaWindow, home_folder};
 use crate::command::Platform;
 use crate::look::UPDATE_PILL_ICON;
-use crate::over_grid::Transition;
 use crate::shell_program::Shell;
 use crate::toolbar::Pill;
 use crate::update;
@@ -45,10 +44,7 @@ impl RutaWindow {
             .install_terminal
             .filter(|id| self.terminals.contains_key(id));
         if let Some(id) = open {
-            if let Some(shown) = self.arrangement.show(id, self.cell_shape(window, cx)) {
-                self.set_arrangement(shown, window, cx);
-                self.change_over_grid(Transition::TerminalTakesKeyboard, window, cx);
-            }
+            self.give_keyboard_to(id, window, cx);
             return;
         }
         // A refused split leaves the keyboard where it is, so the preview stays open with it.

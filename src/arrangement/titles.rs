@@ -37,6 +37,10 @@ pub(crate) struct Effects {
     /// What a launch restores changed: the grid, the minimized bar, the focus or a rename.
     /// A title that a program set and the zoom aren't saved.
     pub(crate) saves: bool,
+    /// Another terminal is the focused terminal, or none is, so the window sees the focused
+    /// terminal, the sidebar follows its folder and the folder poll starts again
+    /// (`docs/design.md`, Sidebar).
+    pub(crate) focus_moved: bool,
 }
 
 impl Arrangement {
@@ -143,11 +147,12 @@ impl Arrangement {
         })
     }
 
-    /// The arrangement once the user sees the focused terminal, because its window is the
-    /// active window. Returns `None` when it had no attention mark and no ended mark to clear.
+    /// The arrangement once the user sees the focused terminal, which they do while its
+    /// window is the active window, as `window_active` says. Returns `None` when the window
+    /// isn't active, or the terminal had no attention mark and no ended mark to clear.
     #[must_use]
-    pub(crate) fn see_focused(&self) -> Option<Self> {
-        let id = self.focused?;
+    pub(crate) fn see_focused(&self, window_active: bool) -> Option<Self> {
+        let id = self.focused.filter(|_| window_active)?;
         let status = self.statuses.get(&id)?.see()?;
         Some(self.with_status(id, status))
     }
@@ -237,6 +242,7 @@ impl Arrangement {
             posted_ended_notifications,
             dismissed_ended_notifications,
             saves: self.restores_differently_from(before),
+            focus_moved: self.focused != before.focused,
         }
     }
 }

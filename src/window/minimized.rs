@@ -12,7 +12,6 @@ use crate::actions::{RestoreMinimized, shown_key};
 use crate::arrangement::Arrangement;
 use crate::grid::TerminalId;
 use crate::look::{self, BAR_ITEM_GAP, BAR_PART_PADDING, PART_GAP};
-use crate::over_grid::Transition;
 use crate::status::MinimizedTerminal;
 use crate::toolbar;
 
@@ -26,17 +25,6 @@ impl RutaWindow {
         if self.change_arrangement(minimize, window, cx) {
             self.focus_terminal(window, cx);
         }
-    }
-
-    /// Puts a minimized terminal back on the grid and gives it the keyboard. Every way of
-    /// restoring comes here, and a box over the grid and the preview close, because they cover
-    /// the grid and would stay drawn without the keyboard.
-    pub(super) fn restore(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
-        let Ok(restored) = self.arrangement.restore(id, self.cell_shape(window, cx)) else {
-            return;
-        };
-        self.set_arrangement(restored, window, cx);
-        self.change_over_grid(Transition::TerminalTakesKeyboard, window, cx);
     }
 
     /// Minimizes the focused terminal.
@@ -54,7 +42,7 @@ impl RutaWindow {
         cx: &mut Context<Self>,
     ) {
         if let Some(&id) = self.arrangement.minimized().get(position) {
-            self.restore(id, window, cx);
+            self.give_keyboard_to(id, window, cx);
         }
     }
 
@@ -99,7 +87,7 @@ impl RutaWindow {
                         cx.listener(move |this, _, window, cx| {
                             // The toolbar under the entry would start to move the window.
                             cx.stop_propagation();
-                            this.restore(id, window, cx);
+                            this.give_keyboard_to(id, window, cx);
                         }),
                     )
                     .on_mouse_down(

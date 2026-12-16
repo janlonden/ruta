@@ -6,7 +6,6 @@ use gpui::{Context, Window};
 
 use super::notifications::{self, NotifyingMark};
 use super::{RutaWindow, home_folder};
-use crate::arrangement::Arrangement;
 use crate::command::Platform;
 use crate::grid::TerminalId;
 use crate::notification_sequence::NotificationText;
@@ -52,11 +51,14 @@ impl RutaWindow {
         window.request_attention();
     }
 
-    /// Clears the attention mark of the focused terminal while the window is active. The
-    /// change removes its notification.
+    /// Clears the attention mark and the ended mark of the focused terminal while the window
+    /// is active. The change removes their notifications.
     pub(super) fn see_focused(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if window.is_window_active() {
-            self.change_arrangement(Arrangement::see_focused, window, cx);
-        }
+        let window_active = window.is_window_active();
+        self.change_arrangement(
+            |arrangement| arrangement.see_focused(window_active),
+            window,
+            cx,
+        );
     }
 }

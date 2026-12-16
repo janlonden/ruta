@@ -61,6 +61,8 @@ impl RutaWindow {
         }
         this.take_first_status_round(window, cx);
         this.focus_terminal(window, cx);
+        // The saved arrangement came with its focus, so no change of the arrangement moved it.
+        this.follow_focus(window, cx);
         this
     }
 

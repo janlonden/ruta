@@ -9,7 +9,6 @@ use gpui::{App, Context, SystemNotification, SystemNotificationResponse, Window,
 
 use super::RutaWindow;
 use crate::grid::TerminalId;
-use crate::over_grid::Transition;
 
 /// The bundle identifier of `Ruta.app`, from `macos/Info.plist`. macOS ties the permission to
 /// post notifications to it.
@@ -137,11 +136,6 @@ impl RutaWindow {
             return;
         }
         window.activate_window();
-        if self.arrangement.minimized().contains(&id) {
-            self.restore(id, window, cx);
-        } else {
-            self.change_arrangement(|arrangement| arrangement.focus(id), window, cx);
-            self.change_over_grid(Transition::TerminalTakesKeyboard, window, cx);
-        }
+        self.give_keyboard_to(id, window, cx);
     }
 }

@@ -693,7 +693,7 @@ fn the_folder_follows_a_cd_each_folder_interval_and_the_status_each_status_inter
 }
 
 /// The folder that the sidebar follows.
-fn sidebar_folder(
+pub(super) fn sidebar_folder(
     window: &WindowHandle<RutaWindow>,
     cx: &mut VisualTestContext,
 ) -> Option<PathBuf> {
