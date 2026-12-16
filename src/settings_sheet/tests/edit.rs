@@ -239,6 +239,99 @@ fn a_click_on_the_row_of_the_open_field_shows_why_its_text_is_refused_and_leaves
 }
 
 #[test]
+fn the_second_press_of_a_double_click_on_a_text_row_changes_nothing() {
+    let row = Row::Setting(Setting::FontSize);
+    let (opened, _) = answer(Sheet::new(Platform::MacOs), Input::Click(row), "");
+    let (sheet, again) = answer(opened.clone(), Input::ClickAgain(row), "12");
+    assert_eq!(again, Answer::of(Step::Redraw));
+    assert_eq!(sheet, opened);
+    assert_eq!(sheet.editing(), Some((Setting::FontSize, "12")));
+
+    // A double click beside the open field closes it with its first press, and it stays closed.
+    let (closed, _) = answer(opened, Input::Click(row), "14");
+    let (sheet, again) = answer(closed, Input::ClickAgain(row), "");
+    assert_eq!(again, Answer::of(Step::Redraw));
+    assert_eq!(sheet.editing(), None);
+}
+
+#[test]
+fn the_second_press_of_a_double_click_on_a_switch_or_a_choice_does_what_the_first_does() {
+    for setting in [Setting::CheckForUpdates, Setting::ThemeMode] {
+        let row = Row::Setting(setting);
+        let sheet = Sheet::new(Platform::MacOs);
+        let first = answer(sheet.clone(), Input::Click(row), "");
+        assert!(matches!(first.1.step, Step::Write(..)));
+        assert_eq!(answer(sheet, Input::ClickAgain(row), ""), first);
+    }
+}
+
+/// What the sheet draws for the config file `text`. The defaults stay the last good settings
+/// when the config check refuses the text.
+fn drawn(text: &str) -> Vec<Drawn> {
+    match Config::parse(text, Platform::MacOs) {
+        Ok(config) => Drawn::all(&config, &[], &defaults()),
+        Err(error) => Drawn::all(&config(), &error.problems, &defaults()),
+    }
+}
+
+/// The sheet that refused "big" as the font size and "soon" as the seconds.
+fn with_two_refused_texts() -> Sheet {
+    let notify = Input::Click(Row::Setting(Setting::NotifyAfterSeconds));
+    let (sheet, _) = answer(editing_the_font_size(), notify, "big");
+    let (sheet, _) = answer(sheet, Input::Key(Key::Confirm), "soon");
+    sheet
+}
+
+#[test]
+fn a_reload_that_changes_a_rows_value_ends_the_problem_of_its_refused_text_only() {
+    let before = drawn("");
+    // A key that the file sets to its default is a change of the row too, which is no longer dim.
+    for text in ["[font]\nsize = 14\n", "[font]\nsize = 12\n"] {
+        let sheet = with_two_refused_texts().reloaded(&before, &drawn(text));
+        assert_eq!(refusal(&sheet, Setting::FontSize), None, "{text}");
+        assert_eq!(
+            refusal(&sheet, Setting::NotifyAfterSeconds),
+            Some("notify-after-seconds must be a whole number, not soon"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_reload_that_changes_the_config_checks_problem_of_a_row_ends_the_problem_of_its_refused_text() {
+    let (good, hundred, two_hundred) = (
+        drawn(""),
+        drawn("[font]\nsize = 100\n"),
+        drawn("[font]\nsize = 200\n"),
+    );
+    for (before, after) in [
+        (&good, &hundred),
+        (&hundred, &two_hundred),
+        (&hundred, &good),
+    ] {
+        let sheet = with_two_refused_texts().reloaded(before, after);
+        assert_eq!(refusal(&sheet, Setting::FontSize), None);
+        assert!(refusal(&sheet, Setting::NotifyAfterSeconds).is_some());
+    }
+}
+
+#[test]
+fn a_reload_that_changes_another_row_keeps_the_problems_of_the_refused_texts() {
+    let sheet = with_two_refused_texts();
+    for (before, after) in [
+        (drawn(""), drawn("check-for-updates = false\n")),
+        (drawn(""), drawn("theme-mode = \"night\"\n")),
+        (
+            drawn("[font]\nsize = 100\n"),
+            drawn("theme-mode = \"night\"\n[font]\nsize = 100\n"),
+        ),
+    ] {
+        assert_ne!(before, after);
+        assert_eq!(sheet.clone().reloaded(&before, &after), sheet);
+    }
+}
+
+#[test]
 fn without_a_field_a_key_and_a_click_do_what_they_do_in_every_list() {
     let sheet = Sheet::new(Platform::MacOs);
     let (moved, down) = answer(sheet.clone(), Input::Key(Key::Next), "");

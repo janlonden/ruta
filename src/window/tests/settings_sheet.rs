@@ -316,6 +316,60 @@ fn a_click_beside_the_open_field_in_its_row_writes_it_and_leaves_no_field_open(
 }
 
 #[gpui::test]
+fn a_double_click_on_the_label_of_a_text_row_opens_its_field_with_the_value_selected(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("settings-label-double-click");
+    let (window, mut cx, path) = open_with_config(&folder, "", cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
+    click("setting-label-font.size", 2, &mut cx);
+    assert!(is_editing(&window, &mut cx));
+    // The typed text replaces the selected value.
+    cx.simulate_input("14");
+    click("setting-label-font.size", 1, &mut cx);
+    assert!(!is_editing(&window, &mut cx));
+    wait_for("the font size is written", &mut cx, |_| {
+        std::fs::read_to_string(&path).is_ok_and(|text| text == "[font]\nsize = 14\n")
+    });
+}
+
+#[gpui::test]
+fn an_edit_of_the_files_font_size_ends_the_problem_of_the_text_the_sheet_refused(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("settings-refused-file-edit");
+    let (window, mut cx, path) = open_with_config(&folder, "", cx);
+    let refuse = |cx: &mut VisualTestContext| {
+        cx.simulate_input("big");
+        cx.simulate_keystrokes(&crate::test_keys("enter"));
+        assert_eq!(
+            problem_of(Setting::FontSize, &window, cx).as_deref(),
+            Some("font.size must be a number, not big")
+        );
+    };
+    cx.simulate_keystrokes(&crate::test_keys("cmd-, down enter"));
+    refuse(&mut cx);
+    std::fs::write(&path, "[font]\nsize = 100\n").unwrap();
+    wait_for("the config check refuses the file", &mut cx, |cx| {
+        cx.update(|_, cx| !settings::problems(cx).is_empty())
+    });
+    assert_eq!(
+        problem_of(Setting::FontSize, &window, &mut cx).as_deref(),
+        Some("font.size must be from 6 to 72, not 100")
+    );
+
+    cx.simulate_keystrokes(&crate::test_keys("enter"));
+    refuse(&mut cx);
+    std::fs::write(&path, "[font]\nsize = 14\n").unwrap();
+    wait_for("the new font size", &mut cx, |cx| {
+        cx.update(|_, cx| look::font_size(cx))
+            .total_cmp(&14.)
+            .is_eq()
+    });
+    assert_eq!(problem_of(Setting::FontSize, &window, &mut cx), None);
+}
+
+#[gpui::test]
 fn a_click_inside_the_open_field_places_the_cursor_and_keeps_it_open(cx: &mut TestAppContext) {
     let folder = testing::folder("settings-field-inside");
     let (window, mut cx, path) = open_with_config(&folder, "", cx);

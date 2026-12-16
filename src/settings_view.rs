@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use gpui::{
     App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton,
-    Render, SharedString, Stateful, Subscription, Window, div, prelude::*, px,
+    MouseDownEvent, Render, SharedString, Stateful, Subscription, Window, div, prelude::*, px,
 };
 use gpui_kit::component::input::InputState;
 
@@ -25,7 +25,8 @@ use crate::look::{
 };
 use crate::settings::{self, Settings};
 use crate::settings_sheet::{
-    self, Answer, Defaults, Input, OPEN_CONFIG_EXPLANATION, Row, Setting, Sheet, Shown, Step, Value,
+    Answer, Defaults, Drawn, Input, OPEN_CONFIG_EXPLANATION, Row, Setting, Sheet, Shown, Step,
+    Value, drawn_of,
 };
 use crate::shell_program::Shell;
 use crate::text_field;
@@ -51,13 +52,6 @@ pub(crate) struct SettingsView {
     /// them.
     drawn: Vec<Drawn>,
     _settings: Subscription,
-}
-
-/// A setting's value and the config check's problem with its key, as the sheet draws them.
-struct Drawn {
-    setting: Setting,
-    value: Value,
-    problem: Option<Arc<str>>,
 }
 
 /// The text field of a row while the sheet edits it.
@@ -104,23 +98,16 @@ impl SettingsView {
     }
 
     /// Makes the value and the config check's problem of each setting again from the settings,
-    /// and draws them.
+    /// and draws them. The sheet drops the problems that the change makes stale.
     fn redraw(&mut self, cx: &mut Context<Self>) {
-        let config = settings::config(cx);
-        let problems = settings::problems(cx);
-        self.drawn = Setting::ALL
-            .into_iter()
-            .map(|setting| Drawn {
-                setting,
-                value: settings_sheet::value(setting, config, &self.defaults),
-                problem: settings_sheet::problem(setting, problems).map(Arc::from),
-            })
-            .collect();
+        let drawn = Drawn::all(settings::config(cx), settings::problems(cx), &self.defaults);
+        self.sheet = std::mem::take(&mut self.sheet).reloaded(&self.drawn, &drawn);
+        self.drawn = drawn;
         cx.notify();
     }
 
     fn drawn(&self, setting: Setting) -> Option<&Drawn> {
-        self.drawn.iter().find(|drawn| drawn.setting == setting)
+        drawn_of(&self.drawn, setting)
     }
 
     /// The rows that match the query, and the selected one.
@@ -268,8 +255,14 @@ impl SettingsView {
             .children(problem)
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |view, _, window, cx| {
-                    view.answer(Input::Click(Row::Setting(setting)), window, cx);
+                cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                    let row = Row::Setting(setting);
+                    let input = if event.click_count > 1 {
+                        Input::ClickAgain(row)
+                    } else {
+                        Input::Click(row)
+                    };
+                    view.answer(input, window, cx);
                 }),
             )
     }

@@ -12,6 +12,9 @@ pub(crate) enum Input {
     Key(Key),
     /// A click on a row.
     Click(Row),
+    /// The second or a later press of a double or triple click on a row. On a text row it does
+    /// nothing, because the first press opened the field or closed it.
+    ClickAgain(Row),
     /// The keyboard left the open field, as for a click on the query.
     Blur,
 }
@@ -50,7 +53,12 @@ impl Sheet {
             };
             return (sheet, Answer::of(Step::Redraw));
         }
-        // Every input but Esc closes the open field with a write, before it does what it does
+        if let Input::ClickAgain(row) = input
+            && matches!(enter(row, config), Step::Edit(_))
+        {
+            return (self, Answer::of(Step::Redraw));
+        }
+        // Every other input closes the open field with a write, before it does what it does
         // without a field.
         let (sheet, field) = self.closed(typed);
         let (sheet, step) = match input {
@@ -58,7 +66,9 @@ impl Sheet {
             Input::Click(Row::Setting(setting)) if edited == Some(setting) => (sheet, Step::Redraw),
             Input::Blur => (sheet, Step::Redraw),
             Input::Key(key) => sheet.keyed(key, config, defaults),
-            Input::Click(row) => sheet.select(row).entered(row, config, defaults),
+            Input::Click(row) | Input::ClickAgain(row) => {
+                sheet.select(row).entered(row, config, defaults)
+            }
         };
         (sheet, Answer { field, step })
     }

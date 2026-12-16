@@ -20,8 +20,10 @@ mod written;
 pub(crate) use change::Step;
 use change::{Commit, commit, enter};
 pub(crate) use edit::{Answer, Input};
-use value::mode_index;
-pub(crate) use value::{Defaults, Shown, Value, problem, value};
+#[cfg(test)]
+pub(crate) use value::problem;
+pub(crate) use value::{Defaults, Drawn, Shown, Value, drawn_of};
+use value::{mode_index, value};
 pub(crate) use written::Written;
 
 /// A key of the config file that the sheet shows as a row.
@@ -201,8 +203,8 @@ pub(crate) struct Sheet {
     /// Present while a row's text field is open.
     editing: Option<Editing>,
     /// Each row whose last typed text the sheet didn't write, and why. Such a row is here once,
-    /// until its field closes with a text that the sheet takes. The problem is in an `Arc`,
-    /// which the sheet draws on every frame without a copy.
+    /// until its field closes with a text that the sheet takes or a reload changes the row. The
+    /// problem is in an `Arc`, which the sheet draws on every frame without a copy.
     refused: Vec<(Setting, Arc<str>)>,
 }
 
@@ -295,6 +297,21 @@ impl Sheet {
             .find(|(refused, _)| *refused == setting)
             .map(|(_, problem)| problem)
             .or(checked)
+    }
+
+    /// The sheet after the settings changed from `before` to `after`. A row whose value or whose
+    /// problem from the config check changed no longer shows why its typed text was refused.
+    #[must_use]
+    pub(crate) fn reloaded(self, before: &[Drawn], after: &[Drawn]) -> Sheet {
+        let refused = self
+            .refused
+            .into_iter()
+            .filter(|(setting, _)| {
+                let of_row = |rows| drawn_of(rows, *setting);
+                of_row(before) == of_row(after)
+            })
+            .collect();
+        Sheet { refused, ..self }
     }
 
     /// The sheet with `row` selected, as a click on it selects it.
