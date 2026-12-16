@@ -1,5 +1,5 @@
 //! The rows of the settings sheet, its query and selection, the row whose text field is open and
-//! the text it refused last, from `docs/design.md`, section "Settings sheet". Its children hold
+//! the texts it refused, from `docs/design.md`, section "Settings sheet". Its children hold
 //! the value each row shows, what Enter and a typed value ask of the sheet, the steps of an edit
 //! and the value it writes. This module is in the pure core. A row is a key of the config file,
 //! and a later key gets its row by a variant of `Setting` and an arm in each `match` on it.
@@ -200,9 +200,10 @@ pub(crate) struct Sheet {
     selected: usize,
     /// Present while a row's text field is open.
     editing: Option<Editing>,
-    /// The row whose typed text the sheet didn't write last, and why, until the sheet writes a
-    /// value. The problem is in an `Arc`, which the sheet draws on every frame without a copy.
-    refused: Option<(Setting, Arc<str>)>,
+    /// Each row whose last typed text the sheet didn't write, and why. Such a row is here once,
+    /// until its field closes with a text that the sheet takes. The problem is in an `Arc`,
+    /// which the sheet draws on every frame without a copy.
+    refused: Vec<(Setting, Arc<str>)>,
 }
 
 /// The row whose text field is open.
@@ -221,7 +222,7 @@ impl Default for Sheet {
             rows: Vec::new(),
             selected: 0,
             editing: None,
-            refused: None,
+            refused: Vec::new(),
         }
     }
 }
@@ -290,8 +291,8 @@ impl Sheet {
         checked: Option<&'a Arc<str>>,
     ) -> Option<&'a Arc<str>> {
         self.refused
-            .as_ref()
-            .filter(|(refused, _)| *refused == setting)
+            .iter()
+            .find(|(refused, _)| *refused == setting)
             .map(|(_, problem)| problem)
             .or(checked)
     }

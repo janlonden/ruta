@@ -203,7 +203,8 @@ impl SettingsView {
     }
 
     /// The row of `setting` at `index`: its label, its value or its text field, and the
-    /// problem with its key under them. A click selects it and acts on it as Enter does.
+    /// problem with its key under them. A click selects it and acts on it as Enter does, and a
+    /// click inside the text field stays in the field.
     fn render_row(
         &self,
         index: usize,
@@ -220,6 +221,8 @@ impl SettingsView {
                 .flex_1()
                 .min_w_0()
                 .text_color(look::hsla(theme.foreground))
+                // Kit's field lets a click through to the row, which would close the field.
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 // The text keeps to the right, where the row showed the value.
                 .child(text_field::input(&field.input, window, cx).text_right()),
             None => render_value(&drawn.value, selected, theme, cx),

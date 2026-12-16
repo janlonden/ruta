@@ -111,7 +111,7 @@ fn the_keyboard_leaving_a_field_writes_it() {
 }
 
 #[test]
-fn a_refused_text_closes_the_field_without_a_write_and_is_the_rows_problem_until_a_write() {
+fn a_refused_text_closes_the_field_without_a_write_and_is_the_rows_problem_until_its_write() {
     let problem = "font.size must be a number, not big";
     for input in [
         Input::Key(Key::Confirm),
@@ -137,12 +137,77 @@ fn a_refused_text_closes_the_field_without_a_write_and_is_the_rows_problem_until
     assert_eq!(sheet.editing(), Some((Setting::FontSize, "12")));
     assert_eq!(refusal(&sheet, Setting::FontSize), Some(problem));
     // A write of the field ends it.
-    let (written, _) = answer(sheet.clone(), Input::Key(Key::Confirm), "14");
-    assert_eq!(refusal(&written, Setting::FontSize), None);
-    // So does a write of another row.
-    let switch = Input::Click(Row::Setting(Setting::CheckForUpdates));
-    let (switched, _) = answer(sheet, switch, "12");
-    assert_eq!(refusal(&switched, Setting::FontSize), None);
+    let (sheet, _) = answer(sheet, Input::Key(Key::Confirm), "14");
+    assert_eq!(refusal(&sheet, Setting::FontSize), None);
+}
+
+#[test]
+fn a_click_on_a_switch_writes_it_and_keeps_the_problem_of_the_text_it_refuses() {
+    let click = Input::Click(Row::Setting(Setting::CheckForUpdates));
+    let (sheet, switched) = answer(editing_the_font_size(), click, "big");
+    let write = Step::Write(Setting::CheckForUpdates, Written::Bool(false));
+    assert_eq!(switched, Answer::of(write));
+    assert_eq!(
+        refusal(&sheet, Setting::FontSize),
+        Some("font.size must be a number, not big")
+    );
+}
+
+#[test]
+fn a_later_write_of_another_row_keeps_the_problem_of_a_refused_text() {
+    let problem = Some("font.size must be a number, not big");
+    let (sheet, _) = answer(editing_the_font_size(), Input::Key(Key::Confirm), "big");
+
+    let switch = Input::Click(Row::Setting(Setting::ThemeMode));
+    let (sheet, _) = answer(sheet, switch, "");
+    assert_eq!(refusal(&sheet, Setting::FontSize), problem);
+
+    let (sheet, _) = answer(sheet, Input::Click(Row::Setting(Setting::Editor)), "");
+    let (sheet, written) = answer(sheet, Input::Key(Key::Confirm), "nano");
+    let nano = (Setting::Editor, Written::Text("nano".into()));
+    assert_eq!(written.field, Some(nano));
+    assert_eq!(refusal(&sheet, Setting::FontSize), problem);
+}
+
+#[test]
+fn two_rows_with_a_refused_text_each_show_their_problem_until_their_own_write() {
+    let (font_size, notify) = (Setting::FontSize, Setting::NotifyAfterSeconds);
+    let click = |setting| Input::Click(Row::Setting(setting));
+    let (sheet, _) = answer(editing_the_font_size(), click(notify), "big");
+    let (sheet, _) = answer(sheet, Input::Key(Key::Confirm), "soon");
+    let soon = Some("notify-after-seconds must be a whole number, not soon");
+    assert_eq!(
+        refusal(&sheet, font_size),
+        Some("font.size must be a number, not big")
+    );
+    assert_eq!(refusal(&sheet, notify), soon);
+
+    // A second refused text of a row replaces the problem of its first.
+    let (sheet, _) = answer(sheet, click(font_size), "");
+    let (sheet, _) = answer(sheet, Input::Key(Key::Confirm), "huge");
+    assert_eq!(
+        refusal(&sheet, font_size),
+        Some("font.size must be a number, not huge")
+    );
+
+    let (sheet, _) = answer(sheet, click(font_size), "");
+    let (sheet, _) = answer(sheet, Input::Key(Key::Confirm), "14");
+    assert_eq!(refusal(&sheet, font_size), None);
+    assert_eq!(refusal(&sheet, notify), soon);
+}
+
+#[test]
+fn a_field_that_closes_with_the_value_the_row_showed_ends_the_problem_of_its_row() {
+    let (sheet, _) = answer(editing_the_font_size(), Input::Key(Key::Confirm), "big");
+    let (sheet, _) = answer(sheet, Input::Key(Key::Confirm), "");
+    let (cancelled, _) = answer(sheet.clone(), Input::Key(Key::Dismiss), "12");
+    assert_eq!(
+        refusal(&cancelled, Setting::FontSize),
+        Some("font.size must be a number, not big")
+    );
+    let (confirmed, unchanged) = answer(sheet, Input::Key(Key::Confirm), "12");
+    assert_eq!(unchanged, Answer::of(Step::Redraw));
+    assert_eq!(refusal(&confirmed, Setting::FontSize), None);
 }
 
 #[test]
@@ -153,12 +218,24 @@ fn a_field_with_the_text_the_row_showed_closes_without_a_write() {
 }
 
 #[test]
-fn a_click_on_the_row_of_the_open_field_writes_it_and_opens_it_again() {
+fn a_click_on_the_row_of_the_open_field_writes_it_and_leaves_no_field_open() {
     let click = Input::Click(Row::Setting(Setting::FontSize));
-    let (sheet, again) = answer(editing_the_font_size(), click, "14");
-    assert_eq!(again, writes_14_then(Step::Edit(Setting::FontSize)));
-    // The reload of the file hasn't applied the write yet, so the row still shows 12.
-    assert_eq!(sheet.editing(), Some((Setting::FontSize, "12")));
+    let (sheet, closed) = answer(editing_the_font_size(), click, "14");
+    assert_eq!(closed, writes_14_then(Step::Redraw));
+    assert_eq!(sheet.editing(), None);
+    assert_eq!(sheet.selected(), Row::Setting(Setting::FontSize));
+}
+
+#[test]
+fn a_click_on_the_row_of_the_open_field_shows_why_its_text_is_refused_and_leaves_no_field_open() {
+    let click = Input::Click(Row::Setting(Setting::FontSize));
+    let (sheet, closed) = answer(editing_the_font_size(), click, "big");
+    assert_eq!(closed, Answer::of(Step::Redraw));
+    assert_eq!(sheet.editing(), None);
+    assert_eq!(
+        refusal(&sheet, Setting::FontSize),
+        Some("font.size must be a number, not big")
+    );
 }
 
 #[test]

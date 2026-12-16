@@ -277,6 +277,68 @@ fn a_click_on_another_row_writes_the_open_field_and_acts_on_that_row(cx: &mut Te
 }
 
 #[gpui::test]
+fn a_click_on_a_switch_writes_it_and_keeps_the_problem_of_a_font_size_that_is_no_number(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("settings-refused-switch");
+    let (window, mut cx, path) = open_with_config(&folder, "", cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-, down enter"));
+    cx.simulate_input("big");
+    click("setting-check-for-updates", 1, &mut cx);
+    // The reload of the file draws the rows again, and the problem stays.
+    wait_for("the check for updates turns off", &mut cx, |cx| {
+        cx.update(|_, cx| !settings::config(cx).check_for_updates)
+    });
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "check-for-updates = false\n"
+    );
+    assert_eq!(
+        problem_of(Setting::FontSize, &window, &mut cx).as_deref(),
+        Some("font.size must be a number, not big")
+    );
+}
+
+#[gpui::test]
+fn a_click_beside_the_open_field_in_its_row_writes_it_and_leaves_no_field_open(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("settings-field-own-row");
+    let (window, mut cx, path) = open_with_config(&folder, "", cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-, down enter"));
+    cx.simulate_input("14");
+    click("setting-label-font.size", 1, &mut cx);
+    assert!(!is_editing(&window, &mut cx));
+    wait_for("the font size is written", &mut cx, |_| {
+        std::fs::read_to_string(&path).is_ok_and(|text| text == "[font]\nsize = 14\n")
+    });
+    assert!(!is_editing(&window, &mut cx));
+}
+
+#[gpui::test]
+fn a_click_inside_the_open_field_places_the_cursor_and_keeps_it_open(cx: &mut TestAppContext) {
+    let folder = testing::folder("settings-field-inside");
+    let (window, mut cx, path) = open_with_config(&folder, "", cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-, down enter"));
+    cx.simulate_input("4");
+    let field = bounds("setting-field", &mut cx);
+    // The text is at the field's right end, so a click at the left end puts the cursor before it.
+    click_at(
+        gpui::point(field.left() + px(2.), field.center().y),
+        1,
+        &mut cx,
+    );
+    assert!(is_editing(&window, &mut cx));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "");
+
+    cx.simulate_input("1");
+    cx.simulate_keystrokes(&crate::test_keys("enter"));
+    wait_for("the font size is written", &mut cx, |_| {
+        std::fs::read_to_string(&path).is_ok_and(|text| text == "[font]\nsize = 14\n")
+    });
+}
+
+#[gpui::test]
 fn enter_on_an_unchanged_text_with_a_space_at_an_end_writes_nothing(cx: &mut TestAppContext) {
     let folder = testing::folder("settings-unchanged-space");
     let text = "editor = \"vim \"\n\n[font]\nfamily = \" Menlo\"\n";
