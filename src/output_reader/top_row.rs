@@ -52,57 +52,34 @@ struct Kept {
 /// Resizes the shown screen of `term` to `size` with `reflow`, alacritty's resize, and keeps
 /// its top row when it has empty rows at its bottom, under the cursor. A full screen has none,
 /// and keeps its last rows, as in alacritty.
-// A step of a resize is a hot path, so the terminal changes in place. The lines and the columns
-// change one after the other, because a shorter screen can drop rows with text under the cursor,
-// and the places of a reflow are counted from the last row in use. alacritty changes the lines
-// first. A wider screen needs fewer rows for its text, so one with empty rows that gets
-// shorter too changes its columns first, before fewer lines make it scroll.
+// A step of a resize is a hot path, so the terminal changes in place. The lines change before
+// the columns, as in alacritty, because a shorter screen can drop rows with text under the
+// cursor, and the places of a reflow are counted from the last row in use.
 pub(super) fn resize<L: EventListener>(
     term: &mut Term<L>,
     size: Size,
     reflow: impl Fn(&mut Term<L>, Size),
 ) {
-    let is_shorter_and_wider =
-        size.screen_lines() < term.screen_lines() && size.columns() > term.columns();
-    if is_shorter_and_wider && empty_rows(term.grid()) > 0 {
-        resize_columns(term, size, &reflow);
-        resize_lines(term, size, &reflow);
-    } else {
-        resize_lines(term, size, &reflow);
-        resize_columns(term, size, &reflow);
-    }
-}
-
-/// Gives the screen of `term` the lines of `size`.
-fn resize_lines<L: EventListener>(
-    term: &mut Term<L>,
-    size: Size,
-    reflow: impl Fn(&mut Term<L>, Size),
-) {
-    let columns = term.columns() as u16;
+    remove_stale_joins(term.grid_mut());
+    let lines_only = Size {
+        columns: term.columns() as u16,
+        ..size
+    };
     let (history, offset) = (term.history_size(), term.grid().display_offset());
     let has_room = empty_rows(term.grid()) > 0;
-    reflow(term, Size { columns, ..size });
+    reflow(term, lines_only);
     if has_room && term.history_size() < history {
         let rows = history - term.history_size();
         screen_up(term.grid_mut(), rows);
         scroll_to(term.grid_mut(), offset);
         rotate_selection(term, rows as i32);
     }
-}
 
-/// Gives the screen of `term` the columns of `size`.
-fn resize_columns<L: EventListener>(
-    term: &mut Term<L>,
-    size: Size,
-    reflow: impl Fn(&mut Term<L>, Size),
-) {
     if term.columns() == size.columns() {
         return;
     }
-    let lines = term.screen_lines() as u16;
     let kept = prepare(term.grid_mut());
-    reflow(term, Size { lines, ..size });
+    reflow(term, size);
     if let Some(kept) = kept {
         let up = keep(term.grid_mut(), kept);
         rotate_selection(term, up);
@@ -135,7 +112,6 @@ const STAND_IN: char = '.';
 // leaves an empty row in a line that it takes the cursor out of (`docs/facts.md`,
 // alacritty_terminal). On the last row the cursor changes nothing above it.
 fn prepare(grid: &mut Grid<Cell>) -> Option<Kept> {
-    remove_stale_joins(grid);
     let empty_rows = empty_rows(grid);
     if empty_rows == 0 {
         return None;
