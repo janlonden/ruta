@@ -12,6 +12,7 @@ use crate::ending::Close;
 use crate::grid::TerminalId;
 use crate::pty::Pty;
 use crate::saved::{Restored, SavedWindow, WindowBounds};
+use crate::shell_host_connection;
 use crate::shell_program::Shell;
 use crate::sidebar::SidebarState;
 
@@ -46,7 +47,7 @@ impl RutaWindow {
                     folder,
                     shell: this.shell_to_run(None, cx),
                     size: this.text_size(&this.arrangement, terminal.id, window, cx),
-                    restored: super::shell_host::take_restored_shell(file, cx),
+                    restored: shell_host_connection::take_restored_shell(file, cx),
                 };
                 (this.start_shell(start, cx), Arrangement::close)
             };

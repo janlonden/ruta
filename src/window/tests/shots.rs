@@ -585,7 +585,7 @@ fn open_window(repo: &Path) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
     cx.allow_parking();
     cx.update(|cx| {
         settings::apply(Ok(Config::defaults(Platform::current())), cx);
-        connect_to_test_shell_host(cx);
+        connect_to_test_host(cx);
     });
     // `-d` leaves out the system's startup files, such as macOS's `/etc/zshrc_Apple_Terminal`,
     // so the shell reads only the scratch home's `.zshrc`.

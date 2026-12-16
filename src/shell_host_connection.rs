@@ -62,7 +62,7 @@ fn connection(cx: &App) -> Option<&Arc<Connection>> {
 
 /// Connects to the shell host of the running program, and starts it when none listens. A
 /// failure shows when a terminal opens, as the reason its shell can't start.
-pub(crate) fn connect_to_shell_host(cx: &mut App) {
+pub(crate) fn connect(cx: &mut App) {
     let host = match crate::shell_host::address() {
         Ok(socket) => ShellHost::connected(&socket, crate::shell_host::connect(&socket)),
         Err(error) => ShellHost::new(Err(format!("{error:#}"))),
@@ -72,7 +72,7 @@ pub(crate) fn connect_to_shell_host(cx: &mut App) {
 
 /// Connects to a new shell host that runs in a thread of the test, unless the app has one.
 #[cfg(test)]
-pub(crate) fn connect_to_test_shell_host(cx: &mut App) {
+pub(crate) fn connect_to_test_host(cx: &mut App) {
     if !cx.has_global::<ShellHost>() {
         let connection = crate::shell_host::tests::connection();
         cx.set_global(ShellHost::new(Ok(connection)));
@@ -81,7 +81,7 @@ pub(crate) fn connect_to_test_shell_host(cx: &mut App) {
 
 /// Connects to the shell host of the test that listens on `socket`.
 #[cfg(test)]
-pub(crate) fn connect_to_test_shell_host_at(socket: &Path, cx: &mut App) {
+pub(crate) fn connect_to_test_host_at(socket: &Path, cx: &mut App) {
     cx.set_global(ShellHost::connected(socket, Connection::connect(socket)));
 }
 
@@ -227,7 +227,7 @@ pub(crate) fn running_shells(cx: &mut App) -> Option<RunningShells> {
 
 /// The shell host that numbers the shells, which the saved windows record with their numbers,
 /// or `None` before it listed its shells.
-pub(crate) fn shell_host_id(cx: &App) -> Option<HostId> {
+pub(crate) fn host_id(cx: &App) -> Option<HostId> {
     Some(cx.try_global::<ShellHost>()?.running.as_ref()?.host)
 }
 
@@ -237,8 +237,7 @@ pub(crate) fn shell_host_id(cx: &App) -> Option<HostId> {
 /// each of its shells. Without a shell host that answered, it keeps every file for the next
 /// launch.
 pub(crate) fn remove_left_over_terminal_files(named: Vec<String>, cx: &App) {
-    let (Some(host), Some(terminals)) = (shell_host_id(cx), cx.try_global::<TerminalsFolder>())
-    else {
+    let (Some(host), Some(terminals)) = (host_id(cx), cx.try_global::<TerminalsFolder>()) else {
         return;
     };
     let terminals = terminals.0.clone();
@@ -282,7 +281,7 @@ pub(crate) fn end_all_shells(cx: &App) {
 }
 
 /// Closes the connection at a quit, so that the shells run on and no terminal ends with them.
-pub(crate) fn disconnect_from_shell_host(cx: &App) {
+pub(crate) fn disconnect(cx: &App) {
     if let Some(connection) = connection(cx) {
         connection.close();
     }

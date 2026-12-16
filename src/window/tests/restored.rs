@@ -9,6 +9,7 @@ use crate::preview::DiffForm;
 use crate::saved::tests::hosted;
 use crate::saved::{Saved, SavedWindow};
 use crate::shell_host::{HostId, ShellId, file_name};
+use crate::shell_host_connection::keep_restored_shells;
 use crate::sidebar::SidebarState;
 
 /// A screenshot window of `window_size` whose one terminal was restored from a terminal file in

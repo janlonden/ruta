@@ -87,6 +87,7 @@ pub mod settings;
 mod settings_sheet;
 mod settings_view;
 pub mod shell_host;
+mod shell_host_connection;
 mod shell_integration;
 mod shell_program;
 mod shell_quoting;

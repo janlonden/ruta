@@ -11,7 +11,7 @@ use super::{Closed, ruta_windows};
 use crate::ending::Save;
 use crate::saved::{Saved, SavedWindow, Writer};
 use crate::settings;
-use crate::window::shell_host_id;
+use crate::shell_host_connection::host_id;
 
 /// How long the app waits after a change before it saves the windows, so a drag that moves a
 /// window doesn't write on every frame (`docs/design.md`, "Windows and quitting").
@@ -147,7 +147,7 @@ fn windows_to_save(cx: &mut App) -> Saved {
         claude_notifications_declined: crate::claude_notifications::is_declined(cx),
         diff_form: settings::diff_form(cx),
         sidebar_width: settings::sidebar_width(cx),
-        shell_host: shell_host_id(cx),
+        shell_host: host_id(cx),
         // A launch shows the welcome when the file has no record of it, so every save after
         // the launch records it as seen. The opening of the launch's first window starts a
         // save, so the record is in the file one `SAVE_PAUSE` after the welcome shows.

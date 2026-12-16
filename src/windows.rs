@@ -14,21 +14,21 @@ use crate::ending::{Confirmation, Ending, Plan, Save, Shells, ShellsAtEnd, Then}
 use crate::saved::{self, RestoredWindow, Saved, SavedWindow};
 use crate::settings;
 use crate::shell_host::program_speaks_this_version;
+use crate::shell_host_connection::{
+    self, disconnect, end_all_shells, end_shell_host_of_other_version, host_id,
+    other_version_shells, running_commands, running_shells, shell_count,
+};
 use crate::shell_program::Shell;
 use crate::update;
-use crate::window::{
-    RutaWindow, disconnect_from_shell_host, end_all_shells, end_shell_host_of_other_version,
-    home_folder, other_version_shells, running_commands, running_shells, shell_count,
-    shell_host_id, start_notifications,
-};
+use crate::window::{RutaWindow, home_folder, start_notifications};
 
 /// Opens the saved windows, or one window on a first launch, and starts the checks for an
 /// Update. A terminal runs the user's login shell when the config file names no shell. A
 /// launch while another Ruta of the same program is connected to the shell host asks that Ruta
 /// for a new window and quits, so only one Ruta talks to a shell host.
 pub fn start(cx: &mut App) {
-    crate::window::connect_to_shell_host(cx);
-    if crate::window::hand_over(cx) {
+    shell_host_connection::connect(cx);
+    if shell_host_connection::hand_over(cx) {
         cx.quit();
         return;
     }
@@ -47,7 +47,7 @@ pub fn start(cx: &mut App) {
 fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     let saved = saved_path.as_deref().map_or_default(saved::load);
     if let Some(path) = &saved_path {
-        crate::window::set_terminals_folder(path, cx);
+        shell_host_connection::set_terminals_folder(path, cx);
         // While the shell host speaks another protocol version no terminal can start, and the
         // file belongs to the Ruta that can talk to it.
         let loaded = other_version_shells(cx).is_some().then(|| saved.clone());
@@ -65,7 +65,7 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
             cx.defer(move |cx| open_new_window(shell, cx));
         }
     });
-    if let Some(mut requests) = crate::window::window_requests(cx) {
+    if let Some(mut requests) = shell_host_connection::window_requests(cx) {
         let shell = shell.clone();
         cx.spawn(async move |cx| {
             while requests.next().await.is_some() {
@@ -90,7 +90,7 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     // A quit from the Dock menu or from logging out doesn't go through `Quit`.
     cx.on_app_quit(|cx| {
         saving::save_now(Save::WithShells, cx);
-        disconnect_from_shell_host(cx);
+        disconnect(cx);
         async {}
     })
     .detach();
@@ -107,7 +107,7 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     settings::set_diff_form(saved.diff_form, cx);
     let shows_welcome = !saved.has_seen_welcome();
     let opened = open_restored(&saved, shell, cx);
-    crate::window::remove_left_over_terminal_files(saved.terminal_files(), cx);
+    shell_host_connection::remove_left_over_terminal_files(saved.terminal_files(), cx);
     cx.spawn(async move |cx| {
         opened.await;
         cx.update(|cx| {
@@ -165,7 +165,7 @@ fn open_restored(saved: &Saved, shell: Shell, cx: &mut App) -> Task<()> {
         return Task::ready(());
     }
     cx.spawn(async move |cx| {
-        crate::window::read_terminal_files(files, cx).await;
+        shell_host_connection::read_terminal_files(files, cx).await;
         cx.update(|cx| open_windows(windows, shell, cx));
     })
 }
@@ -193,7 +193,7 @@ fn open_new_window(shell: Shell, cx: &mut App) {
             claude_notifications_declined: crate::claude_notifications::is_declined(cx),
             diff_form: settings::diff_form(cx),
             sidebar_width: settings::sidebar_width(cx),
-            shell_host: shell_host_id(cx),
+            shell_host: host_id(cx),
             // A launch shows the welcome when the file has no record of it, so every save after
             // the launch records it as seen.
             welcome_seen: true,
@@ -376,7 +376,7 @@ fn carry_out(plan: Plan, cx: &mut App) {
         ShellsAtEnd::EndOtherVersion => end_shell_host_of_other_version(cx),
     }
     // The quit disconnects too, but a test's quit doesn't run it.
-    disconnect_from_shell_host(cx);
+    disconnect(cx);
     match plan.then {
         Then::Quit => cx.quit(),
         Then::Restart(path) => {
