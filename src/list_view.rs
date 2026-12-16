@@ -3,7 +3,8 @@
 //! four draw. This module is in the shell. Each of these views holds a `List` from the core, hands
 //! it a `list::Key`, writes the new list back once and carries out the reply. The palette and the
 //! file search also hand their list the text of their query field, and the search in files searches
-//! again for it.
+//! again for it. The settings sheet takes the same keys in the same box and carries out a key
+//! itself, because its answer needs the text of a row's field and the window.
 
 use gpui::{
     AnyElement, App, Context, Div, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
@@ -22,8 +23,16 @@ use crate::look::{
 };
 use crate::text_field;
 
-/// A view that shows a list and emits what the user chose from it.
-pub(crate) trait ListView: EventEmitter<Self::Event> + Sized + 'static {
+/// A view that shows a list and takes the keys of the palette for it.
+pub(crate) trait ListView: Sized + 'static {
+    /// Carries out what `key` asks of the view's list, with the window, as the settings sheet
+    /// opens a row's field on Enter.
+    fn carry_out(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>);
+}
+
+/// A view of a list that answers each key by itself, so the view only emits what the user chose
+/// from it.
+pub(crate) trait ListEmitter: EventEmitter<Self::Event> + Sized + 'static {
     /// The default is only a placeholder while the list answers a key.
     type List: List + Default;
     type Event: 'static;
@@ -41,8 +50,15 @@ pub(crate) trait ListView: EventEmitter<Self::Event> + Sized + 'static {
     fn list_changed(&mut self, _cx: &mut Context<Self>) {}
 }
 
+/// A view that only emits carries out a key by handing it to its list.
+impl<V: ListEmitter> ListView for V {
+    fn carry_out(&mut self, key: Key, _: &mut Window, cx: &mut Context<Self>) {
+        take_key(self, key, cx);
+    }
+}
+
 /// Hands `key` to the view's list, keeps the list it returns, and carries out the reply.
-pub(crate) fn take_key<V: ListView>(view: &mut V, key: Key, cx: &mut Context<V>) {
+pub(crate) fn take_key<V: ListEmitter>(view: &mut V, key: Key, cx: &mut Context<V>) {
     // The list takes the key by value, so the view lends it out and keeps the default in its
     // place for this one call. A copy would copy the file search's matches on every key, and
     // a crate that swaps in place aborts the app on a panic.
@@ -71,11 +87,17 @@ pub(crate) fn take_key<V: ListView>(view: &mut V, key: Key, cx: &mut Context<V>)
 /// selected entry and close the list.
 pub(crate) fn with_list_keys<V: ListView>(element: Div, cx: &Context<V>) -> Div {
     element
-        .on_action(cx.listener(|view, _: &Confirm, _, cx| take_key(view, Key::Confirm, cx)))
-        .on_action(cx.listener(|view, _: &Dismiss, _, cx| take_key(view, Key::Dismiss, cx)))
-        .on_action(cx.listener(|view, _: &SelectNext, _, cx| take_key(view, Key::Next, cx)))
-        .on_action(cx.listener(|view, _: &SelectPrevious, _, cx| {
-            take_key(view, Key::Previous, cx);
+        .on_action(cx.listener(|view, _: &Confirm, window, cx| {
+            view.carry_out(Key::Confirm, window, cx);
+        }))
+        .on_action(cx.listener(|view, _: &Dismiss, window, cx| {
+            view.carry_out(Key::Dismiss, window, cx);
+        }))
+        .on_action(cx.listener(|view, _: &SelectNext, window, cx| {
+            view.carry_out(Key::Next, window, cx);
+        }))
+        .on_action(cx.listener(|view, _: &SelectPrevious, window, cx| {
+            view.carry_out(Key::Previous, window, cx);
         }))
 }
 
@@ -84,7 +106,7 @@ pub(crate) fn with_list_keys<V: ListView>(element: Div, cx: &Context<V>) -> Div 
 /// the wheel over the box doesn't reach them.
 pub(crate) fn with_wheel<V>(element: Div, cx: &Context<V>) -> Div
 where
-    V: ListView<List: Scroll>,
+    V: ListEmitter<List: Scroll>,
 {
     element.on_scroll(cx.listener(|view, event: &ScrollEvent, _, cx| {
         // A line of a mouse wheel is one row. A trackpad gives pixels, and its small steps
@@ -118,7 +140,7 @@ impl QueryField {
         cx: &mut Context<V>,
     ) -> Self
     where
-        V: ListView<List: Query>,
+        V: ListEmitter<List: Query>,
     {
         Self::with_changes(
             placeholder,
@@ -185,7 +207,7 @@ impl QueryField {
 /// `row` that emits `choice` on a left press, as Enter on the row would.
 pub(crate) fn chosen_on_click<V, C>(row: Stateful<Div>, choice: C, cx: &Context<V>) -> Stateful<Div>
 where
-    V: ListView<List: List<Choice = C>>,
+    V: ListEmitter<List: List<Choice = C>>,
     C: Clone + 'static,
 {
     row.on_mouse_down(
@@ -193,6 +215,26 @@ where
         cx.listener(move |view, _, _, cx| {
             let event = view.chosen(choice.clone());
             cx.emit(event);
+        }),
+    )
+}
+
+/// `row` that a left press selects through `select` and then acts on as Enter does, as a row of
+/// "Choose theme", whose choice is the selection of both its lists.
+pub(crate) fn confirmed_on_click<V: ListEmitter>(
+    row: Stateful<Div>,
+    select: impl Fn(V::List) -> V::List + 'static,
+    cx: &Context<V>,
+) -> Stateful<Div> {
+    row.on_mouse_down(
+        MouseButton::Left,
+        cx.listener(move |view, _, _, cx| {
+            // The list lends itself out for this one call, as in `take_key`.
+            let list = select(std::mem::take(view.list_mut()));
+            *view.list_mut() = list;
+            view.list_changed(cx);
+            cx.notify();
+            take_key(view, Key::Confirm, cx);
         }),
     )
 }
@@ -205,12 +247,27 @@ pub(crate) fn row(
     theme: &Theme,
     cx: &App,
 ) -> Stateful<Div> {
+    with_fill(unselectable_row(id, cx), selected, theme)
+}
+
+/// `row` with the corner of an entry and, while it is selected, the faint fill of a selected
+/// entry.
+pub(crate) fn with_selected_fill(
+    row: Stateful<Div>,
+    selected: bool,
+    theme: &Theme,
+) -> Stateful<Div> {
     let fill = look::selection(theme, theme.box_background);
-    unselectable_row(id, cx)
+    row.rounded(px(ENTRY_CORNER_RADIUS))
+        .when(selected, |row| row.bg(fill))
+}
+
+/// `row` that a click acts on: `with_selected_fill`, and the same fill under the pointer.
+pub(crate) fn with_fill(row: Stateful<Div>, selected: bool, theme: &Theme) -> Stateful<Div> {
+    let fill = look::selection(theme, theme.box_background);
+    with_selected_fill(row, selected, theme)
         .cursor_pointer()
         .hover(move |row| row.bg(fill))
-        .rounded(px(ENTRY_CORNER_RADIUS))
-        .when(selected, |row| row.bg(fill))
 }
 
 /// A row with the size and the space of `row` that can't be selected or clicked, as a heading
@@ -303,23 +360,37 @@ pub(crate) fn frame_with(
     theme: &Theme,
     cx: &mut App,
 ) -> Div {
-    look::box_over_grid(cx)
+    list_box(cx)
         .debug_selector(|| "list-box".into())
+        .child(query_line)
+        .child(rows_column(rows, notes, theme, cx))
+}
+
+/// The box of a list over the grid, as wide as the palette, with the palette's key context. Its
+/// parts lie one under the other.
+pub(crate) fn list_box(cx: &mut App) -> Div {
+    look::box_over_grid(cx)
         .key_context(PALETTE_CONTEXT)
         .map(text_field::with_field_events)
         .w(px(look::scaled(PALETTE_WIDTH, cx)))
         .max_w_full()
         .flex()
         .flex_col()
-        .child(query_line)
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .p(px(LIST_PADDING))
-                .children(rows)
-                .children(notes.into_iter().map(|note| note_row(note, theme, cx))),
-        )
+}
+
+/// The rows of a box one under the other, then dim `notes`.
+pub(crate) fn rows_column(
+    rows: Vec<Stateful<Div>>,
+    notes: impl IntoIterator<Item = SharedString>,
+    theme: &Theme,
+    cx: &App,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .p(px(LIST_PADDING))
+        .children(rows)
+        .children(notes.into_iter().map(|note| note_row(note, theme, cx)))
 }
 
 /// The query field of a box over the grid, with `beside` at its right and `pill` after it. A
@@ -368,7 +439,7 @@ pub(crate) fn query_line(
 }
 
 /// A dim line with the height of a row in place of the rows, such as "No theme matches".
-pub(crate) fn note_row(note: SharedString, theme: &Theme, cx: &App) -> Div {
+fn note_row(note: SharedString, theme: &Theme, cx: &App) -> Div {
     div()
         .text_color(look::hsla(theme.dim))
         .child(note)

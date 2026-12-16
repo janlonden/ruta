@@ -1,7 +1,9 @@
 //! The settings sheet over the grid, from `docs/design.md`, section "Settings sheet". This
-//! module is in the shell. The view shows the rows of `settings_sheet` and takes the keys and
-//! clicks, writes a changed value through `settings::write`, and emits what the window carries
-//! out: closing the sheet and opening the config file.
+//! module is in the shell. The view shows the rows of `settings_sheet` and hands it each key,
+//! each click on a row and the keyboard leaving a row's field, with the field's text. It carries
+//! out the answer: it writes a value through `settings::write`, opens or drops the field, and
+//! emits what the window carries out, which is closing the sheet, opening the config file and
+//! opening "Choose theme".
 
 use std::sync::Arc;
 
@@ -11,18 +13,19 @@ use gpui::{
 };
 use gpui_kit::component::input::InputState;
 
-use crate::actions::{Confirm, Dismiss, PALETTE_CONTEXT, SelectNext, SelectPrevious};
 use crate::colors::Theme;
 use crate::command::{Command, Platform};
-use crate::list::{Key, List, Reply};
-use crate::list_view::{QueryField, note_row, query_line};
+use crate::list::Key;
+use crate::list_view::{
+    ListView, QueryField, list_box, query_line, rows_column, with_fill, with_list_keys,
+};
 use crate::look::{
-    self, CONFIG_KEY_WEIGHT, ENTRY_CORNER_RADIUS, LIST_PADDING, PALETTE_WIDTH, PREVIEW_BAR_HEIGHT,
-    QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING, SETTINGS_EXPLANATION_LINES,
+    self, CONFIG_KEY_WEIGHT, LIST_PADDING, PREVIEW_BAR_HEIGHT, QUERY_PADDING_X, ROW_GAP,
+    ROW_HEIGHT, ROW_PADDING, SETTINGS_EXPLANATION_LINES,
 };
 use crate::settings::{self, Settings};
 use crate::settings_sheet::{
-    self, Commit, Defaults, OPEN_CONFIG_EXPLANATION, Row, Setting, Sheet, Shown, Step, Value,
+    self, Answer, Defaults, Input, OPEN_CONFIG_EXPLANATION, Row, Setting, Sheet, Shown, Step, Value,
 };
 use crate::shell_program::Shell;
 use crate::text_field;
@@ -41,28 +44,24 @@ pub(crate) struct SettingsView {
     sheet: Sheet,
     query: QueryField,
     defaults: Defaults,
-    /// Present while a row's text field has the keyboard.
-    editing: Option<Editing>,
-    /// Why the sheet didn't write the last text typed into a row, until that row writes.
-    refused: Option<(Setting, String)>,
-    /// The value and the problem of each setting, made when the sheet opens and again when the
-    /// settings or a refused text change, so a frame draws them without making them.
+    /// The text field of the row that the sheet edits, which has the keyboard.
+    field: Option<Field>,
+    /// The value of each setting and the config check's problem with its key, made when the
+    /// sheet opens and again when the settings change, so a frame draws them without making
+    /// them.
     drawn: Vec<Drawn>,
     _settings: Subscription,
 }
 
-/// A setting's value and problem, as the sheet draws them.
+/// A setting's value and the config check's problem with its key, as the sheet draws them.
 struct Drawn {
     setting: Setting,
     value: Value,
-    problem: Option<SharedString>,
+    problem: Option<Arc<str>>,
 }
 
-/// The text field of a row while it is edited.
-struct Editing {
-    setting: Setting,
-    /// The text the row showed when the field opened.
-    shown: String,
+/// The text field of a row while the sheet edits it.
+struct Field {
     input: Entity<InputState>,
     _blur: Subscription,
 }
@@ -82,7 +81,8 @@ impl SettingsView {
         let query = QueryField::with_changes(
             "Search settings",
             |view: &mut Self, query, cx| {
-                view.change_sheet(|sheet| sheet.with_query(query));
+                // The sheet is lent out for the call, as `list_view::take_key` lends a list.
+                view.sheet = std::mem::take(&mut view.sheet).with_query(query);
                 cx.notify();
             },
             window,
@@ -95,8 +95,7 @@ impl SettingsView {
             sheet: Sheet::new(platform),
             query,
             defaults: Defaults::new(shell, editor),
-            editing: None,
-            refused: None,
+            field: None,
             drawn: Vec::new(),
             _settings: settings,
         };
@@ -104,33 +103,20 @@ impl SettingsView {
         view
     }
 
-    /// Makes the value and the problem of each setting again from the settings and the
-    /// refused text, and draws them.
+    /// Makes the value and the config check's problem of each setting again from the settings,
+    /// and draws them.
     fn redraw(&mut self, cx: &mut Context<Self>) {
         let config = settings::config(cx);
         let problems = settings::problems(cx);
-        let refused = self.refused.as_ref();
         self.drawn = Setting::ALL
             .into_iter()
-            .map(|setting| {
-                let problem = match refused {
-                    Some((refused, problem)) if *refused == setting => Some(problem.as_str()),
-                    Some(_) | None => settings_sheet::problem(setting, problems),
-                };
-                Drawn {
-                    setting,
-                    value: settings_sheet::value(setting, config, &self.defaults),
-                    problem: problem.map(|problem| SharedString::from(problem.to_string())),
-                }
+            .map(|setting| Drawn {
+                setting,
+                value: settings_sheet::value(setting, config, &self.defaults),
+                problem: settings_sheet::problem(setting, problems).map(Arc::from),
             })
             .collect();
         cx.notify();
-    }
-
-    /// Records why the sheet didn't write the text typed into a row, or that it wrote one.
-    fn refuse(&mut self, refused: Option<(Setting, String)>, cx: &mut Context<Self>) {
-        self.refused = refused;
-        self.redraw(cx);
     }
 
     fn drawn(&self, setting: Setting) -> Option<&Drawn> {
@@ -146,64 +132,58 @@ impl SettingsView {
     /// Whether a row's text field has the keyboard.
     #[cfg(all(test, unix))]
     pub(crate) fn is_editing(&self) -> bool {
-        self.editing.is_some()
+        self.field.is_some()
     }
 
     /// The problem shown next to the row of `setting`: why the sheet didn't write the text
     /// typed into it, or the config check's problem with its key.
     #[cfg(all(test, unix))]
     pub(crate) fn problem(&self, setting: Setting) -> Option<&str> {
-        self.drawn(setting)?.problem.as_deref()
+        let checked = self.drawn(setting)?.problem.as_ref();
+        self.sheet.problem(setting, checked).map(AsRef::as_ref)
     }
 
-    /// Replaces the sheet with the one that `change` returns. The sheet is lent out for the
-    /// call, as `list_view::take_key` lends a list.
-    fn change_sheet(&mut self, change: impl FnOnce(Sheet) -> Sheet) {
-        self.sheet = change(std::mem::take(&mut self.sheet));
-    }
-
-    /// Hands `key` to the sheet and carries out its reply. While a text field is open, Enter
-    /// closes it with a write and Esc without one, and an arrow key writes it and moves on, as
-    /// a click elsewhere does.
-    fn take_key(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
-        if self.editing.is_some() {
-            match key {
-                Key::Confirm => return self.close_field(window, cx),
-                Key::Dismiss => return self.cancel_field(window, cx),
-                Key::Next | Key::Previous => self.close_field(window, cx),
-            }
-        }
-        let (sheet, reply) = std::mem::take(&mut self.sheet).take(key);
+    /// Hands `input` to the sheet with the text of the open field, and carries out its answer.
+    fn answer(&mut self, input: Input, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self
+            .field
+            .as_ref()
+            .map(|field| field.input.read(cx).value());
+        // The sheet is lent out for the call, as `list_view::take_key` lends a list.
+        let (sheet, Answer { field, step }) = std::mem::take(&mut self.sheet).answer(
+            input,
+            typed.as_deref().unwrap_or_default(),
+            settings::config(cx),
+            &self.defaults,
+        );
         self.sheet = sheet;
-        match reply {
-            Reply::Ignored => {}
-            Reply::Changed => cx.notify(),
-            Reply::Chosen(row) => self.enter(row, window, cx),
-            Reply::Dismissed => cx.emit(SettingsEvent::Dismiss),
+        // The field goes before the query takes the keyboard back, and its blur with it, so
+        // the blur isn't a second input.
+        if self.sheet.editing().is_none() && self.field.take().is_some() {
+            self.query.focus_handle(cx).focus(window, cx);
         }
-    }
-
-    /// Does what Enter or a click on `row` asks.
-    fn enter(&mut self, row: Row, window: &mut Window, cx: &mut Context<Self>) {
-        match settings_sheet::enter(row, settings::config(cx)) {
-            Step::Write(setting, written) => {
-                self.refuse(None, cx);
-                settings::write(setting.key(), written, cx);
-            }
-            Step::Edit(setting) => self.open_field(setting, window, cx),
+        if let Some((setting, written)) = field {
+            settings::write(setting.key(), written, cx);
+        }
+        match step {
+            Step::Redraw => {}
+            Step::Write(setting, written) => settings::write(setting.key(), written, cx),
+            Step::Edit(_) => self.open_field(window, cx),
             Step::ChooseTheme(appearance) => cx.emit(SettingsEvent::ChooseTheme(appearance)),
             Step::OpenConfig => cx.emit(SettingsEvent::OpenConfig),
+            Step::Dismiss => cx.emit(SettingsEvent::Dismiss),
         }
         cx.notify();
     }
 
-    /// Puts a text field with the value of `setting` in its row, with the text selected so
-    /// typing replaces it, and gives it the keyboard.
-    fn open_field(&mut self, setting: Setting, window: &mut Window, cx: &mut Context<Self>) {
-        let shown = self
-            .drawn(setting)
-            .map_or_else(String::new, |drawn| drawn.value.as_text().to_string());
-        let input = text_field::new(&shown, "", window, cx);
+    /// Puts a text field in the row that the sheet edits, with the row's value selected so
+    /// typing replaces it, and gives it the keyboard. A field that was open goes, and its blur
+    /// with it.
+    fn open_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((_, shown)) = self.sheet.editing() else {
+            return;
+        };
+        let input = text_field::new(shown, "", window, cx);
         input.update(cx, |input, cx| {
             input.select_all(window, cx);
             input.focus(window, cx);
@@ -211,41 +191,15 @@ impl SettingsView {
         let focus_handle = input.read(cx).focus_handle(cx);
         // The field writes when the keyboard leaves it, such as for a click elsewhere.
         let blur = cx.on_blur(&focus_handle, window, |view, window, cx| {
-            view.close_field(window, cx);
+            view.answer(Input::Blur, window, cx);
         });
-        self.editing = Some(Editing {
-            setting,
-            shown,
-            input,
-            _blur: blur,
-        });
+        self.field = Some(Field { input, _blur: blur });
     }
 
-    /// Closes the open text field and gives the keyboard back to the query. The field writes
-    /// its text, unless it is the value the row showed or a text that the sheet refuses.
-    fn close_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(editing) = self.editing.take() else {
-            return;
-        };
-        let typed = editing.input.read(cx).value();
-        match settings_sheet::commit(editing.setting, &typed, &editing.shown) {
-            Commit::Unchanged => {}
-            Commit::Write(written) => {
-                self.refuse(None, cx);
-                settings::write(editing.setting.key(), written, cx);
-            }
-            Commit::Refused(problem) => self.refuse(Some((editing.setting, problem)), cx),
-        }
-        self.query.focus_handle(cx).focus(window, cx);
-        cx.notify();
-    }
-
-    /// Closes the open text field without a write.
-    fn cancel_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.editing.take().is_some() {
-            self.query.focus_handle(cx).focus(window, cx);
-            cx.notify();
-        }
+    /// The open text field, when it is the one of the row of `setting`.
+    fn field_of(&self, setting: Setting) -> Option<&Field> {
+        let (edited, _) = self.sheet.editing()?;
+        self.field.as_ref().filter(|_| edited == setting)
     }
 
     /// The row of `setting` at `index`: its label, its value or its text field, and the
@@ -260,18 +214,14 @@ impl SettingsView {
     ) -> Stateful<Div> {
         let setting = drawn.setting;
         let selected = index == self.sheet.selected_index();
-        let shown = match self
-            .editing
-            .as_ref()
-            .filter(|editing| editing.setting == setting)
-        {
-            Some(editing) => div()
+        let shown = match self.field_of(setting) {
+            Some(field) => div()
                 .debug_selector(|| "setting-field".into())
                 .flex_1()
                 .min_w_0()
                 .text_color(look::hsla(theme.foreground))
                 // The text keeps to the right, where the row showed the value.
-                .child(text_field::input(&editing.input, window, cx).text_right()),
+                .child(text_field::input(&field.input, window, cx).text_right()),
             None => render_value(&drawn.value, selected, theme, cx),
         };
         let line = div()
@@ -295,31 +245,28 @@ impl SettingsView {
                     .justify_end()
                     .child(shown),
             );
-        let problem = drawn.problem.clone().map(|problem| {
-            div()
-                .pb(px(LIST_PADDING))
-                .text_color(look::hsla(theme.red()))
-                .child(problem)
-        });
-        let fill = look::selection(theme, theme.box_background);
-        div()
+        let problem = self
+            .sheet
+            .problem(setting, drawn.problem.as_ref())
+            .map(|problem| {
+                div()
+                    .pb(px(LIST_PADDING))
+                    .text_color(look::hsla(theme.red()))
+                    .child(SharedString::from(Arc::clone(problem)))
+            });
+        let row = div()
             .id(("setting", index))
             .debug_selector(move || format!("setting-{}", setting.key()))
             .flex()
             .flex_col()
-            .px(px(ROW_PADDING))
-            .rounded(px(ENTRY_CORNER_RADIUS))
-            .cursor_pointer()
-            .hover(move |row| row.bg(fill))
-            .when(selected, |row| row.bg(fill))
+            .px(px(ROW_PADDING));
+        with_fill(row, selected, theme)
             .child(line)
             .children(problem)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |view, _, window, cx| {
-                    view.close_field(window, cx);
-                    view.change_sheet(|sheet| sheet.select(Row::Setting(setting)));
-                    view.enter(Row::Setting(setting), window, cx);
+                    view.answer(Input::Click(Row::Setting(setting)), window, cx);
                 }),
             )
     }
@@ -398,6 +345,14 @@ fn palette_key(command: Command, cx: &App) -> Option<crate::config::KeyLabel> {
     settings::config(cx).key_label(command, Platform::current())
 }
 
+/// The sheet answers a key from the text of the open field and the config file, which the
+/// view reads, and its answer may open a field, which takes the window.
+impl ListView for SettingsView {
+    fn carry_out(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
+        self.answer(Input::Key(key), window, cx);
+    }
+}
+
 /// The sheet's keyboard is its query field, and a row's field while it is edited.
 impl Focusable for SettingsView {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
@@ -438,27 +393,13 @@ impl Render for SettingsView {
                 MouseButton::Left,
                 cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenConfig)),
             );
-        look::box_over_grid(cx)
+        let note = rows
+            .is_empty()
+            .then_some(SharedString::new_static("No setting matches"));
+        list_box(cx)
             .debug_selector(|| "settings-sheet".into())
-            .key_context(PALETTE_CONTEXT)
-            .map(text_field::with_field_events)
-            .on_action(cx.listener(|view, _: &Confirm, window, cx| {
-                view.take_key(Key::Confirm, window, cx);
-            }))
-            .on_action(cx.listener(|view, _: &Dismiss, window, cx| {
-                view.take_key(Key::Dismiss, window, cx);
-            }))
-            .on_action(cx.listener(|view, _: &SelectNext, window, cx| {
-                view.take_key(Key::Next, window, cx);
-            }))
-            .on_action(cx.listener(|view, _: &SelectPrevious, window, cx| {
-                view.take_key(Key::Previous, window, cx);
-            }))
-            .w(px(look::scaled(PALETTE_WIDTH, cx)))
-            .max_w_full()
+            .map(|sheet| with_list_keys(sheet, cx))
             .max_h_full()
-            .flex()
-            .flex_col()
             .child(
                 query_line(
                     &self.query,
@@ -470,17 +411,10 @@ impl Render for SettingsView {
                 .flex_none(),
             )
             .child(
-                div()
+                rows_column(rows, note, &theme, cx)
                     .id("settings-rows")
-                    .flex()
-                    .flex_col()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .p(px(LIST_PADDING))
-                    .when(rows.is_empty(), |list| {
-                        list.child(note_row("No setting matches".into(), &theme, cx))
-                    })
-                    .children(rows),
+                    .overflow_y_scroll(),
             )
             .child(self.render_explanation(&theme, window, cx))
             .child(

@@ -11,7 +11,7 @@ use crate::actions::PALETTE_CONTEXT;
 use crate::claude_notifications::{self, ClaudeNotifications};
 use crate::command::Platform;
 use crate::list_view::{
-    ListView, chosen_on_click, row, unselectable_row, with_label_and_key, with_list_keys,
+    ListEmitter, chosen_on_click, row, unselectable_row, with_label_and_key, with_list_keys,
 };
 use crate::look::{
     self, CONFIRMATION_WIDTH, LIST_PADDING, PART_GAP, QUERY_PADDING_BOTTOM, QUERY_PADDING_TOP,
@@ -67,7 +67,7 @@ impl WelcomeView {
     }
 }
 
-impl ListView for WelcomeView {
+impl ListEmitter for WelcomeView {
     type List = Welcome;
     type Event = WelcomeEvent;
 

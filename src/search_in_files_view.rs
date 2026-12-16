@@ -17,7 +17,7 @@ use crate::colors::Theme;
 use crate::file_search::Reading;
 use crate::git::Location;
 use crate::list_view::{
-    ListView, QueryField, chosen_on_click, folder_cell, frame, name_and_folder, name_cell, row,
+    ListEmitter, QueryField, chosen_on_click, folder_cell, frame, name_and_folder, name_cell, row,
     unselectable_row, with_list_keys, with_wheel,
 };
 use crate::look::{self, FILE_NAME_WEIGHT, MATCH_WEIGHT};
@@ -131,7 +131,7 @@ impl SearchInFilesView {
     }
 }
 
-impl ListView for SearchInFilesView {
+impl ListEmitter for SearchInFilesView {
     type List = SearchInFiles;
     type Event = SearchInFilesEvent;
 

@@ -9,10 +9,10 @@ use gpui::{
 };
 
 use crate::confirmation::Answers;
-use crate::list_view::{ListView, chosen_on_click, take_key};
+use crate::list_view::{ListEmitter, chosen_on_click, take_key, with_selected_fill};
 use crate::look::{
     self, ANSWER_GAP, ANSWERS_TOP, CONFIRMATION_GAP, CONFIRMATION_MESSAGE_WEIGHT,
-    CONFIRMATION_PADDING, CONFIRMATION_WIDTH, ENTRY_CORNER_RADIUS, ROW_HEIGHT, ROW_PADDING,
+    CONFIRMATION_PADDING, CONFIRMATION_WIDTH, ROW_HEIGHT, ROW_PADDING,
 };
 
 /// Asks before an action that ends a running command or a terminal, with `answer` and Cancel
@@ -71,7 +71,7 @@ impl Focusable for ConfirmationView {
     }
 }
 
-impl ListView for ConfirmationView {
+impl ListEmitter for ConfirmationView {
     type List = Answers;
     type Event = PromptResponse;
 
@@ -105,7 +105,6 @@ impl Render for ConfirmationView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
         // The selected answer has a faint fill, and the others are dim.
-        let fill = look::selection(&theme, theme.box_background);
         let selected = self.answers.selected();
         let answers = self.labels.iter().enumerate().map(|(index, label)| {
             div()
@@ -115,11 +114,11 @@ impl Render for ConfirmationView {
                 .px(px(ROW_PADDING))
                 .flex()
                 .items_center()
-                .rounded(px(ENTRY_CORNER_RADIUS))
                 .cursor_pointer()
                 .text_color(look::hsla(theme.dim))
+                .map(|answer| with_selected_fill(answer, index == selected, &theme))
                 .when(index == selected, |answer| {
-                    answer.bg(fill).text_color(look::hsla(theme.foreground))
+                    answer.text_color(look::hsla(theme.foreground))
                 })
                 .map(|answer| chosen_on_click(answer, index, cx))
                 .child(label.clone())

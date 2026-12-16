@@ -11,9 +11,10 @@ use gpui::{
 use crate::actions::OtherAppearance;
 use crate::colors::Theme;
 use crate::command::{Command, Platform};
-use crate::list::{List, Scroll, shown_rows};
+use crate::list::{Scroll, shown_rows};
 use crate::list_view::{
-    ListView, QueryField, frame_with, query_line, row, with_list_keys, with_wheel,
+    ListEmitter, QueryField, confirmed_on_click, frame_with, query_line, row, with_list_keys,
+    with_wheel,
 };
 use crate::look::{self, ROW_GAP};
 use crate::settings;
@@ -118,13 +119,6 @@ impl ThemePickerView {
         cx.notify();
     }
 
-    /// Selects the row at `index`, as a click on it does.
-    fn select(&mut self, index: usize, cx: &mut Context<Self>) {
-        self.picker = std::mem::take(&mut self.picker).select(index);
-        self.list_changed(cx);
-        cx.notify();
-    }
-
     /// The labels "Light" and "Dark" beside the query, the one that shows in the text color,
     /// and the key that switches between them.
     fn render_appearances(&self, theme: &Theme, cx: &Context<Self>) -> gpui::Div {
@@ -178,7 +172,7 @@ impl ThemePickerView {
     }
 }
 
-impl ListView for ThemePickerView {
+impl ListEmitter for ThemePickerView {
     type List = ThemePicker;
     type Event = ThemePickerEvent;
 
@@ -236,16 +230,7 @@ impl Render for ThemePickerView {
                 });
                 row(index, index == selected, &theme, cx)
                     .debug_selector(move || format!("theme-row-{index}"))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |view, _, _, cx| {
-                            view.select(index, cx);
-                            if let Some(kept) = view.picker.chosen() {
-                                let event = view.chosen(kept);
-                                cx.emit(event);
-                            }
-                        }),
-                    )
+                    .map(|row| confirmed_on_click(row, move |picker| picker.select(index), cx))
                     .child(
                         div()
                             .min_w_0()
