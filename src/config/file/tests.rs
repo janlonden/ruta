@@ -74,7 +74,7 @@ fn a_shell_program_without_the_execute_bit_is_a_problem_of_the_file() {
     let path = folder.join("config.toml");
 
     assert_eq!(
-        load(&path, Platform::MacOs).map_err(|error| error.problems),
+        load(&path, Platform::MacOs).map_err(ConfigError::lines),
         Err(vec![format!(
             "shell: {} is neither a file that can run nor a program on PATH",
             program.display()
@@ -102,7 +102,7 @@ fn a_theme_file_with_a_problem_is_a_problem_without_a_config_file() {
     let folder = testing::folder("theme-file-problem");
     testing::write(&folder, "themes/ember.toml", "[dark]\naccent = \"red\"\n");
     assert_eq!(
-        load(&folder.join("config.toml"), Platform::MacOs).map_err(|error| error.problems),
+        load(&folder.join("config.toml"), Platform::MacOs).map_err(ConfigError::lines),
         Err(vec![
             "themes/ember.toml: dark.accent: red is not a color like #4271ae".to_string()
         ])
@@ -191,7 +191,7 @@ fn a_shell_program_is_looked_for_on_the_path_of_the_env_table() {
 
     assert!(load_shell_config(&on_table_path, Path::new("/nowhere"), &home).is_ok());
     assert_eq!(
-        load_shell_config(off_table_path, &folder, &home).map_err(|error| error.problems),
+        load_shell_config(off_table_path, &folder, &home).map_err(ConfigError::lines),
         Err(vec![
             "shell: myshell is neither a file that can run nor a program on PATH".to_string()
         ])

@@ -2,7 +2,7 @@
 //! ask of it.
 
 use super::*;
-use crate::config::Config;
+use crate::config::{Config, Problem};
 use crate::list::{Key, Reply};
 use crate::shell_program::Shell;
 
@@ -338,9 +338,12 @@ fn a_text_is_written_as_typed_and_the_config_check_judges_it() {
 #[test]
 fn a_problem_of_the_config_file_belongs_to_the_row_of_its_key() {
     let problems = [
-        "grid.columns must be from 4 to 200, not 2".to_string(),
-        "shell: fish is neither a file that can run nor a program on PATH".to_string(),
-        "font.size must be from 6 to 72, not 100".to_string(),
+        Problem::of_key("grid.columns", "grid.columns must be from 4 to 200, not 2"),
+        Problem::of_key(
+            "shell",
+            "shell: fish is neither a file that can run nor a program on PATH",
+        ),
+        Problem::of_key("font.size", "font.size must be from 6 to 72, not 100"),
     ];
     assert_eq!(
         problem(Setting::FontSize, &problems),
@@ -352,6 +355,19 @@ fn a_problem_of_the_config_file_belongs_to_the_row_of_its_key() {
     );
     assert_eq!(problem(Setting::FontFamily, &problems), None);
     assert_eq!(problem(Setting::Editor, &problems), None);
+}
+
+#[test]
+fn a_row_takes_its_problem_by_the_key_and_not_by_the_words_of_the_text() {
+    let problems = [
+        Problem::of_file("editor: a line of the file that names no key"),
+        Problem::of_key("shell", "editor and shell can't both be empty"),
+    ];
+    assert_eq!(problem(Setting::Editor, &problems), None);
+    assert_eq!(
+        problem(Setting::Shell, &problems),
+        Some("editor and shell can't both be empty")
+    );
 }
 
 #[test]

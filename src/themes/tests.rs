@@ -66,13 +66,15 @@ fn a_theme_file_has_the_tables_it_holds_and_ruta_s_colors_where_it_sets_none() {
 fn a_bad_color_or_an_unknown_key_in_a_theme_file_is_a_problem_that_names_the_file() {
     assert_eq!(
         ThemeFile::parse("paper", "[dark]\naccent = \"red\"\n"),
-        Err(vec![
-            "themes/paper.toml: dark.accent: red is not a color like #4271ae".to_string()
-        ])
+        Err(vec![Problem::of_file(
+            "themes/paper.toml: dark.accent: red is not a color like #4271ae"
+        )])
     );
     let problems = ThemeFile::parse("paper", "[sepia]\naccent = \"#b4532a\"\n").unwrap_err();
     assert!(
-        problems[0].starts_with("themes/paper.toml: line 1: unknown field `sepia`"),
+        problems[0]
+            .text
+            .starts_with("themes/paper.toml: line 1: unknown field `sepia`"),
         "{problems:?}"
     );
 }

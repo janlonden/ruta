@@ -13,7 +13,7 @@ use gpui::{App, AppContext, Global, Task};
 
 use crate::actions;
 use crate::command::Platform;
-use crate::config::{self, Config, ConfigError};
+use crate::config::{self, Config, ConfigError, Problem};
 use crate::font_size;
 use crate::look;
 use crate::preview::DiffForm;
@@ -27,7 +27,7 @@ const SETTLE: Duration = Duration::from_millis(100);
 /// The last good settings and the problems of the file, if it has any.
 pub(crate) struct Settings {
     config: Config,
-    problems: Vec<String>,
+    problems: Vec<Problem>,
 }
 
 impl Global for Settings {}
@@ -142,7 +142,7 @@ pub(crate) fn set_sidebar_width(width: Option<u16>, cx: &mut App) {
 }
 
 /// What is wrong with the config file, if anything.
-pub(crate) fn problems(cx: &App) -> &[String] {
+pub(crate) fn problems(cx: &App) -> &[Problem] {
     cx.try_global::<Settings>()
         .map_or(&[], |settings| &settings.problems)
 }

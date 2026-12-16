@@ -57,6 +57,8 @@ pub(crate) const SCROLLBACK_LINES: usize = 10_000;
 const SCROLLBACK_RANGE: RangeInclusive<usize> = 0..=100_000;
 const CURSOR_SHAPE: &str = "cursor.shape";
 const CURSOR_BLINK: &str = "cursor.blink";
+/// The table that binds keys to commands.
+const KEYS: &str = "keys";
 /// The table of the variables that every new shell gets.
 const ENV: &str = "env";
 /// The name of the folder of the user's theme files, next to the config file.
@@ -168,21 +170,56 @@ pub(crate) struct Config {
     pub(crate) env: BTreeMap<String, String>,
     /// The commands that have a key, and the key as the file writes it.
     keys: BTreeMap<Command, String>,
-    /// The keys of the settings that the file sets, which the settings sheet draws in the text
-    /// color (`docs/design.md`, Settings sheet).
-    set_keys: Vec<&'static str>,
+    /// The file's TOML, which says which keys the file sets. The settings sheet draws those in
+    /// the text color (`docs/design.md`, Settings sheet).
+    file: toml::Table,
 }
 
-/// Everything wrong with a config file, one line per problem.
+/// One thing wrong with the config file, or with a theme file of the user next to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Problem {
+    /// The dotted key that the problem is about, such as `font.size`, with the index of an item
+    /// of a list, as in `colors.dark.ansi[3]`. It is the table, such as `keys`, when two keys
+    /// of the table clash or the name of a key in it is wrong. `None` when the problem is about
+    /// no key: text that isn't TOML or doesn't have the file's shape, a file that can't be
+    /// read, and anything in a theme file.
+    pub(crate) key: Option<String>,
+    /// The line that the window shows.
+    pub(crate) text: String,
+}
+
+impl Problem {
+    /// The problem `text` about `key`.
+    pub(crate) fn of_key(key: impl Into<String>, text: impl Into<String>) -> Problem {
+        Problem {
+            key: Some(key.into()),
+            text: text.into(),
+        }
+    }
+
+    /// The problem `text` about no key of the config file.
+    pub(crate) fn of_file(text: impl Into<String>) -> Problem {
+        Problem {
+            key: None,
+            text: text.into(),
+        }
+    }
+}
+
+/// Everything wrong with a config file.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ConfigError {
-    /// One line per problem, as the window shows it.
-    pub(crate) problems: Vec<String>,
+    pub(crate) problems: Vec<Problem>,
 }
 
-impl fmt::Display for ConfigError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.problems.join("\n"))
+impl ConfigError {
+    /// The line of each problem, as the window shows it.
+    #[cfg(test)]
+    pub(crate) fn lines(self) -> Vec<String> {
+        self.problems
+            .into_iter()
+            .map(|problem| problem.text)
+            .collect()
     }
 }
 
@@ -221,7 +258,7 @@ impl Config {
                 .map(|command| (command, command.default_keys(platform).to_string()))
                 .filter(|(_, keys)| !keys.is_empty())
                 .collect(),
-            set_keys: Vec::new(),
+            file: toml::Table::new(),
         }
     }
 
@@ -261,11 +298,14 @@ impl Config {
         theme_files: &BTreeMap<String, String>,
         platform: Platform,
     ) -> Result<Config, ConfigError> {
-        let file: File = toml::from_str(text).map_err(|error| ConfigError {
-            problems: vec![toml_problem(text, &error)],
-        })?;
+        let refused = |error: toml::de::Error| ConfigError {
+            problems: vec![Problem::of_file(toml_problem(text, &error))],
+        };
+        // `File` comes from the text and not from the table, because only the text gives a
+        // problem its line.
+        let file: File = toml::from_str(text).map_err(refused)?;
         let mut config = Config {
-            set_keys: file.set_keys(),
+            file: toml::from_str(text).map_err(refused)?,
             ..Config::defaults(platform)
         };
         let (user_themes, mut problems) = theme_files.iter().fold(
@@ -303,7 +343,10 @@ impl Config {
         let (family, mut problems) = string(FONT_FAMILY, font.family, problems);
         if let Some(family) = family {
             if family.trim().is_empty() {
-                problems.push(format!("{FONT_FAMILY} must not be empty"));
+                problems.push(Problem::of_key(
+                    FONT_FAMILY,
+                    format!("{FONT_FAMILY} must not be empty"),
+                ));
             }
             config.font_family = font_family(family, platform);
         }
@@ -318,15 +361,16 @@ impl Config {
                 Some(size) => {
                     let (min, max) = (font_size::MIN, font_size::MAX);
                     if !(f64::from(min)..=f64::from(max)).contains(&size) {
-                        problems.push(format!(
-                            "{FONT_SIZE} must be from {min} to {max}, not {size}"
+                        problems.push(Problem::of_key(
+                            FONT_SIZE,
+                            format!("{FONT_SIZE} must be from {min} to {max}, not {size}"),
                         ));
                     }
                     config.font_size = size as f32;
                 }
-                None => problems.push(format!(
-                    "{FONT_SIZE} must be a number, not {}",
-                    as_written(&value)
+                None => problems.push(Problem::of_key(
+                    FONT_SIZE,
+                    format!("{FONT_SIZE} must be a number, not {}", as_written(&value)),
                 )),
             }
         }
@@ -353,10 +397,13 @@ impl Config {
         if let Some(value) = file.theme_mode {
             match value.as_str().and_then(ThemeMode::from_name) {
                 Some(mode) => config.theme_mode = mode,
-                None => problems.push(format!(
-                    "{THEME_MODE} must be {}, not {}",
-                    spoken_list(&ThemeMode::ALL.map(ThemeMode::name), "or"),
-                    as_written(&value)
+                None => problems.push(Problem::of_key(
+                    THEME_MODE,
+                    format!(
+                        "{THEME_MODE} must be {}, not {}",
+                        spoken_list(&ThemeMode::ALL.map(ThemeMode::name), "or"),
+                        as_written(&value)
+                    ),
                 )),
             }
         }
@@ -372,9 +419,14 @@ impl Config {
         let (editor, mut problems) = string(EDITOR, file.editor, problems);
         if let Some(editor) = editor {
             if editor.trim().is_empty() {
-                problems.push(format!("{EDITOR} must not be empty"));
+                problems.push(Problem::of_key(
+                    EDITOR,
+                    format!("{EDITOR} must not be empty"),
+                ));
             } else {
-                let unknown: Vec<String> = editor::placeholder_problems(&editor).collect();
+                let unknown: Vec<Problem> = editor::placeholder_problems(&editor)
+                    .map(|problem| Problem::of_key(EDITOR, format!("{EDITOR}: {problem}")))
+                    .collect();
                 if unknown.is_empty() {
                     config.editor = Some(editor);
                 }
@@ -398,7 +450,7 @@ impl Config {
                         args: words.collect(),
                     });
                 }
-                None => problems.push(SHELL_WITHOUT_PROGRAM.into()),
+                None => problems.push(Problem::of_key(SHELL, SHELL_WITHOUT_PROGRAM)),
             }
         }
         let (shell_integration, problems) =
@@ -418,10 +470,13 @@ impl Config {
         if let Some(value) = file.notify_after_seconds {
             match notify_after(&value) {
                 Some(notify_after) => config.notify_after = notify_after,
-                None => problems.push(format!(
-                    "{NOTIFY_AFTER_SECONDS} must be a whole number from 0 to \
-                     {NOTIFY_AFTER_MAX_SECONDS}, not {}",
-                    as_written(&value)
+                None => problems.push(Problem::of_key(
+                    NOTIFY_AFTER_SECONDS,
+                    format!(
+                        "{NOTIFY_AFTER_SECONDS} must be a whole number from 0 to \
+                         {NOTIFY_AFTER_MAX_SECONDS}, not {}",
+                        as_written(&value)
+                    ),
                 )),
             }
         }
@@ -438,10 +493,13 @@ impl Config {
         if let Some(value) = cursor.shape {
             match value.as_str().and_then(cursor::Shape::from_name) {
                 Some(shape) => config.cursor.shape = shape,
-                None => problems.push(format!(
-                    "{CURSOR_SHAPE} must be {}, not {}",
-                    spoken_list(&cursor::Shape::ALL.map(cursor::Shape::name), "or"),
-                    as_written(&value)
+                None => problems.push(Problem::of_key(
+                    CURSOR_SHAPE,
+                    format!(
+                        "{CURSOR_SHAPE} must be {}, not {}",
+                        spoken_list(&cursor::Shape::ALL.map(cursor::Shape::name), "or"),
+                        as_written(&value)
+                    ),
                 )),
             }
         }
@@ -457,7 +515,10 @@ impl Config {
             (config.keys, Vec::new()),
             |(mut keys, mut problems), (name, typed)| {
                 match Command::from_name(&name) {
-                    None => problems.push(format!("keys: there is no command named {name}")),
+                    None => problems.push(Problem::of_key(
+                        KEYS,
+                        format!("{KEYS}: there is no command named {name}"),
+                    )),
                     Some(command) if typed.is_empty() => {
                         keys.remove(&command);
                     }
@@ -493,19 +554,27 @@ impl Config {
     ) -> Result<Config, ConfigError> {
         match &self.shell {
             Some(shell) if !is_program(&shell.program) => Err(ConfigError {
-                problems: vec![format!(
-                    "{SHELL}: {} is neither a file that can run nor a program on PATH",
-                    shell.program
+                problems: vec![Problem::of_key(
+                    SHELL,
+                    format!(
+                        "{SHELL}: {} is neither a file that can run nor a program on PATH",
+                        shell.program
+                    ),
                 )],
             }),
             Some(_) | None => Ok(self),
         }
     }
 
-    /// Whether the file sets `key`, one of the keys that the settings sheet shows. A key that
-    /// the file leaves out has its default.
+    /// Whether the file sets the dotted `key`, such as `font.size`. A key that the file leaves
+    /// out has its default.
     pub(crate) fn sets(&self, key: &str) -> bool {
-        self.set_keys.contains(&key)
+        let mut parts = key.split('.');
+        parts
+            .next()
+            .and_then(|first| self.file.get(first))
+            .and_then(|value| parts.try_fold(value, |table, part| table.get(part)))
+            .is_some()
     }
 
     /// The name of the theme in use for `appearance`.
@@ -552,7 +621,7 @@ impl Config {
     }
 
     /// Two commands with the same key, of which only one could run.
-    fn conflicts(&self, platform: Platform) -> Vec<String> {
+    fn conflicts(&self, platform: Platform) -> Vec<Problem> {
         let parsed: Vec<(Command, &str, Vec<Stroke>)> = self
             .bindings()
             .filter_map(|(command, keys)| Some((command, keys, parse_keys(keys, platform)?)))
@@ -567,10 +636,13 @@ impl Config {
                         other == strokes && first.scope().overlaps(command.scope())
                     })
                     .map(move |(first, _, _)| {
-                        format!(
-                            "keys: {} and {} both have {keys}",
-                            first.name(),
-                            command.name()
+                        Problem::of_key(
+                            KEYS,
+                            format!(
+                                "{KEYS}: {} and {} both have {keys}",
+                                first.name(),
+                                command.name()
+                            ),
                         )
                     })
             })
@@ -580,9 +652,11 @@ impl Config {
 
 /// The problem with `keys`, the key that the `keys` table binds to the command `name`, or
 /// `None` when the app can bind it.
-fn key_problem(name: &str, keys: &str, platform: Platform) -> Option<String> {
+fn key_problem(name: &str, keys: &str, platform: Platform) -> Option<Problem> {
+    let key = format!("{KEYS}.{name}");
     if parse_keys(keys, platform).is_none() {
-        return Some(format!("keys.{name}: {keys} is not a key"));
+        let text = format!("{key}: {keys} is not a key");
+        return Some(Problem::of_key(key, text));
     }
     let problem = match platform {
         Platform::Linux => shifted_digit(keys),
@@ -591,7 +665,10 @@ fn key_problem(name: &str, keys: &str, platform: Platform) -> Option<String> {
         Platform::Windows => altgr_chord(keys),
         Platform::MacOs => None,
     };
-    problem.map(|problem| format!("keys.{name}: {problem}"))
+    problem.map(|problem| {
+        let text = format!("{key}: {problem}");
+        Problem::of_key(key, text)
+    })
 }
 
 /// Windows reports `AltGr` as Ctrl+Alt, so a keystroke of Ctrl+Alt and a key that types a
@@ -991,10 +1068,13 @@ fn capitalized(key: &str) -> String {
 
 /// The problem with `theme.light` or `theme.dark` when `name` is not a theme for
 /// `appearance`, with the names that are.
-fn theme_problem(name: &str, appearance: Appearance, user_themes: &[ThemeFile]) -> String {
+fn theme_problem(name: &str, appearance: Appearance, user_themes: &[ThemeFile]) -> Problem {
     let (key, word) = (appearance.theme_key(), appearance.name());
     let list = spoken_list(&themes::names(appearance, user_themes), "and");
-    format!("{key}: {name} is not a theme for {word}. The themes for {word} are {list}.")
+    Problem::of_key(
+        key,
+        format!("{key}: {name} is not a theme for {word}. The themes for {word} are {list}."),
+    )
 }
 
 /// `names` as a sentence lists them, as in "a, b and c" with `conjunction` "and".
@@ -1038,25 +1118,27 @@ fn as_written(value: &toml::Value) -> String {
 /// variable that isn't.
 // Every TOML value but a string is the same problem.
 #[allow(clippy::wildcard_enum_match_arm)]
-fn env(table: BTreeMap<String, toml::Value>) -> (BTreeMap<String, String>, Vec<String>) {
+fn env(table: BTreeMap<String, toml::Value>) -> (BTreeMap<String, String>, Vec<Problem>) {
     table.into_iter().fold(
         (BTreeMap::new(), Vec::new()),
         |(mut env, mut problems), (name, value)| {
             match value {
                 _ if name.is_empty() => {
-                    problems.push(format!(
-                        r#"{ENV}: a variable needs a name, as in EDITOR = "hx""#
+                    problems.push(Problem::of_key(
+                        ENV,
+                        format!(r#"{ENV}: a variable needs a name, as in EDITOR = "hx""#),
                     ));
                 }
-                _ if name.contains('=') => problems.push(format!(
-                    "{ENV}: {name} is not a variable's name, because a name holds no ="
+                _ if name.contains('=') => problems.push(Problem::of_key(
+                    ENV,
+                    format!("{ENV}: {name} is not a variable's name, because a name holds no ="),
                 )),
                 toml::Value::String(text) => {
                     env.insert(name, text);
                 }
-                other => problems.push(format!(
-                    "{ENV}.{name} must be a string, not {}",
-                    as_written(&other)
+                other => problems.push(Problem::of_key(
+                    format!("{ENV}.{name}"),
+                    format!("{ENV}.{name} must be a string, not {}", as_written(&other)),
                 )),
             }
             (env, problems)
@@ -1073,16 +1155,16 @@ fn typed<T>(
     value: Option<toml::Value>,
     must_be: &str,
     read: impl FnOnce(&toml::Value) -> Option<T>,
-    mut problems: Vec<String>,
-) -> (Option<T>, Vec<String>) {
+    mut problems: Vec<Problem>,
+) -> (Option<T>, Vec<Problem>) {
     let Some(value) = value else {
         return (None, problems);
     };
     let found = read(&value);
     if found.is_none() {
-        problems.push(format!(
-            "{key} must be {must_be}, not {}",
-            as_written(&value)
+        problems.push(Problem::of_key(
+            key,
+            format!("{key} must be {must_be}, not {}", as_written(&value)),
         ));
     }
     (found, problems)
@@ -1093,8 +1175,8 @@ fn typed<T>(
 fn string(
     key: &str,
     value: Option<toml::Value>,
-    problems: Vec<String>,
-) -> (Option<String>, Vec<String>) {
+    problems: Vec<Problem>,
+) -> (Option<String>, Vec<Problem>) {
     let text = |value: &toml::Value| value.as_str().map(str::to_string);
     typed(key, value, "a string", text, problems)
 }
@@ -1104,17 +1186,20 @@ fn string(
 fn switch(
     key: &str,
     value: Option<toml::Value>,
-    problems: Vec<String>,
-) -> (Option<bool>, Vec<String>) {
+    problems: Vec<Problem>,
+) -> (Option<bool>, Vec<Problem>) {
     typed(key, value, "true or false", toml::Value::as_bool, problems)
 }
 
-/// The problem with `value` for the key `name`, which must lie in `range`.
-fn range_problem(name: &str, value: i64, range: RangeInclusive<impl fmt::Display>) -> String {
-    format!(
-        "{name} must be from {} to {}, not {value}",
-        range.start(),
-        range.end()
+/// The problem with `value`, the value of `key`, which must lie in `range`.
+fn range_problem(key: &str, value: i64, range: RangeInclusive<impl fmt::Display>) -> Problem {
+    Problem::of_key(
+        key,
+        format!(
+            "{key} must be from {} to {}, not {value}",
+            range.start(),
+            range.end()
+        ),
     )
 }
 
@@ -1157,36 +1242,6 @@ struct File {
     cursor: Option<CursorTable>,
     // `toml::Value` for the reason of `theme_mode`.
     env: Option<BTreeMap<String, toml::Value>>,
-}
-
-impl File {
-    /// The keys of the settings sheet's rows that the file sets.
-    fn set_keys(&self) -> Vec<&'static str> {
-        let font = self.font.as_ref();
-        let theme = self.theme.as_ref();
-        [
-            (FONT_FAMILY, font.is_some_and(|font| font.family.is_some())),
-            (FONT_SIZE, font.is_some_and(|font| font.size.is_some())),
-            (THEME_MODE, self.theme_mode.is_some()),
-            (
-                Appearance::Light.theme_key(),
-                theme.is_some_and(|theme| theme.light.is_some()),
-            ),
-            (
-                Appearance::Dark.theme_key(),
-                theme.is_some_and(|theme| theme.dark.is_some()),
-            ),
-            (SHELL, self.shell.is_some()),
-            (SHELL_INTEGRATION, self.shell_integration.is_some()),
-            (OPTION_AS_META, self.option_as_meta.is_some()),
-            (EDITOR, self.editor.is_some()),
-            (CHECK_FOR_UPDATES, self.check_for_updates.is_some()),
-            (NOTIFY_AFTER_SECONDS, self.notify_after_seconds.is_some()),
-        ]
-        .into_iter()
-        .filter_map(|(key, is_set)| is_set.then_some(key))
-        .collect()
-    }
 }
 
 #[derive(Deserialize, Default)]
