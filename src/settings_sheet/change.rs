@@ -7,15 +7,20 @@ use crate::keys::OptionKey;
 use crate::shell_integration::ShellIntegration;
 use crate::themes::{Appearance, ThemeMode};
 
-/// What Enter on a row asks of the sheet.
+/// What the sheet's view carries out after a key, a click or the keyboard leaving a field.
+/// Enter on a row asks one of `Write`, `Edit`, `ChooseTheme` and `OpenConfig`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Step {
+    /// Nothing but drawing the sheet again: the selection moved, or a field closed.
+    Redraw,
     Write(Setting, Written),
     /// A text field takes the row's place, with the row's value.
     Edit(Setting),
     /// "Choose theme" opens on the list of the appearance.
     ChooseTheme(Appearance),
     OpenConfig,
+    /// The sheet closes.
+    Dismiss,
 }
 
 /// What Enter on `row` does with the values in `config`: a choice writes its next value, a
