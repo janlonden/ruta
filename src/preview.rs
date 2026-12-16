@@ -1,5 +1,5 @@
 //! What the preview shows for a file or a change: text, Rendered Markdown, an image, a diff or
-//! a message, and what Find and Esc do to it. This module is in the pure core, and
+//! a message, and what a reload, Find and Esc do to it. This module is in the pure core, and
 //! `preview/read.rs` in the edge reads the file or runs git.
 
 use std::path::{Path, PathBuf};
@@ -249,6 +249,47 @@ impl MarkdownForm {
             MarkdownForm::Rendered => MarkdownForm::Source,
             MarkdownForm::Source => MarkdownForm::Rendered,
         }
+    }
+}
+
+/// What happens to the body of the preview.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum BodyChange {
+    /// The body stays as it is.
+    Nothing,
+    /// The editor takes the new text. It keeps its scroll, and the mark stays on its line
+    /// number (`docs/design.md`, Sidebar and Look).
+    Text,
+    /// The body gets a new view. Rendered Markdown keeps its scroll when it follows Rendered
+    /// Markdown (`docs/design.md`, Rendered Markdown).
+    View,
+    /// The image at this path was read again or is gone, so the body gets a new view and
+    /// GPUI's decode of the old file is dropped.
+    Image(PathBuf),
+}
+
+/// What a reload does to the body of a preview that showed `before`, or `None` while it still
+/// loaded, and that shows `now` after it, with a Markdown file in `form`.
+#[must_use]
+pub(crate) fn reload(before: Option<&Preview>, now: &Preview, form: MarkdownForm) -> BodyChange {
+    // The path of a changed image is the same, so this comes before the comparison.
+    if let Some(path) = before.and_then(Preview::image_path) {
+        return BodyChange::Image(path.to_path_buf());
+    }
+    if before == Some(now) {
+        return BodyChange::Nothing;
+    }
+    let same_editor = match now {
+        Preview::Text { .. } => matches!(before, Some(Preview::Text { .. })),
+        Preview::Markdown { .. } => {
+            form == MarkdownForm::Source && matches!(before, Some(Preview::Markdown { .. }))
+        }
+        Preview::Image(_) | Preview::Diff(_) | Preview::Message(_) => false,
+    };
+    if same_editor {
+        BodyChange::Text
+    } else {
+        BodyChange::View
     }
 }
 

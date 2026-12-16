@@ -188,7 +188,7 @@ impl Shots {
     fn wait_for_preview(&mut self) {
         self.wait("the preview loads", |this, cx| {
             this.preview()
-                .is_some_and(|view| view.read(cx).preview().is_some())
+                .is_some_and(|view| view.read(cx).content(cx).preview().is_some())
         });
         self.settle(500);
     }

@@ -13,10 +13,9 @@ use crate::look;
 use crate::position::Position;
 use crate::preview;
 
-/// The line that the preview opened at, and its row in the editor's text (`docs/design.md`,
+/// The row in the editor's text of the line that the preview opened at (`docs/design.md`,
 /// Look).
 pub(super) struct Mark {
-    at: Position,
     /// The marked row, counted from 0, which the gray under the editor reads every frame.
     row: Rc<Cell<usize>>,
     /// Whether the editor has yet to scroll the row into its place, which it can only once it
@@ -25,40 +24,32 @@ pub(super) struct Mark {
 }
 
 impl Mark {
-    pub(super) fn new(at: Position) -> Mark {
-        Mark {
-            at,
-            row: Rc::default(),
-            scrolls: Rc::default(),
-        }
-    }
-
-    /// The line and the column that the link named.
-    pub(super) fn at(&self) -> Position {
-        self.at
-    }
-
-    /// Marks the row of `text` in a new `editor`, and has the preview scroll to it.
-    pub(super) fn show_in(
-        &self,
+    /// Marks the line of `at` in a new `editor` with `text`, and has the preview scroll to it.
+    pub(super) fn new(
+        at: Position,
         editor: &mut EditorState,
         text: &str,
         cx: &mut Context<EditorState>,
-    ) {
-        self.place_cursor(editor, text, cx);
-        self.scrolls.set(true);
+    ) -> Mark {
+        let mark = Mark {
+            row: Rc::default(),
+            scrolls: Rc::new(Cell::new(true)),
+        };
+        mark.place_cursor(at, editor, text, cx);
+        mark
     }
 
-    /// Puts the cursor at the start of the marked row of `text`, so Kit draws the row's number
+    /// Puts the cursor at the start of the row of `text` that `at` names, so Kit draws the row's number
     /// in the text color, as for the current line. It doesn't take the keyboard, as
     /// `set_cursor_position` would.
     pub(super) fn place_cursor(
         &self,
+        at: Position,
         editor: &mut EditorState,
         text: &str,
         cx: &mut Context<EditorState>,
     ) {
-        let row = preview::marked_row(text, self.at.line);
+        let row = preview::marked_row(text, at.line);
         self.row.set(row);
         let start = editor.text().line_start_offset(row);
         editor.set_selected_range(start..start, cx);

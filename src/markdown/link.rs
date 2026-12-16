@@ -1,5 +1,5 @@
 //! Where a link in Rendered Markdown leads (`docs/design.md`, Rendered Markdown). This module is
-//! in the pure core. The caller looks at the file system, and `preview_view` follows the link.
+//! in the pure core. The caller looks at the file system, and `preview_content` follows the link.
 
 use std::collections::HashMap;
 use std::ops::Range;

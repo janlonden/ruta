@@ -465,7 +465,7 @@ fn preview(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Opt
     window
         .read_with(cx, |this, cx| {
             this.preview()
-                .and_then(|view| view.read(cx).preview().cloned())
+                .and_then(|view| view.read(cx).content(cx).preview().cloned())
         })
         .unwrap()
 }

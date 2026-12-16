@@ -636,7 +636,7 @@ mod screenshots {
 
     fn has_preview(this: &RutaWindow, cx: &App) -> bool {
         this.preview()
-            .is_some_and(|view| view.read(cx).preview().is_some())
+            .is_some_and(|view| view.read(cx).content(cx).preview().is_some())
     }
 
     #[test]

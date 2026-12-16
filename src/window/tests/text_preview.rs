@@ -115,12 +115,15 @@ mod screenshots {
         dispatch(&mut cx, window, OpenEntry);
         wait_until("the file loads", &mut cx, window, |this, cx| {
             this.preview()
-                .is_some_and(|view| view.read(cx).preview().is_some())
+                .is_some_and(|view| view.read(cx).content(cx).preview().is_some())
         });
         let markdown = window
             .read_with(&cx, |this, cx| {
                 this.preview().is_some_and(|view| {
-                    matches!(view.read(cx).preview(), Some(Preview::Markdown { .. }))
+                    matches!(
+                        view.read(cx).content(cx).preview(),
+                        Some(Preview::Markdown { .. })
+                    )
                 })
             })
             .unwrap();

@@ -96,9 +96,9 @@ impl WindowSidebar {
                 SidebarEvent::Leave => this.leave_sidebar(window, cx),
             });
         let sidebar_changes = cx.observe(&view, |_, _, cx| cx.notify());
-        let listings = cx.subscribe_in(&listing, window, |this, _, _: &Listed, window, cx| {
+        let listings = cx.subscribe_in(&listing, window, |this, _, _: &Listed, _, cx| {
             if let Some(preview) = this.preview().cloned() {
-                preview.update(cx, |preview, cx| preview.refresh_change(window, cx));
+                preview.update(cx, PreviewView::refresh_change);
             }
         });
         WindowSidebar {
@@ -303,7 +303,7 @@ impl RutaWindow {
     /// The file in the preview, or the selected entry of the sidebar.
     fn current_path(&self, cx: &Context<Self>) -> Option<std::path::PathBuf> {
         match self.preview() {
-            Some(preview) => Some(preview.read(cx).path().to_path_buf()),
+            Some(preview) => Some(preview.read(cx).path(cx).to_path_buf()),
             None => self.sidebar(cx).selected_path(),
         }
     }
@@ -344,7 +344,7 @@ impl RutaWindow {
         };
         let at = self
             .preview()
-            .and_then(|preview| preview.read(cx).marked_at());
+            .and_then(|preview| preview.read(cx).marked_at(cx));
         let root = self.root(cx);
         self.open_in_editor_from(root.as_deref(), &path, at, window, cx);
     }
