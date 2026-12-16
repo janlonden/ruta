@@ -65,7 +65,7 @@ fn a_click_on_a_relative_link_opens_the_other_markdown_file_rendered() {
     });
     let path = window
         .read_with(&cx, |this, cx| {
-            this.preview().unwrap().read(cx).path().to_path_buf()
+            this.preview().unwrap().read(cx).path(cx).to_path_buf()
         })
         .unwrap();
     assert_eq!(path, repo.join("docs/guide.md"));

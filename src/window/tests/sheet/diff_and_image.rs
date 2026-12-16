@@ -71,7 +71,7 @@ fn open_first_change(
     dispatch(&mut cx, window, OpenEntry);
     wait_until("the preview loads", &mut cx, window, |this, cx| {
         this.preview()
-            .is_some_and(|view| view.read(cx).preview().is_some())
+            .is_some_and(|view| view.read(cx).content(cx).preview().is_some())
     });
     (cx, window)
 }

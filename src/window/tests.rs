@@ -22,8 +22,7 @@ use crate::command::Platform;
 use crate::config::{COLUMNS, Config, ROWS};
 use crate::grid::Rect;
 use crate::grid::tests::rect;
-use crate::preview::Preview;
-use crate::preview_view::Search;
+use crate::preview::{Preview, Search};
 use crate::shell_host::Listener;
 use crate::shell_host_connection::connect_to_test_host;
 use crate::sidebar::Entry;
@@ -467,7 +466,7 @@ fn preview(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Opt
     window
         .read_with(cx, |this, cx| {
             this.preview()
-                .and_then(|view| view.read(cx).preview().cloned())
+                .and_then(|view| view.read(cx).content(cx).preview().cloned())
         })
         .unwrap()
 }

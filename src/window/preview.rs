@@ -1,0 +1,110 @@
+//! The preview in a window: its open, its close and its sheet over the grid, from
+//! `docs/design.md`, sections "Sidebar" and "Look". This module is in the shell.
+
+#[cfg(test)]
+use gpui::App;
+use gpui::{
+    Context, Entity, Focusable, IntoElement, MouseButton, Window, container_query, div, prelude::*,
+    px,
+};
+
+use super::RutaWindow;
+use super::sidebar::hand_off;
+use crate::look::{self, PADDING, PREVIEW_BAR_HEIGHT, SHEET_WIDTH, VEIL_OPACITY};
+use crate::menu::Handoff;
+use crate::over_grid::{Opener, Transition};
+use crate::position::Position;
+use crate::preview::SheetRoom;
+use crate::preview_view::{PreviewEvent, PreviewView};
+
+impl RutaWindow {
+    /// How the diff in the preview shows, or `None` while the preview shows no diff.
+    #[cfg(test)]
+    pub(crate) fn diff_form(&self, cx: &App) -> Option<crate::preview::DiffForm> {
+        self.preview()?.read(cx).diff_form(cx)
+    }
+
+    /// The preview, while it is open.
+    pub(super) fn preview(&self) -> Option<&Entity<PreviewView>> {
+        self.over_grid.preview().map(|open| &open.view)
+    }
+
+    /// Whether the preview or its read-only editor has the keyboard.
+    pub(super) fn preview_has_keyboard(&self, window: &Window, cx: &Context<Self>) -> bool {
+        self.preview()
+            .is_some_and(|view| view.read(cx).focus_handle(cx).contains_focused(window, cx))
+    }
+
+    /// Opens the preview of `target` over the grid, at the line of `at` when a link names one.
+    /// `opener` says where the keyboard goes when it closes.
+    pub(super) fn open_preview(
+        &mut self,
+        target: crate::sidebar::Target,
+        at: Option<Position>,
+        opener: Opener,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(root) = self.root(cx) else {
+            return;
+        };
+        let view = cx.new(|cx| PreviewView::new(target, at, &root, window, cx));
+        let subscribed = Self::open_subscribed_view(
+            view,
+            window,
+            cx,
+            |this, event: &PreviewEvent, window, cx| match event {
+                PreviewEvent::Close => this.close_preview(window, cx),
+                // The system's default app of a folder is the file manager, which opens the
+                // folder itself. "Show in file manager" would select it in its parent.
+                PreviewEvent::OpenFolder(path) => {
+                    hand_off(Handoff::OpenWithDefaultApp, path, cx);
+                }
+            },
+        );
+        self.change_over_grid(Transition::OpenPreview(subscribed, opener), window, cx);
+    }
+
+    /// Closes the preview and gives the keyboard back to where the preview opened from.
+    pub(super) fn close_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.change_over_grid(Transition::ClosePreview, window, cx);
+    }
+
+    /// The preview's sheet in the middle of the grid, over a veil that lets the terminals show
+    /// through and takes their clicks (`docs/design.md`, Look). A click on the veil closes the
+    /// preview, as Esc does. The sheet's width depends on the room inside the veil's margins,
+    /// so the sheet is laid out once GPUI knows that room.
+    pub(super) fn render_preview(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
+        let view = self.preview()?.clone();
+        let buttons = [MouseButton::Left];
+        let room = container_query(move |room, window, cx| {
+            // An update and not a read, because the decode of an image needs the app mutably.
+            let fit = view.update(cx, |view, cx| view.sheet_fit(window, cx));
+            let width = SheetRoom {
+                usual: look::scaled(SHEET_WIDTH, cx),
+                widest: f32::from(room.width),
+                body_height: f32::from(room.height)
+                    - look::scaled(PREVIEW_BAR_HEIGHT, cx)
+                    - look::scaled(PREVIEW_BAR_HEIGHT, cx),
+                body_padding: PADDING,
+            }
+            .sheet_width(fit);
+            let sheet = look::sheet(cx)
+                .debug_selector(|| "preview-sheet".into())
+                .h_full()
+                .w(px(width))
+                .child(view);
+            div()
+                .size_full()
+                .flex()
+                .justify_center()
+                .child(super::keeps_presses(sheet, &buttons))
+        });
+        let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
+        Some(
+            Self::sheet_layer(&buttons, Self::close_preview, cx)
+                .bg(veil)
+                .child(room),
+        )
+    }
+}

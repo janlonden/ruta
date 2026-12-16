@@ -3,7 +3,7 @@
 use gpui::TestAppContext;
 
 use super::*;
-use crate::preview_view::Search;
+use crate::preview::Search;
 
 /// The source text that the preview's editor shows, or `None` without it.
 fn source_text(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<String> {

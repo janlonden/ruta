@@ -337,3 +337,117 @@ fn markdown_opens_rendered_and_as_source_when_a_link_names_a_line() {
     };
     assert_eq!(MarkdownForm::opening(Some(at)), MarkdownForm::Source);
 }
+
+#[test]
+fn find_on_rendered_markdown_shows_the_source_before_it_opens_the_search_row() {
+    assert_eq!(
+        find(Some(MarkdownForm::Rendered), None),
+        Find::OpenRowOnSource
+    );
+}
+
+#[test]
+fn find_on_a_text_or_the_source_of_a_markdown_file_opens_the_search_row() {
+    assert_eq!(find(None, Some(Search::Closed)), Find::OpenRow);
+    assert_eq!(
+        find(Some(MarkdownForm::Source), Some(Search::Closed)),
+        Find::OpenRow
+    );
+}
+
+#[test]
+fn find_with_the_search_row_open_selects_its_query() {
+    assert_eq!(find(None, Some(Search::Open)), Find::SelectQuery);
+    assert_eq!(
+        find(Some(MarkdownForm::Source), Some(Search::Open)),
+        Find::SelectQuery
+    );
+}
+
+#[test]
+fn find_on_a_preview_without_text_does_nothing() {
+    assert_eq!(find(None, None), Find::Nothing);
+}
+
+#[test]
+fn esc_closes_the_search_row_before_the_preview() {
+    assert_eq!(close(Some(Search::Open)), Close::SearchRow);
+}
+
+#[test]
+fn esc_closes_the_preview_when_no_search_row_is_open() {
+    assert_eq!(close(Some(Search::Closed)), Close::Preview);
+    assert_eq!(close(None), Close::Preview);
+}
+
+/// A text file with `text`.
+fn text(text: &str) -> Preview {
+    shown(Path::new("a.txt"), text.as_bytes())
+}
+
+/// A Markdown file with `text`.
+fn markdown(text: &str) -> Preview {
+    shown(Path::new("a.md"), text.as_bytes())
+}
+
+/// What the preview shows once its file is deleted.
+fn deleted() -> Preview {
+    of_missing(Path::new("a"), Path::new(""), Load::Reload)
+}
+
+/// What a reload does to the body of a preview that showed `before`, with a Markdown file as
+/// Rendered Markdown.
+fn reloaded(before: &Preview, now: &Preview) -> BodyChange {
+    reload(Some(before), now, MarkdownForm::Rendered)
+}
+
+#[test]
+fn a_reload_that_reads_the_same_changes_nothing() {
+    let diff = Preview::Diff("+a\n".into());
+    for preview in [text("a"), markdown("a"), diff, deleted()] {
+        assert_eq!(reloaded(&preview, &preview), BodyChange::Nothing);
+    }
+}
+
+#[test]
+fn a_changed_text_and_a_changed_source_give_the_editor_new_text() {
+    assert_eq!(reloaded(&text("a"), &text("b")), BodyChange::Text);
+    assert_eq!(
+        reload(Some(&markdown("a")), &markdown("b"), MarkdownForm::Source),
+        BodyChange::Text
+    );
+}
+
+#[test]
+fn a_reload_of_anything_else_makes_another_view() {
+    let diff = |line: &str| Preview::Diff(format!("+{line}\n"));
+    for (before, now) in [
+        (markdown("a"), markdown("b")),
+        (diff("a"), diff("b")),
+        (text("a"), deleted()),
+        (deleted(), text("a")),
+        (deleted(), Preview::Image("a.png".into())),
+    ] {
+        assert_eq!(
+            reloaded(&before, &now),
+            BodyChange::View,
+            "{before:?} {now:?}"
+        );
+    }
+}
+
+#[test]
+fn a_file_that_changes_before_the_preview_has_loaded_makes_a_view() {
+    assert_eq!(
+        reload(None, &text("a"), MarkdownForm::Rendered),
+        BodyChange::View
+    );
+}
+
+#[test]
+fn an_image_that_is_read_again_or_is_gone_drops_its_decode() {
+    let image = Preview::Image("shot.png".into());
+    let read_again = BodyChange::Image("shot.png".into());
+    assert_eq!(reloaded(&image, &image), read_again);
+    assert_eq!(reloaded(&image, &deleted()), read_again);
+}

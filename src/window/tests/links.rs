@@ -201,7 +201,7 @@ pub(super) fn preview_path(
     window
         .read_with(cx, |this, cx| {
             this.preview()
-                .map(|view| view.read(cx).path().to_path_buf())
+                .map(|view| view.read(cx).path(cx).to_path_buf())
         })
         .unwrap()
 }

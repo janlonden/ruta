@@ -1392,6 +1392,7 @@ mod minimized;
 mod mouse;
 mod notifications;
 mod over_grid;
+mod preview;
 mod search_in_files;
 mod settings_sheet;
 mod sidebar;
