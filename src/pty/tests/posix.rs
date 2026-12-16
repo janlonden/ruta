@@ -15,7 +15,18 @@ use crate::shell_host::tests::shared_connection;
 use crate::shell_integration::ExitStatus;
 use crate::testing::{self, sh, wait_for};
 
-/// Starts `/bin/sh` in `folder` on a PTY of `size` in the shell host that the tests share.
+/// Waits until `pty` shows the prompt of `/bin/sh`. A line typed before it is echoed before it,
+/// and the prompt then starts the line that the command prints on.
+fn wait_for_prompt(pty: &Pty) {
+    testing::wait_for_showing(
+        "the shell shows its prompt",
+        || screen_text(pty).contains('$'),
+        || format!("the screen shows:\n{}", screen_text(pty)),
+    );
+}
+
+/// Starts `/bin/sh` in `folder` on a PTY of `size` in the shell host that the tests share, and
+/// waits for its prompt.
 fn spawn(folder: &Path, size: Size) -> anyhow::Result<(Pty, UnboundedReceiver<FeedEvent>)> {
     spawn_with_env(folder, size, &BTreeMap::new())
 }
@@ -30,18 +41,15 @@ fn spawn_with_env(
         env: env.clone(),
         ..testing::shell_start(sh(), folder, size)
     };
-    Pty::spawn(&shared_connection(), start)
+    let (pty, events) = Pty::spawn(&shared_connection(), start)?;
+    wait_for_prompt(&pty);
+    Ok((pty, events))
 }
 
 #[test]
 fn the_shell_starts_in_the_given_folder() {
     let folder = testing::folder("folder");
     let (pty, _events) = spawn(&folder, SIZE).unwrap();
-    // A line typed before the first prompt is echoed before it, and the prompt then starts
-    // the line that pwd prints on.
-    wait_for("the shell shows its prompt", || {
-        screen_text(&pty).contains('$')
-    });
     pty.write(b"pwd\r".to_vec());
     let expected = folder.to_string_lossy().into_owned();
     testing::wait_for_showing(
@@ -139,10 +147,9 @@ fn a_test_shell_keeps_its_history_in_the_folder_of_the_run_and_not_in_the_home_f
     };
     let (pty, mut events) = spawn_with_env(&folder, wide, &env).unwrap();
     pty.write(b"printf '<%s>\\n' \"$HISTFILE\"\r".to_vec());
-    // A shell that starts after the command was typed prints its prompt before the path.
     let printed = || {
         screen_text(&pty).lines().find_map(|line| {
-            let (_, path) = line.trim_end().strip_suffix('>')?.split_once('<')?;
+            let path = line.trim_end().strip_prefix('<')?.strip_suffix('>')?;
             Some(path.to_string())
         })
     };
@@ -243,6 +250,7 @@ fn a_test_shell_holds_no_pipe_of_a_child_that_another_thread_starts() {
             .map(|_| Pty::spawn(&connection, start()).unwrap().0)
             .collect();
         for shell in &shells {
+            wait_for_prompt(shell);
             shell.write(PRINT_HELD_PIPES.to_vec());
         }
         testing::wait_for("every shell checks its file descriptors", || {
@@ -267,11 +275,8 @@ fn a_test_shell_holds_no_pipe_of_a_child_that_another_thread_starts() {
 #[test]
 fn a_resize_reaches_the_program() {
     let (mut pty, _events) = spawn(&testing::folder("resize"), SIZE).unwrap();
-    // Before readline shows a prompt it reads the PTY's size and writes it back, and a resize
-    // in between is lost (`docs/facts.md`, Shells' startup).
-    wait_for("the shell shows its prompt", || {
-        screen_text(&pty).contains('$')
-    });
+    // `spawn` waited for the prompt. Before readline shows it, it reads the PTY's size and
+    // writes it back, and a resize in between is lost (`docs/facts.md`, Shells' startup).
     pty.resize(Size {
         columns: 100,
         lines: 30,
@@ -441,12 +446,10 @@ fn a_folder_that_the_shell_reports_reaches_its_terminal_and_the_text_around_it_t
     wait_for("the first report arrives", || {
         pty.reported_folder() == Some(PathBuf::from("/tmp/re ported"))
     });
-    // A shell that starts after the command arrives prints its prompt after the echo, so the
-    // output can follow the prompt on its line.
     wait_for("the text around the report shows", || {
         screen_text(&pty)
             .lines()
-            .any(|line| line.trim_end().ends_with("<before><after>"))
+            .any(|line| line.trim_end() == "<before><after>")
     });
     report_folder(&pty, "/reported/second");
     wait_for("the second report arrives", || {
@@ -497,6 +500,7 @@ fn a_shell_that_prints_without_pause_holds_up_no_other_shell() {
     let connection = crate::shell_host::tests::connection();
     let start = |name: &str| testing::shell_start(sh(), &testing::folder(name), SIZE);
     let (flood, _flood_events) = Pty::spawn(&connection, start("flood")).unwrap();
+    wait_for_prompt(&flood);
     flood.write(b"yes\r".to_vec());
     wait_for("yes prints", || {
         screen_text(&flood)
@@ -504,6 +508,7 @@ fn a_shell_that_prints_without_pause_holds_up_no_other_shell() {
             .any(|line| line.trim_end() == "y")
     });
     let (other, _other_events) = Pty::spawn(&connection, start("beside-flood")).unwrap();
+    wait_for_prompt(&other);
     other.write(b"echo be$((1 + 1))side\r".to_vec());
     wait_for("the other shell answers", || {
         screen_text(&other)
