@@ -1,8 +1,8 @@
 //! The shell host: the `ruta` process that owns the shells, and a window's connection to it
 //! (`docs/adr/0008-a-shell-host-keeps-the-shells-running-after-ruta-quits.md`). A window talks
-//! to it over a Unix socket on macOS and Linux, and over a named pipe on Windows. `parsed`,
-//! `protocol` with its `shell_start`, `screens`, `socket` and `terminal_file` are in the pure
-//! core, and this file, `connection`, `files`, `other_version`, `output_state`, `pipe`,
+//! to it over a Unix socket on macOS and Linux, and over a named pipe on Windows. `hosted_shells`,
+//! `parsed`, `protocol` with its `shell_start`, `screens`, `socket` and `terminal_file` are in
+//! the pure core, and this file, `connection`, `files`, `other_version`, `output_state`, `pipe`,
 //! `serve` and `session_end` are in the edge layer.
 
 use std::ffi::OsString;
@@ -18,6 +18,7 @@ use anyhow::Context;
 
 mod connection;
 mod files;
+mod hosted_shells;
 mod other_version;
 mod output_state;
 mod parsed;

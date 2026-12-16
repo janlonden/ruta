@@ -1,6 +1,7 @@
-//! The shell host's process: it listens on the socket, owns the shells, keeps a parsed terminal
-//! of each and answers the windows that connect. It knows no grid and no arrangement (ADR 0008,
-//! ADR 0009). This module is in the edge layer.
+//! The shell host's process: it listens on the socket, owns the PTYs of the shells and answers
+//! the windows that connect. `hosted_shells` holds the shells and the windows and decides what
+//! follows each event, and this module carries that out on its threads, under its locks. It
+//! knows no grid and no arrangement (ADR 0008, ADR 0009). This module is in the edge layer.
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -12,21 +13,13 @@ use std::time::{Duration, Instant, SystemTime};
 use anyhow::Context;
 
 use super::files;
-use super::parsed::{Delivery, ParsedTerminal};
-use super::protocol::{
-    self, HostId, ListedShell, RequestId, RunningShells, ShellId, ShellStart, ToHost, ToWindow,
-    VERSION,
+use super::hosted_shells::{
+    AfterMessage, HostedShell, HostedShells, NextWrite, WindowFrame, WindowId,
 };
-use super::terminal_file::{self, Occasion, TerminalFile};
+use super::protocol::{HostId, RequestId, ShellId, ShellStart, ToHost, ToWindow};
+use super::terminal_file::Occasion;
 use super::{Frames, Stream, StreamListener};
-use crate::claude_session::SessionId;
 use crate::pty::hosted::{self, PtyControl, ShellOutput};
-use crate::shell_program::Shell;
-use crate::terminal_size::Size;
-
-/// The number the shell host gives a window's connection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-struct WindowId(u64);
 
 /// Binds the socket at `socket` in a folder that only the current user can open, or returns
 /// `None` when another shell host already listens there.
@@ -80,8 +73,11 @@ pub(crate) fn serve(
     watch: impl FnOnce(SessionEnd),
 ) {
     let host = Arc::new(Host {
-        id: new_host_id(),
-        registry: Mutex::new(Registry::default()),
+        registry: Mutex::new(Registry {
+            shells: HostedShells::new(new_host_id()),
+            controls: HashMap::new(),
+            windows: HashMap::new(),
+        }),
         next: Mutex::new(()),
         socket: socket.to_path_buf(),
         startup_files: write_startup_files(socket),
@@ -97,7 +93,7 @@ pub(crate) fn serve(
         .spawn(move || writer.write_when_due());
     watch(SessionEnd(Arc::clone(&host)));
     for stream in listener.incoming() {
-        if host.lock().done {
+        if host.lock().shells.is_done() {
             break;
         }
         // A failed accept leaves the listener as it was.
@@ -144,7 +140,7 @@ impl SessionEnd {
     /// Writes the file of every terminal, and keeps every file from then on, so that the shells that the system ends next come back at the next launch
     /// (`docs/design.md`, Windows and quitting).
     pub(crate) fn write_every_terminal(&self) {
-        self.0.lock().session_ended = true;
+        self.0.lock().shells.session_ends();
         self.0.write(Occasion::SessionEnds);
     }
 
@@ -152,13 +148,12 @@ impl SessionEnd {
     /// another program stopped.
     #[cfg(windows)]
     pub(crate) fn go_on(&self) {
-        self.0.lock().session_ended = false;
+        self.0.lock().shells.session_goes_on();
     }
 }
 
 /// The shell host's shells and windows, shared by the threads of the windows and the shells.
 struct Host {
-    id: HostId,
     registry: Mutex<Registry>,
     /// Taken before `registry`, so that a thread that waits for the registry gets it before
     /// the thread that held it takes it again. The thread that parses a shell's output takes
@@ -180,62 +175,14 @@ struct Host {
     output_waits: Condvar,
 }
 
-/// The shells and the connected windows, which the threads of the windows and the shells share.
-#[derive(Default)]
+/// What the threads of the windows and the shells share.
 struct Registry {
-    shells: HashMap<ShellId, HostedShell>,
+    /// The shells and the connected windows, which decide what the shell host does.
+    shells: HostedShells,
+    /// What tells the thread of each shell. Dropping one hangs up its shell.
+    controls: HashMap<ShellId, PtyControl>,
     /// The frames for each connected window, which its writer thread sends.
     windows: HashMap<WindowId, Sender<Vec<u8>>>,
-    next_shell: u64,
-    next_window: WindowId,
-    /// Set once the last shell has ended with no window connected. The accept loop then ends.
-    done: bool,
-    /// Set at the signal of a logout or a shutdown, after which no terminal file is removed.
-    session_ended: bool,
-}
-
-/// A shell that the shell host owns.
-struct HostedShell {
-    /// Dropping it hangs up the shell.
-    control: PtyControl,
-    pid: u32,
-    size: Size,
-    /// The lines of scrollback that `parsed` keeps, which a window that attaches the shell
-    /// keeps too.
-    scrollback: usize,
-    /// The program that the shell's start named.
-    program: Shell,
-    parsed: ParsedTerminal,
-    /// The window that receives the shell's output.
-    window: Option<WindowId>,
-    /// The last folder the shell reported through shell integration (ADR 0005), with its
-    /// links resolved, which the terminal doesn't keep.
-    folder: Option<PathBuf>,
-    /// The last folder the shell reported, as the shell wrote it.
-    written_folder: Option<PathBuf>,
-    /// When the latest output that the shell's file lacks arrived, or `None` when the file
-    /// has all of it.
-    last_unwritten_output: Option<Instant>,
-    /// The Claude Code session that the window last named for the shell's foreground.
-    claude_session: Option<SessionId>,
-}
-
-impl HostedShell {
-    /// The folder that the shell reported as `written` in a read, with its links resolved,
-    /// when it differs from the one it reported before, which it then keeps. A shell with
-    /// integration reports its folder at each prompt, and the resolve reads the disk on the
-    /// output thread under the registry's lock, so only a report that the shell wrote
-    /// differently from the last one is resolved.
-    fn new_folder(&mut self, written: Option<PathBuf>) -> Option<PathBuf> {
-        let written = written.filter(|written| self.written_folder.as_ref() != Some(written))?;
-        let folder = without_links(written.clone());
-        self.written_folder = Some(written);
-        if self.folder.as_ref() == Some(&folder) {
-            return None;
-        }
-        self.folder = Some(folder.clone());
-        Some(folder)
-    }
 }
 
 /// `folder`, which a shell reported, with its links resolved, as the process probe tells a
@@ -254,38 +201,13 @@ fn without_links(folder: PathBuf) -> PathBuf {
     folder
 }
 
-/// Whether output that goes to `window` reaches one.
-fn delivery_to(window: Option<WindowId>) -> Delivery {
-    match window {
-        Some(_) => Delivery::Sent,
-        None => Delivery::Kept,
-    }
-}
-
 impl Registry {
-    fn send(&self, window: WindowId, message: &ToWindow) {
-        self.send_frame(window, message.encode());
-    }
-
-    fn send_frame(&self, window: WindowId, frame: Vec<u8>) {
-        if let Some(frames) = self.windows.get(&window) {
+    fn send(&self, frame: WindowFrame) {
+        if let Some(frames) = self.windows.get(&frame.window) {
             // The send fails only once the window's writer has stopped, and then the window
             // has gone and its reader removes it.
-            let _ = frames.send(frame);
+            let _ = frames.send(frame.frame);
         }
-    }
-
-    /// The connected window that receives the output of the shell `id`.
-    fn window_of(&self, id: ShellId) -> Option<WindowId> {
-        self.shells
-            .get(&id)
-            .and_then(|shell| shell.window)
-            .filter(|window| self.windows.contains_key(window))
-    }
-
-    /// Whether the shell host has nothing left to do (`docs/design.md`, Windows and quitting).
-    fn is_idle(&self) -> bool {
-        self.shells.is_empty() && self.windows.is_empty()
     }
 }
 
@@ -297,15 +219,11 @@ impl Host {
 
     /// Ends the accept loop once the shell host is idle.
     fn end_when_idle(&self) {
-        let ended = {
-            let mut registry = self.lock();
-            registry.done = registry.done || registry.is_idle();
-            registry.done
-        };
+        let ended = self.lock().shells.end_when_idle();
         if ended {
             self.output_waits.notify_all();
-            // The accept loop reads `done` after its next accept, which this connection
-            // makes. Should it fail, the socket is already gone.
+            // The accept loop reads whether the shell host is done after its next accept,
+            // which this connection makes. Should it fail, the socket is already gone.
             let _ = Stream::connect(&self.socket);
         }
     }
@@ -313,31 +231,25 @@ impl Host {
     /// Writes the file of each terminal when it is due, until the shell host is done.
     fn write_when_due(&self) {
         let mut registry = self.lock();
-        while !registry.done {
+        loop {
             let now = Instant::now();
-            let due = terminal_file::next_due(
-                registry
-                    .shells
-                    .values()
-                    .map(|shell| shell.last_unwritten_output),
-                self.quiet,
-            );
-            registry = match due {
-                Some(due) if due <= now => {
+            registry = match registry.shells.next_write(now, self.quiet) {
+                NextWrite::Now => {
                     drop(registry);
                     self.write(Occasion::At(now));
                     self.lock()
                 }
-                Some(due) => {
+                NextWrite::After(wait) => {
                     self.output_waits
-                        .wait_timeout(registry, due - now)
+                        .wait_timeout(registry, wait)
                         .unwrap_or_else(PoisonError::into_inner)
                         .0
                 }
-                None => self
+                NextWrite::AfterOutput => self
                     .output_waits
                     .wait(registry)
                     .unwrap_or_else(PoisonError::into_inner),
+                NextWrite::Never => return,
             };
         }
     }
@@ -346,50 +258,24 @@ impl Host {
     fn write(&self, occasion: Occasion) {
         let _disk = crate::locking::lock(&self.disk);
         let saved = SystemTime::now();
-        let files: Vec<(ShellId, TerminalFile)> = {
-            let mut registry = self.lock();
-            let files: Vec<(ShellId, TerminalFile)> = registry
-                .shells
-                .iter_mut()
-                .filter(|(_, shell)| {
-                    terminal_file::is_due(shell.last_unwritten_output, occasion, self.quiet)
-                })
-                .map(|(&id, shell)| {
-                    let file = TerminalFile {
-                        saved,
-                        text: shell.parsed.text(),
-                        claude_session: shell.claude_session.clone(),
-                    };
-                    (id, file)
-                })
-                .collect();
-            for (id, _) in &files {
-                if let Some(shell) = registry.shells.get_mut(id) {
-                    shell.last_unwritten_output = None;
-                }
-            }
-            files
-        };
-        for (id, file) in files {
-            let name = terminal_file::file_name(self.id, id);
+        let files = self
+            .lock()
+            .shells
+            .take_due_files(occasion, self.quiet, saved);
+        for (name, file) in files {
             // A write that fails leaves the file of the write before, and the shell host has
             // no window to tell. The next output of the shell tries again.
             let _ = files::write_terminal(&self.terminals, &name, &file);
         }
     }
 
-    /// Removes the files of the shells `ended`, unless the session has ended, after which the
-    /// system ends the shells and their files are for the next launch.
-    fn remove_files(&self, ended: &[ShellId]) {
-        if self.lock().session_ended {
-            return;
-        }
+    /// Removes the terminal files `names`, of shells that ended.
+    fn remove_files(&self, names: &[String]) {
         let _disk = crate::locking::lock(&self.disk);
-        for &id in ended {
-            let name = terminal_file::file_name(self.id, id);
+        for name in names {
             // A file that stays shows its text once more at a launch after a restart, which
             // is all that a failed removal can do.
-            let _ = files::remove_terminal(&self.terminals, &name);
+            let _ = files::remove_terminal(&self.terminals, name);
         }
     }
 
@@ -402,8 +288,7 @@ impl Host {
         let (frames, outgoing) = mpsc::channel::<Vec<u8>>();
         let window = {
             let mut registry = self.lock();
-            let window = registry.next_window;
-            registry.next_window = WindowId(window.0 + 1);
+            let window = registry.shells.connect();
             registry.windows.insert(window, frames);
             window
         };
@@ -447,126 +332,46 @@ impl Host {
         {
             let mut registry = self.lock();
             registry.windows.remove(&window);
-            for shell in registry.shells.values_mut() {
-                if shell.window == Some(window) {
-                    shell.window = None;
-                }
-            }
+            registry.shells.disconnect(window);
         }
         self.end_when_idle();
     }
 
+    /// Does what follows `message` from `window`. A frame goes to its window and a command to
+    /// its PTY under the lock that the shells changed under, so that both keep the order of
+    /// the changes.
     fn handle(self: &Arc<Host>, window: WindowId, message: ToHost) {
-        match message {
-            ToHost::Hello { .. } => {
-                let registry = self.lock();
-                let shells = registry.shells.len() as u32;
-                registry.send(
-                    window,
-                    &ToWindow::Hello {
-                        version: VERSION,
-                        shells,
-                    },
-                );
-            }
-            ToHost::Open { request, start } => self.open(window, request, &start),
-            ToHost::Input { shell, bytes } => {
-                if let Some(shell) = self.lock().shells.get(&shell) {
-                    shell.control.write(bytes);
-                }
-            }
-            ToHost::Resize { shell, size } => {
-                if let Some(shell) = self.lock().shells.get_mut(&shell) {
-                    shell.size = size;
-                    shell.parsed.resize(size);
-                    shell.control.resize(size);
-                }
-            }
-            ToHost::End { shell } => {
-                self.lock().shells.remove(&shell);
-                self.remove_files(&[shell]);
-            }
-            ToHost::EndAll => {
-                let ended: Vec<ShellId> = self.lock().shells.drain().map(|(id, _)| id).collect();
-                self.remove_files(&ended);
-            }
-            ToHost::List { request } => {
-                let registry = self.lock();
-                let mut shells: Vec<ListedShell> = registry
-                    .shells
-                    .iter()
-                    .map(|(&id, shell)| ListedShell {
-                        shell: id,
-                        pid: shell.pid,
-                        size: shell.size,
-                        scrollback: shell.scrollback,
-                        program: shell.program.clone(),
-                    })
-                    .collect();
-                shells.sort_by_key(|listed| listed.shell);
-                let running = RunningShells {
-                    host: self.id,
-                    shells,
-                };
-                registry.send(window, &ToWindow::Shells { request, running });
-            }
-            ToHost::Attach { request, shell } => self.attach(window, request, shell),
-            ToHost::Detach { shell } => {
-                if let Some(shell) = self.lock().shells.get_mut(&shell)
-                    && shell.window == Some(window)
-                {
-                    shell.window = None;
-                }
-            }
-            ToHost::ClaudeSession { shell, session } => self.record_claude_session(shell, session),
-            ToHost::ClearScrollback { shell } => self.clear_scrollback(shell),
-            ToHost::HandOver { request } => {
-                let registry = self.lock();
-                let other = registry
-                    .windows
-                    .keys()
-                    .copied()
-                    .find(|&other| other != window);
-                if let Some(other) = other {
-                    registry.send(other, &ToWindow::OpenWindow);
-                }
-                let handed = other.is_some();
-                registry.send(window, &ToWindow::HandedOver { request, handed });
-            }
-        }
-    }
-
-    /// Keeps the Claude Code session of the shell `id` for its file.
-    fn record_claude_session(&self, id: ShellId, session: Option<SessionId>) {
         let mut registry = self.lock();
-        let Some(shell) = registry.shells.get_mut(&id) else {
-            return;
-        };
-        if shell.claude_session == session {
-            return;
-        }
-        shell.claude_session = session;
-        self.make_due(shell);
-    }
-
-    /// Drops the scrollback and the lines above the cursor from the terminal of the shell `id`,
-    /// and from its file, so that neither a window that attaches it nor a launch after a
-    /// restart shows them (`docs/design.md`, Terminal features).
-    fn clear_scrollback(&self, id: ShellId) {
-        let mut registry = self.lock();
-        let Some(shell) = registry.shells.get_mut(&id) else {
-            return;
-        };
-        shell.parsed.clear_scrollback();
-        self.make_due(shell);
-    }
-
-    /// Makes the file of `shell` due for a write, as new output does. A write that the
-    /// shell's output had made due keeps its time.
-    fn make_due(&self, shell: &mut HostedShell) {
-        if shell.last_unwritten_output.is_none() {
-            shell.last_unwritten_output = Some(Instant::now());
-            self.output_waits.notify_all();
+        let after = registry.shells.message(window, message, Instant::now());
+        match after {
+            AfterMessage::Nothing => {}
+            AfterMessage::Send(frames) => {
+                for frame in frames {
+                    registry.send(frame);
+                }
+            }
+            AfterMessage::Start { request, start } => {
+                drop(registry);
+                self.open(window, request, &start);
+            }
+            AfterMessage::Input { shell, bytes } => {
+                if let Some(control) = registry.controls.get(&shell) {
+                    control.write(bytes);
+                }
+            }
+            AfterMessage::Resize { shell, size } => {
+                if let Some(control) = registry.controls.get(&shell) {
+                    control.resize(size);
+                }
+            }
+            AfterMessage::End { shells, files } => {
+                for shell in shells {
+                    registry.controls.remove(&shell);
+                }
+                drop(registry);
+                self.remove_files(&files);
+            }
+            AfterMessage::WakeWriter => self.output_waits.notify_all(),
         }
     }
 
@@ -576,47 +381,19 @@ impl Host {
             Ok(spawned) => spawned,
             Err(error) => {
                 let problem = format!("{error:#}");
-                self.lock()
-                    .send(window, &ToWindow::NotOpened { request, problem });
+                let frame = ToWindow::NotOpened { request, problem }.encode();
+                self.lock().send(WindowFrame { window, frame });
                 return;
             }
         };
-        let pid = hosted.pid();
-        let (size, scrollback) = (start.size, start.scrollback);
-        let mut parsed = ParsedTerminal::new(size, scrollback);
-        // The window shows the text too, and the shell's first output starts the write of the
-        // terminal's file with it.
-        parsed.advance(&start.restored_text, Delivery::Sent);
+        let shell = HostedShell::started(start, hosted.pid());
         let id = {
             let mut registry = self.lock();
-            let id = ShellId(registry.next_shell);
-            registry.next_shell += 1;
-            registry.shells.insert(
-                id,
-                HostedShell {
-                    control,
-                    pid,
-                    size,
-                    scrollback,
-                    program: start.shell.clone(),
-                    parsed,
-                    window: Some(window),
-                    folder: None,
-                    written_folder: None,
-                    last_unwritten_output: None,
-                    claude_session: None,
-                },
-            );
+            let (id, opened) = registry.shells.started(window, request, shell);
+            registry.controls.insert(id, control);
             // The answer goes before the thread starts, so the window knows the shell before
             // its first output.
-            registry.send(
-                window,
-                &ToWindow::Opened {
-                    request,
-                    shell: id,
-                    pid,
-                },
-            );
+            registry.send(opened);
             id
         };
         let run = hosted.run(HostedOutput {
@@ -630,37 +407,17 @@ impl Host {
 
     /// Forgets a shell that exited, removes its file and tells its window.
     fn exited(&self, id: ShellId) {
-        {
+        let files = {
             let mut registry = self.lock();
-            let window = registry.shells.remove(&id).and_then(|shell| shell.window);
-            if let Some(window) = window {
-                registry.send(window, &ToWindow::Ended { shell: id });
+            let after = registry.shells.exited(id);
+            registry.controls.remove(&id);
+            if let Some(ended) = after.ended {
+                registry.send(ended);
             }
-        }
-        self.remove_files(&[id]);
-        self.end_when_idle();
-    }
-
-    /// Sends the state of the shell's terminal to `window`, which receives its output from now
-    /// on.
-    fn attach(&self, window: WindowId, request: RequestId, id: ShellId) {
-        let mut registry = self.lock();
-        let Some(shell) = registry.shells.get_mut(&id) else {
-            registry.send(window, &ToWindow::NotAttached { request });
-            return;
+            after.files
         };
-        shell.window = Some(window);
-        let replay = shell.parsed.take_replay();
-        let frames = protocol::replay_frames(
-            request,
-            id,
-            &replay.state,
-            replay.bell,
-            shell.folder.as_deref(),
-        );
-        for frame in frames {
-            registry.send_frame(window, frame);
-        }
+        self.remove_files(&files);
+        self.end_when_idle();
     }
 }
 
@@ -675,45 +432,21 @@ impl ShellOutput for HostedOutput {
     /// both to its window when one is connected.
     fn output(&mut self, bytes: &[u8]) -> Option<Instant> {
         let mut registry = self.host.lock();
-        let window = registry.window_of(self.id);
-        let delivery = delivery_to(window);
-        let shell = registry.shells.get_mut(&self.id)?;
-        let parsed = shell.parsed.advance(bytes, delivery);
-        let deadline = parsed.deadline;
-        let written = parsed.folder;
-        // The frame goes to the window's writer thread, which owns it until it is written, so
-        // each read gets a frame of its own, with the one copy of its bytes.
-        let frame = window.map(|_| protocol::output_frame(self.id, &parsed.forward, Vec::new()));
-        if let (Some(window), Some(frame)) = (window, frame) {
-            registry.send_frame(window, frame);
+        let after = registry
+            .shells
+            .output(self.id, bytes, Instant::now(), without_links)?;
+        for frame in [after.output, after.folder].into_iter().flatten() {
+            registry.send(frame);
         }
-        let shell = registry.shells.get_mut(&self.id)?;
-        if shell
-            .last_unwritten_output
-            .replace(Instant::now())
-            .is_none()
-        {
+        if after.wakes_writer {
             // The thread that writes the files waits for no later output than this.
             self.host.output_waits.notify_all();
         }
-        if let Some(folder) = shell.new_folder(written)
-            && let Some(window) = window
-        {
-            registry.send(
-                window,
-                &ToWindow::Folder {
-                    shell: self.id,
-                    folder,
-                },
-            );
-        }
-        deadline
+        after.deadline
     }
 
     fn end_sync(&mut self) -> Option<Instant> {
-        let mut registry = self.host.lock();
-        let delivery = delivery_to(registry.window_of(self.id));
-        registry.shells.get_mut(&self.id)?.parsed.end_sync(delivery)
+        self.host.lock().shells.end_sync(self.id)
     }
 
     fn exited(self) {
