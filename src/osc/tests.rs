@@ -6,15 +6,14 @@ const KEPT: &[&[u8]] = &[b"9", b"777", b"99"];
 /// Whether each sequence that `output` ends is cut, and how many bytes it holds.
 fn ends(output: &[u8]) -> Vec<(bool, usize)> {
     let mut sequences = Sequences::keeping(KEPT);
-    output
-        .iter()
-        .filter_map(|&byte| {
-            sequences.step(byte).map(|sequence| match sequence {
-                Sequence::Whole(bytes) => (false, bytes.len()),
-                Sequence::Cut(bytes) => (true, bytes.len()),
-            })
+    let mut rest = output.iter();
+    std::iter::from_fn(|| {
+        sequences.next_in(&mut rest).map(|sequence| match sequence {
+            Sequence::Whole(bytes) => (false, bytes.len()),
+            Sequence::Cut(bytes) => (true, bytes.len()),
         })
-        .collect()
+    })
+    .collect()
 }
 
 #[test]
@@ -39,8 +38,6 @@ fn a_sequence_of_a_number_that_the_scanner_does_not_keep_ends_nothing() {
 fn the_scanner_keeps_no_byte_of_a_sequence_of_another_number() {
     let mut sequences = Sequences::keeping(KEPT);
     let output = format!("\x1b]1337;File=inline=1:{}", "A".repeat(100_000));
-    for &byte in output.as_bytes() {
-        assert_eq!(sequences.step(byte), None);
-    }
+    assert_eq!(sequences.next_in(&mut output.as_bytes().iter()), None);
     assert_eq!(sequences.sequence, b"");
 }
