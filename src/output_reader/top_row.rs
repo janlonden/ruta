@@ -112,6 +112,8 @@ const STAND_IN: char = '.';
 // leaves an empty row in a line that it takes the cursor out of (`docs/facts.md`,
 // alacritty_terminal). On the last row the cursor changes nothing above it.
 fn prepare(grid: &mut Grid<Cell>) -> Option<Kept> {
+    // Also the rows that a taller screen took from the scrollback.
+    remove_stale_joins(grid);
     let empty_rows = empty_rows(grid);
     if empty_rows == 0 {
         return None;

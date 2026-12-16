@@ -363,6 +363,21 @@ fn a_shorter_and_wider_terminal_keeps_the_rows_under_the_cursor() {
     }
 }
 
+// A shorter and wider terminal cuts a wrapped line at its last row and leaves the wrap's mark.
+#[test]
+fn a_taller_and_narrower_terminal_keeps_two_lines_apart_that_come_from_the_scrollback() {
+    let mut shown =
+        Shown::printing(size(10, 4), "\x1b[3;1Habcdefghijklmnop\x1b[1;1H").resized(20, 3);
+    assert_eq!(shown.rows()[2], "abcdefghij");
+    shown = shown.after("\x1b[3;1H\r\nnext\r\n2\r\n3\r\n4");
+    let after = shown.resized(8, 12);
+    assert!(
+        after.rows().contains(&"next".to_string()),
+        "{:?}",
+        after.rows()
+    );
+}
+
 /// The wide character number `n`, each a character of its own.
 fn wide(n: u32) -> char {
     char::from_u32(0x4E00 + n).unwrap()
