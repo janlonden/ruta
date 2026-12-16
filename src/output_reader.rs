@@ -24,7 +24,6 @@ use std::time::Instant;
 
 use alacritty_terminal::event::EventListener;
 use alacritty_terminal::grid::Dimensions;
-use alacritty_terminal::index::Line;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::{ClearMode, Handler, Processor, StdSyncHandler};
 
@@ -232,23 +231,14 @@ pub(crate) fn resize<L: EventListener>(term: &mut Term<L>, images: &mut Images, 
     if term.mode().contains(TermMode::ALT_SCREEN) {
         // `Term::resize` then finds the primary screen at its new size and leaves it alone.
         with_primary_screen(term, |term, _| {
-            let grid = term.grid_mut();
-            let kept = top_row::before(grid);
-            grid.resize(true, size.screen_lines(), size.columns());
-            if let Some(kept) = kept {
-                top_row::keep(grid, kept);
-            }
+            top_row::resize(term, size, |term, size| {
+                term.grid_mut()
+                    .resize(true, size.screen_lines(), size.columns());
+            });
         });
         term.resize(size);
     } else {
-        let kept = top_row::before(term.grid());
-        term.resize(size);
-        if let Some(kept) = kept {
-            let up = top_row::keep(term.grid_mut(), kept);
-            let screen = Line(0)..Line(term.screen_lines() as i32);
-            let selection = term.selection.take();
-            term.selection = selection.and_then(|selection| selection.rotate(term, &screen, up));
-        }
+        top_row::resize(term, size, Term::resize);
     }
     images.resize(size);
 }

@@ -225,6 +225,156 @@ fn a_narrower_terminal_keeps_the_cursors_line_above_long_lines_under_it() {
     );
 }
 
+#[test]
+fn a_shorter_terminal_that_drops_text_under_the_cursor_keeps_the_screen_and_the_cursor() {
+    let older = numbered("older", 30);
+    let output = format!("{older}\x1b[H\x1b[2Jtop\x1b[11;1Hunder\x1b[4;1H");
+    let shown = Shown::printing(size(120, 24), &output).resized(120, 10);
+    assert_eq!(shown.rows()[..2], ["top", ""]);
+    assert_eq!(shown.cursor_line(), 3);
+}
+
+#[test]
+fn a_narrower_terminal_keeps_a_top_row_inside_a_line_of_wide_characters() {
+    // 60 wide characters fill a row of 120 columns, and 30 a row of 61.
+    let line: String = (0..200).map(wide).collect();
+    let output = format!("{line}\r\n\x1b[20;1H\r\n\r\n\r\n\r\n\r\n\x1b[3;1H\x1b[J");
+    let shown = Shown::printing(size(120, 24), &output);
+    assert!(shown.rows()[0].starts_with(wide(60)));
+    let shown = shown.resized(61, 24);
+    assert!(shown.rows()[0].starts_with(wide(60)), "{:?}", shown.rows());
+}
+
+#[test]
+fn a_cursor_that_waits_at_the_right_edge_stays_after_its_line_above_long_lines() {
+    let older = numbered("older", 30);
+    let list = format!("\r\n{DIGITS}").repeat(5);
+    let full = "x".repeat(119);
+    for columns in [61, 60] {
+        let output = format!("{older}\x1b[H\x1b[2J{list}\x1b[1;1H{full}y");
+        let shown = Shown::printing(size(120, 24), &output)
+            .resized(columns, 24)
+            .after("z");
+        let text = shown.rows().concat();
+        assert!(text.contains("xyz"), "{columns}: {:?}", shown.rows());
+    }
+}
+
+/// The wide character number `n`, each a character of its own.
+fn wide(n: u32) -> char {
+    char::from_u32(0x4E00 + n).unwrap()
+}
+
+/// The narrow character number `n`, each a character of its own, from the private use area.
+fn narrow(n: u32) -> char {
+    char::from_u32(0xE000 + n).unwrap()
+}
+
+/// The row that holds `character`, counted from the screen's first row.
+fn row_of(term: &Term<VoidListener>, character: char) -> Option<i32> {
+    let grid = term.grid();
+    (grid.topmost_line().0..grid.screen_lines() as i32).find(|&line| {
+        (0..grid.columns()).any(|column| grid[Line(line)][Column(column)].c == character)
+    })
+}
+
+/// The character at `point`, when it holds text.
+fn character_at(term: &Term<VoidListener>, point: Point) -> Option<char> {
+    Some(term.grid()[point].c).filter(|&c| c != ' ')
+}
+
+// Every character is its own, so the test finds the top row, the view's first row and the
+// cursor's character cell again after the resize, also with text under the cursor and with wide characters.
+#[test]
+fn generated_resizes_keep_the_top_row_and_the_cursor_on_their_characters() {
+    let mut random = Random(0x3C6E_F372_FE94_F82B);
+    for case in 0..testing::cases(500, 5_000) {
+        let start = size(4 + random.below(120) as u16, 4 + random.below(40) as u16);
+        let mut next = 0;
+        let mut output = String::new();
+        for _ in 0..random.below(40) {
+            for _ in 0..random.below(200) {
+                next += 1;
+                output.push(if random.one_in(3) {
+                    wide(next)
+                } else {
+                    narrow(next % 6_400)
+                });
+            }
+            output.push_str("\r\n");
+            if next > 5_000 {
+                break;
+            }
+        }
+        // Clears the rows from one of the screen on, and puts the cursor on a row above.
+        let used = 1 + random.below(usize::from(start.lines) - 1);
+        let row = 1 + random.below(used);
+        let column = 1 + random.below(usize::from(start.columns));
+        let _ = write!(output, "\x1b[{};1H\x1b[J\x1b[{row};{column}H", used + 1);
+        let mut shown = Shown::printing(start, &output);
+        for _ in 0..=random.below(3) {
+            let before = shown.scrolled_back(random.below(5) as i32 - 2);
+            let grid = before.term.grid();
+            let cursor = grid.cursor.point;
+            let used = (0..grid.screen_lines() as i32)
+                .rfind(|&line| line <= cursor.line.0 || !grid[Line(line)].is_clear())
+                .map_or(0, |last| last as usize + 1);
+            let view = Line(-(grid.display_offset() as i32));
+            let top = character_at(&before.term, Point::new(Line(0), Column(0)));
+            let first_in_view = character_at(&before.term, Point::new(view, Column(0)));
+            // A cursor that waits at the right edge is after the character, not on it.
+            let under =
+                character_at(&before.term, cursor).filter(|_| !grid.cursor.input_needs_wrap);
+            let from = (grid.columns(), grid.screen_lines());
+
+            let to = generated_size(&mut random);
+            let (enter, leave) = if random.one_in(3) {
+                (ENTER_ALTERNATE, LEAVE_ALTERNATE)
+            } else {
+                ("", "")
+            };
+            shown = before
+                .after(enter)
+                .resized(to.columns, to.lines)
+                .after(leave);
+            // A full screen, before the resize or once its lines have changed, follows alacritty.
+            if used >= from.1.min(usize::from(to.lines)) {
+                continue;
+            }
+            let grid = shown.term.grid();
+            let name = format!(
+                "case {case}: {from:?} to {}x{}, cursor {cursor:?}, view {view:?}, {used} rows in use, {:?}",
+                to.columns,
+                to.lines,
+                shown.rows()
+            );
+            let row_after = |c: Option<char>| c.and_then(|c| row_of(&shown.term, c));
+            if let Some(row) = row_after(top) {
+                let bottom = grid.bottommost_line();
+                let is_full = !grid[bottom].is_clear() || grid.cursor.point.line == bottom;
+                assert!(
+                    row == 0 || row < 0 && is_full,
+                    "{name}: the top row is on row {row}"
+                );
+            }
+            if let Some(row) = row_after(first_in_view).filter(|_| view < 0) {
+                assert_eq!(
+                    grid.display_offset() as i32,
+                    (-row).max(0),
+                    "{name}: the view's first row is on row {row}"
+                );
+            }
+            if row_after(under).is_some_and(|row| row >= 0) {
+                assert_eq!(
+                    character_at(&shown.term, grid.cursor.point),
+                    under,
+                    "{name}"
+                );
+            }
+        }
+    }
+}
+
 /// Output of lines of any length, some with wide characters and some without a line end, with
 /// `clear` among them.
 fn generated_output(random: &mut Random) -> String {
