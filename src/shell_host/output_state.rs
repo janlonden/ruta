@@ -250,3 +250,6 @@ impl StateWriter {
         self.state.listener.send_event(Event::Exit);
     }
 }
+
+#[cfg(test)]
+mod tests;

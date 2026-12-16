@@ -54,6 +54,21 @@ fn a_notification_sequence_that_no_window_received_sets_the_attention_mark_at_th
     );
 }
 
+/// The shell host looks at the bell after every read, so what a window received leaves nothing
+/// for a later read, also when a bell and a notification sequence come in one read.
+#[test]
+fn each_read_counts_for_the_attention_mark_by_whether_a_window_received_that_read() {
+    let mut terminal = ParsedTerminal::new(SIZE, crate::config::SCROLLBACK_LINES);
+    terminal.advance(b"\x07\x1b]9;Done\x07", Delivery::Sent);
+    terminal.advance(b"text", Delivery::Kept);
+    assert!(!terminal.take_replay().bell, "a window received both");
+
+    terminal.advance(b"\x07", Delivery::Kept);
+    terminal.advance(b"\x1b]9;Done\x07", Delivery::Sent);
+    terminal.advance(b"text", Delivery::Sent);
+    assert!(terminal.take_replay().bell, "no window received the bell");
+}
+
 /// The shell host sets the mark for the OSC 99 notifications that a window would post: once
 /// the last part arrives, and only when a part had text.
 #[test]
