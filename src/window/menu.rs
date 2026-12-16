@@ -125,7 +125,7 @@ impl RutaWindow {
     fn run_choice(&mut self, choice: Choice, window: &mut Window, cx: &mut Context<Self>) {
         match choice {
             Choice::Command(command) => window.dispatch_action(action(command), cx),
-            Choice::Restore(id) => self.restore(id, window, cx),
+            Choice::Restore(id) => self.give_keyboard_to(id, window, cx),
             Choice::CloseMinimized(id) => self.close_with_confirmation(id, window, cx),
             Choice::CopyPath(path) => Self::copy_path_of(&path, cx),
             Choice::OpenInEditor(path) => self.open_in_editor_at(&path, window, cx),

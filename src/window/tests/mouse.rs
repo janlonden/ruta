@@ -4,6 +4,7 @@
 
 use gpui::{ExternalPaths, FileDropEvent, Modifiers, MouseButton, Point, TestAppContext, point};
 
+use super::terminals::sidebar_folder;
 use super::*;
 use crate::look::{TITLE_ROW_HEIGHT, TOOLBAR_HEIGHT};
 use crate::mouse::EDGE_SCROLL_INTERVAL;
@@ -551,6 +552,45 @@ fn a_click_in_an_unfocused_terminal_draws_it_focused_with_no_further_event(
     // The title of a terminal without the focus is dim.
     assert!(drew(format!("title-text-{}: unfocused", right.0), &mut cx));
     assert!(drew(format!("title-row-{}: Idle", left.0), &mut cx));
+}
+
+#[gpui::test]
+fn a_click_in_another_terminals_text_moves_the_sidebar_to_its_folder_while_the_polls_rest(
+    cx: &mut TestAppContext,
+) {
+    let left_folder = testing::folder("click-sidebar-left");
+    let right_folder = testing::folder("click-sidebar-right");
+    let (window, mut cx) = open_without_sidebar(&left_folder, cx);
+    let left = focused(&window, &mut cx);
+    // GPUI calls focus listeners only while the window is active.
+    super::attention::activate(&window, &mut cx);
+    // Each shell prints the `A` mark and reports its folder, as shell integration does at a
+    // prompt, so that the folder poll and the status poll come to rest.
+    let report = r#"printf '\033]133;A\007\033]7;file://%s\007' "$PWD""#;
+    testing::type_line_at_once(report, &mut cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-d"));
+    assert_ne!(focused(&window, &mut cx), left);
+    testing::type_line_at_once(
+        &format!("cd '{}' && {report}", right_folder.display()),
+        &mut cx,
+    );
+    wait_for(
+        "both polls rest with the sidebar on the right terminal's folder",
+        &mut cx,
+        |cx| {
+            let polls_rest = window
+                .read_with(cx, |this, cx| {
+                    this.status_poll_rests() && this.focused_folder_poll_rests(cx)
+                })
+                .unwrap();
+            polls_rest && sidebar_folder(&window, cx).as_ref() == Some(&right_folder)
+        },
+    );
+
+    cx.simulate_click(text_point(1., 0.), Modifiers::default());
+    cx.run_until_parked();
+    assert!(has_keyboard(&window, left, &mut cx));
+    assert_eq!(sidebar_folder(&window, &mut cx), Some(left_folder));
 }
 
 #[gpui::test]
