@@ -31,26 +31,14 @@ Windows 11, in PowerShell:
 - **Preview.** A file or a diff from the sidebar opens in the preview, a sheet over the grid. A click with ⌘ or Ctrl on a file path in a terminal's text opens that file too, at the line when the path has one, such as `src/main.rs:42`. A diff shows side by side or unified.
 - **Zoomed and minimized terminals.** A zoomed terminal covers the whole grid while the others keep running. A minimized terminal leaves the grid, its process keeps running, and the minimized bar lists it.
 - **Terminals that outlive a quit.** A quit, a closed last window and a crash leave the shells running, and the next launch shows each terminal again with its earlier output. A Claude Code session keeps working while Ruta is closed. "Restart Ruta" after an update keeps the terminals too, when the new Ruta can talk to the running shells. "End all terminals and quit" ends them. After a reboot, each terminal shows its saved text above a new shell, and a Claude Code session in it resumes.
-- **Search and command palette.** The file search finds a file by letters of its path. Search in files finds the lines that hold a text and opens the preview at the line. The command palette lists every command with its key, and the config file changes the keys.
+- **Search and command palette.** The file search finds a file by letters of its path. Search in files finds the lines that hold a text and opens the preview at the line. The command palette lists the commands with their keys, and the config file changes the keys.
 - **Themes and settings.** Ruta has eight built-in themes, one for light and one for dark at a time, and reads theme files of your own. The settings sheet changes the font, the themes, the shell and the editor, and writes them into the config file.
 
 Ruta runs on macOS, Linux and Windows. `docs/config.md` describes the config file.
 
 ## Size
 
-Ruta 0.7.0 for Apple Silicon is a 6.5 MB download, and its app takes 21.8 MB installed. The Intel app is a download of its own. The other terminals' official macOS downloads each hold one app for both Apple Silicon and Intel.
-
-| App | Version | Download | Installed app |
-| --- | --- | --- | --- |
-| Alacritty | 0.17.0 | 5.9 MB dmg | 14 MB |
-| **Ruta, Apple Silicon** | **0.7.0** | **6.5 MB tar.xz** | **21.8 MB** |
-| Ghostty | 1.4.0 | 32.5 MB dmg | 67 MB |
-| iTerm2 | 3.7.9 | 74.5 MB zip | 275 MB |
-| Kitty | 0.51.1 | 77.2 MB dmg | 247 MB |
-| WezTerm | 20240203-110809-5046fc22 | 98.2 MB zip | 254 MB |
-| Warp | 0.2026.12.02.08.21.stable_02 | 327.5 MB dmg | 882 MB |
-
-The installed size is `du -sk` of the unpacked app. A MB is 1,024 KB of 1,024 bytes, the unit of `du -sk`. The other terminals' sizes are of their latest releases on 2026-12-10. `docs/performance.md` has the size of every Ruta archive and how it was measured.
+Ruta 0.7.1 for Apple Silicon is a 6.0 MB download, and its app takes 20.3 MB installed. The Intel app is a download of its own. The installed size is `du -sk` of the unpacked app. A MB is 1,024 KB of 1,024 bytes, the unit of `du -sk`. `docs/performance.md` has the size of every Ruta archive and how it was measured.
 
 ## Docs
 

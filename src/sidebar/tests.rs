@@ -397,7 +397,10 @@ fn a_file_with_staged_and_unstaged_changes_counts_once() {
 
 #[test]
 fn the_label_of_the_changes_list_counts_the_changed_files() {
-    assert_eq!(&**Sidebar::default().changes_label(), "Changes 0");
+    assert_eq!(
+        &**Sidebar::default().changes_label(),
+        SHORTEST_CHANGES_LABEL
+    );
     let sidebar = filled(
         vec![
             change(Area::Staged, "a.rs"),

@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use futures::StreamExt;
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, HighlightStyle, IntoElement,
-    Render, SharedString, StyledText, Task, Window, div, prelude::*, px,
+    App, Context, EventEmitter, FocusHandle, Focusable, HighlightStyle, IntoElement, Render,
+    SharedString, StyledText, Task, Window, div, prelude::*, px,
 };
 
 use crate::cancel::{self, Cancel, Token};
@@ -17,10 +17,10 @@ use crate::colors::Theme;
 use crate::file_search::Reading;
 use crate::git::Location;
 use crate::list_view::{
-    ListView, QueryField, chosen_on_click, folder_cell, frame, name_cell, row, unselectable_row,
-    with_list_keys, with_wheel,
+    ListView, QueryField, chosen_on_click, folder_cell, frame, name_and_folder, name_cell, row,
+    unselectable_row, with_list_keys, with_wheel,
 };
-use crate::look::{self, NAME_FOLDER_GAP};
+use crate::look::{self, FILE_NAME_WEIGHT, MATCH_WEIGHT};
 use crate::position::Position;
 use crate::search_in_files::{self, Hit, PlainQuery, Row, SearchInFiles};
 
@@ -208,7 +208,7 @@ impl Render for SearchInFilesView {
             .search
             .notes(self.reading)
             .map(SharedString::new_static);
-        frame(&self.query, count, rows, notes, &theme, cx)
+        frame(&self.query, count, rows, notes, &theme, window, cx)
             .map(|search| with_list_keys(search, cx))
             .map(|search| with_wheel(search, cx))
     }
@@ -226,15 +226,14 @@ fn heading(
 ) -> gpui::Stateful<gpui::Div> {
     let dim = look::hsla(theme.dim);
     unselectable_row(("search-in-files-heading", position), cx)
-        .child(
-            div()
-                .flex_1()
-                .flex()
-                .min_w_0()
-                .gap(px(NAME_FOLDER_GAP))
-                .child(name_cell(SharedString::from(name)).font_weight(FontWeight::MEDIUM))
-                .children(folder_cell(SharedString::from(folder), theme)),
-        )
+        .child(name_and_folder(
+            name_cell(SharedString::from(name))
+                .debug_selector(move || format!("search-in-files-name-{position}"))
+                .font_weight(FILE_NAME_WEIGHT),
+            folder_cell(SharedString::from(folder), theme).map(|folder| {
+                folder.debug_selector(move || format!("search-in-files-folder-{position}"))
+            }),
+        ))
         .child(
             div()
                 .flex_none()
@@ -248,7 +247,7 @@ fn heading(
 fn line_text(hit: &Hit, theme: &Theme) -> StyledText {
     let shown = HighlightStyle {
         color: Some(look::hsla(theme.foreground)),
-        font_weight: Some(FontWeight::MEDIUM),
+        font_weight: Some(MATCH_WEIGHT),
         ..HighlightStyle::default()
     };
     StyledText::new(SharedString::from(hit.text()))

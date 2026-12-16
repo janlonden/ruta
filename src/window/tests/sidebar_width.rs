@@ -47,7 +47,9 @@ fn a_drag_stops_at_the_labels_and_at_half_the_window(cx: &mut TestAppContext) {
     let character = character(&mut cx);
 
     drag_sidebar_edge(-1000., &mut cx);
-    let labels_end = f32::from(bounds("sidebar-label-changes", &mut cx).right());
+    // The labels keep their part's padding after them (`docs/design.md`, Toolbar).
+    let labels_end =
+        f32::from(bounds("sidebar-label-changes", &mut cx).right()) + look::BAR_PART_PADDING;
     let width = sidebar_width(&mut cx);
     assert!(width >= labels_end && width >= 20. * character, "{width}");
     assert!(
@@ -109,4 +111,57 @@ fn the_terminals_give_way_and_their_shells_get_the_new_size_once_the_drag_ends(
     assert_eq!(after.1, before.1);
     // The terminals keep their cells of the grid.
     assert_eq!(rects(&window, &mut cx), rect);
+}
+
+/// Adds ten changed files one at a time, so the number in the label "Changes" gets a second
+/// digit, then switches to the changes list. The sidebar must keep its width at each step.
+fn assert_the_contents_keep_the_width(
+    repo: &Path,
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) {
+    let width = sidebar_width(cx);
+    for count in 1..=10 {
+        testing::write(repo, &format!("{count}.txt"), "x\n");
+        wait_for("the sidebar lists the new file", cx, |cx| {
+            entries(window, cx).len() == count
+        });
+        assert_eq!(sidebar_width(cx), width, "with {count} changes");
+    }
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-g"));
+    assert_eq!(sidebar_width(cx), width, "with the changes list");
+}
+
+#[gpui::test]
+fn the_narrowest_sidebar_keeps_its_width_when_the_number_of_changes_gets_a_digit(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("sidebar-width-changes", &[]);
+    let (window, mut cx) = open(&repo, cx);
+    drag_sidebar_edge(-1000., &mut cx);
+    assert_the_contents_keep_the_width(&repo, &window, &mut cx);
+
+    // In a window where the folder has no room to spare, it starts one gap after the longer
+    // label, which reaches past the sidebar's edge.
+    let width = sidebar_width(&mut cx);
+    cx.simulate_resize(size(px(500.), px(700.)));
+    assert_eq!(sidebar_width(&mut cx), width);
+    let label = bounds("sidebar-label-changes", &mut cx);
+    let folder = bounds("toolbar-folder", &mut cx);
+    let gap = f32::from(folder.left() - label.right());
+    assert!((gap - look::BAR_ITEM_GAP).abs() <= 1., "{gap}");
+}
+
+#[gpui::test]
+fn the_default_width_at_a_small_font_size_stays_when_the_number_of_changes_gets_a_digit(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("sidebar-width-changes-small", &[]);
+    let (window, mut cx) = open(&repo, cx);
+    // At 8 pixels the labels need more than the default width on macOS, where the window
+    // buttons before them keep their size.
+    for _ in 0..4 {
+        cx.simulate_keystrokes(&crate::test_keys("cmd--"));
+    }
+    assert_the_contents_keep_the_width(&repo, &window, &mut cx);
 }

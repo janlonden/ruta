@@ -1,7 +1,7 @@
 //! The settings sheet in a window, from `docs/design.md`, section "Settings sheet". This module
 //! is in the shell. The sheet is a box over the grid, so a window key closes it first and Esc
-//! gives the keyboard back to where it was, and the window draws it as a sheet over a veil, as
-//! it draws the preview. "Choose theme" from a row of the sheet takes the sheet's place.
+//! gives the keyboard back to where it was, and "Choose theme" from one of its rows takes its
+//! place.
 
 use gpui::{AppContext, Context, IntoElement, MouseButton, Window, div, prelude::*};
 
@@ -44,8 +44,9 @@ impl RutaWindow {
         });
     }
 
-    /// The settings sheet over the middle of the grid, behind which the terminals stay drawn
-    /// under a veil, or "Choose theme" in its place. A click on the veil closes it.
+    /// The settings sheet over the middle of the grid, or "Choose theme" in its place. The
+    /// terminals beside it keep their colors, because the sheet changes how they look. A click
+    /// beside it closes it.
     pub(super) fn render_settings_sheet(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
         let Drawn::Sheet(view) = self.drawn_box(cx)? else {
             return None;
@@ -53,7 +54,7 @@ impl RutaWindow {
         let buttons = [MouseButton::Left];
         let sheet = div().max_w_full().max_h_full().flex().child(view);
         Some(
-            Self::veil(&buttons, Self::click_outside_box, cx)
+            Self::sheet_layer(&buttons, Self::click_outside_box, cx)
                 .flex()
                 .justify_center()
                 .items_start()

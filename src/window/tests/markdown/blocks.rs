@@ -204,6 +204,31 @@ fn a_code_block_with_no_language_shows_no_label_and_no_space_for_one() {
 }
 
 #[test]
+fn a_code_block_has_its_code_as_far_from_its_left_edge_as_its_label_ends_from_its_right() {
+    let (_cx, _window, image) = rendered_shot_in(
+        "shot-markdown-code-inset",
+        "```\nMMMM\n```\n",
+        900.,
+        WindowAppearance::Light,
+    );
+    let is_block = near(crate::look::hsla(Theme::light().window_background).into());
+    let [block] = &boxes(&image, &is_block)[..] else {
+        panic!("one code block");
+    };
+    let across = extent_where(&image, TEXT, logical_range(block), &is_block).0;
+    let corner = crate::look::CORNER_RADIUS;
+    let xs = logical(across.start) + corner..logical(across.end) - corner;
+    let ink = extent_where(&image, xs, logical_range(block), |pixel| !is_block(pixel)).0;
+    // The ink of an M starts a pixel and a half right of its place in SF Mono at 12 pixels.
+    let inset = logical(ink.start - across.start);
+    let padding = crate::look::CODE_BLOCK_PADDING_X;
+    assert!(
+        (padding..padding + 2.).contains(&inset),
+        "the code's ink starts {inset} inside the block"
+    );
+}
+
+#[test]
 fn a_rule_is_a_short_bar_in_the_middle_of_the_sheet_and_no_line_spans_the_sheet() {
     for (name, appearance) in [
         ("shot-markdown-rule-light", WindowAppearance::Light),

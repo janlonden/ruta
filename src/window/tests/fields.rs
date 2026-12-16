@@ -400,3 +400,30 @@ fn a_right_click_in_the_rename_field_opens_no_menu(cx: &mut TestAppContext) {
         Some("")
     );
 }
+
+/// Checks that the element of `selector`, which holds a field and nothing else, is one line of
+/// a `div`'s text high.
+fn assert_one_line_high(selector: &'static str, cx: &mut VisualTestContext) {
+    let line = cx.update(|window, cx| look::text_line_height(window, cx));
+    let height = f32::from(bounds(selector, cx).size.height);
+    let size = cx.update(|_, cx| look::font_size(cx));
+    assert_eq!(height, line, "{selector} at font size {size}");
+}
+
+#[gpui::test]
+fn every_field_is_one_line_of_text_high_at_every_font_size(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open(&testing::folder("field-heights"), cx);
+    for font_size in [12., 16.] {
+        change_config(&format!("[font]\nsize = {font_size}"), &mut cx);
+        cx.dispatch_action(RenameTerminal);
+        assert_one_line_high("rename-field", &mut cx);
+        press("escape cmd-shift-p", &mut cx);
+        assert_one_line_high("query-field", &mut cx);
+        press("escape cmd-f", &mut cx);
+        assert_one_line_high("search-row-field", &mut cx);
+        press("escape cmd-,", &mut cx);
+        type_line("font size", &mut cx);
+        assert_one_line_high("setting-field", &mut cx);
+        press("escape escape", &mut cx);
+    }
+}

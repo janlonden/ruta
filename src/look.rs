@@ -17,6 +17,7 @@ use crate::config::{self, KeyLabel};
 use crate::markdown::task::Gap;
 use crate::markdown::{Heading, LargeHeading};
 use crate::preview::PillWidths;
+use crate::sidebar::OPEN_FOLDER_MARK;
 use crate::terminal_size::TextInsets;
 use crate::themes::{Appearance, ThemeMode};
 use crate::{font_size, settings, theme_trial};
@@ -67,6 +68,10 @@ const WINDOW_BUTTONS_SPAN: f32 = 60.;
 /// the close, minimize and zoom buttons over the toolbar. The zoom button gets the same space
 /// after it as the items of the toolbar have between them.
 pub(crate) const TOOLBAR_INSET_MACOS: f32 = WINDOW_BUTTONS_X + WINDOW_BUTTONS_SPAN + BAR_ITEM_GAP;
+/// How far the toolbar's content starts from the left edge where no window buttons sit at its
+/// left end: in macOS full screen, on Linux and on Windows. The sidebar's labels then start
+/// where the text of the sidebar's entries starts (`docs/design.md`, Look).
+pub(crate) const TOOLBAR_INSET: f32 = SIDEBAR_INSET + ENTRY_PADDING;
 /// The width of each of the minimize, maximize and close buttons that Ruta draws at the
 /// toolbar's right end on Windows, as Windows 11 draws them in a title bar.
 pub(crate) const WINDOW_BUTTON_WIDTH: f32 = 46.;
@@ -85,8 +90,17 @@ pub(crate) const CLOSE_BUTTON_HOVER_GLYPH: Rgb = crate::colors::rgb(0x00ff_ffff)
 /// in the middle of the toolbar, the entries of the minimized bar, and the field and the
 /// labels of a terminal's search row.
 pub(crate) const BAR_ITEM_GAP: f32 = 20.;
-/// The space between the minimized bar's ends and its entries.
-pub(crate) const MINIMIZED_BAR_PADDING: f32 = 16.;
+/// The space at the ends of each part of the toolbar: after the sidebar's labels, and at both
+/// ends of the middle, of the minimized bar and of the pills. Two items of neighbouring parts
+/// are then as far apart as two items of one part (`docs/design.md`, Toolbar).
+pub(crate) const BAR_PART_PADDING: f32 = BAR_ITEM_GAP / 2.;
+/// The space between the last pill's box and the toolbar's right end. It is how far the
+/// terminals' boxes are from the window's right edge, so the pill's box ends where theirs end
+/// (`docs/design.md`, Toolbar).
+pub(crate) const TOOLBAR_END_INSET: f32 = 2. * GAP;
+/// The space after the toolbar's last part while no pill shows. With that part's
+/// `BAR_PART_PADDING`, its last text ends where a pill's text would end.
+pub(crate) const TOOLBAR_TEXT_END: f32 = TOOLBAR_END_INSET + PILL_PADDING_X - BAR_PART_PADDING;
 /// The largest part of the toolbar's width right of the sidebar's labels that the minimized
 /// bar takes.
 pub(crate) const MINIMIZED_BAR_MAX_WIDTH: f32 = 0.5;
@@ -106,6 +120,9 @@ pub(crate) const FOLDER_FLOOR: f32 = 90.;
 pub(crate) const BRANCH_FLOOR: f32 = 119.;
 /// The width and height of a terminal's mark.
 pub(crate) const MARK_SIZE: f32 = 7.;
+/// The line around a terminal's dot mark, which shows as a hollow ring while the terminal is
+/// idle.
+pub(crate) const MARK_RING_THICKNESS: f32 = 1.;
 /// The width and height of the cross and the check of the ended mark, which stand out of the
 /// place of `MARK_SIZE` by the same amount on each side, so the title starts where it starts
 /// after a dot.
@@ -143,8 +160,6 @@ pub(crate) const HIGHLIGHT_SHARE: f32 = 0.35;
 /// key and two lines that explain it. The sheet keeps its height as the selection moves.
 pub(crate) const SETTINGS_EXPLANATION_LINES: f32 = 3.;
 
-/// How far below the toolbar the palette, the file search and the search in files start.
-pub(crate) const LIST_OVER_GRID_TOP: f32 = 48.;
 /// The width of the palette, the file search and the search in files at the default font size,
 /// wide enough for the longest label next to its Linux key.
 pub(crate) const PALETTE_WIDTH: f32 = 580.;
@@ -164,15 +179,18 @@ pub(crate) const LIST_PADDING: f32 = 6.;
 /// answers and the sidebar at the default font size.
 pub(crate) const ROW_HEIGHT: f32 = 26.;
 /// The space between a row's left or right edge and its text, in the palette, the file
-/// search, the context menu and the confirmation's answers.
-pub(crate) const ROW_PADDING: f32 = 12.;
+/// search, the context menu and the confirmation's answers. It is a sidebar entry's, so every
+/// selectable row starts its text at one inset. Jan picked it in prototype 09.
+pub(crate) const ROW_PADDING: f32 = ENTRY_PADDING;
 /// The space between a row's label and its key in the palette and the context menu.
 pub(crate) const ROW_GAP: f32 = 16.;
 /// The width of the context menu at the default font size, wide enough for the longest
 /// label next to a Linux key.
 pub(crate) const MENU_WIDTH: f32 = 340.;
-/// The least space between the context menu and the window's edge.
-pub(crate) const MENU_MARGIN: f32 = 4.;
+/// The least space between the context menu and the window's edge. It is how far the
+/// terminals' boxes are from the window's edges, so a menu moved inside the window ends where
+/// the terminals end.
+pub(crate) const MENU_MARGIN: f32 = 2. * GAP;
 /// The width of a confirmation at the default font size.
 pub(crate) const CONFIRMATION_WIDTH: f32 = 420.;
 /// The space between a confirmation's edge and its content.
@@ -187,7 +205,8 @@ pub(crate) const ANSWERS_TOP: f32 = 8.;
 /// a confirmation's answers.
 pub(crate) const WELCOME_SPACE: f32 = ANSWERS_TOP;
 /// The corner of a row of the palette, the file search and the context menu, of a
-/// confirmation's answer, of an entry of the sidebar and of a pill in the preview.
+/// confirmation's answer, of an entry of the sidebar, of a dragged sidebar entry and of a pill
+/// in the preview.
 pub(crate) const ENTRY_CORNER_RADIUS: f32 = 6.;
 /// How far the gray of the preview's marked line starts before the line's text: the corner of
 /// an entry, so the gray's straight edge starts where the text starts. Jan picked it in
@@ -196,10 +215,16 @@ pub(crate) const MARKED_ROW_LEAD: f32 = ENTRY_CORNER_RADIUS;
 
 /// The width of the sidebar at the default font size.
 pub(crate) const SIDEBAR_WIDTH: f32 = 260.;
-/// The space between the sidebar's edges and its entries, and under its last entry.
+/// The space between the sidebar's left edge and its entries, and under its last entry. It
+/// matches how far the terminals' boxes are from the window's left and bottom edges.
 pub(crate) const SIDEBAR_INSET: f32 = 2. * GAP;
-/// How far each level of the file tree is indented.
-pub(crate) const SIDEBAR_INDENT: f32 = 14.;
+/// The space above the sidebar's first row. It is the gap above each terminal, so the first
+/// row starts level with the first terminal's top (`docs/design.md`, Look).
+pub(crate) const SIDEBAR_TOP_INSET: f32 = GAP;
+/// The space between the sidebar's right edge and its entries. With the gap left of each
+/// terminal, it puts the entries as far from the grid as two terminals are from each other
+/// (`docs/design.md`, Look).
+pub(crate) const SIDEBAR_RIGHT_INSET: f32 = GAP;
 /// The space between the left or right edge of a sidebar entry or heading and its content.
 pub(crate) const ENTRY_PADDING: f32 = 8.;
 /// The space between the parts of a title, an entry or an action: a mark, a text, a key and
@@ -217,29 +242,58 @@ pub(crate) const VEIL_OPACITY: f32 = 0.72;
 /// up to four digits and 80 characters on one row. Only an image drawn wider than its body
 /// widens it.
 pub(crate) const SHEET_WIDTH: f32 = 700.;
-/// The space between the grid's edge and the preview's sheet: above and below it, and at
-/// each side when the grid is narrower than the sheet's widest.
+/// The space between the grid's edge and a sheet or a box over the grid: above a sheet and a
+/// box, below a sheet, and at each side when the grid is narrower than the sheet or the box.
 pub(crate) const SHEET_MARGIN: f32 = 28.;
-/// The height of the preview's title row, with the file's name and folder in the middle and
-/// "Close" at its right end, at the default font size.
-pub(crate) const PREVIEW_TITLE_ROW_HEIGHT: f32 = 44.;
-/// The height of the row under the preview's body with the other actions, at the default font
-/// size.
-pub(crate) const PREVIEW_ACTIONS_ROW_HEIGHT: f32 = 48.;
+/// The height of a sheet's bar at the default font size: the preview's title row, with the
+/// file's name and folder in the middle and "Close" at its right end, and the row under a
+/// sheet's body with its actions. One height puts the pills as far from the sheet's top edge as
+/// from its bottom edge (`docs/design.md`, Look).
+pub(crate) const PREVIEW_BAR_HEIGHT: f32 = 44.;
+/// The space that Kit's editor keeps at its left, before the line numbers. Kit sets its editor's
+/// padding from its size on every render and takes none from Ruta, so this names Kit's number.
+pub(crate) const KIT_EDITOR_GUTTER_PADDING: f32 = 6.;
+/// The space that Kit's editor keeps at its right, where its text wraps. Kit takes none from
+/// Ruta, so this names Kit's number.
+pub(crate) const KIT_EDITOR_PADDING_X: f32 = 10.;
+/// The height of a line of a diff in the preview, as a multiple of the font size. Kit's diff
+/// draws it and takes no size from Ruta, so this and the three values after it name what Kit
+/// draws, for "Look" in `docs/design.md`, and no code reads them.
+#[expect(dead_code, reason = "Kit's diff takes no size from Ruta")]
+pub(crate) const KIT_DIFF_LINE_HEIGHT: f32 = 1.6;
+/// The height of the row at the start of a hunk of a diff, at every font size. Kit draws it.
+#[expect(dead_code, reason = "Kit's diff takes no size from Ruta")]
+pub(crate) const KIT_HUNK_ROW_HEIGHT: f32 = 24.;
+/// The space at the left and the right of the text of the row at the start of a hunk. Kit
+/// draws it.
+#[expect(dead_code, reason = "Kit's diff takes no size from Ruta")]
+pub(crate) const KIT_HUNK_ROW_PADDING_X: f32 = 12.;
+/// The size of the text of the row at the start of a hunk, at every font size. Kit draws it.
+#[expect(dead_code, reason = "Kit's diff takes no size from Ruta")]
+pub(crate) const KIT_HUNK_TEXT_SIZE: f32 = 12.;
 /// The space between two pills in the row of the preview's actions.
 pub(crate) const PILL_GAP: f32 = 8.;
 /// The space between a pill's left or right edge and its label or key.
 const PILL_PADDING_X: f32 = 10.;
+/// The space between a sheet's right edge and a pill in its top right corner: the Preview's
+/// "Close", the settings sheet's "Close" and the "Back" of "Choose theme". The pill ends its
+/// box where the text under it ends. The preview's title row has it at its left too, and its
+/// Search row at its right. Jan picked it, variant Y of prototype 08.
+pub(crate) const CORNER_PILL_INSET: f32 = QUERY_PADDING_X;
 /// The space between a pill's top or bottom edge and its label.
 const PILL_PADDING_Y: f32 = 4.;
+/// The space around a tooltip, which keeps it off the pointer. It is Kit's `m_3`, which GPUI
+/// counts from the pointer.
+const TOOLTIP_MARGIN: f32 = 12.;
 /// What the update pill shows in place of its label in a narrow toolbar.
 pub(crate) const UPDATE_PILL_ICON: &str = "↓";
 /// What the notifications pill shows in place of its label in a narrow toolbar: the dot of the
 /// attention mark, which Claude Code's notifications bring. SF Mono has the glyph, and a font
 /// without it gets it from the platform's fallback (`docs/design.md`, Look).
 pub(crate) const NOTIFICATIONS_PILL_ICON: &str = "●";
-/// The space between a file's name and its folder: in the preview's title row and in a
-/// heading of the search in files.
+/// The space between a file's name and its folder: in the preview's title row, in a row of the
+/// file search and in a heading of the search in files. A sidebar entry keeps `PART_GAP`
+/// between them, because the sidebar is narrow (`docs/design.md`, Look).
 pub(crate) const NAME_FOLDER_GAP: f32 = 10.;
 /// The space between the column of keys and the column of values in the frontmatter of
 /// Rendered Markdown.
@@ -268,9 +322,15 @@ pub(crate) const MARKDOWN_BOX_MIX: f32 = 0.045;
 /// How much of the text color the background of a table's head row in Rendered Markdown has.
 pub(crate) const TABLE_HEAD_MIX: f32 = 0.09;
 /// The space between the left or right edge of a box in Rendered Markdown and its text: a
-/// table's cell, a code block and the frontmatter. It is also the space between a quote's bar
-/// and its text.
+/// table's cell and the frontmatter. It is also the space between a quote's bar and its text.
 pub(crate) const MARKDOWN_BOX_PADDING_X: f32 = 14.;
+/// How far Kit's label of a code block's language ends from the block's right edge in Rendered
+/// Markdown. Kit draws the label at its own place and takes none from Ruta, so this names
+/// Kit's number.
+pub(crate) const KIT_CODE_LABEL_INSET: f32 = 12.;
+/// The space between the left or right edge of a code block in Rendered Markdown and its code,
+/// which ends where the label of its language ends.
+pub(crate) const CODE_BLOCK_PADDING_X: f32 = KIT_CODE_LABEL_INSET;
 /// The space between the top or bottom edge of a table's cell or the frontmatter in Rendered
 /// Markdown and its text.
 pub(crate) const MARKDOWN_BOX_PADDING_Y: f32 = 8.;
@@ -298,11 +358,47 @@ const MARKDOWN_ITEM_GAP: f32 = 0.25;
 const TASK_BOX_SCALE: f32 = 0.8;
 /// The corner of the checkbox of a task list item in Rendered Markdown.
 pub(crate) const TASK_BOX_CORNER: f32 = 3.;
+/// The line of the checkbox of a task list item in Rendered Markdown and of its check. It is
+/// the ring of an idle terminal's mark, because "Look" in `docs/design.md` draws the checkbox
+/// as that mark.
+pub(crate) const TASK_BOX_THICKNESS: f32 = MARK_RING_THICKNESS;
 /// The space between the checkbox of a task list item in Rendered Markdown and its text.
 pub(crate) const TASK_BOX_GAP: f32 = 8.;
 /// The check in the checkbox of a done task: a line through these points, each a share of the
 /// side of the box's inside from its top left corner.
 pub(crate) const TASK_CHECK: [(f32, f32); 3] = [(0.24, 0.52), (0.42, 0.7), (0.76, 0.3)];
+
+/// The weight of the one font, which all text has unless a weight below gives it its own.
+pub(crate) const TEXT_WEIGHT: FontWeight = FontWeight::NORMAL;
+/// The weight of terminal text that the shell marks bold.
+pub(crate) const BOLD_TEXT_WEIGHT: FontWeight = FontWeight::BOLD;
+/// The weight of a terminal's title in its title row.
+pub(crate) const TITLE_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of the sidebar's label in the toolbar that names the current view.
+pub(crate) const CURRENT_VIEW_LABEL_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of the last key of a key label, such as `P` in `⇧⌘P`, because the eye looks for
+/// the letter.
+pub(crate) const KEY_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of the current one of a few options in a row: a value of a selected choice in
+/// the settings sheet, and "Light" or "Dark" in "Choose theme".
+pub(crate) const CURRENT_OPTION_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of a confirmation's message.
+pub(crate) const CONFIRMATION_MESSAGE_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of a file's name beside its dim folder: in the preview's title row and in a
+/// heading of the search in files.
+pub(crate) const FILE_NAME_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of the heading "Welcome to Ruta".
+pub(crate) const WELCOME_HEADING_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of the config key at the top of the settings sheet's explanation.
+pub(crate) const CONFIG_KEY_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of each match in a line of the search in files.
+pub(crate) const MATCH_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of a table's head row in Rendered Markdown.
+pub(crate) const TABLE_HEAD_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of the headings of levels 1 to 3 of Rendered Markdown.
+pub(crate) const LARGE_HEADING_WEIGHT: FontWeight = FontWeight::SEMIBOLD;
+/// The weight of the headings of levels 4 to 6 of Rendered Markdown.
+pub(crate) const LOWER_HEADING_WEIGHT: FontWeight = FontWeight::MEDIUM;
 
 /// How much of the text color a selected entry's background has.
 pub(crate) const SELECTION_STRENGTH: f32 = 0.06;
@@ -449,6 +545,7 @@ pub(crate) fn font(cx: &App) -> Font {
     let config = settings::config(cx);
     let fallbacks = &config.font_fallbacks;
     Font {
+        weight: TEXT_WEIGHT,
         fallbacks: (!fallbacks.is_empty()).then(|| FontFallbacks(Arc::clone(fallbacks))),
         features: if config.ligatures {
             FontFeatures::default()
@@ -466,6 +563,11 @@ pub(crate) fn text_line_height(window: &Window, cx: &App) -> f32 {
         .line_height
         .to_pixels(px(font_size(cx)).into(), window.rem_size());
     f32::from(window.pixel_snap(line_height))
+}
+
+/// The height of a pill: one line of text with the pill's padding above and below it.
+pub(crate) fn pill_height(window: &Window, cx: &App) -> f32 {
+    text_line_height(window, cx) + 2. * PILL_PADDING_Y
 }
 
 /// `element` with the text style of a window's root: the one font, the font size and the text
@@ -558,8 +660,8 @@ pub(crate) fn window_buttons_position(cx: &App) -> Point<Pixels> {
     point(px(WINDOW_BUTTONS_X), px(y))
 }
 
-/// The height of the row above a terminal's text with its mark and title. The search row at
-/// the bottom of a terminal has the same height.
+/// The height of the row above a terminal's text with its mark and title. The Search row, at
+/// the bottom of a terminal and under the Preview's title row, has the same height.
 pub(crate) fn title_row_height(cx: &App) -> f32 {
     scaled(TITLE_ROW_HEIGHT, cx)
 }
@@ -622,7 +724,7 @@ pub(crate) fn key_label(label: &KeyLabel, theme: &Theme, cx: &App) -> Div {
         .child(
             div()
                 .text_color(hsla(theme.foreground))
-                .font_weight(FontWeight::MEDIUM)
+                .font_weight(KEY_WEIGHT)
                 .child(SharedString::from(label.key())),
         )
 }
@@ -641,6 +743,14 @@ pub(crate) fn character_width(window: &Window, cx: &App) -> Pixels {
         .map_or(px(FALLBACK_CHARACTER_CELL_WIDTH), |advance| advance.width)
 }
 
+/// How far each level of the file tree is indented: the box of an open folder's mark in the
+/// one font at the font size, and `PART_GAP`. So a folder's children start their mark where
+/// the folder's name starts, at every font size. A text element rounds its width up to a whole
+/// pixel, so the mark's box is its advance rounded up.
+pub(crate) fn sidebar_indent(window: &Window, cx: &App) -> f32 {
+    text_box_width(OPEN_FOLDER_MARK, TEXT_WEIGHT, window, cx) + PART_GAP
+}
+
 /// The width of `text` in the one font at the font size and `weight`, as a text element draws
 /// it.
 pub(crate) fn text_width(text: &str, weight: FontWeight, window: &Window, cx: &App) -> f32 {
@@ -656,6 +766,12 @@ pub(crate) fn text_width(text: &str, weight: FontWeight, window: &Window, cx: &A
         .text_system()
         .layout_line(text, px(font_size(cx)), &[run], None);
     f32::from(layout.width)
+}
+
+/// The width of the box of a text element with `text`, which rounds `text_width` up to a whole
+/// pixel (`docs/facts.md`, GPUI). A row of text elements is as wide as the sum of these.
+pub(crate) fn text_box_width(text: &str, weight: FontWeight, window: &Window, cx: &App) -> f32 {
+    text_width(text, weight, window, cx).ceil()
 }
 
 /// `text` cut at its end to fit in `width` with an ellipsis, as a text element with
@@ -683,12 +799,12 @@ pub(crate) fn cut_text(text: &str, width: f32, cx: &App) -> SharedString {
 
 /// The width of what `key_label` draws for `label`.
 pub(crate) fn key_label_width(label: &KeyLabel, window: &Window, cx: &App) -> f32 {
-    let width = |text: &str, weight| text_width(text, weight, window, cx);
+    let width = |text: &str, weight| text_box_width(text, weight, window, cx);
     let symbols: f32 = label
         .symbols()
-        .map(|symbol| width(symbol, FontWeight::NORMAL) + scaled(KEY_SYMBOL_GAP, cx))
+        .map(|symbol| width(symbol, TEXT_WEIGHT) + scaled(KEY_SYMBOL_GAP, cx))
         .sum();
-    width(label.plain(), FontWeight::NORMAL) + symbols + width(label.key(), FontWeight::MEDIUM)
+    width(label.plain(), TEXT_WEIGHT) + symbols + width(label.key(), KEY_WEIGHT)
 }
 
 /// One of a few options in a row, such as "Light" and "Dark" in "Choose theme" or `on` and
@@ -701,7 +817,7 @@ pub(crate) fn option_label(is_current: bool, theme: &Theme) -> Div {
         theme.dim
     }));
     if is_current {
-        label.font_weight(FontWeight::MEDIUM)
+        label.font_weight(CURRENT_OPTION_WEIGHT)
     } else {
         label
     }
@@ -715,7 +831,7 @@ pub(crate) fn pill_widths(
     cx: &App,
 ) -> PillWidths {
     PillWidths {
-        label: text_width(label, FontWeight::NORMAL, window, cx) + 2. * PILL_PADDING_X,
+        label: text_box_width(label, TEXT_WEIGHT, window, cx) + 2. * PILL_PADDING_X,
         key: key_width(key, window, cx),
     }
 }
@@ -744,9 +860,31 @@ pub(crate) fn action_label(
         .children(key.map(|key| key_label(key, theme, cx)))
 }
 
-/// A preview's action or the update pill: `action_label` on the background of a selected entry
-/// on the sheet, with the corner of an entry.
+/// A pill of the preview or the toolbar, on the background of a selected entry on the focused
+/// terminal's background, which the preview's sheet has.
 pub(crate) fn pill(
+    label: impl IntoElement,
+    key: Option<&KeyLabel>,
+    theme: &Theme,
+    cx: &App,
+) -> Div {
+    pill_on(theme.terminal_background, label, key, theme, cx)
+}
+
+/// A pill of the settings sheet or of "Choose theme" in its place, on the background of a
+/// selected entry in a box over the grid.
+pub(crate) fn box_pill(
+    label: impl IntoElement,
+    key: Option<&KeyLabel>,
+    theme: &Theme,
+    cx: &App,
+) -> Div {
+    pill_on(theme.box_background, label, key, theme, cx)
+}
+
+/// `action_label` on the background of a selected entry on `base`, with the corner of an entry.
+fn pill_on(
+    base: Rgb,
     label: impl IntoElement,
     key: Option<&KeyLabel>,
     theme: &Theme,
@@ -756,12 +894,26 @@ pub(crate) fn pill(
         .px(px(PILL_PADDING_X))
         .py(px(PILL_PADDING_Y))
         .rounded(px(ENTRY_CORNER_RADIUS))
-        .bg(selection(theme, theme.terminal_background))
+        .bg(selection(theme, base))
 }
 
-/// The box of the palette, the file search, the context menu, a confirmation and a dragged
-/// sidebar entry, which lie over the grid: the box color, the corner of a box and two shadows
-/// under it.
+/// `tooltip` with the look of a box over the grid and a pill's padding: the box color, the
+/// corner and the shadows of a box, no line, and the one font at the font size
+/// (`docs/design.md`, Look). Kit draws its tooltip in its own colors and sizes first.
+pub(crate) fn tooltip<E: Styled>(tooltip: E, cx: &App) -> E {
+    root_text(tooltip, cx)
+        .bg(hsla(theme(cx).box_background))
+        .rounded(px(CORNER_RADIUS))
+        .shadow(box_shadows(&BOX_SHADOWS_DARK, &BOX_SHADOWS_LIGHT, cx))
+        .border_0()
+        .px(px(PILL_PADDING_X))
+        .py(px(PILL_PADDING_Y))
+        .m(px(TOOLTIP_MARGIN))
+}
+
+/// The box of the palette, the file search, the settings sheet, the context menu, a confirmation
+/// and a dragged sidebar entry, which lie over the grid: the box color, the corner of a box and two shadows
+/// under it. A dragged sidebar entry takes an entry's corner in place of the box's.
 pub(crate) fn box_over_grid(cx: &App) -> Div {
     shadowed_box(&BOX_SHADOWS_DARK, &BOX_SHADOWS_LIGHT, cx)
 }
@@ -781,8 +933,16 @@ pub(crate) fn sheet(cx: &App) -> Div {
 /// A box with the box color and shadows under it: `dark` in dark mode and `light` in light
 /// mode. No line is drawn around it (`docs/design.md`, Look).
 fn shadowed_box(dark: &[Shadow], light: &[Shadow], cx: &App) -> Div {
+    div()
+        .bg(hsla(theme(cx).box_background))
+        .rounded(px(CORNER_RADIUS))
+        .shadow(box_shadows(dark, light, cx))
+}
+
+/// The shadows under a box: `dark` in dark mode and `light` in light mode.
+fn box_shadows(dark: &[Shadow], light: &[Shadow], cx: &App) -> Vec<BoxShadow> {
     let shadows = if is_dark(cx) { dark } else { light };
-    let shadows = shadows
+    shadows
         .iter()
         .map(|shadow| BoxShadow {
             color: gpui::black().opacity(shadow.opacity),
@@ -792,11 +952,7 @@ fn shadowed_box(dark: &[Shadow], light: &[Shadow], cx: &App) -> Div {
             spread_radius: Pixels::ZERO,
             inset: false,
         })
-        .collect();
-    div()
-        .bg(hsla(theme(cx).box_background))
-        .rounded(px(CORNER_RADIUS))
-        .shadow(shadows)
+        .collect()
 }
 
 /// A color of the theme as GPUI's color type.

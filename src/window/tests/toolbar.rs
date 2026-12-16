@@ -1,6 +1,8 @@
-//! The toolbar's items fit in the window with a long branch and long minimized titles, and a
-//! right-click on the minimized bar goes no further. The window lays out with the real text
-//! system, so the text has its real widths.
+//! The toolbar's items fit in the window with a long branch and long minimized titles, the
+//! middle reaches over the sidebar before it cuts the folder or the branch, two
+//! neighbouring items of a full toolbar are one gap apart, the last pill ends where the
+//! rightmost terminal ends, and a right-click on the minimized bar goes no further. The window lays out with the real text system, so the text has its real
+//! widths.
 
 use gpui::{Bounds, Modifiers, MouseUpEvent, TestAppContext, TestDispatcher};
 
@@ -247,6 +249,92 @@ fn the_toolbar_items_and_both_pills_fit_at_every_width() {
     assert_items_fit(false, true, true);
 }
 
+/// At font size 16 in a window 1100 wide, the notifications pill leaves the middle less room
+/// right of the sidebar than the folder and the branch keep at their floors. The space over
+/// the sidebar right of its labels holds them, so neither hides.
+#[test]
+fn the_folder_and_the_branch_take_the_room_over_the_sidebar_before_they_hide() {
+    let mut app = app_with_real_text();
+    let repo = testing::repo("toolbar-over-sidebar", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, &mut app);
+    wait_for("the toolbar has the branch", &mut cx, |cx| {
+        window
+            .read_with(cx, |this, cx| this.branch_label(cx).is_some())
+            .unwrap()
+    });
+    cx.update(|_, cx| settings::set_font_size_change(4, cx));
+    offer_claude_notifications(&mut cx);
+    let items = items_at(1100., &mut cx);
+    let shown: Vec<&str> = items.iter().map(|(item, _)| *item).collect();
+    assert_eq!(
+        shown,
+        [
+            "sidebar-label-files",
+            "sidebar-label-changes",
+            "toolbar-folder",
+            "toolbar-branch",
+            "commands-label",
+            "notifications-pill",
+        ]
+    );
+    for pair in items.windows(2) {
+        let [(left_item, left), (right_item, right)] = pair else {
+            unreachable!("windows(2) gives pairs");
+        };
+        assert!(
+            left.right() <= right.left(),
+            "{left_item} overlaps {right_item}: {left:?} and {right:?}"
+        );
+    }
+}
+
+/// In a full toolbar, with the sidebar at its least width, a minimized entry and both pills,
+/// two neighbouring items are `BAR_ITEM_GAP` apart, in one part and across two parts
+/// (`docs/design.md`, Toolbar). The 20 characters that the sidebar keeps at least may put its
+/// edge past its labels, and then the folder starts `BAR_PART_PADDING` after that edge.
+#[test]
+fn neighbouring_items_of_a_full_toolbar_are_one_gap_apart() {
+    let mut app = app_with_real_text();
+    let (_window, mut cx) = crowded_window(true, &mut app);
+    find_update(&mut cx);
+    offer_claude_notifications(&mut cx);
+    cx.update(|_, cx| settings::set_sidebar_width(Some(1), cx));
+    let items = items_at(1400., &mut cx);
+    let shown: Vec<&str> = items.iter().map(|(item, _)| *item).collect();
+    assert_eq!(
+        shown,
+        [
+            "sidebar-label-files",
+            "sidebar-label-changes",
+            "toolbar-folder",
+            "toolbar-branch",
+            "commands-label",
+            "minimized-0",
+            "minimized-more",
+            "update-pill",
+            "notifications-pill",
+        ]
+    );
+    let sidebar_edge = f32::from(cx.debug_bounds("sidebar").unwrap().right());
+    for pair in items.windows(2) {
+        let [(left_item, left), (right_item, right)] = pair else {
+            unreachable!("windows(2) gives pairs");
+        };
+        let left_end = f32::from(left.right());
+        let expected = if *right_item == "toolbar-folder" {
+            look::BAR_ITEM_GAP.max(sidebar_edge + look::BAR_PART_PADDING - left_end)
+        } else {
+            look::BAR_ITEM_GAP
+        };
+        let gap = f32::from(right.left()) - left_end;
+        // The layout rounds each edge to a device pixel, half a pixel on the test's screen.
+        assert!(
+            (gap - expected).abs() <= 1.,
+            "{left_item} to {right_item} is {gap}, not {expected}: {items:?}"
+        );
+    }
+}
+
 #[test]
 fn the_notifications_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_label() {
     let mut app = app_with_real_text();
@@ -321,6 +409,29 @@ fn the_update_pill_keeps_its_label_until_only_the_more_entry_is_left_beside_it()
     assert!(
         pill_width(&narrowest) < with_label,
         "the pill drops its label: {narrowest:?}"
+    );
+}
+
+#[gpui::test]
+fn the_last_pills_box_ends_where_the_rightmost_terminals_box_ends(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("toolbar-right-end"), cx);
+    let terminal = focused(&window, &mut cx);
+    find_update(&mut cx);
+    for change in [0, 4] {
+        cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        let edge = bounds(format!("terminal-{}: focused", terminal.0).leak(), &mut cx).right();
+        assert_eq!(
+            bounds("update-pill", &mut cx).right(),
+            edge,
+            "the update pill alone at a change of {change}"
+        );
+    }
+    offer_claude_notifications(&mut cx);
+    let edge = bounds(format!("terminal-{}: focused", terminal.0).leak(), &mut cx).right();
+    assert_eq!(
+        bounds("notifications-pill", &mut cx).right(),
+        edge,
+        "the notifications pill after the update pill"
     );
 }
 
@@ -429,4 +540,110 @@ fn the_commands_label_keeps_its_key_while_a_sidebar_entry_is_dragged(cx: &mut Te
 
     cx.simulate_mouse_up(to, MouseButton::Left, none);
     cx.run_until_parked();
+}
+
+/// The bounds of `item` among `items`, if it shows.
+fn bounds_of(item: &str, items: &[(&str, Bounds<Pixels>)]) -> Option<Bounds<Pixels>> {
+    items
+        .iter()
+        .find_map(|(shown, bounds)| (*shown == item).then_some(*bounds))
+}
+
+/// Checks that the folder starts `BAR_ITEM_GAP` after the sidebar's labels among the toolbar's
+/// `items` at `width`.
+fn folder_starts_one_gap_after_the_labels(width: u32, items: &[(&str, Bounds<Pixels>)]) {
+    let [Some(labels), Some(folder)] =
+        ["sidebar-label-changes", "toolbar-folder"].map(|item| bounds_of(item, items))
+    else {
+        panic!("the toolbar shows the labels and the folder at {width}: {items:?}");
+    };
+    let gap = f32::from(folder.left()) - f32::from(labels.right());
+    // The layout rounds each edge to a device pixel, half a pixel on the test's screen.
+    assert!(
+        (gap - look::BAR_ITEM_GAP).abs() <= 1.,
+        "the folder starts {gap} after the sidebar's labels at {width}: {items:?}"
+    );
+}
+
+/// At font size 16, with two minimized terminals and the notifications pill, the toolbar gives
+/// up space in the order of `docs/design.md`, Toolbar. While the folder and the branch show,
+/// each keeps its floor or its whole text. The middle reaches all the way over the sidebar,
+/// until the folder starts `BAR_ITEM_GAP` after the sidebar's labels, before the bar leaves
+/// out an entry and before the branch hides. The test's folder is a long path that shows its
+/// floor.
+#[test]
+fn the_middle_reaches_over_the_sidebar_before_it_cuts_the_folder_or_the_branch() {
+    let mut app = app_with_real_text();
+    let repo = testing::repo("toolbar-reach", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, &mut app);
+    wait_for("the toolbar has the branch", &mut cx, |cx| {
+        window
+            .read_with(cx, |this, cx| this.branch_label(cx).is_some())
+            .unwrap()
+    });
+    for _ in 0..2 {
+        press("cmd-t", &mut cx);
+        cx.dispatch_action(MinimizeTerminal);
+    }
+    assert_eq!(minimized(&window, &mut cx).len(), 2);
+    cx.update(|_, cx| settings::set_font_size_change(4, cx));
+    offer_claude_notifications(&mut cx);
+    let (folder, branch) = window
+        .read_with(&cx, |this, cx| {
+            (
+                this.focused_folder_label(cx).unwrap(),
+                this.branch_label(cx).unwrap().to_string(),
+            )
+        })
+        .unwrap();
+    let (folder_floor, folder_width, branch_width) = cx.update(|window, cx| {
+        let width = |text: &str| look::text_width(text, look::TEXT_WEIGHT, window, cx);
+        (
+            look::scaled(look::FOLDER_FLOOR, cx),
+            width(&folder),
+            width(&branch),
+        )
+    });
+    let mut seen = [false; 2];
+    for width in (700..=1400).rev().step_by(5) {
+        let items = items_at(width as f32, &mut cx);
+        let shown = |item| bounds_of(item, &items).map(|bounds| f32::from(bounds.size.width));
+        match (shown("toolbar-folder"), shown("toolbar-branch")) {
+            (Some(shown_folder), Some(shown_branch)) => {
+                seen[0] = true;
+                assert!(
+                    shown_folder >= folder_width.min(folder_floor) - 1.,
+                    "the folder {folder:?} is cut below its floor of {folder_floor} at \
+                     {width}: {items:?}"
+                );
+                assert!(
+                    shown_branch >= branch_width - 1.,
+                    "the branch {branch:?} of {branch_width} is cut at {width}: {items:?}"
+                );
+            }
+            (Some(_), None) => {
+                seen[1] = true;
+                folder_starts_one_gap_after_the_labels(width, &items);
+            }
+            (None, _) => {}
+        }
+    }
+    assert_eq!(
+        seen,
+        [true, true],
+        "some width shows the folder and the branch, and some the folder alone"
+    );
+    // At 1140 on macOS the bar holds an entry within its cap and leaves out both. Linux draws
+    // the toolbar's text in DejaVu Sans Mono with longer key labels, so its widths differ.
+    if cfg!(target_os = "macos") {
+        let items = items_at(1140., &mut cx);
+        let shown: Vec<&str> = items.iter().map(|(item, _)| *item).collect();
+        assert!(
+            shown.contains(&"toolbar-branch")
+                && shown.contains(&"minimized-more")
+                && !shown.contains(&"minimized-0"),
+            "{items:?}"
+        );
+        folder_starts_one_gap_after_the_labels(1140, &items);
+    }
 }

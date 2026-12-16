@@ -4,13 +4,15 @@
 //! events.
 
 use gpui::{
-    App, Context, CursorStyle, HitboxBehavior, IntoElement, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Window, canvas, prelude::*, px,
+    App, Context, CursorStyle, FontWeight, HitboxBehavior, IntoElement, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Window, canvas, prelude::*, px,
 };
 
+use super::sidebar::FILES_LABEL;
 use super::{RutaWindow, toolbar};
-use crate::look::{self, BAR_ITEM_GAP, EDGE_REACH, SIDEBAR_WIDTH};
+use crate::look::{self, BAR_ITEM_GAP, BAR_PART_PADDING, EDGE_REACH, SIDEBAR_WIDTH, TEXT_WEIGHT};
 use crate::settings;
+use crate::sidebar::SHORTEST_CHANGES_LABEL;
 use crate::sidebar_width::{self, Room};
 
 /// A drag of the sidebar's edge while the button is down.
@@ -25,24 +27,17 @@ pub(super) struct SidebarDrag {
 }
 
 impl RutaWindow {
-    /// What the sidebar's width depends on in this window.
-    fn sidebar_room(&self, window: &Window, cx: &App) -> Room {
-        Room {
-            character: f32::from(look::character_width(window, cx)),
-            default: look::scaled(SIDEBAR_WIDTH, cx),
-            labels: self.sidebar_labels_end(window, cx),
-            window: f32::from(window.viewport_size().width),
-        }
-    }
-
-    /// Where the toolbar's two labels above the sidebar end, from the window's left edge.
-    fn sidebar_labels_end(&self, window: &Window, cx: &App) -> f32 {
-        let labels: f32 = self
-            .sidebar_labels(cx)
-            .iter()
-            .map(|label| look::text_width(&label.text, label.weight(), window, cx))
-            .sum();
-        toolbar::inset(window) + labels + BAR_ITEM_GAP
+    /// Where the toolbar's two labels above the sidebar end with their part's padding, from the
+    /// window's left edge.
+    pub(super) fn sidebar_labels_end(&self, window: &Window, cx: &App) -> f32 {
+        let labels = self.sidebar_labels(cx);
+        labels_end(
+            labels
+                .each_ref()
+                .map(|label| (&*label.text, label.weight())),
+            window,
+            cx,
+        )
     }
 
     /// The saved width, or the width of the drag while the edge is dragged.
@@ -54,11 +49,11 @@ impl RutaWindow {
     }
 
     /// The width the sidebar shows, and the width the toolbar keeps for the labels above it,
-    /// which is wider in a window too narrow for them.
+    /// which is wider when the labels reach past the sidebar's edge.
     pub(super) fn sidebar_widths(&self, window: &Window, cx: &App) -> (f32, f32) {
-        let room = self.sidebar_room(window, cx);
+        let room = sidebar_room(window, cx);
         let width = sidebar_width::shown(self.wanted_sidebar_width(cx), room);
-        (width, width.max(room.labels))
+        (width, width.max(self.sidebar_labels_end(window, cx)))
     }
 
     /// An element over the sidebar's right edge that grabs it, with the resize cursor over it.
@@ -136,7 +131,7 @@ impl RutaWindow {
         let Some(drag) = self.sidebar_drag else {
             return;
         };
-        let width = sidebar_width::dragged(x - drag.offset, self.sidebar_room(window, cx));
+        let width = sidebar_width::dragged(x - drag.offset, sidebar_room(window, cx));
         if drag.width == Some(width) {
             return;
         }
@@ -164,6 +159,40 @@ impl RutaWindow {
                 .update(cx, |view, cx| view.hold_size(held, cx));
         }
     }
+}
+
+/// What the sidebar's width depends on in this window.
+fn sidebar_room(window: &Window, cx: &App) -> Room {
+    Room {
+        character: f32::from(look::character_width(window, cx)),
+        default: look::scaled(SIDEBAR_WIDTH, cx),
+        labels: least_labels_end(window, cx),
+        window: f32::from(window.viewport_size().width),
+    }
+}
+
+/// Where the labels end while the number of changed files has one digit. The least width comes
+/// from this and not from the labels as drawn, because the sidebar's edge and the terminals
+/// would move each time the number gets or loses a digit.
+fn least_labels_end(window: &Window, cx: &App) -> f32 {
+    labels_end(
+        [FILES_LABEL, SHORTEST_CHANGES_LABEL].map(|text| (text, TEXT_WEIGHT)),
+        window,
+        cx,
+    )
+}
+
+/// Where two labels of these texts and weights end with their part's padding, from the window's
+/// left edge.
+fn labels_end(labels: [(&str, FontWeight); 2], window: &Window, cx: &App) -> f32 {
+    // Where the labels set the sidebar's width, the sum of their exact widths ended the
+    // sidebar up to a pixel per label left of the drawn labels, and the folder started
+    // that much closer to them.
+    let labels: f32 = labels
+        .iter()
+        .map(|(text, weight)| look::text_box_width(text, *weight, window, cx))
+        .sum();
+    toolbar::inset(window) + labels + BAR_ITEM_GAP + BAR_PART_PADDING
 }
 
 #[cfg(test)]

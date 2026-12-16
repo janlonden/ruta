@@ -77,7 +77,7 @@ impl Focusable for PaletteView {
 }
 
 impl Render for PaletteView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
         let matches = self.palette.matches();
         let selected = self.palette.selected_index();
@@ -94,7 +94,7 @@ impl Render for PaletteView {
         let note = matches
             .is_empty()
             .then_some(SharedString::new_static("No command matches"));
-        frame(&self.query, None, rows, note, &theme, cx)
+        frame(&self.query, None, rows, note, &theme, window, cx)
             .map(|palette| with_list_keys(palette, cx))
             .map(|palette| with_wheel(palette, cx))
     }

@@ -4,7 +4,7 @@ Each terminal covers a rectangle of whole cells on a fixed grid (24 columns by 1
 
 ## Considered options
 
-- **Split tree** (tmux, Zellij). It allows any arrangement, but "equal widths" depends on which split a terminal sits in, and the tree remembers the order of the splits.
+- **Split tree.** It allows any arrangement, but "equal widths" depends on which split a terminal sits in, and the tree remembers the order of the splits.
 - **Columns**, each a stack of terminals. It was the simplest of the three, but no terminal can span two columns.
 
 ## Consequences

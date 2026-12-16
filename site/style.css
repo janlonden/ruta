@@ -30,6 +30,7 @@
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, Ubuntu, "Helvetica Neue", Arial, sans-serif;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -252,20 +253,9 @@ svg.im.fail { stroke: var(--red); }
 .trust dd { margin: 0; color: var(--muted); font-size: 16px; }
 .trust dd code { font-size: 0.86em; color: var(--text); white-space: nowrap; }
 .trust dd a { white-space: nowrap; }
-/* The size card spans the row under the three cards, because its table needs the width. */
+/* The size card spans the row under the three cards, so it doesn't sit alone under the first. */
 .trust dl > .size { grid-column: 1 / -1; }
-.trust .size dd p { margin: 0; max-width: 46em; }
-.trust .size .table { overflow-x: auto; margin: 18px 0; }
-.trust .size table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
-.trust .size th, .trust .size td { padding: 8px 16px 8px 0; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.trust .size thead th { font-weight: 600; color: var(--faint); font-size: 13px; }
-.trust .size tbody th { font-weight: 500; color: var(--text); }
-.trust .size .num { text-align: right; padding-right: 0; padding-left: 16px; }
-/* The version sits under the name, and WezTerm's and Warp's long versions may wrap, so on a phone the sizes stay on screen. */
-.trust .size tbody th { white-space: normal; }
-.trust .size .app-ver { display: block; font-size: 13px; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
-.trust .size tr.ruta th, .trust .size tr.ruta td { color: var(--text); font-weight: 650; }
-.trust .size tr.ruta .app-ver { color: var(--text); font-weight: 600; }
+.trust .size dd { max-width: 46em; }
 /* The closing install mirrors the hero: centered, at the hero's width. */
 .trust h2.again { margin-top: 96px; }
 .trust .install { margin: 0 auto; }
@@ -307,48 +297,88 @@ footer .logo { width: 18px; height: 18px; }
   .top nav .wide { display: none; }
   .demo { padding: 0 12px; }
   .hero-links { gap: 10px 20px; }
-  .trust dl > .size { padding-inline: 18px; }
-  .trust .size table { font-size: 14px; }
-  .trust .size th, .trust .size td { padding-right: 8px; }
-  .trust .size .num { padding-left: 8px; padding-right: 0; }
 }
 
-/* Motion. Everything below runs only when the reader allows motion. */
+/* Motion. Everything below runs only when the reader allows motion. The script in the page's head sets .motion on <html> under the same
+   condition, so a start state that hides a block never hides it from a reader without JavaScript. The page's script marks a block .in the first
+   time it comes on screen, and sets --h, --p and --q from the scroll position, each from 0 to 1. */
 @media (prefers-reduced-motion: no-preference) {
   .ring::after { animation: ring 2.4s ease-out infinite; animation-play-state: paused; }
   .on .ring::after { animation-play-state: running; }
-  /* The ring closes in on its feature when the chapter comes on screen. */
-  .ring { opacity: 0; transform: translate(-50%, -50%) scale(1.8); transition: opacity 0.4s 0.3s, transform 0.8s 0.3s var(--ease); }
-  .on .ring { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-
-  .hero-copy > * { animation: enter 0.8s var(--ease) both; }
-  .hero-copy > :nth-child(2) { animation-delay: 0.08s; }
-  .hero-copy > :nth-child(3) { animation-delay: 0.16s; }
-  .hero-copy > :nth-child(5) { animation-delay: 0.24s; }
-  @keyframes enter { from { opacity: 0; transform: translateY(12px); } }
+  @keyframes ring { from { opacity: 0.8; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
 
   /* A still fades in once it has loaded, instead of painting in rows. */
   .chapter img, .demo img { transition: opacity 0.6s, filter 0.6s; }
   img.wait { opacity: 0; filter: blur(6px); }
 
-  /* The heading of a section reached from the nav flashes a yellow underline. */
-  .chapter:target .text > h2, .trust:target h2:first-child { text-decoration: underline 3px transparent; text-underline-offset: 10px; animation: mark 2.6s ease-out; }
+  /* The heading of a section reached from the nav flashes a yellow underline. It waits for the heading's words to rise. */
+  .chapter:target .text > h2, .trust:target h2:first-child { text-decoration: underline 3px transparent; text-underline-offset: 10px; animation: mark 2.6s ease-out 0.9s; }
   @keyframes mark { from, 50% { text-decoration-color: var(--yellow); } }
-  @keyframes ring { from { opacity: 0.8; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
 
-  @supports (animation-timeline: view()) {
+  @supports (animation-timeline: scroll()) {
     .top { animation: top-line linear both; animation-timeline: scroll(root); animation-range: 0 120px; }
     @keyframes top-line { to { border-bottom-color: var(--line); } }
-
-    .demo .window { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
-    .contrast { animation: rise linear both; animation-timeline: view(); animation-range: entry 10% entry 100%; }
-    .chapter figure > * { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% cover 40%; }
-    .chapter .text > *, .trust h2, .trust dl > div, .trust .install > div { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
-    @keyframes rise { from { opacity: 0; transform: translateY(36px); } }
-    .chapter:target .text > h2, .trust:target h2:first-child {
-      animation: rise linear both, mark 2.6s ease-out; animation-timeline: view(), auto; animation-range: entry 0% entry 100%, normal;
-    }
   }
+
+  /* A heading rises word by word out of a mask. The script wraps the words while they rise and puts the plain text back after.
+     The padding keeps descenders and the tight letter spacing out of the clip. */
+  .motion .split { white-space: nowrap; }
+  .motion .wm { display: inline-block; vertical-align: top; overflow: clip; padding: 0.04em 0.08em 0.16em; margin: -0.04em -0.08em -0.16em; }
+  .motion .wm > span { display: inline-block; transform: translateY(112%); transition: transform 1.15s var(--ease-out); transition-delay: calc(var(--d, 0s) + var(--i) * 55ms); }
+  .motion .in .wm > span { transform: none; }
+
+  /* The hero comes in after its heading, and recedes as the reader scrolls past it. The entrance moves the children and the recession
+     moves .hero-copy, so the two never meet. */
+  .motion .hero-copy > :not(h1) { opacity: 0; transform: translateY(14px); filter: blur(5px); transition: opacity 1s ease, transform 1.3s var(--ease-out), filter 1s ease; }
+  .motion .hero.in .hero-copy > :not(h1) { opacity: 1; transform: none; filter: none; }
+  .motion .hero .pitch { transition-delay: 0.42s; }
+  .motion .hero .install { transition-delay: 0.56s; }
+  .motion .hero .hero-links { transition-delay: 0.7s; }
+  .motion .hero-copy { transform-origin: 50% 0; translate: 0 calc(var(--h, 0) * 120px); scale: calc(1 - var(--h, 0) * 0.05); opacity: calc(1 - var(--h, 0) * var(--h, 0) * 0.9); }
+
+  /* The GIF's window stands tilted back on its bottom edge and lands flat as it reaches the middle of the screen. It fades in once,
+     and the GIF inside it settles from a slight zoom. */
+  .motion .demo { perspective: 1600px; perspective-origin: 50% 0; }
+  .motion .demo .window {
+    transform-origin: 50% 100%; will-change: transform; opacity: 0; transition: opacity 1.2s ease 0.45s;
+    transform: translateY(calc((1 - var(--p, 1)) * 30px)) rotateX(calc((1 - var(--p, 1)) * 24deg)) scale(calc(0.9 + var(--p, 1) * 0.1));
+  }
+  .motion .demo.in .window { opacity: 1; }
+  .motion .demo img { transform: scale(1.07); transition: transform 2.6s var(--ease-out) 0.45s, opacity 0.6s, filter 0.6s; }
+  .motion .demo.in img { transform: none; }
+
+  /* The contrast line lights up word by word as the reader scrolls to it. */
+  .motion .contrast .cw { opacity: calc(0.16 + 0.84 * clamp(0, var(--p, 1) * (var(--n) + 4) - var(--i), 1)); }
+
+  /* A chapter's figure drifts a little faster than the page, and its still wipes in once from the side away from its text. The mask is
+     2.5 times the still's width, and its position walks the black part over the still. The mask is only in the keyframes, so it never
+     cuts the still's shadow afterwards. */
+  .motion .chapter figure { will-change: translate; translate: 0 calc((0.5 - var(--q, 0.5)) * 80px); }
+  .motion .chapter { --wd: 90deg; --wx: -28px; --m0: 100%; --m1: 0%; }
+  .motion .chapter.flip { --wd: -90deg; --wx: 28px; --m0: 0%; --m1: 100%; }
+  .motion .chapter:not(.in) figure > * { opacity: 0; }
+  .motion .chapter.in figure > * { animation: wipe 1.7s var(--ease-out) 0.15s backwards; }
+  @keyframes wipe {
+    from { mask-image: linear-gradient(var(--wd), #000 40%, transparent 60%); mask-size: 250% 100%; mask-position: var(--m0) 0; translate: var(--wx) 0; }
+    to { mask-image: linear-gradient(var(--wd), #000 40%, transparent 60%); mask-size: 250% 100%; mask-position: var(--m1) 0; translate: 0 0; }
+  }
+  .motion .chapter h2 { --d: 0.1s; }
+  .motion .chapter .text > :not(h2) { opacity: 0; transform: translateY(16px); transition: opacity 1s ease, transform 1.3s var(--ease-out); }
+  .motion .chapter.in .text > :not(h2) { opacity: 1; transform: none; }
+  .motion .chapter .text > :nth-child(2) { transition-delay: 0.38s; }
+  .motion .chapter .text > :nth-child(3) { transition-delay: 0.52s; }
+  .motion .chapter .text > :nth-child(4) { transition-delay: 0.66s; }
+  /* The ring closes in on its feature once the wipe has passed it. */
+  .motion .ring { opacity: 0; transform: translate(-50%, -50%) scale(1.8); transition: opacity 0.5s 1.15s, transform 0.9s 1.15s var(--ease-out); }
+  .motion .in .ring { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+  /* Before you install: the cards of a row follow one another. */
+  .motion .trust dl > div, .motion .trust .install { opacity: 0; transform: translateY(26px); transition: opacity 1s ease, transform 1.4s var(--ease-out); }
+  .motion .trust dl > div.in, .motion .trust .install.in { opacity: 1; transform: none; }
+  .motion .trust dl > div:nth-child(2) { transition-delay: 0.1s; }
+  .motion .trust dl > div:nth-child(3) { transition-delay: 0.2s; }
+  .motion .trust dl > div.size { transition-delay: 0.15s; }
+  .motion .trust .install { transition-delay: 0.2s; }
 }
 @media (prefers-reduced-motion: reduce) {
   .logo-cur, .brand:hover .logo-cur { animation: none; }

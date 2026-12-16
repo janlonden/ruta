@@ -15,7 +15,7 @@ use crate::file_search::{self, FileSearch, Files, LIMIT, Reading};
 use crate::git::Location;
 use crate::list::{Scroll, shown_rows};
 use crate::list_view::{ListView, QueryField, chosen_on_click, with_list_keys, with_wheel};
-use crate::list_view::{folder_cell, frame, name_cell, row};
+use crate::list_view::{folder_cell, frame, name_and_folder, name_cell, row};
 use crate::look;
 
 /// What the file search asks of the window.
@@ -135,7 +135,7 @@ impl Focusable for FileSearchView {
 }
 
 impl Render for FileSearchView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
         let selected = self.search.selected_index();
         let rows = shown_rows(self.search.matches(), self.search.shown())
@@ -146,8 +146,13 @@ impl Render for FileSearchView {
                     .debug_selector(move || format!("file-search-row-{index}"))
                     .justify_start()
                     .map(|row| chosen_on_click(row, path.to_path_buf(), cx))
-                    .child(name_cell(name.into_owned()))
-                    .children(folder_cell(folder.to_string(), &theme))
+                    .child(name_and_folder(
+                        name_cell(name.into_owned())
+                            .debug_selector(move || format!("file-search-name-{index}")),
+                        folder_cell(folder.to_string(), &theme).map(|folder| {
+                            folder.debug_selector(move || format!("file-search-folder-{index}"))
+                        }),
+                    ))
             })
             .collect();
         let note = self.search.note(self.reading);
@@ -157,6 +162,7 @@ impl Render for FileSearchView {
             rows,
             note.map(SharedString::from),
             &theme,
+            window,
             cx,
         )
         .map(|search| with_list_keys(search, cx))

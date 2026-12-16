@@ -1,14 +1,14 @@
 # Shell integration injected into zsh, bash and fish
 
-On macOS and Linux, Ruta starts zsh, bash and fish so that they read a startup file of Ruta's before the user's own files. The file prints OSC 133 marks around each prompt and command, and the mark at a command's end carries its exit code, which colors the ended mark. Since 2026-12-11 each prompt also prints the folder in OSC 7, which lets the window stop asking the OS for the folder while the shell waits at its prompt (ADR 0005). zsh gets it through `ZDOTDIR`, bash through `--posix` and `ENV`, and fish through `XDG_DATA_DIRS`, as Ghostty does. This extends ADR 0005, which gave only the Windows shells an integration, and only for the folder. Jan decided this on 2026-12-07.
+On macOS and Linux, Ruta starts zsh, bash and fish so that they read a startup file of Ruta's before the user's own files. The file prints OSC 133 marks around each prompt and command, and the mark at a command's end carries its exit code, which colors the ended mark. Since 2026-12-11 each prompt also prints the folder in OSC 7, which lets the window stop asking the OS for the folder while the shell waits at its prompt (ADR 0005). zsh gets it through `ZDOTDIR`, bash through `--posix` and `ENV`, and fish through `XDG_DATA_DIRS`. This extends ADR 0005, which gave only the Windows shells an integration, and only for the folder. Jan decided this on 2026-12-07.
 
 The shell host writes the three files at its start into a folder next to its socket, which only the user can open, because Ruta is one program file without a folder of resources. `shell-integration = false` in the config file turns the integration off.
 
 ## Considered options
 
 - **Reading OSC 133 only from prompts that print it**, such as starship, oh-my-posh and fish 4. Ruta changes nothing in the shell, and nothing of the user's startup can break. But zsh and bash print no marks by themselves, so most users would never see a red mark until they set up a prompt tool. Ruta reads these marks anyway, so a prompt that prints them counts with or without the integration.
-- **A line in the user's startup files**, as Windows Terminal and iTerm2 document. It works only once each user adds it, as ADR 0005 found for PowerShell.
-- **bash with `--rcfile` or `--init-file`**, as VS Code does. It reaches bash 3.2 too, but bash reads the file only as a shell without a login. Ruta starts the login shell, so it would have to drop `-l` and read the profile files itself, and the shell would then not be a login shell: `logout` fails and `~/.bash_logout` doesn't run. `--posix` with `ENV` keeps the login shell.
+- **A line in the user's startup files**. It works only once each user adds it, as ADR 0005 found for PowerShell.
+- **bash with `--rcfile` or `--init-file`**. It reaches bash 3.2 too, but bash reads the file only as a shell without a login. Ruta starts the login shell, so it would have to drop `-l` and read the profile files itself, and the shell would then not be a login shell: `logout` fails and `~/.bash_logout` doesn't run. `--posix` with `ENV` keeps the login shell.
 
 ## Consequences
 

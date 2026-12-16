@@ -84,7 +84,7 @@ pub(crate) fn encode(
         return None;
     }
     // GPUI on Linux gives the input handler no text while Alt is down, so Alt is always Meta
-    // there, as in GNOME Terminal and Konsole. Windows Terminal makes Alt Meta too.
+    // there. Alt is Meta on Windows too.
     let alt_is_meta = match platform {
         Platform::MacOs => option == OptionKey::Meta,
         Platform::Linux | Platform::Windows => true,
@@ -107,8 +107,7 @@ pub(crate) fn encode(
     let named: Option<&[u8]> = match press.key {
         "enter" => Some(b"\r"),
         "backspace" if modifiers.alt => Some(b"\x1b\x7f"),
-        // ^W deletes a word in zsh, bash and vim's insert mode, and VS Code's terminal sends
-        // it too. xterm's ^H deletes one character in zsh.
+        // ^W deletes a word in zsh, bash and vim's insert mode. xterm's ^H deletes one character in zsh.
         "backspace" if modifiers.control => Some(b"\x17"),
         "backspace" => Some(b"\x7f"),
         "escape" => Some(b"\x1b"),
@@ -208,8 +207,8 @@ fn kitty(press: &KeyPress, mode: TermMode, alt_is_meta: bool) -> Option<Vec<u8>>
 }
 
 /// The line-editing bytes of the Cmd chords on macOS. `⌘←`, `⌘→` and `⌘⌫` send `^A`, `^E` and
-/// `^U`, as Ghostty does. `⌘fn⌫` sends `^K`, which deletes to the end of the line. Linux
-/// terminals send nothing for Super with these keys, so Ruta doesn't either.
+/// `^U`. `⌘fn⌫` sends `^K`, which deletes to the end of the line. On Linux Super with these
+/// keys sends nothing.
 fn cmd_chord(press: &KeyPress, platform: Platform) -> Option<Vec<u8>> {
     if platform != Platform::MacOs || press.modifiers != Modifiers::PLATFORM {
         return None;
@@ -290,9 +289,8 @@ pub(crate) fn wheel_arrows(lines: i32, mode: TermMode) -> Vec<u8> {
 /// macOS, and `Ctrl+Delete` on Linux and Windows. They edit the line, so they keep these bytes
 /// under the Kitty protocol (`docs/design.md`, Keyboard).
 fn word_key(press: &KeyPress, platform: Platform) -> Option<&'static [u8]> {
-    // macOS terminals send these, and zsh binds them by default but not the xterm form.
-    // GNOME Terminal and Konsole send the xterm form for Alt and an arrow, so Linux falls
-    // through to it.
+    // zsh on macOS binds these by default but not the xterm form. Linux falls through to the
+    // xterm form for Alt and an arrow (`docs/design.md`, Keyboard).
     let macos_alt = platform == Platform::MacOs && press.modifiers == Modifiers::ALT;
     // zsh and bash bind nothing to xterm's `ESC [3;5~`. ConPTY turns `ESC d` into Alt+D,
     // which PSReadLine binds to KillWord.

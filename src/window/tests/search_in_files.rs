@@ -162,7 +162,7 @@ mod screenshots {
         let theme = Theme::light();
         // The row of the match, under the heading row of the file. The box runs from 288 to
         // 689, in the middle of the grid beside the sidebar.
-        let row = 172.0..194.0;
+        let row = 152.0..174.0;
         let before_the_match = 348.0..488.0;
         let the_match = 503.0..543.0;
         assert!(area_has(
@@ -179,4 +179,43 @@ mod screenshots {
         ));
         assert!(area_has(&image, the_match, row, is(theme.foreground)));
     }
+}
+
+/// The space between the name and the folder whose debug selectors are `name` and `folder`.
+fn name_to_folder(name: &'static str, folder: &'static str, cx: &mut VisualTestContext) -> Pixels {
+    bounds(folder, cx).left() - bounds(name, cx).right()
+}
+
+#[gpui::test]
+fn a_files_folder_is_as_far_from_its_name_in_the_file_search_as_in_a_heading(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo(
+        "search-in-files-name-folder",
+        &[("src/main.rs", "fn main() {}\n")],
+    );
+    let (window, mut cx) = open(&repo, cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-p"));
+    cx.simulate_input("main");
+    wait_for("the file search finds the file", &mut cx, |cx| {
+        window
+            .read_with(cx, |this, cx| {
+                this.file_search()
+                    .is_some_and(|view| view.read(cx).search().matches().count() == 1)
+            })
+            .unwrap()
+    });
+    let in_file_search = name_to_folder("file-search-name-0", "file-search-folder-0", &mut cx);
+    press("escape", &mut cx);
+
+    search_for("main", &repo, &window, &mut cx);
+    wait_for("the search finds the line", &mut cx, |cx| {
+        found(&window, cx) == ["src/main.rs:1"]
+    });
+    let in_heading = name_to_folder(
+        "search-in-files-name-0",
+        "search-in-files-folder-0",
+        &mut cx,
+    );
+    assert_eq!(in_file_search, in_heading);
 }

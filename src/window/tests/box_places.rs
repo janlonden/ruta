@@ -1,7 +1,7 @@
-//! Where the boxes over the grid and the settings sheet lie across the window, from
-//! `docs/design.md`, sections "Look" and "Settings sheet": in the middle of the grid, and at
-//! least the sheet's margin from each side of the grid. Their query starts where the text of
-//! their rows starts.
+//! Where the boxes over the grid and the settings sheet lie in the window, from
+//! `docs/design.md`, sections "Look" and "Settings sheet": in the middle of the grid, at
+//! least the sheet's margin from each side of the grid, and the sheet's margin under the
+//! toolbar. Their query starts where the text of their rows starts.
 
 use gpui::{Bounds, TestAppContext};
 
@@ -86,6 +86,49 @@ fn the_palette_and_the_boxes_drawn_like_it_sit_in_the_middle_of_the_grid(cx: &mu
     }
 }
 
+/// Checks that the element of `selector` starts the sheet's margin under the toolbar.
+fn assert_sheet_margin_under_toolbar(
+    selector: &'static str,
+    font_size: f32,
+    cx: &mut VisualTestContext,
+) {
+    let toolbar_bottom = f32::from(bounds("toolbar", cx).bottom());
+    let top = f32::from(bounds(selector, cx).top());
+    assert!(
+        (top - toolbar_bottom - SHEET_MARGIN).abs() < 0.5,
+        "{selector} at size {font_size} starts at {top}, {SHEET_MARGIN} under the toolbar's \
+         bottom at {toolbar_bottom}"
+    );
+}
+
+#[gpui::test]
+fn every_box_over_the_grid_and_the_settings_sheet_start_the_sheets_margin_under_the_toolbar(
+    cx: &mut TestAppContext,
+) {
+    let mut cx = wide_window("box-places-top", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        press("cmd-,", &mut cx);
+        assert_sheet_margin_under_toolbar("settings-sheet", font_size, &mut cx);
+        type_line("theme for light", &mut cx);
+        assert_sheet_margin_under_toolbar("list-box", font_size, &mut cx);
+        press("escape escape", &mut cx);
+
+        for keys in ["cmd-shift-p", "cmd-p", "cmd-shift-f"] {
+            press(keys, &mut cx);
+            assert_sheet_margin_under_toolbar("list-box", font_size, &mut cx);
+            press("escape", &mut cx);
+        }
+        cx.dispatch_action(crate::actions::ChooseTheme);
+        assert_sheet_margin_under_toolbar("list-box", font_size, &mut cx);
+        press("escape", &mut cx);
+
+        cx.dispatch_action(crate::actions::ShowWelcome);
+        assert_sheet_margin_under_toolbar("welcome-box", font_size, &mut cx);
+        press("escape", &mut cx);
+    }
+}
+
 /// Where the text of the row of `selector` starts.
 fn row_text_left(selector: &'static str, cx: &mut VisualTestContext) -> Pixels {
     bounds(selector, cx).left() + px(ROW_PADDING)
@@ -103,4 +146,57 @@ fn the_query_and_the_explanation_start_where_the_rows_text_starts(cx: &mut TestA
     let row = row_text_left("setting-font.family", &mut cx);
     assert_eq!(bounds("query-field", &mut cx).left(), row);
     assert_eq!(bounds("settings-explanation", &mut cx).left(), row);
+}
+
+#[gpui::test]
+fn a_settings_rows_text_starts_as_far_inside_its_row_as_a_sidebar_entrys_text(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("box-places-row-inset", &[("src/a.txt", "a\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    wait_for("the sidebar lists the folder", &mut cx, |cx| {
+        entries(&window, cx) == ["src"]
+    });
+    let entry = bounds("sidebar-entry-0", &mut cx).left();
+    let entry_text = bounds("sidebar-arrow-0", &mut cx).left();
+    press("cmd-,", &mut cx);
+    let row = bounds("setting-font.family", &mut cx).left();
+    let row_text = bounds("setting-label-font.family", &mut cx).left();
+    assert_eq!(row_text - row, entry_text - entry);
+}
+
+#[gpui::test]
+fn the_pill_in_a_query_line_ends_its_box_where_the_rows_text_ends(cx: &mut TestAppContext) {
+    let mut cx = wide_window("box-places-pill", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        press("cmd-,", &mut cx);
+        assert_eq!(
+            bounds("settings-close", &mut cx).right(),
+            bounds("setting-value-font.family", &mut cx).right(),
+            "the settings sheet at size {font_size}"
+        );
+        type_line("theme for light", &mut cx);
+        assert_eq!(
+            bounds("theme-picker-back", &mut cx).right(),
+            bounds("theme-note-0", &mut cx).right(),
+            "choose theme at size {font_size}"
+        );
+        press("escape escape", &mut cx);
+    }
+}
+
+#[gpui::test]
+fn a_query_line_is_as_high_without_a_pill_as_with_one(cx: &mut TestAppContext) {
+    let mut cx = wide_window("box-places-query-line", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        press("cmd-shift-p", &mut cx);
+        let palette = bounds("query-line", &mut cx).size.height;
+        press("escape", &mut cx);
+        press("cmd-,", &mut cx);
+        let settings = bounds("query-line", &mut cx).size.height;
+        press("escape", &mut cx);
+        assert_eq!(palette, settings, "at size {font_size}");
+    }
 }

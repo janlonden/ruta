@@ -307,8 +307,9 @@ fn the_sidebar_row_height_and_width_grow_with_the_font_size(cx: &mut TestAppCont
         f32::from(doubled.size.height),
         2. * f32::from(entry.size.height)
     );
-    // The entry ends 2 gaps short of each edge, and the gaps keep their pixels.
-    let edges = 4. * look::GAP;
+    // The entry ends short of the sidebar's left and right edges, and those insets keep their
+    // pixels.
+    let edges = look::SIDEBAR_INSET + look::SIDEBAR_RIGHT_INSET;
     assert_eq!(
         f32::from(doubled.size.width) + edges,
         2. * (f32::from(entry.size.width) + edges)
@@ -329,8 +330,8 @@ fn at_72_pixels_the_sidebar_row_and_the_preview_rows_hold_their_text(cx: &mut Te
     let sheet = bounds("preview-sheet", &mut cx);
     let (title_row, actions_row) = cx.update(|_, cx| {
         (
-            look::scaled(look::PREVIEW_TITLE_ROW_HEIGHT, cx),
-            look::scaled(look::PREVIEW_ACTIONS_ROW_HEIGHT, cx),
+            look::scaled(look::PREVIEW_BAR_HEIGHT, cx),
+            look::scaled(look::PREVIEW_BAR_HEIGHT, cx),
         )
     });
     let close = bounds("preview-Close", &mut cx);

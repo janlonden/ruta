@@ -10,7 +10,7 @@ use gpui::{
 };
 use gpui_kit::component::input::{Copy, DeleteToPreviousWordStart, Search};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Theme, ThemeColor, ThemeMode};
+use gpui_kit::component::{Theme, ThemeMode};
 
 use crate::actions::PREVIEW_CONTEXT;
 use crate::command::{Command, Platform};
@@ -91,9 +91,9 @@ fn own_keys() -> Vec<KeyBinding> {
             KeyBinding::new("ctrl-shift-c", Copy, Some(TEXT_VIEW_CONTEXT)),
         )
     };
-    // Kit's editor binds its search key only while it has the keyboard. Elsewhere in the
-    // preview the key reaches the preview, which shows Rendered Markdown as source with the
-    // search open (`docs/design.md`, Rendered Markdown).
+    // Kit's editor and field bind the search key only while they have the keyboard, and pass
+    // it on to the preview. Elsewhere in the preview this binding sends it there, so Rendered
+    // Markdown shows as source with the Search row open (`docs/design.md`, Rendered Markdown).
     vec![
         platform_key,
         KeyBinding::new(search, Search, Some(PREVIEW_CONTEXT)),
@@ -108,12 +108,7 @@ pub(crate) fn key_bindings(cx: &App) -> Vec<KeyBinding> {
 
 /// Gives Kit's views Ruta's font, colors and light or dark mode. Kit's border color is the
 /// preview's background, because no hairline is drawn anywhere (`docs/design.md`, Look), so a
-/// line that Kit draws in it, such as the line under the editor's search, doesn't show. The
-/// search of a text preview sits on the sheet with no frame around its field (`docs/design.md`,
-/// Look): its bar takes Kit's popover color and its field Kit's input color, for the field's
-/// frame and, in dark mode, its fill. So both are the preview's background. Of the Kit views
-/// that Ruta draws, only the tooltip reads the popover color too, and `tooltip` keeps Kit's
-/// own color for it. Kit's muted color is the preview's background too, because a diff has one
+/// line that Kit draws in it doesn't show. Kit's muted color is the preview's background too, because a diff has one
 /// background apart from its added and removed lines, and Kit fills the row at the start of each
 /// hunk with it. The color is global in Kit, and of the Kit views that Ruta draws, only the diff
 /// reads it. Besides the row at the start of a hunk, it fills a fold of unchanged lines, which
@@ -148,8 +143,6 @@ pub(crate) fn follow_look(cx: &mut App) {
         look::hsla(theme.cursor),
         look::selected_text(&theme, theme.terminal_background),
         sheet,
-        sheet,
-        sheet,
     ];
     let kit = Theme::global(cx);
     let current = [
@@ -160,8 +153,6 @@ pub(crate) fn follow_look(cx: &mut App) {
         kit.colors.caret,
         kit.colors.selection,
         kit.colors.muted,
-        kit.colors.popover,
-        kit.colors.input,
     ];
     let gutter = Some(gpui::transparent_black());
     // The preview and the fields call this on every render, so a matching theme must not be
@@ -181,8 +172,6 @@ pub(crate) fn follow_look(cx: &mut App) {
         caret,
         selection,
         muted,
-        popover,
-        input,
     ] = colors;
     Theme::update(cx, |kit| {
         kit.font_family = family.clone();
@@ -197,23 +186,16 @@ pub(crate) fn follow_look(cx: &mut App) {
         kit.colors.caret = caret;
         kit.colors.selection = selection;
         kit.colors.muted = muted;
-        kit.colors.popover = popover;
-        kit.colors.input = input;
         let mut highlight = (*kit.highlight_theme).clone();
         highlight.style.editor_gutter_background = gutter;
         kit.highlight_theme = Arc::new(highlight);
     });
 }
 
-/// Kit's tooltip with `text`, in Kit's own popover color for the light or dark mode, which
-/// `follow_look` gives to the search of a text preview in its place.
+/// Kit's tooltip with `text`, in the look of a box over the grid. Kit applies Ruta's style
+/// after its own.
 pub(crate) fn tooltip(text: SharedString, window: &mut Window, cx: &mut App) -> AnyView {
-    let popover = if look::is_dark(cx) {
-        ThemeColor::dark().popover
-    } else {
-        ThemeColor::light().popover
-    };
-    Tooltip::new(text).bg(popover).build(window, cx)
+    look::tooltip(Tooltip::new(text), cx).build(window, cx)
 }
 
 /// An element that draws nothing and runs `scroll` once per frame, after the window lays out

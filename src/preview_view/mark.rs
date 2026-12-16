@@ -100,8 +100,7 @@ impl Mark {
     ///
     /// The element fills the body, as the editor does. Kit cuts the text at the editor's edges
     /// and lays it out inside a padding, so the band is cut at the element's edges, which are
-    /// the editor's, and not at the text's layout (`text_bounds`). Kit's search bar takes the
-    /// top of the editor, and its background covers the band.
+    /// the editor's, and not at the text's layout (`text_bounds`).
     pub(super) fn band(&self, editor: &Entity<EditorState>) -> impl IntoElement + use<> {
         let (editor, row) = (editor.clone(), self.row.clone());
         canvas(

@@ -83,11 +83,11 @@ fn the_palette_opens_the_settings_sheet(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_click_on_the_veil_closes_the_settings_sheet(cx: &mut TestAppContext) {
-    let (window, mut cx) = open(&testing::folder("settings-veil"), cx);
+fn a_click_beside_the_settings_sheet_closes_it(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("settings-click-beside"), cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
     let grid = bounds("grid", &mut cx);
-    // The bottom left corner of the grid lies beside the sheet, on the veil.
+    // The bottom left corner of the grid lies beside the sheet.
     click_at(
         gpui::point(grid.left() + px(10.), grid.bottom() - px(10.)),
         1,
@@ -330,31 +330,109 @@ mod screenshots {
     use super::*;
     use crate::colors::Theme;
 
-    #[test]
-    fn the_settings_sheet_is_painted_on_the_focused_terminals_background_over_a_veil() {
+    /// The part of the focused terminal left of the sheet, which runs from 160 to 740 in the
+    /// grid's middle, clear of the sheet's shadows.
+    const BESIDE_SHEET: (Range<f32>, Range<f32>) = (14.0..100.0, 44.0..470.0);
+
+    /// A window without the sidebar, 900 by 480 logical pixels, in dark mode if `dark` holds.
+    fn window_in(name: &str, dark: bool) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
         let (mut cx, window) = open_headless(
-            &testing::folder("shot-settings"),
+            &testing::folder(name),
             size(px(900.), px(480.)),
             RutaWindow::without_sidebar,
         );
+        follow_appearance(&mut cx, window, appearance(dark));
+        (cx, window)
+    }
+
+    /// Opens "Choose theme" in the place of the open sheet, on the list of the appearance that
+    /// shows. "Theme for light" is the fourth row and "Theme for dark" the fifth.
+    fn choose_theme_in_place(
+        cx: &mut HeadlessAppContext,
+        window: WindowHandle<RutaWindow>,
+        dark: bool,
+    ) {
+        for _ in 0..if dark { 4 } else { 3 } {
+            dispatch(cx, window, crate::actions::SelectNext);
+        }
+        dispatch(cx, window, crate::actions::Confirm);
+    }
+
+    /// Prints a row of red blocks in the focused terminal, and checks that neither the settings
+    /// sheet nor "Choose theme" in its place changes them or the terminal's background beside it.
+    fn the_terminal_beside_keeps_its_colors(name: &str, theme: &Theme, dark: bool) {
+        let (mut cx, window) = window_in(name, dark);
+        print(
+            &mut cx,
+            window,
+            &format!("\x1b[2J\x1b[H\x1b[31m{}\x1b[0m", "█".repeat(40)),
+        );
+        let pixels = |image: &RgbaImage| {
+            let (xs, ys) = BESIDE_SHEET;
+            [theme.ansi[1], theme.terminal_background]
+                .map(|color| count(image, xs.clone(), ys.clone(), is(color)))
+        };
+        let before = pixels(&screenshot(&mut cx, window));
+        assert!(before.iter().all(|&pixels| pixels > 0), "{before:?}");
+
         dispatch(&mut cx, window, crate::actions::Settings);
-        let image = screenshot(&mut cx, window);
-        dump(&image, "settings");
-        let background = Theme::light().terminal_background;
-        // The sheet is 580 pixels wide in the middle of the grid, 28 pixels under its top. The
-        // strip at its left edge, under its corner, has the focused terminal's background, and
-        // the veil beside it dims the terminal under it.
-        assert!(area_is(&image, 165.0..175.0, 90.0..120.0, background));
-        assert!(!area_has(&image, 800.0..820.0, 90.0..120.0, is(background)));
+        let settings = screenshot(&mut cx, window);
+        dump(&settings, name);
+        assert_eq!(pixels(&settings), before, "beside the settings sheet");
+
+        choose_theme_in_place(&mut cx, window, dark);
+        let picker = screenshot(&mut cx, window);
+        dump(&picker, &format!("{name}-choose-theme"));
+        assert_ne!(picker, settings, "choose theme is open");
+        assert_eq!(pixels(&picker), before, "beside choose theme");
+    }
+
+    #[test]
+    fn a_terminal_beside_the_settings_sheet_and_choose_theme_keeps_its_colors_in_light_mode() {
+        the_terminal_beside_keeps_its_colors("shot-settings-light", &Theme::light(), false);
+    }
+
+    #[test]
+    fn a_terminal_beside_the_settings_sheet_and_choose_theme_keeps_its_colors_in_dark_mode() {
+        the_terminal_beside_keeps_its_colors("shot-settings-dark", &Theme::dark(), true);
+    }
+
+    #[test]
+    fn the_settings_sheet_and_choose_theme_in_its_place_have_the_palettes_colors_in_dark_mode() {
+        let (mut cx, window) = window_in("shot-settings-box", true);
+        let check = |image: &RgbaImage, at: &str| {
+            // The strip at the sheet's left edge, under its corner and beside the query.
+            let box_color = Rgb {
+                r: 0x2c,
+                g: 0x2c,
+                b: 0x2e,
+            };
+            assert!(
+                area_is(image, 165.0..172.0, 80.0..100.0, box_color),
+                "{at}: the box"
+            );
+            // The pill at the right end of the query line and the selected row are 6 % of the
+            // text color over the box.
+            let fill = gpui::rgb(0x0037_3739);
+            assert!(
+                area_has(image, 640.0..728.0, 76.0..110.0, near(fill)),
+                "{at}: the pill"
+            );
+            assert!(
+                area_has(image, 166.0..734.0, 116.0..330.0, near(fill)),
+                "{at}: the selected row"
+            );
+        };
+        dispatch(&mut cx, window, crate::actions::Settings);
+        check(&screenshot(&mut cx, window), "settings");
+
+        choose_theme_in_place(&mut cx, window, true);
+        check(&screenshot(&mut cx, window), "choose theme");
     }
 
     #[test]
     fn a_text_rows_field_shows_its_selected_value_at_the_right_end_of_the_row() {
-        let (mut cx, window) = open_headless(
-            &testing::folder("shot-settings-field"),
-            size(px(900.), px(480.)),
-            RutaWindow::without_sidebar,
-        );
+        let (mut cx, window) = window_in("shot-settings-field", false);
         dispatch(&mut cx, window, crate::actions::Settings);
         dispatch(&mut cx, window, crate::actions::SelectNext);
         dispatch(&mut cx, window, crate::actions::Confirm);
@@ -362,10 +440,10 @@ mod screenshots {
         dump(&image, "settings-field");
         // The field of "Font size" holds "12" in the selected row, whose label and value have
         // the text color. The sheet runs from 160 to 740 in the grid's middle, and a row's text
-        // ends 6 and 12 pixels inside its right edge, at 722. The rows lie from 120 to 340,
+        // ends 6 and 8 pixels inside its right edge, at 726. The rows lie from 120 to 340,
         // between the pills that have the selected row's background too.
         let theme = Theme::light();
-        let fill = look::selection(&theme, theme.terminal_background);
+        let fill = look::selection(&theme, theme.box_background);
         let (_, ys) = extent_where(&image, 160.0..740.0, 120.0..340.0, near(fill.into()));
         let ys = ys.start as f32 / SCALE..ys.end as f32 / SCALE;
         let (xs, _) = extent_where(
@@ -376,7 +454,7 @@ mod screenshots {
         );
         let right = xs.end as f32 / SCALE;
         assert!(
-            (712.0..=722.0).contains(&right),
+            (716.0..=726.0).contains(&right),
             "the value in the field ends at {right}, at the row's right end"
         );
     }

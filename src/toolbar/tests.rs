@@ -2,17 +2,23 @@ use super::*;
 use crate::grid::TerminalId;
 
 /// Sizes with round numbers: a gap of 20 between items, 24 of padding around the middle and
-/// 32 around the minimized bar, a folder that keeps 90, a branch that keeps 120 and no window
-/// buttons.
+/// 32 around the minimized bar, nothing before the first pill, 16 between two pills and 6
+/// after the last, nothing at the end without a pill, a folder that keeps 90, a branch that
+/// keeps 120, no window buttons and no sidebar.
 fn sizes(room: f32) -> Sizes {
     Sizes {
         room,
+        over_sidebar: None,
         window_buttons: 0.,
         folder_floor: 90.,
         branch_floor: 120.,
         gap: 20.,
         middle_padding: 24.,
         bar_padding: 32.,
+        pill_gap: 16.,
+        pills_start: 0.,
+        pills_end: 6.,
+        text_end: 0.,
         bar_max_width: 0.5,
     }
 }
@@ -45,6 +51,7 @@ fn a_wide_toolbar_shows_everything_but_the_entries_past_the_bars_cap() {
             shown_entries: 2,
             update: None,
             claude_notifications: None,
+            over_sidebar: None,
         }
     );
 }
@@ -62,6 +69,7 @@ fn the_branch_truncates_once_the_bar_is_at_its_cap() {
             shown_entries: 1,
             update: None,
             claude_notifications: None,
+            over_sidebar: None,
         }
     );
 }
@@ -79,6 +87,7 @@ fn the_folder_truncates_once_the_branch_is_at_its_floor() {
             shown_entries: 1,
             update: None,
             claude_notifications: None,
+            over_sidebar: None,
         }
     );
 }
@@ -100,6 +109,72 @@ fn the_window_buttons_take_their_width_before_the_other_items() {
             shown_entries: 1,
             update: None,
             claude_notifications: None,
+            over_sidebar: None,
+        }
+    );
+}
+
+#[test]
+fn the_middle_takes_the_room_over_the_sidebar_once_the_folder_and_the_branch_are_at_their_floors() {
+    // The bar keeps only "+N" in 62, which leaves the middle 338 right of the sidebar. At its
+    // floors the middle takes 370, so it reaches 32 over the sidebar.
+    let over = |over_sidebar| {
+        fit(
+            &wanted(),
+            &Sizes {
+                over_sidebar: Some(over_sidebar),
+                ..sizes(400.)
+            },
+        )
+    };
+    assert_eq!(
+        over(100.),
+        Fit {
+            folder: Some(90.),
+            branch: Some(120.),
+            commands: Commands::WithKey,
+            shown_entries: 0,
+            update: None,
+            claude_notifications: None,
+            over_sidebar: Some(32.),
+        }
+    );
+    // With 30 over the sidebar the middle reaches all of it, and the branch hides. The folder
+    // shortens to the 338 right of the sidebar and the 30 over it.
+    assert_eq!(
+        over(30.),
+        Fit {
+            folder: Some(228.),
+            branch: None,
+            commands: Commands::WithKey,
+            shown_entries: 0,
+            update: None,
+            claude_notifications: None,
+            over_sidebar: Some(30.),
+        }
+    );
+}
+
+#[test]
+fn the_middle_reaches_all_the_way_over_the_sidebar_before_the_bar_leaves_out_an_entry() {
+    // The cap of 200 holds one entry and "+N" in 182, which with the 100 over the sidebar
+    // leaves the middle 318, less than the 370 of its floors. "+N" alone leaves it the 338
+    // right of the sidebar and all 100 over it, and the branch and the folder give up the
+    // 422 beyond that 438.
+    let sizes = Sizes {
+        over_sidebar: Some(100.),
+        ..sizes(400.)
+    };
+    assert_eq!(
+        fit(&short_entries(), &sizes),
+        Fit {
+            folder: Some(158.),
+            branch: Some(120.),
+            commands: Commands::WithKey,
+            shown_entries: 0,
+            update: None,
+            claude_notifications: None,
+            over_sidebar: Some(100.),
         }
     );
 }
@@ -128,6 +203,7 @@ fn the_bar_drops_entries_below_its_cap_until_only_the_more_entry_is_left() {
             shown_entries: 1,
             update: None,
             claude_notifications: None,
+            over_sidebar: None,
         }
     );
     // "+N" alone takes 62 and leaves the middle 438.
@@ -140,6 +216,7 @@ fn the_bar_drops_entries_below_its_cap_until_only_the_more_entry_is_left() {
             shown_entries: 0,
             update: None,
             claude_notifications: None,
+            over_sidebar: None,
         }
     );
 }
@@ -157,6 +234,7 @@ fn the_branch_hides_once_only_the_more_entry_is_left() {
             shown_entries: 0,
             update: None,
             claude_notifications: None,
+            over_sidebar: None,
         }
     );
 }
@@ -174,8 +252,24 @@ fn the_folder_hides_after_the_branch() {
             shown_entries: 0,
             update: None,
             claude_notifications: None,
+            over_sidebar: None,
         }
     );
+}
+
+#[test]
+fn without_a_minimized_terminal_the_bar_takes_no_room() {
+    let wanted = Wanted {
+        entries: Vec::new(),
+        ..wanted()
+    };
+    // The middle wants 860, and the end without a pill takes 6.
+    let sizes = |room| Sizes {
+        text_end: 6.,
+        ..sizes(room)
+    };
+    assert_eq!(fit(&wanted, &sizes(866.)).branch, Some(400.));
+    assert_eq!(fit(&wanted, &sizes(865.)).branch, Some(399.));
 }
 
 #[test]
@@ -189,13 +283,13 @@ fn the_commands_label_drops_its_key_and_then_hides() {
     assert_eq!(commands(20.), Commands::Hidden);
 }
 
-/// The items of `short_entries` with an Update, whose pill takes 100 with its label and 30
-/// as an icon.
+/// The items of `short_entries` with an Update, whose pill is 94 wide with its label and 24
+/// as an icon. With the 6 after it, it takes 100 and 30.
 fn with_update() -> Wanted {
     Wanted {
         update: Some(PillWidths {
-            label: 100.,
-            icon: 30.,
+            label: 94.,
+            icon: 24.,
         }),
         ..short_entries()
     }
@@ -218,6 +312,7 @@ fn the_update_pill_takes_its_width_before_the_other_items() {
             shown_entries: 1,
             update: Some(Pill::Label),
             claude_notifications: None,
+            over_sidebar: None,
         }
     );
 }
@@ -241,18 +336,20 @@ fn the_update_pill_drops_its_label_once_everything_else_but_the_more_entry_hides
             shown_entries: 0,
             update: Some(Pill::Icon),
             claude_notifications: None,
+            over_sidebar: None,
         }
     );
     assert_eq!(fit(20.).update, Some(Pill::Icon));
 }
 
-/// The items of `with_update` with the notifications pill, which takes 120 with its label and 30 as
-/// an icon.
+/// The items of `with_update` with the notifications pill, which is 114 wide with its label and
+/// 24 as an icon. Alone, with the 6 after it, it takes 120 and 30. After the update pill it
+/// takes 16 more.
 fn with_both_pills() -> Wanted {
     Wanted {
         claude_notifications: Some(PillWidths {
-            label: 120.,
-            icon: 30.,
+            label: 114.,
+            icon: 24.,
         }),
         ..with_update()
     }
@@ -261,12 +358,13 @@ fn with_both_pills() -> Wanted {
 #[test]
 fn the_notifications_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_label() {
     let fit = |room| fit(&with_both_pills(), &sizes(room));
-    // The empty middle takes 24, "+N" 62, the update pill 100 and the notifications pill 120.
-    assert_eq!(fit(306.).commands, Commands::Hidden);
-    assert_eq!(fit(306.).claude_notifications, Some(Pill::Label));
+    // The empty middle takes 24, "+N" 62, the update pill 94, the notifications pill 114,
+    // the 16 between the pills and the 6 after them.
+    assert_eq!(fit(316.).commands, Commands::Hidden);
+    assert_eq!(fit(316.).claude_notifications, Some(Pill::Label));
     // The notifications pill's icon gives back 90, which the "Commands" label doesn't get.
     assert_eq!(
-        fit(305.),
+        fit(315.),
         Fit {
             folder: None,
             branch: None,
@@ -274,12 +372,13 @@ fn the_notifications_pill_drops_its_label_and_hides_before_the_update_pill_drops
             shown_entries: 0,
             update: Some(Pill::Label),
             claude_notifications: Some(Pill::Icon),
+            over_sidebar: None,
         }
     );
-    // The notifications pill's icon takes 30.
-    assert_eq!(fit(216.).claude_notifications, Some(Pill::Icon));
-    assert_eq!(fit(215.).claude_notifications, None);
-    assert_eq!(fit(215.).update, Some(Pill::Label));
+    // The notifications pill's icon takes 24 and the 16 before it.
+    assert_eq!(fit(226.).claude_notifications, Some(Pill::Icon));
+    assert_eq!(fit(225.).claude_notifications, None);
+    assert_eq!(fit(225.).update, Some(Pill::Label));
     assert_eq!(fit(186.).update, Some(Pill::Label));
     assert_eq!(fit(185.).update, Some(Pill::Icon));
     assert_eq!(fit(185.).claude_notifications, None);
@@ -378,6 +477,8 @@ fn the_items_never_take_more_than_the_room_until_everything_but_the_more_entry_h
             for room in (0..2400).step_by(7).map(|room| room as f32) {
                 let sizes = Sizes {
                     window_buttons,
+                    pills_start: 10.,
+                    text_end: 6.,
                     ..sizes(room)
                 };
                 let fit = fit(&wanted, &sizes);
@@ -389,13 +490,27 @@ fn the_items_never_take_more_than_the_room_until_everything_but_the_more_entry_h
                 };
                 let middle = middle_width([fit.folder, fit.branch, commands], &sizes);
                 let width = |widths: Option<PillWidths>, pill: Option<Pill>| {
-                    widths.zip(pill).map_or(0., |(widths, pill)| match pill {
+                    widths.zip(pill).map(|(widths, pill)| match pill {
                         Pill::Label => widths.label,
                         Pill::Icon => widths.icon,
                     })
                 };
-                let pill = width(wanted.update, fit.update)
-                    + width(wanted.claude_notifications, fit.claude_notifications);
+                let pills: Vec<f32> = [
+                    width(wanted.update, fit.update),
+                    width(wanted.claude_notifications, fit.claude_notifications),
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
+                let pill = match pills.len() {
+                    0 => sizes.text_end,
+                    count => {
+                        sizes.pills_start
+                            + pills.iter().sum::<f32>()
+                            + sizes.pill_gap * (count - 1) as f32
+                            + sizes.pills_end
+                    }
+                };
                 let everything_hidden = fit.commands == Commands::Hidden
                     && fit.shown_entries == 0
                     && fit.update != Some(Pill::Label)

@@ -116,6 +116,24 @@ fn the_problems_of_the_file_say_that_the_last_good_settings_stay(cx: &mut TestAp
 }
 
 #[gpui::test]
+fn the_problems_box_has_the_same_space_around_its_text_on_every_side(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("problems-padding"), cx);
+    change_config("[grid]\ncolumns = 2\n", &mut cx);
+    assert_eq!(problems(&window, &mut cx).len(), 1);
+    let problems = bounds("problems", &mut cx);
+    let heading = bounds("problems-line-0", &mut cx);
+    let last = bounds("problems-line-1", &mut cx);
+    let left = heading.left() - problems.left();
+    assert_eq!(heading.top() - problems.top(), left, "above the text");
+    assert_eq!(
+        problems.right() - heading.right(),
+        left,
+        "right of the text"
+    );
+    assert_eq!(problems.bottom() - last.bottom(), left, "under the text");
+}
+
+#[gpui::test]
 fn a_changed_shell_runs_in_the_next_new_terminal(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("shell-key"), cx);
     let first = focused(&window, &mut cx);
@@ -805,10 +823,10 @@ mod screenshots {
         let image = screenshot(&mut cx, window);
         dump(&image, "palette");
         // The grid runs from 260 to 717, so the palette keeps 28 pixels at each side of it,
-        // from 288 to 689, and starts 48 pixels under the toolbar. The strip between its left
+        // from 288 to 689, and starts 28 pixels under the toolbar. The strip between its left
         // edge and its rows, from under its corner down past the field, has only the box
         // color, so no line runs around the box or under the field.
-        assert!(area_is(&image, 288.0..293.0, 98.0..150.0, RED));
+        assert!(area_is(&image, 288.0..293.0, 78.0..130.0, RED));
     }
 
     #[test]
@@ -825,7 +843,7 @@ mod screenshots {
             g: 0,
             b: 255,
         };
-        // The box ends 6 pixels above the window's bottom, and its text ends 10 pixels above
+        // The box ends 6 pixels above the window's bottom, and its text ends 12 pixels above
         // that. The strip between them, clear of the corners, has only the box color.
         assert!(area_is(&image, 20.0..460.0, 226.0..233.0, magenta));
     }
@@ -837,7 +855,7 @@ mod screenshots {
         let theme = Theme::dark();
         // The strip above the palette's field lies over the first line of the focused
         // terminal, right of its prompt.
-        let (xs, ys) = (400.0..600.0, 90.0..98.0);
+        let (xs, ys) = (400.0..600.0, 74.0..80.0);
         let before = screenshot(&mut cx, window);
         assert!(area_is(
             &before,

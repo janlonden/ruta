@@ -7,10 +7,10 @@ use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::vte::ansi::CursorShape;
 use gpui::{
     App, Bounds, ContentMask, CursorStyle, Element, ElementId, ElementInputHandler, Entity, Font,
-    FontStyle, FontWeight, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
-    LayoutId, LineLayout, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, PathBuilder,
-    Pixels, Point, ShapedLine, SharedString, StrikethroughStyle, Style, TextAlign, TextRun,
-    UnderlineStyle, Window, fill, outline, point, px, relative, size,
+    FontStyle, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId,
+    LineLayout, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, PathBuilder, Pixels,
+    Point, ShapedLine, SharedString, StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle,
+    Window, fill, outline, point, px, relative, size,
 };
 
 use std::sync::Arc;
@@ -22,8 +22,8 @@ use crate::colors::{CharacterCellColors, Highlight, Theme};
 use crate::cursor;
 use crate::joining_characters::{self, Pen, Rect, Shape};
 use crate::look::{
-    self, BLOCK_CURSOR_OPACITY, CURSOR_THICKNESS, GLYPH_PLACE_TOLERANCE, HIGHLIGHT_SHARE,
-    TEXT_LINE_THICKNESS,
+    self, BLOCK_CURSOR_OPACITY, BOLD_TEXT_WEIGHT, CURSOR_THICKNESS, GLYPH_PLACE_TOLERANCE,
+    HIGHLIGHT_SHARE, TEXT_LINE_THICKNESS,
 };
 use crate::settings;
 
@@ -394,7 +394,7 @@ impl Element for TerminalElement {
         }
 
         if !marked_text.is_empty() && cursor_visible {
-            // The composing text covers the cursor, underlined, as in other terminals.
+            // The composing text covers the cursor, underlined.
             let mut run = text_run(&base_font, look::hsla(theme.foreground), Flags::UNDERLINE);
             run.len = marked_text.len();
             let line = window.text_system().shape_line(
@@ -572,7 +572,7 @@ fn bounds_of(rect: Rect) -> Bounds<Pixels> {
 fn text_run(base_font: &Font, color: Hsla, flags: Flags) -> TextRun {
     let mut font = base_font.clone();
     if flags.contains(Flags::BOLD) {
-        font.weight = FontWeight::BOLD;
+        font.weight = BOLD_TEXT_WEIGHT;
     }
     if flags.contains(Flags::ITALIC) {
         font.style = FontStyle::Italic;

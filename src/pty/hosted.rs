@@ -605,8 +605,7 @@ pub(crate) fn write_startup_files(startup_files: &Path) -> anyhow::Result<()> {
 /// the check of the config file's `shell` key looks for the program on it (`docs/design.md`,
 /// Terminal features). An app started from the Dock gets only the system's folders on PATH.
 /// Claude Code, pipx and uv install their commands in `~/.local/bin`, and the user's startup
-/// files may not add it. Herdr puts it on PATH for its shells, so a user of Herdr doesn't
-/// notice.
+/// files may not add it.
 pub(crate) fn shells_path(
     path: &OsStr,
     home: Option<&OsStr>,

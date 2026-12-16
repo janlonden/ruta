@@ -4,15 +4,15 @@
 //! Ruta's font, so `install` puts this view in its place.
 
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement, KeyDownEvent,
-    PromptButton, PromptLevel, PromptResponse, Render, SharedString, Window, div, prelude::*, px,
+    App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, KeyDownEvent, PromptButton,
+    PromptLevel, PromptResponse, Render, SharedString, Window, div, prelude::*, px,
 };
 
 use crate::confirmation::Answers;
 use crate::list_view::{ListView, chosen_on_click, take_key};
 use crate::look::{
-    self, ANSWER_GAP, ANSWERS_TOP, CONFIRMATION_GAP, CONFIRMATION_PADDING, CONFIRMATION_WIDTH,
-    ENTRY_CORNER_RADIUS, ROW_HEIGHT, ROW_PADDING,
+    self, ANSWER_GAP, ANSWERS_TOP, CONFIRMATION_GAP, CONFIRMATION_MESSAGE_WEIGHT,
+    CONFIRMATION_PADDING, CONFIRMATION_WIDTH, ENTRY_CORNER_RADIUS, ROW_HEIGHT, ROW_PADDING,
 };
 
 /// Asks before an action that ends a running command or a terminal, with `answer` and Cancel
@@ -136,7 +136,7 @@ impl Render for ConfirmationView {
             .p(px(CONFIRMATION_PADDING))
             .child(
                 div()
-                    .font_weight(FontWeight::MEDIUM)
+                    .font_weight(CONFIRMATION_MESSAGE_WEIGHT)
                     .child(self.message.clone()),
             )
             .children(

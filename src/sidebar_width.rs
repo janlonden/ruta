@@ -12,7 +12,8 @@ pub(crate) struct Room {
     pub(crate) character: f32,
     /// The default width.
     pub(crate) default: f32,
-    /// Where the toolbar's two labels above the sidebar end, from the window's left edge.
+    /// Where the toolbar's two labels above the sidebar end while the number of changed files
+    /// has one digit, from the window's left edge.
     pub(crate) labels: f32,
     /// The window's width.
     pub(crate) window: f32,

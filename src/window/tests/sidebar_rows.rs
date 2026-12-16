@@ -9,7 +9,11 @@ use gpui::{
 
 use super::*;
 use crate::actions::ShowChangesList;
-use crate::look::{self, ENTRY_PADDING, PART_GAP, ROW_HEIGHT, SIDEBAR_INSET, SIDEBAR_WIDTH};
+use crate::colors::Theme;
+use crate::look::{
+    self, CORNER_RADIUS, ENTRY_PADDING, PART_GAP, ROW_HEIGHT, SIDEBAR_INSET, SIDEBAR_TOP_INSET,
+    SIDEBAR_WIDTH,
+};
 use crate::testing::write;
 
 /// Where the sidebar's lines lie at the current font size, and the width of a character, in
@@ -24,7 +28,7 @@ struct Rows {
 impl Rows {
     fn of(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) -> Rows {
         cx.update_window(window.into(), |_, window, cx| Rows {
-            top: look::toolbar_height(cx),
+            top: look::toolbar_height(cx) + SIDEBAR_TOP_INSET,
             height: look::scaled(ROW_HEIGHT, cx),
             width: look::scaled(SIDEBAR_WIDTH, cx),
             character: look::text_width("m", FontWeight::NORMAL, window, cx),
@@ -224,6 +228,94 @@ fn a_change_shows_its_file_name_first_and_its_folder_dim_after_it_with_its_start
         assert!(
             !ellipsis_at(&image, End::End, folder, line, rows.character, background),
             "a folder that keeps its end in the look {look:?}"
+        );
+    }
+}
+
+/// Sends the pointer to `at` with the left button held, as a drag does.
+fn drag_to(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, at: Point<Pixels>) {
+    let moved = MouseMoveEvent {
+        position: at,
+        pressed_button: Some(MouseButton::Left),
+        modifiers: Modifiers::default(),
+    };
+    send(cx, window, PlatformInput::MouseMove(moved));
+}
+
+/// How many device pixels of the box color lie in the square at the top left corner of a box
+/// near `left` and `top`, as wide as a box's corner. The layout rounds the box's edges to
+/// device pixels, so the square starts where the box's straight edges start, past its corner.
+fn box_pixels_in_corner(image: &RgbaImage, left: f32, top: f32, theme: &Theme) -> usize {
+    let box_color = theme.box_background;
+    let is_box = |x: u32, y: u32| {
+        let [r, g, b, _] = image.get_pixel(x, y).0;
+        distance(Rgb { r, g, b }, box_color) <= 6
+    };
+    let corner = (CORNER_RADIUS * SCALE) as u32;
+    let (left, top) = ((left * SCALE) as u32 - 2, (top * SCALE) as u32 - 2);
+    let top = (top..top + corner)
+        .find(|&y| is_box(left + 2 * corner, y))
+        .expect("the box's top edge");
+    let left = (left..left + corner)
+        .find(|&x| is_box(x, top + corner + 2))
+        .expect("the box's left edge");
+    (top..top + corner)
+        .flat_map(|y| (left..left + corner).map(move |x| (x, y)))
+        .filter(|&(x, y)| is_box(x, y))
+        .count()
+}
+
+#[test]
+fn a_dragged_entry_has_the_corner_of_the_entry_it_came_from() {
+    let repo = testing::repo("shot-sidebar-drag-corner", &[("a.txt", "a\n")]);
+    let (mut cx, window) = screenshot_window_with_sidebar(&repo);
+    wait_until("the sidebar lists the file", &mut cx, window, |this, cx| {
+        this.sidebar(cx).lines().len() == 1
+    });
+    for (index, look) in LOOKS.into_iter().enumerate() {
+        set_look(&mut cx, window, look);
+        let rows = Rows::of(&mut cx, window);
+        let line = rows.line(0);
+        let from = point(px(rows.width / 2.), px(f32::midpoint(line.start, line.end)));
+        // A click gives the sidebar the keyboard, so the entry has the box's background, as
+        // the dragged entry has.
+        click(&mut cx, window, from);
+        let down = MouseDownEvent {
+            button: MouseButton::Left,
+            position: from,
+            modifiers: Modifiers::default(),
+            click_count: 1,
+            first_mouse: false,
+        };
+        send(&mut cx, window, PlatformInput::MouseDown(down));
+        // GPUI holds the dragged entry where the pointer was on the entry at the first move,
+        // so the second move puts the entry's top left corner `down` under its place in the
+        // sidebar, over the sidebar's empty space.
+        let start = point(from.x, from.y + px(5.));
+        drag_to(&mut cx, window, start);
+        let down = 4. * rows.height;
+        let to = point(start.x, start.y + px(down));
+        drag_to(&mut cx, window, to);
+        repaint(&mut cx, window);
+        let image = screenshot(&mut cx, window);
+        dump(&image, &format!("sidebar-drag-corner-{index}"));
+        let up = MouseUpEvent {
+            button: MouseButton::Left,
+            position: to,
+            modifiers: Modifiers::default(),
+            click_count: 1,
+        };
+        send(&mut cx, window, PlatformInput::MouseUp(up));
+
+        let theme = theme(&mut cx);
+        let entry = box_pixels_in_corner(&image, SIDEBAR_INSET, line.start, &theme);
+        let dragged = box_pixels_in_corner(&image, SIDEBAR_INSET, line.start + down, &theme);
+        // The edge of a curve can fall on either side of a device pixel, so the counts may
+        // differ by a few pixels. A corner of 8 in place of 6 leaves about 24 more outside it.
+        assert!(
+            entry.abs_diff(dragged) <= 6,
+            "the entry's corner has {entry} pixels of the box and the dragged entry's \
+             {dragged} in the look {look:?}"
         );
     }
 }

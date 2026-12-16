@@ -85,6 +85,7 @@ impl Render for MenuView {
                 .map(|row| with_label_and_key(row, item.label, item.key.as_ref(), &theme, cx))
         });
         look::box_over_grid(cx)
+            .debug_selector(|| "menu".into())
             .key_context(PALETTE_CONTEXT)
             .track_focus(&self.focus_handle)
             .map(|menu| with_list_keys(menu, cx))

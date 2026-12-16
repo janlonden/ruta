@@ -23,8 +23,8 @@ use crate::command::{Command, PathInView, Platform};
 use crate::grid::{CellShape, Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove};
 use crate::look::{
-    self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_OVER_GRID_TOP,
-    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PADDING_BOTTOM, SHEET_MARGIN, VEIL_OPACITY,
+    self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, MIN_WINDOW_HEIGHT,
+    MIN_WINDOW_WIDTH, PADDING, SHEET_MARGIN,
 };
 use crate::menu::Menu;
 use crate::over_grid::{Opener, OverGrid, Transition};
@@ -1064,9 +1064,9 @@ impl RutaWindow {
     }
 
     /// The palette, the file search, the search in files or the welcome near the top of the
-    /// window, in the middle of the grid that lies `grid` from the window's edges. It keeps the
-    /// sheet's margin from each side of the grid, as the settings sheet does. A click beside
-    /// it closes it, also a click on the sidebar.
+    /// grid, in the middle of the grid that lies `grid` from the window's edges. It keeps the
+    /// sheet's margin from the grid's top and from each side of the grid, as the settings sheet
+    /// does. A click beside it closes it, also a click on the sidebar.
     fn render_list_over_grid(
         &self,
         grid: Edges<f32>,
@@ -1079,7 +1079,7 @@ impl RutaWindow {
             Self::backdrop(div().max_w_full().child(view), Self::click_outside_box, cx)
                 .flex()
                 .justify_center()
-                .pt(px(look::toolbar_height(cx) + LIST_OVER_GRID_TOP))
+                .pt(px(grid.top + SHEET_MARGIN))
                 .pl(px(grid.left + SHEET_MARGIN))
                 .pr(px(grid.right + SHEET_MARGIN)),
         ))
@@ -1100,15 +1100,15 @@ impl RutaWindow {
             .child(content.on_any_mouse_down(|_, _, cx| cx.stop_propagation()))
     }
 
-    /// The veil over the grid behind a sheet, the preview's or the settings sheet's, with the
+    /// The layer over the grid behind a sheet, the preview's or the settings sheet's, with the
     /// sheet's margin. A press of one of `buttons` on it runs `close`. The sheet on it keeps
-    /// its own presses through `keeps_presses`.
-    fn veil(
+    /// its own presses through `keeps_presses`. It has no color of its own. The preview gives it
+    /// the veil's.
+    fn sheet_layer(
         buttons: &[MouseButton],
         close: fn(&mut Self, &mut Window, &mut Context<Self>),
         cx: &Context<Self>,
     ) -> Div {
-        let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
         buttons
             .iter()
             .fold(occluding_layer(), |layer, &button| {
@@ -1119,7 +1119,6 @@ impl RutaWindow {
                     }),
                 )
             })
-            .bg(veil)
             .p(px(SHEET_MARGIN))
     }
 
@@ -1136,15 +1135,23 @@ impl RutaWindow {
                 .left(px(GAP))
                 .right(px(GAP))
                 .bottom(px(GAP))
-                .px(px(PADDING))
-                .py(px(PADDING_BOTTOM))
-                .children(self.problems.iter().flat_map(|problems| {
-                    let heading = div()
-                        .text_color(look::hsla(red))
-                        .child(problems.heading.clone());
-                    std::iter::once(heading)
-                        .chain(problems.lines.iter().map(|line| div().child(line.clone())))
-                })),
+                .p(px(PADDING))
+                .debug_selector(|| "problems".into())
+                .children(
+                    self.problems
+                        .iter()
+                        .flat_map(|problems| {
+                            let heading = div()
+                                .text_color(look::hsla(red))
+                                .child(problems.heading.clone());
+                            std::iter::once(heading)
+                                .chain(problems.lines.iter().map(|line| div().child(line.clone())))
+                        })
+                        .enumerate()
+                        .map(|(index, line)| {
+                            line.debug_selector(move || format!("problems-line-{index}"))
+                        }),
+                ),
         )
     }
 }
@@ -1282,7 +1289,9 @@ struct GridFrame {
 impl GridFrame {
     /// The padding around the grid in its column under the toolbar and right of the sidebar:
     /// the gaps at the window's right and bottom edges, and at its left edge while the sidebar
-    /// is hidden. The sidebar's own padding separates it from the grid.
+    /// is hidden. The sidebar's own padding separates it from the grid. The top has none,
+    /// because the toolbar's space under its text counts as part of the gap, so the grid's top
+    /// edge is the toolbar's bottom (`docs/design.md`, Look).
     fn padding(&self) -> Edges<f32> {
         Edges {
             top: 0.,
@@ -1324,7 +1333,7 @@ fn focus_word(focused: bool) -> &'static str {
 }
 
 /// A layer over the whole window that keeps the mouse from what lies under it, as the backdrop
-/// of a box over the grid and the veil behind a sheet are.
+/// of a box over the grid and the layer behind a sheet are.
 fn occluding_layer() -> Div {
     div().absolute().inset_0().occlude()
 }

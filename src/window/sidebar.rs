@@ -15,7 +15,8 @@ use crate::command::{Command, Platform};
 use crate::editor;
 use crate::keyboard;
 use crate::look::{
-    self, PADDING, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT, SHEET_WIDTH,
+    self, CURRENT_VIEW_LABEL_WEIGHT, PADDING, PREVIEW_BAR_HEIGHT, SHEET_WIDTH, TEXT_WEIGHT,
+    VEIL_OPACITY,
 };
 use crate::menu::Handoff;
 use crate::over_grid::{Opener, Transition};
@@ -53,6 +54,9 @@ pub(super) struct WindowSidebar {
     _listings: Subscription,
 }
 
+/// The toolbar's label of the file tree.
+pub(super) const FILES_LABEL: &str = "Files";
+
 /// One of the sidebar's two labels in the toolbar.
 pub(super) struct SidebarLabel {
     /// The view that a click on the label switches to.
@@ -66,9 +70,9 @@ impl SidebarLabel {
     /// The current view's label has medium weight.
     pub(super) fn weight(&self) -> FontWeight {
         if self.is_current {
-            FontWeight::MEDIUM
+            CURRENT_VIEW_LABEL_WEIGHT
         } else {
-            FontWeight::NORMAL
+            TEXT_WEIGHT
         }
     }
 }
@@ -404,7 +408,7 @@ impl RutaWindow {
         [
             SidebarLabel {
                 view: View::FileTree,
-                text: SharedString::new_static("Files"),
+                text: SharedString::new_static(FILES_LABEL),
                 selector: "sidebar-label-files",
                 is_current: current == View::FileTree,
             },
@@ -480,8 +484,8 @@ impl RutaWindow {
                 usual: look::scaled(SHEET_WIDTH, cx),
                 widest: f32::from(room.width),
                 body_height: f32::from(room.height)
-                    - look::scaled(PREVIEW_TITLE_ROW_HEIGHT, cx)
-                    - look::scaled(PREVIEW_ACTIONS_ROW_HEIGHT, cx),
+                    - look::scaled(PREVIEW_BAR_HEIGHT, cx)
+                    - look::scaled(PREVIEW_BAR_HEIGHT, cx),
                 body_padding: PADDING,
             }
             .sheet_width(fit);
@@ -496,7 +500,12 @@ impl RutaWindow {
                 .justify_center()
                 .child(super::keeps_presses(sheet, &buttons))
         });
-        Some(Self::veil(&buttons, Self::close_preview, cx).child(room))
+        let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
+        Some(
+            Self::sheet_layer(&buttons, Self::close_preview, cx)
+                .bg(veil)
+                .child(room),
+        )
     }
 }
 

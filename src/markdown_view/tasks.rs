@@ -12,7 +12,7 @@ use gpui_kit::base::text::{
 };
 
 use super::MarkdownView;
-use crate::look::{self, TASK_BOX_CORNER, TASK_BOX_GAP, TASK_CHECK, TEXT_LINE_THICKNESS};
+use crate::look::{self, TASK_BOX_CORNER, TASK_BOX_GAP, TASK_BOX_THICKNESS, TASK_CHECK};
 use crate::markdown::task::{self, Gap, Marker};
 
 /// The name of the node that holds a task list.
@@ -157,7 +157,7 @@ fn checkbox(item: &Item, side: f32, color: Hsla) -> Div {
         .flex_none()
         .size(px(side))
         .rounded(px(TASK_BOX_CORNER))
-        .border(px(TEXT_LINE_THICKNESS))
+        .border(px(TASK_BOX_THICKNESS))
         .border_color(color)
         .debug_selector(move || format!("task {}", text.lines().next().unwrap_or_default()))
         .when(item.done, |checkbox| checkbox.child(check(color)))
@@ -172,7 +172,7 @@ fn check(color: Hsla) -> impl IntoElement {
             let side = bounds.size.width;
             let [start, points @ ..] =
                 TASK_CHECK.map(|(x, y)| bounds.origin + point(side * x, side * y));
-            let mut path = PathBuilder::stroke(px(TEXT_LINE_THICKNESS));
+            let mut path = PathBuilder::stroke(px(TASK_BOX_THICKNESS));
             path.move_to(start);
             for to in points {
                 path.line_to(to);

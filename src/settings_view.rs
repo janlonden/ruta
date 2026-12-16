@@ -6,8 +6,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement,
-    MouseButton, Render, SharedString, Stateful, Subscription, Window, div, prelude::*, px,
+    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton,
+    Render, SharedString, Stateful, Subscription, Window, div, prelude::*, px,
 };
 use gpui_kit::component::input::InputState;
 
@@ -17,7 +17,7 @@ use crate::command::{Command, Platform};
 use crate::list::{Key, List, Reply};
 use crate::list_view::{QueryField, note_row, query_line};
 use crate::look::{
-    self, ENTRY_CORNER_RADIUS, LIST_PADDING, PALETTE_WIDTH, PREVIEW_ACTIONS_ROW_HEIGHT,
+    self, CONFIG_KEY_WEIGHT, ENTRY_CORNER_RADIUS, LIST_PADDING, PALETTE_WIDTH, PREVIEW_BAR_HEIGHT,
     QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING, SETTINGS_EXPLANATION_LINES,
 };
 use crate::settings::{self, Settings};
@@ -255,6 +255,7 @@ impl SettingsView {
         index: usize,
         drawn: &Drawn,
         theme: &Theme,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let setting = drawn.setting;
@@ -265,11 +266,12 @@ impl SettingsView {
             .filter(|editing| editing.setting == setting)
         {
             Some(editing) => div()
+                .debug_selector(|| "setting-field".into())
                 .flex_1()
                 .min_w_0()
                 .text_color(look::hsla(theme.foreground))
                 // The text keeps to the right, where the row showed the value.
-                .child(text_field::input(&editing.input, cx).text_right()),
+                .child(text_field::input(&editing.input, window, cx).text_right()),
             None => render_value(&drawn.value, selected, theme, cx),
         };
         let line = div()
@@ -278,15 +280,28 @@ impl SettingsView {
             .justify_between()
             .gap(px(ROW_GAP))
             .h(px(look::scaled(ROW_HEIGHT, cx)))
-            .child(div().flex_none().child(setting.label()))
-            .child(div().flex_1().min_w_0().flex().justify_end().child(shown));
+            .child(
+                div()
+                    .debug_selector(move || format!("setting-label-{}", setting.key()))
+                    .flex_none()
+                    .child(setting.label()),
+            )
+            .child(
+                div()
+                    .debug_selector(move || format!("setting-value-{}", setting.key()))
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .justify_end()
+                    .child(shown),
+            );
         let problem = drawn.problem.clone().map(|problem| {
             div()
                 .pb(px(LIST_PADDING))
                 .text_color(look::hsla(theme.red()))
                 .child(problem)
         });
-        let fill = look::selection(theme, theme.terminal_background);
+        let fill = look::selection(theme, theme.box_background);
         div()
             .id(("setting", index))
             .debug_selector(move || format!("setting-{}", setting.key()))
@@ -328,7 +343,7 @@ impl SettingsView {
                     .child(
                         div()
                             .text_color(look::hsla(theme.foreground))
-                            .font_weight(FontWeight::MEDIUM)
+                            .font_weight(CONFIG_KEY_WEIGHT)
                             .child(setting.key()),
                     )
                     .child(setting.explanation()),
@@ -402,10 +417,10 @@ impl Render for SettingsView {
                 Row::Setting(setting) => Some((index, self.drawn(*setting)?)),
                 Row::OpenConfig => None,
             })
-            .map(|(index, drawn)| self.render_row(index, drawn, &theme, cx))
+            .map(|(index, drawn)| self.render_row(index, drawn, &theme, window, cx))
             .collect();
         let dismiss = palette_key(Command::PaletteDismiss, cx);
-        let close = look::pill("Close", dismiss.as_ref(), &theme, cx)
+        let close = look::box_pill("Close", dismiss.as_ref(), &theme, cx)
             .debug_selector(|| "settings-close".into())
             .on_mouse_down(
                 MouseButton::Left,
@@ -414,7 +429,7 @@ impl Render for SettingsView {
         // The keyboard reaches the pill after the last setting, and the text color shows it
         // there.
         let open_config_selected = self.sheet.selected() == Row::OpenConfig;
-        let open_config = look::pill("Open the config file", None, &theme, cx)
+        let open_config = look::box_pill("Open the config file", None, &theme, cx)
             .debug_selector(|| "settings-open-config".into())
             .when(open_config_selected, |pill| {
                 pill.text_color(look::hsla(theme.foreground))
@@ -423,7 +438,7 @@ impl Render for SettingsView {
                 MouseButton::Left,
                 cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenConfig)),
             );
-        look::sheet(cx)
+        look::box_over_grid(cx)
             .debug_selector(|| "settings-sheet".into())
             .key_context(PALETTE_CONTEXT)
             .map(text_field::with_field_events)
@@ -444,7 +459,16 @@ impl Render for SettingsView {
             .max_h_full()
             .flex()
             .flex_col()
-            .child(query_line(&self.query, Some(close.into_any_element()), cx).flex_none())
+            .child(
+                query_line(
+                    &self.query,
+                    None,
+                    Some(close.into_any_element()),
+                    window,
+                    cx,
+                )
+                .flex_none(),
+            )
             .child(
                 div()
                     .id("settings-rows")
@@ -465,7 +489,7 @@ impl Render for SettingsView {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .h(px(look::scaled(PREVIEW_ACTIONS_ROW_HEIGHT, cx)))
+                    .h(px(look::scaled(PREVIEW_BAR_HEIGHT, cx)))
                     .child(open_config),
             )
     }

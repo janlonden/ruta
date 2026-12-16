@@ -54,6 +54,46 @@ fn a_file_of_1200_lines_of_80_characters_shows_each_line_on_one_row() {
     assert!(each_on_one_row(&end, 1199), "{end:?}");
 }
 
+#[test]
+fn the_line_numbers_start_12_inside_the_sheet_and_the_text_starts_the_row_gap_after_them() {
+    let mut app = app_with_real_text();
+    let (window, mut cx, _) = window_with_file(
+        "text-gutter",
+        "a.txt",
+        b"one\ntwo\n",
+        size(px(1600.), px(800.)),
+        &mut app,
+    );
+    let sheet = bounds("preview-sheet", &mut cx);
+    let (gutter, text) = window
+        .read_with(&cx, |this, cx| {
+            this.preview()
+                .and_then(|view| view.read(cx).gutter_and_text_left(cx))
+        })
+        .unwrap()
+        .expect("the preview shows text");
+    assert_eq!(gutter - f32::from(sheet.left()), look::PADDING);
+    // A file under 1,000 lines has a column of three digits for its numbers, each as wide as
+    // the widest digit of the font that Kit's editor draws in. That is Kit's mono font, and
+    // not always the one font: on Linux Ruta's default font is Kit's own default, which Kit
+    // swaps for a guess that is `.SystemUIFont` in tests (`docs/facts.md`, GPUI Kit).
+    let digit = cx.update(|window, cx| {
+        let kit = gpui_kit::component::Theme::global(cx);
+        let text_system = window.text_system();
+        let font = text_system.resolve_font(&gpui::font(kit.mono_font_family.clone()));
+        "0123456789"
+            .chars()
+            .map(|digit| f32::from(text_system.layout_width(font, kit.mono_font_size, digit)))
+            .fold(0., f32::max)
+    });
+    let numbers = 3. * digit;
+    assert!(
+        (text - gutter - numbers - look::ROW_GAP).abs() < 0.01,
+        "the text starts {} after the gutter, with numbers {numbers} wide",
+        text - gutter
+    );
+}
+
 /// Screenshots of a text file in the sheet, in a window of 720 by 360 logical pixels with the
 /// sidebar. The grid starts at x = 260, and the sheet runs from x = 288 to x = 689.
 mod screenshots {
@@ -124,11 +164,11 @@ mod screenshots {
         assert!(gap_is_background(&image, &Theme::dark()));
     }
 
-    /// GPUI Kit's search bar at the top of the body, with its field at the left and the count
-    /// in the middle.
-    const SEARCH_BAR: (Range<f32>, Range<f32>) = (300.0..677.0, 112.0..152.0);
+    /// The Search row under the title row, between the placeholder of its empty field and
+    /// "close", where a band of another color or a frame around the field would show.
+    const SEARCH_ROW: (Range<f32>, Range<f32>) = (425.0..615.0, 112.0..142.0);
 
-    /// Opens `a.txt` with `SHORT_LINES` in dark or light mode and opens its search.
+    /// Opens `a.txt` with `SHORT_LINES` in dark or light mode and opens its Search row.
     fn search_shot(name: &str, dark: bool) -> RgbaImage {
         let repo = testing::repo(name, &[("a.txt", SHORT_LINES)]);
         let (mut cx, window) = screenshot_window_with_sidebar(&repo);
@@ -144,21 +184,20 @@ mod screenshots {
         });
         dispatch(&mut cx, window, gpui_kit::component::input::Search);
         wait_until("the search is open", &mut cx, window, |this, cx| {
-            this.preview().is_some_and(|view| {
-                view.read(cx).search(cx) == Some(Search::Open { replacing: false })
-            })
+            this.preview()
+                .is_some_and(|view| view.read(cx).search(cx) == Some(Search::Open))
         });
         let image = screenshot(&mut cx, window);
         dump(&image, name);
         image
     }
 
-    /// Checks that each row of device pixels across the search bar has the sheet's background
-    /// in most of its pixels. The text of the count and the caret take a few, and a band of
-    /// another color or a frame around the field takes most of a row.
-    fn the_search_bar_has_the_sheets_background(name: &str, theme: &Theme, dark: bool) {
+    /// Checks that each row of device pixels across the Search row has the sheet's background
+    /// in most of its pixels. A band of another color or a frame around the field takes most of
+    /// a row.
+    fn the_search_row_has_the_sheets_background(name: &str, theme: &Theme, dark: bool) {
         let image = search_shot(name, dark);
-        let (xs, ys) = SEARCH_BAR;
+        let (xs, ys) = SEARCH_ROW;
         let width = device(&xs).len();
         for y in device(&ys) {
             let sheet = count(
@@ -176,12 +215,12 @@ mod screenshots {
     }
 
     #[test]
-    fn the_search_bar_and_its_field_have_the_sheets_background_and_no_frame_in_dark_mode() {
-        the_search_bar_has_the_sheets_background("shot-text-search-dark", &Theme::dark(), true);
+    fn the_search_row_and_its_field_have_the_sheets_background_and_no_frame_in_dark_mode() {
+        the_search_row_has_the_sheets_background("shot-text-search-dark", &Theme::dark(), true);
     }
 
     #[test]
-    fn the_search_bar_and_its_field_have_the_sheets_background_and_no_frame_in_light_mode() {
-        the_search_bar_has_the_sheets_background("shot-text-search-light", &Theme::light(), false);
+    fn the_search_row_and_its_field_have_the_sheets_background_and_no_frame_in_light_mode() {
+        the_search_row_has_the_sheets_background("shot-text-search-light", &Theme::light(), false);
     }
 }

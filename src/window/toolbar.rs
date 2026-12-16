@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    App, Context, Div, FocusHandle, Font, FontWeight, IntoElement, MouseButton, MouseDownEvent,
-    SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px,
+    App, Context, Div, FocusHandle, Font, IntoElement, MouseButton, MouseDownEvent, SharedString,
+    Stateful, Window, WindowControlArea, div, prelude::*, px,
 };
 
 use super::{RutaWindow, window_buttons};
@@ -15,9 +15,10 @@ use crate::claude_notifications::{self, offer};
 use crate::command::Platform;
 use crate::kit;
 use crate::look::{
-    self, BAR_ITEM_GAP, BRANCH_FLOOR, FOLDER_FLOOR, GAP, MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH,
-    MINIMIZED_BAR_PADDING, MINIMIZED_TITLE_CUT_WIDTH, MINIMIZED_TITLE_MAX_WIDTH,
-    NOTIFICATIONS_PILL_ICON, PADDING, PART_GAP, TOOLBAR_INSET_MACOS, UPDATE_PILL_ICON,
+    self, BAR_ITEM_GAP, BAR_PART_PADDING, BRANCH_FLOOR, FOLDER_FLOOR, MARK_SIZE,
+    MINIMIZED_BAR_MAX_WIDTH, MINIMIZED_TITLE_CUT_WIDTH, MINIMIZED_TITLE_MAX_WIDTH,
+    NOTIFICATIONS_PILL_ICON, PART_GAP, TEXT_WEIGHT, TOOLBAR_END_INSET, TOOLBAR_INSET,
+    TOOLBAR_INSET_MACOS, TOOLBAR_TEXT_END, UPDATE_PILL_ICON,
 };
 use crate::status::MinimizedTerminal;
 use crate::toolbar::{self, Commands, Fit, Pill, PillWidths, Sizes, ToolbarPress, Wanted};
@@ -45,6 +46,8 @@ impl RutaWindow {
         let titles = self.shown_titles.titles();
         let update_label = updates::offer(cx).map(|offer| SharedString::from(offer.pill_label()));
         let room = f32::from(window.viewport_size().width) - left_width;
+        let over_sidebar =
+            sidebar_shown.then(|| labels_width - self.sidebar_labels_end(window, cx));
         let fit = measured_fit(
             Shown {
                 folder: folder.as_deref(),
@@ -54,6 +57,7 @@ impl RutaWindow {
                 offers_claude_notifications: claude_notifications::shows_pill(cx),
             },
             room,
+            over_sidebar,
             &self.focus_handle,
             window,
             cx,
@@ -95,7 +99,7 @@ impl RutaWindow {
                     .gap(px(BAR_ITEM_GAP))
                     .pl(px(inset))
                     .when(sidebar_shown, |left| {
-                        left.w(px(left_width))
+                        left.w(px(left_width - fit.over_sidebar.unwrap_or(0.)))
                             .children(self.render_sidebar_labels(cx))
                     }),
             )
@@ -105,9 +109,12 @@ impl RutaWindow {
                     .min_w_0()
                     .flex()
                     .items_center()
-                    .justify_center()
+                    .map(|middle| match fit.over_sidebar {
+                        Some(_) => middle.justify_start(),
+                        None => middle.justify_center(),
+                    })
                     .gap(px(BAR_ITEM_GAP))
-                    .px(px(PADDING))
+                    .px(px(BAR_PART_PADDING))
                     .children(fit.folder.zip(folder).map(|(width, folder)| {
                         // The end of a path names the folder, so the start gives way.
                         dim_label(width)
@@ -124,18 +131,31 @@ impl RutaWindow {
                     .children(self.render_commands_label(fit.commands, window, cx)),
             )
             .child(self.render_minimized_bar(minimized, titles, fit.shown_entries, window, cx))
-            .children(
-                update_label
-                    .zip(fit.update)
-                    .map(|(label, pill)| Self::render_update_pill(label, pill, cx)),
-            )
-            .children(
-                fit.claude_notifications
-                    .map(|pill| Self::render_claude_notifications_pill(pill, cx)),
-            );
+            .when(!fit.shows_pill(), |items| items.pr(px(TOOLBAR_TEXT_END)))
+            .when(fit.shows_pill(), |items| {
+                items.child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(BAR_ITEM_GAP))
+                        .pl(px(BAR_PART_PADDING))
+                        .mr(px(TOOLBAR_END_INSET))
+                        .children(
+                            update_label
+                                .zip(fit.update)
+                                .map(|(label, pill)| Self::render_update_pill(label, pill, cx)),
+                        )
+                        .children(
+                            fit.claude_notifications
+                                .map(|pill| Self::render_claude_notifications_pill(pill, cx)),
+                        ),
+                )
+            });
         // The buttons are beside the drag area and not in it, because Windows takes the first
         // control area under the pointer in the order GPUI paints them.
         div()
+            .debug_selector(|| "toolbar".into())
             .flex_none()
             .h(px(look::toolbar_height(cx)))
             .flex()
@@ -181,7 +201,6 @@ impl RutaWindow {
         div()
             .id(id)
             .flex_none()
-            .mr(px(MINIMIZED_BAR_PADDING))
             .child(look::pill(shown, None, look::theme(cx), cx).debug_selector(move || id.into()))
             .when(pill == Pill::Icon, |element| {
                 element.tooltip(move |window, cx| kit::tooltip(label.clone(), window, cx))
@@ -228,7 +247,7 @@ pub(super) fn inset(window: &Window) -> f32 {
     if cfg!(target_os = "macos") && !window.is_fullscreen() {
         TOOLBAR_INSET_MACOS
     } else {
-        PADDING + GAP
+        TOOLBAR_INSET
     }
 }
 
@@ -286,7 +305,7 @@ impl ShownTitles {
 /// is as wide as its text, and its key is as far from it as from a whole title
 /// (`docs/design.md`, Minimized terminals).
 fn shown_title(title: &str, window: &Window, cx: &App) -> SharedString {
-    if look::text_width(title, FontWeight::NORMAL, window, cx)
+    if look::text_width(title, TEXT_WEIGHT, window, cx)
         <= look::scaled(MINIMIZED_TITLE_MAX_WIDTH, cx)
     {
         return SharedString::from(title.to_owned());
@@ -305,11 +324,14 @@ struct Shown<'a> {
     offers_claude_notifications: bool,
 }
 
-/// What the toolbar shows of `shown` in `room`, the width right of the sidebar's labels, from
-/// the measured widths of its items, with the keys that bind in the element of `within`.
+/// What the toolbar shows of `shown` in `room`, the width right of the sidebar, and
+/// `over_sidebar`, the width between the sidebar's labels and its right edge or `None` while
+/// the sidebar hides, from the measured widths of its items, with the keys that bind in the
+/// element of `within`.
 fn measured_fit(
     shown: Shown,
     room: f32,
+    over_sidebar: Option<f32>,
     within: &FocusHandle,
     window: &Window,
     cx: &Context<RutaWindow>,
@@ -321,11 +343,10 @@ fn measured_fit(
         update_label,
         offers_claude_notifications,
     } = shown;
-    let width = |text: &str| look::text_width(text, FontWeight::NORMAL, window, cx);
-    // `render_pill` keeps the bar's padding after the pill.
+    let width = |text: &str| look::text_box_width(text, TEXT_WEIGHT, window, cx);
     let pill_widths = |label: &str, icon: &str| PillWidths {
-        label: look::pill_widths(label, None, window, cx).label + MINIMIZED_BAR_PADDING,
-        icon: look::pill_widths(icon, None, window, cx).label + MINIMIZED_BAR_PADDING,
+        label: look::pill_widths(label, None, window, cx).label,
+        icon: look::pill_widths(icon, None, window, cx).label,
     };
     let key_width =
         |key: Option<crate::config::KeyLabel>| look::key_width(key.as_ref(), window, cx);
@@ -350,12 +371,17 @@ fn measured_fit(
     };
     let sizes = Sizes {
         room,
+        over_sidebar,
         window_buttons: window_buttons::width(),
         folder_floor: look::scaled(FOLDER_FLOOR, cx),
         branch_floor: look::scaled(BRANCH_FLOOR, cx),
         gap: BAR_ITEM_GAP,
-        middle_padding: 2. * PADDING,
-        bar_padding: 2. * MINIMIZED_BAR_PADDING,
+        middle_padding: 2. * BAR_PART_PADDING,
+        bar_padding: 2. * BAR_PART_PADDING,
+        pill_gap: BAR_ITEM_GAP,
+        pills_start: BAR_PART_PADDING,
+        pills_end: TOOLBAR_END_INSET,
+        text_end: TOOLBAR_TEXT_END,
         bar_max_width: MINIMIZED_BAR_MAX_WIDTH,
     };
     toolbar::fit(&wanted, &sizes)

@@ -34,7 +34,7 @@ mod selection;
 use paint::TerminalElement;
 #[cfg(all(test, unix))]
 pub(crate) use search_row::OUTPUT_PAUSE;
-use search_row::SearchRow;
+use search_row::ScrollbackSearch;
 
 /// The size of a PTY whose terminal the grid doesn't show when its shell starts, and of a
 /// view before its first paint. The view's first paint sets the real size.
@@ -108,7 +108,7 @@ pub(crate) struct TerminalView {
     /// The cursor's character cell in window coordinates, where an input method opens its window.
     cursor_bounds: Option<Bounds<Pixels>>,
     /// Present while the search row is open.
-    search_row: Option<SearchRow>,
+    search_row: Option<ScrollbackSearch>,
     /// Present while the terminal has the keyboard and its cursor blinks.
     blink: Option<blink::Blink>,
     /// GPUI's decodes of the terminal's images.
@@ -305,8 +305,7 @@ impl TerminalView {
         cx.notify();
     }
 
-    /// Sends input to the shell. Input clears the selection and scrolls to the bottom, as in
-    /// other terminals.
+    /// Sends input to the shell. Input clears the selection and scrolls to the bottom.
     fn send_input(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
         {
             let mut term = self.pty.term().lock();

@@ -1,19 +1,19 @@
 //! The preview on its sheet over the grid: a file's text with highlighting, Rendered Markdown,
 //! an image, or a change's unified diff. This module is in the shell. GPUI Kit draws the
 //! read-only editor and the diff, `markdown_view` draws Rendered Markdown, and GPUI's `img`
-//! draws images.
+//! draws images. The Search row of a text drives the search of Kit's editor.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
     ImgResourceLoader, IntoElement, MouseButton, ObjectFit, Render, Resource,
     SMOOTH_SVG_SCALE_FACTOR, SharedString, Window, container_query, div, img, prelude::*, px,
 };
 use gpui_kit::component::diff::{Diff, DiffFile, DiffMode, DiffState};
-use gpui_kit::component::input::{self, Editor, EditorState};
+use gpui_kit::component::input::{self, Editor, EditorState, Enter, GutterStyle};
 
 use crate::actions::{
     self, ClosePreview, PREVIEW_CONTEXT, SIDEBAR_CONTEXT, ToggleMarkdownSource,
@@ -24,7 +24,8 @@ use crate::command::Command;
 use crate::config::KeyLabel;
 use crate::kit;
 use crate::look::{
-    self, NAME_FOLDER_GAP, PADDING, PILL_GAP, PREVIEW_ACTIONS_ROW_HEIGHT, PREVIEW_TITLE_ROW_HEIGHT,
+    self, CORNER_PILL_INSET, FILE_NAME_WEIGHT, KIT_EDITOR_GUTTER_PADDING, KIT_EDITOR_PADDING_X,
+    NAME_FOLDER_GAP, PADDING, PILL_GAP, PREVIEW_BAR_HEIGHT, ROW_GAP,
 };
 use crate::markdown::link::{self, Link};
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
@@ -34,6 +35,8 @@ use crate::position::Position;
 use crate::preview::{
     self, DiffForm, ImageSize, Load, MarkdownForm, Preview, SheetFit, Switch, TitleRow,
 };
+use crate::search;
+use crate::search_row::SearchRow;
 use crate::settings;
 use crate::sidebar::Target;
 use crate::watch;
@@ -43,6 +46,9 @@ mod mark;
 use mark::Mark;
 #[cfg(all(test, unix))]
 pub(crate) use mark::MarkedLine;
+
+/// What the field of the preview's Search row shows while it is empty.
+const SEARCH_PLACEHOLDER: &str = "Find in the file";
 
 /// How long the preview waits after its file changes before it reads the file again, because
 /// an editor or an agent may write it in several steps.
@@ -77,18 +83,18 @@ pub(crate) struct PreviewView {
     /// The form that a Markdown file shows in. It lasts while the file is in the preview, also
     /// while the preview says that the file was deleted (`docs/design.md`, Rendered Markdown).
     form: MarkdownForm,
+    /// The Search row of the text, while it is open.
+    search_row: Option<SearchRow>,
 }
 
-/// The state of the search in the text preview, as a test reads it. Kit doesn't export the
-/// type of its search session.
+/// The state of the search in the text preview, as a test reads it.
 #[cfg(all(test, unix))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Search {
-    /// The search is closed, or the preview shows no text.
+    /// The Search row is closed.
     Closed,
-    /// The search is open and highlights its matches. `replacing` says whether it shows the
-    /// replace field.
-    Open { replacing: bool },
+    /// The Search row is open, and the text highlights its matches.
+    Open,
 }
 
 /// The name of Markdown in Kit's highlighter, for `.md` and `.markdown` files alike.
@@ -128,6 +134,7 @@ impl PreviewView {
             watching: gpui::Task::ready(()),
             mark: at.map(Mark::new),
             form: MarkdownForm::opening(at),
+            search_row: None,
         };
         view.load(Load::Open, window, cx);
         view.watch(window, cx);
@@ -273,15 +280,34 @@ impl PreviewView {
     #[cfg(all(test, unix))]
     pub(crate) fn search(&self, cx: &App) -> Option<Search> {
         self.text().map(|editor| {
-            let session = editor.read(cx).search_session();
-            if session.is_active() {
-                Search::Open {
-                    replacing: session.replace_mode,
-                }
-            } else {
-                Search::Closed
+            if self.search_row.is_some() {
+                return Search::Open;
             }
+            assert!(
+                !editor.read(cx).search_session().is_active(),
+                "the text highlights no matches while the Search row is closed"
+            );
+            Search::Closed
         })
+    }
+
+    /// The note that the open Search row draws, such as "1 of 3".
+    #[cfg(all(test, unix))]
+    pub(crate) fn search_note(&self) -> Option<String> {
+        self.search_row.as_ref()?.note()
+    }
+
+    /// The text in the field of the open Search row.
+    #[cfg(all(test, unix))]
+    pub(crate) fn search_query(&self, cx: &App) -> Option<String> {
+        Some(self.search_row.as_ref()?.query(cx))
+    }
+
+    /// The text selected in the editor, or `None` for a preview without text.
+    #[cfg(all(test, unix))]
+    pub(crate) fn selected_text(&self, cx: &App) -> Option<String> {
+        self.text()
+            .map(|editor| editor.read(cx).selected_text().to_string())
     }
 
     /// The focus handle that gives the preview the keyboard. The Kit view of a text or a diff
@@ -332,6 +358,18 @@ impl PreviewView {
                 })
                 .collect(),
         )
+    }
+
+    /// Where the text preview's gutter and its first line's text start, in the window's x, or
+    /// `None` for a preview without text or before the editor is laid out.
+    #[cfg(all(test, unix))]
+    pub(crate) fn gutter_and_text_left(&self, cx: &App) -> Option<(f32, f32)> {
+        let editor = self.text()?.read(cx);
+        let text = editor.range_to_bounds(&(0..0))?;
+        Some((
+            f32::from(editor.input_bounds().left()),
+            f32::from(text.left()),
+        ))
     }
 
     /// The text that the Rendered Markdown shows, or `None` for a preview without it.
@@ -428,17 +466,95 @@ impl PreviewView {
         self.switch_markdown(window, cx);
     }
 
-    /// Shows Rendered Markdown as source with the search open. Kit's editor takes the search key
-    /// while it has the keyboard, so the key reaches this listener only from elsewhere in the
-    /// preview (`docs/design.md`, Rendered Markdown).
-    fn search_rendered(&mut self, _: &input::Search, window: &mut Window, cx: &mut Context<Self>) {
-        if self.markdown_form() != Some(MarkdownForm::Rendered) {
+    /// Opens the Search row of the text with the keyboard in its field, and first shows
+    /// Rendered Markdown as source (`docs/design.md`, Rendered Markdown). On an open row it
+    /// selects the query, so typing replaces it. A diff and an image have no search.
+    fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.markdown_form() == Some(MarkdownForm::Rendered) {
+            self.switch_markdown(window, cx);
+        }
+        if self.text().is_none() {
             return;
         }
-        self.switch_markdown(window, cx);
-        if let Some(editor) = self.text() {
-            editor.update(cx, |editor, cx| editor.open_search(false, cx));
+        if let Some(row) = &self.search_row {
+            row.select_query(window, cx);
+            return;
         }
+        self.search_row = Some(SearchRow::open(
+            SEARCH_PLACEHOLDER,
+            Self::search_for,
+            window,
+            cx,
+        ));
+        cx.notify();
+    }
+
+    /// Kit's search key, which Kit's editor passes on because its own search panel is off.
+    fn search_key(&mut self, _: &input::Search, window: &mut Window, cx: &mut Context<Self>) {
+        self.find(window, cx);
+    }
+
+    /// Kit's replace key, which opens the Search row too, because the preview is read-only.
+    fn replace_key(&mut self, _: &input::Replace, window: &mut Window, cx: &mut Context<Self>) {
+        self.find(window, cx);
+    }
+
+    /// Finds `query` in the text. It ignores case unless it has a capital letter, as the Search
+    /// row of a terminal does (`docs/design.md`, Sidebar).
+    fn search_for(&mut self, query: &str, cx: &mut Context<Self>) {
+        let Some(editor) = self.text().cloned() else {
+            return;
+        };
+        let ignores_case = !search::is_case_sensitive(query);
+        editor.update(cx, |editor, cx| {
+            editor.set_search_query(query, ignores_case, cx);
+        });
+        self.show_search_note(cx);
+    }
+
+    /// Goes to the next match on Enter and to the previous one on Shift+Enter, and stops at the
+    /// last and the first match.
+    fn step(&mut self, enter: &Enter, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = self.text().cloned() else {
+            return;
+        };
+        let matcher = &editor.read(cx).search_session().matcher;
+        let at_end = search::is_at_end(matcher.current_match_index(), matcher.len(), enter.shift);
+        editor.update(cx, |editor, cx| {
+            // Kit's moves go round at the ends, and only they scroll. At an end, a step back
+            // and on again keeps the match current and scrolls it into view, as a terminal's
+            // Search row does.
+            if at_end {
+                go_to_match(editor, !enter.shift, cx);
+            }
+            go_to_match(editor, enter.shift, cx);
+        });
+        self.show_search_note(cx);
+    }
+
+    /// Makes the Search row say what the search of the text found.
+    fn show_search_note(&mut self, cx: &mut Context<Self>) {
+        let (true, Some(editor)) = (self.search_row.is_some(), self.text()) else {
+            return;
+        };
+        let session = editor.read(cx).search_session();
+        let matcher = &session.matcher;
+        let note = search::note(&session.query, matcher.current_match_index(), matcher.len());
+        let Some(row) = &mut self.search_row else {
+            return;
+        };
+        row.set_note(note);
+        cx.notify();
+    }
+
+    /// Closes the Search row, which clears the highlights and gives the keyboard to the text.
+    fn close_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search_row = None;
+        if let Some(editor) = self.text().cloned() {
+            editor.update(cx, EditorState::close_search);
+        }
+        self.keyboard_handle(cx).focus(window, cx);
+        cx.notify();
     }
 
     /// Shows a Markdown file in the form it doesn't show now. The switch lasts while the file is
@@ -474,14 +590,12 @@ impl PreviewView {
         cx.notify();
     }
 
-    /// Closes the search of the text when it is open, and the preview otherwise. Kit's search
-    /// field closes the search on Esc itself, but the text passes Esc on, so with the keyboard
-    /// in the text the preview's Esc must close the search first (`docs/design.md`, Sidebar).
-    fn close(&mut self, _: &ClosePreview, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(editor) = self.text().cloned()
-            && editor.read(cx).search_session().is_active()
-        {
-            editor.update(cx, EditorState::close_search);
+    /// Closes the Search row when it is open, and the preview otherwise. The row's field closes
+    /// the row on Esc itself, but the text passes Esc on, so with the keyboard in the text the
+    /// preview's Esc must close the row first (`docs/design.md`, Sidebar).
+    fn close(&mut self, _: &ClosePreview, window: &mut Window, cx: &mut Context<Self>) {
+        if self.search_row.is_some() {
+            self.close_search(window, cx);
             return;
         }
         cx.emit(PreviewEvent::Close);
@@ -518,6 +632,7 @@ impl PreviewView {
                 }
                 editor.set_scroll_offset(scroll, cx);
             });
+            self.show_search_note(cx);
         } else {
             let shown = Self::view_of(&preview, self.form, self.mark.as_ref(), window, cx);
             if let (Some(Shown::Markdown(old)), Some(Shown::Markdown(new))) = (&self.shown, &shown)
@@ -540,15 +655,19 @@ impl PreviewView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Shown> {
-        // Kit's code editor has its search on, so `⌘F` finds text in the preview
-        // (`docs/design.md`, Sidebar).
         let mut editor = |text: &str, language: &str, cx: &mut Context<Self>| {
             cx.new(|cx| {
                 EditorState::new(window, cx)
+                    // The preview's Search row drives Kit's search in place of Kit's own panel
+                    // (`docs/design.md`, Sidebar).
+                    .searchable(false)
                     .language(language.to_string())
                     // Kit draws the guides in its border color, the sheet's, so they would
                     // show nowhere but as stripes across the marked line's gray.
                     .indent_guides(false)
+                    // The fold column would stand between the sheet's padding and the line
+                    // numbers, and the preview is read-only.
+                    .folding(false)
                     .default_value(text.to_string())
             })
         };
@@ -589,9 +708,11 @@ impl PreviewView {
         shown
     }
 
-    /// Shows `shown`, and moves the keyboard into it when the preview had the keyboard.
+    /// Shows `shown`, and moves the keyboard into it when the preview had the keyboard. The
+    /// Search row searched the text that goes, so it closes.
     fn replace_shown(&mut self, shown: Option<Shown>, window: &mut Window, cx: &mut Context<Self>) {
         let had_keyboard = self.focus_handle.contains_focused(window, cx);
+        self.search_row = None;
         self.shown = shown;
         if had_keyboard {
             self.keyboard_handle(cx).focus(window, cx);
@@ -602,12 +723,25 @@ impl PreviewView {
     fn render_body(&self, cx: &App) -> AnyElement {
         let dim = look::hsla(look::theme(cx).dim);
         match (&self.shown, &self.preview) {
-            (Some(Shown::Text(editor) | Shown::MarkdownSource(editor)), _) => Editor::new(editor)
-                .readonly(true)
-                // A text file sits straight on the sheet, with no box of Kit's around it
-                // (`docs/design.md`, Sidebar).
-                .appearance(false)
-                .size_full()
+            (Some(Shown::Text(editor) | Shown::MarkdownSource(editor)), _) => div()
+                // Kit pads its editor by its own numbers, so the editor reaches past the body by
+                // them, and the numbers start and the text wraps at the body's edges
+                // (`docs/design.md`, Look).
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(px(-KIT_EDITOR_GUTTER_PADDING))
+                .right(px(-KIT_EDITOR_PADDING_X))
+                .child(
+                    Editor::new(editor)
+                        .readonly(true)
+                        // A text file sits straight on the sheet, with no box of Kit's around
+                        // it (`docs/design.md`, Sidebar).
+                        .appearance(false)
+                        // The numbers stand as far from the text as in the search in files.
+                        .gutter_style(GutterStyle::default().with_gap(px(ROW_GAP)))
+                        .size_full(),
+                )
                 .into_any_element(),
             (Some(Shown::Markdown(view)), _) => view.clone().into_any_element(),
             (Some(Shown::Diff(diff)), _) => Diff::new(diff)
@@ -666,6 +800,16 @@ fn decoded_size(path: &Arc<Path>, window: &mut Window, cx: &mut App) -> Option<I
         pixels.height.0 as u32,
         SMOOTH_SVG_SCALE_FACTOR,
     ))
+}
+
+/// Makes the next match of the editor's search current, or with `backward` the previous one,
+/// and scrolls the text so it shows.
+fn go_to_match(editor: &mut EditorState, backward: bool, cx: &mut Context<EditorState>) {
+    if backward {
+        editor.previous_search_match(cx);
+    } else {
+        editor.next_search_match(cx);
+    }
 }
 
 /// Kit's mode for a diff that shows in `form`.
@@ -762,7 +906,8 @@ impl Render for PreviewView {
                     .on_action(cx.listener(Self::close))
                     .on_action(cx.listener(Self::toggle_markdown_source))
                     .on_action(cx.listener(Self::toggle_side_by_side_diff))
-                    .on_action(cx.listener(Self::search_rendered))
+                    .on_action(cx.listener(Self::search_key))
+                    .on_action(cx.listener(Self::replace_key))
                     .size_full()
                     .flex()
                     .flex_col()
@@ -774,8 +919,8 @@ impl Render for PreviewView {
                         div()
                             .debug_selector(|| "preview-title-row".into())
                             .flex_none()
-                            .h(px(look::scaled(PREVIEW_TITLE_ROW_HEIGHT, cx)))
-                            .px(px(PADDING))
+                            .h(px(look::scaled(PREVIEW_BAR_HEIGHT, cx)))
+                            .px(px(CORNER_PILL_INSET))
                             .flex()
                             .items_center()
                             .child(div().flex_1())
@@ -791,7 +936,7 @@ impl Render for PreviewView {
                                         div()
                                             .debug_selector(|| "preview-name".into())
                                             .flex_none()
-                                            .font_weight(FontWeight::MEDIUM)
+                                            .font_weight(FILE_NAME_WEIGHT)
                                             .child(self.title_row.name.clone()),
                                     )
                                     .child(
@@ -815,6 +960,13 @@ impl Render for PreviewView {
                                 cx,
                             ))),
                     )
+                    .children(self.search_row.as_ref().map(|row| {
+                        // The field starts where the body's text starts, and "close" ends
+                        // where the box of "Close" above it ends (`docs/design.md`, Look).
+                        row.render(Self::step, Self::close_search, window, cx)
+                            .pl(px(PADDING))
+                            .pr(px(CORNER_PILL_INSET))
+                    }))
                     // Absolute, so an image's own size can't stretch the preview. The rows
                     // above and below hold the body's space at its top and bottom.
                     .child(
@@ -837,7 +989,7 @@ impl Render for PreviewView {
                         div()
                             .debug_selector(|| "preview-actions".into())
                             .flex_none()
-                            .h(px(look::scaled(PREVIEW_ACTIONS_ROW_HEIGHT, cx)))
+                            .h(px(look::scaled(PREVIEW_BAR_HEIGHT, cx)))
                             .child(container_query(move |room, window, cx| {
                                 let widths = row.iter().map(|(action, key)| {
                                     look::pill_widths(action.label, key.as_ref(), window, cx)

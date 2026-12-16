@@ -157,7 +157,7 @@ The staged, unstaged and untracked files, with their added and removed line coun
 _Avoid_: Git panel, status
 
 **Search row**:
-The row at the bottom of a **Terminal** with the field that finds text in its scrollback and screen, a note with the current match's place and the number of matches or that nothing matches, and a "close" label. It belongs to that one terminal and is not a **Box over the grid**.
+The row with a field that finds text, a note with the current match's place and the number of matches or that nothing matches, and a "close" label. A **Terminal**'s sits at its bottom, finds text in its scrollback and screen, and belongs to that one terminal. The **Preview**'s sits under its title row and finds text in the file it shows. Neither is a **Box over the grid**.
 _Avoid_: Find bar, search bar, search box, overlay
 
 **Preview**:
@@ -165,7 +165,7 @@ The sheet over the middle of the **Grid**, with the terminals drawn behind a vei
 _Avoid_: Viewer, popup
 
 **Settings sheet**:
-The sheet over the middle of the **Grid**, drawn like the **Preview**'s over the same veil, that lists the common keys of the config file with their values, finds them by a typed query, and writes a changed value into the file. "Settings" opens it. It is a **Box over the grid**, so Esc closes it and gives the keyboard back.
+The sheet over the middle of the **Grid**, with the look of the **Command palette** and without the **Preview**'s veil, that lists the common keys of the config file with their values, finds them by a typed query, and writes a changed value into the file. "Settings" opens it. It is a **Box over the grid**, so Esc closes it and gives the keyboard back.
 _Avoid_: Settings window, preferences, options
 
 **Welcome**:

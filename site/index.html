@@ -25,6 +25,8 @@
 <meta name="twitter:image:alt" content="The Ruta icon, the phrase and four terminals on the grid.">
 <link rel="icon" href="images/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<!-- The motion's start states hang on this class, so a reader without JavaScript, or one who turned motion off, gets the page still. -->
+<script>if (!matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("motion");</script>
 </head>
 
 <body id="top">
@@ -51,7 +53,7 @@
 </div>
 </div>
 <p class="visually-hidden" id="copy-status" role="status"></p>
-<p class="hero-links"><a class="ver" href="https://github.com/janlonden/ruta/releases/tag/v0.6.1" title="Release notes">Version 0.6.1</a><a href="https://github.com/janlonden/ruta">Open source on GitHub<svg class="ext" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 7.5l5-5M3.5 2.5h4v4"/></svg></a><a href="#before">Before you install</a></p>
+<p class="hero-links"><a class="ver" href="https://github.com/janlonden/ruta/releases/tag/v0.7.1" title="Release notes">Version 0.7.1</a><a href="https://github.com/janlonden/ruta">Open source on GitHub<svg class="ext" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 7.5l5-5M3.5 2.5h4v4"/></svg></a><a href="#before">Before you install</a></p>
 </div>
 
 </section>
@@ -64,10 +66,10 @@
 
 <section class="chapter" id="features" aria-labelledby="c1">
 <div class="wrap">
-<figure style="--fx: 25%; --fy: 55%">
+<figure style="--fx: 25%; --fy: 8%">
 <div class="shot frame">
-<img src="images/claude-waits.png" alt="Four terminals on the grid. A Claude Code session at the bottom left has finished its answer, and its title has a yellow dot." width="960" height="611" loading="lazy" decoding="async">
-<span class="ring" style="left: 25.1%; top: 55.2%" aria-hidden="true"></span>
+<img src="images/claude-waits.png" alt="Four terminals on the grid. A Claude Code session at the top left has finished its answer, and its title has a yellow dot. The session below it is still working." width="960" height="611" loading="lazy" decoding="async">
+<span class="ring" style="left: 25.3%; top: 8.2%" aria-hidden="true"></span>
 </div>
 </figure>
 <div class="text">
@@ -95,13 +97,13 @@
 </section>
 <section class="chapter" id="ended" aria-labelledby="c3">
 <div class="wrap">
-<figure style="--fx: 76%; --fy: 8%">
+<figure style="--fx: 82%; --fy: 8%">
 <div class="shot">
 <picture>
 <source srcset="images/ended-mark-dark.png" media="(prefers-color-scheme: dark)">
 <img src="images/ended-mark-light.png" alt="Two terminals on the grid and two minimized in the toolbar. The minimized lantern serve has a red cross." width="2424" height="1624" loading="lazy" decoding="async">
 </picture>
-<span class="ring red" style="left: 76.4%; top: 7.4%" aria-hidden="true"></span>
+<span class="ring red" style="left: 82%; top: 7.4%" aria-hidden="true"></span>
 </div>
 </figure>
 <div class="text">
@@ -130,7 +132,7 @@
 </figure>
 <div class="text">
 <h2 id="c5">Drive the grid with keys</h2>
-<p>Split, swap, resize and zoom terminals with keys. The command palette lists every command.</p>
+<p>Split, swap, resize and zoom terminals with keys. The command palette lists the commands with their keys.</p>
 <div class="play">
 <div class="play-frame" id="play-frame" aria-hidden="true">
 <div class="pwin" id="pwin"><span class="lights"><i></i><i></i><i></i></span><span class="where"><span>~/code/lantern</span><span>main</span></span><div class="pgrid" id="pgrid"></div></div>
@@ -155,22 +157,7 @@
 <div><dt>What it runs on</dt><dd>macOS 12 or newer, Linux on <code>x86_64</code> or <code>aarch64</code> (<code>glibc 2.35</code> or newer), and Windows 11.</dd></div>
 <div><dt>The macOS signature</dt><dd>Apple hasn't notarized the app. Installed with the install command, it opens without a warning.</dd></div>
 <div><dt>Updates</dt><dd>Ruta checks GitHub for a new release once a day and offers to install it. <a href="https://github.com/janlonden/ruta/blob/main/docs/install.md">How to uninstall<svg class="ext" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 7.5l5-5M3.5 2.5h4v4"/></svg></a>.</dd></div>
-<div class="size"><dt>Size on a Mac</dt><dd>
-<p>Ruta 0.7.0 for Apple Silicon is a 6.5&nbsp;MB download, and its app takes 21.8&nbsp;MB installed. The Intel app is a download of its own. The other terminals' official macOS downloads each hold one app for both Apple Silicon and Intel.</p>
-<div class="table"><table>
-<thead><tr><th scope="col">App and version</th><th scope="col" class="num">Download</th><th scope="col" class="num">Installed app</th></tr></thead>
-<tbody>
-<tr><th scope="row">Alacritty <span class="app-ver">0.17.0</span></th><td class="num">5.9&nbsp;MB dmg</td><td class="num">14&nbsp;MB</td></tr>
-<tr class="ruta"><th scope="row">Ruta, Apple Silicon <span class="app-ver">0.7.0</span></th><td class="num">6.5&nbsp;MB tar.xz</td><td class="num">21.8&nbsp;MB</td></tr>
-<tr><th scope="row">Ghostty <span class="app-ver">1.4.0</span></th><td class="num">32.5&nbsp;MB dmg</td><td class="num">67&nbsp;MB</td></tr>
-<tr><th scope="row">iTerm2 <span class="app-ver">3.7.9</span></th><td class="num">74.5&nbsp;MB zip</td><td class="num">275&nbsp;MB</td></tr>
-<tr><th scope="row">Kitty <span class="app-ver">0.51.1</span></th><td class="num">77.2&nbsp;MB dmg</td><td class="num">247&nbsp;MB</td></tr>
-<tr><th scope="row">WezTerm <span class="app-ver">20240203-110809-5046fc22</span></th><td class="num">98.2&nbsp;MB zip</td><td class="num">254&nbsp;MB</td></tr>
-<tr><th scope="row">Warp <span class="app-ver">0.2026.12.02.08.21.stable_02</span></th><td class="num">327.5&nbsp;MB dmg</td><td class="num">882&nbsp;MB</td></tr>
-</tbody>
-</table></div>
-<p>The installed size is <code>du -sk</code> of the unpacked app. A MB is 1,024&nbsp;KB of 1,024 bytes, the unit of <code>du -sk</code>. The other terminals' sizes are of their latest releases on 2026-12-10. <a href="https://github.com/janlonden/ruta/blob/main/docs/performance.md">Every Ruta archive's size<svg class="ext" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 7.5l5-5M3.5 2.5h4v4"/></svg></a>.</p>
-</dd></div>
+<div class="size"><dt>Size on a Mac</dt><dd>Ruta 0.7.1 for Apple Silicon is a 6.0&nbsp;MB download, and its app takes 20.3&nbsp;MB installed. The Intel app is a download of its own. The installed size is <code>du -sk</code> of the unpacked app. A MB is 1,024&nbsp;KB of 1,024 bytes, the unit of <code>du -sk</code>. <a href="https://github.com/janlonden/ruta/blob/main/docs/performance.md">Every Ruta archive's size<svg class="ext" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 7.5l5-5M3.5 2.5h4v4"/></svg></a>.</dd></div>
 </dl>
 <h2 class="again">Install</h2>
 <div class="install" id="install-again">
@@ -189,7 +176,7 @@
 
 <footer>
 <div class="wrap">
-<span class="sign"><svg class="logo" viewBox="100 100 624 624" aria-hidden="true"><use href="images/logo.svg#lines"/><use href="images/logo.svg#cursor"/></svg>Ruta 0.6.1, MIT or Apache 2.0</span>
+<span class="sign"><svg class="logo" viewBox="100 100 624 624" aria-hidden="true"><use href="images/logo.svg#lines"/><use href="images/logo.svg#cursor"/></svg>Ruta 0.7.1, MIT or Apache 2.0</span>
 <nav aria-label="Footer"><a href="https://github.com/janlonden/ruta">GitHub<svg class="ext" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 7.5l5-5M3.5 2.5h4v4"/></svg></a><a href="https://github.com/janlonden/ruta/releases">Releases<svg class="ext" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 7.5l5-5M3.5 2.5h4v4"/></svg></a><a href="https://github.com/janlonden/ruta/blob/main/docs/install.md">Install<svg class="ext" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 7.5l5-5M3.5 2.5h4v4"/></svg></a></nav>
 </div>
 </footer>
@@ -422,6 +409,91 @@ var RUTA = (function () {
 (function () {
   var io = new IntersectionObserver(function (es) { es.forEach(function (e) { e.target.classList.toggle("on", e.isIntersecting); }); });
   document.querySelectorAll(".chapter").forEach(function (c) { io.observe(c); });
+})();
+
+// The motion of style.css: the "in" mark of a block the first time it comes on screen, and the scroll progress --h, --p and --q.
+(function () {
+  if (!document.documentElement.classList.contains("motion")) return;
+
+  // A heading's words are wrapped while they rise, and the plain text comes back after, so the nav's underline and a screen reader see a plain heading.
+  // While the words are wrapped, a screen reader reads the hidden copy, not the words one by one. The wrapped words round their widths up,
+  // which can push a word onto the next line, so the wrapped heading breaks its lines where the plain text does and the swap back never moves the page.
+  var range = document.createRange();
+  document.querySelectorAll(".hero h1, .chapter h2, .trust h2").forEach(function (h) {
+    var node = h.firstChild, text = node.data, words = [], m, re = /\S+/g, last = null;
+    while ((m = re.exec(text))) {
+      range.setStart(node, m.index); range.setEnd(node, m.index + 1);
+      var y = range.getBoundingClientRect().top;
+      words.push({ w: m[0], br: last !== null && y > last + 1 });
+      last = y;
+    }
+    h.classList.add("split");
+    h.innerHTML = '<span class="visually-hidden">' + text.trim() + "</span>" + words.map(function (x, i) {
+      return (i ? (x.br ? "<br>" : " ") : "") + '<span class="wm" aria-hidden="true"><span style="--i: ' + i + '">' + x.w + "</span></span>";
+    }).join("");
+    var spans = h.querySelectorAll(".wm > span");
+    spans[spans.length - 1].addEventListener("transitionend", function () { h.textContent = text; h.classList.remove("split"); }, { once: true });
+  });
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+  }, { rootMargin: "0px 0px -12% 0px" });
+  document.querySelectorAll(".demo, .chapter, .trust h2, .trust dl > div, .trust .install").forEach(function (el) { io.observe(el); });
+  // Two frames, so the browser paints the start state before the hero's transitions begin.
+  requestAnimationFrame(function () { requestAnimationFrame(function () { document.querySelector(".hero").classList.add("in"); }); });
+
+  // Each value eases toward its target a little each frame, so the motion trails the scroll by a moment instead of jumping with each wheel step.
+  var vh = innerHeight, items = [], running = false;
+  function clamp(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+  function smooth(x) { return x * x * (3 - 2 * x); }
+  // The top of an element on screen, from offsetTop, which ignores transforms, so the motion never moves what it measures.
+  function top(el) { var y = 0; for (var e = el; e; e = e.offsetParent) y += e.offsetTop; return y - scrollY; }
+  // 0 when the top of el reaches the bottom of the screen, 1 when it reaches the fraction `end` of the screen's height.
+  function entry(el, end) { return clamp((vh - top(el)) / (vh * (1 - end))); }
+  // 0 when el comes in at the bottom, 1 when it leaves at the top.
+  function pass(el) { return clamp((vh - top(el)) / (vh + el.offsetHeight)); }
+  function add(el, name, fn) { var t = fn(); items.push({ el: el, name: name, fn: fn, c: t, t: t }); el.style.setProperty(name, t.toFixed(4)); }
+
+  var hero = document.querySelector(".hero");
+  add(hero, "--h", function () { return clamp(scrollY / (hero.offsetHeight * 1.3)); });
+  var demo = document.querySelector(".demo");
+  add(demo, "--p", function () { return smooth(entry(demo, 0.3)); });
+
+  // The contrast line's words, each with its place in the line, the bold part's too.
+  var contrast = document.querySelector(".contrast"), n = 0;
+  (function wrap(node) {
+    Array.prototype.slice.call(node.childNodes).forEach(function (c) {
+      if (c.nodeType === 1) return wrap(c);
+      var f = document.createDocumentFragment();
+      c.textContent.split(/(\s+)/).forEach(function (w) {
+        if (!w) return;
+        if (/^\s+$/.test(w)) return f.append(w);
+        var s = document.createElement("span"); s.className = "cw"; s.style.setProperty("--i", n++); s.textContent = w; f.append(s);
+      });
+      c.replaceWith(f);
+    });
+  })(contrast);
+  contrast.style.setProperty("--n", n);
+  add(contrast, "--p", function () { return entry(contrast, 0.5); });
+
+  document.querySelectorAll(".chapter").forEach(function (ch) { add(ch, "--q", function () { return pass(ch); }); });
+
+  function frame() {
+    var moving = false;
+    items.forEach(function (it) {
+      var d = it.t - it.c;
+      if (Math.abs(d) < 0.0005) { if (it.c !== it.t) { it.c = it.t; it.el.style.setProperty(it.name, it.c.toFixed(4)); } return; }
+      it.c += d * 0.14; moving = true;
+      it.el.style.setProperty(it.name, it.c.toFixed(4));
+    });
+    running = moving;
+    if (moving) requestAnimationFrame(frame);
+  }
+  function update() {
+    items.forEach(function (it) { it.t = it.fn(); });
+    if (!running) { running = true; requestAnimationFrame(frame); }
+  }
+  addEventListener("scroll", update, { passive: true });
+  addEventListener("resize", function () { vh = innerHeight; update(); });
 })();
 
 // A still that hasn't loaded yet waits hidden, then fades in.

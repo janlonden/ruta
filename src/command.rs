@@ -627,7 +627,7 @@ impl Command {
                 "ctrl-shift-e",
             ),
             // The Linux keys use Ctrl+Alt, because the config check refuses Shift with a digit
-            // there, so Ctrl+Shift+0 would not load. The Windows keys are Windows Terminal's.
+            // there, so Ctrl+Shift+0 would not load.
             Command::IncreaseFontSize => Description::new(
                 "increase-font-size",
                 "Increase font size",
@@ -656,8 +656,8 @@ impl Command {
                 "",
                 "",
             ),
-            // F11 is the full screen key of GNOME Terminal and Konsole, so it doesn't reach a
-            // program in a terminal on Linux.
+            // F11 is the full screen key on Linux, so a program in a terminal there doesn't rely on
+            // it.
             Command::ToggleFullScreen => Description::new(
                 "toggle-full-screen",
                 "Enter or leave full screen",
@@ -665,7 +665,7 @@ impl Command {
                 "f11",
             ),
             // `⌘,` opens the settings of a macOS app. The Linux key uses Ctrl+Alt like the font
-            // size keys. The Windows key is Windows Terminal's.
+            // size keys.
             Command::Settings => {
                 Description::new("settings", "Settings", "cmd-,", "ctrl-alt-,").on_windows("ctrl-,")
             }
@@ -677,7 +677,6 @@ impl Command {
                 "cmd-m",
                 "ctrl-shift-m",
             ),
-            // The keys that iTerm2 gives the same command.
             Command::ZoomTerminal => Description::new(
                 "zoom-terminal",
                 "Zoom terminal",
@@ -696,7 +695,7 @@ impl Command {
             Command::SelectAll => {
                 Description::new("select-all", "Select all", "cmd-a", "ctrl-shift-a")
             }
-            // Ctrl+F on Linux goes to the program, as Ctrl and a letter do in other terminals.
+            // Ctrl+F on Linux goes to the program, as Ctrl and every other letter do.
             Command::Find => Description::new("find", "Find", "cmd-f", "ctrl-shift-f"),
             Command::ClearScrollback => Description::new(
                 "clear-scrollback",
@@ -704,7 +703,7 @@ impl Command {
                 "cmd-k",
                 "ctrl-shift-k",
             ),
-            // Without Shift, PageUp and PageDown go to the program, as in other terminals.
+            // Without Shift, PageUp and PageDown go to the program.
             Command::ScrollPageUp => Description::new(
                 "scroll-page-up",
                 "Scroll up one page",

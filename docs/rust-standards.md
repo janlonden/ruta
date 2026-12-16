@@ -114,17 +114,20 @@ The code is fast by construction. `bench.sh` measures the speed numbers of `docs
 
 ## Styling uses named values
 
-- Every length, color, radius, shadow and duration that draws something is a named constant in `look.rs`, or a field of `Theme` for a color. The views and `terminal_view/paint.rs` hold no `px(<number>)` and no color literal.
+- Every length, color, radius, shadow, duration and font weight that draws something is a named constant in `look.rs`, or a field of `Theme` for a color. The views and `terminal_view/paint.rs` hold no `px(<number>)`, no color literal and no `FontWeight::` variant.
 - A name says its role, such as the gap between rows or the corner of a box over the grid, and not its value.
 - A length that grows with the font size goes through `look::scaled`. Gaps, corners and padding keep their pixel sizes, as "Look" in `docs/design.md` says.
 - The config file keeps its current styling keys and gains none for this.
 - A new value that is close to an existing one reuses the existing one. When the two cannot be one, ask Jan, because merging changes how the app looks.
+- A value that must equal another, so that an edge or a gap lines up with its neighbour, is defined from that value in `look.rs`, as `SIDEBAR_INSET` is from `GAP`. A window test checks that the two edges or gaps match on the screen.
+- Two values that are equal by chance keep their own names when their roles differ, so a change to one role leaves the other. Two names become one only when they name one role, and only with Jan's pick.
 
 ## Comments and docs
 
 - A comment says why. It does not repeat the code or describe the change. The commit message does that.
 - Every public item has a `///` comment of one sentence or more. A private item has one when its purpose is not clear from its name and type.
 - A comment names the domain term and the design section it comes from when a rule is not obvious, for example "`docs/design.md`, Grid and terminals".
+- No doc or comment compares Ruta with another app: no sizes or speeds of other terminals, and no "as in Ghostty". Names of libraries, protocols and programs that run in Ruta are fine.
 - Prose in comments, docs and commits follows the writing rules in Jan's global `CLAUDE.md`.
 
 ## Tests

@@ -142,10 +142,7 @@ fn cmd_f_on_rendered_markdown_shows_the_source_with_the_search_open(cx: &mut Tes
     cx.simulate_keystrokes(&label("cmd-f", "ctrl-f"));
     cx.run_until_parked();
     assert_eq!(source_text(&window, &mut cx).as_deref(), Some(source));
-    assert_eq!(
-        search(&window, &mut cx),
-        Some(Search::Open { replacing: false })
-    );
+    assert_eq!(search(&window, &mut cx), Some(Search::Open));
 
     // Esc closes the search and leaves the source, and a second Esc closes the preview.
     press("escape", &mut cx);
