@@ -334,6 +334,55 @@ fn a_double_click_on_the_label_of_a_text_row_opens_its_field_with_the_value_sele
 }
 
 #[gpui::test]
+fn a_double_or_triple_click_on_the_value_of_a_text_row_opens_its_field_with_the_whole_value_selected(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("settings-value-double-click");
+    let text = "editor = \"code --wait file\"\n";
+    let (window, mut cx, path) = open_with_config(&folder, text, cx);
+    for (count, editor) in [(2, "nano"), (3, "vim")] {
+        std::fs::write(&path, text).unwrap();
+        wait_for("the editor of the file", &mut cx, |cx| {
+            cx.update(|_, cx| settings::config(cx).editor.as_deref() == Some("code --wait file"))
+        });
+        cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
+        let at = end_of_the_editors_value(&mut cx);
+        click_at(at, count, &mut cx);
+        assert!(is_editing(&window, &mut cx));
+        // The typed text replaces what is selected.
+        cx.simulate_input(editor);
+        cx.simulate_keystrokes(&crate::test_keys("enter escape"));
+        wait_for("the editor is written", &mut cx, |_| {
+            std::fs::read_to_string(&path)
+                .is_ok_and(|text| text == format!("editor = \"{editor}\"\n"))
+        });
+    }
+}
+
+#[gpui::test]
+fn a_double_click_inside_an_open_field_selects_a_word(cx: &mut TestAppContext) {
+    let folder = testing::folder("settings-field-double-click");
+    let text = "editor = \"code --wait file\"\n";
+    let (_, mut cx, path) = open_with_config(&folder, text, cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
+    // A click on the value opened the field, and a later double click is in the field.
+    let at = end_of_the_editors_value(&mut cx);
+    click_at(at, 1, &mut cx);
+    click_at(at, 2, &mut cx);
+    cx.simulate_input("here");
+    cx.simulate_keystrokes(&crate::test_keys("enter"));
+    wait_for("the editor is written", &mut cx, |_| {
+        std::fs::read_to_string(&path).is_ok_and(|text| text == "editor = \"code --wait here\"\n")
+    });
+}
+
+/// A place on the last word of the editor's value, which ends at the right end of its row.
+fn end_of_the_editors_value(cx: &mut VisualTestContext) -> gpui::Point<Pixels> {
+    let value = bounds("setting-value-editor", cx);
+    gpui::point(value.right() - px(8.), value.center().y)
+}
+
+#[gpui::test]
 fn an_edit_of_the_files_font_size_ends_the_problem_of_the_text_the_sheet_refused(
     cx: &mut TestAppContext,
 ) {

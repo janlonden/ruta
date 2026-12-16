@@ -214,6 +214,9 @@ struct Editing {
     setting: Setting,
     /// The text the row showed when the field opened, which the field starts with.
     shown: String,
+    /// Whether a click opened the field and no later click has pressed inside it, so a press
+    /// may still belong to the double click that opened it.
+    of_click: bool,
 }
 
 /// An empty sheet, which only holds a view's place while a method takes its sheet by value.

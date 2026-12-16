@@ -183,6 +183,20 @@ impl SettingsView {
         self.field = Some(Field { input, _blur: blur });
     }
 
+    /// Keeps a press of the double click that opened the field from the field, where Kit would
+    /// select one word of the value.
+    fn press_in_field(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if event.button != MouseButton::Left {
+            return;
+        }
+        let again = event.click_count > 1;
+        let (sheet, takes) = std::mem::take(&mut self.sheet).press_in_field(again);
+        self.sheet = sheet;
+        if !takes {
+            cx.stop_propagation();
+        }
+    }
+
     /// The open text field, when it is the one of the row of `setting`.
     fn field_of(&self, setting: Setting) -> Option<&Field> {
         let (edited, _) = self.sheet.editing()?;
@@ -208,6 +222,7 @@ impl SettingsView {
                 .flex_1()
                 .min_w_0()
                 .text_color(look::hsla(theme.foreground))
+                .capture_any_mouse_down(cx.listener(Self::press_in_field))
                 // Kit's field lets a click through to the row, which would close the field.
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 // The text keeps to the right, where the row showed the value.

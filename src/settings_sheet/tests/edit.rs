@@ -258,11 +258,44 @@ fn the_second_press_of_a_double_click_on_a_text_row_changes_nothing() {
 fn the_second_press_of_a_double_click_on_a_switch_or_a_choice_does_what_the_first_does() {
     for setting in [Setting::CheckForUpdates, Setting::ThemeMode] {
         let row = Row::Setting(setting);
-        let sheet = Sheet::new(Platform::MacOs);
-        let first = answer(sheet.clone(), Input::Click(row), "");
+        let first = answer(Sheet::new(Platform::MacOs), Input::Click(row), "");
         assert!(matches!(first.1.step, Step::Write(..)));
-        assert_eq!(answer(sheet, Input::ClickAgain(row), ""), first);
+        let again = answer(first.0.clone(), Input::ClickAgain(row), "");
+        assert_eq!(again, first);
     }
+}
+
+#[test]
+fn the_second_press_of_a_double_click_acts_only_on_the_row_of_the_first() {
+    // The problem of "big" pushes the rows down, so the second press lands on the switch above.
+    let first = Input::Click(Row::Setting(Setting::OptionAsMeta));
+    let (sheet, switched) = answer(editing_the_font_size(), first, "big");
+    let write = Step::Write(Setting::OptionAsMeta, Written::Bool(true));
+    assert_eq!(switched, Answer::of(write));
+
+    let above = Input::ClickAgain(Row::Setting(Setting::ShellIntegration));
+    let (after, again) = answer(sheet.clone(), above, "");
+    assert_eq!(again, Answer::of(Step::Redraw));
+    assert_eq!(after, sheet);
+}
+
+#[test]
+fn a_field_leaves_out_the_later_presses_of_the_double_click_that_opened_it() {
+    let (first, again) = (false, true);
+    let click = Input::Click(Row::Setting(Setting::Editor));
+    let (opened, _) = answer(Sheet::new(Platform::MacOs), click, "");
+    let (sheet, takes) = opened.press_in_field(again);
+    assert!(!takes, "the second press of the double click");
+    let (sheet, takes) = sheet.press_in_field(again);
+    assert!(!takes, "the third press of the triple click");
+    let (sheet, takes) = sheet.press_in_field(first);
+    assert!(takes, "a later click");
+    let (_, takes) = sheet.press_in_field(again);
+    assert!(takes, "the second press of a later double click");
+
+    // Enter opened this field, so no click did.
+    let (_, takes) = editing_the_font_size().press_in_field(again);
+    assert!(takes);
 }
 
 /// What the sheet draws for the config file `text`. The defaults stay the last good settings

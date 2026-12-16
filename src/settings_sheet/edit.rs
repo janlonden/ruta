@@ -12,8 +12,10 @@ pub(crate) enum Input {
     Key(Key),
     /// A click on a row.
     Click(Row),
-    /// The second or a later press of a double or triple click on a row. On a text row it does
-    /// nothing, because the first press opened the field or closed it.
+    /// The second or a later press of a double or triple click, on a row. It acts only on the
+    /// row of the first press, which is the selected one, because the first press can move the
+    /// rows under the pointer. On a text row it does nothing, because the first press opened the
+    /// field or closed it.
     ClickAgain(Row),
     /// The keyboard left the open field, as for a click on the query.
     Blur,
@@ -54,7 +56,7 @@ impl Sheet {
             return (sheet, Answer::of(Step::Redraw));
         }
         if let Input::ClickAgain(row) = input
-            && matches!(enter(row, config), Step::Edit(_))
+            && (row != self.selected() || matches!(enter(row, config), Step::Edit(_)))
         {
             return (self, Answer::of(Step::Redraw));
         }
@@ -67,10 +69,33 @@ impl Sheet {
             Input::Blur => (sheet, Step::Redraw),
             Input::Key(key) => sheet.keyed(key, config, defaults),
             Input::Click(row) | Input::ClickAgain(row) => {
-                sheet.select(row).entered(row, config, defaults)
+                let (sheet, step) = sheet.select(row).entered(row, config, defaults);
+                (sheet.with_field_of_click(true), step)
             }
         };
         (sheet, Answer { field, step })
+    }
+
+    /// The sheet after a press of the left button inside the open field, and whether the field
+    /// takes the press. `again` says that it is the second or a later press of a double or triple
+    /// click. The field leaves such a press out when the first press opened the field, so its
+    /// whole value stays selected.
+    #[must_use]
+    pub(crate) fn press_in_field(self, again: bool) -> (Sheet, bool) {
+        let of_click = self.editing.as_ref().is_some_and(|field| field.of_click);
+        let left_out = again && of_click;
+        (self.with_field_of_click(left_out), !left_out)
+    }
+
+    /// The sheet with `of_click` set on its open field, if it has one.
+    fn with_field_of_click(self, of_click: bool) -> Sheet {
+        Sheet {
+            editing: self.editing.map(|editing| Editing {
+                of_click,
+                ..editing
+            }),
+            ..self
+        }
     }
 
     /// The sheet with its field closed, and the value that the field writes. A text that the
@@ -119,6 +144,7 @@ impl Sheet {
                 editing: Some(Editing {
                     setting: *setting,
                     shown: value(*setting, config, defaults).as_text().to_string(),
+                    of_click: false,
                 }),
                 ..self
             },
