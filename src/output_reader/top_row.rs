@@ -6,7 +6,7 @@
 use std::mem;
 
 use alacritty_terminal::event::EventListener;
-use alacritty_terminal::grid::{Dimensions, Grid, Scroll};
+use alacritty_terminal::grid::{Dimensions, Grid, GridCell, Scroll};
 use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::term::Term;
 use alacritty_terminal::term::cell::{Cell, Flags};
@@ -24,6 +24,24 @@ struct Place {
     cells_before: usize,
 }
 
+impl Place {
+    /// The place of the cell before this one in its line.
+    fn cell_before(self) -> Option<Place> {
+        Some(Place {
+            cells_before: self.cells_before.checked_sub(1)?,
+            ..self
+        })
+    }
+}
+
+/// Where the cursor is that a program saved, as with `ESC 7`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SavedCursor {
+    InUse(Place),
+    /// This many rows under the last row in use, which holds no text and keeps its distance.
+    Below(usize),
+}
+
 /// What a reflow keeps in place on a screen with empty rows at its bottom.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Kept {
@@ -31,6 +49,9 @@ struct Kept {
     empty_rows: usize,
     top: Place,
     cursor: Place,
+    /// What the cell before the cursor held, when it is a blank that the reflow would drop.
+    blank_before_cursor: Option<char>,
+    saved_cursor: SavedCursor,
     /// The first row that the view shows, when it is scrolled back.
     view: Option<Place>,
 }
@@ -71,6 +92,9 @@ pub(super) fn resize<L: EventListener>(
     }
 }
 
+/// The character that stands in for a blank during a reflow. No frame shows it.
+const STAND_IN: char = '.';
+
 /// Prepares `grid` for a reflow and returns what the reflow keeps, when its screen has empty rows
 /// at its bottom. It ends the line of the last row in use there, and parks the cursor on the
 /// screen's last row, which is empty.
@@ -93,18 +117,34 @@ fn prepare(grid: &mut Grid<Cell>) -> Option<Kept> {
     }
     let offset = grid.display_offset() as i32;
     let start_of = |line| place(grid, last, Point::new(Line(line), Column(0)));
-    let cursor = place(grid, last, grid.cursor.point);
-    // A cursor that waits at the right edge is after the last character, not on it.
-    let waits = usize::from(grid.cursor.input_needs_wrap);
-    let kept = Kept {
+    let saved = &grid.saved_cursor;
+    let saved_cursor = if saved.point.line > last {
+        SavedCursor::Below((saved.point.line - last).0 as usize)
+    } else {
+        SavedCursor::InUse(cursor_place(
+            grid,
+            last,
+            saved.point,
+            saved.input_needs_wrap,
+        ))
+    };
+    let mut kept = Kept {
         empty_rows,
         top: start_of(0),
-        cursor: Place {
-            cells_before: cursor.cells_before + waits,
-            ..cursor
-        },
+        cursor: cursor_place(grid, last, grid.cursor.point, grid.cursor.input_needs_wrap),
+        blank_before_cursor: None,
+        saved_cursor,
         view: (offset > 0).then(|| start_of(-offset)),
     };
+    // The reflow drops the blanks at the end of a line. A character in the last one before the
+    // cursor makes it wrap them, as alacritty does for a cursor that isn't parked.
+    if let Some(before) = kept.cursor.cell_before() {
+        let (before, _) = point(grid, last, before);
+        let cell = &mut grid[before];
+        if cell.is_empty() {
+            kept.blank_before_cursor = Some(mem::replace(&mut cell.c, STAND_IN));
+        }
+    }
     grid.cursor.point = Point::new(bottom, Column(0));
     grid.cursor.input_needs_wrap = false;
     Some(kept)
@@ -118,6 +158,18 @@ fn keep(grid: &mut Grid<Cell>, kept: Kept) -> i32 {
     let top = point(grid, last, kept.top).0.line;
     let view = kept.view.map(|view| point(grid, last, view).0.line);
     let (cursor, waits) = point(grid, last, kept.cursor);
+    if let Some((blank, before)) = kept.blank_before_cursor.zip(kept.cursor.cell_before()) {
+        let (before, _) = point(grid, last, before);
+        grid[before].c = blank;
+    }
+    let (saved, saved_waits) = match kept.saved_cursor {
+        SavedCursor::InUse(place) => point(grid, last, place),
+        // The reflow has kept its column on the screen.
+        SavedCursor::Below(rows) => (
+            Point::new(last + rows, grid.saved_cursor.point.column),
+            grid.saved_cursor.input_needs_wrap,
+        ),
+    };
     let cursor_after = |up: i32| Point::new((cursor.line - up).max(Line(0)), cursor.column);
     grid.cursor.point = cursor_after(0);
     let up = if top < 0 {
@@ -131,6 +183,9 @@ fn keep(grid: &mut Grid<Cell>, kept: Kept) -> i32 {
     };
     grid.cursor.point = cursor_after(up);
     grid.cursor.input_needs_wrap = waits;
+    let saved_row = (saved.line - up).max(Line(0)).min(grid.bottommost_line());
+    grid.saved_cursor.point = Point::new(saved_row, saved.column);
+    grid.saved_cursor.input_needs_wrap = saved_waits;
     if let Some(view) = view {
         scroll_to(grid, (up - view.0).max(0) as usize);
     }
@@ -174,6 +229,16 @@ fn place(grid: &Grid<Cell>, last: Line, point: Point) -> Place {
             .filter(|&line| starts_line(grid, Line(line)))
             .count(),
         cells_before: rows_before + cells_in_row,
+    }
+}
+
+/// The place of a cursor at `point`, which is after the cell there when it `waits` at the right
+/// edge.
+fn cursor_place(grid: &Grid<Cell>, last: Line, point: Point, waits: bool) -> Place {
+    let place = place(grid, last, point);
+    Place {
+        cells_before: place.cells_before + usize::from(waits),
+        ..place
     }
 }
 

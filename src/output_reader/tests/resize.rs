@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use alacritty_terminal::event::VoidListener;
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::index::{Column, Line, Point};
+use alacritty_terminal::term::cell::Flags;
 
 use super::*;
 use crate::images;
@@ -87,6 +88,16 @@ impl Shown {
                 text.trim_end().to_owned()
             })
             .collect()
+    }
+
+    /// The cursor's row and column, and whether it waits at the right edge.
+    fn cursor(&self) -> (i32, usize, bool) {
+        let cursor = &self.term.grid().cursor;
+        (
+            cursor.point.line.0,
+            cursor.point.column.0,
+            cursor.input_needs_wrap,
+        )
     }
 
     fn cursor_line(&self) -> i32 {
@@ -260,6 +271,44 @@ fn a_cursor_that_waits_at_the_right_edge_stays_after_its_line_above_long_lines()
     }
 }
 
+// A prompt can leave blanks before the place where it reads, and the reflow drops blanks at the
+// end of a line.
+#[test]
+fn a_cursor_past_the_end_of_its_text_wraps_with_the_blanks_before_it() {
+    let older = numbered("older", 30);
+    let output = format!("{older}\x1b[H\x1b[2JName:\r\nunder\x1b[1;81H");
+    let narrow = Shown::printing(size(120, 24), &output).resized(61, 24);
+    assert_eq!(narrow.rows()[..3], ["Name:", "", "under"]);
+    assert_eq!(narrow.cursor(), (1, 19, false));
+    let wide = narrow.resized(120, 24);
+    assert_eq!(wide.rows()[..3], ["Name:", "under", ""]);
+    assert_eq!(wide.cursor(), (0, 80, false));
+
+    let edge = wide.resized(80, 24);
+    assert_eq!(edge.rows()[..3], ["Name:", "under", ""]);
+    assert_eq!(edge.cursor(), (0, 79, true));
+}
+
+// `tput sc` and `tput rc` in a loop draw a status again in its place.
+#[test]
+fn a_saved_cursor_stays_on_its_line() {
+    let older = numbered("older", 30);
+    let output = format!("{older}\x1b[H\x1b[2J\x1b7{DIGITS}\r\n{DIGITS}\r\n{DIGITS}\r\n");
+    let shown = Shown::printing(size(120, 24), &output)
+        .resized(61, 24)
+        .resized(40, 24)
+        .after("\x1b8");
+    assert_eq!(shown.cursor(), (0, 0, false));
+    assert_eq!(shown.rows()[0], &DIGITS[..40]);
+
+    // A position under the last row in use keeps its distance to it.
+    let output = format!("{older}\x1b[H\x1b[2J{DIGITS}\x1b[5;3H\x1b7\x1b[1;1H");
+    let shown = Shown::printing(size(120, 24), &output)
+        .resized(61, 24)
+        .after("\x1b8");
+    assert_eq!(shown.cursor(), (5, 2, false));
+}
+
 /// The wide character number `n`, each a character of its own.
 fn wide(n: u32) -> char {
     char::from_u32(0x4E00 + n).unwrap()
@@ -281,6 +330,36 @@ fn row_of(term: &Term<VoidListener>, character: char) -> Option<i32> {
 /// The character at `point`, when it holds text.
 fn character_at(term: &Term<VoidListener>, point: Point) -> Option<char> {
     Some(term.grid()[point].c).filter(|&c| c != ' ')
+}
+
+/// How many character cells lie from `character` to the cursor of `term`.
+fn gap_after(term: &Term<VoidListener>, character: char) -> i32 {
+    let grid = term.grid();
+    let row = row_of(term, character).unwrap();
+    let column = (0..grid.columns())
+        .find(|&column| grid[Line(row)][Column(column)].c == character)
+        .unwrap();
+    let cursor = &grid.cursor;
+    (cursor.point.line.0 - row) * grid.columns() as i32 + cursor.point.column.0 as i32
+        - column as i32
+        + i32::from(cursor.input_needs_wrap)
+}
+
+/// The last character of the cursor's row and the gap to the cursor, when the cursor is past it.
+fn gap_before_cursor(term: &Term<VoidListener>) -> Option<(char, i32)> {
+    let cursor = term.grid().cursor.point;
+    // The spacer before a wide character that wraps is no blank.
+    if term.grid()[cursor]
+        .flags
+        .contains(Flags::LEADING_WIDE_CHAR_SPACER)
+    {
+        return None;
+    }
+    let last = (0..term.columns())
+        .rev()
+        .find_map(|column| character_at(term, Point::new(cursor.line, Column(column))))?;
+    let gap = gap_after(term, last);
+    (gap > 0).then_some((last, gap))
 }
 
 // Every character is its own, so the test finds the top row, the view's first row and the
@@ -310,7 +389,12 @@ fn generated_resizes_keep_the_top_row_and_the_cursor_on_their_characters() {
         let used = 1 + random.below(usize::from(start.lines) - 1);
         let row = 1 + random.below(used);
         let column = 1 + random.below(usize::from(start.columns));
-        let _ = write!(output, "\x1b[{};1H\x1b[J\x1b[{row};{column}H", used + 1);
+        let saved = 1 + random.below(used);
+        let _ = write!(
+            output,
+            "\x1b[{};1H\x1b[J\x1b[{saved};{column}H\x1b7\x1b[{row};{column}H",
+            used + 1
+        );
         let mut shown = Shown::printing(start, &output);
         for _ in 0..=random.below(3) {
             let before = shown.scrolled_back(random.below(5) as i32 - 2);
@@ -325,6 +409,10 @@ fn generated_resizes_keep_the_top_row_and_the_cursor_on_their_characters() {
             // A cursor that waits at the right edge is after the character, not on it.
             let under =
                 character_at(&before.term, cursor).filter(|_| !grid.cursor.input_needs_wrap);
+            let saved = &grid.saved_cursor;
+            let under_saved =
+                character_at(&before.term, saved.point).filter(|_| !saved.input_needs_wrap);
+            let gap = gap_before_cursor(&before.term);
             let from = (grid.columns(), grid.screen_lines());
 
             let to = generated_size(&mut random);
@@ -363,6 +451,19 @@ fn generated_resizes_keep_the_top_row_and_the_cursor_on_their_characters() {
                     (-row).max(0),
                     "{name}: the view's first row is on row {row}"
                 );
+            }
+            // A program that enters the alternate screen saves the cursor.
+            if enter.is_empty() && row_after(under_saved).is_some_and(|row| row >= 0) {
+                assert_eq!(
+                    character_at(&shown.term, grid.saved_cursor.point),
+                    under_saved,
+                    "{name}: the saved cursor"
+                );
+            }
+            if let Some((last, gap)) = gap
+                && grid.cursor.point.line > 0
+            {
+                assert_eq!(gap_after(&shown.term, last), gap, "{name}: the blanks");
             }
             if row_after(under).is_some_and(|row| row >= 0) {
                 assert_eq!(
