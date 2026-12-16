@@ -342,6 +342,17 @@ fn a_saved_cursor_past_the_new_width_stops_at_the_right_edge_of_its_row() {
     assert_eq!(shown.rows()[0], format!("Name:{:55}4", ""));
 }
 
+// A terminal of half the width can become one of half the height.
+#[test]
+fn a_shorter_and_wider_terminal_whose_text_fits_shows_no_row_of_the_scrollback() {
+    let older = numbered("older", 30);
+    let digits = format!("{DIGITS}\r\n").repeat(10);
+    let output = format!("{older}\x1b[H\x1b[2J{digits}");
+    let shown = Shown::printing(size(61, 24), &output).resized(120, 15);
+    assert_eq!(shown.rows()[0], DIGITS);
+    assert_eq!(shown.cursor(), (10, 0, false));
+}
+
 /// The wide character number `n`, each a character of its own.
 fn wide(n: u32) -> char {
     char::from_u32(0x4E00 + n).unwrap()
@@ -460,8 +471,10 @@ fn generated_resizes_keep_the_top_row_and_the_cursor_on_their_characters() {
                 .after(enter)
                 .resized(to.columns, to.lines)
                 .after(leave);
-            // A full screen, before the resize or once its lines have changed, follows alacritty.
-            if used >= from.1.min(usize::from(to.lines)) {
+            // A full screen follows alacritty, also one that a narrower size has filled by its
+            // fewer lines before the columns change.
+            let is_wider = usize::from(to.columns) > from.0;
+            if used >= from.1 || !is_wider && used >= usize::from(to.lines) {
                 continue;
             }
             let grid = shown.term.grid();
@@ -480,15 +493,18 @@ fn generated_resizes_keep_the_top_row_and_the_cursor_on_their_characters() {
                     "{name}: the top row is on row {row}"
                 );
             }
-            if let Some(row) = row_after(first_in_view).filter(|_| view < 0) {
+            let fits = used < usize::from(to.lines);
+            // A view that the wider columns bring onto the screen follows the screen from then on.
+            if let Some(row) = row_after(first_in_view).filter(|_| view < 0 && fits) {
                 assert_eq!(
                     grid.display_offset() as i32,
                     (-row).max(0),
                     "{name}: the view's first row is on row {row}"
                 );
             }
-            // A program that enters the alternate screen saves the cursor.
-            if enter.is_empty() && row_after(under_saved).is_some_and(|row| row >= 0) {
+            // A program that enters the alternate screen saves the cursor, and alacritty leaves
+            // the saved cursor behind when fewer lines make the screen scroll.
+            if enter.is_empty() && fits && row_after(under_saved).is_some_and(|row| row >= 0) {
                 assert_eq!(
                     character_at(&shown.term, grid.saved_cursor.point),
                     under_saved,
