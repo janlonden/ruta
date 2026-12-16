@@ -6,7 +6,7 @@ use super::toolbar::app_with_real_text;
 use super::*;
 use crate::actions::{OpenEntry, ShowFileTree, ToggleMarkdownSource};
 use crate::colors::Theme;
-use crate::preview_view::Search;
+use crate::preview::Search;
 
 /// Each line of the text preview that the editor has laid out, counted from zero, with the rows
 /// it takes.

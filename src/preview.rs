@@ -1,6 +1,6 @@
 //! What the preview shows for a file or a change: text, Rendered Markdown, an image, a diff or
-//! a message. This
-//! module is in the pure core, and `preview/read.rs` in the edge reads the file or runs git.
+//! a message, and what Find and Esc do to it. This module is in the pure core, and
+//! `preview/read.rs` in the edge reads the file or runs git.
 
 use std::path::{Path, PathBuf};
 
@@ -249,6 +249,59 @@ impl MarkdownForm {
             MarkdownForm::Rendered => MarkdownForm::Source,
             MarkdownForm::Source => MarkdownForm::Rendered,
         }
+    }
+}
+
+/// The Search row of a preview that shows text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Search {
+    /// The Search row is closed.
+    Closed,
+    /// The Search row is open, and the text highlights its matches.
+    Open,
+}
+
+/// What Find does in the preview.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Find {
+    /// The preview shows no text to search, as for a diff and an image.
+    Nothing,
+    /// The Search row opens.
+    OpenRow,
+    /// The Markdown file shows as source first, and then the Search row opens.
+    OpenRowOnSource,
+    /// The open Search row selects its query, so typing replaces it.
+    SelectQuery,
+}
+
+/// What Find does in a preview that shows a Markdown file in `form`, or no Markdown file, with
+/// the Search row `search` of its text, or `None` without text (`docs/design.md`, Sidebar and
+/// Rendered Markdown).
+#[must_use]
+pub(crate) fn find(form: Option<MarkdownForm>, search: Option<Search>) -> Find {
+    match (form, search) {
+        (Some(MarkdownForm::Rendered), _) => Find::OpenRowOnSource,
+        (_, None) => Find::Nothing,
+        (_, Some(Search::Closed)) => Find::OpenRow,
+        (_, Some(Search::Open)) => Find::SelectQuery,
+    }
+}
+
+/// What Esc closes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Close {
+    SearchRow,
+    Preview,
+}
+
+/// What Esc closes in a preview with the Search row `search` of its text, or `None` without
+/// text. The row's field closes the row on Esc itself, but the text passes Esc on, so with the
+/// keyboard in the text the preview's Esc closes the row first (`docs/design.md`, Sidebar).
+#[must_use]
+pub(crate) fn close(search: Option<Search>) -> Close {
+    match search {
+        Some(Search::Open) => Close::SearchRow,
+        Some(Search::Closed) | None => Close::Preview,
     }
 }
 

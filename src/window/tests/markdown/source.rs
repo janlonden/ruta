@@ -1,9 +1,9 @@
 //! The switch between Rendered Markdown and its source.
 
+use crate::preview::Search;
 use gpui::TestAppContext;
 
 use super::*;
-use crate::preview_view::Search;
 
 /// The source text that the preview's editor shows, or `None` without it.
 fn source_text(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Option<String> {

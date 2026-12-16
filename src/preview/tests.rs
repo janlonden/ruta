@@ -337,3 +337,45 @@ fn markdown_opens_rendered_and_as_source_when_a_link_names_a_line() {
     };
     assert_eq!(MarkdownForm::opening(Some(at)), MarkdownForm::Source);
 }
+
+#[test]
+fn find_on_rendered_markdown_shows_the_source_before_it_opens_the_search_row() {
+    assert_eq!(
+        find(Some(MarkdownForm::Rendered), None),
+        Find::OpenRowOnSource
+    );
+}
+
+#[test]
+fn find_on_a_text_or_the_source_of_a_markdown_file_opens_the_search_row() {
+    assert_eq!(find(None, Some(Search::Closed)), Find::OpenRow);
+    assert_eq!(
+        find(Some(MarkdownForm::Source), Some(Search::Closed)),
+        Find::OpenRow
+    );
+}
+
+#[test]
+fn find_with_the_search_row_open_selects_its_query() {
+    assert_eq!(find(None, Some(Search::Open)), Find::SelectQuery);
+    assert_eq!(
+        find(Some(MarkdownForm::Source), Some(Search::Open)),
+        Find::SelectQuery
+    );
+}
+
+#[test]
+fn find_on_a_preview_without_text_does_nothing() {
+    assert_eq!(find(None, None), Find::Nothing);
+}
+
+#[test]
+fn esc_closes_the_search_row_before_the_preview() {
+    assert_eq!(close(Some(Search::Open)), Close::SearchRow);
+}
+
+#[test]
+fn esc_closes_the_preview_when_no_search_row_is_open() {
+    assert_eq!(close(Some(Search::Closed)), Close::Preview);
+    assert_eq!(close(None), Close::Preview);
+}

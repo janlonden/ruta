@@ -33,7 +33,8 @@ use crate::markdown_view::{MarkdownEvent, MarkdownView};
 use crate::markdown_view::{ScrollPosition, TopBlock};
 use crate::position::Position;
 use crate::preview::{
-    self, DiffForm, ImageSize, Load, MarkdownForm, Preview, SheetFit, Switch, TitleRow,
+    self, Close, DiffForm, Find, ImageSize, Load, MarkdownForm, Preview, Search, SheetFit, Switch,
+    TitleRow,
 };
 use crate::search;
 use crate::search_row::SearchRow;
@@ -85,16 +86,6 @@ pub(crate) struct PreviewView {
     form: MarkdownForm,
     /// The Search row of the text, while it is open.
     search_row: Option<SearchRow>,
-}
-
-/// The state of the search in the text preview, as a test reads it.
-#[cfg(all(test, unix))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Search {
-    /// The Search row is closed.
-    Closed,
-    /// The Search row is open, and the text highlights its matches.
-    Open,
 }
 
 /// The name of Markdown in Kit's highlighter, for `.md` and `.markdown` files alike.
@@ -276,19 +267,26 @@ impl PreviewView {
         self.preview.as_ref()
     }
 
+    /// The Search row of the text, or `None` for a preview without text.
+    fn search_state(&self) -> Option<Search> {
+        self.text().map(|_| match self.search_row {
+            Some(_) => Search::Open,
+            None => Search::Closed,
+        })
+    }
+
     /// The search of the text preview, or `None` for a preview without text.
     #[cfg(all(test, unix))]
     pub(crate) fn search(&self, cx: &App) -> Option<Search> {
-        self.text().map(|editor| {
-            if self.search_row.is_some() {
-                return Search::Open;
-            }
-            assert!(
-                !editor.read(cx).search_session().is_active(),
-                "the text highlights no matches while the Search row is closed"
-            );
-            Search::Closed
-        })
+        let search = self.search_state();
+        assert!(
+            search != Some(Search::Closed)
+                || self
+                    .text()
+                    .is_some_and(|editor| !editor.read(cx).search_session().is_active()),
+            "the text highlights no matches while the Search row is closed"
+        );
+        search
     }
 
     /// The note that the open Search row draws, such as "1 of 3".
@@ -466,20 +464,25 @@ impl PreviewView {
         self.switch_markdown(window, cx);
     }
 
-    /// Opens the Search row of the text with the keyboard in its field, and first shows
-    /// Rendered Markdown as source (`docs/design.md`, Rendered Markdown). On an open row it
-    /// selects the query, so typing replaces it. A diff and an image have no search.
+    /// Finds in the text, as `preview::find` decides.
     fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.markdown_form() == Some(MarkdownForm::Rendered) {
-            self.switch_markdown(window, cx);
+        match preview::find(self.markdown_form(), self.search_state()) {
+            Find::Nothing => {}
+            Find::OpenRow => self.open_search(window, cx),
+            Find::OpenRowOnSource => {
+                self.switch_markdown(window, cx);
+                self.open_search(window, cx);
+            }
+            Find::SelectQuery => {
+                if let Some(row) = &self.search_row {
+                    row.select_query(window, cx);
+                }
+            }
         }
-        if self.text().is_none() {
-            return;
-        }
-        if let Some(row) = &self.search_row {
-            row.select_query(window, cx);
-            return;
-        }
+    }
+
+    /// Opens the Search row of the text with the keyboard in its field.
+    fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.search_row = Some(SearchRow::open(
             SEARCH_PLACEHOLDER,
             Self::search_for,
@@ -590,15 +593,12 @@ impl PreviewView {
         cx.notify();
     }
 
-    /// Closes the Search row when it is open, and the preview otherwise. The row's field closes
-    /// the row on Esc itself, but the text passes Esc on, so with the keyboard in the text the
-    /// preview's Esc must close the row first (`docs/design.md`, Sidebar).
+    /// Closes what `preview::close` says: the Search row or the preview.
     fn close(&mut self, _: &ClosePreview, window: &mut Window, cx: &mut Context<Self>) {
-        if self.search_row.is_some() {
-            self.close_search(window, cx);
-            return;
+        match preview::close(self.search_state()) {
+            Close::SearchRow => self.close_search(window, cx),
+            Close::Preview => cx.emit(PreviewEvent::Close),
         }
-        cx.emit(PreviewEvent::Close);
     }
 
     fn show(&mut self, preview: Preview, window: &mut Window, cx: &mut Context<Self>) {

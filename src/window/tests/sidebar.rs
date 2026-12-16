@@ -8,7 +8,7 @@ use crate::actions::{
     MinimizeTerminal, OpenEntry, ShowChangesList, ShowFileTree, ShowInFileManager,
 };
 use crate::menu::Handoff;
-use crate::preview_view::Search;
+use crate::preview::Search;
 use crate::sidebar::{SidebarState, View};
 use crate::testing::{write, write_bytes};
 use crate::window::sidebar::Handoffs;
