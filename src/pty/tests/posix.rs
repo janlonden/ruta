@@ -139,14 +139,11 @@ fn a_test_shell_keeps_its_history_in_the_folder_of_the_run_and_not_in_the_home_f
     };
     let (pty, mut events) = spawn_with_env(&folder, wide, &env).unwrap();
     pty.write(b"printf '<%s>\\n' \"$HISTFILE\"\r".to_vec());
+    // A shell that starts after the command was typed prints its prompt before the path.
     let printed = || {
         screen_text(&pty).lines().find_map(|line| {
-            Some(
-                line.trim_end()
-                    .strip_prefix('<')?
-                    .strip_suffix('>')?
-                    .to_string(),
-            )
+            let (_, path) = line.trim_end().strip_suffix('>')?.split_once('<')?;
+            Some(path.to_string())
         })
     };
     testing::wait_for_showing(
