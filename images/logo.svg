@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 624 624">
+<!-- The lines of macos/icon.svg without the plate, in currentColor. The README shows the file whole, as an image, and there the style below gives it the text color of site/style.css in light and dark. The site's page clones only #lines and #cursor, so they take the color of the element that uses them. The cursor has an id of its own because the page blinks it. -->
+<style>svg { color: #111113; } @media (prefers-color-scheme: dark) { svg { color: #f1f1f3; } }</style>
+<g id="lines" fill="none" stroke="currentColor" stroke-width="56"><path d="M277 277L412 412L277 547"/><path d="M412 142L682 412L412 682L142 412Z"/></g>
+<rect id="cursor" x="488" y="384" width="194" height="56" fill="currentColor"/>
+</svg>
