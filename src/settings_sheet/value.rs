@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use super::Setting;
-use crate::config::{self, Config};
+use crate::config::{self, Config, Problem};
 use crate::keys::OptionKey;
 use crate::shell_integration::ShellIntegration;
 use crate::shell_program::Shell;
@@ -141,16 +141,11 @@ fn shell_text(shell: &Shell) -> String {
         .join(" ")
 }
 
-/// The problem of the config file that names `setting`'s key, which the sheet shows next to
-/// the row. Each problem of `config` starts with the key it is about, followed by a space or a
-/// colon.
-pub(crate) fn problem(setting: Setting, problems: &[String]) -> Option<&str> {
-    let key = setting.key();
+/// The text of the first problem of the config file that is about `setting`'s key, which the
+/// sheet shows under the row.
+pub(crate) fn problem(setting: Setting, problems: &[Problem]) -> Option<&str> {
     problems
         .iter()
-        .find(|line| {
-            line.strip_prefix(key)
-                .is_some_and(|rest| rest.starts_with([' ', ':']))
-        })
-        .map(String::as_str)
+        .find(|problem| problem.key.as_deref() == Some(setting.key()))
+        .map(|problem| problem.text.as_str())
 }

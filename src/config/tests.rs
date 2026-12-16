@@ -21,7 +21,7 @@ fn parse(text: &str) -> Result<Config, ConfigError> {
 }
 
 fn problems(text: &str) -> Vec<String> {
-    parse(text).unwrap_err().problems
+    parse(text).unwrap_err().lines()
 }
 
 #[test]
@@ -196,7 +196,7 @@ fn a_key_that_does_not_exist_is_named() {
 /// other layouts.
 #[test]
 fn on_linux_shift_and_a_digit_is_refused_with_the_key_to_use_instead() {
-    let linux = |text: &str| Config::parse(text, Platform::Linux).unwrap_err().problems;
+    let linux = |text: &str| Config::parse(text, Platform::Linux).unwrap_err().lines();
     assert_eq!(
         linux("[keys]\nrestore-minimized-1 = \"ctrl-shift-1\"\n"),
         vec![
@@ -238,7 +238,7 @@ fn on_windows_ctrl_alt_and_a_key_that_types_a_character_is_refused() {
     assert_eq!(
         windows("[keys]\nrename-terminal = \"ctrl-alt-q\"\n")
             .unwrap_err()
-            .problems,
+            .lines(),
         vec![
             "keys.rename-terminal: Windows reports AltGr as Ctrl+Alt, so ctrl-alt-q takes the \
              character that AltGr and q type on some layouts, such as @ from AltGr+2 on a \
@@ -248,7 +248,7 @@ fn on_windows_ctrl_alt_and_a_key_that_types_a_character_is_refused() {
     assert_eq!(
         windows("[keys]\nrename-terminal = \"ctrl-k ctrl-shift-alt-v\"\n")
             .unwrap_err()
-            .problems,
+            .lines(),
         vec![
             "keys.rename-terminal: Windows reports AltGr as Ctrl+Alt, so ctrl-shift-alt-v takes \
              the character that AltGr and v type on some layouts, such as @ from AltGr+2 on a \
@@ -509,7 +509,7 @@ fn a_theme_file_of_the_user_is_a_theme_and_its_problems_are_problems_of_the_conf
 
     let broken = ("ember", "[dark]\naccent = \"red\"\n");
     assert_eq!(
-        parse_with_themes("", &[broken]).unwrap_err().problems,
+        parse_with_themes("", &[broken]).unwrap_err().lines(),
         vec!["themes/ember.toml: dark.accent: red is not a color like #4271ae"]
     );
 }
@@ -631,10 +631,10 @@ fn a_value_of_the_wrong_type_for_a_row_of_the_settings_sheet_is_a_problem_that_n
         ),
     ];
     for (setting, text, problem) in cases {
-        let problems = problems(text);
-        assert_eq!(problems, vec![problem], "{text}");
+        let error = parse(text).unwrap_err();
+        assert_eq!(error.clone().lines(), vec![problem], "{text}");
         assert_eq!(
-            settings_sheet::problem(setting, &problems),
+            settings_sheet::problem(setting, &error.problems),
             Some(problem),
             "{text}"
         );
@@ -645,16 +645,51 @@ fn a_value_of_the_wrong_type_for_a_row_of_the_settings_sheet_is_a_problem_that_n
 fn a_value_of_the_wrong_type_shows_its_problem_on_its_row_of_the_settings_sheet_and_on_no_other() {
     for setting in Setting::ALL {
         // No setting takes a date.
-        let problems = problems(&format!("{} = 1979-05-27\n", setting.key()));
+        let problems = parse(&format!("{} = 1979-05-27\n", setting.key()))
+            .unwrap_err()
+            .problems;
         assert_eq!(problems.len(), 1, "{problems:?}");
         for row in Setting::ALL {
             assert_eq!(
                 settings_sheet::problem(row, &problems),
-                (row == setting).then_some(problems[0].as_str()),
+                (row == setting).then_some(problems[0].text.as_str()),
                 "{row:?}"
             );
         }
     }
+}
+
+#[test]
+fn a_problem_names_its_key_or_the_table_of_the_keys_that_it_is_about() {
+    let cases = [
+        ("[grid]\ncolumns = 2\n", Some("grid.columns")),
+        ("scrollback = -1\n", Some("scrollback")),
+        ("[cursor]\nblink = 0\n", Some("cursor.blink")),
+        (
+            "[colors.light]\naccent = \"red\"\n",
+            Some("colors.light.accent"),
+        ),
+        ("[colors.dark]\nansi = []\n", Some("colors.dark.ansi")),
+        ("[env]\nLINES = 40\n", Some("env.LINES")),
+        ("[env]\n\"A=B\" = \"yes\"\n", Some("env")),
+        ("[keys]\nquit = \"cmd-lft\"\n", Some("keys.quit")),
+        ("[keys]\nnew-tab = \"cmd-n\"\n", Some("keys")),
+        // "Close terminal" has the key too.
+        ("[keys]\nnew-terminal = \"cmd-w\"\n", Some("keys")),
+        ("editor = = 1\n", None),
+        ("font = 12\n", None),
+    ];
+    for (text, key) in cases {
+        let problems = parse(text).unwrap_err().problems;
+        let keys: Vec<Option<&str>> = problems
+            .iter()
+            .map(|problem| problem.key.as_deref())
+            .collect();
+        assert_eq!(keys, [key], "{text}");
+    }
+    let broken = ("ember", "[dark]\naccent = \"red\"\n");
+    let problems = parse_with_themes("", &[broken]).unwrap_err().problems;
+    assert_eq!(problems[0].key, None);
 }
 
 /// A value that the file may give `setting`, as TOML writes it.
@@ -747,7 +782,7 @@ fn a_shell_program_that_does_not_exist_is_refused() {
         Ok(config.clone())
     );
     assert_eq!(
-        config.with_shell_found(|_| false).unwrap_err().problems,
+        config.with_shell_found(|_| false).unwrap_err().lines(),
         ["shell: nushell is neither a file that can run nor a program on PATH"]
     );
     let defaults = Config::defaults(Platform::MacOs);

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 
-use super::{Config, ConfigError, THEMES_FOLDER, edit, file_path, windows_file_path};
+use super::{Config, ConfigError, Problem, THEMES_FOLDER, edit, file_path, windows_file_path};
 use crate::command::Platform;
 use crate::shell_program::program_files;
 
@@ -57,7 +57,7 @@ fn load_with(
     home: Option<&OsStr>,
 ) -> Result<Config, ConfigError> {
     let can_not_read = |error: anyhow::Error| ConfigError {
-        problems: vec![format!("{error:#}")],
+        problems: vec![Problem::of_file(format!("{error:#}"))],
     };
     let text = read(path).map_err(can_not_read)?.unwrap_or_default();
     let theme_files = read_theme_files(&themes_folder(path)).map_err(can_not_read)?;

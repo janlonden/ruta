@@ -66,12 +66,12 @@ pub(crate) fn line(
     }
 }
 
-/// The problems of the placeholders in `editor`, one for each word of letters in braces that
-/// names no placeholder.
+/// What is wrong with the placeholders in `editor`, one text for each word of letters in braces
+/// that names no placeholder.
 pub(crate) fn placeholder_problems(editor: &str) -> impl Iterator<Item = String> + '_ {
     parts(editor).filter_map(|part| match part {
         Part::Unknown(name) => Some(format!(
-            "editor: there is no placeholder {{{name}}}, only {{file}}, {{line}} and {{column}}"
+            "there is no placeholder {{{name}}}, only {{file}}, {{line}} and {{column}}"
         )),
         Part::Text(_) | Part::Placeholder(_) => None,
     })

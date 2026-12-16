@@ -1190,7 +1190,7 @@ fn place_window_buttons(window: &Window, cx: &App) {
 fn problems(arrangement: &Arrangement, shell_problem: Option<&str>, cx: &App) -> Vec<Problems> {
     let config_lines: Vec<SharedString> = settings::problems(cx)
         .iter()
-        .cloned()
+        .map(|problem| problem.text.clone())
         .chain(arrangement.grid_problem(settings::config(cx).grid))
         .chain(settings::write_problem(cx).map(str::to_string))
         .chain(settings::watch_problems(cx).iter().cloned())
