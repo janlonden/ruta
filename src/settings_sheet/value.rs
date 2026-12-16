@@ -92,7 +92,7 @@ impl Defaults {
 }
 
 /// The value of `setting` in `config`, the last good settings.
-pub(crate) fn value(setting: Setting, config: &Config, defaults: &Defaults) -> Value {
+pub(super) fn value(setting: Setting, config: &Config, defaults: &Defaults) -> Value {
     let is_default = !config.sets(setting.key());
     match setting {
         Setting::FontFamily => {
@@ -123,6 +123,33 @@ pub(crate) fn value(setting: Setting, config: &Config, defaults: &Defaults) -> V
             Value::text(&config.notify_after.as_secs().to_string(), is_default)
         }
     }
+}
+
+/// A setting's value and the config check's problem with its key, as the sheet draws them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Drawn {
+    pub(crate) setting: Setting,
+    pub(crate) value: Value,
+    pub(crate) problem: Option<Arc<str>>,
+}
+
+impl Drawn {
+    /// Every setting with its value in `config` and its problem among `problems`.
+    pub(crate) fn all(config: &Config, problems: &[Problem], defaults: &Defaults) -> Vec<Drawn> {
+        Setting::ALL
+            .into_iter()
+            .map(|setting| Drawn {
+                setting,
+                value: value(setting, config, defaults),
+                problem: problem(setting, problems).map(Arc::from),
+            })
+            .collect()
+    }
+}
+
+/// The row of `setting` among `rows`.
+pub(crate) fn drawn_of(rows: &[Drawn], setting: Setting) -> Option<&Drawn> {
+    rows.iter().find(|row| row.setting == setting)
 }
 
 /// A shell's program and arguments apart by spaces, with a word that holds a space or is empty

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use gpui::{
     App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton,
-    Render, SharedString, Stateful, Subscription, Window, div, prelude::*, px,
+    MouseDownEvent, Render, SharedString, Stateful, Subscription, Window, div, prelude::*, px,
 };
 use gpui_kit::component::input::InputState;
 
@@ -25,7 +25,8 @@ use crate::look::{
 };
 use crate::settings::{self, Settings};
 use crate::settings_sheet::{
-    self, Answer, Defaults, Input, OPEN_CONFIG_EXPLANATION, Row, Setting, Sheet, Shown, Step, Value,
+    Answer, Defaults, Drawn, Input, OPEN_CONFIG_EXPLANATION, Row, Setting, Sheet, Shown, Step,
+    Value, drawn_of,
 };
 use crate::shell_program::Shell;
 use crate::text_field;
@@ -51,13 +52,6 @@ pub(crate) struct SettingsView {
     /// them.
     drawn: Vec<Drawn>,
     _settings: Subscription,
-}
-
-/// A setting's value and the config check's problem with its key, as the sheet draws them.
-struct Drawn {
-    setting: Setting,
-    value: Value,
-    problem: Option<Arc<str>>,
 }
 
 /// The text field of a row while the sheet edits it.
@@ -104,23 +98,16 @@ impl SettingsView {
     }
 
     /// Makes the value and the config check's problem of each setting again from the settings,
-    /// and draws them.
+    /// and draws them. The sheet drops the problems that the change makes stale.
     fn redraw(&mut self, cx: &mut Context<Self>) {
-        let config = settings::config(cx);
-        let problems = settings::problems(cx);
-        self.drawn = Setting::ALL
-            .into_iter()
-            .map(|setting| Drawn {
-                setting,
-                value: settings_sheet::value(setting, config, &self.defaults),
-                problem: settings_sheet::problem(setting, problems).map(Arc::from),
-            })
-            .collect();
+        let drawn = Drawn::all(settings::config(cx), settings::problems(cx), &self.defaults);
+        self.sheet = std::mem::take(&mut self.sheet).reloaded(&self.drawn, &drawn);
+        self.drawn = drawn;
         cx.notify();
     }
 
     fn drawn(&self, setting: Setting) -> Option<&Drawn> {
-        self.drawn.iter().find(|drawn| drawn.setting == setting)
+        drawn_of(&self.drawn, setting)
     }
 
     /// The rows that match the query, and the selected one.
@@ -196,6 +183,20 @@ impl SettingsView {
         self.field = Some(Field { input, _blur: blur });
     }
 
+    /// Keeps a press of the double click that opened the field from the field, where Kit would
+    /// select one word of the value.
+    fn press_in_field(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if event.button != MouseButton::Left {
+            return;
+        }
+        let again = event.click_count > 1;
+        let (sheet, takes) = std::mem::take(&mut self.sheet).press_in_field(again);
+        self.sheet = sheet;
+        if !takes {
+            cx.stop_propagation();
+        }
+    }
+
     /// The open text field, when it is the one of the row of `setting`.
     fn field_of(&self, setting: Setting) -> Option<&Field> {
         let (edited, _) = self.sheet.editing()?;
@@ -203,7 +204,8 @@ impl SettingsView {
     }
 
     /// The row of `setting` at `index`: its label, its value or its text field, and the
-    /// problem with its key under them. A click selects it and acts on it as Enter does.
+    /// problem with its key under them. A click selects it and acts on it as Enter does, and a
+    /// click inside the text field stays in the field.
     fn render_row(
         &self,
         index: usize,
@@ -220,6 +222,9 @@ impl SettingsView {
                 .flex_1()
                 .min_w_0()
                 .text_color(look::hsla(theme.foreground))
+                .capture_any_mouse_down(cx.listener(Self::press_in_field))
+                // Kit's field lets a click through to the row, which would close the field.
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 // The text keeps to the right, where the row showed the value.
                 .child(text_field::input(&field.input, window, cx).text_right()),
             None => render_value(&drawn.value, selected, theme, cx),
@@ -265,8 +270,14 @@ impl SettingsView {
             .children(problem)
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |view, _, window, cx| {
-                    view.answer(Input::Click(Row::Setting(setting)), window, cx);
+                cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                    let row = Row::Setting(setting);
+                    let input = if event.click_count > 1 {
+                        Input::ClickAgain(row)
+                    } else {
+                        Input::Click(row)
+                    };
+                    view.answer(input, window, cx);
                 }),
             )
     }

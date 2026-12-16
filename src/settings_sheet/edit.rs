@@ -12,6 +12,11 @@ pub(crate) enum Input {
     Key(Key),
     /// A click on a row.
     Click(Row),
+    /// The second or a later press of a double or triple click, on a row. It acts only on the
+    /// row of the first press, which is the selected one, because the first press can move the
+    /// rows under the pointer. On a text row it does nothing, because the first press opened the
+    /// field or closed it.
+    ClickAgain(Row),
     /// The keyboard left the open field, as for a click on the query.
     Blur,
 }
@@ -42,55 +47,82 @@ impl Sheet {
         config: &Config,
         defaults: &Defaults,
     ) -> (Sheet, Answer) {
-        let editing = self.editing.is_some();
-        if editing && input == Input::Key(Key::Dismiss) {
+        let edited = self.editing.as_ref().map(|editing| editing.setting);
+        if edited.is_some() && input == Input::Key(Key::Dismiss) {
             let sheet = Sheet {
                 editing: None,
                 ..self
             };
             return (sheet, Answer::of(Step::Redraw));
         }
-        // Every input but Esc closes the open field with a write, before it does what it does
+        if let Input::ClickAgain(row) = input
+            && (row != self.selected() || matches!(enter(row, config), Step::Edit(_)))
+        {
+            return (self, Answer::of(Step::Redraw));
+        }
+        // Every other input closes the open field with a write, before it does what it does
         // without a field.
         let (sheet, field) = self.closed(typed);
         let (sheet, step) = match input {
-            Input::Key(Key::Confirm) if editing => (sheet, Step::Redraw),
+            Input::Key(Key::Confirm) if edited.is_some() => (sheet, Step::Redraw),
+            Input::Click(Row::Setting(setting)) if edited == Some(setting) => (sheet, Step::Redraw),
             Input::Blur => (sheet, Step::Redraw),
             Input::Key(key) => sheet.keyed(key, config, defaults),
-            Input::Click(row) => sheet.select(row).entered(row, config, defaults),
+            Input::Click(row) | Input::ClickAgain(row) => {
+                let (sheet, step) = sheet.select(row).entered(row, config, defaults);
+                (sheet.with_field_of_click(true), step)
+            }
         };
         (sheet, Answer { field, step })
     }
 
+    /// The sheet after a press of the left button inside the open field, and whether the field
+    /// takes the press. `again` says that it is the second or a later press of a double or triple
+    /// click. The field leaves such a press out when the first press opened the field, so its
+    /// whole value stays selected.
+    #[must_use]
+    pub(crate) fn press_in_field(self, again: bool) -> (Sheet, bool) {
+        let of_click = self.editing.as_ref().is_some_and(|field| field.of_click);
+        let left_out = again && of_click;
+        (self.with_field_of_click(left_out), !left_out)
+    }
+
+    /// The sheet with `of_click` set on its open field, if it has one.
+    fn with_field_of_click(self, of_click: bool) -> Sheet {
+        Sheet {
+            editing: self.editing.map(|editing| Editing {
+                of_click,
+                ..editing
+            }),
+            ..self
+        }
+    }
+
     /// The sheet with its field closed, and the value that the field writes. A text that the
-    /// sheet refuses becomes the problem of its row, and a write ends the last refusal.
+    /// sheet refuses becomes the problem of its row, and any other text ends that problem.
     fn closed(self, typed: &str) -> (Sheet, Option<(Setting, Written)>) {
         let Some(editing) = &self.editing else {
             return (self, None);
         };
         let setting = editing.setting;
         let commit = commit(setting, typed, &editing.shown);
+        let (written, problem) = match commit {
+            Commit::Unchanged => (None, None),
+            Commit::Write(written) => (Some((setting, written)), None),
+            Commit::Refused(problem) => (None, Some((setting, problem.into()))),
+        };
+        let refused = self
+            .refused
+            .into_iter()
+            .filter(|(refused, _)| *refused != setting)
+            .chain(problem)
+            .collect();
         let sheet = Sheet {
             editing: None,
+            refused,
             ..self
         };
-        match commit {
-            Commit::Unchanged => (sheet, None),
-            Commit::Write(written) => {
-                let sheet = Sheet {
-                    refused: None,
-                    ..sheet
-                };
-                (sheet, Some((setting, written)))
-            }
-            Commit::Refused(problem) => {
-                let sheet = Sheet {
-                    refused: Some((setting, problem.into())),
-                    ..sheet
-                };
-                (sheet, None)
-            }
-        }
+        (sheet, written)
     }
 
     /// The sheet after `key` while no field is open, as every list answers a key.
@@ -104,22 +136,23 @@ impl Sheet {
     }
 
     /// The sheet after Enter on `row`, and what Enter asks. A text row opens its field with the
-    /// value it shows, and a write ends the last refusal.
+    /// value it shows.
     fn entered(self, row: Row, config: &Config, defaults: &Defaults) -> (Sheet, Step) {
         let step = enter(row, config);
         let sheet = match &step {
-            Step::Write(..) => Sheet {
-                refused: None,
-                ..self
-            },
             Step::Edit(setting) => Sheet {
                 editing: Some(Editing {
                     setting: *setting,
                     shown: value(*setting, config, defaults).as_text().to_string(),
+                    of_click: false,
                 }),
                 ..self
             },
-            Step::Redraw | Step::ChooseTheme(_) | Step::OpenConfig | Step::Dismiss => self,
+            Step::Redraw
+            | Step::Write(..)
+            | Step::ChooseTheme(_)
+            | Step::OpenConfig
+            | Step::Dismiss => self,
         };
         (sheet, step)
     }
