@@ -3,6 +3,7 @@
 //! the windows after each change and at the end. This module is in the shell. `docs/design.md`, sections "Windows and
 //! quitting" and "Updates", holds the rules.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use futures::StreamExt;
@@ -11,9 +12,12 @@ use gpui::{App, AppContext, Bounds, Global, Task, WindowHandle, point, px, size}
 use crate::actions::{EndAllAndQuit, NewWindow, Quit, Restart};
 use crate::confirmation_view::ask_before_ending;
 use crate::ending::{Confirmation, Ending, Plan, Save, Shells, ShellsAtEnd, Then};
-use crate::saved::{self, RestoredWindow, Saved, SavedWindow, TerminalStart};
+use crate::saved::{self, ReadyStart, RestoredWindow, Saved, SavedWindow, files_to_read};
 use crate::settings;
-use crate::shell_host::program_speaks_this_version;
+use crate::shell_host::{
+    program_speaks_this_version, read_terminal_files, remove_left_over_files,
+    terminals_folder_next_to,
+};
 use crate::shell_host_connection::{
     self, disconnect, end_all_shells, end_shell_host_of_other_version, host_id,
     other_version_shells, running_commands, running_shells, shell_count,
@@ -39,38 +43,48 @@ pub fn start(cx: &mut App) {
     start_with(saved::default_path(), Shell::login(), cx);
 }
 
+/// What the app was launched with, which every window that it opens needs.
+#[derive(Clone)]
+struct Launch {
+    /// The shell of a terminal when the config file names none.
+    shell: Shell,
+    /// The folder of the terminal files next to the saved windows, or `None` without a state
+    /// file.
+    terminals: Option<PathBuf>,
+}
+
 /// `start` with the saved arrangement at `saved_path`, and terminals that run `shell` when the
 /// config file names none.
-// The handlers of `NewWindow` and of a later launch keep `shell` after this call returns, so
-// the function takes it owned and hands the handlers a clone.
-#[allow(clippy::needless_pass_by_value)]
 fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     let saved = saved_path.as_deref().map_or_default(saved::load);
-    if let Some(path) = &saved_path {
-        shell_host_connection::set_terminals_folder(path, cx);
+    let launch = Launch {
+        shell,
+        terminals: saved_path.as_deref().and_then(terminals_folder_next_to),
+    };
+    if let Some(path) = saved_path {
         // While the shell host speaks another protocol version no terminal can start, and the
         // file belongs to the Ruta that can talk to it.
         let loaded = other_version_shells(cx).is_some().then(|| saved.clone());
-        saving::start_saving(path.clone(), loaded, cx);
+        saving::start_saving(path, loaded, cx);
     }
     cx.set_global(Closed(None));
     cx.on_action(|_: &Quit, cx| end_after_dispatch(Ending::Quit, cx));
     cx.on_action(|_: &EndAllAndQuit, cx| end_after_dispatch(Ending::EndAll, cx));
     cx.on_action(|_: &Restart, cx| restart(cx));
     cx.on_action({
-        let shell = shell.clone();
+        let launch = launch.clone();
         move |_: &NewWindow, cx| {
             // The window that got the key can't be read until its dispatch ends.
-            let shell = shell.clone();
-            cx.defer(move |cx| open_new_window(shell, cx));
+            let launch = launch.clone();
+            cx.defer(move |cx| open_new_window(&launch, cx));
         }
     });
     if let Some(mut requests) = shell_host_connection::window_requests(cx) {
-        let shell = shell.clone();
+        let launch = launch.clone();
         cx.spawn(async move |cx| {
             while requests.next().await.is_some() {
                 cx.update(|cx| {
-                    open_new_window(shell.clone(), cx);
+                    open_new_window(&launch, cx);
                     cx.activate(true);
                 });
             }
@@ -106,11 +120,11 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     crate::claude_notifications::set_declined(saved.claude_notifications_declined, cx);
     settings::set_diff_form(saved.diff_form, cx);
     let shows_welcome = !saved.has_seen_welcome();
-    let opened = open_restored(&saved, shell, cx);
-    shell_host_connection::remove_left_over_terminal_files(saved.terminal_files(), cx);
+    let opened = open_restored(&saved, &launch, cx);
     cx.spawn(async move |cx| {
         opened.await;
         cx.update(|cx| {
+            remove_left_over_terminal_files(saved.terminal_files(), launch.terminals, cx);
             if shows_welcome {
                 show_welcome(cx);
             }
@@ -118,6 +132,17 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
         });
     })
     .detach();
+}
+
+/// Removes the terminal files in the folder `terminals` that the saved windows of the launch
+/// don't name in `named`, off the main thread. It keeps the files of the shell host that the
+/// launch listed, because the launch shows each of its shells. Without a shell host that
+/// answered, it keeps every file for the next launch (`docs/design.md`, Windows and quitting).
+fn remove_left_over_terminal_files(named: Vec<String>, terminals: Option<PathBuf>, cx: &App) {
+    if let (Some(host), Some(terminals)) = (host_id(cx), terminals) {
+        cx.background_spawn(async move { remove_left_over_files(&terminals, &named, host) })
+            .detach();
+    }
 }
 
 /// Shows the welcome over the grid of the first window, as a first launch does
@@ -151,32 +176,34 @@ fn ask_to_end_other_version(cx: &mut App) {
 /// the home folder when none is left to open. When their new shells have terminal files, the
 /// windows open once the files are read off the main thread. The task ends when the windows
 /// are open.
-fn open_restored(saved: &Saved, shell: Shell, cx: &mut App) -> Task<()> {
+fn open_restored(saved: &Saved, launch: &Launch, cx: &mut App) -> Task<()> {
     let running = running_shells(cx);
     let size = settings::config(cx).grid;
     let windows = saved.restore(size, &home_folder(), Path::is_dir, running.as_ref());
-    let files: Vec<String> = windows
-        .iter()
-        .flat_map(|window| &window.restored.terminals)
-        .filter_map(|terminal| match &terminal.start {
-            TerminalStart::Running(_) => None,
-            TerminalStart::New { terminal_file } => terminal_file.clone(),
-        })
-        .collect();
+    let files = files_to_read(&windows);
+    let shell = launch.shell.clone();
     if files.is_empty() {
-        open_windows(windows, shell, cx);
+        open_windows(
+            saved::ready(windows, running.as_ref(), HashMap::new()),
+            &shell,
+            cx,
+        );
         return Task::ready(());
     }
+    let terminals = launch.terminals.clone();
+    let read = cx.background_spawn(async move {
+        terminals.map_or_default(|terminals| read_terminal_files(&terminals, files))
+    });
     cx.spawn(async move |cx| {
-        shell_host_connection::read_terminal_files(files, cx).await;
-        cx.update(|cx| open_windows(windows, shell, cx));
+        // A terminal parses its restored text before its new shell's first output, so no
+        // window opens before its files are read.
+        let files = read.await;
+        cx.update(|cx| open_windows(saved::ready(windows, running.as_ref(), files), &shell, cx));
     })
 }
 
 /// Opens `windows`, or one window in the home folder when there are none.
-// Each window takes its own clone of `shell`, so the last could take it owned.
-#[allow(clippy::needless_pass_by_value)]
-fn open_windows(windows: Vec<RestoredWindow>, shell: Shell, cx: &mut App) {
+fn open_windows(windows: Vec<RestoredWindow<ReadyStart>>, shell: &Shell, cx: &mut App) {
     if windows.is_empty() {
         open_window(Start::Folder(&home_folder()), shell.clone(), cx);
     }
@@ -188,7 +215,7 @@ fn open_windows(windows: Vec<RestoredWindow>, shell: Shell, cx: &mut App) {
 /// Opens a new window: the last window that closed, with its terminals, when Ruta stayed open
 /// without windows, or else one terminal in the folder of the active window's focused terminal
 /// (`docs/design.md`, Windows and quitting).
-fn open_new_window(shell: Shell, cx: &mut App) {
+fn open_new_window(launch: &Launch, cx: &mut App) {
     if let Some(closed) = cx.global_mut::<Closed>().0.take() {
         let saved = Saved {
             windows: vec![closed],
@@ -201,11 +228,11 @@ fn open_new_window(shell: Shell, cx: &mut App) {
             // the launch records it as seen.
             welcome_seen: true,
         };
-        open_restored(&saved, shell, cx).detach();
+        open_restored(&saved, launch, cx).detach();
         return;
     }
     let folder = focused_folder_of_active_window(cx).unwrap_or_else(home_folder);
-    open_window(Start::Folder(&folder), shell, cx);
+    open_window(Start::Folder(&folder), launch.shell.clone(), cx);
 }
 
 /// The last window, as it was when it closed, until the next window opens with its terminals.
@@ -262,7 +289,7 @@ fn restart(cx: &mut App) {
 /// What a window opens with.
 enum Start<'a> {
     /// A saved window, rebuilt for the shells that run.
-    Restored(RestoredWindow),
+    Restored(RestoredWindow<ReadyStart>),
     /// One terminal in a folder.
     Folder(&'a Path),
 }

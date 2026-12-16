@@ -47,6 +47,22 @@ fn terminal_file(terminal: &RestoredTerminal) -> Option<String> {
     }
 }
 
+/// Shell `shell` in the list of the shells that run in a shell host.
+pub(crate) fn listed(shell: u64) -> ListedShell {
+    ListedShell {
+        shell: ShellId(shell),
+        pid: 1,
+        size: crate::terminal_size::Size {
+            columns: 80,
+            lines: 24,
+            cell_width: 8,
+            cell_height: 16,
+        },
+        scrollback: crate::config::SCROLLBACK_LINES,
+        program: crate::testing::sh(),
+    }
+}
+
 /// Two saved windows: one with bounds, two terminals, a renamed one, a minimized one and the
 /// sidebar hidden, and one with a single terminal.
 pub(crate) fn two_windows() -> Vec<SavedWindow> {
@@ -240,21 +256,7 @@ pub(crate) const HOST: HostId = HostId(1);
 /// The terminals of each window that `saved` restores while `running` run in the shell host
 /// `host`, by their shells.
 fn restored_shells_of(saved: &Saved, host: HostId, running: &[u64]) -> Vec<Vec<Option<u64>>> {
-    let shells = running
-        .iter()
-        .map(|&shell| ListedShell {
-            shell: ShellId(shell),
-            pid: 1,
-            size: crate::terminal_size::Size {
-                columns: 80,
-                lines: 24,
-                cell_width: 8,
-                cell_height: 16,
-            },
-            scrollback: crate::config::SCROLLBACK_LINES,
-            program: crate::testing::sh(),
-        })
-        .collect();
+    let shells = running.iter().map(|&shell| listed(shell)).collect();
     saved
         .restore(
             GridSize::new(24, 12).unwrap(),
@@ -735,7 +737,10 @@ fn assert_first_launch(restored: &Restored) {
 }
 
 /// A window saved on a grid of 24 by 12 with `terminals` and `minimized`.
-fn saved_with(terminals: Vec<SavedTerminal>, minimized: Vec<SavedTerminal>) -> SavedWindow {
+pub(crate) fn saved_with(
+    terminals: Vec<SavedTerminal>,
+    minimized: Vec<SavedTerminal>,
+) -> SavedWindow {
     SavedWindow {
         bounds: None,
         grid: Some(GridSize::new(24, 12).unwrap()),

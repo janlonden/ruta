@@ -5,6 +5,7 @@
 //! core, and this file, `connection`, `files`, `other_version`, `output_state`, `pipe`,
 //! `serve` and `session_end` are in the edge layer.
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Read};
 #[cfg(unix)]
@@ -214,7 +215,7 @@ pub(crate) fn terminals_folder_next_to(saved: &Path) -> Option<PathBuf> {
 
 /// What the new shell of a terminal gets from the terminal file of the shell that a logout or a
 /// reboot ended.
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct RestoredShell {
     /// The restored text above the new shell: the text that a shell host saved, and the dim
     /// line with the local time of the write.
@@ -223,9 +224,24 @@ pub(crate) struct RestoredShell {
     pub(crate) claude_session: Option<crate::claude_session::SessionId>,
 }
 
+/// What the new shells of a launch get from the files `names` in the folder `terminals`, by the
+/// name of the file.
+pub(crate) fn read_terminal_files(
+    terminals: &Path,
+    names: Vec<String>,
+) -> HashMap<String, RestoredShell> {
+    names
+        .into_iter()
+        .map(|name| {
+            let shell = restored_shell(terminals, &name);
+            (name, shell)
+        })
+        .collect()
+}
+
 /// What a terminal gets from the file `name` in the folder `terminals`, which is nothing when
 /// the file is missing or damaged.
-pub(crate) fn restored_shell(terminals: &Path, name: &str) -> RestoredShell {
+fn restored_shell(terminals: &Path, name: &str) -> RestoredShell {
     // Without the file the terminal starts empty, as a new terminal does.
     std::fs::read(terminals.join(name))
         .ok()

@@ -1809,6 +1809,38 @@ fn a_launch_that_finds_a_shell_host_of_another_version_restarts_once_it_has_ende
 }
 
 #[gpui::test]
+fn a_launch_that_finds_a_shell_host_of_another_version_removes_no_terminal_file(
+    cx: &mut TestAppContext,
+) {
+    let scratch = testing::folder("other-version-files");
+    let path = scratch.join("windows.json");
+    let terminals = scratch.join("terminals");
+    // The saved windows name the first file, so the launch reads it, and not the second.
+    for shell in [4, 5] {
+        crate::shell_host::tests::write_terminal_file(
+            &terminals,
+            HostId(7),
+            ShellId(shell),
+            b"saved",
+            None,
+        );
+    }
+    let mut windows = two_windows(&scratch);
+    windows[0].terminals[0].shell = Some(ShellId(4));
+    let saved = saved::Saved {
+        shell_host: Some(HostId(7)),
+        ..saved_windows(windows, 0)
+    };
+    saved::save(&path, &saved).unwrap();
+    let socket = crate::shell_host::tests::new_socket();
+    crate::shell_host::tests::serve_another_version_in_thread(&socket, 3);
+    let windows = start_on(&socket, &path, cx);
+    assert_eq!(windows.len(), 2);
+    cx.run_until_parked();
+    assert_eq!(terminal_files(&path).len(), 2);
+}
+
+#[gpui::test]
 fn a_launch_that_finds_a_shell_host_of_another_version_leaves_it_running_on_cancel(
     cx: &mut TestAppContext,
 ) {

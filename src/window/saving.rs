@@ -11,8 +11,7 @@ use crate::confirmation_view::ask_before_ending;
 use crate::ending::Close;
 use crate::grid::TerminalId;
 use crate::pty::Pty;
-use crate::saved::{Restored, SavedWindow, TerminalStart, WindowBounds};
-use crate::shell_host_connection;
+use crate::saved::{ReadyStart, Restored, SavedWindow, WindowBounds};
 use crate::shell_program::Shell;
 use crate::sidebar::SidebarState;
 
@@ -22,7 +21,7 @@ impl RutaWindow {
     /// an idle shell in its folder, below the text that a shell host saved of its old shell.
     pub(crate) fn from_saved(
         shell: Shell,
-        restored: Restored,
+        restored: Restored<ReadyStart>,
         sidebar: SidebarState,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -40,16 +39,15 @@ impl RutaWindow {
             // A shell that ended since the launch listed it takes its terminal out, as an exit
             // does.
             let (started, take_out): (_, TakeOut) = match terminal.start {
-                TerminalStart::Running(shell) => {
-                    (ShellToShow::attach(shell, folder, cx), Arrangement::exit)
+                ReadyStart::Running(listed) => {
+                    (ShellToShow::attach(listed, folder, cx), Arrangement::exit)
                 }
-                TerminalStart::New { terminal_file } => {
-                    let file = terminal_file.as_deref();
+                ReadyStart::New(restored) => {
                     let start = NewShell {
                         folder,
                         shell: this.shell_to_run(None, cx),
                         size: this.text_size(&this.arrangement, terminal.id, window, cx),
-                        restored: shell_host_connection::take_restored_shell(file, cx),
+                        restored,
                     };
                     (this.start_shell(start, cx), Arrangement::close)
                 }

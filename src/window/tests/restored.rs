@@ -1,16 +1,62 @@
-//! Screenshot tests of a terminal that a launch after a restart restored: the saved text with
-//! its colors, the dim line under it and the new shell's prompt below.
+//! Tests of a window that a launch restores. After a restart a terminal shows the saved text
+//! with its colors, the dim line under it and the new shell's prompt below.
 
 use super::*;
 use crate::colors::Theme;
 use crate::grid::GridSize;
 use crate::look::{TITLE_ROW_HEIGHT, TOOLBAR_HEIGHT};
-use crate::preview::DiffForm;
-use crate::saved::tests::hosted;
-use crate::saved::{Saved, SavedWindow};
-use crate::shell_host::{HostId, ShellId, file_name};
-use crate::shell_host_connection::keep_restored_shells;
+use crate::saved::tests::{hosted, listed, terminal};
+use crate::saved::{
+    ReadyStart, RestoredWindow, Saved, SavedTerminal, SavedWindow, files_to_read, ready,
+};
+use crate::shell_host::{HostId, RunningShells, ShellId, read_terminal_files};
 use crate::sidebar::SidebarState;
+
+/// The shell host that numbered the saved shells.
+const HOST: HostId = HostId(1);
+
+/// The one window, without the sidebar, that a launch restores from saved `terminals` when the
+/// shell host lists `running`, or `None` without one.
+pub(super) fn restored(
+    terminals: Vec<SavedTerminal>,
+    home: &Path,
+    running: Option<&RunningShells>,
+) -> Vec<RestoredWindow> {
+    let saved = Saved {
+        windows: vec![SavedWindow {
+            bounds: None,
+            grid: Some(GridSize::new(COLUMNS, ROWS).unwrap()),
+            terminals,
+            minimized: vec![],
+            focused: Some(0),
+            sidebar: SidebarState {
+                shown: false,
+                ..SidebarState::default()
+            },
+        }],
+        shell_host: Some(HOST),
+        ..Saved::default()
+    };
+    saved.restore(
+        GridSize::new(COLUMNS, ROWS).unwrap(),
+        home,
+        |_| true,
+        running,
+    )
+}
+
+/// Opens the one window of `windows` as a screenshot window of `window_size`.
+pub(super) fn open_ready(
+    mut windows: Vec<RestoredWindow<ReadyStart>>,
+    window_size: Size<Pixels>,
+) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
+    let ready = windows.remove(0);
+    open_headless_with(
+        window_size,
+        |_| {},
+        move |window, cx| RutaWindow::from_saved(sh(), ready.restored, ready.sidebar, window, cx),
+    )
+}
 
 /// A screenshot window of `window_size` whose one terminal was restored from a terminal file in
 /// `folder` that holds `text`, as a launch after a reboot restores it.
@@ -19,49 +65,44 @@ fn restored_window(
     text: &[u8],
     window_size: Size<Pixels>,
 ) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
-    let terminals = folder.join("terminals");
-    let host = HostId(1);
-    crate::shell_host::tests::write_terminal_file(&terminals, host, ShellId(1), text, None);
-    let saved = Saved {
-        windows: vec![SavedWindow {
-            bounds: None,
-            grid: Some(GridSize::new(COLUMNS, ROWS).unwrap()),
-            terminals: vec![hosted(rect(0, 0, COLUMNS, ROWS), 1)],
-            minimized: vec![],
-            focused: Some(0),
-            sidebar: SidebarState {
-                shown: false,
-                ..SidebarState::default()
-            },
-        }],
-        font_size_change: 0,
-        claude_notifications_declined: false,
-        diff_form: DiffForm::Unified,
-        sidebar_width: None,
-        shell_host: Some(host),
-        welcome_seen: false,
-    };
+    let files = folder.join("terminals");
+    crate::shell_host::tests::write_terminal_file(&files, HOST, ShellId(1), text, None);
     // No shell host knows the saved shell, as after a reboot.
-    let window = saved
-        .restore(
-            GridSize::new(COLUMNS, ROWS).unwrap(),
-            folder,
-            |_| true,
-            None,
-        )
-        .remove(0);
-    open_headless_with(
-        window_size,
-        |cx| {
-            // The launch reads the file before it opens the window.
-            let name = file_name(host, ShellId(1));
-            let shell = crate::shell_host::restored_shell(&terminals, &name);
-            keep_restored_shells(HashMap::from([(name, shell)]), cx);
-        },
-        move |window_cx, cx| {
-            RutaWindow::from_saved(sh(), window.restored, window.sidebar, window_cx, cx)
-        },
-    )
+    let windows = restored(vec![hosted(rect(0, 0, COLUMNS, ROWS), 1)], folder, None);
+    let files = read_terminal_files(&files, files_to_read(&windows));
+    open_ready(ready(windows, None, files), window_size)
+}
+
+#[test]
+fn a_shell_that_ended_after_the_launch_listed_it_is_gone_and_its_neighbour_grows() {
+    let folder = testing::folder("restored-ended");
+    let half = COLUMNS / 2;
+    // The shell host of the test runs no shell, so the listed one has ended.
+    let running = RunningShells {
+        host: HOST,
+        shells: vec![listed(1)],
+    };
+    let terminals = vec![
+        hosted(rect(0, 0, half, ROWS), 1),
+        terminal(rect(half, 0, half, ROWS), &folder, None),
+    ];
+    let windows = restored(terminals, &folder, Some(&running));
+    let (cx, window) = open_ready(
+        ready(windows, Some(&running), HashMap::new()),
+        size(px(480.), px(240.)),
+    );
+    let (terminals, focused, problem) = window
+        .read_with(&cx, |this, _| {
+            (
+                this.arrangement().grid().terminals().collect::<Vec<_>>(),
+                this.arrangement().focused(),
+                this.shell_problem.clone(),
+            )
+        })
+        .unwrap();
+    assert_eq!(terminals, vec![(TerminalId(2), rect(0, 0, COLUMNS, ROWS))]);
+    assert_eq!(focused, Some(TerminalId(2)));
+    assert_eq!(problem, None);
 }
 
 #[test]

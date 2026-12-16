@@ -35,7 +35,7 @@ use crate::preview_view::PreviewView;
 use crate::pty::Pty;
 use crate::settings;
 use crate::shell_host::FeedEvent;
-use crate::shell_host::{RestoredShell, ShellId};
+use crate::shell_host::{ListedShell, RestoredShell};
 use crate::shell_host_connection;
 use crate::shell_integration::CommandReport;
 use crate::shell_program::{Shell, ShellKind};
@@ -139,11 +139,15 @@ struct ShellToShow {
 }
 
 impl ShellToShow {
-    /// `hosted`, a shell that runs in the shell host, or `None` when it ended since the launch
-    /// listed it.
-    fn attach(hosted: ShellId, saved_folder: &Path, cx: &App) -> Option<ShellToShow> {
-        let (pty, events, shell) = shell_host_connection::attach(hosted, saved_folder, cx)?;
-        Some(ShellToShow { pty, events, shell })
+    /// `listed`, a shell that the shell host listed, with the program that its start named, or
+    /// `None` when it ended since.
+    fn attach(listed: ListedShell, saved_folder: &Path, cx: &App) -> Option<ShellToShow> {
+        let (pty, events) = shell_host_connection::attach(&listed, saved_folder, cx)?;
+        Some(ShellToShow {
+            pty,
+            events,
+            shell: listed.program,
+        })
     }
 }
 
