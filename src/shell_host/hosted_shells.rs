@@ -61,9 +61,14 @@ pub(crate) enum AfterMessage {
         shell: ShellId,
         size: Size,
     },
-    /// Hangs up the shells, and then removes the terminal files that
-    /// `HostedShells::files_to_remove` names for them.
-    End(Vec<ShellId>),
+    /// Hangs up `shells`, which a window ended, and removes the terminal files named `files`.
+    /// The names are decided with the end of the shells, so the signal of a logout that
+    /// comes before the removal keeps no file of a terminal that the user closed. They are
+    /// none when the session had ended before the shells did.
+    End {
+        shells: Vec<ShellId>,
+        files: Vec<String>,
+    },
     /// Wakes the thread that writes the terminal files, because a file is due that wasn't.
     WakeWriter,
 }
@@ -85,6 +90,21 @@ pub(crate) struct AfterOutput {
     /// Whether the thread that writes the terminal files must wake, because the shell's file
     /// had all its output until this read.
     pub(crate) wakes_writer: bool,
+}
+
+/// A shell that exited by itself. Whether its terminal file goes is asked late, with
+/// `HostedShells::file_to_remove`, and not decided at the exit as for a shell that a window
+/// ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct ExitedShell(ShellId);
+
+/// What the shell host does after a shell exited by itself.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct AfterExit {
+    /// The message that the shell ended, for its window.
+    pub(crate) ended: Option<WindowFrame>,
+    /// The shell, for `HostedShells::file_to_remove`.
+    pub(crate) exited: ExitedShell,
 }
 
 /// When the thread that writes the terminal files writes next.
@@ -239,14 +259,10 @@ impl HostedShells {
             .filter(|window| self.windows.contains(window))
     }
 
-    /// The names of the terminal files of the shells `ended` that go with them: none once the
-    /// session has ended, after which the system ends the shells and their files are for the
-    /// next launch. The shell host asks once it holds the lock of the disk, and not when the
-    /// shells end: the write at the end of the session skips a shell that is gone, so a
-    /// removal that was decided before the signal and came after that write would take the
-    /// last text of the shell.
-    #[must_use]
-    pub(crate) fn files_to_remove(&self, ended: &[ShellId]) -> Vec<String> {
+    /// The names of the terminal files that go with the shells `ended`, which a window ends
+    /// now: none once the session has ended, after which the system ends the shells and their
+    /// files are for the next launch.
+    fn files_of(&self, ended: &[ShellId]) -> Vec<String> {
         if self.session_ended {
             return Vec::new();
         }
@@ -254,6 +270,16 @@ impl HostedShells {
             .iter()
             .map(|&id| terminal_file::file_name(self.host, id))
             .collect()
+    }
+
+    /// The name of the terminal file that goes with the shell `exited`, or `None` once the
+    /// session has ended. The shell host asks once it holds the lock of the disk, and not at
+    /// the exit: the write at the end of the session skips a shell that is gone, so a removal
+    /// that was decided before the signal and came after that write would take the last text
+    /// of a shell that the user didn't close.
+    #[must_use]
+    pub(crate) fn file_to_remove(&self, exited: &ExitedShell) -> Option<String> {
+        (!self.session_ended).then(|| terminal_file::file_name(self.host, exited.0))
     }
 
     /// What the shell host does after `message` from `window`, which arrived at `now`.
@@ -284,10 +310,14 @@ impl HostedShells {
             ToHost::Resize { shell, size } => self.resize(shell, size),
             ToHost::End { shell } => {
                 self.shells.remove(&shell);
-                AfterMessage::End(vec![shell])
+                let files = self.files_of(&[shell]);
+                let shells = vec![shell];
+                AfterMessage::End { shells, files }
             }
             ToHost::EndAll => {
-                AfterMessage::End(std::mem::take(&mut self.shells).into_keys().collect())
+                let shells: Vec<ShellId> = std::mem::take(&mut self.shells).into_keys().collect();
+                let files = self.files_of(&shells);
+                AfterMessage::End { shells, files }
             }
             ToHost::List { request } => {
                 let running = self.running();
@@ -483,14 +513,15 @@ impl HostedShells {
         self.shells.get_mut(&id)?.parsed.end_sync(delivery)
     }
 
-    /// Forgets the shell `id`, which exited by itself. Returns the message that it ended for
-    /// its window. The shell host then removes the terminal file that `files_to_remove` names
-    /// for it.
+    /// Forgets the shell `id`, which exited by itself.
     #[must_use]
-    pub(crate) fn exited(&mut self, id: ShellId) -> Option<WindowFrame> {
+    pub(crate) fn exited(&mut self, id: ShellId) -> AfterExit {
         let window = self.window_of(id);
         self.shells.remove(&id);
-        window.map(|window| WindowFrame::of(window, &ToWindow::Ended { shell: id }))
+        AfterExit {
+            ended: window.map(|window| WindowFrame::of(window, &ToWindow::Ended { shell: id })),
+            exited: ExitedShell(id),
+        }
     }
 
     /// Whether the shell host is done: it stays done once it had nothing left to do, with its

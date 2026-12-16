@@ -63,3 +63,37 @@ fn a_shell_that_exited_before_the_session_ended_keeps_its_file_when_its_removal_
     std::thread::sleep(Duration::from_millis(200));
     assert!(file.exists());
 }
+
+/// A window can end a shell just before the signal of a logout, and the removal of the shell's
+/// file can wait for a write that is in progress until after the signal. The user closed that
+/// terminal, so the file goes all the same. The test holds the lock of the disk where the
+/// write of a terminal's file would hold it.
+#[test]
+fn a_shell_that_a_window_ended_before_the_session_ended_loses_its_file_when_its_removal_comes_after()
+ {
+    let socket = new_socket();
+    let terminals = testing::folder("files").join("terminals");
+    let session_end = serve_in_thread_writing_to(&socket, &terminals, TEST_QUIET);
+    let connection = Connection::connect(&socket).unwrap();
+    let (state, events) = OutputState::new(SIZE, crate::config::SCROLLBACK_LINES);
+    // The events matter to no test here, and the receiver would close the channel.
+    std::mem::forget(events);
+    let start = testing::shell_start(testing::sh(), &testing::folder("shell"), SIZE);
+    let (shell, _) = connection.open(start, &state).unwrap();
+    let host = connection.list().unwrap().host;
+    let file = terminals.join(file_name(host, shell));
+    wait_for("the shell host writes the shell's file", || file.exists());
+    // The thread that reads the first window's messages waits for the lock of the disk after
+    // the end of the shell, so a second window asks for the list.
+    let other = Connection::connect(&socket).unwrap();
+
+    let disk = crate::locking::lock(&session_end.0.disk);
+    connection.end(shell);
+    wait_for("the shell host ends the shell", || {
+        other.list().unwrap().shells.is_empty()
+    });
+    session_end.0.lock().shells.session_ends();
+    drop(disk);
+
+    wait_for("the file of the ended shell goes", || !file.exists());
+}

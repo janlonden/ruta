@@ -14,7 +14,7 @@ use anyhow::Context;
 
 use super::files;
 use super::hosted_shells::{
-    AfterMessage, HostedShell, HostedShells, NextWrite, WindowFrame, WindowId,
+    AfterMessage, ExitedShell, HostedShell, HostedShells, NextWrite, WindowFrame, WindowId,
 };
 use super::protocol::{HostId, RequestId, ShellId, ShellStart, ToHost, ToWindow};
 use super::terminal_file::Occasion;
@@ -276,18 +276,34 @@ impl Host {
         }
     }
 
-    /// Removes the terminal files of the shells `ended`, unless the session has ended. It
-    /// asks which files go only once it holds the lock of the disk. `write_every_terminal`
+    /// Removes the terminal files `names`, of shells that a window ended.
+    fn remove_files(&self, names: &[String]) {
+        // After the end of the session no file goes, and the thread of the window then waits
+        // for no write of the terminals.
+        if names.is_empty() {
+            return;
+        }
+        let disk = crate::locking::lock(&self.disk);
+        self.remove_each(names, &disk);
+    }
+
+    /// Removes the terminal file of the shell `exited`, unless the session has ended. It asks
+    /// whether the file goes only once it holds the lock of the disk. `write_every_terminal`
     /// sets the end of the session before it takes that lock, and its write skips a shell that
-    /// is gone, so a removal that was decided earlier could take the last text of a shell that
-    /// exited just before the signal.
-    fn remove_files(&self, ended: &[ShellId]) {
-        let _disk = crate::locking::lock(&self.disk);
-        let names = self.lock().shells.files_to_remove(ended);
+    /// is gone, so a removal that was decided at the exit could take the last text of a shell
+    /// that exited just before the signal.
+    fn remove_file_of(&self, exited: &ExitedShell) {
+        let disk = crate::locking::lock(&self.disk);
+        let name = self.lock().shells.file_to_remove(exited);
+        self.remove_each(name.as_slice(), &disk);
+    }
+
+    /// Removes the terminal files `names` under the lock of the disk.
+    fn remove_each(&self, names: &[String], _disk: &MutexGuard<'_, ()>) {
         for name in names {
             // A file that stays shows its text once more at a launch after a restart, which
             // is all that a failed removal can do.
-            let _ = files::remove_terminal(&self.terminals, &name);
+            let _ = files::remove_terminal(&self.terminals, name);
         }
     }
 
@@ -372,12 +388,12 @@ impl Host {
                     control.resize(size);
                 }
             }
-            AfterMessage::End(shells) => {
-                for shell in &shells {
-                    registry.controls.remove(shell);
+            AfterMessage::End { shells, files } => {
+                for shell in shells {
+                    registry.controls.remove(&shell);
                 }
                 drop(registry);
-                self.remove_files(&shells);
+                self.remove_files(&files);
             }
             AfterMessage::WakeWriter => self.output_waits.notify_all(),
         }
@@ -415,13 +431,14 @@ impl Host {
 
     /// Forgets a shell that exited, removes its file and tells its window.
     fn exited(&self, id: ShellId) {
-        {
+        let exited = {
             let mut registry = self.lock();
-            let ended = registry.shells.exited(id);
+            let after = registry.shells.exited(id);
             registry.controls.remove(&id);
-            registry.send_all(ended);
-        }
-        self.remove_files(&[id]);
+            registry.send_all(after.ended);
+            after.exited
+        };
+        self.remove_file_of(&exited);
         self.end_when_idle();
     }
 }

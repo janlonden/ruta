@@ -61,7 +61,7 @@ fn answers(
         | AfterMessage::Start { .. }
         | AfterMessage::Input { .. }
         | AfterMessage::Resize { .. }
-        | AfterMessage::End(_)
+        | AfterMessage::End { .. }
         | AfterMessage::WakeWriter) => panic!("the shell host sends no frame: {other:?}"),
     }
 }
@@ -320,7 +320,8 @@ fn a_window_that_goes_away_leaves_its_shells_running_without_an_owner() {
     assert_eq!(wrote(&mut shells, left, b"alone", now).output, None);
     let after = wrote(&mut shells, kept, b"owned", now);
     assert_eq!(after.output.unwrap().window, staying);
-    assert_eq!(shells.exited(left), None, "no window hears of its end");
+    let ended = shells.exited(left).ended;
+    assert_eq!(ended, None, "no window hears of its end");
 }
 
 const QUIET: Duration = Duration::from_secs(5);
@@ -340,12 +341,18 @@ fn written(shells: &mut HostedShells, occasion: Occasion) -> Vec<(String, String
         .collect()
 }
 
-/// The names of no terminal files.
-const NO_FILES: [String; 0] = [];
-
 /// The name of the terminal file of `shell`.
 fn file_of(shell: ShellId) -> String {
     terminal_file::file_name(HOST, shell)
+}
+
+/// What the shell host does after a window ended `shells`, when the terminal files `files` go
+/// with them.
+fn ends(shells: &[ShellId], files: &[String]) -> AfterMessage {
+    AfterMessage::End {
+        shells: shells.to_vec(),
+        files: files.to_vec(),
+    }
 }
 
 #[test]
@@ -537,9 +544,10 @@ fn a_shell_that_exits_tells_its_window_and_takes_its_file_with_it() {
     let window = shells.connect();
     let shell = open(&mut shells, window);
 
-    let ended = shells.exited(shell).as_ref().map(sent);
+    let after = shells.exited(shell);
+    let ended = after.ended.as_ref().map(sent);
     assert_eq!(ended, Some((window, ToWindow::Ended { shell })));
-    assert_eq!(shells.files_to_remove(&[shell]), [file_of(shell)]);
+    assert_eq!(shells.file_to_remove(&after.exited), Some(file_of(shell)));
     assert_eq!(listed(&mut shells, window), []);
     assert_eq!(shells.output(shell, b"late", Instant::now()), None);
     assert_eq!(shells.end_sync(shell), None);
@@ -554,13 +562,14 @@ fn a_shell_that_ends_after_the_session_ended_keeps_its_file_until_the_session_go
     let later = open(&mut shells, window);
     shells.session_ends();
 
-    let _ = shells.exited(exiting);
-    let _ = shells.message(window, ToHost::End { shell: ended }, now);
-    assert_eq!(shells.files_to_remove(&[exiting, ended]), NO_FILES);
+    let exited = shells.exited(exiting).exited;
+    assert_eq!(shells.file_to_remove(&exited), None);
+    let after = shells.message(window, ToHost::End { shell: ended }, now);
+    assert_eq!(after, ends(&[ended], &[]));
 
     shells.session_goes_on();
-    let _ = shells.exited(later);
-    assert_eq!(shells.files_to_remove(&[later]), [file_of(later)]);
+    let exited = shells.exited(later).exited;
+    assert_eq!(shells.file_to_remove(&exited), Some(file_of(later)));
 }
 
 #[test]
@@ -571,8 +580,7 @@ fn a_window_that_ends_a_shell_hangs_it_up_and_removes_its_file_and_no_window_hea
     let kept = open(&mut shells, window);
 
     let after = shells.message(window, ToHost::End { shell: ended }, now);
-    assert_eq!(after, AfterMessage::End(vec![ended]));
-    assert_eq!(shells.files_to_remove(&[ended]), [file_of(ended)]);
+    assert_eq!(after, ends(&[ended], &[file_of(ended)]));
     assert_eq!(listed(&mut shells, window), [kept]);
 }
 
@@ -584,11 +592,8 @@ fn ending_every_shell_hangs_up_each_one_and_removes_each_file() {
     let second = open(&mut shells, window);
 
     let after = shells.message(window, ToHost::EndAll, now);
-    assert_eq!(after, AfterMessage::End(vec![first, second]));
-    assert_eq!(
-        shells.files_to_remove(&[first, second]),
-        [file_of(first), file_of(second)]
-    );
+    let files = [file_of(first), file_of(second)];
+    assert_eq!(after, ends(&[first, second], &files));
     assert_eq!(listed(&mut shells, window), []);
     assert!(!shells.end_when_idle(), "the window is connected");
 }
@@ -714,15 +719,13 @@ fn a_synchronized_update_names_its_deadline_until_it_ends() {
 /// host asks for after the signal would take the last text that a launch could restore.
 #[test]
 fn an_exit_before_the_session_ends_and_the_removal_asked_after_it_keeps_the_file() {
-    let (mut shells, now) = shell_host();
+    let (mut shells, _) = shell_host();
     let window = shells.connect();
-    let exited = open(&mut shells, window);
-    let ended = open(&mut shells, window);
-    let _ = shells.exited(exited);
-    let _ = shells.message(window, ToHost::End { shell: ended }, now);
+    let shell = open(&mut shells, window);
+    let exited = shells.exited(shell).exited;
 
     shells.session_ends();
-    assert_eq!(shells.files_to_remove(&[exited, ended]), NO_FILES);
+    assert_eq!(shells.file_to_remove(&exited), None);
 }
 
 /// Resolving the links of a folder reads the disk, which a network mount that stalls holds
@@ -749,4 +752,30 @@ fn the_output_of_a_read_is_ready_for_its_window_before_the_reported_folder_is_re
     );
     let gone = shells.folder_resolved(ShellId(99), PathBuf::from("/work/b"));
     assert_eq!(gone, None, "for a shell that is gone");
+}
+
+/// The user closed the terminal, so its text is not for the next launch, and the signal of a
+/// logout that comes before the shell host gets to the removal doesn't keep the file.
+#[test]
+fn a_window_ends_a_shell_then_the_session_ends_and_the_file_still_goes() {
+    let (mut shells, now) = shell_host();
+    let window = shells.connect();
+    let shell = open(&mut shells, window);
+    let after = shells.message(window, ToHost::End { shell }, now);
+
+    shells.session_ends();
+    assert_eq!(after, ends(&[shell], &[file_of(shell)]));
+}
+
+#[test]
+fn a_window_ends_every_shell_then_the_session_ends_and_each_file_still_goes() {
+    let (mut shells, now) = shell_host();
+    let window = shells.connect();
+    let first = open(&mut shells, window);
+    let second = open(&mut shells, window);
+    let after = shells.message(window, ToHost::EndAll, now);
+
+    shells.session_ends();
+    let files = [file_of(first), file_of(second)];
+    assert_eq!(after, ends(&[first, second], &files));
 }
