@@ -6,6 +6,8 @@ use crate::config::Config;
 use crate::list::{Key, Reply};
 use crate::shell_program::Shell;
 
+mod edit;
+
 fn defaults() -> Defaults {
     Defaults::new(
         Shell {

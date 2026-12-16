@@ -9,7 +9,7 @@ use gpui::{
 
 use crate::list::{Scroll, shown_rows};
 use crate::list_view::{
-    ListView, QueryField, chosen_on_click, frame, row, with_label_and_key, with_list_keys,
+    ListEmitter, QueryField, chosen_on_click, frame, row, with_label_and_key, with_list_keys,
     with_wheel,
 };
 use crate::look;
@@ -52,7 +52,7 @@ impl PaletteView {
     }
 }
 
-impl ListView for PaletteView {
+impl ListEmitter for PaletteView {
     type List = Palette;
     type Event = PaletteEvent;
 

@@ -136,12 +136,7 @@ fn a_font_size_typed_in_the_sheet_is_written_and_resizes_the_text(cx: &mut TestA
         selected_row(&window, &mut cx),
         Row::Setting(Setting::FontSize)
     );
-    let editing = window
-        .read_with(&cx, |this, cx| {
-            this.settings_sheet().unwrap().read(cx).is_editing()
-        })
-        .unwrap();
-    assert!(!editing);
+    assert!(!is_editing(&window, &mut cx));
 }
 
 #[gpui::test]
@@ -233,6 +228,52 @@ fn escape_in_a_field_closes_it_without_a_write_and_leaves_the_sheet_open(cx: &mu
     assert!(sheet_is_open(&window, &mut cx));
     cx.run_until_parked();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "");
+}
+
+/// Whether a row's text field is open in the sheet.
+fn is_editing(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> bool {
+    window
+        .read_with(cx, |this, cx| {
+            this.settings_sheet().unwrap().read(cx).is_editing()
+        })
+        .unwrap()
+}
+
+#[gpui::test]
+fn an_arrow_key_in_a_field_writes_it_and_moves_the_selection(cx: &mut TestAppContext) {
+    let folder = testing::folder("settings-field-arrow");
+    let (window, mut cx, path) = open_with_config(&folder, "", cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-, down enter"));
+    assert!(is_editing(&window, &mut cx));
+    cx.simulate_input("14");
+    cx.simulate_keystrokes(&crate::test_keys("down"));
+    assert!(!is_editing(&window, &mut cx));
+    assert_eq!(
+        selected_row(&window, &mut cx),
+        Row::Setting(Setting::ThemeMode)
+    );
+    wait_for("the font size is written", &mut cx, |_| {
+        std::fs::read_to_string(&path).is_ok_and(|text| text == "[font]\nsize = 14\n")
+    });
+}
+
+#[gpui::test]
+fn a_click_on_another_row_writes_the_open_field_and_acts_on_that_row(cx: &mut TestAppContext) {
+    let folder = testing::folder("settings-field-click");
+    let (window, mut cx, path) = open_with_config(&folder, "", cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-, down enter"));
+    assert!(is_editing(&window, &mut cx));
+    cx.simulate_input("14");
+    click("setting-check-for-updates", 1, &mut cx);
+    assert!(!is_editing(&window, &mut cx));
+    assert_eq!(
+        selected_row(&window, &mut cx),
+        Row::Setting(Setting::CheckForUpdates)
+    );
+    wait_for("both values are written", &mut cx, |_| {
+        std::fs::read_to_string(&path)
+            .is_ok_and(|text| text == "check-for-updates = false\n[font]\nsize = 14\n")
+    });
 }
 
 #[gpui::test]
