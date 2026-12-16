@@ -375,7 +375,7 @@ impl RutaWindow {
 
     /// Replaces the arrangement, and does what the change asks of the window outside it.
     /// Every change of the arrangement comes through here, so no handler has to remember
-    /// the menu bar or the notifications.
+    /// the menu bar, the notifications or what follows a move of the focus.
     fn set_arrangement(
         &mut self,
         arrangement: Arrangement,
@@ -401,6 +401,9 @@ impl RutaWindow {
         // A drag saves once, when it ends.
         if effects.saves && self.drag.is_none() {
             crate::windows::save_soon(cx);
+        }
+        if effects.focus_moved {
+            self.follow_focus(window, cx);
         }
         cx.notify();
     }
@@ -690,7 +693,6 @@ impl RutaWindow {
             // follows it.
             cx.on_focus_in(&focus_handle, window, move |this, window, cx| {
                 this.change_arrangement(|arrangement| arrangement.focus(id), window, cx);
-                this.see_focused(window, cx);
                 // GPUI calls focus listeners inside a draw and drops a notify made there, so
                 // the window would draw the new focus only at the next key or output.
                 cx.defer_in(window, |_, _, cx| cx.notify());
@@ -722,7 +724,6 @@ impl RutaWindow {
             return;
         }
         self.change_over_grid(Transition::TerminalLeaves, window, cx);
-        self.follow_focus(window, cx);
     }
 
     /// Takes terminal `id` out of the arrangement with `take_out` and drops its view. This is
@@ -747,23 +748,25 @@ impl RutaWindow {
         }
     }
 
-    /// Gives the keyboard to the terminal the arrangement has focused.
+    /// Gives the keyboard to the terminal the arrangement has focused. What else a move of
+    /// the focus asks of the window follows the change of the arrangement (`set_arrangement`).
     fn focus_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let focused = self.arrangement.focused().and_then(|id| self.terminal(id));
         match focused {
             Some(view) => view.read(cx).keyboard_handle(cx).focus(window, cx),
             None => self.focus_handle.focus(window, cx),
         }
-        self.follow_focus(window, cx);
+        cx.notify();
     }
 
-    /// Does what a change of the focused terminal asks of the window besides the keyboard: the
-    /// attention mark goes, and the sidebar follows the terminal's folder.
+    /// Does what a move of the focus asks of the window besides the keyboard
+    /// (`Effects::focus_moved`): the marks of the focused terminal go, the sidebar follows its
+    /// folder, and the polls wake, because the folder poll may rest for the terminal that had
+    /// the focus and not for this one.
     fn follow_focus(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.see_focused(window, cx);
         self.follow_focused_folder(cx);
         self.wake_polls();
-        cx.notify();
     }
 
     /// Focuses terminal `id` and gives it the keyboard, as a press on its title does.
@@ -771,6 +774,19 @@ impl RutaWindow {
         if self.change_arrangement(|arrangement| arrangement.focus(id), window, cx) {
             self.focus_terminal(window, cx);
         }
+    }
+
+    /// Gives the keyboard to terminal `id`, restored first when it is minimized, as
+    /// `Arrangement::show` decides. A box over the grid and the preview close, because they
+    /// cover the grid and would stay drawn without the keyboard. Every way of restoring comes
+    /// here. Does nothing for a terminal that the window doesn't have, or one that doesn't fit
+    /// back on the grid.
+    fn give_keyboard_to(&mut self, id: TerminalId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(shown) = self.arrangement.show(id, self.cell_shape(window, cx)) else {
+            return;
+        };
+        self.set_arrangement(shown, window, cx);
+        self.change_over_grid(Transition::TerminalTakesKeyboard, window, cx);
     }
 
     /// Changes the grid size when the config file asks for another. When the terminals don't
@@ -900,7 +916,7 @@ impl RutaWindow {
     fn run(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         match target {
             Target::Command(command) => window.dispatch_action(action(command), cx),
-            Target::Minimized(id) => self.restore(id, window, cx),
+            Target::Minimized(id) => self.give_keyboard_to(id, window, cx),
             Target::InstallUpdate => self.install_update(window, cx),
             Target::OpenReleaseNotes => Self::open_release_notes(cx),
             Target::Restart => window.dispatch_action(Box::new(Restart), cx),

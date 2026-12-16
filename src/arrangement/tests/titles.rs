@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::arrangement::titles::Effects;
 use crate::config::NOTIFY_AFTER;
+use crate::grid::Direction;
 use crate::shell_integration::{EndedCommand, ExitStatus};
 use crate::status::{EndedNotification, Ending, Found, Mark, Round};
 
@@ -136,10 +137,19 @@ fn a_bell_in_a_window_that_isnt_active_posts_a_notification_also_from_the_focuse
 fn seeing_the_focused_terminal_removes_its_mark_and_its_notification() {
     let (arrangement, _, second) = two_started();
     let rung = arrangement.ring(second, false).unwrap().arrangement;
-    let seen = rung.see_focused().unwrap();
+    let seen = rung.see_focused(true).unwrap();
     assert_eq!(seen.status(second).unwrap().mark(), Mark::Idle);
     assert_eq!(seen.effects_since(&rung).dismissed, [second]);
-    assert_eq!(seen.see_focused(), None);
+    assert_eq!(seen.see_focused(true), None);
+}
+
+#[test]
+fn the_focused_terminal_keeps_its_marks_while_its_window_isnt_active() {
+    let (arrangement, _, second) = two_started();
+    let rung = arrangement.ring(second, false).unwrap().arrangement;
+    assert_eq!(rung.see_focused(false), None);
+    let ended = after_command(&arrangement, second, 30, ExitStatus::Failed(1), false);
+    assert_eq!(ended.see_focused(false), None);
 }
 
 #[test]
@@ -159,7 +169,7 @@ fn a_minimized_terminal_keeps_the_attention_mark_until_it_is_restored_and_seen()
     assert_eq!(rung.minimized_terminals()[0].mark, Mark::Attention);
     let restored = rung.restore(first, CellShape::SQUARE).unwrap();
     assert_eq!(restored.effects_since(&rung).dismissed, []);
-    let seen = restored.see_focused().unwrap();
+    let seen = restored.see_focused(true).unwrap();
     assert_eq!(seen.effects_since(&restored).dismissed, [first]);
 }
 
@@ -193,6 +203,74 @@ fn a_change_saves_only_when_a_launch_would_restore_something_else() {
     assert!(saves(&minimized, &arrangement));
     let (split, _) = arrangement.open(CellShape::SQUARE).unwrap();
     assert!(saves(&split, &arrangement));
+}
+
+#[test]
+fn a_focus_key_moves_the_focus() {
+    let (arrangement, first, _) = two_started();
+    let moved = arrangement.focus_towards(Direction::Left).unwrap();
+    assert_eq!(moved.focused(), Some(first));
+    assert!(moved.effects_since(&arrangement).focus_moved);
+}
+
+#[test]
+fn a_focused_terminal_that_leaves_moves_the_focus_and_another_one_leaves_it() {
+    let (arrangement, first, second) = two_started();
+    let focus_moved =
+        |after: &Arrangement| -> bool { after.effects_since(&arrangement).focus_moved };
+
+    let closed = arrangement.close(second).unwrap();
+    assert_eq!(closed.focused(), Some(first));
+    assert!(focus_moved(&closed));
+    assert!(focus_moved(&arrangement.exit(second).unwrap()));
+    assert!(focus_moved(&arrangement.minimize(second, None).unwrap()));
+
+    assert!(!focus_moved(&arrangement.close(first).unwrap()));
+    assert!(!focus_moved(&arrangement.exit(first).unwrap()));
+    assert!(!focus_moved(&arrangement.minimize(first, None).unwrap()));
+}
+
+#[test]
+fn the_last_terminal_on_the_grid_that_is_minimized_leaves_no_focus_which_is_a_move() {
+    let (arrangement, id) = arrangement().open(CellShape::SQUARE).unwrap();
+    let arrangement = arrangement.started(id, "zsh", None).unwrap();
+    let minimized = arrangement.minimize(id, None).unwrap();
+    assert_eq!(minimized.focused(), None);
+    assert!(minimized.effects_since(&arrangement).focus_moved);
+}
+
+#[test]
+fn a_restore_moves_the_focus_to_the_restored_terminal() {
+    let (arrangement, first, second) = two_started();
+    let minimized = arrangement.minimize(first, None).unwrap();
+    assert_eq!(minimized.focused(), Some(second));
+    let restored = minimized.restore(first, CellShape::SQUARE).unwrap();
+    assert_eq!(restored.focused(), Some(first));
+    assert!(restored.effects_since(&minimized).focus_moved);
+    let shown = minimized.show(first, CellShape::SQUARE).unwrap();
+    assert!(shown.effects_since(&minimized).focus_moved);
+}
+
+#[test]
+fn a_change_that_leaves_the_focus_where_it_was_moves_no_focus() {
+    let (arrangement, first, second) = two_started();
+    let rung = arrangement.ring(first, true).unwrap().arrangement;
+    let changes = [
+        arrangement.focus(second).unwrap(),
+        arrangement.show(second, CellShape::SQUARE).unwrap(),
+        arrangement.toggle_zoom().unwrap(),
+        arrangement.rename(second, "api").unwrap(),
+        arrangement.set_program_title(first, Some("vim")).unwrap(),
+        arrangement.resize(Direction::Left).unwrap(),
+        arrangement.swap_towards(Direction::Left).unwrap(),
+        arrangement.distribute_evenly(),
+        poll_commands(&arrangement, &[(second, Some("sleep"))]).unwrap(),
+        rung,
+    ];
+    for changed in changes {
+        assert_eq!(changed.focused(), Some(second));
+        assert!(!changed.effects_since(&arrangement).focus_moved);
+    }
 }
 
 /// The arrangement after `command` ran in terminal `id` for `seconds` and ended with
@@ -276,7 +354,7 @@ fn a_long_command_that_ends_in_a_terminal_without_the_focus_posts_a_notification
 fn the_notification_of_the_ended_mark_goes_when_the_terminal_is_seen_or_closes() {
     let (arrangement, first, second) = two_started();
     let ended = after_command(&arrangement, second, 30, ExitStatus::Failed(1), false);
-    let seen = ended.see_focused().unwrap();
+    let seen = ended.see_focused(true).unwrap();
     assert_eq!(seen.status(second).unwrap().mark(), Mark::Idle);
     let effects = seen.effects_since(&ended);
     assert_eq!(effects.dismissed_ended_notifications, [second]);
