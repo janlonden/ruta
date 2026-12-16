@@ -61,11 +61,9 @@ pub(crate) enum AfterMessage {
         shell: ShellId,
         size: Size,
     },
-    /// Hangs up `shells` and removes the terminal files named `files`.
-    End {
-        shells: Vec<ShellId>,
-        files: Vec<String>,
-    },
+    /// Hangs up the shells, and then removes the terminal files that
+    /// `HostedShells::files_to_remove` names for them.
+    End(Vec<ShellId>),
     /// Wakes the thread that writes the terminal files, because a file is due that wasn't.
     WakeWriter,
 }
@@ -76,22 +74,17 @@ pub(crate) struct AfterOutput {
     /// When the synchronized update in progress times out, which `HostedShells::end_sync`
     /// then acts on.
     pub(crate) deadline: Option<Instant>,
-    /// The output for the shell's window, which goes first.
+    /// The output for the shell's window, which goes before the shell host resolves
+    /// `reported`.
     pub(crate) output: Option<WindowFrame>,
-    /// The folder that the read reports, when it is new, for the shell's window.
-    pub(crate) folder: Option<WindowFrame>,
+    /// The folder that the read reports, as the shell wrote it, when the shell wrote its last
+    /// report differently. The shell host resolves its links, which reads the disk and can
+    /// take as long as a network mount takes to answer, and then tells
+    /// `HostedShells::folder_resolved`.
+    pub(crate) reported: Option<PathBuf>,
     /// Whether the thread that writes the terminal files must wake, because the shell's file
     /// had all its output until this read.
     pub(crate) wakes_writer: bool,
-}
-
-/// What the shell host does after a shell exited by itself.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct AfterExit {
-    /// The message that the shell ended, for its window.
-    pub(crate) ended: Option<WindowFrame>,
-    /// The names of the terminal files to remove.
-    pub(crate) files: Vec<String>,
 }
 
 /// When the thread that writes the terminal files writes next.
@@ -155,24 +148,14 @@ impl HostedShell {
         }
     }
 
-    /// The folder that the shell reported as `written` in a read, as `resolve` gives it, when
-    /// it differs from the one it reported before, which it then keeps. A shell with
-    /// integration reports its folder at each prompt, and `resolve` reads the disk on the
-    /// output thread under the shell host's lock, so only a report that the shell wrote
-    /// differently from the last one is resolved.
-    fn new_folder(
-        &mut self,
-        written: Option<PathBuf>,
-        resolve: impl FnOnce(PathBuf) -> PathBuf,
-    ) -> Option<PathBuf> {
+    /// The folder that the shell reported as `written` in a read, when the shell wrote its
+    /// last report differently, which it then keeps as the last one. A shell with integration
+    /// reports its folder at each prompt, and resolving a folder's links reads the disk on the
+    /// output thread under the shell host's lock, so only such a report is resolved.
+    fn changed_report(&mut self, written: Option<PathBuf>) -> Option<PathBuf> {
         let written = written.filter(|written| self.written_folder.as_ref() != Some(written))?;
-        let folder = resolve(written.clone());
-        self.written_folder = Some(written);
-        if self.folder.as_ref() == Some(&folder) {
-            return None;
-        }
-        self.folder = Some(folder.clone());
-        Some(folder)
+        self.written_folder = Some(written.clone());
+        Some(written)
     }
 
     /// Makes the shell's file due for a write at `now`, as new output does, and returns
@@ -258,8 +241,12 @@ impl HostedShells {
 
     /// The names of the terminal files of the shells `ended` that go with them: none once the
     /// session has ended, after which the system ends the shells and their files are for the
-    /// next launch.
-    fn files_of(&self, ended: &[ShellId]) -> Vec<String> {
+    /// next launch. The shell host asks once it holds the lock of the disk, and not when the
+    /// shells end: the write at the end of the session skips a shell that is gone, so a
+    /// removal that was decided before the signal and came after that write would take the
+    /// last text of the shell.
+    #[must_use]
+    pub(crate) fn files_to_remove(&self, ended: &[ShellId]) -> Vec<String> {
         if self.session_ended {
             return Vec::new();
         }
@@ -297,14 +284,10 @@ impl HostedShells {
             ToHost::Resize { shell, size } => self.resize(shell, size),
             ToHost::End { shell } => {
                 self.shells.remove(&shell);
-                let files = self.files_of(&[shell]);
-                let shells = vec![shell];
-                AfterMessage::End { shells, files }
+                AfterMessage::End(vec![shell])
             }
             ToHost::EndAll => {
-                let shells: Vec<ShellId> = std::mem::take(&mut self.shells).into_keys().collect();
-                let files = self.files_of(&shells);
-                AfterMessage::End { shells, files }
+                AfterMessage::End(std::mem::take(&mut self.shells).into_keys().collect())
             }
             ToHost::List { request } => {
                 let running = self.running();
@@ -451,8 +434,7 @@ impl HostedShells {
     }
 
     /// Parses `bytes`, which the shell `id` wrote and the shell host read at `now`, into the
-    /// shell's terminal, and keeps the folder that they report, with its links resolved by
-    /// `resolve`. Returns `None` for a shell that is gone.
+    /// shell's terminal. Returns `None` for a shell that is gone.
     // Every byte that a shell writes passes through here, so the shell changes in place.
     #[must_use]
     pub(crate) fn output(
@@ -460,7 +442,6 @@ impl HostedShells {
         id: ShellId,
         bytes: &[u8],
         now: Instant,
-        resolve: impl FnOnce(PathBuf) -> PathBuf,
     ) -> Option<AfterOutput> {
         let window = self.window_of(id);
         let shell = self.shells.get_mut(&id)?;
@@ -472,16 +453,27 @@ impl HostedShells {
             frame: protocol::output_frame(id, &parsed.forward, Vec::new()),
         });
         let wakes_writer = shell.last_unwritten_output.replace(now).is_none();
-        let new_folder = shell.new_folder(parsed.folder, resolve);
-        let folder = new_folder.zip(window).map(|(folder, window)| {
-            WindowFrame::of(window, &ToWindow::Folder { shell: id, folder })
-        });
         Some(AfterOutput {
             deadline: parsed.deadline,
             output,
-            folder,
+            reported: shell.changed_report(parsed.folder),
             wakes_writer,
         })
+    }
+
+    /// Keeps `folder` as the folder of the shell `id`: the one that `AfterOutput::reported`
+    /// named, with its links resolved. Returns the message for the shell's window when the
+    /// folder differs from the one the shell reported before, which follows the output that
+    /// held the report.
+    #[must_use]
+    pub(crate) fn folder_resolved(&mut self, id: ShellId, folder: PathBuf) -> Option<WindowFrame> {
+        let window = self.window_of(id);
+        let shell = self.shells.get_mut(&id)?;
+        if shell.folder.as_ref() == Some(&folder) {
+            return None;
+        }
+        shell.folder = Some(folder.clone());
+        window.map(|window| WindowFrame::of(window, &ToWindow::Folder { shell: id, folder }))
     }
 
     /// Ends the synchronized update of the shell `id` that timed out. Returns when the next
@@ -491,15 +483,14 @@ impl HostedShells {
         self.shells.get_mut(&id)?.parsed.end_sync(delivery)
     }
 
-    /// Forgets the shell `id`, which exited by itself.
+    /// Forgets the shell `id`, which exited by itself. Returns the message that it ended for
+    /// its window. The shell host then removes the terminal file that `files_to_remove` names
+    /// for it.
     #[must_use]
-    pub(crate) fn exited(&mut self, id: ShellId) -> AfterExit {
+    pub(crate) fn exited(&mut self, id: ShellId) -> Option<WindowFrame> {
         let window = self.window_of(id);
         self.shells.remove(&id);
-        AfterExit {
-            ended: window.map(|window| WindowFrame::of(window, &ToWindow::Ended { shell: id })),
-            files: self.files_of(&[id]),
-        }
+        window.map(|window| WindowFrame::of(window, &ToWindow::Ended { shell: id }))
     }
 
     /// Whether the shell host is done: it stays done once it had nothing left to do, with its

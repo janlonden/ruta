@@ -209,6 +209,13 @@ impl Registry {
             let _ = frames.send(frame.frame);
         }
     }
+
+    /// Sends `frames` in their order.
+    fn send_all(&self, frames: impl IntoIterator<Item = WindowFrame>) {
+        for frame in frames {
+            self.send(frame);
+        }
+    }
 }
 
 impl Host {
@@ -269,13 +276,18 @@ impl Host {
         }
     }
 
-    /// Removes the terminal files `names`, of shells that ended.
-    fn remove_files(&self, names: &[String]) {
+    /// Removes the terminal files of the shells `ended`, unless the session has ended. It
+    /// asks which files go only once it holds the lock of the disk. `write_every_terminal`
+    /// sets the end of the session before it takes that lock, and its write skips a shell that
+    /// is gone, so a removal that was decided earlier could take the last text of a shell that
+    /// exited just before the signal.
+    fn remove_files(&self, ended: &[ShellId]) {
         let _disk = crate::locking::lock(&self.disk);
+        let names = self.lock().shells.files_to_remove(ended);
         for name in names {
             // A file that stays shows its text once more at a launch after a restart, which
             // is all that a failed removal can do.
-            let _ = files::remove_terminal(&self.terminals, name);
+            let _ = files::remove_terminal(&self.terminals, &name);
         }
     }
 
@@ -345,11 +357,7 @@ impl Host {
         let after = registry.shells.message(window, message, Instant::now());
         match after {
             AfterMessage::Nothing => {}
-            AfterMessage::Send(frames) => {
-                for frame in frames {
-                    registry.send(frame);
-                }
-            }
+            AfterMessage::Send(frames) => registry.send_all(frames),
             AfterMessage::Start { request, start } => {
                 drop(registry);
                 self.open(window, request, &start);
@@ -364,12 +372,12 @@ impl Host {
                     control.resize(size);
                 }
             }
-            AfterMessage::End { shells, files } => {
-                for shell in shells {
-                    registry.controls.remove(&shell);
+            AfterMessage::End(shells) => {
+                for shell in &shells {
+                    registry.controls.remove(shell);
                 }
                 drop(registry);
-                self.remove_files(&files);
+                self.remove_files(&shells);
             }
             AfterMessage::WakeWriter => self.output_waits.notify_all(),
         }
@@ -407,16 +415,13 @@ impl Host {
 
     /// Forgets a shell that exited, removes its file and tells its window.
     fn exited(&self, id: ShellId) {
-        let files = {
+        {
             let mut registry = self.lock();
-            let after = registry.shells.exited(id);
+            let ended = registry.shells.exited(id);
             registry.controls.remove(&id);
-            if let Some(ended) = after.ended {
-                registry.send(ended);
-            }
-            after.files
-        };
-        self.remove_files(&files);
+            registry.send_all(ended);
+        }
+        self.remove_files(&[id]);
         self.end_when_idle();
     }
 }
@@ -432,16 +437,19 @@ impl ShellOutput for HostedOutput {
     /// both to its window when one is connected.
     fn output(&mut self, bytes: &[u8]) -> Option<Instant> {
         let mut registry = self.host.lock();
-        let after = registry
-            .shells
-            .output(self.id, bytes, Instant::now(), without_links)?;
-        for frame in [after.output, after.folder].into_iter().flatten() {
-            registry.send(frame);
-        }
+        let after = registry.shells.output(self.id, bytes, Instant::now())?;
+        registry.send_all(after.output);
         if after.wakes_writer {
             // The thread that writes the files waits for no later output than this.
             self.host.output_waits.notify_all();
         }
+        // Resolving the links reads the disk, which a network mount can hold up, so the
+        // output is with the window's writer thread before it.
+        let folder = after
+            .reported
+            .map(without_links)
+            .and_then(|folder| registry.shells.folder_resolved(self.id, folder));
+        registry.send_all(folder);
         after.deadline
     }
 

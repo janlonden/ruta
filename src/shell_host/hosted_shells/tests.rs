@@ -37,10 +37,9 @@ fn open(shells: &mut HostedShells, window: WindowId) -> ShellId {
     shells.started(window, RequestId(1), shell).0
 }
 
-/// What the shell host does after `shell` wrote `bytes` at `now`, with a reported folder kept
-/// as the shell wrote it.
+/// What the shell host does after `shell` wrote `bytes` at `now`.
 fn wrote(shells: &mut HostedShells, shell: ShellId, bytes: &[u8], now: Instant) -> AfterOutput {
-    shells.output(shell, bytes, now, |folder| folder).unwrap()
+    shells.output(shell, bytes, now).unwrap()
 }
 
 /// The window and the message of `frame`.
@@ -62,7 +61,7 @@ fn answers(
         | AfterMessage::Start { .. }
         | AfterMessage::Input { .. }
         | AfterMessage::Resize { .. }
-        | AfterMessage::End { .. }
+        | AfterMessage::End(_)
         | AfterMessage::WakeWriter) => panic!("the shell host sends no frame: {other:?}"),
     }
 }
@@ -105,7 +104,7 @@ fn output_while_no_window_is_connected_is_kept_and_counts_as_not_delivered() {
     shells.disconnect(first);
 
     let after = wrote(&mut shells, shell, b"kept-42\x07", now);
-    assert_eq!((after.output, after.folder), (None, None));
+    assert_eq!((after.output, after.reported), (None, None));
 
     let second = shells.connect();
     let (state, bell, _) = attach(&mut shells, second, shell);
@@ -206,9 +205,9 @@ fn report(folder: &str) -> Vec<u8> {
     format!("\x1b]7;file://studio{folder}\x07").into_bytes()
 }
 
-/// The folder that the shell host sends after a read, and the window it sends it to.
-fn folder_sent(after: &AfterOutput) -> Option<(WindowId, PathBuf)> {
-    after.folder.as_ref().map(|frame| match sent(frame) {
+/// The folder in `frame`, and the window that the shell host sends it to.
+fn folder_sent(frame: Option<&WindowFrame>) -> Option<(WindowId, PathBuf)> {
+    frame.map(|frame| match sent(frame) {
         (window, ToWindow::Folder { folder, .. }) => (window, folder),
         other => panic!("a folder: {other:?}"),
     })
@@ -224,17 +223,15 @@ fn a_reported_folder_is_sent_when_the_report_changed_and_not_again_for_the_same_
     let shell = open(&mut shells, window);
     let mut resolved = Vec::new();
     let mut reports = |shells: &mut HostedShells, folder: &str| {
-        let resolve = |written: PathBuf| {
-            resolved.push(written.clone());
-            // `/link` is a link to `/work/a`.
-            if written == Path::new("/link") {
-                PathBuf::from("/work/a")
-            } else {
-                written
-            }
+        let written = wrote(shells, shell, &report(folder), now).reported?;
+        resolved.push(written.clone());
+        // `/link` is a link to `/work/a`.
+        let folder = if written == Path::new("/link") {
+            PathBuf::from("/work/a")
+        } else {
+            written
         };
-        let after = shells.output(shell, &report(folder), now, resolve);
-        folder_sent(&after.unwrap())
+        folder_sent(shells.folder_resolved(shell, folder).as_ref())
     };
 
     let sent_to_window = |folder: &str| Some((window, PathBuf::from(folder)));
@@ -253,7 +250,7 @@ fn a_reported_folder_is_sent_when_the_report_changed_and_not_again_for_the_same_
         ["/work/a", "/work/b", "/link", "/work/a"].map(PathBuf::from),
         "only a report that changed is resolved"
     );
-    assert_eq!(wrote(&mut shells, shell, b"no report", now).folder, None);
+    assert_eq!(wrote(&mut shells, shell, b"no report", now).reported, None);
 }
 
 #[test]
@@ -262,16 +259,15 @@ fn a_folder_that_no_window_received_comes_with_the_state_at_the_next_attach() {
     let first = shells.connect();
     let shell = open(&mut shells, first);
     shells.disconnect(first);
-    assert_eq!(
-        wrote(&mut shells, shell, &report("/work/a"), now).folder,
-        None
-    );
+    let written = wrote(&mut shells, shell, &report("/work/a"), now).reported;
+    let folder = shells.folder_resolved(shell, written.unwrap());
+    assert_eq!(folder, None, "no window is connected");
 
     let second = shells.connect();
     let (_, _, folder) = attach(&mut shells, second, shell);
     assert_eq!(folder, Some(PathBuf::from("/work/a")));
     let after = wrote(&mut shells, shell, &report("/work/a"), now);
-    assert_eq!(after.folder, None, "the state held the folder");
+    assert_eq!(after.reported, None, "the state held the folder");
 }
 
 #[test]
@@ -324,11 +320,7 @@ fn a_window_that_goes_away_leaves_its_shells_running_without_an_owner() {
     assert_eq!(wrote(&mut shells, left, b"alone", now).output, None);
     let after = wrote(&mut shells, kept, b"owned", now);
     assert_eq!(after.output.unwrap().window, staying);
-    assert_eq!(
-        shells.exited(left).ended,
-        None,
-        "no window hears of its end"
-    );
+    assert_eq!(shells.exited(left), None, "no window hears of its end");
 }
 
 const QUIET: Duration = Duration::from_secs(5);
@@ -347,6 +339,9 @@ fn written(shells: &mut HostedShells, occasion: Occasion) -> Vec<(String, String
         .map(|(name, file)| (name, String::from_utf8_lossy(&file.text).into_owned()))
         .collect()
 }
+
+/// The names of no terminal files.
+const NO_FILES: [String; 0] = [];
 
 /// The name of the terminal file of `shell`.
 fn file_of(shell: ShellId) -> String {
@@ -542,15 +537,11 @@ fn a_shell_that_exits_tells_its_window_and_takes_its_file_with_it() {
     let window = shells.connect();
     let shell = open(&mut shells, window);
 
-    let after = shells.exited(shell);
-    let ended = after.ended.as_ref().map(sent);
+    let ended = shells.exited(shell).as_ref().map(sent);
     assert_eq!(ended, Some((window, ToWindow::Ended { shell })));
-    assert_eq!(after.files, [file_of(shell)]);
+    assert_eq!(shells.files_to_remove(&[shell]), [file_of(shell)]);
     assert_eq!(listed(&mut shells, window), []);
-    assert_eq!(
-        shells.output(shell, b"late", Instant::now(), |folder| folder),
-        None
-    );
+    assert_eq!(shells.output(shell, b"late", Instant::now()), None);
     assert_eq!(shells.end_sync(shell), None);
 }
 
@@ -563,20 +554,13 @@ fn a_shell_that_ends_after_the_session_ended_keeps_its_file_until_the_session_go
     let later = open(&mut shells, window);
     shells.session_ends();
 
-    assert_eq!(shells.exited(exiting).files, [] as [String; 0]);
-    let after = shells.message(window, ToHost::End { shell: ended }, now);
-    let shells_ended = vec![ended];
-    let files = vec![];
-    assert_eq!(
-        after,
-        AfterMessage::End {
-            shells: shells_ended,
-            files
-        }
-    );
+    let _ = shells.exited(exiting);
+    let _ = shells.message(window, ToHost::End { shell: ended }, now);
+    assert_eq!(shells.files_to_remove(&[exiting, ended]), NO_FILES);
 
     shells.session_goes_on();
-    assert_eq!(shells.exited(later).files, [file_of(later)]);
+    let _ = shells.exited(later);
+    assert_eq!(shells.files_to_remove(&[later]), [file_of(later)]);
 }
 
 #[test]
@@ -587,15 +571,8 @@ fn a_window_that_ends_a_shell_hangs_it_up_and_removes_its_file_and_no_window_hea
     let kept = open(&mut shells, window);
 
     let after = shells.message(window, ToHost::End { shell: ended }, now);
-    let files = vec![file_of(ended)];
-    let shells_ended = vec![ended];
-    assert_eq!(
-        after,
-        AfterMessage::End {
-            shells: shells_ended,
-            files
-        }
-    );
+    assert_eq!(after, AfterMessage::End(vec![ended]));
+    assert_eq!(shells.files_to_remove(&[ended]), [file_of(ended)]);
     assert_eq!(listed(&mut shells, window), [kept]);
 }
 
@@ -607,14 +584,10 @@ fn ending_every_shell_hangs_up_each_one_and_removes_each_file() {
     let second = open(&mut shells, window);
 
     let after = shells.message(window, ToHost::EndAll, now);
-    let files = vec![file_of(first), file_of(second)];
-    let shells_ended = vec![first, second];
+    assert_eq!(after, AfterMessage::End(vec![first, second]));
     assert_eq!(
-        after,
-        AfterMessage::End {
-            shells: shells_ended,
-            files
-        }
+        shells.files_to_remove(&[first, second]),
+        [file_of(first), file_of(second)]
     );
     assert_eq!(listed(&mut shells, window), []);
     assert!(!shells.end_when_idle(), "the window is connected");
@@ -735,4 +708,45 @@ fn a_synchronized_update_names_its_deadline_until_it_ends() {
     let after = wrote(&mut shells, shell, b"\x1b[?2026hheld", now);
     assert!(after.deadline.is_some());
     assert_eq!(shells.end_sync(shell), None, "the update ended");
+}
+
+/// The write at the signal of a logout skips a shell that is gone, so a removal that the shell
+/// host asks for after the signal would take the last text that a launch could restore.
+#[test]
+fn an_exit_before_the_session_ends_and_the_removal_asked_after_it_keeps_the_file() {
+    let (mut shells, now) = shell_host();
+    let window = shells.connect();
+    let exited = open(&mut shells, window);
+    let ended = open(&mut shells, window);
+    let _ = shells.exited(exited);
+    let _ = shells.message(window, ToHost::End { shell: ended }, now);
+
+    shells.session_ends();
+    assert_eq!(shells.files_to_remove(&[exited, ended]), NO_FILES);
+}
+
+/// Resolving the links of a folder reads the disk, which a network mount that stalls holds
+/// up, so the shell host has the output of the read for the window before it resolves
+/// anything, and hears of the resolved folder in a second step.
+#[test]
+fn the_output_of_a_read_is_ready_for_its_window_before_the_reported_folder_is_resolved() {
+    let (mut shells, now) = shell_host();
+    let window = shells.connect();
+    let shell = open(&mut shells, window);
+    let bytes = [report("/link"), b"$ ".to_vec()].concat();
+
+    let after = wrote(&mut shells, shell, &bytes, now);
+    let output = after.output.as_ref().map(sent);
+    assert_eq!(output, Some((window, ToWindow::Output { shell, bytes })));
+    assert_eq!(after.reported, Some(PathBuf::from("/link")));
+
+    let folder = PathBuf::from("/work/a");
+    let frame = shells.folder_resolved(shell, folder.clone());
+    let sent_folder = frame.as_ref().map(sent);
+    assert_eq!(
+        sent_folder,
+        Some((window, ToWindow::Folder { shell, folder }))
+    );
+    let gone = shells.folder_resolved(ShellId(99), PathBuf::from("/work/b"));
+    assert_eq!(gone, None, "for a shell that is gone");
 }
