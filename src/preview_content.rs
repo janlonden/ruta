@@ -4,8 +4,12 @@
 //! Markdown. It holds no view, so a test runs it on a folder without a window.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Duration;
 
+use futures::FutureExt;
+use futures::channel::oneshot;
+use futures::future::BoxFuture;
 use gpui::{Context, EventEmitter, Task, prelude::*};
 
 use crate::markdown::link::{self, Link};
@@ -17,6 +21,10 @@ use crate::watch;
 /// How long the preview waits after its file changes before it reads the file again, because
 /// an editor or an agent may write it in several steps.
 pub(crate) const SETTLE: Duration = Duration::from_millis(100);
+
+/// Starts the watch of the file at a path. The app's is `watch::file_folder`, and a test passes
+/// one that it holds back until it has written the file.
+type StartWatch = Rc<dyn Fn(PathBuf) -> BoxFuture<'static, watch::FileWatch>>;
 
 /// What the content asks of the view that shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,6 +54,7 @@ pub(crate) struct PreviewContent {
     at: Option<Position>,
     /// How long the content waits after a change of the file before it reads the file again.
     settle: Duration,
+    start_watch: StartWatch,
     loading: Task<()>,
     /// The link being followed, while the file system says what is at its path.
     following: Task<()>,
@@ -65,6 +74,20 @@ impl PreviewContent {
         settle: Duration,
         cx: &mut Context<Self>,
     ) -> PreviewContent {
+        let start_watch: StartWatch =
+            Rc::new(|path| async move { watch::file_folder(&path) }.boxed());
+        PreviewContent::with_watch(target, at, root, settle, start_watch, cx)
+    }
+
+    /// The content that `new` describes, with `start_watch` to watch each file it shows.
+    fn with_watch(
+        target: Target,
+        at: Option<Position>,
+        root: &Path,
+        settle: Duration,
+        start_watch: StartWatch,
+        cx: &mut Context<Self>,
+    ) -> PreviewContent {
         let mut content = PreviewContent {
             root: root.to_path_buf(),
             title_row: TitleRow::of(&target, root),
@@ -73,12 +96,12 @@ impl PreviewContent {
             form: MarkdownForm::opening(at),
             at,
             settle,
+            start_watch,
             loading: Task::ready(()),
             following: Task::ready(()),
             watching: Task::ready(()),
         };
-        content.load(Load::Open, cx);
-        content.watch(cx);
+        content.start(cx);
         content
     }
 
@@ -139,18 +162,46 @@ impl PreviewContent {
         self.form = MarkdownForm::opening(None);
         self.preview = None;
         cx.emit(ContentEvent::Body(BodyChange::View));
-        self.load(Load::Open, cx);
-        self.watch(cx);
+        self.start(cx);
     }
 
-    /// Reads the target off the main thread, and says what that does to the body.
+    /// Reads the target for the first time, and starts the watch of a file beside the read, so
+    /// the file shows without waiting for the watch.
+    fn start(&mut self, cx: &mut Context<Self>) {
+        let Target::File(path) = &self.target else {
+            self.watching = Task::ready(());
+            self.load(Load::Open, cx);
+            return;
+        };
+        let path = path.clone();
+        let target = self.target.clone();
+        let root = self.root.clone();
+        let (send_stamp, first_stamp) = oneshot::channel();
+        let read = cx.background_spawn({
+            let path = path.clone();
+            async move {
+                // The stamp comes before the read, so a write during the read counts as a change.
+                // The send fails only once the watch failed, and then nothing compares the stamp.
+                send_stamp.send(watch::FileStamp::read(&path)).ok();
+                preview::load(&target, &root, Load::Open)
+            }
+        });
+        self.show(read, cx);
+        self.watch(path, first_stamp, cx);
+    }
+
+    /// Reads the target off the main thread, and shows it.
     fn load(&mut self, load: Load, cx: &mut Context<Self>) {
         let target = self.target.clone();
         let root = self.root.clone();
+        let read = cx.background_spawn(async move { preview::load(&target, &root, load) });
+        self.show(read, cx);
+    }
+
+    /// Shows what `read` gives, and says what that does to the body.
+    fn show(&mut self, read: Task<Preview>, cx: &mut Context<Self>) {
         self.loading = cx.spawn(async move |this, cx| {
-            let preview = cx
-                .background_spawn(async move { preview::load(&target, &root, load) })
-                .await;
+            let preview = read.await;
             // The update fails only once the preview is closed, and then nothing shows it.
             this.update(cx, |this, cx| {
                 let change = preview::reload(this.preview.as_ref(), &preview, this.form);
@@ -161,35 +212,47 @@ impl PreviewContent {
         });
     }
 
-    /// Watches the file, and reads it again when it changes on disk (`docs/design.md`,
-    /// Sidebar). A diff is read again when the changes list updates instead.
-    fn watch(&mut self, cx: &mut Context<Self>) {
-        let Target::File(path) = &self.target else {
-            self.watching = Task::ready(());
-            return;
-        };
-        let path = path.clone();
+    /// Watches the file at `path`, and reads it again when it changes on disk
+    /// (`docs/design.md`, Sidebar). A change between `first_stamp`, which the first read sends
+    /// before it starts, and the moment the watch is ready may give no event, so the stamps
+    /// show it. A diff is read again when the changes list updates instead.
+    fn watch(
+        &mut self,
+        path: PathBuf,
+        first_stamp: oneshot::Receiver<Option<watch::FileStamp>>,
+        cx: &mut Context<Self>,
+    ) {
         let settle = self.settle;
+        let starting = (self.start_watch)(path.clone());
         self.watching = cx.spawn(async move |this, cx| {
-            let (watcher, mut events) = cx
+            let ((watcher, mut events), stamp) = cx
                 .background_spawn({
                     let path = path.clone();
-                    async move { watch::file_folder(&path) }
+                    async move { (starting.await, watch::FileStamp::read(&path)) }
                 })
                 .await;
             // Without a watch the preview keeps what it shows (`docs/design.md`, Sidebar).
             let Ok(_watcher) = watcher else {
                 return;
             };
+            let executor = cx.background_executor().clone();
+            let start_timer = || executor.timer(settle);
+            let reload = |this: &mut Self, cx: &mut Context<Self>| this.load(Load::Reload, cx);
+            // The first read always sends its stamp, and an error here only reads the file again.
+            if first_stamp.await != Ok(stamp) {
+                watch::settle(&mut events, start_timer).await;
+                if this.update(cx, reload).is_err() {
+                    return;
+                }
+            }
             while watch::next_change(
                 &mut events,
                 |event| watch::is_about(event, &path),
-                || cx.background_executor().timer(settle),
+                start_timer,
             )
             .await
             {
-                let reloads = this.update(cx, |this, cx| this.load(Load::Reload, cx));
-                if reloads.is_err() {
+                if this.update(cx, reload).is_err() {
                     break;
                 }
             }

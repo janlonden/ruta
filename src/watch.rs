@@ -5,6 +5,7 @@
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use anyhow::Context as _;
 use futures::StreamExt;
@@ -16,6 +17,9 @@ use crate::git::Location;
 
 /// The events of a watcher, as `notify` sends them.
 type Events = UnboundedReceiver<notify::Result<notify::Event>>;
+
+/// The watcher of the folder of a file, or why it didn't start, with the receiver of its events.
+pub(crate) type FileWatch = (notify::Result<RecommendedWatcher>, Events);
 
 /// The watch of the folder of the config file, with the folder of the theme files in it, and of
 /// the folders of its links. It watches the folder rather than the file, because many editors
@@ -189,7 +193,7 @@ fn link_target(path: &Path) -> Option<PathBuf> {
 /// # Errors
 ///
 /// Fails when the folder can't be watched, such as when it doesn't exist.
-pub(crate) fn file_folder(path: &Path) -> (notify::Result<RecommendedWatcher>, Events) {
+pub(crate) fn file_folder(path: &Path) -> FileWatch {
     let (sender, events) = unbounded();
     let watcher = notify::recommended_watcher(sender).and_then(|mut watcher| {
         watcher.watch(path.parent().unwrap_or(path), RecursiveMode::NonRecursive)?;
@@ -198,13 +202,34 @@ pub(crate) fn file_folder(path: &Path) -> (notify::Result<RecommendedWatcher>, E
     (watcher, events)
 }
 
-/// Waits for the next of `events` that `wanted` accepts, then for the timer that `settle`
-/// starts, and drops the events that came in the meantime, because an editor, an agent or a
-/// build writes a change in several steps. Returns `false` once the watcher is gone.
+/// The modification time and size of a file, which tell whether it changed while no watch was
+/// ready. They miss a write that keeps the size and falls in the same step of the file system's
+/// clock as the write before it, and a write after which a program sets the old time again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FileStamp {
+    /// `None` when the system has no modification time for the file.
+    modified: Option<SystemTime>,
+    size: u64,
+}
+
+impl FileStamp {
+    /// The stamp of the file at `path`, or of the target of a link there. It is `None` when the
+    /// file is missing or its folder can't be read.
+    pub(crate) fn read(path: &Path) -> Option<FileStamp> {
+        let metadata = std::fs::metadata(path).ok()?;
+        Some(FileStamp {
+            modified: metadata.modified().ok(),
+            size: metadata.len(),
+        })
+    }
+}
+
+/// Waits for the next of `events` that `wanted` accepts, and then until the change settles on
+/// the timer that `timer` starts. Returns `false` once the watcher is gone.
 pub(crate) async fn next_change<F: Future<Output = ()>>(
     events: &mut Events,
     wanted: impl Fn(&notify::Result<notify::Event>) -> bool,
-    settle: impl FnOnce() -> F,
+    timer: impl FnOnce() -> F,
 ) -> bool {
     loop {
         match events.next().await {
@@ -213,9 +238,15 @@ pub(crate) async fn next_change<F: Future<Output = ()>>(
             None => return false,
         }
     }
-    settle().await;
-    while events.try_recv().is_ok() {}
+    settle(events, timer).await;
     true
+}
+
+/// Waits for the timer that `timer` starts after a change, and drops the events that came in the
+/// meantime, because an editor, an agent or a build writes a change in several steps.
+pub(crate) async fn settle<F: Future<Output = ()>>(events: &mut Events, timer: impl FnOnce() -> F) {
+    timer().await;
+    while events.try_recv().is_ok() {}
 }
 
 /// Whether a watcher event may have changed the file at `path`, which the preview shows. An
