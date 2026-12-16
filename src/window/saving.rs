@@ -11,7 +11,7 @@ use crate::confirmation_view::ask_before_ending;
 use crate::ending::Close;
 use crate::grid::TerminalId;
 use crate::pty::Pty;
-use crate::saved::{Restored, SavedWindow, WindowBounds};
+use crate::saved::{Restored, SavedWindow, TerminalStart, WindowBounds};
 use crate::shell_host_connection;
 use crate::shell_program::Shell;
 use crate::sidebar::SidebarState;
@@ -39,17 +39,20 @@ impl RutaWindow {
             let folder = &terminal.folder;
             // A shell that ended since the launch listed it takes its terminal out, as an exit
             // does.
-            let (started, take_out): (_, TakeOut) = if let Some(hosted) = terminal.shell {
-                (ShellToShow::attach(hosted, folder, cx), Arrangement::exit)
-            } else {
-                let file = terminal.terminal_file.as_deref();
-                let start = NewShell {
-                    folder,
-                    shell: this.shell_to_run(None, cx),
-                    size: this.text_size(&this.arrangement, terminal.id, window, cx),
-                    restored: shell_host_connection::take_restored_shell(file, cx),
-                };
-                (this.start_shell(start, cx), Arrangement::close)
+            let (started, take_out): (_, TakeOut) = match terminal.start {
+                TerminalStart::Running(shell) => {
+                    (ShellToShow::attach(shell, folder, cx), Arrangement::exit)
+                }
+                TerminalStart::New { terminal_file } => {
+                    let file = terminal_file.as_deref();
+                    let start = NewShell {
+                        folder,
+                        shell: this.shell_to_run(None, cx),
+                        size: this.text_size(&this.arrangement, terminal.id, window, cx),
+                        restored: shell_host_connection::take_restored_shell(file, cx),
+                    };
+                    (this.start_shell(start, cx), Arrangement::close)
+                }
             };
             match started {
                 Some(started) => {

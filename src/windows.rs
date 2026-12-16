@@ -11,7 +11,7 @@ use gpui::{App, AppContext, Bounds, Global, Task, WindowHandle, point, px, size}
 use crate::actions::{EndAllAndQuit, NewWindow, Quit, Restart};
 use crate::confirmation_view::ask_before_ending;
 use crate::ending::{Confirmation, Ending, Plan, Save, Shells, ShellsAtEnd, Then};
-use crate::saved::{self, RestoredWindow, Saved, SavedWindow};
+use crate::saved::{self, RestoredWindow, Saved, SavedWindow, TerminalStart};
 use crate::settings;
 use crate::shell_host::program_speaks_this_version;
 use crate::shell_host_connection::{
@@ -158,7 +158,10 @@ fn open_restored(saved: &Saved, shell: Shell, cx: &mut App) -> Task<()> {
     let files: Vec<String> = windows
         .iter()
         .flat_map(|window| &window.restored.terminals)
-        .filter_map(|terminal| terminal.terminal_file.clone())
+        .filter_map(|terminal| match &terminal.start {
+            TerminalStart::Running(_) => None,
+            TerminalStart::New { terminal_file } => terminal_file.clone(),
+        })
         .collect();
     if files.is_empty() {
         open_windows(windows, shell, cx);

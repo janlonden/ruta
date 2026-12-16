@@ -135,8 +135,9 @@ impl SavedWindow {
                     home.to_path_buf()
                 },
                 name: saved.name.clone(),
-                shell: saved.shell,
-                terminal_file: None,
+                start: saved
+                    .shell
+                    .map_or(TerminalStart::EMPTY, TerminalStart::Running),
             })
             .collect();
         Restored {
@@ -188,8 +189,7 @@ fn first_launch(size: GridSize, home: &Path) -> Restored {
             id,
             folder: home.to_path_buf(),
             name: None,
-            shell: None,
-            terminal_file: None,
+            start: TerminalStart::EMPTY,
         }],
         home: home.to_path_buf(),
     }
@@ -255,10 +255,13 @@ impl Restored {
     /// grow into the holes, as when a shell exits (`docs/design.md`, Windows and quitting).
     #[must_use]
     pub(crate) fn without_ended_shells(self, is_running: impl Fn(ShellId) -> bool) -> Restored {
-        let (terminals, ended): (Vec<_>, Vec<_>) = self
-            .terminals
-            .into_iter()
-            .partition(|terminal| terminal.shell.is_none_or(&is_running));
+        let (terminals, ended): (Vec<_>, Vec<_>) =
+            self.terminals
+                .into_iter()
+                .partition(|terminal| match terminal.start {
+                    TerminalStart::Running(shell) => is_running(shell),
+                    TerminalStart::New { .. } => true,
+                });
         let arrangement = ended
             .iter()
             .fold(self.arrangement, |arrangement, terminal| {
@@ -280,10 +283,12 @@ impl Restored {
             .terminals
             .into_iter()
             .map(|terminal| RestoredTerminal {
-                shell: None,
-                terminal_file: host
-                    .zip(terminal.shell)
-                    .map(|(host, shell)| file_name(host, shell)),
+                start: match terminal.start {
+                    TerminalStart::Running(shell) => TerminalStart::New {
+                        terminal_file: host.map(|host| file_name(host, shell)),
+                    },
+                    new @ TerminalStart::New { .. } => new,
+                },
                 ..terminal
             })
             .collect();
@@ -304,8 +309,7 @@ impl Restored {
                 id,
                 folder: restored.home.clone(),
                 name: None,
-                shell: Some(shell),
-                terminal_file: None,
+                start: TerminalStart::Running(shell),
             });
             Restored {
                 arrangement,
@@ -316,21 +320,40 @@ impl Restored {
     }
 }
 
-/// A terminal to start for a restored window: the shell of the shell host that it showed, or
-/// an idle shell in `folder`.
+/// What a restored terminal starts with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TerminalStart {
+    /// The shell of the shell host that the saved file records for it. `Saved::restore` gives
+    /// only shells that run.
+    Running(ShellId),
+    /// A new shell in the terminal's folder.
+    New {
+        /// The name of the terminal file whose text shows above the new shell, after a logout
+        /// or a reboot ended the shell that the terminal showed (`docs/design.md`, Windows and
+        /// quitting).
+        terminal_file: Option<String>,
+    },
+}
+
+impl TerminalStart {
+    /// A new shell in an empty terminal.
+    const EMPTY: TerminalStart = TerminalStart::New {
+        terminal_file: None,
+    };
+}
+
+/// A terminal to start for a restored window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RestoredTerminal {
     /// The terminal in the arrangement.
     pub(crate) id: TerminalId,
-    /// The folder its shell starts in when it has no shell of the shell host.
+    /// The folder its new shell starts in, and the folder of a running shell that reported
+    /// none.
     pub(crate) folder: PathBuf,
     /// The title given by a rename.
     pub(crate) name: Option<String>,
-    /// The shell of the shell host that it shows.
-    pub(crate) shell: Option<ShellId>,
-    /// The name of the terminal file whose text shows above the new shell, after a logout or a
-    /// reboot ended the shell that the terminal showed (`docs/design.md`, Windows and quitting).
-    pub(crate) terminal_file: Option<String>,
+    /// The shell it shows.
+    pub(crate) start: TerminalStart,
 }
 
 /// Where a window was on screen, in pixels.

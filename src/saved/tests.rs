@@ -31,6 +31,22 @@ pub(crate) fn hosted(rect: Rect, shell: u64) -> SavedTerminal {
     }
 }
 
+/// The running shell that `terminal` shows, or `None` when it starts a new one.
+fn running_shell(terminal: &RestoredTerminal) -> Option<ShellId> {
+    match terminal.start {
+        TerminalStart::Running(shell) => Some(shell),
+        TerminalStart::New { .. } => None,
+    }
+}
+
+/// The terminal file whose text `terminal` shows above its new shell.
+fn terminal_file(terminal: &RestoredTerminal) -> Option<String> {
+    match &terminal.start {
+        TerminalStart::Running(_) => None,
+        TerminalStart::New { terminal_file } => terminal_file.clone(),
+    }
+}
+
 /// Two saved windows: one with bounds, two terminals, a renamed one, a minimized one and the
 /// sidebar hidden, and one with a single terminal.
 pub(crate) fn two_windows() -> Vec<SavedWindow> {
@@ -163,7 +179,7 @@ fn a_terminal_whose_shell_ended_is_gone_and_its_neighbours_grow_into_the_hole() 
     let kept: Vec<(TerminalId, Option<ShellId>)> = restored
         .terminals
         .iter()
-        .map(|terminal| (terminal.id, terminal.shell))
+        .map(|terminal| (terminal.id, running_shell(terminal)))
         .collect();
     assert_eq!(
         kept,
@@ -196,8 +212,7 @@ fn a_shell_that_the_saved_file_doesnt_list_is_placed_as_a_new_terminal_is() {
             id: TerminalId(2),
             folder: PathBuf::from("/home"),
             name: None,
-            shell: Some(ShellId(7)),
-            terminal_file: None,
+            start: TerminalStart::Running(ShellId(7)),
         })
     );
 }
@@ -214,7 +229,7 @@ fn a_shell_with_no_room_on_the_grid_goes_to_the_minimized_bar() {
     let shells: Vec<Option<u64>> = restored
         .terminals
         .iter()
-        .map(|terminal| Some(terminal.shell?.0))
+        .map(|terminal| Some(running_shell(terminal)?.0))
         .collect();
     assert_eq!(shells, vec![Some(7), Some(8)]);
 }
@@ -253,7 +268,7 @@ fn restored_shells_of(saved: &Saved, host: HostId, running: &[u64]) -> Vec<Vec<O
                 .restored
                 .terminals
                 .iter()
-                .map(|terminal| Some(terminal.shell?.0))
+                .map(|terminal| Some(running_shell(terminal)?.0))
                 .collect()
         })
         .collect()
@@ -329,7 +344,7 @@ fn terminal_files(saved: &Saved, running: Option<&RunningShells>) -> Vec<Vec<Opt
                 .restored
                 .terminals
                 .iter()
-                .map(|terminal| terminal.terminal_file.clone())
+                .map(terminal_file)
                 .collect()
         })
         .collect()
@@ -409,7 +424,7 @@ fn a_launch_without_a_shell_host_starts_a_new_shell_in_each_saved_folder() {
         None,
     );
     assert_eq!(restored.len(), 1);
-    assert_eq!(restored[0].restored.terminals[0].shell, None);
+    assert_eq!(running_shell(&restored[0].restored.terminals[0]), None);
 }
 
 #[test]
@@ -482,22 +497,25 @@ fn a_rebuilt_window_has_the_saved_rectangles_focus_folders_names_and_minimized_b
                 id: TerminalId(1),
                 folder: folder(TerminalId(1)),
                 name: None,
-                shell: None,
-                terminal_file: None,
+                start: TerminalStart::New {
+                    terminal_file: None
+                },
             },
             RestoredTerminal {
                 id: TerminalId(2),
                 folder: folder(TerminalId(2)),
                 name: None,
-                shell: None,
-                terminal_file: None,
+                start: TerminalStart::New {
+                    terminal_file: None
+                },
             },
             RestoredTerminal {
                 id: TerminalId(3),
                 folder: folder(TerminalId(3)),
                 name: Some("server".into()),
-                shell: None,
-                terminal_file: None,
+                start: TerminalStart::New {
+                    terminal_file: None
+                },
             },
         ]
     );
@@ -709,8 +727,9 @@ fn assert_first_launch(restored: &Restored) {
             id: TerminalId(1),
             folder: PathBuf::from("/home"),
             name: None,
-            shell: None,
-            terminal_file: None,
+            start: TerminalStart::New {
+                terminal_file: None
+            },
         }]
     );
 }
