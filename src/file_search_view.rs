@@ -14,7 +14,7 @@ use crate::cancel::{self, Cancel};
 use crate::file_search::{self, FileSearch, Files, LIMIT, Reading};
 use crate::git::Location;
 use crate::list::{Scroll, shown_rows};
-use crate::list_view::{ListView, QueryField, chosen_on_click, with_list_keys, with_wheel};
+use crate::list_view::{ListEmitter, QueryField, chosen_on_click, with_list_keys, with_wheel};
 use crate::list_view::{folder_cell, frame, name_and_folder, name_cell, row};
 use crate::look;
 
@@ -110,7 +110,7 @@ impl FileSearchView {
     }
 }
 
-impl ListView for FileSearchView {
+impl ListEmitter for FileSearchView {
     type List = FileSearch;
     type Event = FileSearchEvent;
 

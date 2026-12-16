@@ -1,9 +1,10 @@
-//! The rows of the settings sheet, its query and selection, from `docs/design.md`, section
-//! "Settings sheet". Its children hold the value each row shows, what Enter and a typed value
-//! ask of the sheet, and the value it writes. This module is in the pure core. A row is a key of the config file, and a later key gets
-//! its row by a variant of `Setting` and an arm in each `match` on it.
+//! The rows of the settings sheet, its query and selection, the row whose text field is open and
+//! the text it refused last, from `docs/design.md`, section "Settings sheet". Its children hold
+//! the value each row shows, what Enter and a typed value ask of the sheet, the steps of an edit
+//! and the value it writes. This module is in the pure core. A row is a key of the config file,
+//! and a later key gets its row by a variant of `Setting` and an arm in each `match` on it.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use crate::command::Platform;
 use crate::config;
@@ -12,10 +13,13 @@ use crate::list::List;
 use crate::themes::Appearance;
 
 mod change;
+mod edit;
 mod value;
 mod written;
 
-pub(crate) use change::{Commit, Step, commit, enter};
+pub(crate) use change::Step;
+use change::{Commit, commit, enter};
+pub(crate) use edit::{Answer, Input};
 use value::mode_index;
 pub(crate) use value::{Defaults, Shown, Value, problem, value};
 pub(crate) use written::Written;
@@ -188,12 +192,25 @@ pub(crate) enum Row {
     OpenConfig,
 }
 
-/// The rows that match the query, and the selected one.
+/// The rows that match the query, the selected one, and where an edit of a row's text stands.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Sheet {
     platform: Platform,
     rows: Vec<Row>,
     selected: usize,
+    /// Present while a row's text field is open.
+    editing: Option<Editing>,
+    /// The row whose typed text the sheet didn't write last, and why, until the sheet writes a
+    /// value. The problem is in an `Arc`, which the sheet draws on every frame without a copy.
+    refused: Option<(Setting, Arc<str>)>,
+}
+
+/// The row whose text field is open.
+#[derive(Clone, Debug, PartialEq)]
+struct Editing {
+    setting: Setting,
+    /// The text the row showed when the field opened, which the field starts with.
+    shown: String,
 }
 
 /// An empty sheet, which only holds a view's place while a method takes its sheet by value.
@@ -203,6 +220,8 @@ impl Default for Sheet {
             platform: Platform::current(),
             rows: Vec::new(),
             selected: 0,
+            editing: None,
+            refused: None,
         }
     }
 }
@@ -212,8 +231,7 @@ impl Sheet {
     pub(crate) fn new(platform: Platform) -> Sheet {
         Sheet {
             platform,
-            rows: Vec::new(),
-            selected: 0,
+            ..Sheet::default()
         }
         .with_query("")
     }
@@ -257,9 +275,30 @@ impl Sheet {
             .unwrap_or(Row::OpenConfig)
     }
 
+    /// The row whose text field is open, and the text that the field starts with.
+    pub(crate) fn editing(&self) -> Option<(Setting, &str)> {
+        self.editing
+            .as_ref()
+            .map(|editing| (editing.setting, editing.shown.as_str()))
+    }
+
+    /// The problem that the row of `setting` shows: why the sheet didn't write the last text
+    /// typed into it, or else `checked`, the config check's problem with its key.
+    pub(crate) fn problem<'a>(
+        &'a self,
+        setting: Setting,
+        checked: Option<&'a Arc<str>>,
+    ) -> Option<&'a Arc<str>> {
+        self.refused
+            .as_ref()
+            .filter(|(refused, _)| *refused == setting)
+            .map(|(_, problem)| problem)
+            .or(checked)
+    }
+
     /// The sheet with `row` selected, as a click on it selects it.
     #[must_use]
-    pub(crate) fn select(self, row: Row) -> Sheet {
+    fn select(self, row: Row) -> Sheet {
         let selected = self
             .rows
             .iter()

@@ -1,0 +1,204 @@
+//! Tests of the steps of an edit in the settings sheet: what a key, a click and the keyboard
+//! leaving a field ask of the sheet while a row's field is open.
+
+use super::*;
+
+fn config() -> Config {
+    Config::defaults(Platform::MacOs)
+}
+
+/// The sheet after `input`, with `typed` in the open field, and its answer.
+fn answer(sheet: Sheet, input: Input, typed: &str) -> (Sheet, Answer) {
+    sheet.answer(input, typed, &config(), &defaults())
+}
+
+/// The sheet with the field of the font size open, as Enter on its row opens it.
+fn editing_the_font_size() -> Sheet {
+    let sheet = Sheet::new(Platform::MacOs).select_next();
+    let (sheet, _) = answer(sheet, Input::Key(Key::Confirm), "");
+    sheet
+}
+
+/// Why `sheet` didn't write the last text typed into the row of `setting`.
+fn refusal(sheet: &Sheet, setting: Setting) -> Option<&str> {
+    sheet.problem(setting, None).map(AsRef::as_ref)
+}
+
+/// An answer that writes the font size 14 from the field that closed, and then asks `step`.
+fn writes_14_then(step: Step) -> Answer {
+    Answer {
+        field: Some((Setting::FontSize, Written::Integer(14))),
+        step,
+    }
+}
+
+#[test]
+fn enter_opens_a_field_with_the_rows_value_and_enter_writes_its_text() {
+    let sheet = Sheet::new(Platform::MacOs).select_next();
+    assert_eq!(sheet.editing(), None);
+    let (sheet, opened) = answer(sheet, Input::Key(Key::Confirm), "");
+    assert_eq!(opened, Answer::of(Step::Edit(Setting::FontSize)));
+    assert_eq!(sheet.editing(), Some((Setting::FontSize, "12")));
+
+    let (sheet, written) = answer(sheet, Input::Key(Key::Confirm), "14");
+    assert_eq!(written, writes_14_then(Step::Redraw));
+    assert_eq!(sheet.editing(), None);
+    assert_eq!(sheet.selected(), Row::Setting(Setting::FontSize));
+}
+
+#[test]
+fn escape_closes_a_field_without_a_write_and_a_second_escape_closes_the_sheet() {
+    let (sheet, cancelled) = answer(editing_the_font_size(), Input::Key(Key::Dismiss), "14");
+    assert_eq!(cancelled, Answer::of(Step::Redraw));
+    assert_eq!(sheet.editing(), None);
+    assert_eq!(sheet.selected(), Row::Setting(Setting::FontSize));
+
+    let (_, dismissed) = answer(sheet, Input::Key(Key::Dismiss), "");
+    assert_eq!(dismissed, Answer::of(Step::Dismiss));
+}
+
+#[test]
+fn escape_drops_a_text_that_the_sheet_would_refuse_without_a_problem() {
+    let (sheet, _) = answer(editing_the_font_size(), Input::Key(Key::Dismiss), "big");
+    assert_eq!(refusal(&sheet, Setting::FontSize), None);
+}
+
+#[test]
+fn an_arrow_key_writes_a_field_and_moves_on() {
+    let (sheet, down) = answer(editing_the_font_size(), Input::Key(Key::Next), "14");
+    assert_eq!(down, writes_14_then(Step::Redraw));
+    assert_eq!(sheet.editing(), None);
+    assert_eq!(sheet.selected(), Row::Setting(Setting::ThemeMode));
+
+    let (sheet, up) = answer(editing_the_font_size(), Input::Key(Key::Previous), "14");
+    assert_eq!(up, writes_14_then(Step::Redraw));
+    assert_eq!(sheet.editing(), None);
+    assert_eq!(sheet.selected(), Row::Setting(Setting::FontFamily));
+}
+
+#[test]
+fn a_click_on_another_row_writes_a_field_selects_the_row_and_acts_on_it() {
+    let click = |setting| {
+        let input = Input::Click(Row::Setting(setting));
+        answer(editing_the_font_size(), input, "14")
+    };
+    // A switch writes its other value after the field's.
+    let (sheet, switched) = click(Setting::CheckForUpdates);
+    let write = Step::Write(Setting::CheckForUpdates, Written::Bool(false));
+    assert_eq!(switched, writes_14_then(write));
+    assert_eq!(sheet.editing(), None);
+    assert_eq!(sheet.selected(), Row::Setting(Setting::CheckForUpdates));
+
+    // A text row opens its own field.
+    let (sheet, opened) = click(Setting::Editor);
+    assert_eq!(opened, writes_14_then(Step::Edit(Setting::Editor)));
+    assert_eq!(sheet.editing(), Some((Setting::Editor, "${EDITOR:-vi}")));
+    assert_eq!(sheet.selected(), Row::Setting(Setting::Editor));
+
+    let (_, themes) = click(Setting::ThemeDark);
+    assert_eq!(themes, writes_14_then(Step::ChooseTheme(Appearance::Dark)));
+    let (sheet, file) = answer(editing_the_font_size(), Input::Click(Row::OpenConfig), "14");
+    assert_eq!(file, writes_14_then(Step::OpenConfig));
+    assert_eq!(sheet.selected(), Row::OpenConfig);
+}
+
+#[test]
+fn the_keyboard_leaving_a_field_writes_it() {
+    let (sheet, left) = answer(editing_the_font_size(), Input::Blur, "14");
+    assert_eq!(left, writes_14_then(Step::Redraw));
+    assert_eq!(sheet.editing(), None);
+    assert_eq!(sheet.selected(), Row::Setting(Setting::FontSize));
+}
+
+#[test]
+fn a_refused_text_closes_the_field_without_a_write_and_is_the_rows_problem_until_a_write() {
+    let problem = "font.size must be a number, not big";
+    for input in [
+        Input::Key(Key::Confirm),
+        Input::Key(Key::Next),
+        Input::Blur,
+        Input::Click(Row::Setting(Setting::Editor)),
+    ] {
+        let (sheet, refused) = answer(editing_the_font_size(), input, "big");
+        assert_eq!(refused.field, None, "{input:?}");
+        assert_eq!(
+            refusal(&sheet, Setting::FontSize),
+            Some(problem),
+            "{input:?}"
+        );
+        assert_eq!(refusal(&sheet, Setting::Editor), None, "{input:?}");
+        assert_ne!(sheet.editing().map(|(row, _)| row), Some(Setting::FontSize));
+    }
+
+    // The problem stays while the selection moves and while the row is edited again.
+    let (sheet, _) = answer(editing_the_font_size(), Input::Key(Key::Confirm), "big");
+    let (sheet, _) = answer(sheet, Input::Key(Key::Next), "");
+    let (sheet, _) = answer(sheet, Input::Click(Row::Setting(Setting::FontSize)), "");
+    assert_eq!(sheet.editing(), Some((Setting::FontSize, "12")));
+    assert_eq!(refusal(&sheet, Setting::FontSize), Some(problem));
+    // A write of the field ends it.
+    let (written, _) = answer(sheet.clone(), Input::Key(Key::Confirm), "14");
+    assert_eq!(refusal(&written, Setting::FontSize), None);
+    // So does a write of another row.
+    let switch = Input::Click(Row::Setting(Setting::CheckForUpdates));
+    let (switched, _) = answer(sheet, switch, "12");
+    assert_eq!(refusal(&switched, Setting::FontSize), None);
+}
+
+#[test]
+fn a_field_with_the_text_the_row_showed_closes_without_a_write() {
+    let (sheet, unchanged) = answer(editing_the_font_size(), Input::Key(Key::Confirm), "12");
+    assert_eq!(unchanged, Answer::of(Step::Redraw));
+    assert_eq!(sheet.editing(), None);
+}
+
+#[test]
+fn a_click_on_the_row_of_the_open_field_writes_it_and_opens_it_again() {
+    let click = Input::Click(Row::Setting(Setting::FontSize));
+    let (sheet, again) = answer(editing_the_font_size(), click, "14");
+    assert_eq!(again, writes_14_then(Step::Edit(Setting::FontSize)));
+    // The reload of the file hasn't applied the write yet, so the row still shows 12.
+    assert_eq!(sheet.editing(), Some((Setting::FontSize, "12")));
+}
+
+#[test]
+fn without_a_field_a_key_and_a_click_do_what_they_do_in_every_list() {
+    let sheet = Sheet::new(Platform::MacOs);
+    let (moved, down) = answer(sheet.clone(), Input::Key(Key::Next), "");
+    assert_eq!(down, Answer::of(Step::Redraw));
+    assert_eq!(moved.selected(), Row::Setting(Setting::FontSize));
+
+    let (_, dismissed) = answer(sheet.clone(), Input::Key(Key::Dismiss), "");
+    assert_eq!(dismissed, Answer::of(Step::Dismiss));
+
+    let click = Input::Click(Row::Setting(Setting::ThemeMode));
+    let (clicked, written) = answer(sheet.clone(), click, "");
+    let light = Step::Write(Setting::ThemeMode, Written::Text("light".into()));
+    assert_eq!(written, Answer::of(light));
+    assert_eq!(clicked.selected(), Row::Setting(Setting::ThemeMode));
+
+    let (same, left) = answer(sheet.clone(), Input::Blur, "");
+    assert_eq!(left, Answer::of(Step::Redraw));
+    assert_eq!(same, sheet);
+}
+
+#[test]
+fn a_refused_text_shows_in_place_of_the_config_checks_problem_with_the_key() {
+    let checked: Arc<str> = "font.size must be from 6 to 72, not 100".into();
+    let sheet = editing_the_font_size();
+    assert_eq!(
+        sheet.problem(Setting::FontSize, Some(&checked)),
+        Some(&checked)
+    );
+    let (sheet, _) = answer(sheet, Input::Key(Key::Confirm), "big");
+    assert_eq!(
+        sheet
+            .problem(Setting::FontSize, Some(&checked))
+            .map(AsRef::as_ref),
+        Some("font.size must be a number, not big")
+    );
+    assert_eq!(
+        sheet.problem(Setting::Editor, Some(&checked)),
+        Some(&checked)
+    );
+}

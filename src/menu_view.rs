@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use crate::actions::PALETTE_CONTEXT;
-use crate::list_view::{ListView, chosen_on_click, with_list_keys};
+use crate::list_view::{ListEmitter, chosen_on_click, with_list_keys};
 use crate::list_view::{row, with_label_and_key};
 use crate::look::{self, LIST_PADDING, MENU_WIDTH, ROW_HEIGHT};
 use crate::menu::{Choice, Menu};
@@ -51,7 +51,7 @@ impl MenuView {
     }
 }
 
-impl ListView for MenuView {
+impl ListEmitter for MenuView {
     type List = Menu;
     type Event = MenuEvent;
 
