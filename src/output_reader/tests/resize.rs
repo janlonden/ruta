@@ -46,7 +46,11 @@ struct Shown {
 
 impl Shown {
     fn printing(size: Size, output: &str) -> Self {
-        let mut term = new_term(size, SCROLLBACK, VoidListener);
+        Shown::with_scrollback(SCROLLBACK, size, output)
+    }
+
+    fn with_scrollback(scrollback: usize, size: Size, output: &str) -> Self {
+        let mut term = new_term(size, scrollback, VoidListener);
         let mut parser: Processor<StdSyncHandler> = Processor::new();
         parser.advance(&mut term, output.as_bytes());
         Shown {
@@ -309,6 +313,35 @@ fn a_saved_cursor_stays_on_its_line() {
     assert_eq!(shown.cursor(), (5, 2, false));
 }
 
+// The reflow drops the oldest rows past the size of the scrollback, so the start of such a line
+// is gone.
+#[test]
+fn a_narrower_terminal_keeps_a_top_row_inside_a_line_longer_than_the_scrollback() {
+    let line: String = (0..3_000).map(narrow).collect();
+    let start = size(40, 10);
+    let output = format!("{line}\x1b[6;1H\x1b[J\x1b[8;1Hprompt");
+    let before = Shown::with_scrollback(80, start, &output);
+    let top = before.rows()[0].chars().next().unwrap();
+
+    let shown = before.resized(37, 10);
+    assert!(shown.rows()[0].contains(top), "{:?}", shown.rows());
+    let (row, column, _) = shown.cursor();
+    assert_eq!(shown.rows()[row as usize], "prompt");
+    assert_eq!(column, 6);
+}
+
+// A saved cursor wraps no blanks, because nothing shows where it is.
+#[test]
+fn a_saved_cursor_past_the_new_width_stops_at_the_right_edge_of_its_row() {
+    let older = numbered("older", 30);
+    let output = format!("{older}\x1b[H\x1b[2JName:\r\nunder\x1b[1;101H\x1b7\x1b[4;1H");
+    let shown = Shown::printing(size(120, 24), &output)
+        .resized(61, 24)
+        .after("\x1b84");
+    assert_eq!(shown.rows()[1], "under");
+    assert_eq!(shown.rows()[0], format!("Name:{:55}4", ""));
+}
+
 /// The wide character number `n`, each a character of its own.
 fn wide(n: u32) -> char {
     char::from_u32(0x4E00 + n).unwrap()
@@ -395,7 +428,9 @@ fn generated_resizes_keep_the_top_row_and_the_cursor_on_their_characters() {
             "\x1b[{};1H\x1b[J\x1b[{saved};{column}H\x1b7\x1b[{row};{column}H",
             used + 1
         );
-        let mut shown = Shown::printing(start, &output);
+        // A small scrollback drops the oldest rows.
+        let scrollback = if random.one_in(3) { 20 } else { SCROLLBACK };
+        let mut shown = Shown::with_scrollback(scrollback, start, &output);
         for _ in 0..=random.below(3) {
             let before = shown.scrolled_back(random.below(5) as i32 - 2);
             let grid = before.term.grid();
@@ -461,6 +496,7 @@ fn generated_resizes_keep_the_top_row_and_the_cursor_on_their_characters() {
                 );
             }
             if let Some((last, gap)) = gap
+                && row_after(Some(last)).is_some()
                 && grid.cursor.point.line > 0
             {
                 assert_eq!(gap_after(&shown.term, last), gap, "{name}: the blanks");

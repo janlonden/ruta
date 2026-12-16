@@ -13,25 +13,17 @@ use alacritty_terminal::term::cell::{Cell, Flags};
 
 use crate::terminal_size::Size;
 
-/// A place in the lines of a terminal, counted up from the last row in use, because the reflow
-/// keeps the order of the lines and wraps each one again.
+/// A place in the lines of a terminal, counted up from the last row in use and back from the
+/// end of the text in its line. The reflow keeps the order of the lines and of the text in
+/// each, and drops only the oldest rows, when the scrollback is full.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Place {
     /// How many lines start between the place's row and the last row in use, which is included.
     starts_below: usize,
-    /// How many character cells of the place's line lie before it, without the spacers that
-    /// fill a row whose last column has no room for a wide character.
-    cells_before: usize,
-}
-
-impl Place {
-    /// The place of the cell before this one in its line.
-    fn cell_before(self) -> Option<Place> {
-        Some(Place {
-            cells_before: self.cells_before.checked_sub(1)?,
-            ..self
-        })
-    }
+    /// How many character cells lie from the place to the end of its line's text, without the
+    /// spacers that fill a row whose last column has no room for a wide character. Below 0 for
+    /// a place in the blanks after the text.
+    cells_to_end: isize,
 }
 
 /// Where the cursor is that a program saved, as with `ESC 7`.
@@ -49,8 +41,9 @@ struct Kept {
     empty_rows: usize,
     top: Place,
     cursor: Place,
-    /// What the cell before the cursor held, when it is a blank that the reflow would drop.
-    blank_before_cursor: Option<char>,
+    /// The cell before the cursor and what it held, when it is a blank that the reflow would
+    /// drop.
+    blank_before_cursor: Option<(Place, char)>,
     saved_cursor: SavedCursor,
     /// The first row that the view shows, when it is scrolled back.
     view: Option<Place>,
@@ -92,6 +85,22 @@ pub(super) fn resize<L: EventListener>(
     }
 }
 
+/// The marks that make alacritty join the row under a row to its line in a reflow: a wrap, and
+/// the spacer of a wide character that wraps.
+const JOINS: Flags = Flags::WRAPLINE.union(Flags::LEADING_WIDE_CHAR_SPACER);
+
+/// Removes the marks before the last column on the screen of `grid`, which an earlier resize can
+/// leave there. alacritty would join two lines that are apart, and counts an empty row with one
+/// as a row with text.
+fn remove_stale_joins(grid: &mut Grid<Cell>) {
+    let last_column = grid.last_column();
+    for line in (0..grid.screen_lines() as i32).map(Line) {
+        for cell in &mut grid[line][..last_column] {
+            cell.flags.remove(JOINS);
+        }
+    }
+}
+
 /// The character that stands in for a blank during a reflow. No frame shows it.
 const STAND_IN: char = '.';
 
@@ -102,19 +111,21 @@ const STAND_IN: char = '.';
 // leaves an empty row in a line that it takes the cursor out of (`docs/facts.md`,
 // alacritty_terminal). On the last row the cursor changes nothing above it.
 fn prepare(grid: &mut Grid<Cell>) -> Option<Kept> {
+    remove_stale_joins(grid);
     let empty_rows = empty_rows(grid);
     if empty_rows == 0 {
         return None;
     }
     let bottom = grid.bottommost_line();
     let last = bottom - empty_rows;
-    // alacritty joins the row after a wrap, or after the spacer of a wide character that wraps,
-    // to the line, and the row here is an empty one. An earlier resize can leave such a mark
-    // before the last column. The places count the cells without the marks.
-    for cell in &mut grid[last] {
-        cell.flags
-            .remove(Flags::WRAPLINE | Flags::LEADING_WIDE_CHAR_SPACER);
-    }
+    // The row under the last one in use is empty, so its line ends there.
+    let last_column = grid.last_column();
+    grid[last][last_column].flags.remove(JOINS);
+    // The reflow drops the blanks at the end of a line. A character in the last one before the
+    // cursor makes it wrap them, as alacritty does for a cursor that isn't parked.
+    let blank = cell_before_cursor(grid).filter(|&cell| grid[cell].is_empty());
+    let blank = blank.map(|cell| (cell, mem::replace(&mut grid[cell].c, STAND_IN)));
+
     let offset = grid.display_offset() as i32;
     let start_of = |line| place(grid, last, Point::new(Line(line), Column(0)));
     let saved = &grid.saved_cursor;
@@ -128,23 +139,14 @@ fn prepare(grid: &mut Grid<Cell>) -> Option<Kept> {
             saved.input_needs_wrap,
         ))
     };
-    let mut kept = Kept {
+    let kept = Kept {
         empty_rows,
         top: start_of(0),
         cursor: cursor_place(grid, last, grid.cursor.point, grid.cursor.input_needs_wrap),
-        blank_before_cursor: None,
+        blank_before_cursor: blank.map(|(cell, held)| (place(grid, last, cell), held)),
         saved_cursor,
         view: (offset > 0).then(|| start_of(-offset)),
     };
-    // The reflow drops the blanks at the end of a line. A character in the last one before the
-    // cursor makes it wrap them, as alacritty does for a cursor that isn't parked.
-    if let Some(before) = kept.cursor.cell_before() {
-        let (before, _) = point(grid, last, before);
-        let cell = &mut grid[before];
-        if cell.is_empty() {
-            kept.blank_before_cursor = Some(mem::replace(&mut cell.c, STAND_IN));
-        }
-    }
     grid.cursor.point = Point::new(bottom, Column(0));
     grid.cursor.input_needs_wrap = false;
     Some(kept)
@@ -158,10 +160,6 @@ fn keep(grid: &mut Grid<Cell>, kept: Kept) -> i32 {
     let top = point(grid, last, kept.top).0.line;
     let view = kept.view.map(|view| point(grid, last, view).0.line);
     let (cursor, waits) = point(grid, last, kept.cursor);
-    if let Some((blank, before)) = kept.blank_before_cursor.zip(kept.cursor.cell_before()) {
-        let (before, _) = point(grid, last, before);
-        grid[before].c = blank;
-    }
     let (saved, saved_waits) = match kept.saved_cursor {
         SavedCursor::InUse(place) => point(grid, last, place),
         // The reflow has kept its column on the screen.
@@ -170,6 +168,11 @@ fn keep(grid: &mut Grid<Cell>, kept: Kept) -> i32 {
             grid.saved_cursor.input_needs_wrap,
         ),
     };
+    // The places count the stand-in as text, so it goes last.
+    if let Some((cell, held)) = kept.blank_before_cursor {
+        let (cell, _) = point(grid, last, cell);
+        grid[cell].c = held;
+    }
     let cursor_after = |up: i32| Point::new((cursor.line - up).max(Line(0)), cursor.column);
     grid.cursor.point = cursor_after(0);
     let up = if top < 0 {
@@ -217,18 +220,23 @@ fn empty_rows(grid: &Grid<Cell>) -> usize {
 
 /// The place of `point` in the lines of `grid`, whose last row in use is `last`.
 fn place(grid: &Grid<Cell>, last: Line, point: Point) -> Place {
-    let start = line_start(grid, point.line);
-    let rows_before: usize = (start.0..point.line.0)
-        .map(|line| text_columns(grid, Line(line)).count())
-        .sum();
+    let cells_between = |from: Line, to: Line| -> isize {
+        let cells: usize = (from.0..to.0).map(|row| cells_in(grid, Line(row))).sum();
+        cells as isize
+    };
     let cells_in_row = text_columns(grid, point.line)
         .take_while(|&column| column < point.column)
-        .count();
+        .count() as isize;
+    let end = text_end(grid, line_end(grid, last, point.line));
+    // The blanks after the text can fill rows of their own, so the point can be on a later row.
+    // One of the two ranges is empty.
+    let rows_between = cells_between(point.line, end.row) - cells_between(end.row, point.line);
+    let cells_to_end = end.cells as isize + rows_between - cells_in_row;
     Place {
         starts_below: (point.line.0 + 1..=last.0)
             .filter(|&line| starts_line(grid, Line(line)))
             .count(),
-        cells_before: rows_before + cells_in_row,
+        cells_to_end,
     }
 }
 
@@ -237,33 +245,94 @@ fn place(grid: &Grid<Cell>, last: Line, point: Point) -> Place {
 fn cursor_place(grid: &Grid<Cell>, last: Line, point: Point, waits: bool) -> Place {
     let place = place(grid, last, point);
     Place {
-        cells_before: place.cells_before + usize::from(waits),
+        cells_to_end: place.cells_to_end - isize::from(waits),
         ..place
     }
 }
 
+/// The cell before the cursor of `grid` in its line.
+fn cell_before_cursor(grid: &Grid<Cell>) -> Option<Point> {
+    let Point { line, column } = grid.cursor.point;
+    if grid.cursor.input_needs_wrap {
+        Some(grid.cursor.point)
+    } else if column > 0 {
+        Some(Point::new(line, column - 1))
+    } else {
+        (!starts_line(grid, line)).then(|| Point::new(line - 1_i32, grid.last_column()))
+    }
+}
+
 /// Where `place` is in `grid`, whose last row in use is `last` and which may have other columns
-/// than the grid that `place` was taken from, and whether it lies past the last column there, as
-/// a cursor that waits at the right edge.
+/// than the grid that `place` was taken from, and whether a cursor there waits at the right
+/// edge, after text that fills the row. A place in blanks that the reflow dropped is at the
+/// edge, and one in text that it dropped is at the start of what is left of the line.
 fn point(grid: &Grid<Cell>, last: Line, place: Place) -> (Point, bool) {
-    let start = (0..place.starts_below).fold(line_start(grid, last), |start, _| {
-        if start <= grid.topmost_line() {
-            start
-        } else {
-            line_start(grid, start - 1)
-        }
+    let line_end = (0..place.starts_below).fold(last, |end, _| {
+        (line_start(grid, end) - 1_i32).max(grid.topmost_line())
     });
-    let (mut row, mut cells) = (start, place.cells_before);
-    loop {
-        if let Some(column) = text_columns(grid, row).nth(cells) {
-            return (Point::new(row, column), false);
-        }
-        if row >= last || starts_line(grid, row + 1) {
-            return (Point::new(row, grid.last_column()), true);
-        }
-        cells -= text_columns(grid, row).count();
+    let end = text_end(grid, line_end);
+    let (mut row, mut cells) = (end.row, end.cells as isize - place.cells_to_end);
+    while cells < 0 && !starts_line(grid, row) {
+        row -= 1;
+        cells += cells_in(grid, row) as isize;
+    }
+    while row < line_end && cells >= cells_in(grid, row) as isize {
+        cells -= cells_in(grid, row) as isize;
         row += 1;
     }
+    match text_columns(grid, row).nth(cells.max(0) as usize) {
+        Some(column) => (Point::new(row, column), false),
+        None => (Point::new(row, grid.last_column()), place.cells_to_end >= 0),
+    }
+}
+
+/// Where the text of a line ends.
+struct TextEnd {
+    row: Line,
+    /// How many character cells of the row the text takes.
+    cells: usize,
+}
+
+/// The end of the text in the line of `grid` whose last row is `line_end`, without the blanks
+/// after it. Both it and a place are near the line's end, so a line as long as the scrollback
+/// takes no walk through all of it.
+fn text_end(grid: &Grid<Cell>, line_end: Line) -> TextEnd {
+    let mut row = line_end;
+    loop {
+        let cells = text_columns(grid, row)
+            .enumerate()
+            .filter(|&(_, column)| holds_text(&grid[row][column]))
+            .last()
+            .map_or(0, |(index, _)| index + 1);
+        if cells > 0 || starts_line(grid, row) {
+            return TextEnd { row, cells };
+        }
+        row -= 1;
+    }
+}
+
+/// The last row of the line that holds `line`, at most `last`.
+fn line_end(grid: &Grid<Cell>, last: Line, line: Line) -> Line {
+    (line.0..last.0)
+        .map(Line)
+        .find(|&row| starts_line(grid, row + 1))
+        .unwrap_or(last)
+}
+
+/// How many character cells the row `line` has without its spacer.
+fn cells_in(grid: &Grid<Cell>, line: Line) -> usize {
+    text_columns(grid, line).count()
+}
+
+/// Whether `cell` is more than a blank. The mark of a wrap doesn't count, because it moves in a
+/// reflow.
+fn holds_text(cell: &Cell) -> bool {
+    if !cell.flags.contains(Flags::WRAPLINE) {
+        return !cell.is_empty();
+    }
+    let mut unmarked = cell.clone();
+    unmarked.flags.remove(Flags::WRAPLINE);
+    !unmarked.is_empty()
 }
 
 /// The columns of the row `line` without the spacer that fills the last one when a wide
