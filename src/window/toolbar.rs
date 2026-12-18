@@ -46,13 +46,17 @@ impl RutaWindow {
         let update_label = updates::offer(cx).map(|offer| SharedString::from(offer.button_label()));
         let palette_key = shown_key(&CommandPalette, &self.focus_handle, window);
         let sidebar_key = shown_key(&ToggleSidebar, &self.focus_handle, window);
+        let key_beside_sidebar_button = sidebar_key.clone().filter(|_| self.keys_bar.is_shown());
         let offers_notifications = claude_notifications::shows_button(cx);
         let viewport = f32::from(window.viewport_size().width);
         let grid = self.grid_frame(sidebar_width, window, cx).insets();
         let window_buttons_at_left = has_window_buttons_at_left(window);
         let sizes = Sizes {
             grid_middle: (grid.left + viewport - grid.right) / 2.,
-            sidebar_button_end: look::sidebar_button_end(window_buttons_at_left, cx),
+            sidebar_button_end: look::sidebar_button_end(window_buttons_at_left, cx)
+                + key_beside_sidebar_button
+                    .as_ref()
+                    .map_or(0., |key| GAP + look::key_caps_width(key, window, cx)),
             buttons_end: viewport - window_buttons::width() - BOX_SPACING,
             field_width: look::scaled(PALETTE_FIELD_WIDTH, cx),
             spacing: BOX_SPACING,
@@ -106,16 +110,13 @@ impl RutaWindow {
                     .flex()
                     .items_center()
                     .gap(px(GAP))
-                    .child(Self::render_sidebar_button(sidebar_key.clone(), cx))
-                    .when_some(
-                        sidebar_key.filter(|_| self.keys_bar.is_shown()),
-                        |button, key| {
-                            button.child(
-                                look::key_caps(&key, CapsOn::Surface, cx)
-                                    .debug_selector(|| "sidebar-button-key".into()),
-                            )
-                        },
-                    ),
+                    .child(Self::render_sidebar_button(sidebar_key, cx))
+                    .when_some(key_beside_sidebar_button, |button, key| {
+                        button.child(
+                            look::key_caps(&key, CapsOn::Surface, cx)
+                                .debug_selector(|| "sidebar-button-key".into()),
+                        )
+                    }),
             )
             .children(fit.field.map(|field| {
                 Self::render_palette_field(field, shown, &sizes, &wanted, cx)

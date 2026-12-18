@@ -9,7 +9,7 @@ use gpui::{
 
 use super::RutaWindow;
 use crate::command::Platform;
-use crate::keys_bar::{self, HOLD, KeysBar};
+use crate::keys_bar::{self, HOLD, Input, KeysBar};
 use crate::look::{self, BAR_GAP, BAR_PADDING_Y, CapsOn, GAP, KEYS_BAR_PADDING_X, SHEET_MARGIN};
 use crate::settings;
 use crate::terminal_view::modifiers;
@@ -29,19 +29,28 @@ impl RutaWindow {
         self.set_keys_bar(next, window, cx);
     }
 
-    /// Hides the bar on the next key in `window`, before the key acts. GPUI hands a key that a
-    /// binding takes to no key listener, so the window intercepts the keys of every window and
-    /// follows its own.
-    pub(super) fn hide_keys_bar_on_keys(window: &Window, cx: &mut Context<Self>) -> Subscription {
+    /// Follows the keys in `window`, before each acts. GPUI hands a key that a binding takes to
+    /// no key listener, so the window intercepts the keys of every window and follows its own.
+    /// GPUI also sends the release of a lone modifier through here.
+    pub(super) fn keys_bar_follows_keys(window: &Window, cx: &mut Context<Self>) -> Subscription {
         let this = cx.weak_entity();
         let window_id = window.window_handle().window_id();
-        cx.intercept_keystrokes(move |_, window, cx| {
+        cx.intercept_keystrokes(move |event, window, cx| {
             if window.window_handle().window_id() != window_id {
                 return;
             }
+            let keystroke = &event.keystroke;
+            let input = if keystroke.is_modifier_key() {
+                Input::LoneModifier
+            } else {
+                Input::KeyOrPress(modifiers(keystroke.modifiers))
+            };
             // The update fails only once the window is closed, and then nothing shows.
-            this.update(cx, |this, cx| this.hide_keys_bar(window, cx))
-                .ok();
+            this.update(cx, |this, cx| {
+                let next = this.keys_bar.after_input(input);
+                this.set_keys_bar(next, window, cx);
+            })
+            .ok();
         })
     }
 
@@ -78,37 +87,37 @@ impl RutaWindow {
     /// The keys bar while it shows, for the grid's column whose padding around the grid is
     /// `padding`: in the middle of the grid, the sheet's margin from its sides, and the sheet's
     /// margin above the window's bottom edge or above the Shelf. The grid's bottom lies a gap
-    /// above the terminals' bottom edges. While the bar shows or waits for the hold, a press of
-    /// any mouse button hides it and goes on to what lies under it, also under a box over the
-    /// grid, whose layer keeps the press from the window's root.
-    pub(super) fn render_keys_bar(&self, padding: Edges<f32>, cx: &Context<Self>) -> Option<Div> {
-        if self.keys_bar == KeysBar::Hidden {
-            return None;
-        }
+    /// above the terminals' bottom edges. A press of any mouse button goes to
+    /// `KeysBar::after_input` and on to what lies under it, also under a box over the grid,
+    /// whose layer keeps the press from the window's root. The bar follows presses also while
+    /// it is hidden, because a press with `⌘` down keeps it hidden.
+    pub(super) fn render_keys_bar(&self, padding: Edges<f32>, cx: &Context<Self>) -> Div {
         let this = cx.entity();
-        let hides_on_press = canvas(
+        let follows_presses = canvas(
             |_, _, _| {},
             move |_, (), window, _| {
-                window.on_mouse_event(move |_: &MouseDownEvent, phase, window, cx| {
+                window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
                     if phase.capture() {
-                        this.update(cx, |this, cx| this.hide_keys_bar(window, cx));
+                        let input = Input::KeyOrPress(modifiers(event.modifiers));
+                        this.update(cx, |this, cx| {
+                            let next = this.keys_bar.after_input(input);
+                            this.set_keys_bar(next, window, cx);
+                        });
                     }
                 });
             },
         );
-        Some(
-            div()
-                .absolute()
-                .left(px(padding.left + SHEET_MARGIN))
-                .right(px(padding.right + SHEET_MARGIN))
-                .bottom(px(padding.bottom + SHEET_MARGIN - GAP))
-                .flex()
-                .justify_center()
-                .child(hides_on_press)
-                .when(self.keys_bar.is_shown(), |place| {
-                    place.child(Self::keys_bar(cx))
-                }),
-        )
+        div()
+            .absolute()
+            .left(px(padding.left + SHEET_MARGIN))
+            .right(px(padding.right + SHEET_MARGIN))
+            .bottom(px(padding.bottom + SHEET_MARGIN - GAP))
+            .flex()
+            .justify_center()
+            .child(follows_presses)
+            .when(self.keys_bar.is_shown(), |place| {
+                place.child(Self::keys_bar(cx))
+            })
     }
 
     /// The bar with the keys of the config file as it is now.

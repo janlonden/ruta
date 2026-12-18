@@ -135,6 +135,32 @@ fn the_toolbars_parts_and_both_buttons_fit_at_every_width_at_font_size_48() {
     assert_parts_fit(false, true, true, 48.);
 }
 
+/// While the keys bar shows, the sidebar button's key lies beside the button, and the field and
+/// the buttons at the right end keep 8 from it at every width.
+#[test]
+fn the_toolbars_parts_keep_8_from_the_sidebar_buttons_key_while_the_keys_bar_shows() {
+    for sidebar in [true, false] {
+        let mut app = app_with_real_text();
+        let (window, mut cx) = crowded_window(sidebar, &mut app);
+        find_update(&mut cx);
+        offer_claude_notifications(&mut cx);
+        window.update(&mut cx, RutaWindow::show_keys_bar).unwrap();
+        for width in [400., 600., 800., 1100.] {
+            let parts = parts_at(width, &mut cx);
+            let key = bounds("sidebar-button-key", &mut cx);
+            for (part, bounds) in parts.iter().filter(|(part, _)| *part != "sidebar-button") {
+                // The layout rounds each edge to a device pixel, half a pixel on the test's
+                // screen.
+                assert!(
+                    f32::from(bounds.left() - key.right()) >= 8. - 1.,
+                    "{part} is within 8 of the key at {width} with the sidebar {sidebar}: \
+                     {bounds:?} and {key:?}"
+                );
+            }
+        }
+    }
+}
+
 /// Above font size 24 the sidebar button is narrower than a control is high, and the field
 /// that it limits starts 8 after the button's box.
 #[gpui::test]

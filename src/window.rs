@@ -227,7 +227,7 @@ impl RutaWindow {
         let polls = Self::poll(wakes, window, cx);
         saving::on_close(window, cx);
         let bounds = cx.observe_window_bounds(window, |_, _, cx| crate::windows::save_soon(cx));
-        let keys_bar_keys = Self::hide_keys_bar_on_keys(window, cx);
+        let keys_bar_keys = Self::keys_bar_follows_keys(window, cx);
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             this.refresh_menu_bar(window, cx);
             // Another app gets the keys and the release of `⌘`, such as the Tab of `⌘Tab`.
@@ -1475,7 +1475,7 @@ impl Render for RutaWindow {
                             }))
                             .children(self.render_preview(&grid_frame, cx))
                             .children(self.render_over_preview(&grid_padding, cx))
-                            .children(self.render_keys_bar(grid_padding, cx)),
+                            .child(self.render_keys_bar(grid_padding, cx)),
                     )
                     // A key may hide the sidebar or close the preview during a drag of its edge,
                     // and the edge's release still ends the drag.
