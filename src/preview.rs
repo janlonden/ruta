@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::command::Command;
 use crate::git;
 use crate::markdown::Images;
 use crate::position::Position;
@@ -108,7 +107,7 @@ pub(crate) struct SheetRoom {
     pub(crate) usual: f32,
     /// The grid's width less the sheet's margin at each side.
     pub(crate) widest: f32,
-    /// The height of the sheet's body, between its title row and its row of actions.
+    /// The height of the sheet's body, between its header and its footer.
     pub(crate) body_height: f32,
     /// The space at each side of the sheet's body.
     pub(crate) body_padding: f32,
@@ -388,39 +387,43 @@ impl DiffForm {
     }
 }
 
-/// What the switch in the row of actions switches: a Markdown file or a diff, in the form it
-/// shows now.
+/// What the switch of segments in the footer switches: a Markdown file or a diff, in the form
+/// it shows now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Switch {
     Markdown(MarkdownForm),
     Diff(DiffForm),
 }
 
+/// A segment of the switch in the footer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Segment {
+    pub(crate) label: &'static str,
+    /// Whether the preview shows this form now. A click on the other segment switches.
+    pub(crate) current: bool,
+}
+
 impl Switch {
-    /// The pill of the switch, labelled with the form it shows next.
-    fn action(self) -> Action {
+    /// The two segments in order, with the form shown now raised: "Rendered" and "Source" for
+    /// Markdown, "Unified" and "Side by side" for a diff (`docs/design.md`, Look).
+    pub(crate) fn segments(self) -> [Segment; 2] {
+        let segment = |label, current| Segment { label, current };
         match self {
-            Switch::Markdown(form) => Action {
-                command: Command::ToggleMarkdownSource,
-                label: match form.switched() {
-                    MarkdownForm::Rendered => "Rendered",
-                    MarkdownForm::Source => "Source",
-                },
-            },
-            Switch::Diff(form) => Action {
-                command: Command::ToggleSideBySideDiff,
-                label: match form.switched() {
-                    DiffForm::Unified => "Unified",
-                    DiffForm::SideBySide => "Side by side",
-                },
-            },
+            Switch::Markdown(form) => [
+                segment("Rendered", form == MarkdownForm::Rendered),
+                segment("Source", form == MarkdownForm::Source),
+            ],
+            Switch::Diff(form) => [
+                segment("Unified", form == DiffForm::Unified),
+                segment("Side by side", form == DiffForm::SideBySide),
+            ],
         }
     }
 }
 
-/// What the preview's title row shows.
+/// What the preview's header shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct TitleRow {
+pub(crate) struct Header {
     /// The absolute path of the file, for "copy path" and "open in editor".
     pub(crate) path: PathBuf,
     /// The file's name, without its folder.
@@ -429,9 +432,9 @@ pub(crate) struct TitleRow {
     pub(crate) folder: String,
 }
 
-impl TitleRow {
-    /// The title row of `target` in the file tree rooted at `root`.
-    pub(crate) fn of(target: &Target, root: &Path) -> TitleRow {
+impl Header {
+    /// The header of `target` in the file tree rooted at `root`.
+    pub(crate) fn of(target: &Target, root: &Path) -> Header {
         let path = match target {
             Target::File(path) => path.clone(),
             Target::Change(change) => root.join(&change.path),
@@ -447,63 +450,51 @@ impl TitleRow {
             .unwrap_or(Path::new(""))
             .display()
             .to_string();
-        TitleRow { path, name, folder }
+        Header { path, name, folder }
     }
 }
 
-/// An action of the preview, which a pill shows (`docs/design.md`, Look).
+/// How the footer's buttons, "Copy path" and "Open in editor", show: from the widest form to
+/// the narrowest (`docs/design.md`, Look).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Action {
-    /// The command that a click on the pill runs.
-    pub(crate) command: Command,
-    /// The pill's label.
-    pub(crate) label: &'static str,
+pub(crate) enum FooterFit {
+    /// Both with their labels and keys.
+    Keys,
+    /// Both with their labels and without keys.
+    Labels,
+    /// "Copy path" with only its icon, and "Open in editor" with its label.
+    CopyPathIcon,
 }
 
-/// The one action at the right end of the preview's title row. The design names "Close
-/// preview" just "Close" there, as the preview is what it closes.
-pub(crate) const TITLE_ROW_ACTION: Action = Action {
-    command: Command::ClosePreview,
-    label: "Close",
-};
+impl FooterFit {
+    /// Every form, the widest first.
+    pub(crate) const ALL: [FooterFit; 3] =
+        [FooterFit::Keys, FooterFit::Labels, FooterFit::CopyPathIcon];
 
-/// The actions of the row under the preview's body in order, with their labels. A Markdown
-/// file and a diff end with their switch, labelled with the form it shows next
-/// (`docs/design.md`, Rendered Markdown and Look).
-pub(crate) fn row_of_actions(switch: Option<Switch>) -> impl Iterator<Item = Action> {
-    [Command::CopyPath, Command::OpenInEditor]
-        .map(|command| Action {
-            command,
-            label: command.label(),
-        })
+    /// Whether the buttons show their keys.
+    pub(crate) fn shows_keys(self) -> bool {
+        match self {
+            FooterFit::Keys => true,
+            FooterFit::Labels | FooterFit::CopyPathIcon => false,
+        }
+    }
+
+    /// Whether "Copy path" shows its label.
+    pub(crate) fn copy_path_shows_label(self) -> bool {
+        match self {
+            FooterFit::Keys | FooterFit::Labels => true,
+            FooterFit::CopyPathIcon => false,
+        }
+    }
+}
+
+/// The widest form of the footer's buttons whose `width` fits in `room`, or the narrowest when
+/// none fits. The buttons drop their keys first, and then "Copy path" its label.
+pub(crate) fn footer_fit(room: f32, width: impl Fn(FooterFit) -> f32) -> FooterFit {
+    FooterFit::ALL
         .into_iter()
-        .chain(switch.map(Switch::action))
-}
-
-/// The widths of a pill in the row of actions, in logical pixels.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct PillWidths {
-    /// The pill without its key.
-    pub(crate) label: f32,
-    /// What the key adds to the pill, with the space before it. It is zero when the action
-    /// has no key.
-    pub(crate) key: f32,
-}
-
-/// Whether the row of actions shows the actions' keys: only when every pill fits in `room`
-/// with its key and `gap` between each two. Otherwise every pill drops its key, as the
-/// toolbar's "Commands" label does (`docs/design.md`, Look).
-pub(crate) fn row_shows_keys(
-    pills: impl IntoIterator<Item = PillWidths>,
-    gap: f32,
-    room: f32,
-) -> bool {
-    let (count, width) = pills
-        .into_iter()
-        .fold((0_usize, 0.), |(count, width), pill| {
-            (count + 1, width + pill.label + pill.key)
-        });
-    width + gap * count.saturating_sub(1) as f32 <= room
+        .find(|fit| width(*fit) <= room)
+        .unwrap_or(FooterFit::CopyPathIcon)
 }
 
 #[cfg(test)]

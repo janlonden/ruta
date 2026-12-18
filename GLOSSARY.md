@@ -157,11 +157,11 @@ The staged, unstaged and untracked files, with their added and removed line coun
 _Avoid_: Git panel, status
 
 **Search row**:
-The row with a field that finds text, a note with the current match's place and the number of matches or that nothing matches, and a "close" label. A **Terminal**'s sits at its bottom, finds text in its scrollback and screen, and belongs to that one terminal. The **Preview**'s sits under its title row and finds text in the file it shows. Neither is a **Box over the grid**.
+The row with a field that finds text, a note with the current match's place and the number of matches or that nothing matches, and a "close" label. A **Terminal**'s sits at its bottom, finds text in its scrollback and screen, and belongs to that one terminal. The **Preview**'s sits under its header and finds text in the file it shows. Neither is a **Box over the grid**.
 _Avoid_: Find bar, search bar, search box, overlay
 
 **Preview**:
-The sheet over the middle of the **Grid**, with the terminals drawn behind a veil, that shows a file or a diff from the **Sidebar**, a file from the **File search** or the **Search in files**, or a file whose path a **Terminal**'s text shows. Its title row shows the file's name and folder and "Close", and a row under its body holds its other actions. It is not a **Box over the grid**.
+The sheet over the middle of the **Grid**, with the terminals drawn behind a veil, that shows a file or a diff from the **Sidebar**, a file from the **File search** or the **Search in files**, or a file whose path a **Terminal**'s text shows. Its header shows the file's name and folder and the close button, and a footer under its body holds its other actions. It is not a **Box over the grid**.
 _Avoid_: Viewer, popup
 
 **Settings sheet**:

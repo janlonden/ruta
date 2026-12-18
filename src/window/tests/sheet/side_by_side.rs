@@ -1,4 +1,4 @@
-//! The pill that switches a diff between side by side and unified, and the sheet that widens
+//! The switch of segments that shows a diff side by side or unified, and the sheet that widens
 //! for side by side (`docs/design.md`, Look).
 
 use super::*;
@@ -33,19 +33,18 @@ fn open_diff(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) {
 }
 
 #[gpui::test]
-fn the_pill_names_the_mode_it_switches_to_and_a_click_on_it_switches(cx: &mut TestAppContext) {
-    let (window, mut cx, _) = window_with_two_changes("side-by-side-pill", cx);
+fn a_click_on_a_segment_of_the_switch_shows_the_diff_in_that_form(cx: &mut TestAppContext) {
+    let (window, mut cx, _) = window_with_two_changes("side-by-side-switch", cx);
     open_diff(&window, &mut cx);
     assert_eq!(diff_form(&window, &mut cx), Some(DiffForm::Unified));
-    assert!(cx.debug_bounds("preview-Unified").is_none());
 
     click("preview-Side by side", 1, &mut cx);
     assert_eq!(diff_form(&window, &mut cx), Some(DiffForm::SideBySide));
-    assert!(cx.debug_bounds("preview-Side by side").is_none());
+    click("preview-Side by side", 1, &mut cx);
+    assert_eq!(diff_form(&window, &mut cx), Some(DiffForm::SideBySide));
 
     click("preview-Unified", 1, &mut cx);
     assert_eq!(diff_form(&window, &mut cx), Some(DiffForm::Unified));
-    assert!(cx.debug_bounds("preview-Unified").is_none());
 }
 
 #[gpui::test]
@@ -53,7 +52,7 @@ fn side_by_side_widens_the_sheet_to_24_pixels_from_each_side_of_the_grid(cx: &mu
     let (window, mut cx, _) = window_with_two_changes("side-by-side-sheet", cx);
     cx.simulate_resize(size(px(1600.), px(800.)));
     open_diff(&window, &mut cx);
-    assert_eq!(f32::from(sheet(&mut cx).size.width), 700.);
+    assert_eq!(f32::from(sheet(&mut cx).size.width), 704.);
 
     click("preview-Side by side", 1, &mut cx);
     let (widened, room) = (sheet(&mut cx), grid(&mut cx));
@@ -61,7 +60,7 @@ fn side_by_side_widens_the_sheet_to_24_pixels_from_each_side_of_the_grid(cx: &mu
     assert_eq!(f32::from(room.right() - widened.right()), 24.);
 
     click("preview-Unified", 1, &mut cx);
-    assert_eq!(f32::from(sheet(&mut cx).size.width), 700.);
+    assert_eq!(f32::from(sheet(&mut cx).size.width), 704.);
 }
 
 #[gpui::test]

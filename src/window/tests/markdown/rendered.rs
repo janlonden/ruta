@@ -225,9 +225,11 @@ fn a_long_paragraph_wraps_24_pixels_inside_the_sheets_right_edge() {
         )
         .0
     };
+    // The body lies between the header, which ends at y = 112, and the footer, which starts
+    // at y = 532 and holds dark labels of its own.
     let (sheet, (text, _)) = (
         sheet(300.),
-        extent_where(&image, 263.0..1800.0, 100.0..590.0, dark),
+        extent_where(&image, 263.0..1800.0, 112.0..532.0, dark),
     );
     let logical = |x: u32| x as f32 / SCALE;
     let (left, right) = (

@@ -135,7 +135,7 @@ fn gray_png(width: u32, height: u32) -> Vec<u8> {
 #[gpui::test]
 fn an_image_no_wider_than_the_usual_body_gets_the_usual_sheet(cx: &mut TestAppContext) {
     let (sheet, grid) = sheet_of_png("sheet-image-narrow", 600, cx);
-    assert_eq!(f32::from(sheet.size.width), 700.);
+    assert_eq!(f32::from(sheet.size.width), 704.);
     assert_eq!(sheet.center().x, grid.center().x);
 }
 
@@ -185,8 +185,8 @@ fn a_tall_image_gets_a_sheet_as_wide_as_it_is_drawn_and_never_narrower_than_the_
         size(px(1600.), px(800.)),
         cx,
     );
-    assert!(f32::from(body.size.height) / 2. < 676.);
-    assert_eq!(f32::from(sheet.size.width), 700.);
+    assert!(f32::from(body.size.height) / 2. < 680.);
+    assert_eq!(f32::from(sheet.size.width), 704.);
 
     // At 1800 pixels high the image is drawn wider than the usual body, and the body is as
     // wide as the image, with no space beside it.
@@ -198,7 +198,7 @@ fn a_tall_image_gets_a_sheet_as_wide_as_it_is_drawn_and_never_narrower_than_the_
         cx,
     );
     let drawn = f32::from(body.size.height) / 2.;
-    assert!(drawn > 676., "{drawn}");
+    assert!(drawn > 680., "{drawn}");
     assert!(
         (f32::from(body.size.width) - drawn).abs() <= 0.5,
         "{body:?}"
@@ -230,12 +230,12 @@ fn click_veil(x: f32, cx: &mut VisualTestContext) {
 }
 
 #[gpui::test]
-fn in_a_wide_window_the_sheet_is_700_pixels_wide_in_the_middle_of_the_grid(
+fn in_a_wide_window_the_sheet_is_704_pixels_wide_in_the_middle_of_the_grid(
     cx: &mut TestAppContext,
 ) {
     let (_, mut cx) = window_with_preview("sheet-wide", 1600., cx);
     let (sheet, grid) = (sheet(&mut cx), grid(&mut cx));
-    assert_eq!(f32::from(sheet.size.width), 700.);
+    assert_eq!(f32::from(sheet.size.width), 704.);
     assert_eq!(sheet.center().x, grid.center().x);
     assert_24_under_the_toolbar_and_above_the_bottom(sheet, &mut cx);
 }
@@ -253,7 +253,7 @@ fn in_a_narrow_window_the_sheet_keeps_24_pixels_at_each_side(cx: &mut TestAppCon
 fn the_sheet_grows_with_the_font_size(cx: &mut TestAppContext) {
     let (_, mut cx) = window_with_preview("sheet-font-size", 2000., cx);
     change_config("[font]\nsize = 18", &mut cx);
-    assert_eq!(f32::from(sheet(&mut cx).size.width), 1050.);
+    assert_eq!(f32::from(sheet(&mut cx).size.width), 1056.);
 }
 
 #[gpui::test]

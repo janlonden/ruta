@@ -36,43 +36,22 @@ fn the_switch_key_shows_the_source_and_then_the_rendered_markdown_again(cx: &mut
     assert!(preview_has_keyboard(&window, &mut cx));
 }
 
-/// Whether the preview shows the pill whose debug selector is `selector`. A pill that it shows
-/// must lie in the row of actions under the body.
+/// Whether the preview shows the segment whose debug selector is `selector`. A segment that it
+/// shows must lie in the switch in the footer.
 fn shows(selector: &'static str, cx: &mut VisualTestContext) -> bool {
-    let Some(pill) = cx.debug_bounds(selector) else {
+    let Some(segment) = cx.debug_bounds(selector) else {
         return false;
     };
-    let actions = bounds("preview-actions", cx);
+    let switch = bounds("preview-switch", cx);
     assert!(
-        actions.contains(&pill.center()),
-        "{selector} at {pill:?} lies in the row of actions at {actions:?}"
+        switch.contains(&segment.center()),
+        "{selector} at {segment:?} lies in the switch at {switch:?}"
     );
     true
 }
 
 #[gpui::test]
-fn the_pill_of_the_switch_names_the_other_form_and_a_click_on_it_switches(cx: &mut TestAppContext) {
-    let source = "# Ruta\n";
-    let repo = testing::repo("markdown-switch-label", &[("README.md", source)]);
-    let (window, mut cx) = open(&repo, cx);
-    open_rendered(&window, &["README.md"], &mut cx);
-    assert!(shows("preview-Source", &mut cx));
-    assert!(!shows("preview-Rendered", &mut cx));
-
-    click("preview-Source", 1, &mut cx);
-    assert_eq!(source_text(&window, &mut cx).as_deref(), Some(source));
-    assert!(shows("preview-Rendered", &mut cx));
-    assert!(!shows("preview-Source", &mut cx));
-
-    click("preview-Rendered", 1, &mut cx);
-    wait_for("the Markdown is rendered again", &mut cx, |cx| {
-        rendered_text(&window, cx).as_deref() == Some("Ruta\n")
-    });
-    assert!(shows("preview-Source", &mut cx));
-}
-
-#[gpui::test]
-fn a_text_an_image_and_a_diff_have_no_pill_for_the_switch(cx: &mut TestAppContext) {
+fn a_text_an_image_and_a_diff_have_no_segments_for_rendered_and_source(cx: &mut TestAppContext) {
     let repo = testing::repo(
         "markdown-no-switch",
         &[("a.md", "# A\n"), ("b.png", "png"), ("c.txt", "c\n")],
