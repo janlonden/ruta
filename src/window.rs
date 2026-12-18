@@ -1184,8 +1184,7 @@ pub(crate) fn grid_insets(window: &Window, cx: &App) -> Edges<f32> {
         .flatten()
         .map_or_else(Edges::default, |root| {
             let this = root.read(cx);
-            this.grid_frame(this.sidebar_widths(window, cx).0, cx)
-                .insets()
+            this.grid_frame(this.sidebar_width(window, cx), cx).insets()
         })
 }
 
