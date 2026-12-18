@@ -161,8 +161,8 @@ pub(crate) const BLOCK_CURSOR_OPACITY: f32 = 0.6;
 /// How much of the accent the background of selected text has, and how much of the yellow of
 /// the 16 colors the background of a match has that isn't the current one.
 pub(crate) const HIGHLIGHT_SHARE: f32 = 0.35;
-/// How many lines of text the explanation under the settings sheet's list has room for: the
-/// key and two lines that explain it. The sheet keeps its height as the selection moves.
+/// How many lines of text the footer of the scope Settings has room for: the key and two lines
+/// that explain it. The palette keeps its height as the selection moves.
 pub(crate) const SETTINGS_EXPLANATION_LINES: f32 = 3.;
 
 /// The width of the palette, the file search and the search in files at the default font size,
@@ -389,8 +389,8 @@ pub(crate) const TEXT_WEIGHT: FontWeight = FontWeight::NORMAL;
 pub(crate) const BOLD_TEXT_WEIGHT: FontWeight = FontWeight::BOLD;
 /// The weight of a terminal's title in its title row.
 pub(crate) const TITLE_WEIGHT: FontWeight = FontWeight::MEDIUM;
-/// The weight of the current one of a few options in a row: a value of a selected choice in
-/// the settings sheet, and "Light" or "Dark" in "Choose theme".
+/// The weight of the current one of a few options in a row: "Light" or "Dark" in "Choose
+/// theme".
 pub(crate) const CURRENT_OPTION_WEIGHT: FontWeight = FontWeight::MEDIUM;
 /// The weight of a confirmation's message.
 pub(crate) const CONFIRMATION_MESSAGE_WEIGHT: FontWeight = FontWeight::MEDIUM;
@@ -399,7 +399,7 @@ pub(crate) const CONFIRMATION_MESSAGE_WEIGHT: FontWeight = FontWeight::MEDIUM;
 pub(crate) const FILE_NAME_WEIGHT: FontWeight = FontWeight::MEDIUM;
 /// The weight of the heading "Welcome to Ruta".
 pub(crate) const WELCOME_HEADING_WEIGHT: FontWeight = FontWeight::MEDIUM;
-/// The weight of the config key at the top of the settings sheet's explanation.
+/// The weight of the config key at the top of the footer of the scope Settings.
 pub(crate) const CONFIG_KEY_WEIGHT: FontWeight = FontWeight::MEDIUM;
 /// The weight of each match in a line of the search in files.
 pub(crate) const MATCH_WEIGHT: FontWeight = FontWeight::MEDIUM;
@@ -883,9 +883,8 @@ pub(crate) fn cut_text(text: &str, width: f32, cx: &App) -> SharedString {
     cut
 }
 
-/// One of a few options in a row, such as "Light" and "Dark" in "Choose theme" or `on` and
-/// `off` in the settings sheet: the current one in the text color and medium weight, and the
-/// others dim.
+/// One of a few options in a row, "Light" and "Dark" in "Choose theme": the current one in the
+/// text color and medium weight, and the other dim.
 pub(crate) fn option_label(is_current: bool, theme: &Theme) -> Div {
     let label = div().text_color(hsla(if is_current {
         theme.foreground
@@ -935,7 +934,7 @@ pub(crate) fn tooltip<E: Styled>(tooltip: E, cx: &App) -> E {
         .m(px(TOOLTIP_MARGIN))
 }
 
-/// The box of the palette, the file search, the settings sheet, the context menu, a confirmation
+/// The box of the palette, the file search, the context menu, a confirmation
 /// and a dragged sidebar entry, which lie over the grid: the box color, the corner of a box and two shadows
 /// under it. A dragged sidebar entry takes an entry's corner in place of the box's.
 pub(crate) fn box_over_grid(cx: &App) -> Div {

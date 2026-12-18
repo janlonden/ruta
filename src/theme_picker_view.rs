@@ -51,13 +51,13 @@ pub(crate) fn keep(kept: &Kept, window_appearance: Appearance, cx: &mut App) {
     }
 }
 
-/// Where "Choose theme" lies: at the place of a list, as from the palette, or in the settings
-/// sheet's place, with a "Back" button that gives the sheet back (`docs/design.md`, Settings
-/// sheet).
+/// Where "Choose theme" opened from: the palette's command, or a row of the scope Settings,
+/// whose palette it takes the place of, with a "Back" button that gives the palette back
+/// (`docs/design.md`, Settings).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Place {
     Palette,
-    Sheet,
+    Settings,
 }
 
 /// "Choose theme" over the grid.
@@ -151,12 +151,12 @@ impl ThemePickerView {
             .children(key.map(|key| look::key_caps(&key, CapsOn::Surface, cx)))
     }
 
-    /// The button "Back" at the end of the query line, while the list lies in the settings
-    /// sheet's place.
+    /// The button "Back" at the end of the query line, while the list lies in the place of the
+    /// palette on Settings.
     fn render_back(&self, cx: &Context<Self>) -> Option<AnyElement> {
         match self.place {
             Place::Palette => None,
-            Place::Sheet => {
+            Place::Settings => {
                 let dismiss =
                     settings::config(cx).key_label(Command::PaletteDismiss, Platform::current());
                 let back = Button::new(ButtonWeight::Gray, "Back")

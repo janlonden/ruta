@@ -366,18 +366,16 @@ fn a_click_on_the_veil_reaches_no_terminal(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_settings_sheet_opened_over_the_preview_takes_its_clicks(cx: &mut TestAppContext) {
-    use crate::settings_sheet::{Row, Setting};
+fn the_settings_opened_over_the_preview_take_their_clicks(cx: &mut TestAppContext) {
+    use crate::settings_scope::{Row, Setting};
     let (window, mut cx) = window_with_preview("sheet-settings-over", 1600., cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
-    let selector = format!("setting-{}", Setting::FontSize.key()).leak();
+    let selector = format!("setting-label-{}", Setting::CheckForUpdates.key()).leak();
     click(selector, 1, &mut cx);
-    let selected = window
-        .read_with(&cx, |this, cx| {
-            this.settings_sheet().unwrap().read(cx).sheet().selected()
-        })
-        .unwrap();
-    assert_eq!(selected, Row::Setting(Setting::FontSize));
+    assert_eq!(
+        selected_setting(&window, &mut cx),
+        Some(Row::Setting(Setting::CheckForUpdates))
+    );
     assert!(preview(&window, &mut cx).is_some());
 }
 

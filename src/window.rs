@@ -35,6 +35,7 @@ use crate::preview::{PanelRoom, Place};
 use crate::preview_view::PreviewView;
 use crate::pty::Pty;
 use crate::settings;
+use crate::settings_scope::{Defaults, SettingsScope};
 use crate::shell_host::FeedEvent;
 use crate::shell_host::{ListedShell, RestoredShell};
 use crate::shell_host_connection;
@@ -951,18 +952,26 @@ impl RutaWindow {
             PathInView::of(self.sidebar_state(cx), self.preview().is_some()),
             crate::claude_notifications::is_offered(cx),
         );
-        let palette = Palette::new(scope, terminals, commands);
+        let palette = Palette::new(scope, terminals, commands)
+            .with_settings(SettingsScope::new(Platform::current()));
+        // The shell and the editor without a key in the config file are the ones a new
+        // terminal and "Open in editor" run.
+        let defaults = Defaults::new(self.shell.clone(), &default_editor());
         self.open_box(Transition::OpenBox, window, cx, |window, cx| {
-            let view = cx.new(|cx| PaletteView::new(palette, window, cx));
+            let view = cx.new(|cx| PaletteView::new(palette, defaults, window, cx));
             OpenBox::Palette(Self::open_subscribed_view(
                 view,
                 window,
                 cx,
-                |this, event: &PaletteEvent, window, cx| {
-                    this.close_box(window, cx);
-                    if let PaletteEvent::Run(target) = event {
+                |this, event: &PaletteEvent, window, cx| match event {
+                    PaletteEvent::ChooseTheme(appearance) => {
+                        this.open_theme_picker_in_place(*appearance, window, cx);
+                    }
+                    PaletteEvent::Run(target) => {
+                        this.close_box(window, cx);
                         this.run(*target, window, cx);
                     }
+                    PaletteEvent::Dismiss => this.close_box(window, cx),
                 },
             ))
         });
@@ -1156,15 +1165,25 @@ impl RutaWindow {
         let layer = match self.drawn_box(cx)? {
             Drawn::Palette(view) => {
                 let content = at_palette_place(div().child(view), grid, window, cx);
-                Self::backdrop(content, Self::click_outside_box, cx)
+                Self::backdrop(content, Self::click_beside_palette, cx)
             }
             Drawn::List(view) => at_list_place(
                 Self::backdrop(div().max_w_full().child(view), Self::click_outside_box, cx),
                 grid,
             ),
-            Drawn::Sheet(_) | Drawn::ByItsKind => return None,
+            Drawn::ByItsKind => return None,
         };
         Some(deferred(layer))
+    }
+
+    /// Closes the palette for a click beside it, after its open field writes, as the
+    /// keyboard leaving the field writes it.
+    fn click_beside_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(OpenBox::Palette(subscribed)) = self.over_grid.open_box() {
+            let view = subscribed.view.clone();
+            view.update(cx, |view, cx| view.write_open_field(window, cx));
+        }
+        self.click_outside_box(window, cx);
     }
 
     /// A layer over the whole window with a box over the grid on it. A press of any mouse
@@ -1180,22 +1199,6 @@ impl RutaWindow {
                 close(this, window, cx);
             }))
             .child(content.on_any_mouse_down(|_, _, cx| cx.stop_propagation()))
-    }
-
-    /// The layer over the grid behind a sheet, the preview's or the settings sheet's, with the
-    /// sheet's margin from the toolbar, the window's bottom edge and the grid's sides. The
-    /// grid's top lies a gap above the toolbar's bottom and its bottom a gap above the window's. A press of one of `buttons` on it runs `close`. The sheet on it keeps
-    /// its own presses through `keeps_presses`. It has no color of its own. The preview gives it
-    /// the veil's.
-    fn sheet_layer(
-        buttons: &[MouseButton],
-        close: fn(&mut Self, &mut Window, &mut Context<Self>),
-        cx: &Context<Self>,
-    ) -> Div {
-        Self::closing_layer(buttons, close, cx)
-            .pt(px(SHEET_MARGIN + GAP))
-            .pb(px(SHEET_MARGIN - GAP))
-            .px(px(SHEET_MARGIN))
     }
 
     /// A layer that keeps the mouse from what lies under it, where a press of one of `buttons`
@@ -1215,15 +1218,11 @@ impl RutaWindow {
         })
     }
 
-    /// The settings sheet and the problems box in a layer as large as the grid, whose column
-    /// has `padding` around the grid. The preview's veil and sheet cover the whole column, so
-    /// the layer comes after them to draw over them and take its clicks.
+    /// The problems box in a layer as large as the grid, whose column has `padding` around the
+    /// grid. The preview's veil and sheet cover the whole column, so the layer comes after them
+    /// to draw over them and take its clicks.
     fn render_over_preview(&self, padding: &Edges<f32>, cx: &Context<Self>) -> Option<Div> {
-        let settings_sheet = self.render_settings_sheet(cx);
-        let problems = self.render_problems(cx);
-        if settings_sheet.is_none() && problems.is_none() {
-            return None;
-        }
+        let problems = self.render_problems(cx)?;
         Some(
             div()
                 .absolute()
@@ -1231,8 +1230,7 @@ impl RutaWindow {
                 .left(px(padding.left))
                 .right(px(padding.right))
                 .bottom(px(padding.bottom))
-                .children(settings_sheet)
-                .children(problems),
+                .child(problems),
         )
     }
 
@@ -1612,7 +1610,6 @@ mod notifications;
 mod over_grid;
 mod preview;
 mod search_in_files;
-mod settings_sheet;
 mod sidebar;
 mod status_poll;
 mod theme_picker;

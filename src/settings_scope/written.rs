@@ -1,7 +1,7 @@
-//! A value that the settings sheet writes into the config file, and its conversion to the
+//! A value that the scope Settings writes into the config file, and its conversion to the
 //! value of `toml_edit`. This module is in the pure core.
 
-/// A value that the sheet writes into the config file.
+/// A value that the scope writes into the config file.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Written {
     Text(String),

@@ -1,30 +1,39 @@
 //! The command palette over the Toolbar. This module is in the shell. The view shows the field,
 //! the row of scopes, the rows and the footer, takes the keys, and emits the entry that runs,
-//! which the window carries out after it closes the palette.
+//! which the window carries out after it closes the palette. Its child `settings` draws the
+//! rows of the settings and carries out what the settings answer.
 
 use gpui::{
     AnyElement, App, Context, Div, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton,
-    Render, Stateful, Window, div, prelude::*, px,
+    Render, Stateful, Subscription, Window, div, prelude::*, px,
 };
 
 use crate::actions::{NextScope, PALETTE_CONTEXT, PreviousScope};
 use crate::colors::Theme;
 use crate::command::{Command, Platform};
-use crate::list::{Scroll, shown_rows};
-use crate::list_view::{
-    ListEmitter, QueryField, chosen_on_click, with_fill, with_list_keys, with_wheel,
-};
+use crate::list::{Key, Scroll, shown_rows};
+use crate::list_view::{ListEmitter, QueryField, with_fill, with_list_keys, with_wheel};
 use crate::look::parts::{controls, icon};
 use crate::look::{
     self, BOX_SPACING, CapsOn, GAP, GROUP_HEADING_WEIGHT, Icon, LIST_PADDING, PADDING,
     PALETTE_FOOTER_HEIGHT, PALETTE_PART_GAP, PALETTE_ROW_HEIGHT, PALETTE_ROW_PADDING,
 };
 use crate::palette::{Entry, Palette, Row, Scope, Target};
+use crate::settings::Settings;
+use crate::settings_scope::{Defaults, Drawn, Input};
+use crate::themes::Appearance;
 use crate::{settings, text_field};
+
+mod settings_rows;
+
+use settings_rows::Field;
 
 /// What the command palette asks of the window.
 pub(crate) enum PaletteEvent {
     Run(Target),
+    /// "Choose theme" opens on the list of the appearance in the palette's place, from a row
+    /// of the settings.
+    ChooseTheme(Appearance),
     Dismiss,
 }
 
@@ -32,15 +41,42 @@ pub(crate) enum PaletteEvent {
 pub(crate) struct PaletteView {
     palette: Palette,
     query: QueryField,
+    /// The shell and the editor that apply when the config file names none.
+    defaults: Defaults,
+    /// The text field of the row of the settings that is edited, which has the keyboard.
+    field: Option<Field>,
+    /// The value of each setting and the config check's problem with its key, made when the
+    /// palette opens and again when the settings change, so a frame draws them without making
+    /// them.
+    drawn: Vec<Drawn>,
+    _settings: Subscription,
 }
 
 impl EventEmitter<PaletteEvent> for PaletteView {}
 
 impl PaletteView {
-    /// A view of `palette`, whose query is empty.
-    pub(crate) fn new(palette: Palette, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    /// A view of `palette`, whose query is empty, with `defaults` as the shell and the editor
+    /// that its settings show when the config file names none.
+    pub(crate) fn new(
+        palette: Palette,
+        defaults: Defaults,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let query = QueryField::new(palette.scope().placeholder(), window, cx);
-        PaletteView { palette, query }
+        let settings = cx.observe_global::<Settings>(|view: &mut Self, cx| {
+            view.redraw(cx);
+        });
+        let mut view = PaletteView {
+            palette,
+            query,
+            defaults,
+            field: None,
+            drawn: Vec::new(),
+            _settings: settings,
+        };
+        view.redraw(cx);
+        view
     }
 
     /// The palette's scope, query, rows and selection.
@@ -62,6 +98,7 @@ impl PaletteView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.write_open_field(window, cx);
         self.palette = change(std::mem::take(&mut self.palette));
         let placeholder = self.palette.scope().placeholder();
         self.query.set_placeholder(placeholder, window, cx);
@@ -174,7 +211,14 @@ impl PaletteView {
                 look::key_caps(key, CapsOn::Surface, cx)
                     .debug_selector(move || format!("palette-key-{index}"))
             }));
-        chosen_on_click(with_fill(row, selected, theme), entry.target, cx)
+        let target = entry.target;
+        with_fill(row, selected, theme).on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |view, _, window, cx| {
+                view.write_open_field(window, cx);
+                cx.emit(PaletteEvent::Run(target));
+            }),
+        )
     }
 
     /// What the keys do: the arrows select, Enter runs and Tab changes the scope, each with
@@ -297,6 +341,18 @@ impl ListEmitter for PaletteView {
     fn dismissed(&self) -> PaletteEvent {
         PaletteEvent::Dismiss
     }
+
+    /// The settings take a key while a row of theirs is selected or edited.
+    fn carried_out(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let settings_take_it = self.palette.settings().editing().is_some()
+            || self.palette.selected_setting().is_some();
+        if settings_take_it {
+            // The key would otherwise also reach the view under the list.
+            cx.stop_propagation();
+            self.answer(Input::Key(key), window, cx);
+        }
+        settings_take_it
+    }
 }
 
 /// The palette's keyboard is its query field.
@@ -320,11 +376,19 @@ impl Render for PaletteView {
                     Self::render_entry(index, index == selected, entry, &theme, cx)
                         .into_any_element()
                 }
+                Row::Setting(row) => self
+                    .render_setting(index, index == selected, row, &theme, window, cx)
+                    .into_any_element(),
             })
             .collect();
-        let note = rows
-            .is_empty()
-            .then(|| render_note(self.palette.scope().no_match(), &theme, cx));
+        let note = self
+            .palette
+            .note()
+            .map(|note| render_note(note, &theme, cx));
+        let footer = match self.palette.scope() {
+            Scope::Settings => self.render_explanation(&theme, window, cx),
+            Scope::All | Scope::Terminals | Scope::Commands => Self::render_footer(&theme, cx),
+        };
         look::box_over_grid(cx)
             .debug_selector(|| "palette-box".into())
             .key_context(PALETTE_CONTEXT)
@@ -345,10 +409,10 @@ impl Render for PaletteView {
                     .flex_col()
                     .px(px(LIST_PADDING))
                     .pb(px(LIST_PADDING))
-                    .children(shown)
-                    .children(note),
+                    .children(note)
+                    .children(shown),
             )
-            .child(Self::render_footer(&theme, cx))
+            .child(footer)
             .map(|palette| with_list_keys(palette, cx))
             .map(|palette| with_wheel(palette, PALETTE_ROW_HEIGHT, cx))
             .on_action(cx.listener(|view, _: &NextScope, window, cx| {

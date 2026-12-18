@@ -145,7 +145,7 @@ impl RutaWindow {
                 settings::write(THEME_MODE, ThemeMode::System.name(), cx);
             }
             Command::ToggleFullScreen => window.toggle_fullscreen(),
-            Command::Settings => self.open_settings(window, cx),
+            Command::Settings => self.open_palette(Scope::Settings, window, cx),
             Command::ChooseTheme => {
                 self.open_theme_picker(look::appearance(cx), window, cx);
             }

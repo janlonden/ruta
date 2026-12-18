@@ -38,7 +38,7 @@ pub(crate) enum Command {
     /// Writes `theme-mode` in the config file to show the system's appearance again.
     FollowSystemAppearance,
     ToggleFullScreen,
-    /// Opens the settings sheet over the grid.
+    /// Opens the command palette on the scope Settings.
     Settings,
     /// Opens "Choose theme" over the grid, which shows each theme as it is selected.
     ChooseTheme,

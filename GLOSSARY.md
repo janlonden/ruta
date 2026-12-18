@@ -133,11 +133,11 @@ The **Terminals** of one window: their rectangles on the **Grid**, the **Minimiz
 _Avoid_: Layout, workspace
 
 **Command palette**:
-The list over the **Toolbar**, opened from the **Palette field**, that finds a **Terminal** or a command by part of its name in one of its **Scopes**. It gives the terminal the keyboard, restoring a **Minimized terminal**, or runs the command.
+The list over the **Toolbar**, opened from the **Palette field**, that finds a **Terminal**, a command or a setting by part of its name in one of its **Scopes**. It gives the terminal the keyboard, restoring a **Minimized terminal**, runs the command, or changes the setting in its row and writes it into the config file.
 _Avoid_: Launcher, command menu
 
 **Scope**:
-Which entries the **Command palette** shows: All, Terminals or Commands. All shows each kind under a heading. Tab and Shift+Tab move between the scopes, and the query stays.
+Which entries the **Command palette** shows: All, Terminals, Commands or Settings. All shows each kind under a heading. Tab and Shift+Tab move between the scopes, and the query stays.
 _Avoid_: Tab, filter, mode
 
 **File search**:
@@ -149,7 +149,7 @@ The list over the **Grid** that finds the lines with a plain-text query in the f
 _Avoid_: Grep, find in files, global search
 
 **Box over the grid**:
-One of twelve things the window draws over the **Grid**. On every platform these are the **Command palette**, the **File search**, the **Search in files**, the **Context menu**, the field that renames a **Terminal**, the **Settings sheet**, the **Welcome**, "Choose theme" and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's notifications in Ruta, and the "About Ruta" dialog. The first eight have the keyboard while they are open. Opening one of those eight closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
+One of eleven things the window draws over the **Grid**. On every platform these are the **Command palette**, the **File search**, the **Search in files**, the **Context menu**, the field that renames a **Terminal**, the **Welcome**, "Choose theme" and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's notifications in Ruta, and the "About Ruta" dialog. The first seven have the keyboard while they are open. Opening one of those seven closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
 _Avoid_: Popup, modal, overlay
 
 **Sidebar**:
@@ -171,10 +171,6 @@ _Avoid_: Find bar, search bar, search box, overlay
 **Preview**:
 The view that shows a file or a diff from the **Sidebar**, a file from the **File search** or the **Search in files**, or a file whose path a **Terminal**'s text shows. It shows in one of two places: over the grid, a sheet over the middle of the **Grid** with the terminals drawn behind a veil, or beside the grid, a panel at the window's right that the **Grid** gives way to. Its header shows the file's name and folder and the close button, and a footer under its body holds its other actions. It is not a **Box over the grid**.
 _Avoid_: Viewer, popup
-
-**Settings sheet**:
-The sheet over the middle of the **Grid**, with the look of the **Command palette** and without the **Preview**'s veil, that lists the common keys of the config file with their values, finds them by a typed query, and writes a changed value into the file. "Settings" opens it. It is a **Box over the grid**, so Esc closes it and gives the keyboard back.
-_Avoid_: Settings window, preferences, options
 
 **Welcome**:
 The box over the **Grid**, in the shape of the **Command palette**, that the first launch shows once: the things that matter most, each with its key from the config file, then "Turn on Claude Code's notifications in Ruta" while the palette offers it, "Open settings" and "Close". "Show welcome" in the palette shows it again. It is a **Box over the grid**, so Esc closes it and gives the keyboard back.

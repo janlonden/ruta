@@ -4,6 +4,8 @@ use super::*;
 use crate::command::{PathInView, Platform};
 use crate::config::Config;
 use crate::grid::Rect;
+use crate::list::Key;
+use crate::settings_scope::{Defaults, Input, Row as SettingRow, Setting, Step, Written};
 use crate::status::Mark;
 use crate::update::{Offer, Update};
 
@@ -357,6 +359,8 @@ fn rows(palette: &Palette) -> Vec<String> {
         .map(|row| match row {
             Row::Heading(group) => format!("# {}", group.heading()),
             Row::Entry(entry) => entry.label.clone(),
+            Row::Setting(SettingRow::Setting(setting)) => setting.label().to_string(),
+            Row::Setting(SettingRow::OpenConfig) => "Open the config file".to_string(),
         })
         .collect()
 }
@@ -479,8 +483,10 @@ fn tab_shows_the_next_scope_and_shift_tab_the_one_before_and_the_query_stays() {
     assert_eq!(rows(&next), ["zsh"]);
     let next = next.next_scope();
     assert_eq!(next.scope(), Scope::Commands);
-    assert_eq!(next.clone().next_scope().scope(), Scope::All);
-    assert_eq!(palette.previous_scope().scope(), Scope::Commands);
+    let last = next.clone().next_scope();
+    assert_eq!(last.scope(), Scope::Settings);
+    assert_eq!(last.next_scope().scope(), Scope::All);
+    assert_eq!(palette.previous_scope().scope(), Scope::Settings);
     assert_eq!(next.previous_scope().scope(), Scope::Terminals);
 }
 
@@ -511,4 +517,138 @@ fn all_shows_12_rows_with_the_headings_and_the_first_entry_of_the_list_brings_it
     let at_end = palette.select_previous();
     assert_eq!(at_end.shown().end, at_end.rows().len());
     assert_eq!(at_end.select_next().shown(), 0..12);
+}
+
+/// The palette on `scope` with the settings of macOS too.
+fn with_settings(scope: Scope) -> Palette {
+    palette_on(scope).with_settings(SettingsScope::new(Platform::MacOs))
+}
+
+#[test]
+fn settings_lists_each_setting_then_the_config_file_without_headings() {
+    let palette = with_settings(Scope::Settings);
+    assert_eq!(
+        rows(&palette),
+        [
+            "Font",
+            "Font size",
+            "Appearance",
+            "Theme for light",
+            "Theme for dark",
+            "Shell",
+            "Shell integration",
+            "Option as Meta",
+            "Editor",
+            "Check for updates",
+            "Notify after seconds",
+            "Open the config file",
+        ]
+    );
+    assert_eq!(
+        palette.selected_setting(),
+        Some(SettingRow::Setting(Setting::FontFamily))
+    );
+    assert_eq!(palette.note(), None);
+}
+
+#[test]
+fn settings_filters_by_label_key_and_explanation_and_keeps_the_config_file() {
+    let palette = with_settings(Scope::Settings);
+    assert_eq!(
+        rows(&palette.clone().with_query("check-for")),
+        ["Check for updates", "Open the config file"]
+    );
+    let nothing = palette.with_query("htop");
+    assert_eq!(rows(&nothing), ["Open the config file"]);
+    assert_eq!(nothing.note(), Some("No setting matches"));
+}
+
+#[test]
+fn all_shows_the_settings_only_for_a_query_at_most_5_after_the_commands() {
+    let empty = rows(&with_settings(Scope::All));
+    assert!(!empty.contains(&"# Settings".to_string()), "{empty:?}");
+    let shown = rows(&with_settings(Scope::All).with_query("theme"));
+    let heading = shown.iter().position(|row| row == "# Settings").unwrap();
+    assert_eq!(
+        shown[heading..],
+        [
+            "# Settings",
+            "Appearance",
+            "Theme for light",
+            "Theme for dark"
+        ]
+    );
+    let many = rows(&with_settings(Scope::All).with_query("e"));
+    let heading = many.iter().position(|row| row == "# Settings").unwrap();
+    assert_eq!(many[heading + 1..].len(), 5, "{many:?}");
+    assert!(!many.contains(&"Open the config file".to_string()));
+}
+
+#[test]
+fn a_setting_row_runs_nothing_by_itself_and_the_settings_answer_enter_on_it() {
+    let config = defaults();
+    let palette = with_settings(Scope::Settings).select_next();
+    assert_eq!(palette.chosen(), None);
+    let (palette, answer) =
+        palette.answer(Input::Key(Key::Confirm), "", &config, &settings_defaults());
+    assert_eq!(answer.step, Step::Edit(Setting::FontSize));
+    assert_eq!(
+        palette.settings().editing(),
+        Some((Setting::FontSize, "12"))
+    );
+}
+
+#[test]
+fn an_arrow_key_writes_the_open_field_and_moves_the_palettes_selection() {
+    let config = defaults();
+    let open = with_settings(Scope::Settings).with_query("font");
+    assert_eq!(palette_selected(&open), "Font");
+    let (open, _) = open.answer(Input::Key(Key::Confirm), "", &config, &settings_defaults());
+    let (moved, answer) = open.answer(
+        Input::Key(Key::Next),
+        "Menlo",
+        &config,
+        &settings_defaults(),
+    );
+    assert_eq!(
+        answer.field,
+        Some((Setting::FontFamily, Written::Text("Menlo".into())))
+    );
+    assert_eq!(moved.settings().editing(), None);
+    assert_eq!(
+        moved.selected_setting(),
+        Some(SettingRow::Setting(Setting::FontSize))
+    );
+}
+
+#[test]
+fn a_click_on_a_settings_row_selects_it_in_the_palette() {
+    let config = defaults();
+    let palette = with_settings(Scope::Settings);
+    let click = Input::Click(SettingRow::Setting(Setting::CheckForUpdates));
+    let (palette, answer) = palette.answer(click, "", &config, &settings_defaults());
+    assert_eq!(
+        answer.step,
+        Step::Write(Setting::CheckForUpdates, Written::Bool(false))
+    );
+    assert_eq!(
+        palette.selected_setting(),
+        Some(SettingRow::Setting(Setting::CheckForUpdates))
+    );
+    assert_eq!(palette.selected_index(), 9);
+}
+
+fn settings_defaults() -> Defaults {
+    Defaults::new(
+        crate::shell_program::Shell {
+            program: "/bin/zsh".into(),
+            args: vec!["-l".into()],
+        },
+        "vi",
+    )
+}
+
+/// The label of the selected row, an entry's or a setting's.
+fn palette_selected(palette: &Palette) -> String {
+    rows(palette)[palette.selected_index()].clone()
 }

@@ -34,7 +34,7 @@ pub(crate) use file::{load, make_folder, write};
 
 /// The key that forces light or dark, which "Switch light and dark" writes.
 pub(crate) const THEME_MODE: &str = "theme-mode";
-/// The keys of the settings that the settings sheet shows, as the file writes them. The keys
+/// The keys of the settings that the scope Settings shows, as the file writes them. The keys
 /// of the themes are `Appearance::theme_key`.
 pub(crate) const FONT_FAMILY: &str = "font.family";
 pub(crate) const FONT_SIZE: &str = "font.size";
@@ -73,7 +73,7 @@ const GRID: GridSize = GridSize::new(COLUMNS, ROWS).expect("24 by 12 cells is a 
 // The name under which GPUI loads SF Mono, the monospace font of macOS. The system lists no
 // family called "SF Mono".
 const FONT_FAMILY_MACOS: &str = ".AppleSystemUIFontMonospaced";
-/// The name of SF Mono that the docs and the settings sheet write.
+/// The name of SF Mono that the docs and the scope Settings write.
 const SF_MONO: &str = "SF Mono";
 // GPUI on Linux matches a family by its exact name and falls back to a proportional font,
 // so the default is a monospace font that nearly every distribution installs.
@@ -88,7 +88,7 @@ const SHELL_WITHOUT_PROGRAM: &str =
 /// What `shell` must be when its value has another type.
 const SHELL_WORDS: &str = r#"a list of words, as in shell = ["/bin/zsh", "-l"]"#;
 
-/// The name of `family` as the docs and the settings sheet write it. GPUI loads SF Mono under
+/// The name of `family` as the docs and the scope Settings write it. GPUI loads SF Mono under
 /// a name of its own.
 pub(crate) fn font_family_name(family: &str) -> &str {
     if family == FONT_FAMILY_MACOS {
@@ -171,8 +171,8 @@ pub(crate) struct Config {
     pub(crate) env: BTreeMap<String, String>,
     /// The commands that have a key, and the key as the file writes it.
     keys: BTreeMap<Command, String>,
-    /// The file's TOML, which says which keys the file sets. The settings sheet draws those in
-    /// the text color (`docs/design.md`, Settings sheet).
+    /// The file's TOML, which says which keys the file sets. The scope Settings draws those in
+    /// the text color (`docs/design.md`, Settings).
     file: toml::Table,
 }
 
@@ -1243,7 +1243,7 @@ struct File {
     font: Option<FontTable>,
     theme: Option<ThemeTable>,
     // `toml::Value`, so a value of another type is a problem that names the key, as a value
-    // that the check refuses is. Every key that the settings sheet shows is a `toml::Value`
+    // that the check refuses is. Every key that the scope Settings shows is a `toml::Value`
     // for this reason.
     #[serde(rename = "theme-mode")]
     theme_mode: Option<toml::Value>,

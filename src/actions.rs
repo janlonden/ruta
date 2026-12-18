@@ -38,7 +38,7 @@ actions!(
         FollowSystemAppearance,
         /// Enters full screen, or leaves it.
         ToggleFullScreen,
-        /// Opens the settings sheet over the grid.
+        /// Opens the command palette on the scope Settings.
         Settings,
         /// Opens "Choose theme" over the grid.
         ChooseTheme,

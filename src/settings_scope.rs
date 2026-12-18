@@ -1,6 +1,6 @@
-//! The rows of the settings sheet, its query and selection, the row whose text field is open and
-//! the texts it refused, from `docs/design.md`, section "Settings sheet". Its children hold
-//! the value each row shows, what Enter and a typed value ask of the sheet, the steps of an edit
+//! The rows of the scope Settings, its query and selection, the row whose text field is open and
+//! the texts it refused, from `docs/design.md`, section "Settings". Its children hold
+//! the value each row shows, what Enter and a typed value ask of the scope, the steps of an edit
 //! and the value it writes. This module is in the pure core. A row is a key of the config file,
 //! and a later key gets its row by a variant of `Setting` and an arm in each `match` on it.
 
@@ -17,16 +17,18 @@ mod edit;
 mod value;
 mod written;
 
-pub(crate) use change::Step;
-use change::{Commit, commit, enter};
+use change::{Commit, act_on, commit, enter};
+pub(crate) use change::{Part, Step};
 pub(crate) use edit::{Answer, Input};
 #[cfg(test)]
+pub(crate) use value::Value;
+#[cfg(test)]
 pub(crate) use value::problem;
-pub(crate) use value::{Defaults, Drawn, Shown, Value, drawn_of};
+pub(crate) use value::{Defaults, Drawn, Shown, drawn_of};
 use value::{mode_index, value};
 pub(crate) use written::Written;
 
-/// A key of the config file that the sheet shows as a row.
+/// A key of the config file that the scope shows as a row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Setting {
     FontFamily,
@@ -42,8 +44,8 @@ pub(crate) enum Setting {
     NotifyAfterSeconds,
 }
 
-/// A setting's key in the config file, its label in the sheet, and its explanation under the
-/// list.
+/// A setting's key in the config file, its label in the scope, and its explanation in the
+/// footer.
 struct Description {
     key: &'static str,
     label: &'static str,
@@ -51,7 +53,7 @@ struct Description {
 }
 
 impl Setting {
-    /// Every setting, in the order of the sheet's rows.
+    /// Every setting, in the order of the scope's rows.
     pub(crate) const ALL: [Setting; 11] = [
         Setting::FontFamily,
         Setting::FontSize,
@@ -76,7 +78,7 @@ impl Setting {
         self.describe().label
     }
 
-    /// The explanation under the list that explains the setting while its row is selected.
+    /// The explanation in the footer that explains the setting while its row is selected.
     pub(crate) fn explanation(self) -> &'static str {
         self.describe().explanation
     }
@@ -163,7 +165,7 @@ impl Setting {
     }
 }
 
-/// The explanation under the list while the row of the font size is selected.
+/// The explanation in the footer while the row of the font size is selected.
 static FONT_SIZE_EXPLANATION: LazyLock<String> = LazyLock::new(|| {
     format!(
         "In pixels, from {} to {}. The font size keys change it on top of this.",
@@ -172,7 +174,7 @@ static FONT_SIZE_EXPLANATION: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
-/// The explanation under the list while the row of `notify-after-seconds` is selected.
+/// The explanation in the footer while the row of `notify-after-seconds` is selected.
 static NOTIFY_AFTER_EXPLANATION: LazyLock<String> = LazyLock::new(|| {
     format!(
         "Whole seconds up to {}. A command that ran this long and ends in a terminal without \
@@ -181,30 +183,33 @@ static NOTIFY_AFTER_EXPLANATION: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
-/// The explanation under the list while the row of the config file is selected.
+/// The explanation in the footer while the row of the config file is selected.
 pub(crate) const OPEN_CONFIG_EXPLANATION: &str =
     "The keys, the colors, the grid size and the font's fallbacks are set in the file.";
 
-/// A row of the sheet.
+/// A row of the scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Row {
     Setting(Setting),
-    /// The pill "Open the config file" under the list, which the keyboard reaches after the
+    /// The row "Open the config file", which the keyboard reaches after the
     /// last setting.
     OpenConfig,
 }
 
 /// The rows that match the query, the selected one, and where an edit of a row's text stands.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Sheet {
+pub(crate) struct SettingsScope {
     platform: Platform,
+    /// The settings that the query filters: every one, or none in the scope that only holds a
+    /// place.
+    listed: &'static [Setting],
     rows: Vec<Row>,
     selected: usize,
     /// Present while a row's text field is open.
     editing: Option<Editing>,
-    /// Each row whose last typed text the sheet didn't write, and why. Such a row is here once,
-    /// until its field closes with a text that the sheet takes or a reload changes the row. The
-    /// problem is in an `Arc`, which the sheet draws on every frame without a copy.
+    /// Each row whose last typed text the scope didn't write, and why. Such a row is here once,
+    /// until its field closes with a text that the scope takes or a reload changes the row. The
+    /// problem is in an `Arc`, which the scope draws on every frame without a copy.
     refused: Vec<(Setting, Arc<str>)>,
 }
 
@@ -219,11 +224,13 @@ struct Editing {
     of_click: bool,
 }
 
-/// An empty sheet, which only holds a view's place while a method takes its sheet by value.
-impl Default for Sheet {
-    fn default() -> Sheet {
-        Sheet {
+/// A scope without settings, which holds a place while a method takes a scope by value, and the
+/// settings of a palette that lists none.
+impl Default for SettingsScope {
+    fn default() -> SettingsScope {
+        SettingsScope {
             platform: Platform::current(),
+            listed: &[],
             rows: Vec::new(),
             selected: 0,
             editing: None,
@@ -232,23 +239,26 @@ impl Default for Sheet {
     }
 }
 
-impl Sheet {
+impl SettingsScope {
     /// Every row that applies on `platform`, with the first selected.
-    pub(crate) fn new(platform: Platform) -> Sheet {
-        Sheet {
+    pub(crate) fn new(platform: Platform) -> SettingsScope {
+        SettingsScope {
             platform,
-            ..Sheet::default()
+            listed: &Setting::ALL,
+            ..SettingsScope::default()
         }
         .with_query("")
     }
 
-    /// The sheet with the settings whose label, key or explanation holds `query` in any case,
+    /// The scope with the settings whose label, key or explanation holds `query` in any case,
     /// then the row of the config file, which every query keeps. The first row is selected.
     #[must_use]
-    pub(crate) fn with_query(self, query: &str) -> Sheet {
+    pub(crate) fn with_query(self, query: &str) -> SettingsScope {
         let query = query.trim().to_lowercase();
-        let rows = Setting::ALL
-            .into_iter()
+        let rows = self
+            .listed
+            .iter()
+            .copied()
             .filter(|setting| setting.applies_on(self.platform))
             .filter(|setting| {
                 [setting.label(), setting.key(), setting.explanation()]
@@ -258,7 +268,7 @@ impl Sheet {
             .map(Row::Setting)
             .chain([Row::OpenConfig])
             .collect();
-        Sheet {
+        SettingsScope {
             rows,
             selected: 0,
             ..self
@@ -269,6 +279,7 @@ impl Sheet {
         &self.rows
     }
 
+    #[cfg(test)]
     pub(crate) fn selected_index(&self) -> usize {
         self.selected
     }
@@ -288,7 +299,7 @@ impl Sheet {
             .map(|editing| (editing.setting, editing.shown.as_str()))
     }
 
-    /// The problem that the row of `setting` shows: why the sheet didn't write the last text
+    /// The problem that the row of `setting` shows: why the scope didn't write the last text
     /// typed into it, or else `checked`, the config check's problem with its key.
     pub(crate) fn problem<'a>(
         &'a self,
@@ -302,10 +313,10 @@ impl Sheet {
             .or(checked)
     }
 
-    /// The sheet after the settings changed from `before` to `after`. A row whose value or whose
+    /// The scope after the settings changed from `before` to `after`. A row whose value or whose
     /// problem from the config check changed no longer shows why its typed text was refused.
     #[must_use]
-    pub(crate) fn reloaded(self, before: &[Drawn], after: &[Drawn]) -> Sheet {
+    pub(crate) fn reloaded(self, before: &[Drawn], after: &[Drawn]) -> SettingsScope {
         let refused = self
             .refused
             .into_iter()
@@ -314,33 +325,33 @@ impl Sheet {
                 of_row(before) == of_row(after)
             })
             .collect();
-        Sheet { refused, ..self }
+        SettingsScope { refused, ..self }
     }
 
-    /// The sheet with `row` selected, as a click on it selects it.
+    /// The scope with `row` selected, as a click on it selects it.
     #[must_use]
-    fn select(self, row: Row) -> Sheet {
+    pub(crate) fn select(self, row: Row) -> SettingsScope {
         let selected = self
             .rows
             .iter()
             .position(|shown| *shown == row)
             .unwrap_or(self.selected);
-        Sheet { selected, ..self }
+        SettingsScope { selected, ..self }
     }
 }
 
-impl List for Sheet {
+impl List for SettingsScope {
     type Choice = Row;
 
     fn select_next(self) -> Self {
         let selected = (self.selected + 1) % self.rows.len().max(1);
-        Sheet { selected, ..self }
+        SettingsScope { selected, ..self }
     }
 
     fn select_previous(self) -> Self {
         let count = self.rows.len().max(1);
         let selected = (self.selected + count - 1) % count;
-        Sheet { selected, ..self }
+        SettingsScope { selected, ..self }
     }
 
     fn chosen(&self) -> Option<Row> {

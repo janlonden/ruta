@@ -6,6 +6,7 @@ use gpui::{AppContext, Context, Window};
 
 use super::{OpenBox, RutaWindow};
 use crate::over_grid::Transition;
+use crate::palette::Scope;
 use crate::welcome::ActionRow;
 use crate::welcome_view::{WelcomeEvent, WelcomeView};
 
@@ -34,7 +35,7 @@ impl RutaWindow {
                             crate::claude_notifications::ask(window, cx);
                         }
                         WelcomeEvent::Run(ActionRow::OpenSettings) => {
-                            this.open_settings(window, cx);
+                            this.open_palette(Scope::Settings, window, cx);
                         }
                         WelcomeEvent::Run(ActionRow::Close) | WelcomeEvent::Dismiss => {}
                     }

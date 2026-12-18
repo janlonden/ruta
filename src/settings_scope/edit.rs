@@ -1,12 +1,15 @@
-//! The steps of an edit in the settings sheet: what a key, a click on a row and the keyboard
-//! leaving a row's field ask of the sheet, and in which order, from `docs/design.md`, section
-//! "Settings sheet". This module is in the pure core.
+//! The steps of an edit in the scope Settings: what a key, a click on a row and the keyboard
+//! leaving a row's field ask of the scope, and in which order, from `docs/design.md`, section
+//! "Settings". This module is in the pure core.
 
-use super::{Commit, Defaults, Editing, Row, Setting, Sheet, Step, Written, commit, enter, value};
+use super::{
+    Commit, Defaults, Editing, Part, Row, Setting, SettingsScope, Step, Written, act_on, commit,
+    enter, value,
+};
 use crate::config::Config;
 use crate::list::{Key, List, Reply};
 
-/// What the user does to the sheet.
+/// What the user does to the scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Input {
     Key(Key),
@@ -17,11 +20,16 @@ pub(crate) enum Input {
     /// rows under the pointer. On a text row it does nothing, because the first press opened the
     /// field or closed it.
     ClickAgain(Row),
+    /// A click on a part of a row's control: a segment, or the stepper's minus or plus.
+    Part(Setting, Part),
+    /// The second or a later press of a double or triple click on a part of a row's control.
+    /// As `ClickAgain`, it acts only on the selected row.
+    PartAgain(Setting, Part),
     /// The keyboard left the open field, as for a click on the query.
     Blur,
 }
 
-/// What the sheet's view carries out after an input, `field` before `step`.
+/// What the scope's view carries out after an input, `field` before `step`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Answer {
     /// The value that the open field writes as it closes.
@@ -36,9 +44,9 @@ impl Answer {
     }
 }
 
-impl Sheet {
-    /// The sheet after `input`, and what its view carries out. `typed` is the text of the open
-    /// field, which lives in the view, and the sheet reads it only while a field is open.
+impl SettingsScope {
+    /// The scope after `input`, and what its view carries out. `typed` is the text of the open
+    /// field, which lives in the view, and the scope reads it only while a field is open.
     #[must_use]
     pub(crate) fn answer(
         self,
@@ -46,50 +54,59 @@ impl Sheet {
         typed: &str,
         config: &Config,
         defaults: &Defaults,
-    ) -> (Sheet, Answer) {
+    ) -> (SettingsScope, Answer) {
         let edited = self.editing.as_ref().map(|editing| editing.setting);
         if edited.is_some() && input == Input::Key(Key::Dismiss) {
-            let sheet = Sheet {
+            let scope = SettingsScope {
                 editing: None,
                 ..self
             };
-            return (sheet, Answer::of(Step::Redraw));
+            return (scope, Answer::of(Step::Redraw));
         }
         if let Input::ClickAgain(row) = input
             && (row != self.selected() || matches!(enter(row, config), Step::Edit(_)))
         {
             return (self, Answer::of(Step::Redraw));
         }
+        if let Input::PartAgain(setting, _) = input
+            && Row::Setting(setting) != self.selected()
+        {
+            return (self, Answer::of(Step::Redraw));
+        }
         // Every other input closes the open field with a write, before it does what it does
         // without a field.
-        let (sheet, field) = self.closed(typed);
-        let (sheet, step) = match input {
-            Input::Key(Key::Confirm) if edited.is_some() => (sheet, Step::Redraw),
-            Input::Click(Row::Setting(setting)) if edited == Some(setting) => (sheet, Step::Redraw),
-            Input::Blur => (sheet, Step::Redraw),
-            Input::Key(key) => sheet.keyed(key, config, defaults),
+        let (scope, field) = self.closed(typed);
+        let (scope, step) = match input {
+            Input::Key(Key::Confirm) if edited.is_some() => (scope, Step::Redraw),
+            Input::Click(Row::Setting(setting)) if edited == Some(setting) => (scope, Step::Redraw),
+            Input::Blur => (scope, Step::Redraw),
+            Input::Key(key) => scope.keyed(key, config, defaults),
             Input::Click(row) | Input::ClickAgain(row) => {
-                let (sheet, step) = sheet.select(row).entered(row, config, defaults);
-                (sheet.with_field_of_click(true), step)
+                let (scope, step) = scope.select(row).entered(row, config, defaults);
+                (scope.with_field_of_click(true), step)
             }
+            Input::Part(setting, part) | Input::PartAgain(setting, part) => (
+                scope.select(Row::Setting(setting)),
+                act_on(setting, part, config),
+            ),
         };
-        (sheet, Answer { field, step })
+        (scope, Answer { field, step })
     }
 
-    /// The sheet after a press of the left button inside the open field, and whether the field
+    /// The scope after a press of the left button inside the open field, and whether the field
     /// takes the press. `again` says that it is the second or a later press of a double or triple
     /// click. The field leaves such a press out when the first press opened the field, so its
     /// whole value stays selected.
     #[must_use]
-    pub(crate) fn press_in_field(self, again: bool) -> (Sheet, bool) {
+    pub(crate) fn press_in_field(self, again: bool) -> (SettingsScope, bool) {
         let of_click = self.editing.as_ref().is_some_and(|field| field.of_click);
         let left_out = again && of_click;
         (self.with_field_of_click(left_out), !left_out)
     }
 
-    /// The sheet with `of_click` set on its open field, if it has one.
-    fn with_field_of_click(self, of_click: bool) -> Sheet {
-        Sheet {
+    /// The scope with `of_click` set on its open field, if it has one.
+    fn with_field_of_click(self, of_click: bool) -> SettingsScope {
+        SettingsScope {
             editing: self.editing.map(|editing| Editing {
                 of_click,
                 ..editing
@@ -98,9 +115,9 @@ impl Sheet {
         }
     }
 
-    /// The sheet with its field closed, and the value that the field writes. A text that the
-    /// sheet refuses becomes the problem of its row, and any other text ends that problem.
-    fn closed(self, typed: &str) -> (Sheet, Option<(Setting, Written)>) {
+    /// The scope with its field closed, and the value that the field writes. A text that the
+    /// scope refuses becomes the problem of its row, and any other text ends that problem.
+    fn closed(self, typed: &str) -> (SettingsScope, Option<(Setting, Written)>) {
         let Some(editing) = &self.editing else {
             return (self, None);
         };
@@ -117,30 +134,30 @@ impl Sheet {
             .filter(|(refused, _)| *refused != setting)
             .chain(problem)
             .collect();
-        let sheet = Sheet {
+        let scope = SettingsScope {
             editing: None,
             refused,
             ..self
         };
-        (sheet, written)
+        (scope, written)
     }
 
-    /// The sheet after `key` while no field is open, as every list answers a key.
-    fn keyed(self, key: Key, config: &Config, defaults: &Defaults) -> (Sheet, Step) {
-        let (sheet, reply) = self.take(key);
+    /// The scope after `key` while no field is open, as every list answers a key.
+    fn keyed(self, key: Key, config: &Config, defaults: &Defaults) -> (SettingsScope, Step) {
+        let (scope, reply) = self.take(key);
         match reply {
-            Reply::Ignored | Reply::Changed => (sheet, Step::Redraw),
-            Reply::Chosen(row) => sheet.entered(row, config, defaults),
-            Reply::Dismissed => (sheet, Step::Dismiss),
+            Reply::Ignored | Reply::Changed => (scope, Step::Redraw),
+            Reply::Chosen(row) => scope.entered(row, config, defaults),
+            Reply::Dismissed => (scope, Step::Dismiss),
         }
     }
 
-    /// The sheet after Enter on `row`, and what Enter asks. A text row opens its field with the
+    /// The scope after Enter on `row`, and what Enter asks. A text row opens its field with the
     /// value it shows.
-    fn entered(self, row: Row, config: &Config, defaults: &Defaults) -> (Sheet, Step) {
+    fn entered(self, row: Row, config: &Config, defaults: &Defaults) -> (SettingsScope, Step) {
         let step = enter(row, config);
-        let sheet = match &step {
-            Step::Edit(setting) => Sheet {
+        let scope = match &step {
+            Step::Edit(setting) => SettingsScope {
                 editing: Some(Editing {
                     setting: *setting,
                     shown: value(*setting, config, defaults).as_text().to_string(),
@@ -154,6 +171,6 @@ impl Sheet {
             | Step::OpenConfig
             | Step::Dismiss => self,
         };
-        (sheet, step)
+        (scope, step)
     }
 }

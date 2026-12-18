@@ -7,7 +7,8 @@ use crate::claude_notifications::offer;
 use crate::command::{Command, PathInView, Platform};
 use crate::config::{Config, KeyLabel};
 use crate::grid::{Rect, TerminalId};
-use crate::list::{self, List, Query, Scroll, Selection};
+use crate::list::{self, Key, List, Query, Scroll, Selection};
+use crate::settings_scope::{self, Answer, Defaults, Drawn, Input, SettingsScope};
 use crate::status::{Mark, TitledTerminal};
 use crate::update::Offer;
 
@@ -28,11 +29,17 @@ pub(crate) enum Scope {
     All,
     Terminals,
     Commands,
+    Settings,
 }
 
 impl Scope {
     /// The scopes in the order of the row of scopes.
-    pub(crate) const ALL: [Scope; 3] = [Scope::All, Scope::Terminals, Scope::Commands];
+    pub(crate) const ALL: [Scope; 4] = [
+        Scope::All,
+        Scope::Terminals,
+        Scope::Commands,
+        Scope::Settings,
+    ];
 
     /// The scope's name in the row of scopes.
     pub(crate) fn label(self) -> &'static str {
@@ -40,15 +47,17 @@ impl Scope {
             Scope::All => "All",
             Scope::Terminals => "Terminals",
             Scope::Commands => "Commands",
+            Scope::Settings => "Settings",
         }
     }
 
     /// What the empty query field says.
     pub(crate) fn placeholder(self) -> &'static str {
         match self {
-            Scope::All => "Search terminals and commands",
+            Scope::All => "Search terminals, commands and settings",
             Scope::Terminals => "Search terminals",
             Scope::Commands => "Run a command",
+            Scope::Settings => "Search settings",
         }
     }
 
@@ -58,15 +67,17 @@ impl Scope {
             Scope::All => "Nothing matches",
             Scope::Terminals => "No terminal matches",
             Scope::Commands => "No command matches",
+            Scope::Settings => "No setting matches",
         }
     }
 
     /// The groups whose entries the scope shows, in their order.
     fn groups(self) -> &'static [Group] {
         match self {
-            Scope::All => &[Group::Terminals, Group::Commands],
+            Scope::All => &[Group::Terminals, Group::Commands, Group::Settings],
             Scope::Terminals => &[Group::Terminals],
             Scope::Commands => &[Group::Commands],
+            Scope::Settings => &[Group::Settings],
         }
     }
 
@@ -101,6 +112,7 @@ impl Scope {
 pub(crate) enum Group {
     Terminals,
     Commands,
+    Settings,
 }
 
 impl Group {
@@ -109,6 +121,7 @@ impl Group {
         match self {
             Group::Terminals => "Terminals",
             Group::Commands => "Commands",
+            Group::Settings => "Settings",
         }
     }
 }
@@ -239,16 +252,18 @@ pub(crate) fn commands(
         .collect()
 }
 
-/// One row of the command palette: a group's heading or an entry.
+/// One row of the command palette: a group's heading, an entry or a row of the settings.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Row<'a> {
     Heading(Group),
     Entry(&'a Entry),
+    Setting(settings_scope::Row),
 }
 
 impl Row<'_> {
+    /// Whether the row can be selected, which a heading can't.
     fn is_entry(self) -> bool {
-        matches!(self, Row::Entry(_))
+        matches!(self, Row::Entry(_) | Row::Setting(_))
     }
 }
 
@@ -258,6 +273,9 @@ pub(crate) struct Palette {
     scope: Scope,
     terminals: Vec<Entry>,
     commands: Vec<Entry>,
+    /// The rows of the settings that match the query, an open field and the texts it refused.
+    /// Its own selection follows the palette's while a row of the settings is selected.
+    settings: SettingsScope,
     query: String,
     /// An index into `rows()`, which is always an entry's row while the rows have an entry,
     /// and the rows that show.
@@ -271,10 +289,24 @@ impl Palette {
             scope,
             terminals,
             commands,
+            settings: SettingsScope::default(),
             query: String::new(),
             selection: Selection::default(),
         }
         .at_first_entry()
+    }
+
+    /// The palette with `settings` as the rows of the settings, filtered by its query, and the
+    /// first entry selected.
+    #[must_use]
+    pub(crate) fn with_settings(self, settings: SettingsScope) -> Palette {
+        let settings = settings.with_query(&self.query);
+        Palette { settings, ..self }.at_first_entry()
+    }
+
+    /// The rows of the settings, an open field and the texts it refused.
+    pub(crate) fn settings(&self) -> &SettingsScope {
+        &self.settings
     }
 
     /// The scope that shows.
@@ -308,11 +340,32 @@ impl Palette {
         self.with_scope(scope)
     }
 
-    fn entries(&self, group: Group) -> &[Entry] {
-        match group {
+    /// The rows of `group` that match the query's lower case `words`. The settings match by
+    /// their label, key and explanation (`docs/design.md`, Settings), and in All they show only
+    /// for a query and without the row of the config file, which Commands lists.
+    fn found(&self, group: Group, words: &[&str]) -> Vec<Row<'_>> {
+        let entries = match group {
             Group::Terminals => &self.terminals,
             Group::Commands => &self.commands,
-        }
+            Group::Settings => {
+                let headings = self.scope.shows_headings();
+                if headings && words.is_empty() {
+                    return Vec::new();
+                }
+                return self
+                    .settings
+                    .rows()
+                    .iter()
+                    .filter(|row| !headings || **row != settings_scope::Row::OpenConfig)
+                    .map(|row| Row::Setting(*row))
+                    .collect();
+            }
+        };
+        entries
+            .iter()
+            .filter(|entry| entry.matches(words))
+            .map(Row::Entry)
+            .collect()
     }
 
     /// The rows of the scope: the entries of each of its groups whose label contains every
@@ -331,13 +384,7 @@ impl Palette {
             .groups()
             .iter()
             .flat_map(|&group| {
-                let found: Vec<Row> = self
-                    .entries(group)
-                    .iter()
-                    .filter(|entry| entry.matches(&words))
-                    .take(most)
-                    .map(Row::Entry)
-                    .collect();
+                let found: Vec<Row> = self.found(group, &words).into_iter().take(most).collect();
                 let heading = (headings && !found.is_empty()).then_some(Row::Heading(group));
                 heading.into_iter().chain(found)
             })
@@ -351,7 +398,7 @@ impl Palette {
             .into_iter()
             .filter_map(|row| match row {
                 Row::Entry(entry) => Some(entry),
-                Row::Heading(_) => None,
+                Row::Heading(_) | Row::Setting(_) => None,
             })
             .collect()
     }
@@ -360,8 +407,81 @@ impl Palette {
     pub(crate) fn selected(&self) -> Option<&Entry> {
         match self.rows().get(self.selection.index()) {
             Some(Row::Entry(entry)) => Some(entry),
-            Some(Row::Heading(_)) | None => None,
+            Some(Row::Heading(_) | Row::Setting(_)) | None => None,
         }
+    }
+
+    /// The selected row of the settings, or `None` when another row is selected.
+    pub(crate) fn selected_setting(&self) -> Option<settings_scope::Row> {
+        match self.rows().get(self.selection.index()) {
+            Some(Row::Setting(row)) => Some(*row),
+            Some(Row::Heading(_) | Row::Entry(_)) | None => None,
+        }
+    }
+
+    /// What the box says in place of the rows that match nothing, such as "No command
+    /// matches". The row of the config file stays under it in Settings.
+    pub(crate) fn note(&self) -> Option<&'static str> {
+        let rows = self.rows();
+        let matched = rows
+            .iter()
+            .any(|row| !matches!(row, Row::Setting(settings_scope::Row::OpenConfig)));
+        (!matched).then(|| self.scope.no_match())
+    }
+
+    /// The palette after `input` on its settings, with `typed` the text of the open field, and
+    /// what the view carries out. The settings act on the palette's selected row, and an arrow
+    /// key or a click moves the palette's selection, as the settings' own list would.
+    #[must_use]
+    pub(crate) fn answer(
+        self,
+        input: Input,
+        typed: &str,
+        config: &Config,
+        defaults: &Defaults,
+    ) -> (Palette, Answer) {
+        let settings = match self.selected_setting() {
+            Some(row) => self.settings.select(row),
+            None => self.settings,
+        };
+        let (settings, answer) = settings.answer(input, typed, config, defaults);
+        let palette = Palette { settings, ..self };
+        let palette = match input {
+            Input::Key(Key::Next) => palette.select_next(),
+            Input::Key(Key::Previous) => palette.select_previous(),
+            Input::Click(row) | Input::ClickAgain(row) => palette.with_setting_selected(row),
+            Input::Part(setting, _) | Input::PartAgain(setting, _) => {
+                palette.with_setting_selected(settings_scope::Row::Setting(setting))
+            }
+            Input::Key(Key::Confirm | Key::Dismiss) | Input::Blur => palette,
+        };
+        (palette, answer)
+    }
+
+    /// The palette after a press of the left button inside the open field of a row of the
+    /// settings, and whether the field takes the press. `again` says that it is the second or a
+    /// later press of a double or triple click.
+    #[must_use]
+    pub(crate) fn press_in_field(self, again: bool) -> (Palette, bool) {
+        let (settings, takes) = self.settings.press_in_field(again);
+        (Palette { settings, ..self }, takes)
+    }
+
+    /// The palette after the settings' values changed from `before` to `after`.
+    #[must_use]
+    pub(crate) fn reloaded(self, before: &[Drawn], after: &[Drawn]) -> Palette {
+        let settings = self.settings.reloaded(before, after);
+        Palette { settings, ..self }
+    }
+
+    /// The palette with the row of the settings `row` selected, when it shows.
+    fn with_setting_selected(self, row: settings_scope::Row) -> Palette {
+        let rows = self.rows();
+        let Some(index) = rows.iter().position(|shown| *shown == Row::Setting(row)) else {
+            return self;
+        };
+        let selection = selected_at(self.selection, index, &rows);
+        Palette { selection, ..self }
     }
 
     /// The position of the selected entry in `rows()`.
@@ -424,8 +544,10 @@ impl Query for Palette {
         let mut text = self.query;
         text.clear();
         text.push_str(query);
+        let settings = self.settings.with_query(query);
         Palette {
             query: text,
+            settings,
             ..self
         }
         .at_first_entry()

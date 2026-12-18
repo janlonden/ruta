@@ -64,7 +64,7 @@ mod reopen;
 mod restored;
 mod search;
 mod search_in_files;
-mod settings_sheet;
+mod settings_scope;
 mod sheet;
 mod shelf;
 #[cfg(target_os = "macos")]
@@ -397,6 +397,31 @@ fn search(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Opti
 fn palette_is_open(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> bool {
     window
         .read_with(cx, |this, _| this.palette().is_some())
+        .unwrap()
+}
+
+/// The selected row of the open palette's settings, or `None` while the palette is closed or
+/// another row is selected.
+fn selected_setting(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> Option<crate::settings_scope::Row> {
+    window
+        .read_with(cx, |this, cx| {
+            this.palette()
+                .and_then(|view| view.read(cx).palette().selected_setting())
+        })
+        .unwrap()
+}
+
+/// Whether the palette is open on the scope Settings.
+fn settings_are_open(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> bool {
+    window
+        .read_with(cx, |this, cx| {
+            this.palette().is_some_and(|view| {
+                view.read(cx).palette().scope() == crate::palette::Scope::Settings
+            })
+        })
         .unwrap()
 }
 

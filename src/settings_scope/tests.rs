@@ -1,4 +1,4 @@
-//! Tests of the settings sheet's rows, its query and selection, and what Enter and a typed value
+//! Tests of the scope Settings' rows, its query and selection, and what Enter and a typed value
 //! ask of it.
 
 use super::*;
@@ -18,8 +18,8 @@ fn defaults() -> Defaults {
     )
 }
 
-fn labels(sheet: &Sheet) -> Vec<&'static str> {
-    sheet
+fn labels(scope: &SettingsScope) -> Vec<&'static str> {
+    scope
         .rows()
         .iter()
         .map(|row| match row {
@@ -30,9 +30,9 @@ fn labels(sheet: &Sheet) -> Vec<&'static str> {
 }
 
 #[test]
-fn the_sheet_lists_each_setting_then_the_config_file() {
+fn the_scope_lists_each_setting_then_the_config_file() {
     assert_eq!(
-        labels(&Sheet::new(Platform::MacOs)),
+        labels(&SettingsScope::new(Platform::MacOs)),
         [
             "Font",
             "Font size",
@@ -53,54 +53,54 @@ fn the_sheet_lists_each_setting_then_the_config_file() {
 #[test]
 fn option_as_meta_is_a_row_on_macos_only() {
     for platform in [Platform::Linux, Platform::Windows] {
-        let sheet = Sheet::new(platform);
-        assert!(!labels(&sheet).contains(&"Option as Meta"), "{platform:?}");
+        let scope = SettingsScope::new(platform);
+        assert!(!labels(&scope).contains(&"Option as Meta"), "{platform:?}");
     }
 }
 
 #[test]
 fn the_query_keeps_the_rows_whose_label_key_or_explanation_has_it() {
-    let sheet = Sheet::new(Platform::MacOs);
+    let scope = SettingsScope::new(Platform::MacOs);
     assert_eq!(
-        labels(&sheet.clone().with_query("SIZE")),
+        labels(&scope.clone().with_query("SIZE")),
         ["Font size", "Open the config file"]
     );
     assert_eq!(
-        labels(&sheet.clone().with_query("check-for")),
+        labels(&scope.clone().with_query("check-for")),
         ["Check for updates", "Open the config file"]
     );
     assert_eq!(
-        labels(&sheet.with_query("{line}")),
+        labels(&scope.with_query("{line}")),
         ["Editor", "Open the config file"]
     );
 }
 
 #[test]
 fn a_new_query_selects_the_first_row() {
-    let sheet = Sheet::new(Platform::MacOs)
+    let scope = SettingsScope::new(Platform::MacOs)
         .select_next()
         .select_next()
         .with_query("e");
-    assert_eq!(sheet.selected_index(), 0);
+    assert_eq!(scope.selected_index(), 0);
 }
 
 #[test]
 fn the_selection_moves_down_and_up_and_wraps_around() {
-    let sheet = Sheet::new(Platform::Linux);
-    assert_eq!(sheet.selected(), Row::Setting(Setting::FontFamily));
-    let sheet = sheet.select_next();
-    assert_eq!(sheet.selected(), Row::Setting(Setting::FontSize));
-    let sheet = sheet.select_previous().select_previous();
-    assert_eq!(sheet.selected(), Row::OpenConfig);
-    assert_eq!(sheet.select_next().selected_index(), 0);
+    let scope = SettingsScope::new(Platform::Linux);
+    assert_eq!(scope.selected(), Row::Setting(Setting::FontFamily));
+    let scope = scope.select_next();
+    assert_eq!(scope.selected(), Row::Setting(Setting::FontSize));
+    let scope = scope.select_previous().select_previous();
+    assert_eq!(scope.selected(), Row::OpenConfig);
+    assert_eq!(scope.select_next().selected_index(), 0);
 }
 
 #[test]
-fn enter_chooses_the_selected_row_and_esc_closes_the_sheet() {
-    let sheet = Sheet::new(Platform::MacOs).select_next();
-    let (_, reply) = sheet.clone().take(Key::Confirm);
+fn enter_chooses_the_selected_row_and_esc_closes_the_palette() {
+    let scope = SettingsScope::new(Platform::MacOs).select_next();
+    let (_, reply) = scope.clone().take(Key::Confirm);
     assert_eq!(reply, Reply::Chosen(Row::Setting(Setting::FontSize)));
-    let (_, reply) = sheet.take(Key::Dismiss);
+    let (_, reply) = scope.take(Key::Dismiss);
     assert_eq!(reply, Reply::Dismissed);
 }
 
@@ -152,11 +152,11 @@ fn a_theme_that_the_file_leaves_out_shows_its_name_dim() {
     let config = Config::parse("[theme]\ndark = \"Nord\"\n", Platform::MacOs).unwrap();
     assert_eq!(
         value(Setting::ThemeLight, &config, &defaults),
-        Value::text("Ruta", true)
+        Value::theme("Ruta", true)
     );
     assert_eq!(
         value(Setting::ThemeDark, &config, &defaults),
-        Value::text("Nord", false)
+        Value::theme("Nord", false)
     );
     assert_eq!(Setting::ThemeDark.key(), "theme.dark");
 }
@@ -181,7 +181,7 @@ fn a_value_the_file_leaves_out_shows_the_default_dim() {
     let defaults = defaults();
     let shown = |setting| value(setting, &config, &defaults);
     assert_eq!(shown(Setting::FontFamily), Value::text("SF Mono", true));
-    assert_eq!(shown(Setting::FontSize), Value::text("12", true));
+    assert_eq!(shown(Setting::FontSize), Value::number("12", true));
     assert_eq!(shown(Setting::Shell), Value::text("/bin/zsh -l", true));
     assert_eq!(shown(Setting::Editor), Value::text("${EDITOR:-vi}", true));
     assert_eq!(shown(Setting::OptionAsMeta), Value::switch(false, true));
@@ -201,7 +201,7 @@ fn a_value_the_file_sets_shows_in_the_text_color() {
     let defaults = defaults();
     let shown = |setting| value(setting, &config, &defaults);
     assert_eq!(shown(Setting::FontFamily), Value::text("Menlo", false));
-    assert_eq!(shown(Setting::FontSize), Value::text("13.5", false));
+    assert_eq!(shown(Setting::FontSize), Value::number("13.5", false));
     assert_eq!(
         shown(Setting::Shell),
         Value::text("/bin/bash --rcfile \"my rc\"", false)
@@ -224,10 +224,10 @@ fn a_value_the_file_sets_shows_in_the_text_color_when_it_is_the_default_too() {
     let defaults = defaults();
     let shown = |setting| value(setting, &config, &defaults);
     assert_eq!(shown(Setting::FontFamily), Value::text("SF Mono", false));
-    assert_eq!(shown(Setting::FontSize), Value::text("12", false));
+    assert_eq!(shown(Setting::FontSize), Value::number("12", false));
     assert_eq!(shown(Setting::Editor), Value::text("vi {file}", false));
-    assert_eq!(shown(Setting::ThemeLight), Value::text("Ruta", false));
-    assert_eq!(shown(Setting::ThemeDark), Value::text("Ruta", true));
+    assert_eq!(shown(Setting::ThemeLight), Value::theme("Ruta", false));
+    assert_eq!(shown(Setting::ThemeDark), Value::theme("Ruta", true));
     assert_eq!(shown(Setting::OptionAsMeta), Value::switch(false, false));
     assert_eq!(shown(Setting::CheckForUpdates), Value::switch(true, false));
     assert_eq!(
@@ -376,12 +376,12 @@ fn notify_after_seconds_shows_its_seconds_and_writes_a_whole_number() {
     let config = Config::defaults(Platform::MacOs);
     assert_eq!(
         value(Setting::NotifyAfterSeconds, &config, &defaults),
-        Value::text("10", true)
+        Value::number("10", true)
     );
     let config = Config::parse("notify-after-seconds = 0\n", Platform::MacOs).unwrap();
     assert_eq!(
         value(Setting::NotifyAfterSeconds, &config, &defaults),
-        Value::text("0", false)
+        Value::number("0", false)
     );
     assert_eq!(
         enter(Row::Setting(Setting::NotifyAfterSeconds), &config),
@@ -416,8 +416,8 @@ fn wrapped_lines(text: &str, width: usize) -> usize {
 }
 
 #[test]
-fn each_explanation_fits_under_its_key_in_the_sheets_room() {
-    // A monospace glyph is about 0.6 of the font size wide. The sheet's width grows with the
+fn each_explanation_fits_under_its_key_in_the_footers_room() {
+    // A monospace glyph is about 0.6 of the font size wide. The scope's width grows with the
     // font size, so the count of characters per line is the same at every size.
     let inner = crate::look::PALETTE_WIDTH - 2. * crate::look::QUERY_PADDING_X;
     let width = (inner / (crate::font_size::DEFAULT * 0.6)) as usize;
@@ -439,4 +439,65 @@ fn each_explanation_fits_under_its_key_in_the_sheets_room() {
 fn a_text_wraps_at_the_last_space_that_fits() {
     assert_eq!(wrapped_lines("one two three", 7), 2);
     assert_eq!(wrapped_lines("one two three", 13), 1);
+}
+
+#[test]
+fn plus_and_minus_step_a_number_by_one() {
+    let config = Config::parse("[font]\nsize = 13.5\n", Platform::MacOs).unwrap();
+    let write = |setting, written| Step::Write(setting, written);
+    assert_eq!(
+        act_on(Setting::FontSize, Part::Plus, &config),
+        write(Setting::FontSize, Written::Float(14.5))
+    );
+    let config = Config::defaults(Platform::MacOs);
+    assert_eq!(
+        act_on(Setting::FontSize, Part::Plus, &config),
+        write(Setting::FontSize, Written::Integer(13))
+    );
+    assert_eq!(
+        act_on(Setting::FontSize, Part::Minus, &config),
+        write(Setting::FontSize, Written::Integer(11))
+    );
+    assert_eq!(
+        act_on(Setting::NotifyAfterSeconds, Part::Plus, &config),
+        write(Setting::NotifyAfterSeconds, Written::Integer(11))
+    );
+}
+
+#[test]
+fn a_step_past_the_end_of_a_numbers_range_writes_nothing() {
+    let at = |text: &str| Config::parse(text, Platform::MacOs).unwrap();
+    let smallest = at("[font]\nsize = 6\n");
+    assert_eq!(
+        act_on(Setting::FontSize, Part::Minus, &smallest),
+        Step::Redraw
+    );
+    let largest = at("[font]\nsize = 72\n");
+    assert_eq!(
+        act_on(Setting::FontSize, Part::Plus, &largest),
+        Step::Redraw
+    );
+    let off = at("notify-after-seconds = 0\n");
+    assert_eq!(
+        act_on(Setting::NotifyAfterSeconds, Part::Minus, &off),
+        Step::Redraw
+    );
+    let most = at("notify-after-seconds = 86400\n");
+    assert_eq!(
+        act_on(Setting::NotifyAfterSeconds, Part::Plus, &most),
+        Step::Redraw
+    );
+}
+
+#[test]
+fn a_click_on_a_choice_writes_it_and_on_the_current_one_nothing() {
+    let config = Config::defaults(Platform::MacOs);
+    assert_eq!(
+        act_on(Setting::ThemeMode, Part::Choice(2), &config),
+        Step::Write(Setting::ThemeMode, Written::Text("dark".into()))
+    );
+    assert_eq!(
+        act_on(Setting::ThemeMode, Part::Choice(0), &config),
+        Step::Redraw
+    );
 }

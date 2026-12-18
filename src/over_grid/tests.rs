@@ -430,7 +430,7 @@ fn a_terminal_that_takes_the_keyboard_closes_the_box_and_the_preview() {
     assert_eq!(outcome.keyboard, KeyboardTo::Terminal);
 }
 
-/// "Choose theme" in the settings sheet's place, with the sheet opened from the sidebar.
+/// "Choose theme" in the place of the palette on Settings, opened from the sidebar.
 fn theme_picker_in_sheet() -> Vec<(Transition<Kind, &'static str>, KeyboardAt)> {
     vec![
         (Transition::OpenBox(Kind::Settings), at(Keyboard::Sidebar)),

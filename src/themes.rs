@@ -85,7 +85,7 @@ pub(crate) enum ThemeMode {
 }
 
 impl ThemeMode {
-    /// Every mode, in the order that the settings sheet's row moves through them.
+    /// Every mode, in the order of the segments of its row in the scope Settings and of Enter on it.
     pub(crate) const ALL: [ThemeMode; 3] = [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark];
 
     /// The mode that the config file writes as `name`.

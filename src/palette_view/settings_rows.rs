@@ -1,0 +1,365 @@
+//! The rows of the settings in the command palette, their controls and text fields, and the
+//! footer of the scope Settings, from `docs/design.md`, section "Settings". This module is in
+//! the shell. The view hands the palette each key, click and blur on the settings with the text
+//! of the open field, and carries out the answer: it writes a value through `settings::write`,
+//! opens or drops the field, and emits what the window carries out.
+
+use std::sync::Arc;
+
+use gpui::{
+    App, Context, Div, Entity, Focusable, MouseButton, MouseDownEvent, SharedString, Stateful,
+    Subscription, Window, div, prelude::*, px,
+};
+use gpui_kit::component::input::InputState;
+
+use super::{PaletteEvent, PaletteView, icon_of};
+use crate::colors::Theme;
+use crate::command::Command;
+use crate::list_view::with_fill;
+use crate::look::parts::{controls, icon};
+use crate::look::{
+    self, CONFIG_KEY_WEIGHT, Icon, PADDING, PALETTE_PART_GAP, PALETTE_ROW_HEIGHT,
+    PALETTE_ROW_PADDING, SETTINGS_EXPLANATION_LINES,
+};
+use crate::palette::Target;
+use crate::settings;
+use crate::settings_scope::{
+    Answer, Drawn, Input, OPEN_CONFIG_EXPLANATION, Part, Row, Setting, Shown, Step, drawn_of,
+};
+use crate::text_field;
+
+/// The text field of a row of the settings while it is edited.
+pub(super) struct Field {
+    input: Entity<InputState>,
+    _blur: Subscription,
+}
+
+impl PaletteView {
+    /// Makes the value and the config check's problem of each setting again from the settings,
+    /// and draws them. The palette drops the refusals that the change makes stale.
+    pub(super) fn redraw(&mut self, cx: &mut Context<Self>) {
+        let drawn = Drawn::all(settings::config(cx), settings::problems(cx), &self.defaults);
+        self.palette = std::mem::take(&mut self.palette).reloaded(&self.drawn, &drawn);
+        self.drawn = drawn;
+        cx.notify();
+    }
+
+    /// Whether a row's text field has the keyboard.
+    #[cfg(all(test, unix))]
+    pub(crate) fn is_editing(&self) -> bool {
+        self.field.is_some()
+    }
+
+    /// The problem shown under the row of `setting`: why the palette didn't write the text
+    /// typed into it, or the config check's problem with its key.
+    #[cfg(all(test, unix))]
+    pub(crate) fn problem(&self, setting: Setting) -> Option<&str> {
+        let checked = drawn_of(&self.drawn, setting)?.problem.as_ref();
+        self.palette
+            .settings()
+            .problem(setting, checked)
+            .map(AsRef::as_ref)
+    }
+
+    /// Hands `input` to the palette with the text of the open field, and carries out its
+    /// answer.
+    pub(super) fn answer(&mut self, input: Input, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self
+            .field
+            .as_ref()
+            .map(|field| field.input.read(cx).value());
+        // The palette is lent out for the call, as `list_view::take_key` lends a list.
+        let (palette, Answer { field, step }) = std::mem::take(&mut self.palette).answer(
+            input,
+            typed.as_deref().unwrap_or_default(),
+            settings::config(cx),
+            &self.defaults,
+        );
+        self.palette = palette;
+        // The field goes before the query takes the keyboard back, and its blur with it, so
+        // the blur isn't a second input.
+        if self.palette.settings().editing().is_none() && self.field.take().is_some() {
+            self.query.focus_handle(cx).focus(window, cx);
+        }
+        if let Some((setting, written)) = field {
+            settings::write(setting.key(), written, cx);
+        }
+        match step {
+            Step::Redraw => {}
+            Step::Write(setting, written) => settings::write(setting.key(), written, cx),
+            Step::Edit(_) => self.open_field(window, cx),
+            Step::ChooseTheme(appearance) => cx.emit(PaletteEvent::ChooseTheme(appearance)),
+            Step::OpenConfig => cx.emit(PaletteEvent::Run(Target::Command(Command::OpenConfig))),
+            Step::Dismiss => cx.emit(PaletteEvent::Dismiss),
+        }
+        cx.notify();
+    }
+
+    /// Writes the open field as the keyboard leaving it does, before the palette closes or
+    /// shows another scope, which would drop the field.
+    pub(crate) fn write_open_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.field.is_some() {
+            self.answer(Input::Blur, window, cx);
+        }
+    }
+
+    /// Puts a text field in place of the value of the row that is edited, with the value
+    /// selected so typing replaces it, and gives it the keyboard. A field that was open goes,
+    /// and its blur with it.
+    fn open_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((_, shown)) = self.palette.settings().editing() else {
+            return;
+        };
+        let input = text_field::new(shown, "", window, cx);
+        input.update(cx, |input, cx| {
+            input.select_all(window, cx);
+            input.focus(window, cx);
+        });
+        let focus_handle = input.read(cx).focus_handle(cx);
+        // The field writes when the keyboard leaves it, such as for a click elsewhere.
+        let blur = cx.on_blur(&focus_handle, window, |view, window, cx| {
+            view.answer(Input::Blur, window, cx);
+        });
+        self.field = Some(Field { input, _blur: blur });
+    }
+
+    /// Keeps a press of the double click that opened the field from the field, where Kit would
+    /// select one word of the value.
+    fn press_in_field(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if event.button != MouseButton::Left {
+            return;
+        }
+        let again = event.click_count > 1;
+        let (palette, takes) = std::mem::take(&mut self.palette).press_in_field(again);
+        self.palette = palette;
+        if !takes {
+            cx.stop_propagation();
+        }
+    }
+
+    /// The open text field, when it is the one of the row of `setting`.
+    fn field_of(&self, setting: Setting) -> Option<&Field> {
+        let (edited, _) = self.palette.settings().editing()?;
+        self.field.as_ref().filter(|_| edited == setting)
+    }
+
+    /// The row of the settings `row` at `index` of the rows: its icon one inset from the box's
+    /// edge, its label, its control ending one inset from the box's edge, and the problem with
+    /// its key under them. A click selects it and acts on it as Enter does, and a click on a
+    /// segment or a step acts on that part.
+    pub(super) fn render_setting(
+        &self,
+        index: usize,
+        selected: bool,
+        row: Row,
+        theme: &Theme,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let (lead, label, control, problem) = match row {
+            Row::Setting(setting) => {
+                let drawn = drawn_of(&self.drawn, setting);
+                let control = drawn.map(|drawn| self.render_control(drawn, theme, window, cx));
+                let problem = drawn.and_then(|drawn| {
+                    let refused = self
+                        .palette
+                        .settings()
+                        .problem(setting, drawn.problem.as_ref());
+                    refused.map(|problem| {
+                        look::label_text(div(), cx)
+                            .pl(px(look::icon_size(cx) + PALETTE_PART_GAP))
+                            .pb(px(PALETTE_ROW_PADDING))
+                            .text_color(look::hsla(theme.red()))
+                            .child(SharedString::from(Arc::clone(problem)))
+                    })
+                });
+                (Some(Icon::Sliders), setting.label(), control, problem)
+            }
+            Row::OpenConfig => (
+                icon_of(Target::Command(Command::OpenConfig)),
+                Command::OpenConfig.label(),
+                None,
+                None,
+            ),
+        };
+        let key = match row {
+            Row::Setting(setting) => setting.key(),
+            Row::OpenConfig => "config",
+        };
+        let dim = look::hsla(theme.dim);
+        let line = div()
+            .flex()
+            .items_center()
+            .gap(px(PALETTE_PART_GAP))
+            .h(px(look::scaled(PALETTE_ROW_HEIGHT, cx)))
+            .child(
+                div()
+                    .debug_selector(move || format!("palette-lead-{index}"))
+                    .flex_none()
+                    .flex()
+                    .justify_center()
+                    .w(px(look::icon_size(cx)))
+                    .children(lead.map(|shown| icon(shown, dim, cx))),
+            )
+            .child(
+                look::label_text(div(), cx)
+                    .debug_selector(move || format!("setting-label-{key}"))
+                    .flex_none()
+                    .child(label),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .justify_end()
+                    .children(control),
+            );
+        let row_element = div()
+            .id(("palette-row", index))
+            .debug_selector(move || format!("palette-row-{index}"))
+            .flex()
+            .flex_col()
+            .px(px(PALETTE_ROW_PADDING));
+        with_fill(row_element, selected, theme)
+            .child(line)
+            .children(problem)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                    let input = if event.click_count > 1 {
+                        Input::ClickAgain(row)
+                    } else {
+                        Input::Click(row)
+                    };
+                    view.answer(input, window, cx);
+                }),
+            )
+    }
+
+    /// The control of a setting's value, or its text field while it is edited. A value that
+    /// the config file leaves out is dim.
+    fn render_control(
+        &self,
+        drawn: &Drawn,
+        theme: &Theme,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let setting = drawn.setting;
+        let key = setting.key();
+        let color = look::hsla(if drawn.value.is_default {
+            theme.dim
+        } else {
+            theme.foreground
+        });
+        let control = if let Some(field) = self.field_of(setting) {
+            let input = div()
+                .debug_selector(|| "setting-field".into())
+                .flex_1()
+                .min_w_0()
+                .text_color(look::hsla(theme.foreground))
+                .capture_any_mouse_down(cx.listener(Self::press_in_field))
+                // Kit's field lets a click through to the row, which would close the field.
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                // The text keeps to the right, where the row showed the value.
+                .child(text_field::input(&field.input, window, cx).text_right());
+            controls::value_box(input, false, cx).flex_1()
+        } else {
+            let text = |text: &Arc<str>| {
+                div()
+                    .debug_selector(move || format!("setting-value-{key}"))
+                    .min_w_0()
+                    .truncate()
+                    .text_color(color)
+                    .child(SharedString::from(Arc::clone(text)))
+            };
+            match &drawn.value.shown {
+                Shown::Switch(on) => controls::switch(*on, cx),
+                Shown::Choice { options, current } => controls::segments(
+                    controls::SegmentsHeight::InRow,
+                    options.iter().enumerate().map(|(position, option)| {
+                        let segment = controls::segment(*option, position == *current, cx)
+                            .debug_selector(move || format!("setting-segment-{key}-{option}"));
+                        let segment = if position == *current {
+                            segment.text_color(color)
+                        } else {
+                            segment
+                        };
+                        Self::on_part(segment, setting, Part::Choice(position), cx)
+                    }),
+                    cx,
+                ),
+                Shown::Number(number) => controls::stepper(
+                    Self::on_part(
+                        controls::stepper_step(Icon::Minus, cx)
+                            .debug_selector(move || format!("setting-minus-{key}")),
+                        setting,
+                        Part::Minus,
+                        cx,
+                    ),
+                    text(number),
+                    Self::on_part(
+                        controls::stepper_step(Icon::Plus, cx)
+                            .debug_selector(move || format!("setting-plus-{key}")),
+                        setting,
+                        Part::Plus,
+                        cx,
+                    ),
+                    cx,
+                ),
+                Shown::Text(value) => controls::value_box(text(value), false, cx),
+                Shown::Theme(name) => controls::value_box(text(name), true, cx),
+            }
+        };
+        control.debug_selector(move || format!("setting-control-{key}"))
+    }
+
+    /// `element` on which a left press acts on `part` of the control of `setting`, and not on
+    /// the row.
+    fn on_part(element: Div, setting: Setting, part: Part, cx: &Context<Self>) -> Div {
+        element.on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                let input = if event.click_count > 1 {
+                    Input::PartAgain(setting, part)
+                } else {
+                    Input::Part(setting, part)
+                };
+                view.answer(input, window, cx);
+            }),
+        )
+    }
+
+    /// The footer of the scope Settings: the selected row's config key in the one font and its
+    /// explanation. Its room counts the key's line and the explanation's lines that GPUI draws
+    /// it with, so it keeps the box's height as the selection moves. It grows past that room
+    /// only when the box is too narrow for the text.
+    pub(super) fn render_explanation(&self, theme: &Theme, window: &Window, cx: &App) -> Div {
+        let room = look::label_line_height(window, cx) * SETTINGS_EXPLANATION_LINES;
+        let footer = look::label_text(div(), cx)
+            .debug_selector(|| "palette-footer".into())
+            .flex_none()
+            .px(px(PADDING))
+            .py(px(PALETTE_PART_GAP))
+            .min_h(px(room + 2. * PALETTE_PART_GAP))
+            .text_color(look::hsla(theme.dim));
+        let explanation = div().debug_selector(|| "settings-explanation".into());
+        match self.palette.selected_setting() {
+            Some(Row::Setting(setting)) => footer.child(
+                explanation
+                    .child(
+                        // The key is what a user types in the config file.
+                        look::root_text(div(), cx)
+                            .text_color(look::hsla(theme.foreground))
+                            .font_weight(CONFIG_KEY_WEIGHT)
+                            .child(setting.key()),
+                    )
+                    .child(setting.explanation()),
+            ),
+            Some(Row::OpenConfig) => footer.child(explanation.child(OPEN_CONFIG_EXPLANATION)),
+            None => footer,
+        }
+    }
+}

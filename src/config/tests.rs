@@ -10,7 +10,7 @@ use alacritty_terminal::vte::ansi::Rgb;
 use super::*;
 use crate::colors::rgb;
 use crate::cursor::{Cursor, Shape};
-use crate::settings_sheet::{self, Setting};
+use crate::settings_scope::{self, Setting};
 use crate::shell_integration::ShellIntegration;
 use crate::shell_program::Shell;
 
@@ -97,7 +97,7 @@ fn without_cascadia_mono_windows_draws_with_consolas() {
 }
 
 #[test]
-fn the_keys_that_open_the_settings_sheet_pass_the_check() {
+fn the_keys_that_open_the_settings_pass_the_check() {
     let pass = |keys: &str, platform| {
         Config::parse(&format!("[keys]\nsettings = \"{keys}\"\n"), platform).is_ok()
     };
@@ -371,7 +371,7 @@ fn the_font_has_a_family_and_a_size() {
 }
 
 #[test]
-fn sf_mono_on_macos_is_the_systems_monospace_font_which_the_settings_sheet_shows_by_that_name() {
+fn sf_mono_on_macos_is_the_systems_monospace_font_which_the_settings_show_by_that_name() {
     let config = parse("[font]\nfamily = \"SF Mono\"\n").unwrap();
     assert_eq!(&*config.font_family, ".AppleSystemUIFontMonospaced");
     let config = Config::parse("[font]\nfamily = \"SF Mono\"\n", Platform::Linux).unwrap();
@@ -592,7 +592,7 @@ fn a_theme_mode_or_a_font_size_of_the_wrong_type_is_a_problem_that_names_its_key
 }
 
 #[test]
-fn a_value_of_the_wrong_type_for_a_row_of_the_settings_sheet_is_a_problem_that_names_its_key() {
+fn a_value_of_the_wrong_type_for_a_row_of_the_settings_is_a_problem_that_names_its_key() {
     let cases = [
         (
             Setting::CheckForUpdates,
@@ -644,7 +644,7 @@ fn a_value_of_the_wrong_type_for_a_row_of_the_settings_sheet_is_a_problem_that_n
         let error = parse(text).unwrap_err();
         assert_eq!(error.clone().lines(), vec![problem], "{text}");
         assert_eq!(
-            settings_sheet::problem(setting, &error.problems),
+            settings_scope::problem(setting, &error.problems),
             Some(problem),
             "{text}"
         );
@@ -652,7 +652,7 @@ fn a_value_of_the_wrong_type_for_a_row_of_the_settings_sheet_is_a_problem_that_n
 }
 
 #[test]
-fn a_value_of_the_wrong_type_shows_its_problem_on_its_row_of_the_settings_sheet_and_on_no_other() {
+fn a_value_of_the_wrong_type_shows_its_problem_on_its_row_of_the_settings_and_on_no_other() {
     for setting in Setting::ALL {
         // No setting takes a date.
         let problems = parse(&format!("{} = 1979-05-27\n", setting.key()))
@@ -661,7 +661,7 @@ fn a_value_of_the_wrong_type_shows_its_problem_on_its_row_of_the_settings_sheet_
         assert_eq!(problems.len(), 1, "{problems:?}");
         for row in Setting::ALL {
             assert_eq!(
-                settings_sheet::problem(row, &problems),
+                settings_scope::problem(row, &problems),
                 (row == setting).then_some(problems[0].text.as_str()),
                 "{row:?}"
             );

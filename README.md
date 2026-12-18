@@ -32,7 +32,7 @@ Windows 11, in PowerShell:
 - **Zoomed and minimized terminals.** A zoomed terminal covers the whole grid while the others keep running. A minimized terminal leaves the grid, its process keeps running, and the Shelf under the grid lists it.
 - **Terminals that outlive a quit.** A quit, a closed last window and a crash leave the shells running, and the next launch shows each terminal again with its earlier output. A Claude Code session keeps working while Ruta is closed. "Restart Ruta" after an update keeps the terminals too, when the new Ruta can talk to the running shells. "End all terminals and quit" ends them. After a reboot, each terminal shows its saved text above a new shell, and a Claude Code session in it resumes.
 - **Search and command palette.** The file search finds a file by letters of its path. Search in files finds the lines that hold a text and opens the preview at the line. The command palette lists the commands with their keys, and the config file changes the keys.
-- **Themes and settings.** Ruta has eight built-in themes, one for light and one for dark at a time, and reads theme files of your own. The settings sheet changes the font, the themes, the shell and the editor, and writes them into the config file.
+- **Themes and settings.** Ruta has eight built-in themes, one for light and one for dark at a time, and reads theme files of your own. The command palette's scope Settings changes the font, the themes, the shell and the editor, and writes them into the config file.
 
 Ruta runs on macOS, Linux and Windows. `docs/config.md` describes the config file.
 

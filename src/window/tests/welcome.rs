@@ -109,7 +109,7 @@ fn a_rebound_key_shows_in_the_welcome(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn open_settings_in_the_welcome_opens_the_settings_sheet(cx: &mut TestAppContext) {
+fn open_settings_in_the_welcome_opens_the_palette_on_settings(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("welcome-settings"), cx);
     show_welcome(&mut cx);
     // No action row starts selected, so Enter does nothing until an arrow selects one.
@@ -118,10 +118,7 @@ fn open_settings_in_the_welcome_opens_the_settings_sheet(cx: &mut TestAppContext
 
     press("down enter", &mut cx);
     assert!(!welcome_is_open(&window, &mut cx));
-    let sheet_is_open = window
-        .read_with(&cx, |this, _| this.settings_sheet().is_some())
-        .unwrap();
-    assert!(sheet_is_open);
+    assert!(settings_are_open(&window, &mut cx));
 }
 
 /// The labels of the welcome's action rows, in the order they show.

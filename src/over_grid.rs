@@ -1,6 +1,6 @@
 //! What a window draws over the grid: at most one box over the grid with where the keyboard
 //! returns when it closes, and the preview with what opened it, from `docs/design.md`, sections
-//! "Command palette", "Settings sheet" and "Sidebar". This module is in the pure core. The
+//! "Command palette", "Settings" and "Sidebar". This module is in the pure core. The
 //! window hands each change to `OverGrid::apply` and gives the keyboard where it says.
 
 use crate::command::Command;
@@ -38,8 +38,8 @@ pub(crate) enum Opener {
 #[derive(Clone, Debug, PartialEq)]
 struct Boxes<B> {
     open: B,
-    /// The box that comes back when `open` closes by Esc or its own result, as the settings
-    /// sheet comes back when "Choose theme" in its place closes.
+    /// The box that comes back when `open` closes by Esc or its own result, as the palette
+    /// comes back when "Choose theme" in its place closes.
     under: Option<B>,
     returns_to: Keyboard,
 }
@@ -331,6 +331,7 @@ impl<B, P> OverGrid<B, P> {
     }
 
     /// Whether the open box took the place of another, which comes back when it closes.
+    #[cfg(test)]
     pub(crate) fn is_in_place(&self) -> bool {
         self.boxes
             .as_ref()

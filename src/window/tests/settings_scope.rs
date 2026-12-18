@@ -1,27 +1,19 @@
-//! The settings sheet over the grid: how it opens and closes, and the changes it writes into the
-//! config file.
+//! The scope Settings of the command palette: how it opens and closes, the controls in its
+//! rows, and the changes it writes into the config file, from `docs/design.md`, section
+//! "Settings".
 
-use gpui::TestAppContext;
+use gpui::{Bounds, TestAppContext};
 
+use super::system::{SIZES, assert_near};
 use super::*;
-use crate::settings_sheet::{Row, Setting};
+use crate::settings_scope::{Row, Setting, SettingsScope};
 
-fn sheet_is_open(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> bool {
-    window
-        .read_with(cx, |this, _| this.settings_sheet().is_some())
-        .unwrap()
-}
-
-/// The selected row of the open sheet.
+/// The selected row of the open palette's settings.
 fn selected_row(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Row {
-    window
-        .read_with(cx, |this, cx| {
-            this.settings_sheet().unwrap().read(cx).sheet().selected()
-        })
-        .unwrap()
+    selected_setting(window, cx).unwrap()
 }
 
-/// The problem that the open sheet shows next to the row of `setting`.
+/// The problem that the open palette shows under the row of `setting`.
 fn problem_of(
     setting: Setting,
     window: &WindowHandle<RutaWindow>,
@@ -29,14 +21,14 @@ fn problem_of(
 ) -> Option<String> {
     window
         .read_with(cx, |this, cx| {
-            let view = this.settings_sheet().unwrap().read(cx);
+            let view = this.palette().unwrap().read(cx);
             view.problem(setting).map(str::to_string)
         })
         .unwrap()
 }
 
 /// A window whose config file is `text` at `folder/ruta/config.toml`, which the app watches as
-/// it watches the real one, so a write by the sheet reloads it.
+/// it watches the real one, so a write by the palette reloads it.
 fn open_with_config(
     folder: &Path,
     text: &str,
@@ -50,18 +42,20 @@ fn open_with_config(
     (window, cx, path)
 }
 
-/// Opens the sheet, finds the row of `query` and presses Enter on it.
+/// Opens the palette on Settings, finds the row of `query` and presses Enter on it.
 fn enter_on(query: &str, cx: &mut VisualTestContext) {
     cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
     type_line(query, cx);
 }
 
 #[gpui::test]
-fn cmd_comma_opens_the_settings_sheet_and_escape_gives_the_keyboard_back(cx: &mut TestAppContext) {
+fn cmd_comma_opens_the_palette_on_settings_and_escape_gives_the_keyboard_back(
+    cx: &mut TestAppContext,
+) {
     let (window, mut cx) = open(&testing::folder("settings-key"), cx);
     let id = focused(&window, &mut cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
-    assert!(sheet_is_open(&window, &mut cx));
+    assert!(settings_are_open(&window, &mut cx));
     assert!(!has_keyboard(&window, id, &mut cx));
     assert_eq!(
         selected_row(&window, &mut cx),
@@ -69,53 +63,47 @@ fn cmd_comma_opens_the_settings_sheet_and_escape_gives_the_keyboard_back(cx: &mu
     );
 
     cx.simulate_keystrokes(&crate::test_keys("escape"));
-    assert!(!sheet_is_open(&window, &mut cx));
+    assert!(!settings_are_open(&window, &mut cx));
     assert!(has_keyboard(&window, id, &mut cx));
 }
 
 #[gpui::test]
-fn the_palette_opens_the_settings_sheet(cx: &mut TestAppContext) {
+fn the_command_settings_opens_the_palette_on_settings(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("settings-palette"), cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    assert!(!settings_are_open(&window, &mut cx));
     type_line("settings", &mut cx);
-    assert!(!palette_is_open(&window, &mut cx));
-    assert!(sheet_is_open(&window, &mut cx));
+    assert!(settings_are_open(&window, &mut cx));
 }
 
 #[gpui::test]
-fn a_click_beside_the_settings_sheet_closes_it(cx: &mut TestAppContext) {
+fn a_click_beside_the_palette_on_settings_closes_it(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("settings-click-beside"), cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
     let grid = bounds("grid", &mut cx);
-    // The bottom left corner of the grid lies beside the sheet.
+    // The bottom left corner of the grid lies beside the palette.
     click_at(
         gpui::point(grid.left() + px(10.), grid.bottom() - px(10.)),
         1,
         &mut cx,
     );
-    assert!(!sheet_is_open(&window, &mut cx));
+    assert!(!settings_are_open(&window, &mut cx));
 }
 
 #[gpui::test]
-fn a_click_on_a_minimized_terminal_closes_the_settings_sheet_and_gives_the_terminal_the_keyboard(
-    cx: &mut TestAppContext,
-) {
+fn a_click_on_a_minimized_terminal_closes_the_palette_on_settings(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("settings-restore"), cx);
-    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
-    let restored = focused(&window, &mut cx);
-    cx.simulate_keystrokes(&crate::test_keys("cmd-m cmd-,"));
-    assert!(sheet_is_open(&window, &mut cx));
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t cmd-m cmd-,"));
+    assert!(settings_are_open(&window, &mut cx));
 
     let entry = cx.debug_bounds("minimized-0").unwrap();
     cx.simulate_click(entry.center(), gpui::Modifiers::default());
     cx.run_until_parked();
-    assert!(!sheet_is_open(&window, &mut cx));
-    assert_eq!(focused(&window, &mut cx), restored);
-    assert!(has_keyboard(&window, restored, &mut cx));
+    assert!(!settings_are_open(&window, &mut cx));
 }
 
 #[gpui::test]
-fn a_font_size_typed_in_the_sheet_is_written_and_resizes_the_text(cx: &mut TestAppContext) {
+fn a_font_size_typed_in_its_row_is_written_and_resizes_the_text(cx: &mut TestAppContext) {
     let folder = testing::folder("settings-font-size");
     let (window, mut cx, path) = open_with_config(&folder, "", cx);
     enter_on("font size", &mut cx);
@@ -130,8 +118,8 @@ fn a_font_size_typed_in_the_sheet_is_written_and_resizes_the_text(cx: &mut TestA
         std::fs::read_to_string(&path).unwrap(),
         "[font]\nsize = 14\n"
     );
-    // The sheet stays open on the row, and the keyboard is back in its query.
-    assert!(sheet_is_open(&window, &mut cx));
+    // The palette stays open on the row, and the keyboard is back in its query.
+    assert!(settings_are_open(&window, &mut cx));
     assert_eq!(
         selected_row(&window, &mut cx),
         Row::Setting(Setting::FontSize)
@@ -140,7 +128,7 @@ fn a_font_size_typed_in_the_sheet_is_written_and_resizes_the_text(cx: &mut TestA
 }
 
 #[gpui::test]
-fn a_change_in_the_sheet_keeps_the_comments_of_the_file(cx: &mut TestAppContext) {
+fn a_change_in_the_settings_keeps_the_comments_of_the_file(cx: &mut TestAppContext) {
     let folder = testing::folder("settings-comment");
     let text = "# my settings\ncheck-for-updates = true # for now\n\n[font]\nsize = 13\n";
     let (_, mut cx, path) = open_with_config(&folder, text, cx);
@@ -219,23 +207,23 @@ fn a_font_size_that_is_no_number_shows_why_and_writes_nothing(cx: &mut TestAppCo
 }
 
 #[gpui::test]
-fn escape_in_a_field_closes_it_without_a_write_and_leaves_the_sheet_open(cx: &mut TestAppContext) {
+fn escape_in_a_field_closes_it_without_a_write_and_leaves_the_palette_open(
+    cx: &mut TestAppContext,
+) {
     let folder = testing::folder("settings-field-escape");
     let (window, mut cx, path) = open_with_config(&folder, "", cx);
     enter_on("editor", &mut cx);
     cx.simulate_input("nano");
     cx.simulate_keystrokes(&crate::test_keys("escape"));
-    assert!(sheet_is_open(&window, &mut cx));
+    assert!(settings_are_open(&window, &mut cx));
     cx.run_until_parked();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "");
 }
 
-/// Whether a row's text field is open in the sheet.
+/// Whether a row's text field is open in the palette.
 fn is_editing(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> bool {
     window
-        .read_with(cx, |this, cx| {
-            this.settings_sheet().unwrap().read(cx).is_editing()
-        })
+        .read_with(cx, |this, cx| this.palette().unwrap().read(cx).is_editing())
         .unwrap()
 }
 
@@ -264,7 +252,7 @@ fn a_click_on_another_row_writes_the_open_field_and_acts_on_that_row(cx: &mut Te
     cx.simulate_keystrokes(&crate::test_keys("cmd-, down enter"));
     assert!(is_editing(&window, &mut cx));
     cx.simulate_input("14");
-    click("setting-check-for-updates", 1, &mut cx);
+    click("setting-label-check-for-updates", 1, &mut cx);
     assert!(!is_editing(&window, &mut cx));
     assert_eq!(
         selected_row(&window, &mut cx),
@@ -284,7 +272,7 @@ fn a_click_on_a_switch_writes_it_and_keeps_the_problem_of_a_font_size_that_is_no
     let (window, mut cx, path) = open_with_config(&folder, "", cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-, down enter"));
     cx.simulate_input("big");
-    click("setting-check-for-updates", 1, &mut cx);
+    click("setting-control-check-for-updates", 1, &mut cx);
     // The reload of the file draws the rows again, and the problem stays.
     wait_for("the check for updates turns off", &mut cx, |cx| {
         cx.update(|_, cx| !settings::config(cx).check_for_updates)
@@ -383,7 +371,7 @@ fn end_of_the_editors_value(cx: &mut VisualTestContext) -> gpui::Point<Pixels> {
 }
 
 #[gpui::test]
-fn an_edit_of_the_files_font_size_ends_the_problem_of_the_text_the_sheet_refused(
+fn an_edit_of_the_files_font_size_ends_the_problem_of_the_text_the_palette_refused(
     cx: &mut TestAppContext,
 ) {
     let folder = testing::folder("settings-refused-file-edit");
@@ -446,7 +434,7 @@ fn enter_on_an_unchanged_text_with_a_space_at_an_end_writes_nothing(cx: &mut Tes
     let folder = testing::folder("settings-unchanged-space");
     let text = "editor = \"vim \"\n\n[font]\nfamily = \" Menlo\"\n";
     let (_, mut cx, path) = open_with_config(&folder, text, cx);
-    // The sheet opens on the font's row, so an empty query keeps it.
+    // The palette opens on the font's row, so an empty query keeps it.
     for query in ["editor", ""] {
         enter_on(query, &mut cx);
         cx.simulate_keystrokes(&crate::test_keys("enter"));
@@ -457,7 +445,7 @@ fn enter_on_an_unchanged_text_with_a_space_at_an_end_writes_nothing(cx: &mut Tes
 }
 
 #[gpui::test]
-fn the_last_row_of_the_sheet_opens_the_config_file(cx: &mut TestAppContext) {
+fn the_last_row_of_the_settings_opens_the_config_file(cx: &mut TestAppContext) {
     let scratch = testing::folder("settings-open-config");
     let folder = scratch.join("ruta");
     let (window, mut cx) = open(&scratch, cx);
@@ -469,7 +457,7 @@ fn the_last_row_of_the_sheet_opens_the_config_file(cx: &mut TestAppContext) {
     cx.simulate_keystrokes(&crate::test_keys("up"));
     assert_eq!(selected_row(&window, &mut cx), Row::OpenConfig);
     cx.simulate_keystrokes(&crate::test_keys("enter"));
-    assert!(!sheet_is_open(&window, &mut cx));
+    assert!(!settings_are_open(&window, &mut cx));
     wait_for("the editor command runs", &mut cx, |_| {
         std::fs::read_to_string(folder.join("opened")).is_ok_and(|text| text == "config.toml\n")
     });
@@ -480,7 +468,7 @@ fn a_click_on_a_row_acts_on_it_as_enter_does(cx: &mut TestAppContext) {
     let folder = testing::folder("settings-click");
     let (window, mut cx, path) = open_with_config(&folder, "", cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
-    click("setting-theme-mode", 1, &mut cx);
+    click("setting-label-theme-mode", 1, &mut cx);
     assert_eq!(
         selected_row(&window, &mut cx),
         Row::Setting(Setting::ThemeMode)
@@ -490,43 +478,139 @@ fn a_click_on_a_row_acts_on_it_as_enter_does(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
-fn the_longest_explanation_ends_above_the_pill_that_opens_the_config_file(cx: &mut TestAppContext) {
-    let (_window, mut cx) = open(&testing::folder("settings-explanation"), cx);
-    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
-    cx.simulate_input("notify");
-    let explanation = bounds("settings-explanation", &mut cx);
-    let pill = bounds("settings-open-config", &mut cx);
-    assert!(
-        explanation.bottom() <= pill.top(),
-        "{explanation:?} ends above {pill:?}"
-    );
+/// A window 1400 by 900 pixels with the sidebar, high enough for every row at both font sizes
+/// and wide enough for the palette's whole width, whose config file the app watches.
+fn tall_window(
+    name: &str,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext, PathBuf) {
+    let (window, cx, path) = open_with_config(&testing::folder(name), "", cx);
+    cx.simulate_resize(size(px(1400.), px(900.)));
+    (window, cx, path)
 }
 
-#[test]
-fn the_settings_sheet_keeps_its_height_as_the_selection_moves_to_a_longer_explanation() {
-    let mut app = super::toolbar::app_with_real_text();
-    let (_window, mut cx) = open(&testing::folder("settings-height"), &mut app);
-    // Wide enough for the sheet at both sizes, so no explanation wraps onto a fourth line.
-    cx.simulate_resize(size(px(1600.), px(900.)));
-    for font_size in [12., 16.] {
-        change_config(&format!("[font]\nsize = {font_size}"), &mut cx);
+/// Writes a config file at `path` that sets only the font size `font_size`, and waits until
+/// the window shows it.
+fn write_font_size(path: &Path, font_size: f32, cx: &mut VisualTestContext) {
+    std::fs::write(path, format!("[font]\nsize = {font_size}\n")).unwrap();
+    wait_for("the font size of the file", cx, |cx| {
+        cx.update(|_, cx| look::font_size(cx))
+            .total_cmp(&font_size)
+            .is_eq()
+    });
+}
+
+/// The settings that the platform shows as rows, before "Open the config file".
+fn shown_settings() -> Vec<Setting> {
+    SettingsScope::new(Platform::current())
+        .rows()
+        .iter()
+        .filter_map(|row| match row {
+            Row::Setting(setting) => Some(*setting),
+            Row::OpenConfig => None,
+        })
+        .collect()
+}
+
+/// The bounds of the control of each setting that shows.
+fn controls(cx: &mut VisualTestContext) -> Vec<Bounds<Pixels>> {
+    shown_settings()
+        .into_iter()
+        .map(|setting| bounds(format!("setting-control-{}", setting.key()).leak(), cx))
+        .collect()
+}
+
+#[gpui::test]
+fn the_scope_shows_every_row_without_a_scroll(cx: &mut TestAppContext) {
+    let (_, mut cx, path) = tall_window("settings-rows", cx);
+    for font_size in SIZES {
+        write_font_size(&path, font_size, &mut cx);
         press("cmd-,", &mut cx);
-        let with_font = bounds("settings-sheet", &mut cx);
-        let font_explanation = bounds("settings-explanation", &mut cx);
-        // From "Font" to "Theme for light", whose explanation has two lines under its key.
-        press("down down down", &mut cx);
-        let with_theme = bounds("settings-sheet", &mut cx);
-        let theme_explanation = bounds("settings-explanation", &mut cx);
-        assert!(
-            theme_explanation.size.height > font_explanation.size.height,
-            "the explanation of the theme has more lines at size {font_size}"
-        );
+        let count = shown_settings().len() + 1;
+        if cfg!(target_os = "macos") {
+            assert_eq!(count, 12, "with Option as Meta on macOS");
+        }
+        let footer = bounds("palette-footer", &mut cx);
+        for index in 0..count {
+            let row = bounds(format!("palette-row-{index}").leak(), &mut cx);
+            assert!(
+                row.bottom() <= footer.top(),
+                "row {index} shows above the footer at size {font_size}"
+            );
+        }
+        press("escape", &mut cx);
+    }
+}
+
+#[gpui::test]
+fn a_control_ends_12_from_the_boxs_edge(cx: &mut TestAppContext) {
+    let (_, mut cx, path) = tall_window("settings-control-end", cx);
+    for font_size in SIZES {
+        write_font_size(&path, font_size, &mut cx);
+        press("cmd-,", &mut cx);
+        let palette = bounds("palette-box", &mut cx);
+        for (control, setting) in controls(&mut cx).into_iter().zip(shown_settings()) {
+            assert_near(
+                palette.right() - control.right(),
+                12.,
+                &format!("the control of {} at size {font_size}", setting.key()),
+            );
+        }
+        press("escape", &mut cx);
+    }
+}
+
+#[gpui::test]
+fn the_box_keeps_its_height_and_a_value_its_place_as_the_selection_moves_over_every_row(
+    cx: &mut TestAppContext,
+) {
+    let (_, mut cx, path) = tall_window("settings-height", cx);
+    for font_size in SIZES {
+        write_font_size(&path, font_size, &mut cx);
+        press("cmd-,", &mut cx);
+        let first = bounds("palette-box", &mut cx);
+        let first_controls = controls(&mut cx);
+        for step in 1..=shown_settings().len() {
+            press("down", &mut cx);
+            let at = format!("at size {font_size}, {step} rows down");
+            assert_eq!(bounds("palette-box", &mut cx), first, "the box {at}");
+            assert_eq!(controls(&mut cx), first_controls, "the controls {at}");
+        }
+        press("escape", &mut cx);
+    }
+}
+
+#[gpui::test]
+fn a_click_on_a_segment_writes_that_choice(cx: &mut TestAppContext) {
+    let (_, mut cx, path) = tall_window("settings-segment", cx);
+    for font_size in SIZES {
+        write_font_size(&path, font_size, &mut cx);
+        press("cmd-,", &mut cx);
+        click("setting-segment-theme-mode-dark", 1, &mut cx);
+        let written = format!("theme-mode = \"dark\"\n[font]\nsize = {font_size}\n");
+        wait_for("the appearance is written", &mut cx, |_| {
+            std::fs::read_to_string(&path).is_ok_and(|text| text == written)
+        });
+        press("escape", &mut cx);
+    }
+}
+
+#[gpui::test]
+fn a_click_on_plus_writes_the_next_number(cx: &mut TestAppContext) {
+    let (window, mut cx, path) = tall_window("settings-plus", cx);
+    for font_size in SIZES {
+        write_font_size(&path, font_size, &mut cx);
+        press("cmd-,", &mut cx);
+        click("setting-plus-font.size", 1, &mut cx);
+        let written = format!("[font]\nsize = {}\n", font_size + 1.);
+        wait_for("the next font size is written", &mut cx, |_| {
+            std::fs::read_to_string(&path).is_ok_and(|text| text == written)
+        });
         assert_eq!(
-            with_theme.bottom(),
-            with_font.bottom(),
-            "the sheet keeps its height at size {font_size}"
+            selected_row(&window, &mut cx),
+            Row::Setting(Setting::FontSize)
         );
+        assert!(!is_editing(&window, &mut cx));
         press("escape", &mut cx);
     }
 }
@@ -536,8 +620,8 @@ mod screenshots {
     use super::*;
     use crate::colors::Theme;
 
-    /// The part of the focused terminal left of the sheet, which runs from 160 to 740 in the
-    /// grid's middle, clear of the sheet's shadows.
+    /// The part of the focused terminal left of the palette, which runs from 160 to 740 in the
+    /// grid's middle, clear of its shadows.
     const BESIDE_SHEET: (Range<f32>, Range<f32>) = (14.0..100.0, 44.0..470.0);
 
     /// A window without the sidebar, 900 by 480 logical pixels, in dark mode if `dark` holds.
@@ -551,8 +635,9 @@ mod screenshots {
         (cx, window)
     }
 
-    /// Opens "Choose theme" in the place of the open sheet, on the list of the appearance that
-    /// shows. "Theme for light" is the fourth row and "Theme for dark" the fifth.
+    /// Opens "Choose theme" in the place of the palette on Settings, on the list of the
+    /// appearance that shows. "Theme for light" is the fourth row and "Theme for dark" the
+    /// fifth.
     fn choose_theme_in_place(
         cx: &mut HeadlessAppContext,
         window: WindowHandle<RutaWindow>,
@@ -564,8 +649,9 @@ mod screenshots {
         dispatch(cx, window, crate::actions::Confirm);
     }
 
-    /// Prints a row of red blocks in the focused terminal, and checks that neither the settings
-    /// sheet nor "Choose theme" in its place changes them or the terminal's background beside it.
+    /// Prints a row of red blocks in the focused terminal, and checks that neither the palette
+    /// on Settings nor "Choose theme" in its place changes them or the terminal's background
+    /// beside it.
     fn the_terminal_beside_keeps_its_colors(name: &str, theme: &Theme, dark: bool) {
         let (mut cx, window) = window_in(name, dark);
         print(
@@ -584,7 +670,7 @@ mod screenshots {
         dispatch(&mut cx, window, crate::actions::Settings);
         let settings = screenshot(&mut cx, window);
         dump(&settings, name);
-        assert_eq!(pixels(&settings), before, "beside the settings sheet");
+        assert_eq!(pixels(&settings), before, "beside the settings");
 
         choose_theme_in_place(&mut cx, window, dark);
         let picker = screenshot(&mut cx, window);
@@ -594,46 +680,13 @@ mod screenshots {
     }
 
     #[test]
-    fn a_terminal_beside_the_settings_sheet_and_choose_theme_keeps_its_colors_in_light_mode() {
+    fn a_terminal_beside_the_settings_and_choose_theme_keeps_its_colors_in_light_mode() {
         the_terminal_beside_keeps_its_colors("shot-settings-light", &Theme::light(), false);
     }
 
     #[test]
-    fn a_terminal_beside_the_settings_sheet_and_choose_theme_keeps_its_colors_in_dark_mode() {
+    fn a_terminal_beside_the_settings_and_choose_theme_keeps_its_colors_in_dark_mode() {
         the_terminal_beside_keeps_its_colors("shot-settings-dark", &Theme::dark(), true);
-    }
-
-    #[test]
-    fn the_settings_sheet_and_choose_theme_in_its_place_have_the_palettes_colors_in_dark_mode() {
-        let (mut cx, window) = window_in("shot-settings-box", true);
-        let check = |image: &RgbaImage, at: &str| {
-            // The strip at the sheet's left edge, under its corner and beside the query.
-            let box_color = Rgb {
-                r: 0x2c,
-                g: 0x2c,
-                b: 0x2e,
-            };
-            assert!(
-                area_is(image, 165.0..172.0, 80.0..100.0, box_color),
-                "{at}: the box"
-            );
-            // The pill at the right end of the query line and the selected row are 6 % of the
-            // text color over the box.
-            let fill = gpui::rgb(0x0037_3739);
-            assert!(
-                area_has(image, 640.0..728.0, 76.0..110.0, near(fill)),
-                "{at}: the pill"
-            );
-            assert!(
-                area_has(image, 166.0..734.0, 116.0..330.0, near(fill)),
-                "{at}: the selected row"
-            );
-        };
-        dispatch(&mut cx, window, crate::actions::Settings);
-        check(&screenshot(&mut cx, window), "settings");
-
-        choose_theme_in_place(&mut cx, window, true);
-        check(&screenshot(&mut cx, window), "choose theme");
     }
 
     #[test]
@@ -667,18 +720,17 @@ mod screenshots {
 }
 
 #[gpui::test]
-fn a_click_on_the_sidebars_switch_writes_the_open_field(cx: &mut TestAppContext) {
-    let folder = testing::folder("settings-field-switch");
+fn a_click_beside_the_palette_writes_the_open_field_and_closes_the_palette(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("settings-field-beside");
     let (window, mut cx, path) = open_with_config(&folder, "", cx);
-    // GPUI tells a view that the keyboard left it only while its window is active.
-    window
-        .update(&mut cx, |_, window, _| window.activate_window())
-        .unwrap();
     cx.simulate_keystrokes(&crate::test_keys("cmd-, down enter"));
     assert!(is_editing(&window, &mut cx));
     cx.simulate_input("14");
+    // The Sidebar's switch lies beside the palette.
     click("sidebar-segment-changes", 1, &mut cx);
-    assert!(!is_editing(&window, &mut cx));
+    assert!(!palette_is_open(&window, &mut cx));
     wait_for("the font size is written", &mut cx, |_| {
         std::fs::read_to_string(&path).is_ok_and(|text| text == "[font]\nsize = 14\n")
     });

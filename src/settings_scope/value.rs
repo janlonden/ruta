@@ -1,4 +1,4 @@
-//! The value that each row of the settings sheet shows, and the problem next to it. This
+//! The value that each row of the scope Settings shows, and the problem next to it. This
 //! module is in the pure core.
 
 use std::sync::Arc;
@@ -10,20 +10,25 @@ use crate::shell_integration::ShellIntegration;
 use crate::shell_program::Shell;
 use crate::themes::{Appearance, ThemeMode};
 
-/// What a row shows at its right.
+/// What a row shows at its right, and the control that draws it (`docs/design.md`,
+/// Settings). A text is in an `Arc`, which the scope draws on every frame without a copy.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Shown {
-    /// The text in an `Arc`, which the sheet draws on every frame without a copy.
-    Text(Arc<str>),
-    /// A value of a few, as the file writes them, and the current one. Enter writes the next.
+    /// An on or off value, drawn as a switch.
+    Switch(bool),
+    /// A value of a few, as the file writes them, and the current one, drawn as a switch of
+    /// segments. Enter writes the next.
     Choice {
         options: Vec<&'static str>,
         current: usize,
     },
+    /// A number, drawn as a stepper.
+    Number(Arc<str>),
+    /// A text, drawn in a box.
+    Text(Arc<str>),
+    /// The name of a theme, drawn with an arrow that opens the themes.
+    Theme(Arc<str>),
 }
-
-/// The two values of a switch, in the order Enter moves through them.
-const OFF_ON: [&str; 2] = ["off", "on"];
 
 /// The position of `mode` in `ThemeMode::ALL`, the order that Enter moves through.
 pub(super) fn mode_index(mode: ThemeMode) -> usize {
@@ -34,7 +39,7 @@ pub(super) fn mode_index(mode: ThemeMode) -> usize {
 }
 
 /// The value of a row, and whether the file leaves its key out so its default applies, which
-/// the sheet draws dim.
+/// the scope draws dim.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Value {
     pub(crate) shown: Shown,
@@ -49,8 +54,25 @@ impl Value {
         }
     }
 
+    pub(crate) fn number(text: &str, is_default: bool) -> Value {
+        Value {
+            shown: Shown::Number(text.into()),
+            is_default,
+        }
+    }
+
+    pub(crate) fn theme(name: &str, is_default: bool) -> Value {
+        Value {
+            shown: Shown::Theme(name.into()),
+            is_default,
+        }
+    }
+
     pub(crate) fn switch(on: bool, is_default: bool) -> Value {
-        Value::choice(&OFF_ON, usize::from(on), is_default)
+        Value {
+            shown: Shown::Switch(on),
+            is_default,
+        }
     }
 
     pub(crate) fn choice(options: &[&'static str], current: usize, is_default: bool) -> Value {
@@ -66,8 +88,9 @@ impl Value {
     /// The text that a field starts with when the row is edited.
     pub(crate) fn as_text(&self) -> &str {
         match &self.shown {
-            Shown::Text(text) => text,
+            Shown::Number(text) | Shown::Text(text) | Shown::Theme(text) => text,
             Shown::Choice { options, current } => options.get(*current).copied().unwrap_or(""),
+            Shown::Switch(_) => "",
         }
     }
 }
@@ -98,14 +121,14 @@ pub(super) fn value(setting: Setting, config: &Config, defaults: &Defaults) -> V
         Setting::FontFamily => {
             Value::text(config::font_family_name(&config.font_family), is_default)
         }
-        Setting::FontSize => Value::text(&config.font_size.to_string(), is_default),
+        Setting::FontSize => Value::number(&config.font_size.to_string(), is_default),
         Setting::ThemeMode => Value::choice(
             &ThemeMode::ALL.map(ThemeMode::name),
             mode_index(config.theme_mode),
             is_default,
         ),
-        Setting::ThemeLight => Value::text(config.theme_name(Appearance::Light), is_default),
-        Setting::ThemeDark => Value::text(config.theme_name(Appearance::Dark), is_default),
+        Setting::ThemeLight => Value::theme(config.theme_name(Appearance::Light), is_default),
+        Setting::ThemeDark => Value::theme(config.theme_name(Appearance::Dark), is_default),
         Setting::Shell => Value::text(
             &shell_text(config.shell.as_ref().unwrap_or(&defaults.shell)),
             is_default,
@@ -120,12 +143,12 @@ pub(super) fn value(setting: Setting, config: &Config, defaults: &Defaults) -> V
             Value::switch(config.shell_integration == ShellIntegration::On, is_default)
         }
         Setting::NotifyAfterSeconds => {
-            Value::text(&config.notify_after.as_secs().to_string(), is_default)
+            Value::number(&config.notify_after.as_secs().to_string(), is_default)
         }
     }
 }
 
-/// A setting's value and the config check's problem with its key, as the sheet draws them.
+/// A setting's value and the config check's problem with its key, as the scope draws them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Drawn {
     pub(crate) setting: Setting,
@@ -169,7 +192,7 @@ fn shell_text(shell: &Shell) -> String {
 }
 
 /// The text of the first problem of the config file that is about `setting`'s key, which the
-/// sheet shows under the row.
+/// scope shows under the row.
 pub(crate) fn problem(setting: Setting, problems: &[Problem]) -> Option<&str> {
     problems
         .iter()
