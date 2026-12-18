@@ -199,6 +199,37 @@ fn the_field_lies_on_the_grids_middle_and_the_controls_share_one_top_and_height(
     }
 }
 
+/// With the Preview beside the grid, at font size 12 and 16, the field's middle is the middle
+/// of the grid left of the panel, and the Update button ends where the panel ends.
+#[gpui::test]
+fn beside_the_preview_the_field_lies_on_the_grids_middle_and_the_update_button_ends_with_the_panel(
+    cx: &mut TestAppContext,
+) {
+    let (_window, mut cx, _) = window_with_file(
+        "toolbar-beside",
+        "a.txt",
+        b"a\n",
+        size(px(1400.), px(800.)),
+        cx,
+    );
+    click("preview-Move", 1, &mut cx);
+    find_update(&mut cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        let what = |part: &str| format!("{part} at {font_size}");
+        assert_close(
+            bounds("palette-field", &mut cx).center().x,
+            bounds("grid", &mut cx).center().x,
+            &what("the field's middle"),
+        );
+        assert_close(
+            bounds("update-button", &mut cx).right(),
+            bounds("preview-panel", &mut cx).right() - px(window_buttons::width()),
+            &what("the Update button's end"),
+        );
+    }
+}
+
 #[gpui::test]
 fn the_sidebar_button_shows_and_hides_the_sidebar(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("toolbar-sidebar-button"), cx);
