@@ -831,8 +831,8 @@ mod screenshots {
         // The palette's field starts 4 inside its box. The strip between the box's left edge
         // and its field and rows, from under its corner down past the field, has only the box
         // color, so no line runs around the box or under the field.
-        let left = palette_left_with_sidebar();
-        assert!(area_is(&image, left + 1.0..left + 4.0, 20.0..130.0, RED));
+        let left = PALETTE_LEFT_WITH_SIDEBAR;
+        assert!(area_is(&image, left + 1.0..left + 4.0, 84.0..194.0, RED));
     }
 
     #[test]
@@ -859,9 +859,9 @@ mod screenshots {
         let (mut cx, window) = screenshot_window_with_sidebar(&testing::folder("shot-dark"));
         follow_appearance(&mut cx, window, gpui::WindowAppearance::Dark);
         let theme = Theme::dark();
-        // The strip above the palette's field lies over the first line of the focused
-        // terminal, right of its prompt.
-        let (xs, ys) = (400.0..600.0, 74.0..80.0);
+        // The strip at the top of the palette's first row, over the heading's text, lies
+        // over the terminal's text, right of its prompt.
+        let (xs, ys) = (400.0..600.0, 138.0..144.0);
         let before = screenshot(&mut cx, window);
         assert!(area_is(
             &before,

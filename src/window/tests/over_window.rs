@@ -73,12 +73,9 @@ fn sheet_width(
 }
 
 /// The width of the Command palette's box at `font_size`: 580 at the default font size, and
-/// narrower where it would come within 8 of the window's sides or of the macOS window buttons.
+/// narrower where it would come within 8 of the window's sides.
 fn palette_width(font_size: f32, cx: &mut VisualTestContext) -> f32 {
-    let middle = window_width(cx) / 2.;
-    let left_end = crate::look::window_buttons_end(cfg!(target_os = "macos"));
-    let room = (middle - left_end - 8.).min(middle - 8.);
-    (580. * font_size / 12.).round().min(2. * room)
+    (580. * font_size / 12.).round().min(window_width(cx) - 16.)
 }
 
 #[gpui::test]

@@ -591,11 +591,8 @@ fn screenshot_window_with_sidebar(folder: &Path) -> (HeadlessAppContext, WindowH
 }
 
 /// Where the palette's box starts in the window of `screenshot_window_with_sidebar`: 580 wide
-/// on the window's middle at 360, or on macOS 552 wide, 8 after the window buttons that end at
-/// 76.
-fn palette_left_with_sidebar() -> f32 {
-    if cfg!(target_os = "macos") { 84. } else { 70. }
-}
+/// on the window's middle at 360.
+const PALETTE_LEFT_WITH_SIDEBAR: f32 = 70.;
 
 fn open_headless(
     folder: &Path,

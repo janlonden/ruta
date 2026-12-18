@@ -1,7 +1,6 @@
 //! Where the boxes over the window lie in the window, from `docs/design.md`, sections "Look" and
 //! "Settings": the sheet's margin under the toolbar. `over_window.rs` checks that they sit on the
-//! window's middle. The command palette and Themes lie over the Toolbar, and `palette_box.rs`
-//! and `choose_theme.rs` check their place.
+//! window's middle. `palette_box.rs` checks the place of the command palette and Themes.
 
 use gpui::TestAppContext;
 

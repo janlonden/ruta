@@ -267,11 +267,7 @@ fn a_move_of_the_selection_by_keyboard_scrolls_it_into_view(cx: &mut TestAppCont
 fn the_palette_field_opens_the_command_palette(cx: &mut TestAppContext) {
     let (window, mut cx, _) = window_in_repo("click-commands", cx);
     assert!(!palette_is_open(&window, &mut cx));
-    let field = cx.debug_bounds("palette-field").unwrap().center();
     click("palette-field", 1, &mut cx);
-    assert!(palette_is_open(&window, &mut cx));
-    // A second click lands on the palette's own field, which lies on the Palette field.
-    click_at(field, 1, &mut cx);
     assert!(palette_is_open(&window, &mut cx));
     assert!(palette_has_keyboard(&window, &mut cx));
 }

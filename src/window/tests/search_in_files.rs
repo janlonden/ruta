@@ -158,10 +158,10 @@ mod screenshots {
         let image = screenshot(&mut cx, window);
         dump(&image, "search-in-files");
         let theme = Theme::light();
-        // The row of the match, from 100 to 132 under the heading row of the file, in the
+        // The row of the match, from 164 to 196 under the heading row of the file, in the
         // palette's box on the window's middle.
-        let row = 108.0..124.0;
-        let left = palette_left_with_sidebar();
+        let row = 172.0..188.0;
+        let left = PALETTE_LEFT_WITH_SIDEBAR;
         let before_the_match = left + 69.0..left + 212.0;
         let the_match = left + 224.0..left + 264.0;
         assert!(area_has(

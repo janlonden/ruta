@@ -880,10 +880,10 @@ mod screenshots {
         // stepper ends 12 inside it, at 728: plus from 704, the value between 680 and 704, and
         // minus before it. The chips of other rows have the selected row's background too, so
         // the row's band comes from the strip left of its icon, where only the row's background
-        // lies. The rows lie from 40 to 400.
+        // lies. The rows lie from 104 to 400, above the footer and the shadow under the box.
         let theme = Theme::light();
         let fill = look::selection(&theme, theme.box_background);
-        let (_, ys) = extent_where(&field, 166.0..171.0, 40.0..400.0, near(fill.into()));
+        let (_, ys) = extent_where(&field, 166.0..171.0, 104.0..400.0, near(fill.into()));
         let ys = ys.start as f32 / SCALE..ys.end as f32 / SCALE;
         let value = |image: &RgbaImage, color: Rgb| {
             let (xs, _) = extent_where(

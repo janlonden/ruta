@@ -23,8 +23,8 @@ use crate::command::{Command, PathInView, Platform};
 use crate::grid::{CellShape, Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove};
 use crate::look::{
-    self, BOX_SPACING, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_PADDING,
-    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PALETTE_WIDTH, SHEET_MARGIN, TERMINAL_CORNER,
+    self, BOX_SPACING, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, MIN_WINDOW_HEIGHT,
+    MIN_WINDOW_WIDTH, PADDING, PALETTE_WIDTH, SHEET_MARGIN, TERMINAL_CORNER,
 };
 use crate::menu::Menu;
 use crate::over_grid::{Opener, OverGrid, Transition};
@@ -1190,8 +1190,8 @@ impl RutaWindow {
             .into_any_element()
     }
 
-    /// The command palette or "Choose theme" over the Toolbar, or the welcome at the place of a
-    /// list, `at_list_place`, each on the window's middle. A click beside it closes it, also a
+    /// The command palette or "Choose theme" at the palette's place, or the welcome at the
+    /// place of a list, `at_list_place`, each on the window's middle. A click beside it closes it, also a
     /// click on the sidebar.
     fn render_box_over_window(
         &self,
@@ -1350,10 +1350,9 @@ pub(crate) fn at_list_place(layer: Div, cx: &App) -> Div {
 /// sheet keep their margin from there, also over the sidebar.
 const TERMINALS_INSET: f32 = 2. * GAP;
 
-/// `content` where the command palette's box lies: its field on the Palette field, so the box
-/// starts `LIST_PADDING` above the Toolbar's controls, with its middle on the window's middle,
-/// clear of the macOS window buttons (`docs/design.md`, Command palette). The box sets its own
-/// most height in `palette_frame`.
+/// `content` where the command palette's box lies: the sheet's margin under the toolbar, as the
+/// welcome and the preview's sheet, with its middle on the window's middle (`docs/design.md`,
+/// Command palette). The box sets its own most height in `palette_frame`.
 fn at_palette_place(content: Div, window: &Window, cx: &App) -> Div {
     let across = palette_across(window, cx);
     content
@@ -1367,11 +1366,8 @@ fn at_palette_place(content: Div, window: &Window, cx: &App) -> Div {
 
 /// Where the command palette's box lies across `window`.
 fn palette_across(window: &Window, cx: &App) -> Across {
-    let width = f32::from(window.viewport_size().width);
     PaletteRoom {
-        middle: width / 2.,
-        left_end: look::window_buttons_end(toolbar::has_window_buttons_at_left(window)),
-        right_end: width,
+        window: f32::from(window.viewport_size().width),
         spacing: BOX_SPACING,
     }
     .palette_box(look::scaled(PALETTE_WIDTH, cx))
@@ -1382,16 +1378,16 @@ pub(crate) fn palette_box_width(window: &Window, cx: &App) -> f32 {
     palette_across(window, cx).width
 }
 
-/// Where the command palette's box starts: `LIST_PADDING` above the Toolbar's controls, so its
-/// field lies on the Palette field.
+/// Where the command palette's box starts: the sheet's margin under the toolbar, so the
+/// Palette field shows above it.
 fn palette_top(cx: &App) -> f32 {
-    toolbar::control_top(cx) - LIST_PADDING
+    look::toolbar_height(cx) + SHEET_MARGIN
 }
 
 /// The most height the command palette's box of `window` takes while its rows fit: down to
-/// `BOX_SPACING` above the window's bottom edge (`docs/design.md`, Command palette).
+/// the sheet's margin above the window's bottom edge (`docs/design.md`, Command palette).
 pub(crate) fn palette_box_height(window: &Window, cx: &App) -> f32 {
-    f32::from(window.viewport_size().height) - palette_top(cx) - BOX_SPACING
+    f32::from(window.viewport_size().height) - palette_top(cx) - SHEET_MARGIN
 }
 
 /// Puts the middle of the macOS window buttons on the toolbar's middle, which moves with the

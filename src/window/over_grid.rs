@@ -32,7 +32,7 @@ pub(super) type OverGridTransition = Transition<OpenBox, SubscribedView<PreviewV
 
 /// Where the window draws a box over the window.
 pub(super) enum Drawn {
-    /// Over the Toolbar with its field on the Palette field, as the command palette and
+    /// The sheet's margin under the Toolbar on the window's middle, as the command palette and
     /// Themes are drawn.
     Palette(AnyView),
     /// Near the top of the grid, as the welcome is drawn.

@@ -174,28 +174,21 @@ pub(crate) struct Across {
 /// left edge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PaletteRoom {
-    /// The window's middle, where the box's middle lies.
-    pub(crate) middle: f32,
-    /// Where the window buttons end on macOS, and the window's left edge elsewhere. The system
-    /// draws its window buttons over the box, and a click there would close the window.
-    pub(crate) left_end: f32,
-    /// The window's right edge.
-    pub(crate) right_end: f32,
-    /// The least space between the box and `left_end` or `right_end`.
+    /// The window's width. The box's middle lies on the window's middle.
+    pub(crate) window: f32,
+    /// The least space between the box and the window's left or right edge.
     pub(crate) spacing: f32,
 }
 
 impl PaletteRoom {
-    /// Where the box lies: `width` wide with its middle on `middle`, and narrower where that
-    /// would bring it within the spacing of either end (`docs/design.md`, Command palette).
+    /// Where the box lies: `width` wide on the window's middle, and narrower where that would
+    /// bring it within the spacing of either edge (`docs/design.md`, Command palette).
     #[must_use]
-    pub(crate) fn palette_box(&self, width: f32) -> Across {
-        let room = (self.middle - self.left_end - self.spacing)
-            .min(self.right_end - self.spacing - self.middle)
-            .max(0.);
-        let width = width.min(2. * room);
+    pub(crate) fn palette_box(self, width: f32) -> Across {
+        let middle = self.window / 2.;
+        let width = width.min(2. * (middle - self.spacing)).max(0.);
         Across {
-            left: self.middle - width / 2.,
+            left: middle - width / 2.,
             width,
         }
     }
