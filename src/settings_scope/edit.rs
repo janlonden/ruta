@@ -4,7 +4,7 @@
 
 use super::{
     Commit, Defaults, Editing, Part, Row, Setting, SettingsScope, Step, Stepped, Written, act_on,
-    commit, enter, value,
+    commit, enter, is_steppable, value,
 };
 use crate::config::Config;
 use crate::list::{Key, List, Reply};
@@ -165,21 +165,27 @@ impl SettingsScope {
             .filter(|(refused, _)| *refused != setting)
             .chain(problem)
             .collect();
-        // The field's number replaces what the stepper wrote, so the next step starts there,
-        // also before the reload of the file shows it.
+        // The next step starts from the field's number, also before the reload of the file
+        // shows it, when the stepper could step from it. Another setting's steps stay on their
+        // way, and so do the steps written before the number, so a reload of one of them keeps
+        // the number.
         let number = match &written {
             Some((_, Written::Integer(number))) => Some(*number as f64),
             Some((_, Written::Float(number))) => Some(*number),
             Some((_, Written::Text(_) | Written::Bool(_) | Written::Words(_))) | None => None,
-        };
-        let stepped = match number {
-            Some(number) => Some(Stepped {
+        }
+        .filter(|&number| is_steppable(setting, number));
+        let stepped = match (self.stepped, number) {
+            (Some(other), _) if other.setting != setting => Some(other),
+            (pending, Some(number)) => Some(Stepped {
                 setting,
-                written: vec![number],
+                written: [
+                    pending.map_or_default(|pending| pending.written),
+                    vec![number],
+                ]
+                .concat(),
             }),
-            None => self
-                .stepped
-                .filter(|stepped| written.is_none() || stepped.setting != setting),
+            (pending, None) => pending.filter(|_| written.is_none()),
         };
         let scope = SettingsScope {
             editing: None,

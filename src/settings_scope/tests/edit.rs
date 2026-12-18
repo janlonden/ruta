@@ -531,3 +531,46 @@ fn a_stepper_whose_reloads_merge_steps_from_the_file_once_it_shows_the_number_wr
     let (_, stepped) = answer(scope, plus, "");
     assert_eq!(written_number(&stepped), &Written::Integer(13));
 }
+
+/// The second bug review of the omni fixes found that a number the config check refuses, typed
+/// into the field, became the stepper's start, so every later step fell out of the range and
+/// wrote nothing.
+#[test]
+fn a_number_out_of_the_steppers_range_typed_into_the_field_leaves_the_stepper_on_the_shown_value() {
+    let plus = Input::Part(Setting::FontSize, Part::Plus);
+    let (scope, written) = answer(editing_the_font_size(), Input::Key(Key::Confirm), "1000");
+    assert_eq!(
+        written.field,
+        Some((Setting::FontSize, Written::Integer(1000)))
+    );
+    let (_, stepped) = answer(scope, plus, "");
+    assert_eq!(written_number(&stepped), &Written::Integer(13));
+}
+
+/// The second bug review of the omni fixes found that a number written from another row's field
+/// threw away the steps of the font size still on their way.
+#[test]
+fn a_number_written_from_another_rows_field_keeps_the_steps_on_their_way() {
+    let plus = Input::Part(Setting::FontSize, Part::Plus);
+    let (scope, _) = answer(SettingsScope::new(Platform::MacOs), plus, "");
+    let notify = Row::Setting(Setting::NotifyAfterSeconds);
+    let (scope, opened) = answer(scope, Input::Click(notify), "");
+    assert_eq!(opened.step, Step::Edit(Setting::NotifyAfterSeconds));
+    let (scope, _) = answer(scope, Input::Key(Key::Confirm), "5");
+    let (_, stepped) = answer(scope, plus, "");
+    assert_eq!(written_number(&stepped), &Written::Integer(14));
+}
+
+/// The second bug review of the omni fixes found that the reload of a step written before the
+/// field's number ended the steps, so the next step started from the step's number and wrote
+/// over the typed one.
+#[test]
+fn the_reload_of_a_step_written_before_the_fields_number_keeps_the_fields_number() {
+    let plus = Input::Part(Setting::FontSize, Part::Plus);
+    let (scope, _) = answer(SettingsScope::new(Platform::MacOs), plus, "");
+    let (scope, _) = answer(scope, Input::Click(Row::Setting(Setting::FontSize)), "");
+    let (scope, _) = answer(scope, Input::Key(Key::Confirm), "20");
+    let scope = scope.reloaded(&drawn(""), &drawn("[font]\nsize = 13\n"));
+    let (_, stepped) = answer_with(scope, plus, "[font]\nsize = 13\n");
+    assert_eq!(written_number(&stepped), &Written::Integer(21));
+}

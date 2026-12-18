@@ -78,17 +78,12 @@ pub(crate) fn act_on(setting: Setting, part: Part, config: &Config, from: Option
         (Setting::FontSize, Part::Minus | Part::Plus) => {
             let size = from.map_or(config.font_size, |size| size as f32);
             let size = as_written(size + by(part) as f32);
-            let range = f64::from(font_size::MIN)..=f64::from(font_size::MAX);
-            range
-                .contains(&size)
+            is_steppable(setting, size)
                 .then(|| whole(size).map_or(Written::Float(size), Written::Integer))
         }
         (Setting::NotifyAfterSeconds, Part::Minus | Part::Plus) => {
             let seconds = from.unwrap_or(config.notify_after.as_secs() as f64) + by(part);
-            let range = 0.0..=config::NOTIFY_AFTER_MAX_SECONDS as f64;
-            range
-                .contains(&seconds)
-                .then_some(Written::Integer(seconds as i64))
+            is_steppable(setting, seconds).then_some(Written::Integer(seconds as i64))
         }
         (Setting::ThemeMode, Part::Minus | Part::Plus)
         | (Setting::FontSize | Setting::NotifyAfterSeconds, Part::Choice(_))
@@ -105,6 +100,28 @@ pub(crate) fn act_on(setting: Setting, part: Part, config: &Config, from: Option
         ) => None,
     };
     written.map_or(Step::Redraw, |written| Step::Write(setting, written))
+}
+
+/// Whether `number` is in the range that the config check takes for `setting`, where its
+/// stepper steps.
+pub(super) fn is_steppable(setting: Setting, number: f64) -> bool {
+    match setting {
+        Setting::FontSize => {
+            (f64::from(font_size::MIN)..=f64::from(font_size::MAX)).contains(&number)
+        }
+        Setting::NotifyAfterSeconds => {
+            (0.0..=config::NOTIFY_AFTER_MAX_SECONDS as f64).contains(&number)
+        }
+        Setting::FontFamily
+        | Setting::ThemeMode
+        | Setting::ThemeLight
+        | Setting::ThemeDark
+        | Setting::Shell
+        | Setting::ShellIntegration
+        | Setting::OptionAsMeta
+        | Setting::Editor
+        | Setting::CheckForUpdates => false,
+    }
 }
 
 /// `size` as the shortest decimal that reads back as it, so a size of `12.1` plus 1 writes

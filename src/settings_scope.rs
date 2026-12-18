@@ -17,7 +17,7 @@ mod edit;
 mod value;
 mod written;
 
-use change::{Commit, act_on, commit, enter};
+use change::{Commit, act_on, commit, enter, is_steppable};
 pub(crate) use change::{Part, Step};
 pub(crate) use edit::{Answer, Input};
 #[cfg(test)]
