@@ -615,6 +615,34 @@ fn a_click_on_plus_writes_the_next_number(cx: &mut TestAppContext) {
     }
 }
 
+/// A write that fails leaves the file at the number the stepper stepped from, so the next step
+/// starts from that number again.
+#[gpui::test]
+fn after_a_failed_write_plus_steps_from_the_number_in_the_file(cx: &mut TestAppContext) {
+    let folder = testing::folder("settings-plus-fails");
+    let path = folder.join("config.toml");
+    std::fs::write(&path, "[font\n").unwrap();
+    let (window, mut cx) = open(&folder, cx);
+    cx.simulate_resize(size(px(1400.), px(900.)));
+    cx.update(|_, cx| settings::set_config_path(path.clone(), cx));
+    press("cmd-,", &mut cx);
+    click("setting-plus-font.size", 1, &mut cx);
+    wait_for("the write fails", &mut cx, |cx| {
+        cx.update(|_, cx| settings::write_problem(cx).is_some())
+    });
+
+    std::fs::write(&path, "[font]\n").unwrap();
+    click("setting-plus-font.size", 1, &mut cx);
+    wait_for("the next font size is written", &mut cx, |_| {
+        std::fs::read_to_string(&path).is_ok_and(|text| text != "[font]\n")
+    });
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "[font]\nsize = 13\n"
+    );
+    assert!(settings_are_open(&window, &mut cx));
+}
+
 /// The screenshot window has the light theme.
 mod screenshots {
     use super::*;

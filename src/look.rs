@@ -36,10 +36,11 @@ pub(crate) const LINE_HEIGHT: f32 = 1.5;
 pub(crate) const BOX_SPACING: f32 = 8.;
 /// The space around each terminal. Two terminals side by side are twice this far apart.
 pub(crate) const GAP: f32 = BOX_SPACING / 2.;
-/// How far from an edge, in pixels, a press grabs it: the edge between two terminals and the
-/// sidebar's right edge. It covers the gap between two terminals and the outermost 2 pixels of
-/// each, and stops short of the text.
-pub(crate) const EDGE_REACH: f32 = GAP + 2.;
+/// How far from an edge, in pixels, a press grabs it: the edge between two terminals, the
+/// sidebar's right edge and the left edge of the preview beside the grid. It covers the space
+/// between two terminals and the outermost pixel of each, and stops short of the text
+/// (`docs/design.md`, Look).
+pub(crate) const EDGE_REACH: f32 = GAP + 1.;
 /// The corner of the window, which macOS draws.
 const WINDOW_CORNER: f32 = 16.;
 /// The corner of a terminal, concentric with the window's corner at the space between them.
@@ -858,6 +859,36 @@ pub(crate) fn label_text<E: Styled>(element: E, cx: &App) -> E {
 /// The width of `text` as a label at `weight`, as a text element draws it.
 pub(crate) fn label_width(text: &str, weight: FontWeight, window: &Window, cx: &App) -> f32 {
     text_width_in(text, &label_font(weight), label_size(cx), window)
+}
+
+/// The lines that `text` takes as a label at `weight` in a text element `width` wide, which
+/// wraps it at the spaces as GPUI does.
+pub(crate) fn label_lines(
+    text: &str,
+    weight: FontWeight,
+    width: f32,
+    window: &Window,
+    cx: &App,
+) -> usize {
+    let run = TextRun {
+        len: text.len(),
+        font: label_font(weight),
+        color: Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let text = SharedString::from(text.to_string());
+    window
+        .text_system()
+        .shape_text(text, px(label_size(cx)), &[run], Some(px(width)), None)
+        // A text that GPUI can't shape draws nothing, so it takes no line.
+        .map_or(0, |lines| {
+            lines
+                .iter()
+                .map(|line| line.wrap_boundaries().len() + 1)
+                .sum()
+        })
 }
 
 /// The width of the box of a text element with `text`, which rounds `text_width` up to a whole

@@ -113,27 +113,35 @@ impl Palette {
     }
 
     /// The palette with more files found. In All the selection stays on its row while that is
-    /// still an entry, because the files come after the other groups. A selected file stays
-    /// selected while it shows, because the new files can rank above it.
+    /// still an entry, because the files come after the other groups. A file that an arrow key
+    /// moved to stays selected while it shows, because the new files can rank above it. A file
+    /// that the palette selected as the first entry gives way to the first entry again, which
+    /// can be a better match (`docs/design.md`, Command palette).
     #[must_use]
     pub(crate) fn with_files(self, paths: Vec<PathBuf>) -> Palette {
         let selected_file = match self.rows().get(self.selection.index()) {
             Some(Row::File(path)) => Some(path.to_path_buf()),
             Some(Row::Heading(_) | Row::Entry(_) | Row::Setting(_)) | None => None,
         };
+        let moved = self.moved;
         let palette = self.with_file_search(|search| search.with_files(paths));
         match selected_file {
-            Some(path) => palette.with_file_selected(&path),
+            Some(path) if moved => palette.with_file_selected(&path),
             None if palette.selected_row_is_entry() => palette,
-            None => palette.at_first_entry(),
+            Some(_) | None => palette.at_first_entry(),
         }
     }
 
-    /// The palette with the row of the file at `path` selected, or the first entry when that
-    /// file doesn't show.
+    /// The palette with the row of the file at `path` selected. When that file no longer
+    /// shows among the matches of All, the last file that shows is selected, so the selection
+    /// stays in the group of files.
     fn with_file_selected(self, path: &Path) -> Palette {
         let rows = self.rows();
-        let Some(index) = rows.iter().position(|row| *row == Row::File(path)) else {
+        let index = rows
+            .iter()
+            .position(|row| *row == Row::File(path))
+            .or_else(|| rows.iter().rposition(|row| matches!(row, Row::File(_))));
+        let Some(index) = index else {
             return self.at_first_entry();
         };
         let selection = super::selected_at(self.selection, index, &rows);

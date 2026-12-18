@@ -153,6 +153,31 @@ fn a_click_on_a_shelf_entry_restores_its_terminal(cx: &mut TestAppContext) {
     }
 }
 
+/// The veil over the grid lets the Shelf show through, and a click on an entry restores its
+/// terminal there too, which closes the Preview as the restore key does.
+#[gpui::test]
+fn a_click_on_a_shelf_entry_restores_its_terminal_also_while_the_preview_is_over_the_grid(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("shelf-veil", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+    cx.simulate_resize(size(px(1100.), px(700.)));
+    press("cmd-t", &mut cx);
+    let restored = focused(&window, &mut cx);
+    cx.dispatch_action(MinimizeTerminal);
+    open_from_file_search(&window, &mut cx);
+    assert!(cx.debug_bounds("preview-veil").is_some());
+
+    click("minimized-0", 1, &mut cx);
+    assert!(
+        minimized(&window, &mut cx).is_empty(),
+        "nothing is minimized"
+    );
+    assert_eq!(focused(&window, &mut cx), restored);
+    assert!(has_keyboard(&window, restored, &mut cx));
+    assert!(cx.debug_bounds("preview-veil").is_none());
+}
+
 #[gpui::test]
 fn more_entries_than_fit_end_in_a_more_entry_that_counts_the_rest(cx: &mut TestAppContext) {
     let (window, mut cx) = window_at("shelf-more", false, cx);

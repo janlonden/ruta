@@ -802,3 +802,47 @@ fn a_box_with_room_for_fewer_rows_keeps_the_selected_row_among_the_rows_that_sho
     let lines = lines.with_hits(hits.collect());
     assert_eq!(lines.shown(), 0..4);
 }
+
+#[test]
+fn in_all_a_file_that_the_palette_selected_by_itself_gives_way_to_a_better_match() {
+    let palette = palette_on(Scope::All)
+        .with_query("main.rs")
+        .with_files(vec![PathBuf::from("src/a/main.rs")]);
+    let weaker = Some(Choice::File(PathBuf::from("src/a/main.rs")));
+    assert_eq!(palette.chosen(), weaker);
+    let palette = palette.with_files(vec![PathBuf::from("main.rs")]);
+    assert_eq!(
+        palette.chosen(),
+        Some(Choice::File(PathBuf::from("main.rs")))
+    );
+}
+
+#[test]
+fn in_all_a_file_moved_to_that_leaves_the_top_five_leaves_the_selection_on_the_last_file() {
+    let first = (1..=5).map(|index| PathBuf::from(format!("a/vim{index}")));
+    let palette = (0..5).fold(
+        palette_on(Scope::All)
+            .with_query("vim")
+            .with_files(first.collect()),
+        |palette, _| palette.select_next(),
+    );
+    assert_eq!(
+        palette.chosen(),
+        Some(Choice::File(PathBuf::from("a/vim5")))
+    );
+    let better = [0, 6, 7, 8, 9].map(|index| PathBuf::from(format!("vim{index}")));
+    let palette = palette.with_files(better.to_vec());
+    assert_eq!(rows(&palette).last().map(String::as_str), Some("vim9"));
+    assert_eq!(palette.chosen(), Some(Choice::File(PathBuf::from("vim9"))));
+}
+
+#[test]
+fn in_all_a_box_with_room_for_one_row_shows_the_selected_entry_under_its_heading() {
+    let palette = palette_on(Scope::All).fitting(1);
+    let shown = palette.shown();
+    assert_eq!(&rows(&palette)[shown.clone()], ["# Terminals", "vim"]);
+    assert!(shown.contains(&palette.selected_index()));
+    let palette = palette.with_query("split").fitting(1);
+    let shown = palette.shown();
+    assert_eq!(&rows(&palette)[shown], ["# Commands", "Split side by side"]);
+}

@@ -353,10 +353,14 @@ impl SearchInFiles {
         self
     }
 
-    /// The search in a box with room for `rows` rows.
+    /// The search in a box with room for `rows` rows. The heading of the top file covers the
+    /// first row, so it shows the heading and a match also with room for one row.
     #[must_use]
     pub(crate) fn fitting(self, rows: usize) -> SearchInFiles {
-        let selection = self.selection.fitting(rows, self.row_count());
+        let selection = self
+            .selection
+            .with_headings(true)
+            .fitting(rows, self.row_count());
         SearchInFiles { selection, ..self }
     }
 

@@ -18,8 +18,8 @@ use crate::list_view::{
 use crate::look::parts::{controls, icon};
 use crate::look::{self, GAP, Icon, PALETTE_ROW_HEIGHT};
 use crate::palette_view::{
-    fit_to_box, footer, footer_height, palette_field, palette_frame, palette_row, render_note,
-    rows_part, under_field_row,
+    fit_to_box, footer, footer_height, notes_height, palette_field, palette_frame, palette_row,
+    render_note, rows_part, under_field_row,
 };
 use crate::settings;
 use crate::theme_picker::{self, Entry, Kept, ThemePicker};
@@ -266,7 +266,12 @@ impl Render for ThemePickerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
         let notes = usize::from(self.picker.matches().is_empty());
-        fit_to_box(&mut self.picker, footer_height(cx), notes, window, cx);
+        fit_to_box(
+            &mut self.picker,
+            footer_height(cx) + notes_height(notes, cx),
+            window,
+            cx,
+        );
         let matches = self.picker.matches();
         let selected = self.picker.selected_index();
         let rows: Vec<Stateful<Div>> = shown_rows(&matches, self.picker.shown())

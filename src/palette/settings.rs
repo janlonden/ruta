@@ -67,6 +67,13 @@ impl Palette {
         (Palette { settings, ..self }, takes)
     }
 
+    /// The palette after a write to the config file failed.
+    #[must_use]
+    pub(crate) fn write_failed(self) -> Palette {
+        let settings = self.settings.write_failed();
+        Palette { settings, ..self }
+    }
+
     /// The palette after the settings' values changed from `before` to `after`.
     #[must_use]
     pub(crate) fn reloaded(self, before: &[Drawn], after: &[Drawn]) -> Palette {

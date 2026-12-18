@@ -3,8 +3,8 @@
 //! "Settings". This module is in the pure core.
 
 use super::{
-    Commit, Defaults, Editing, Part, Row, Setting, SettingsScope, Step, Written, act_on, commit,
-    enter, value,
+    Commit, Defaults, Editing, Part, Row, Setting, SettingsScope, Step, Stepped, Written, act_on,
+    commit, enter, value,
 };
 use crate::config::Config;
 use crate::list::{Key, List, Reply};
@@ -86,26 +86,37 @@ impl SettingsScope {
                 (scope.with_field_of_click(true), step)
             }
             Input::Part(setting, part) | Input::PartAgain(setting, part) => {
-                let from = scope
+                let pending = scope
                     .stepped
-                    .filter(|(stepped, _)| *stepped == setting)
-                    .map(|(_, number)| number);
+                    .clone()
+                    .filter(|stepped| stepped.setting == setting);
+                let from = pending.as_ref().and_then(Stepped::last);
                 let step = act_on(setting, part, config, from);
-                let stepped = match &step {
-                    Step::Write(setting, Written::Integer(number)) => {
-                        Some((*setting, *number as f64))
-                    }
-                    Step::Write(setting, Written::Float(number)) => Some((*setting, *number)),
+                let number = match &step {
+                    Step::Write(_, Written::Integer(number)) => Some(*number as f64),
+                    Step::Write(_, Written::Float(number)) => Some(*number),
                     Step::Write(..)
                     | Step::Redraw
                     | Step::Edit(_)
                     | Step::ChooseTheme(_)
                     | Step::OpenConfig
-                    | Step::Dismiss => scope.stepped,
+                    | Step::Dismiss => None,
                 };
+                let stepped = match (number, pending) {
+                    (Some(number), Some(pending)) => Some(Stepped {
+                        written: [pending.written, vec![number]].concat(),
+                        ..pending
+                    }),
+                    (Some(number), None) => Some(Stepped {
+                        setting,
+                        written: vec![number],
+                    }),
+                    (None, _) => None,
+                };
+                let scope = scope.select(Row::Setting(setting));
                 let scope = SettingsScope {
-                    stepped,
-                    ..scope.select(Row::Setting(setting))
+                    stepped: stepped.or(scope.stepped),
+                    ..scope
                 };
                 (scope, step)
             }
@@ -154,9 +165,14 @@ impl SettingsScope {
             .filter(|(refused, _)| *refused != setting)
             .chain(problem)
             .collect();
+        // The field's number replaces what the stepper wrote, so the next step starts there.
+        let stepped = self
+            .stepped
+            .filter(|stepped| written.is_none() || stepped.setting != setting);
         let scope = SettingsScope {
             editing: None,
             refused,
+            stepped,
             ..self
         };
         (scope, written)

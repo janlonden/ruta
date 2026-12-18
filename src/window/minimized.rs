@@ -55,11 +55,15 @@ impl RutaWindow {
     /// shown titles and a "+N" entry that counts the rest, or `None` while no terminal is
     /// minimized. A click on an entry restores its terminal, and a click on "+N" opens the
     /// command palette, which lists every minimized terminal first. The caller passes
-    /// `minimized` to `shown_titles` first.
+    /// `minimized` to `shown_titles` first. While `veiled`, the Shelf lies over the preview's
+    /// veil with a veil of its own, and a click on an entry still restores its terminal
+    /// (`docs/design.md`, Minimized terminals). The right button then does nothing, as on the
+    /// veil.
     pub(super) fn render_shelf(
         &self,
         mut minimized: Vec<TitledTerminal>,
         width: f32,
+        veiled: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
@@ -114,16 +118,20 @@ impl RutaWindow {
                             this.give_keyboard_to(id, window, cx);
                             // The window would take the keyboard back from the terminal.
                             window.prevent_default();
+                            // The veil under the Shelf would close the preview a second time.
+                            cx.stop_propagation();
                         }),
                     )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                            this.open_minimized_menu(id, event.position, window, cx);
-                            // The window would take the keyboard back from the menu.
-                            window.prevent_default();
-                        }),
-                    )
+                    .when(!veiled, |entry| {
+                        entry.on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                this.open_minimized_menu(id, event.position, window, cx);
+                                // The window would take the keyboard back from the menu.
+                                window.prevent_default();
+                            }),
+                        )
+                    })
             })
             .collect();
         let more = shelf::more(&hidden).map(|more| {
@@ -152,7 +160,10 @@ impl RutaWindow {
                     }
                 })
                 .children(entries)
-                .children(more),
+                .children(more)
+                .when(veiled, |shelf| {
+                    shelf.child(div().absolute().inset_0().bg(super::preview::veil(cx)))
+                }),
         )
     }
 }

@@ -3,8 +3,8 @@
 //! shell.
 
 use gpui::{
-    AnyElement, App, Context, Div, Edges, Entity, Focusable, IntoElement, MouseButton, Window,
-    container_query, div, prelude::*, px,
+    AnyElement, App, Context, Div, Edges, Entity, Focusable, Hsla, IntoElement, MouseButton,
+    Window, container_query, div, prelude::*, px,
 };
 
 use super::sidebar::hand_off;
@@ -104,7 +104,8 @@ impl RutaWindow {
     }
 
     /// The preview in the column of the grid that `frame` lays out: a panel at the window's
-    /// right beside the grid, or a sheet in the middle of the grid over a veil.
+    /// right beside the grid, or a sheet in the middle of the grid. The sheet lies over the
+    /// veil of `render_veil` and over the Shelf.
     pub(super) fn render_preview(
         &self,
         frame: &GridFrame,
@@ -113,7 +114,20 @@ impl RutaWindow {
         let view = self.preview()?.clone();
         Some(match frame.panel_width {
             Some(width) => Self::render_panel(view, width, cx).into_any_element(),
-            None => Self::render_sheet(view, frame.padding(), cx).into_any_element(),
+            None => Self::render_sheet(view, frame.padding()).into_any_element(),
+        })
+    }
+
+    /// The veil under the preview's sheet while the preview is over the grid, which lets the
+    /// terminals show through and takes their clicks (`docs/design.md`, Look). A click on it
+    /// closes the preview, as Esc does. It covers the grid's column. The Shelf lies over it
+    /// with a veil of its own, so a click on a shelf entry restores its terminal.
+    pub(super) fn render_veil(&self, frame: &GridFrame, cx: &Context<Self>) -> Option<Div> {
+        self.preview()?;
+        frame.panel_width.is_none().then(|| {
+            Self::closing_layer(&[MouseButton::Left], Self::close_preview, cx)
+                .debug_selector(|| "preview-veil".into())
+                .bg(veil(cx))
         })
     }
 
@@ -135,15 +149,13 @@ impl RutaWindow {
             .child(view)
     }
 
-    /// The preview's sheet in the middle of the grid, over a veil that lets the terminals and
-    /// the Shelf show through and takes their clicks (`docs/design.md`, Look). A click on the
-    /// veil closes the preview, as Esc does. The veil covers the grid's column, whose `padding`
-    /// lies around the grid at its sides and bottom, so the sheet keeps the sheet's margin from
-    /// the grid's sides and from the window's bottom edge also while the Shelf shows. The
-    /// column's top is the grid's top, a gap above the toolbar's bottom. The sheet's width
-    /// depends on the room inside the veil's margins, so the sheet is laid out once GPUI knows
-    /// that room.
-    fn render_sheet(view: Entity<PreviewView>, padding: Edges<f32>, cx: &Context<Self>) -> Div {
+    /// The preview's sheet in the middle of the grid's column, whose `padding` lies around the
+    /// grid at its sides and bottom, so the sheet keeps the sheet's margin from the grid's
+    /// sides and from the window's bottom edge also while the Shelf shows. The column's top is
+    /// the grid's top, a gap above the toolbar's bottom. The sheet's width depends on the room
+    /// inside the margins, so the sheet is laid out once GPUI knows that room. A press beside
+    /// the sheet reaches the veil or the Shelf under it.
+    fn render_sheet(view: Entity<PreviewView>, padding: Edges<f32>) -> Div {
         let buttons = [MouseButton::Left];
         let room = container_query(move |room, window, cx| {
             // An update and not a read, because the decode of an image needs the app mutably.
@@ -157,6 +169,7 @@ impl RutaWindow {
             .sheet_width(fit);
             let sheet = look::sheet(cx)
                 .debug_selector(|| "preview-sheet".into())
+                .occlude()
                 .h_full()
                 .w(px(width))
                 .child(view);
@@ -166,16 +179,21 @@ impl RutaWindow {
                 .justify_center()
                 .child(super::keeps_presses(sheet, &buttons))
         });
-        let veil = look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY);
-        Self::closing_layer(&buttons, Self::close_preview, cx)
-            .debug_selector(|| "preview-veil".into())
+        div()
+            .absolute()
+            .inset_0()
             .pt(px(GAP + SHEET_MARGIN))
             .pb(px(SHEET_MARGIN))
             .pl(px(padding.left + SHEET_MARGIN))
             .pr(px(padding.right + SHEET_MARGIN))
-            .bg(veil)
             .child(room)
     }
+}
+
+/// The color of the veil over the terminals and the Shelf while the preview is over the grid:
+/// the window's background, which they show through.
+pub(super) fn veil(cx: &App) -> Hsla {
+    look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY)
 }
 
 /// The room for the preview beside the grid in `window`, whose grid lies in `frame` without it.

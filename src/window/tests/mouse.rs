@@ -90,6 +90,31 @@ fn dragging_a_shared_edge_moves_it_to_the_nearest_cell_boundary(cx: &mut TestApp
     assert_eq!(rect_of(&window, right, &mut cx), rect(20, 0, 4, 12));
 }
 
+/// A press within 5 pixels of the middle of the space between two terminals grabs their edge,
+/// and a press further away lands in a terminal (`docs/design.md`, Look).
+#[gpui::test]
+fn a_press_grabs_the_edge_between_two_terminals_within_5_pixels_on_each_side(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("edge-reach"), cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
+    let right = focused(&window, &mut cx);
+    let edge = grid_point(12., 6., &mut cx);
+    let to = grid_point(16., 6., &mut cx);
+    for side in [-1., 1.] {
+        let beyond = edge + point(px(side * 5.5), px(0.));
+        drag(beyond, to, Modifiers::default(), &mut cx);
+        assert_eq!(
+            rect_of(&window, right, &mut cx),
+            rect(12, 0, 12, 12),
+            "{side}"
+        );
+    }
+    let within = edge + point(px(4.5), px(0.));
+    drag(within, to, Modifiers::default(), &mut cx);
+    assert_eq!(rect_of(&window, right, &mut cx), rect(16, 0, 8, 12));
+}
+
 /// A release outside the window may never reach it.
 #[gpui::test]
 fn a_move_with_no_button_down_ends_a_drag_whose_release_the_window_missed(cx: &mut TestAppContext) {

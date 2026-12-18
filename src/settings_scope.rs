@@ -211,9 +211,46 @@ pub(crate) struct SettingsScope {
     /// until its field closes with a text that the scope takes or a reload changes the row. The
     /// problem is in an `Arc`, which the scope draws on every frame without a copy.
     refused: Vec<(Setting, Arc<str>)>,
-    /// The number that the stepper of a setting wrote last, until a reload shows it. The write
-    /// and the reload take a moment, so the next click steps from here.
-    stepped: Option<(Setting, f64)>,
+    /// The numbers that the stepper of a setting wrote and that no reload showed yet. The write
+    /// and the reload take a moment, so the next click steps from the last of them.
+    stepped: Option<Stepped>,
+}
+
+/// The numbers that the stepper of `setting` wrote and that no reload showed yet, the one
+/// written last at the end.
+#[derive(Clone, Debug, PartialEq)]
+struct Stepped {
+    setting: Setting,
+    written: Vec<f64>,
+}
+
+impl Stepped {
+    /// The number the next step starts from.
+    fn last(&self) -> Option<f64> {
+        self.written.last().copied()
+    }
+
+    /// The numbers still on their way after the settings changed from `before` to `after`, or
+    /// `None` once the file shows the number written last, or a number that no step wrote,
+    /// such as one typed into the file or a field. A reload that leaves the setting as it was
+    /// comes from another change, and the steps stay on their way.
+    fn reloaded(self, before: &[Drawn], after: &[Drawn]) -> Option<Stepped> {
+        let shown = |rows| drawn_of(rows, self.setting).map(|drawn| &drawn.value.shown);
+        let now = shown(after);
+        if shown(before) == now {
+            return Some(self);
+        }
+        let Some(Shown::Number(text)) = now else {
+            return None;
+        };
+        let number = text.parse::<f64>().ok()?;
+        let at = self
+            .written
+            .iter()
+            .position(|written| written.total_cmp(&number).is_eq())?;
+        let written = self.written[at + 1..].to_vec();
+        (!written.is_empty()).then_some(Stepped { written, ..self })
+    }
 }
 
 /// The row whose text field is open.
@@ -319,7 +356,8 @@ impl SettingsScope {
 
     /// The scope after the settings changed from `before` to `after`. A row whose value or whose
     /// problem from the config check changed no longer shows why its typed text was refused. A
-    /// stepper steps from the file again once it shows the number written last.
+    /// stepper steps from the file again once it shows the number written last or one that
+    /// no step wrote.
     #[must_use]
     pub(crate) fn reloaded(self, before: &[Drawn], after: &[Drawn]) -> SettingsScope {
         let refused = self
@@ -330,13 +368,22 @@ impl SettingsScope {
                 of_row(before) == of_row(after)
             })
             .collect();
-        let stepped = self.stepped.filter(|&(setting, number)| {
-            let shown = drawn_of(after, setting).map(|drawn| &drawn.value.shown);
-            !matches!(shown, Some(Shown::Number(text)) if text.parse::<f64>() == Ok(number))
-        });
+        let stepped = self
+            .stepped
+            .and_then(|stepped| stepped.reloaded(before, after));
         SettingsScope {
             refused,
             stepped,
+            ..self
+        }
+    }
+
+    /// The scope after a write to the config file failed. The file keeps the number that the
+    /// stepper stepped from, so the next step starts from the file again.
+    #[must_use]
+    pub(crate) fn write_failed(self) -> SettingsScope {
+        SettingsScope {
+            stepped: None,
             ..self
         }
     }

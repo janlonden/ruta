@@ -285,9 +285,11 @@ fn set_watch_problems(problems: &[anyhow::Error], cx: &mut App) {
     cx.set_global(WatchProblems(lines));
 }
 
-/// Records why a write to the config file failed, or clears it with `None`.
+/// Records why a write to the config file failed, or clears it with `None`. Each failure
+/// tells the observers, also when the last write failed the same way, because the palette's
+/// stepper starts over after each.
 fn set_write_problem(problem: Option<String>, cx: &mut App) {
-    if problem.as_deref() != write_problem(cx) {
+    if problem.is_some() || problem.as_deref() != write_problem(cx) {
         cx.set_global(WriteProblem(problem));
     }
 }

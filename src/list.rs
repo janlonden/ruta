@@ -127,6 +127,9 @@ pub(crate) struct Selection {
     /// The most rows that show, from 1 to `VISIBLE_ROWS`: fewer where a short window or a large
     /// font size leaves the box no room for `VISIBLE_ROWS`.
     room: usize,
+    /// The least rows that show whatever the room: 1, or 2 in a list whose entries lie under
+    /// headings, so the selected entry shows with its heading.
+    least: usize,
 }
 
 impl Default for Selection {
@@ -137,6 +140,7 @@ impl Default for Selection {
             first: 0,
             remainder: 0.,
             room: VISIBLE_ROWS,
+            least: 1,
         }
     }
 }
@@ -147,15 +151,31 @@ impl Selection {
         self.index
     }
 
-    /// The most rows that show.
+    /// The most rows that the box has room for.
     pub(crate) fn room(self) -> usize {
         self.room
+    }
+
+    /// The selection of a list whose entries lie under headings when `headings` holds. Such a
+    /// list shows at least a heading and one entry, also in a box with room for one row.
+    #[must_use]
+    pub(crate) fn with_headings(self, headings: bool) -> Selection {
+        Selection {
+            least: 1 + usize::from(headings),
+            ..self
+        }
+    }
+
+    /// The most rows that show: the room, and at least the heading and one entry of a list
+    /// with headings.
+    fn rows(self) -> usize {
+        self.room.max(self.least)
     }
 
     /// The rows that show from a list of `count` rows.
     pub(crate) fn shown(self, count: usize) -> Range<usize> {
         let first = self.first.min(self.first_shown_at_end(count));
-        first..(first + self.room).min(count)
+        first..(first + self.rows()).min(count)
     }
 
     /// The selection in a box with room for `rows` rows of a list of `count`, at least one and
@@ -168,7 +188,7 @@ impl Selection {
         if showed {
             let first = fitting.shown(count).start;
             Selection {
-                first: first.max((self.index + 1).saturating_sub(room)),
+                first: first.max((self.index + 1).saturating_sub(fitting.rows())),
                 ..fitting
             }
         } else {
@@ -181,6 +201,7 @@ impl Selection {
     pub(crate) fn cleared(self) -> Selection {
         Selection {
             room: self.room,
+            least: self.least,
             ..Selection::default()
         }
     }
@@ -224,7 +245,7 @@ impl Selection {
         let first = if index < self.first + covered {
             index.saturating_sub(covered)
         } else {
-            self.first.max((index + 1).saturating_sub(self.room))
+            self.first.max((index + 1).saturating_sub(self.rows()))
         };
         Selection {
             index,
@@ -256,7 +277,7 @@ impl Selection {
 
     /// The first row that shows when a list of `count` rows is scrolled to its end.
     fn first_shown_at_end(self, count: usize) -> usize {
-        count.saturating_sub(self.room)
+        count.saturating_sub(self.rows())
     }
 
     /// The selection with its rows moved when the first `covered` rows, which a heading

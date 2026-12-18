@@ -1387,6 +1387,11 @@ fn palette_across(grid: Edges<f32>, window: &Window, cx: &App) -> Across {
     .palette_box(look::scaled(PALETTE_WIDTH, cx))
 }
 
+/// The width of the command palette's box in `window`, also before the box is laid out.
+pub(crate) fn palette_box_width(window: &Window, cx: &App) -> f32 {
+    palette_across(grid_insets(window, cx), window, cx).width
+}
+
 /// Where the command palette's box starts: `LIST_PADDING` above the Toolbar's controls, so its
 /// field lies on the Palette field.
 fn palette_top(cx: &App) -> f32 {
@@ -1482,7 +1487,8 @@ impl Render for RutaWindow {
         }
         let grid_padding = grid_frame.padding();
         let shelf_width = f32::from(grid_frame.grid_size(window.viewport_size()).width) - 2. * GAP;
-        let shelf_view = self.render_shelf(minimized, shelf_width, window, cx);
+        let veil = self.render_veil(&grid_frame, cx);
+        let shelf_view = self.render_shelf(minimized, shelf_width, veil.is_some(), window, cx);
         let theme = look::theme(cx);
         div()
             .size_full()
@@ -1522,6 +1528,7 @@ impl Render for RutaWindow {
                                     .when(can_drag, |grid| grid.child(self.render_drag_layer(cx)))
                                     .children(terminals),
                             )
+                            .children(veil)
                             .children(shelf_view.map(|shelf| {
                                 shelf
                                     .absolute()

@@ -27,7 +27,7 @@ use crate::look::{
 use crate::over_grid::Opener;
 use crate::palette::{Choice, Entry, Palette, Row, Scope, Target};
 use crate::position::Position;
-use crate::settings::Settings;
+use crate::settings::{Settings, WriteProblem};
 use crate::settings_scope::{Defaults, Drawn, Input};
 use crate::themes::Appearance;
 use crate::{settings, text_field};
@@ -68,6 +68,8 @@ pub(crate) struct PaletteView {
     /// them.
     drawn: Vec<Drawn>,
     _settings: Subscription,
+    /// A failed write ends the steps of the stepper from the number it wrote last.
+    _write_problem: Subscription,
 }
 
 impl EventEmitter<PaletteEvent> for PaletteView {}
@@ -89,6 +91,11 @@ impl PaletteView {
         let settings = cx.observe_global::<Settings>(|view: &mut Self, cx| {
             view.redraw(cx);
         });
+        let write_problem = cx.observe_global::<WriteProblem>(|view: &mut Self, cx| {
+            if settings::write_problem(cx).is_some() {
+                view.palette = std::mem::take(&mut view.palette).write_failed();
+            }
+        });
         let palette = if location.is_some() {
             palette
         } else {
@@ -102,6 +109,7 @@ impl PaletteView {
             field: None,
             drawn: Vec::new(),
             _settings: settings,
+            _write_problem: write_problem,
         };
         view.redraw(cx);
         view.follow_scope(cx);
@@ -312,32 +320,29 @@ pub(crate) fn under_field_row() -> Div {
 }
 
 /// How many rows fit in the palette's box in `window`, at least one: the box's room under the
-/// field and the row of scopes, less the footer `footer` high and `notes` notes, in rows of a
-/// palette's row height. A heading is lower than a row, so the rows that show fit with it too.
-fn rows_that_fit(footer: f32, notes: usize, window: &Window, cx: &App) -> usize {
+/// field and the row of scopes, less `beside` for what the box shows beside the rows, in rows
+/// of a palette's row height. A heading is lower than a row, so the rows that show fit with it
+/// too.
+fn rows_that_fit(beside: f32, window: &Window, cx: &App) -> usize {
     let row = look::scaled(PALETTE_ROW_HEIGHT, cx);
     let field = LIST_PADDING + look::control_height(cx);
     let under_field = GAP + controls::row_control_height(cx) + GAP;
-    let room = crate::window::palette_box_height(window, cx)
-        - field
-        - under_field
-        - LIST_PADDING
-        - footer
-        - notes as f32 * row;
+    let room =
+        crate::window::palette_box_height(window, cx) - field - under_field - LIST_PADDING - beside;
     (room / row).floor().max(1.) as usize
 }
 
-/// Fits `list` to the rows that fit in its box in `window` beside a footer `footer` high and
-/// `notes` notes. The window's height and the font size change the room without a change of
-/// the list, so each frame measures it, and the list changes only when the room differs.
-pub(crate) fn fit_to_box<L: Fit + Default>(
-    list: &mut L,
-    footer: f32,
-    notes: usize,
-    window: &Window,
-    cx: &App,
-) {
-    let rows = rows_that_fit(footer, notes, window, cx);
+/// The height of `notes` notes under or above the rows, each a row high.
+pub(crate) fn notes_height(notes: usize, cx: &App) -> f32 {
+    notes as f32 * look::scaled(PALETTE_ROW_HEIGHT, cx)
+}
+
+/// Fits `list` to the rows that fit in its box in `window` beside what takes `beside` of its
+/// height: the footer, the notes, and the problems under the rows of Settings. The window's
+/// height and the font size change the room without a change of the list, so each frame
+/// measures it, and the list changes only when the room differs.
+pub(crate) fn fit_to_box<L: Fit + Default>(list: &mut L, beside: f32, window: &Window, cx: &App) {
+    let rows = rows_that_fit(beside, window, cx);
     if rows != list.room() {
         *list = std::mem::take(list).fitting(rows);
     }
@@ -544,9 +549,10 @@ impl Render for PaletteView {
             .collect();
         // Settings explains the selected row in its footer, and says that no setting matches
         // above "Open the config file", which stays its last row.
-        let (footer_height, footer, notes_above, notes_below) = match self.palette.scope() {
+        let notes_height = notes_height(notes.len(), cx);
+        let (beside_rows, footer, notes_above, notes_below) = match self.palette.scope() {
             Scope::Settings => (
-                settings_rows::explanation_height(window, cx),
+                self.explanation_height(window, cx) + self.problems_height(window, cx),
                 self.render_explanation(&theme, window, cx),
                 notes,
                 Vec::new(),
@@ -558,13 +564,7 @@ impl Render for PaletteView {
                 notes,
             ),
         };
-        fit_to_box(
-            &mut self.palette,
-            footer_height,
-            notes_above.len() + notes_below.len(),
-            window,
-            cx,
-        );
+        fit_to_box(&mut self.palette, beside_rows + notes_height, window, cx);
         let shown = match self.palette.scope() {
             Scope::All | Scope::Terminals | Scope::Commands | Scope::Settings => {
                 self.render_rows(&theme, window, cx)

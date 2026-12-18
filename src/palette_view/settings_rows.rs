@@ -18,8 +18,8 @@ use crate::command::Command;
 use crate::list_view::with_fill;
 use crate::look::parts::{controls, icon};
 use crate::look::{
-    self, CONFIG_KEY_WEIGHT, Icon, PADDING, PALETTE_PART_GAP, PALETTE_ROW_HEIGHT,
-    PALETTE_ROW_PADDING, SETTINGS_EXPLANATION_LINES,
+    self, CONFIG_KEY_WEIGHT, Icon, LIST_PADDING, PADDING, PALETTE_PART_GAP, PALETTE_ROW_HEIGHT,
+    PALETTE_ROW_PADDING, SETTINGS_EXPLANATION_LINES, TEXT_WEIGHT,
 };
 use crate::palette::Target;
 use crate::settings;
@@ -54,11 +54,7 @@ impl PaletteView {
     /// typed into it, or the config check's problem with its key.
     #[cfg(all(test, unix))]
     pub(crate) fn problem(&self, setting: Setting) -> Option<&str> {
-        let checked = drawn_of(&self.drawn, setting)?.problem.as_ref();
-        self.palette
-            .settings()
-            .problem(setting, checked)
-            .map(AsRef::as_ref)
+        self.shown_problem(setting).map(AsRef::as_ref)
     }
 
     /// Hands `input` to the palette with the text of the open field, and carries out its
@@ -160,12 +156,8 @@ impl PaletteView {
             Row::Setting(setting) => {
                 let drawn = drawn_of(&self.drawn, setting);
                 let control = drawn.map(|drawn| self.render_control(drawn, theme, window, cx));
-                let problem = drawn.and_then(|drawn| {
-                    let refused = self
-                        .palette
-                        .settings()
-                        .problem(setting, drawn.problem.as_ref());
-                    refused.map(|problem| {
+                let problem = drawn.and_then(|_| {
+                    self.shown_problem(setting).map(|problem| {
                         look::label_text(div(), cx)
                             .pl(px(look::icon_size(cx) + PALETTE_PART_GAP))
                             .pb(px(PALETTE_ROW_PADDING))
@@ -342,7 +334,7 @@ impl PaletteView {
             .flex_none()
             .px(px(PADDING))
             .py(px(PALETTE_PART_GAP))
-            .min_h(px(explanation_height(window, cx)))
+            .min_h(px(least_explanation_height(window, cx)))
             .text_color(look::hsla(theme.dim));
         let explanation = div().debug_selector(|| "settings-explanation".into());
         match self.palette.selected_setting() {
@@ -363,8 +355,60 @@ impl PaletteView {
     }
 }
 
-/// The height of the footer of Settings: room for the config key and two lines of its
+/// The least height of the footer of Settings: room for the config key and two lines of its
 /// explanation, so the box keeps its height as the selection moves.
-pub(super) fn explanation_height(window: &Window, cx: &App) -> f32 {
+fn least_explanation_height(window: &Window, cx: &App) -> f32 {
     look::label_line_height(window, cx) * SETTINGS_EXPLANATION_LINES + 2. * PALETTE_PART_GAP
+}
+
+impl PaletteView {
+    /// The height of the footer of Settings as `render_explanation` draws it: its least
+    /// height, or more where the box is too narrow for the selected row's explanation in
+    /// two lines.
+    pub(super) fn explanation_height(&self, window: &Window, cx: &App) -> f32 {
+        let explanation = match self.palette.selected_setting() {
+            Some(Row::Setting(setting)) => setting.explanation(),
+            Some(Row::OpenConfig) => OPEN_CONFIG_EXPLANATION,
+            None => "",
+        };
+        let width = crate::window::palette_box_width(window, cx) - 2. * PADDING;
+        let lines = look::label_lines(explanation, TEXT_WEIGHT, width, window, cx);
+        let key = match self.palette.selected_setting() {
+            Some(Row::Setting(_)) => look::text_line_height(window, cx),
+            Some(Row::OpenConfig) | None => 0.,
+        };
+        let drawn = key + lines as f32 * look::label_line_height(window, cx);
+        least_explanation_height(window, cx).max(drawn + 2. * PALETTE_PART_GAP)
+    }
+
+    /// The height of the problems under the rows of the settings that the query lists, as
+    /// `render_setting` draws them. Each row that shows one is that much higher than a row.
+    pub(super) fn problems_height(&self, window: &Window, cx: &App) -> f32 {
+        let width = crate::window::palette_box_width(window, cx)
+            - 2. * LIST_PADDING
+            - 2. * PALETTE_ROW_PADDING
+            - look::icon_size(cx)
+            - PALETTE_PART_GAP;
+        let line = look::label_line_height(window, cx);
+        self.palette
+            .settings()
+            .rows()
+            .iter()
+            .filter_map(|row| match row {
+                Row::Setting(setting) => self.shown_problem(*setting),
+                Row::OpenConfig => None,
+            })
+            .map(|problem| {
+                let lines = look::label_lines(problem, TEXT_WEIGHT, width, window, cx);
+                lines as f32 * line + PALETTE_ROW_PADDING
+            })
+            .sum()
+    }
+
+    /// The problem that the row of `setting` shows: why the palette didn't write the text typed
+    /// into it, or the config check's problem with its key.
+    fn shown_problem(&self, setting: Setting) -> Option<&Arc<str>> {
+        let checked = drawn_of(&self.drawn, setting)?.problem.as_ref();
+        self.palette.settings().problem(setting, checked)
+    }
 }

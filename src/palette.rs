@@ -71,6 +71,9 @@ pub(crate) struct Palette {
     /// An index into `rows()`, which is always an entry's row while the rows have an entry,
     /// and the rows that show.
     selection: Selection,
+    /// Whether an arrow key moved the selection since the query or the scope last changed.
+    /// Until then the selection stays on the first entry, also when better files arrive.
+    moved: bool,
 }
 
 impl Palette {
@@ -86,6 +89,7 @@ impl Palette {
             settings: SettingsScope::default(),
             query: String::new(),
             selection: Selection::default(),
+            moved: false,
         }
         .at_first_entry()
     }
@@ -218,8 +222,16 @@ impl Palette {
     fn at_first_entry(self) -> Palette {
         let rows = self.rows();
         let first = rows.iter().position(|row| row.is_entry()).unwrap_or(0);
-        let selection = selected_at(self.selection.cleared(), first, &rows);
-        Palette { selection, ..self }
+        let cleared = self
+            .selection
+            .cleared()
+            .with_headings(self.scope.shows_headings());
+        let selection = selected_at(cleared, first, &rows);
+        Palette {
+            selection,
+            moved: false,
+            ..self
+        }
     }
 
     /// The palette with the selection moved by `step` until it lands on an entry.
@@ -235,7 +247,11 @@ impl Palette {
             return self;
         };
         let selection = selected_at(self.selection, index, &rows);
-        Palette { selection, ..self }
+        Palette {
+            selection,
+            moved: true,
+            ..self
+        }
     }
 }
 

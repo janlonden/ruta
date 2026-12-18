@@ -295,3 +295,67 @@ fn in_a_short_window_the_box_shows_only_the_rows_that_fit_and_the_selected_one_a
         press("escape", &mut cx);
     }
 }
+
+/// Asserts that every row of Settings that the box draws ends above the footer, while Down
+/// moves the selection over every row and the selected row shows.
+fn assert_the_settings_fit(
+    window: &WindowHandle<RutaWindow>,
+    at: &str,
+    cx: &mut VisualTestContext,
+) {
+    for _ in 0..13 {
+        let footer = bounds("palette-footer", cx);
+        for index in 0..13 {
+            if let Some(shown) = shown_row(index, cx) {
+                assert!(
+                    shown.bottom() <= footer.top(),
+                    "row {index} ends at {:?} under the footer's top {:?} {at}",
+                    shown.bottom(),
+                    footer.top()
+                );
+            }
+        }
+        let selected = window
+            .read_with(cx, |this, cx| {
+                this.palette().unwrap().read(cx).palette().selected_index()
+            })
+            .unwrap();
+        assert!(
+            shown_row(selected, cx).is_some(),
+            "the selected row {selected} shows {at}"
+        );
+        press("down", cx);
+    }
+}
+
+#[gpui::test]
+fn in_a_short_window_the_rows_of_settings_with_a_problem_under_one_fit_above_the_footer(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open(&testing::folder("palette-box-problem"), cx);
+    cx.simulate_resize(size(px(1100.), px(400.)));
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        change_config(
+            &format!("notify-after-seconds = \"soon\"\n[font]\nsize = {font_size}"),
+            &mut cx,
+        );
+        press("cmd-,", &mut cx);
+        assert_the_settings_fit(&window, &format!("at size {font_size}"), &mut cx);
+        press("escape", &mut cx);
+    }
+}
+
+#[gpui::test]
+fn in_a_narrow_short_window_the_rows_of_settings_fit_above_an_explanation_that_wraps(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("palette-box-wraps"), cx);
+    cx.simulate_resize(size(px(400.), px(520.)));
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        press("cmd-,", &mut cx);
+        assert_the_settings_fit(&window, &format!("at size {font_size}"), &mut cx);
+        press("escape", &mut cx);
+    }
+}

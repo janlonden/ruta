@@ -12,6 +12,12 @@ fn answer(scope: SettingsScope, input: Input, typed: &str) -> (SettingsScope, An
     scope.answer(input, typed, &config(), &defaults())
 }
 
+/// The scope after `input`, with `typed` in the open field, while the config file is `text`.
+fn answer_with(scope: SettingsScope, input: Input, text: &str) -> (SettingsScope, Answer) {
+    let config = Config::parse(text, Platform::MacOs).unwrap();
+    scope.answer(input, "", &config, &defaults())
+}
+
 /// The scope with the field of the font size open, as Enter on its row opens it.
 fn editing_the_font_size() -> SettingsScope {
     let scope = SettingsScope::new(Platform::MacOs).select_next();
@@ -456,4 +462,44 @@ fn quick_clicks_on_plus_or_minus_step_from_the_number_written_last_until_the_rel
     let minus = Input::Part(Setting::FontSize, Part::Minus);
     let (_, fourth) = answer(scope, minus, "");
     assert_eq!(written(fourth), Written::Integer(11));
+}
+
+/// The number that `answer` writes.
+fn written_number(answer: &Answer) -> &Written {
+    let Step::Write(_, written) = &answer.step else {
+        panic!("{answer:?} writes nothing");
+    };
+    written
+}
+
+#[test]
+fn a_stepper_steps_from_the_file_again_once_it_shows_a_number_that_no_step_wrote() {
+    let plus = Input::Part(Setting::FontSize, Part::Plus);
+    let (scope, _) = answer(SettingsScope::new(Platform::MacOs), plus, "");
+    let scope = scope.reloaded(&drawn(""), &drawn("[font]\nsize = 20\n"));
+    let (_, stepped) = answer_with(scope, plus, "[font]\nsize = 20\n");
+    assert_eq!(written_number(&stepped), &Written::Integer(21));
+}
+
+#[test]
+fn a_reload_that_leaves_the_stepped_setting_as_it_was_keeps_the_number_written_last() {
+    let plus = Input::Part(Setting::FontSize, Part::Plus);
+    let (scope, _) = answer(SettingsScope::new(Platform::MacOs), plus, "");
+    let scope = scope.reloaded(&drawn(""), &drawn("[grid]\ncolumns = 30\n"));
+    let (_, stepped) = answer(scope, plus, "");
+    assert_eq!(written_number(&stepped), &Written::Integer(14));
+}
+
+#[test]
+fn a_write_of_the_field_or_a_failed_write_ends_the_steps_from_the_number_written_last() {
+    let plus = Input::Part(Setting::FontSize, Part::Plus);
+    let (scope, _) = answer(SettingsScope::new(Platform::MacOs), plus, "");
+    let (_, stepped) = answer(scope.clone().write_failed(), plus, "");
+    assert_eq!(written_number(&stepped), &Written::Integer(13));
+
+    let (scope, _) = answer(scope, Input::Key(Key::Confirm), "");
+    assert_eq!(scope.editing(), Some((Setting::FontSize, "12")));
+    let (scope, _) = answer(scope, Input::Key(Key::Confirm), "20");
+    let (_, stepped) = answer_with(scope, plus, "[font]\nsize = 20\n");
+    assert_eq!(written_number(&stepped), &Written::Integer(21));
 }
