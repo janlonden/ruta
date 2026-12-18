@@ -276,6 +276,9 @@ pub(crate) const KIT_HUNK_TEXT_SIZE: f32 = 12.;
 /// its folder and the buttons, and the switch of segments and the buttons. A box that shows
 /// sits one box spacing from its neighbour.
 pub(crate) const BAR_GAP: f32 = BOX_SPACING;
+/// The space between the keys bar's ends and its keys, and between two keys in a line of it,
+/// as the prototype of the omni spec draws it.
+pub(crate) const KEYS_BAR_PADDING_X: f32 = 16.;
 /// The space between a sheet's right edge and a button in its top right corner: the settings
 /// sheet's "Close" and the "Back" of "Choose theme". The button ends its box where the text
 /// under it ends. Jan picked it, variant Y of prototype 08.

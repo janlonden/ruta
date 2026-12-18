@@ -5,10 +5,11 @@
 //!   `claude_notifications/offer.rs`, `claude_session`, `claude_settings`, `closed_terminals`,
 //!   `colors`, `command`, `config`, `confirmation`, `cursor`, `editor`, `ending`, `file_search`,
 //!   `file_tree`, `font_size`, `git/parse.rs`, `grid`, `images` except `images/file.rs`,
-//!   `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`, `menu`, `mouse`,
-//!   `notification_sequence`, `osc`, `output_reader`, `over_grid`, `palette`, `percent_decoding`,
-//!   `pointer`, `position`, `preview`, `process/snapshot.rs`, `process_probe/unix.rs`,
-//!   `process_probe/windows.rs`, `saved`, `search`, `search_in_files`, `settings_sheet`,
+//!   `joining_characters`, `keyboard`, `keys`, `keys_bar`, `links`, `list`, `markdown`, `menu`,
+//!   `mouse`, `notification_sequence`, `osc`, `output_reader`, `over_grid`, `palette`,
+//!   `percent_decoding`, `pointer`, `position`, `preview`, `process/snapshot.rs`,
+//!   `process_probe/unix.rs`, `process_probe/windows.rs`, `saved`, `search`, `search_in_files`,
+//!   `settings_sheet`,
 //!   `shell_host/hosted_shells.rs`, `shell_host/parsed.rs`, `shell_host/protocol.rs`,
 //!   `shell_host/protocol/shell_start.rs`, `shell_host/screens.rs`, `shell_host/socket.rs`,
 //!   `shell_host/terminal_file.rs`, `shell_integration`, `shell_program`, `shell_quoting`,
@@ -49,6 +50,7 @@ mod images;
 mod joining_characters;
 mod keyboard;
 mod keys;
+mod keys_bar;
 pub mod kit;
 mod links;
 mod list;

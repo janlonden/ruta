@@ -18,7 +18,7 @@ use crate::look::{
     QUERY_PADDING_TOP, QUERY_PADDING_X, WELCOME_HEADING_WEIGHT, WELCOME_SPACE,
 };
 use crate::settings;
-use crate::welcome::{self, ActionRow, HEADING, KeyRow, NOTE, Welcome};
+use crate::welcome::{self, ActionRow, HEADING, HOLD, KeyRow, NOTE, Welcome};
 
 /// What the welcome asks of the window.
 pub(crate) enum WelcomeEvent {
@@ -113,7 +113,11 @@ impl Render for WelcomeView {
                             .debug_selector(move || format!("welcome-keys-{index}"))
                             .flex_none()
                             .flex()
+                            .items_center()
                             .gap(px(PART_GAP))
+                            .when(key_row.held, |keys| {
+                                keys.child(div().text_color(look::hsla(theme.dim)).child(HOLD))
+                            })
                             .children(
                                 key_row
                                     .keys

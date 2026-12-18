@@ -18,7 +18,7 @@ use crate::command::{Command, Platform};
 use crate::cursor::{self, Cursor};
 use crate::editor;
 use crate::font_size;
-use crate::grid::GridSize;
+use crate::grid::{Direction, GridSize};
 use crate::keys::OptionKey;
 use crate::shell_integration::ShellIntegration;
 use crate::shell_program::Shell;
@@ -614,6 +614,29 @@ impl Config {
         self.keys(command).map(|keys| key_label(keys, platform))
     }
 
+    /// The keys of the four focus commands, as the welcome and the keys bar show them. When
+    /// they are one set of modifiers with the four arrows, as by default, they show as one
+    /// label, such as `⌥⌘←↓↑→`, and otherwise each shows.
+    pub(crate) fn focus_key_labels(&self, platform: Platform) -> Vec<KeyLabel> {
+        let bound: Vec<&str> = FOCUS_ARROWS
+            .iter()
+            .filter_map(|(direction, _)| self.keys(Command::Focus(*direction)))
+            .collect();
+        let shared = bound.len() == FOCUS_ARROWS.len()
+            && bound
+                .iter()
+                .zip(FOCUS_ARROWS)
+                .map(|(keys, (_, arrow))| held_with(keys, arrow, platform))
+                .collect::<Option<Vec<_>>>()
+                .is_some_and(|all| all.windows(2).all(|pair| pair[0] == pair[1]));
+        match bound.first() {
+            Some(first) if shared => {
+                vec![key_label(first, platform).with_key(FOCUS_ARROW_SYMBOLS)]
+            }
+            Some(_) | None => bound.iter().map(|keys| key_label(keys, platform)).collect(),
+        }
+    }
+
     /// The commands that have a key, with the key as the file writes it.
     pub(crate) fn bindings(&self) -> impl Iterator<Item = (Command, &str)> {
         self.keys
@@ -708,6 +731,18 @@ fn file_path(home: Option<OsString>, config_home: Option<OsString>) -> PathBuf {
     folder.join("ruta").join("config.toml")
 }
 
+/// The focus keys in the order the welcome and the keys bar show them, with the name of each
+/// one's arrow key.
+const FOCUS_ARROWS: [(Direction, &str); 4] = [
+    (Direction::Left, "left"),
+    (Direction::Down, "down"),
+    (Direction::Up, "up"),
+    (Direction::Right, "right"),
+];
+
+/// What shows in place of one arrow when the four focus keys share their modifiers.
+const FOCUS_ARROW_SYMBOLS: &str = "←↓↑→";
+
 /// The key as the palette shows it: `⇧⌘P` on macOS and `Ctrl+Shift+P` on Linux and Windows,
 /// with a cap for each modifier and for the key.
 pub(crate) fn key_label(keys: &str, platform: Platform) -> KeyLabel {
@@ -760,7 +795,7 @@ pub(crate) fn key_label(keys: &str, platform: Platform) -> KeyLabel {
 /// keystroke, such as Cmd and Option of `cmd-alt-left`, and the keystrokes of a sequence before
 /// it. It compares equal for the same modifiers in any order or spelling, as GPUI reads them.
 /// `None` when `keys` doesn't end in `key`.
-pub(crate) fn held_with(keys: &str, key: &str, platform: Platform) -> Option<impl Eq> {
+fn held_with(keys: &str, key: &str, platform: Platform) -> Option<impl Eq> {
     let mut strokes = parse_keys(keys, platform)?;
     let last = strokes.last_mut()?;
     if last.key != key {
@@ -791,6 +826,15 @@ impl KeyLabel {
     /// draw them on every frame, so they are borrowed.
     pub(crate) fn caps(&self) -> impl Iterator<Item = &str> {
         self.caps.iter().map(|cap| &self.text[cap.clone()])
+    }
+
+    /// The label of the modifiers alone, such as `⌘` from `⌘A`.
+    #[must_use]
+    pub(crate) fn without_key(mut self) -> KeyLabel {
+        if let Some(last) = self.caps.pop() {
+            self.text.truncate(last.start);
+        }
+        self
     }
 
     /// The label with `key` in place of its last key, such as `⌘click` from `⌘A`.

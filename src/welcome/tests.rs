@@ -5,9 +5,31 @@ fn labels(rows: &[KeyRow]) -> Vec<String> {
     rows.iter()
         .map(|row| {
             let keys: Vec<&str> = row.keys.iter().map(KeyLabel::as_str).collect();
-            format!("{} {}", row.label, keys.join(" "))
+            let hold = if row.held { "hold " } else { "" };
+            format!("{} {hold}{}", row.label, keys.join(" "))
         })
         .collect()
+}
+
+#[test]
+fn the_last_row_to_read_on_macos_says_that_cmd_held_shows_the_keys() {
+    let config = Config::defaults(Platform::MacOs);
+    let rows = labels(&key_rows(&config, Platform::MacOs));
+    assert_eq!(rows.len(), 7);
+    assert_eq!(rows[6], "Show the keys hold ⌘");
+}
+
+#[test]
+fn the_row_of_the_keys_shows_on_linux_and_windows_only_with_a_key_of_its_own() {
+    for platform in [Platform::Linux, Platform::Windows] {
+        let rows = key_rows(&Config::defaults(platform), platform);
+        assert!(rows.iter().all(|row| row.label != "Show the keys"));
+        let config = Config::parse("[keys]\nshow-keys = \"ctrl-shift-x\"\n", platform).unwrap();
+        assert_eq!(
+            labels(&key_rows(&config, platform))[6],
+            "Show the keys Ctrl+Shift+X"
+        );
+    }
 }
 
 #[test]
