@@ -112,6 +112,8 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
         .detach();
     cx.observe_global::<settings::DiffFormChoice>(save_soon)
         .detach();
+    cx.observe_global::<settings::PreviewPlaceChoice>(save_soon)
+        .detach();
     cx.observe_global::<settings::SidebarWidth>(save_soon)
         .detach();
 
@@ -119,6 +121,7 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
     settings::set_sidebar_width(saved.sidebar_width, cx);
     crate::claude_notifications::set_declined(saved.claude_notifications_declined, cx);
     settings::set_diff_form(saved.diff_form, cx);
+    settings::set_preview_place(saved.preview_place, cx);
     let shows_welcome = !saved.has_seen_welcome();
     let opened = open_restored(&saved, &launch, cx);
     cx.spawn(async move |cx| {
@@ -222,6 +225,7 @@ fn open_new_window(launch: &Launch, cx: &mut App) {
             font_size_change: settings::font_size_change(cx),
             claude_notifications_declined: crate::claude_notifications::is_declined(cx),
             diff_form: settings::diff_form(cx),
+            preview_place: settings::preview_place(cx),
             sidebar_width: settings::sidebar_width(cx),
             shell_host: host_id(cx),
             // A launch shows the welcome when the file has no record of it, so every save after

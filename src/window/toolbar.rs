@@ -41,7 +41,7 @@ impl RutaWindow {
         let palette_key = shown_key(&CommandPalette, &self.focus_handle, window);
         let offers_notifications = claude_notifications::shows_button(cx);
         let viewport = f32::from(window.viewport_size().width);
-        let grid = self.grid_frame(sidebar_width, cx).insets();
+        let grid = self.grid_frame(sidebar_width, window, cx).insets();
         let window_buttons_at_left = has_window_buttons_at_left(window);
         let control = look::control_height(cx);
         let sizes = Sizes {

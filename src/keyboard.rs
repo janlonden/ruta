@@ -4,6 +4,7 @@
 
 use crate::arrangement::Arrangement;
 use crate::grid::Direction;
+use crate::preview::Place;
 use crate::sidebar::View;
 
 /// The part of a window that has the keyboard, or that gets it back when a box over the grid
@@ -26,24 +27,31 @@ pub(crate) enum FocusMove {
     /// The keyboard goes to the focused terminal of this arrangement.
     Terminal(Arrangement),
     Sidebar,
+    Preview,
 }
 
-/// Where the focus key towards `direction` sends the keyboard. In a terminal it moves the
-/// focus to the neighbour, and on the left edge of the grid it goes to the shown sidebar. In
-/// the sidebar only Focus right leaves it, because the sidebar lies left of the whole grid.
-/// In the preview the focus keys do nothing.
+/// Where the focus key towards `direction` sends the keyboard, with `preview` the place where
+/// the open preview shows. In a terminal it moves the focus to the neighbour. On the left edge
+/// of the grid it goes to the shown sidebar, and on the right edge to the preview beside the
+/// grid. In the sidebar only Focus right leaves it, because the sidebar lies left of the whole
+/// grid, and in the preview beside the grid only Focus left, for the same reason. In the
+/// preview over the grid the focus keys do nothing.
 pub(crate) fn focus_towards(
     keyboard: Keyboard,
     direction: Direction,
     arrangement: &Arrangement,
     sidebar_shown: bool,
+    preview: Option<Place>,
 ) -> FocusMove {
+    let beside = preview == Some(Place::Beside);
     match keyboard {
         Keyboard::Sidebar if direction == Direction::Right => FocusMove::FocusedTerminal,
+        Keyboard::Preview if beside && direction == Direction::Left => FocusMove::FocusedTerminal,
         Keyboard::Sidebar | Keyboard::Preview => FocusMove::Stay,
         Keyboard::Grid => match arrangement.focus_towards(direction) {
             Some(moved) => FocusMove::Terminal(moved),
             None if direction == Direction::Left && sidebar_shown => FocusMove::Sidebar,
+            None if direction == Direction::Right && beside => FocusMove::Preview,
             None => FocusMove::Stay,
         },
     }

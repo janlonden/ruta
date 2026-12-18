@@ -3,6 +3,7 @@
 use super::*;
 use crate::command::Command;
 use crate::grid::Direction;
+use crate::preview::Place;
 
 /// The boxes of the tests. `Kind` stands for the window's view of each box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +21,15 @@ fn at(keyboard: Keyboard) -> KeyboardAt {
     KeyboardAt {
         keyboard,
         sidebar_shown: true,
+        preview_place: Place::Over,
+    }
+}
+
+/// The keyboard in `keyboard` with the sidebar shown and the preview beside the grid.
+fn beside(keyboard: Keyboard) -> KeyboardAt {
+    KeyboardAt {
+        preview_place: Place::Beside,
+        ..at(keyboard)
     }
 }
 
@@ -113,6 +123,7 @@ fn esc_in_the_preview_of_the_sidebar_gives_the_keyboard_back_to_the_shown_sideba
     let hidden = KeyboardAt {
         keyboard: Keyboard::Preview,
         sidebar_shown: false,
+        preview_place: Place::Over,
     };
     let (_, outcome) = run(vec![
         (
@@ -164,6 +175,7 @@ fn a_box_whose_part_closed_in_the_meantime_gives_the_keyboard_to_the_focused_ter
     let hidden = KeyboardAt {
         keyboard: Keyboard::Grid,
         sidebar_shown: false,
+        preview_place: Place::Over,
     };
     let (_, outcome) = run(vec![
         (Transition::OpenBox(Kind::Palette), at(Keyboard::Sidebar)),
@@ -502,4 +514,50 @@ fn a_click_outside_a_box_gives_the_keyboard_back_as_esc_does() {
         outcome,
         Outcome::new(KeyboardTo::Sidebar, vec![Kind::Palette])
     );
+}
+
+#[test]
+fn beside_the_grid_no_command_closes_the_preview() {
+    let (open, _) = State::default().apply(
+        Transition::OpenPreview("file", Opener::FileSearch),
+        beside(Keyboard::Grid),
+    );
+    for keyboard in [Keyboard::Grid, Keyboard::Sidebar, Keyboard::Preview] {
+        for command in [
+            Command::Focus(Direction::Right),
+            Command::Focus(Direction::Left),
+            Command::NewTerminal,
+            Command::MinimizeTerminal,
+            Command::ShowFileTree,
+            Command::ToggleSidebar,
+            Command::SidebarLeave,
+        ] {
+            let (state, outcome) = open
+                .clone()
+                .apply(Transition::Command(command), beside(keyboard));
+            assert_eq!(
+                state.preview(),
+                Some(&"file"),
+                "{command:?} from {keyboard:?}"
+            );
+            assert_eq!(outcome.keyboard, KeyboardTo::Stay, "{command:?}");
+        }
+    }
+}
+
+#[test]
+fn beside_the_grid_a_terminal_that_takes_the_keyboard_leaves_the_preview_open() {
+    let (state, _) = run(vec![
+        (
+            Transition::OpenPreview("file", Opener::Terminal),
+            beside(Keyboard::Grid),
+        ),
+        (
+            Transition::OpenBox(Kind::Palette),
+            beside(Keyboard::Preview),
+        ),
+        (Transition::TerminalTakesKeyboard, beside(Keyboard::Grid)),
+    ]);
+    assert_eq!(state.preview(), Some(&"file"));
+    assert_eq!(state.open_box(), None);
 }

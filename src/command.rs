@@ -93,6 +93,10 @@ pub(crate) enum Command {
     About,
     /// Shows the welcome box over the grid again.
     ShowWelcome,
+    /// Moves the preview beside the grid, where every preview opens from then on.
+    ShowPreviewBeside,
+    /// Moves the preview over the grid, where every preview opens from then on.
+    ShowPreviewOver,
     /// Quits and leaves the shells running in the shell host.
     Quit,
     /// Ends every shell of the shell host and quits.
@@ -275,7 +279,7 @@ const NO_RESTORE: Description = Description::new("", "", "", "");
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 81] = [
+    pub(crate) const ALL: [Command; 83] = [
         Command::CommandPalette,
         Command::NewTerminal,
         Command::NewTerminalInFolder,
@@ -341,6 +345,8 @@ impl Command {
         Command::OpenWithDefaultApp,
         Command::About,
         Command::ShowWelcome,
+        Command::ShowPreviewBeside,
+        Command::ShowPreviewOver,
         Command::Quit,
         Command::EndAllAndQuit,
         Command::PaletteSelectNext,
@@ -490,7 +496,9 @@ impl Command {
             | Command::FindFile
             | Command::SearchInFiles
             | Command::About
-            | Command::ShowWelcome => Scope::Window,
+            | Command::ShowWelcome
+            | Command::ShowPreviewBeside
+            | Command::ShowPreviewOver => Scope::Window,
         }
     }
 
@@ -734,6 +742,20 @@ impl Command {
             // The first launch shows the welcome once, so it needs no key (`docs/design.md`,
             // Welcome).
             Command::ShowWelcome => Description::new("show-welcome", "Show welcome", "", ""),
+            // The button in the preview's header moves it, so neither needs a key
+            // (`docs/design.md`, Look).
+            Command::ShowPreviewBeside => Description::new(
+                "show-preview-beside-grid",
+                "Show the preview beside the grid",
+                "",
+                "",
+            ),
+            Command::ShowPreviewOver => Description::new(
+                "show-preview-over-grid",
+                "Show the preview over the grid",
+                "",
+                "",
+            ),
             Command::Quit => Description::new("quit", "Quit", "cmd-q", "ctrl-shift-q"),
             // It ends what a quit keeps, so no key runs it by accident (`docs/design.md`,
             // Windows and quitting).

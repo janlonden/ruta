@@ -441,3 +441,24 @@ fn an_image_that_is_read_again_or_is_gone_drops_its_decode() {
     assert_eq!(reloaded(&image, &image), read_again);
     assert_eq!(reloaded(&image, &deleted()), read_again);
 }
+
+#[test]
+fn the_preview_shows_beside_the_grid_unless_the_grid_beside_it_would_be_narrower_than_the_panel() {
+    let room = |grid_width| PanelRoom {
+        grid_width,
+        panel_width: 400.,
+        spacing: 8.,
+    };
+    // Beside the panel the grid loses the panel and the space before it, 408 pixels.
+    assert_eq!(room(808.).shown(Place::Beside), Place::Beside);
+    assert_eq!(room(807.).shown(Place::Beside), Place::Over);
+    assert_eq!(room(2000.).shown(Place::Over), Place::Over);
+    assert_eq!(room(100.).shown(Place::Over), Place::Over);
+}
+
+#[test]
+fn a_move_takes_the_preview_to_the_other_place() {
+    assert_eq!(Place::Over.moved(), Place::Beside);
+    assert_eq!(Place::Beside.moved(), Place::Over);
+    assert_eq!(Place::default(), Place::Over);
+}

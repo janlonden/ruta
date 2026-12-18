@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::arrangement::Arrangement;
 use crate::grid::{CellShape, GridSize, Rect, TerminalId};
-use crate::preview::DiffForm;
+use crate::preview::{DiffForm, Place};
 use crate::shell_host::{HostId, RunningShells, ShellId, file_name};
 use crate::sidebar::SidebarState;
 
@@ -455,6 +455,11 @@ pub(crate) struct Saved {
     /// unified.
     #[serde(default)]
     pub(crate) diff_form: DiffForm,
+    /// The place that every preview opens in, from the last move between over the grid and
+    /// beside it (`docs/design.md`, Look). Files from before it was saved have none, which
+    /// means over the grid.
+    #[serde(default)]
+    pub(crate) preview_place: Place,
     /// The width of the sidebar in every window, in characters, which a drag of its edge
     /// sets. Files from before it was saved have none, which means the default width.
     #[serde(default)]

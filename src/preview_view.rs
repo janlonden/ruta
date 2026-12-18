@@ -33,8 +33,8 @@ use crate::markdown_view::{MarkdownEvent, MarkdownView};
 use crate::markdown_view::{ScrollPosition, TopBlock};
 use crate::position::Position;
 use crate::preview::{
-    self, BodyChange, Close, DiffForm, Find, FooterFit, ImageSize, MarkdownForm, Preview, Search,
-    SheetFit, Switch,
+    self, BodyChange, Close, DiffForm, Find, FooterFit, ImageSize, MarkdownForm, Place, Preview,
+    Search, SheetFit, Switch,
 };
 use crate::preview_content::{self, ContentEvent, PreviewContent};
 use crate::search;
@@ -59,10 +59,12 @@ pub(crate) enum PreviewEvent {
     OpenFolder(PathBuf),
 }
 
-/// The preview over the grid.
+/// The preview over the grid or beside it.
 pub(crate) struct PreviewView {
     content: Entity<PreviewContent>,
     body: Body,
+    /// Where the window shows it, when the window has room for the panel beside the grid.
+    place: Place,
     focus_handle: FocusHandle,
     _content_events: Subscription,
 }
@@ -112,6 +114,7 @@ impl PreviewView {
         PreviewView {
             content,
             body: Body::Loading,
+            place: settings::preview_place(cx),
             focus_handle: cx.focus_handle(),
             _content_events: content_events,
         }
@@ -159,6 +162,17 @@ impl PreviewView {
     /// The absolute path of the file.
     pub(crate) fn path<'a>(&self, cx: &'a App) -> &'a Path {
         &self.content.read(cx).header().path
+    }
+
+    /// Where the window shows the preview when it has room for the panel beside the grid.
+    pub(crate) fn place(&self) -> Place {
+        self.place
+    }
+
+    /// Moves the preview to `place`.
+    pub(crate) fn set_place(&mut self, place: Place, cx: &mut Context<Self>) {
+        self.place = place;
+        cx.notify();
     }
 
     /// What the sheet's width fits: the grid for a side-by-side diff, and the decoded size of
@@ -839,14 +853,21 @@ impl Focusable for PreviewView {
 }
 
 impl PreviewView {
-    /// The header: the file's icon, name and folder from the left, and the close button without
-    /// a fill at the right, its icon ending one padding from the edge (`docs/design.md`, Look).
+    /// The header: the file's icon, name and folder from the left, and the button that moves
+    /// the preview and the close button without a fill at the right, the close icon ending one
+    /// padding from the edge (`docs/design.md`, Look).
     fn render_header(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
         let dim = look::hsla(look::theme(cx).dim);
         let header = self.content.read(cx).header();
         let (name, folder) = (header.name.clone(), header.folder.clone());
         let close_key = self.shown_key(Command::ClosePreview, window);
         let close = Button::icon_only(ButtonWeight::Plain, Icon::Close);
+        let (move_command, move_icon) = match self.place.moved() {
+            Place::Beside => (Command::ShowPreviewBeside, Icon::Beside),
+            Place::Over => (Command::ShowPreviewOver, Icon::Over),
+        };
+        let move_key = self.shown_key(move_command, window);
+        let move_button = Button::icon_only(ButtonWeight::Plain, move_icon);
         div()
             .debug_selector(|| "preview-header".into())
             .flex_none()
@@ -887,6 +908,14 @@ impl PreviewView {
                             .child(folder),
                     ),
             )
+            .child(button(
+                &move_button,
+                move_command,
+                "Move",
+                move_key.as_ref(),
+                &cx.entity(),
+                cx,
+            ))
             .child(button(
                 &close,
                 Command::ClosePreview,

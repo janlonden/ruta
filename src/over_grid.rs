@@ -6,6 +6,7 @@
 use crate::command::Command;
 use crate::grid::Direction;
 use crate::keyboard::Keyboard;
+use crate::preview::Place;
 
 /// The box over the grid and the preview of a window. `B` is the window's open box and `P` its
 /// open preview, so the rules here hold whatever the window draws.
@@ -85,17 +86,20 @@ pub(crate) enum Transition<B, P> {
     /// it.
     TerminalLeaves,
     /// A terminal takes the keyboard: a new terminal, a restored one, or the terminal of a
-    /// notification. The box and the preview close, so neither stays drawn without the
-    /// keyboard.
+    /// notification. The box and the preview over the grid close, so neither stays drawn over
+    /// the grid without the keyboard. The preview beside the grid stays.
     TerminalTakesKeyboard,
 }
 
-/// Where the keyboard is outside the boxes, and whether the sidebar is shown.
+/// Where the keyboard is outside the boxes, whether the sidebar is shown, and where the
+/// preview shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct KeyboardAt {
     /// The part that has the keyboard, `Keyboard::Grid` while a box has it.
     pub(crate) keyboard: Keyboard,
     pub(crate) sidebar_shown: bool,
+    /// Where the open preview shows, and over the grid while none is open.
+    pub(crate) preview_place: Place,
 }
 
 /// Where the keyboard goes after a transition.
@@ -197,7 +201,7 @@ impl<B, P> OverGrid<B, P> {
                     KeyboardTo::Sidebar | KeyboardTo::SidebarSelecting => Keyboard::Sidebar,
                     KeyboardTo::Preview => Keyboard::Preview,
                 };
-                if state.preview.is_none() || !closes_preview(command, keyboard) {
+                if state.preview.is_none() || !closes_preview(command, keyboard, at.preview_place) {
                     return (state, closing);
                 }
                 let (state, outcome) = state.close_preview(KeyboardAt { keyboard, ..at });
@@ -214,8 +218,15 @@ impl<B, P> OverGrid<B, P> {
             }
             Transition::TerminalTakesKeyboard => {
                 let closed = self.boxes.map_or_default(Boxes::into_closed);
+                let preview = match at.preview_place {
+                    Place::Beside => self.preview,
+                    Place::Over => None,
+                };
                 (
-                    OverGrid::default(),
+                    OverGrid {
+                        boxes: None,
+                        preview,
+                    },
                     Outcome::new(KeyboardTo::Terminal, closed),
                 )
             }
@@ -323,8 +334,9 @@ fn returns_to_sidebar(at: KeyboardAt, opener: Opener) -> bool {
     }
 }
 
-/// Whether a command closes an open preview before it runs, with `keyboard` where the
-/// keyboard is. A command that changes the arrangement or moves the keyboard to a terminal or
+/// Whether a command closes an open preview in `place` before it runs, with `keyboard` where
+/// the keyboard is. The preview beside the grid covers no terminal, so no command closes it.
+/// Over the grid, a command that changes the arrangement or moves the keyboard to a terminal or
 /// the sidebar closes it, because the preview covers the grid and would stay drawn without
 /// the keyboard. While the sidebar has the keyboard, Focus right, hiding the sidebar and
 /// leaving the sidebar give it to a terminal, so they close the preview too. The focus keys do
@@ -334,7 +346,10 @@ fn returns_to_sidebar(at: KeyboardAt, opener: Opener) -> bool {
 /// restore close the preview once their terminal takes the keyboard
 /// (`Transition::TerminalTakesKeyboard`): the first two act on the preview's file, a cancelled
 /// folder dialog opens nothing, and every way of restoring ends there.
-fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
+fn closes_preview(command: Command, keyboard: Keyboard, place: Place) -> bool {
+    if place == Place::Beside {
+        return false;
+    }
     match command {
         Command::Focus(direction) => match keyboard {
             Keyboard::Sidebar => direction == Direction::Right,
@@ -368,6 +383,8 @@ fn closes_preview(command: Command, keyboard: Keyboard) -> bool {
         | Command::Settings
         | Command::ChooseTheme
         | Command::ShowWelcome
+        | Command::ShowPreviewBeside
+        | Command::ShowPreviewOver
         | Command::OpenConfig
         | Command::NewTerminalInFolder
         | Command::RestoreMinimized(_)

@@ -246,6 +246,8 @@ pub(crate) const VEIL_OPACITY: f32 = 0.72;
 /// up to four digits and 80 characters on one row. Only an image drawn wider than its body
 /// widens it.
 pub(crate) const SHEET_WIDTH: f32 = 704.;
+/// The width of the preview beside the grid at the default font size.
+pub(crate) const PANEL_WIDTH: f32 = 400.;
 /// The space between the grid's edge and a sheet or a box over the grid: above a sheet and a
 /// box, below a sheet, and at each side when the grid is narrower than the sheet or the box.
 pub(crate) const SHEET_MARGIN: f32 = 24.;
