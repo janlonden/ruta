@@ -153,11 +153,12 @@ impl Theme {
         self.ansi[NamedColor::Green as usize]
     }
 
-    /// The color of text on the accent, as on a filled button: white in light mode, and the
-    /// window's background in dark mode, where the accent is light (`docs/design.md`, Look).
+    /// The color of text on the accent, as on a filled button: white or the window's
+    /// background, whichever has more contrast against the accent (`docs/design.md`, Look).
     pub(crate) fn on_accent(&self) -> Rgb {
-        if luminance(self.window_background) > luminance(self.foreground) {
-            rgb(0x00ff_ffff)
+        let white = rgb(0x00ff_ffff);
+        if contrast(white, self.accent) >= contrast(self.window_background, self.accent) {
+            white
         } else {
             self.window_background
         }
@@ -326,6 +327,12 @@ fn luminance(color: Rgb) -> f32 {
         }
     };
     0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+}
+
+/// The contrast ratio of two colors by WCAG 2's formula, from 1 to 21.
+pub(crate) fn contrast(one: Rgb, other: Rgb) -> f32 {
+    let (one, other) = (luminance(one), luminance(other));
+    (one.max(other) + 0.05) / (one.min(other) + 0.05)
 }
 
 /// `amount` of `color` over `base`, where 0 gives `base` and 1 gives `color`.

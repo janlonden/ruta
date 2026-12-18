@@ -150,7 +150,14 @@ impl PreviewContent {
         let Some(form) = self.markdown_form() else {
             return BodyChange::Nothing;
         };
-        self.form = form.switched();
+        self.show_markdown_form(form.switched())
+    }
+
+    /// Shows a Markdown file in `form`, and returns what that does to the body. The caller
+    /// knows that the preview shows a Markdown file in the other form.
+    #[must_use]
+    pub(crate) fn show_markdown_form(&mut self, form: MarkdownForm) -> BodyChange {
+        self.form = form;
         BodyChange::View
     }
 

@@ -62,6 +62,26 @@ fn the_header_and_the_footer_are_a_control_and_16_high_and_the_headers_icons_lie
 }
 
 #[gpui::test]
+fn above_font_size_24_the_close_button_stays_inside_the_preview_and_its_icon_ends_12_from_the_edge(
+    cx: &mut TestAppContext,
+) {
+    // Wide enough for the panel beside the grid at font size 36, which is 1200 wide.
+    let (_, mut cx, _) =
+        window_with_file("bars-large", "a.txt", b"a\n", size(px(3000.), px(800.)), cx);
+    let font_size = 36.;
+    set_font_size(font_size, &mut cx);
+    for place in ["preview-sheet", "preview-panel"] {
+        let at = |what: &str| format!("{what} in {place}");
+        let edge = bounds(place, &mut cx);
+        let close = bounds("preview-Close", &mut cx);
+        assert!(close.right() <= edge.right(), "{}", at("the close button"));
+        let close_icon = close.right() - (close.size.width - px(icon(font_size))) / 2.;
+        assert_near(edge.right() - close_icon, 12., &at("the close icon's end"));
+        click("preview-Move", 1, &mut cx);
+    }
+}
+
+#[gpui::test]
 fn the_switch_starts_8_inside_the_footer_and_the_filled_button_ends_8_from_its_edge(
     cx: &mut TestAppContext,
 ) {
@@ -172,6 +192,24 @@ fn a_narrowing_sheet_drops_the_keys_then_the_label_of_copy_path_before_it_cuts_a
             assert!(shown.contains(&form), "at size {font_size}: {shown:?}");
         }
     }
+}
+
+#[gpui::test]
+fn in_a_footer_too_narrow_for_the_buttons_beside_the_switch_a_click_on_the_switch_switches(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = preview_of("bars-too-narrow", "a.md", cx);
+    cx.simulate_resize(size(px(300.), px(800.)));
+    let source = bounds("preview-Source", &mut cx);
+    let copy = bounds("preview-Copy path", &mut cx);
+    // The buttons are wider than the room beside the switch, so "Copy path" reaches under
+    // "Source".
+    let (left, right) = (copy.left().max(source.left()), source.right());
+    assert!(left < right, "{copy:?} doesn't reach {source:?}");
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("before".into()));
+    click_at(point((left + right) / 2., source.center().y), 1, &mut cx);
+    assert!(shows_source(&window, &mut cx));
+    assert_eq!(clipboard(&mut cx).as_deref(), Some("before"));
 }
 
 #[test]
@@ -352,6 +390,27 @@ fn a_click_on_a_segment_shows_its_form_with_the_keyboard_in_the_preview_or_the_s
     click("preview-Rendered", 1, &mut cx);
     assert!(!shows_source(&window, &mut cx));
     assert!(sidebar_has_keyboard(&window, &mut cx));
+}
+
+#[gpui::test]
+fn two_clicks_on_a_segment_before_the_footer_draws_again_show_its_form(cx: &mut TestAppContext) {
+    let (window, mut cx, _) = window_with_markdown("rows-switch-twice", cx);
+    open_markdown(&window, &mut cx);
+    let source = bounds("preview-Source", &mut cx).center();
+    let press = gpui::MouseDownEvent {
+        position: source,
+        modifiers: Modifiers::default(),
+        button: MouseButton::Left,
+        click_count: 1,
+        first_mouse: false,
+    };
+    // Both presses reach the listeners of the footer drawn with "Rendered" raised, as a second
+    // click does while the first one builds the source on the main thread.
+    cx.update(|window, cx| {
+        window.dispatch_event(PlatformInput::MouseDown(press.clone()), cx);
+        window.dispatch_event(PlatformInput::MouseDown(press), cx);
+    });
+    assert!(shows_source(&window, &mut cx));
 }
 
 /// The number of terminals in the grid.

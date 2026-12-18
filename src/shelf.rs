@@ -1,7 +1,7 @@
 //! The layout of the Shelf from `docs/design.md`, section "Minimized terminals": how many
 //! entries show, and the "+N" entry that counts the rest. This module is in the pure core.
 
-use crate::status::{Ending, Mark, MinimizedTerminal};
+use crate::status::{Ending, Mark, TitledTerminal};
 
 /// How many entries of `entries`, the widths of the Shelf's entries in its order, show from
 /// the start in `room`, with `gap` between two entries. When they don't all fit, as many show
@@ -45,7 +45,7 @@ pub(crate) fn more_label(count: usize) -> String {
 /// The "+N" entry for the minimized terminals the Shelf leaves out, or `None` when it shows
 /// them all.
 #[must_use]
-pub(crate) fn more(hidden: &[MinimizedTerminal]) -> Option<More> {
+pub(crate) fn more(hidden: &[TitledTerminal]) -> Option<More> {
     let mark = hidden
         .iter()
         .map(|terminal| terminal.mark)

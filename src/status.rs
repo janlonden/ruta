@@ -120,9 +120,9 @@ enum Notification {
     Posted,
 }
 
-/// A minimized terminal as the Shelf and the command palette list it.
+/// A terminal with its title and mark, as the Shelf and the command palette list it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct MinimizedTerminal {
+pub(crate) struct TitledTerminal {
     /// The terminal.
     pub(crate) id: TerminalId,
     /// Its title.

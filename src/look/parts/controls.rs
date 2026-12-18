@@ -10,12 +10,14 @@
 )]
 
 use gpui::{
-    App, BoxShadow, Div, FontWeight, IntoElement, ParentElement, Pixels, Styled, div, point,
-    prelude::*, px,
+    App, BoxShadow, Div, FontWeight, IntoElement, ParentElement, Pixels, Styled, Window, div,
+    point, prelude::*, px,
 };
 
-use super::super::{FILL_SHARE, hsla, is_dark, label_text, scaled, theme};
-use super::{CONTROL_CORNER, Icon, STRONG_FILL_SHARE, control_height, fill, icon};
+use super::super::{
+    FILL_SHARE, TEXT_WEIGHT, hsla, is_dark, label_text, label_width, scaled, theme,
+};
+use super::{CONTROL_CORNER, Icon, STRONG_FILL_SHARE, TINT_SHARE, control_height, fill, icon};
 use crate::colors::mix;
 
 /// The height of a control inside a row at the default font size: the switch of segments in a
@@ -46,8 +48,9 @@ const RAISED_SHARE_DARK: f32 = 0.16;
 /// The weight of the stepper's value.
 const STEPPER_VALUE_WEIGHT: FontWeight = FontWeight::MEDIUM;
 
-/// The height of a control inside a row: the stepper and a switch of segments in a row.
-fn row_control_height(cx: &App) -> f32 {
+/// The height of a control inside a row: the stepper, a switch of segments in a row, a scope
+/// in the row of scopes and a heading of the Command palette.
+pub(crate) fn row_control_height(cx: &App) -> f32 {
     scaled(ROW_CONTROL_HEIGHT, cx)
 }
 
@@ -129,6 +132,21 @@ pub(crate) fn segments(
         .children(segments)
 }
 
+/// The room for the segments in a switch of segments `width` wide.
+pub(crate) fn segments_room(width: f32) -> f32 {
+    width - 2. * SEGMENTS_INSET
+}
+
+/// The width of a segment whose label `label` shows whole, while it is `current` or not.
+pub(crate) fn segment_width(label: &str, current: bool, window: &Window, cx: &App) -> f32 {
+    let weight = if current {
+        CURRENT_SEGMENT_WEIGHT
+    } else {
+        TEXT_WEIGHT
+    };
+    label_width(label, weight, window, cx).ceil() + 2. * SEGMENT_PADDING_X
+}
+
 /// A segment with `label`, raised while it is `current`.
 pub(crate) fn segment(label: impl IntoElement, current: bool, cx: &App) -> Div {
     let theme = theme(cx);
@@ -153,6 +171,32 @@ pub(crate) fn segment(label: impl IntoElement, current: bool, cx: &App) -> Div {
         .text_color(hsla(theme.foreground))
         .font_weight(CURRENT_SEGMENT_WEIGHT)
         .shadow(raised_shadow())
+}
+
+/// A scope in the Command palette's row of scopes, with `label`: tinted with the accent while
+/// it shows, and dim with a gray fill under the pointer otherwise. The caller adds what a click
+/// does.
+pub(crate) fn scope(label: impl IntoElement, current: bool, cx: &App) -> Div {
+    let theme = theme(cx);
+    let scope = label_text(div(), cx)
+        .flex_none()
+        .flex()
+        .items_center()
+        .h(px(row_control_height(cx)))
+        .px(px(SEGMENT_PADDING_X))
+        .rounded(px(SEGMENT_CORNER))
+        .cursor_pointer()
+        .child(label);
+    if current {
+        return scope
+            .bg(hsla(theme.accent).opacity(TINT_SHARE))
+            .text_color(hsla(theme.accent))
+            .font_weight(CURRENT_SEGMENT_WEIGHT);
+    }
+    let hover = fill(FILL_SHARE, cx);
+    scope
+        .text_color(hsla(theme.dim))
+        .hover(move |style| style.bg(hover))
 }
 
 /// The stepper of a number: `minus`, `value` and `plus`, each step made by `stepper_step`. The

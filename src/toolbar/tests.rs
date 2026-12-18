@@ -304,3 +304,31 @@ fn a_press_on_the_toolbar_that_is_not_a_double_click_moves_the_window() {
         }
     }
 }
+
+#[test]
+fn the_palettes_box_keeps_its_middle_on_the_grids_and_narrows_before_it_nears_an_edge() {
+    let wide = palette_box(676., WINDOW, 580., 8.);
+    assert_eq!(
+        wide,
+        Across {
+            left: 386.,
+            width: 580.
+        }
+    );
+    let near_the_right = palette_box(800., 1000., 580., 8.);
+    assert_eq!(
+        near_the_right,
+        Across {
+            left: 608.,
+            width: 384.
+        }
+    );
+    let near_the_left = palette_box(200., 1000., 580., 8.);
+    assert_eq!(
+        near_the_left,
+        Across {
+            left: 8.,
+            width: 384.
+        }
+    );
+}

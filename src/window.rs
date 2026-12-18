@@ -23,12 +23,12 @@ use crate::command::{Command, PathInView, Platform};
 use crate::grid::{CellShape, Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove};
 use crate::look::{
-    self, BOX_SPACING, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, MIN_WINDOW_HEIGHT,
-    MIN_WINDOW_WIDTH, PADDING, SHEET_MARGIN, TERMINAL_CORNER,
+    self, BOX_SPACING, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_PADDING,
+    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PALETTE_WIDTH, SHEET_MARGIN, TERMINAL_CORNER,
 };
 use crate::menu::Menu;
 use crate::over_grid::{Opener, OverGrid, Transition};
-use crate::palette::{self, Target};
+use crate::palette::{self, Palette, Scope, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
 use crate::pointer::Area;
 use crate::preview::{PanelRoom, Place};
@@ -45,6 +45,7 @@ use crate::status_poll::{STATUS_INTERVAL, StatusPoll, Wait};
 use crate::terminal_size::Size;
 use crate::terminal_view::{INITIAL_SIZE, TerminalEvent, TerminalView};
 use crate::theme_trial::{self, Change};
+use edges::Edge;
 use notifications::NotifyingMark;
 use over_grid::{Drawn, OpenBox, SubscribedView};
 use sidebar::FOLDER_INTERVAL;
@@ -62,8 +63,8 @@ pub(crate) struct RutaWindow {
     /// The box over the grid and the preview. Only `change_over_grid` changes them.
     over_grid: OverGrid<OpenBox, SubscribedView<PreviewView>>,
     drag: Option<crate::pointer::Drag>,
-    /// Present while the sidebar's edge is dragged.
-    sidebar_drag: Option<sidebar_edge::SidebarDrag>,
+    /// Present while the sidebar's edge or the preview's edge beside the grid is dragged.
+    edge_drag: Option<edges::EdgeDrag>,
     sidebar: sidebar::WindowSidebar,
     /// The commands from `commands::plain_window_commands`.
     plain_commands: Vec<(Command, Box<dyn Action>)>,
@@ -255,7 +256,7 @@ impl RutaWindow {
             shell,
             over_grid: OverGrid::default(),
             drag: None,
-            sidebar_drag: None,
+            edge_drag: None,
             sidebar: sidebar::WindowSidebar::new(window, cx),
             plain_commands: commands::plain_window_commands(),
             window_title: crate::APP_NAME.into(),
@@ -561,26 +562,32 @@ impl RutaWindow {
     /// over the Shelf while a terminal is minimized, and left of the preview while it shows
     /// beside the grid.
     fn grid_frame(&self, sidebar_width: f32, window: &Window, cx: &App) -> GridFrame {
-        let frame = GridFrame {
+        let frame = self.frame_without_panel(sidebar_width, cx);
+        let room = preview::panel_room(&frame, window, cx);
+        let beside = self
+            .preview()
+            .is_some_and(|view| room.shown(view.read(cx).place()) == Place::Beside);
+        GridFrame {
+            panel_width: beside.then(|| self.panel_width(room, cx)),
+            ..frame
+        }
+    }
+
+    /// Where the grid would lie in this window without the preview beside it.
+    fn frame_without_panel(&self, sidebar_width: f32, cx: &App) -> GridFrame {
+        GridFrame {
             sidebar_width: self.sidebar_state(cx).shown.then_some(sidebar_width),
             toolbar_height: look::toolbar_height(cx),
             shelf_height: (!self.arrangement.minimized().is_empty())
                 .then(|| look::control_height(cx)),
             panel_width: None,
-        };
-        let panel_width = preview::panel_width(cx);
-        let room = PanelRoom {
-            grid_width: f32::from(frame.grid_size(window.viewport_size()).width),
-            panel_width,
-            spacing: BOX_SPACING,
-        };
-        let beside = self
-            .preview()
-            .is_some_and(|view| room.shown(view.read(cx).place()) == Place::Beside);
-        GridFrame {
-            panel_width: beside.then_some(panel_width),
-            ..frame
         }
+    }
+
+    /// The room in this window for the preview beside the grid.
+    fn panel_room(&self, window: &Window, cx: &App) -> PanelRoom {
+        let frame = self.frame_without_panel(self.sidebar_width(window, cx), cx);
+        preview::panel_room(&frame, window, cx)
     }
 
     /// Adds a terminal that splits the focused one, and runs `shell` in it, or the shell that
@@ -922,18 +929,31 @@ impl RutaWindow {
         }
     }
 
-    pub(super) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let minimized = self.arrangement.minimized_terminals();
-        let entries = palette::entries(
-            settings::config(cx),
+    /// Opens the command palette on `scope`.
+    pub(super) fn open_palette(
+        &mut self,
+        scope: Scope,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let config = settings::config(cx);
+        let terminals = palette::terminals(
+            config,
             Platform::current(),
-            &minimized,
+            &self.arrangement.grid_terminals(),
+            self.arrangement.focused(),
+            &self.arrangement.minimized_terminals(),
+        );
+        let commands = palette::commands(
+            config,
+            Platform::current(),
             crate::updates::offer(cx),
             PathInView::of(self.sidebar_state(cx), self.preview().is_some()),
             crate::claude_notifications::is_offered(cx),
         );
+        let palette = Palette::new(scope, terminals, commands);
         self.open_box(Transition::OpenBox, window, cx, |window, cx| {
-            let view = cx.new(|cx| PaletteView::new(entries, window, cx));
+            let view = cx.new(|cx| PaletteView::new(palette, window, cx));
             OpenBox::Palette(Self::open_subscribed_view(
                 view,
                 window,
@@ -955,7 +975,7 @@ impl RutaWindow {
     fn run(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         match target {
             Target::Command(command) => window.dispatch_action(action(command), cx),
-            Target::Minimized(id) => self.give_keyboard_to(id, window, cx),
+            Target::Terminal(id) => self.give_keyboard_to(id, window, cx),
             Target::InstallUpdate => self.install_update(window, cx),
             Target::OpenReleaseNotes => Self::open_release_notes(cx),
             Target::Restart => window.dispatch_action(Box::new(Restart), cx),
@@ -1124,21 +1144,27 @@ impl RutaWindow {
             .into_any_element()
     }
 
-    /// The palette, the file search, the search in files or the welcome at the place of a list,
-    /// `at_list_place`, in the grid that lies `grid` from the window's edges. A click beside it
-    /// closes it, also a click on the sidebar.
+    /// The command palette over the Toolbar, or the file search, the search in files or the
+    /// welcome at the place of a list, `at_list_place`, in the grid that lies `grid` from the
+    /// window's edges. A click beside it closes it, also a click on the sidebar.
     fn render_list_over_grid(
         &self,
         grid: Edges<f32>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement> {
-        let Drawn::List(view) = self.drawn_box(cx)? else {
-            return None;
+        let layer = match self.drawn_box(cx)? {
+            Drawn::Palette(view) => {
+                let content = at_palette_place(div().child(view), grid, window, cx);
+                Self::backdrop(content, Self::click_outside_box, cx)
+            }
+            Drawn::List(view) => at_list_place(
+                Self::backdrop(div().max_w_full().child(view), Self::click_outside_box, cx),
+                grid,
+            ),
+            Drawn::Sheet(_) | Drawn::ByItsKind => return None,
         };
-        Some(deferred(at_list_place(
-            Self::backdrop(div().max_w_full().child(view), Self::click_outside_box, cx),
-            grid,
-        )))
+        Some(deferred(layer))
     }
 
     /// A layer over the whole window with a box over the grid on it. A press of any mouse
@@ -1236,10 +1262,18 @@ pub(crate) fn grid_insets(window: &Window, cx: &App) -> Edges<f32> {
         })
 }
 
+/// The width the sidebar of `window` shows, or `None` for a window that isn't a Ruta window.
+pub(crate) fn shown_sidebar_width(window: &Window, cx: &App) -> Option<f32> {
+    window
+        .root::<RutaWindow>()
+        .flatten()
+        .map(|root| root.read(cx).sidebar_width(window, cx))
+}
+
 /// `layer` over the whole window with its child in the middle of the grid that lies `grid` from
 /// the window's edges, the sheet's margin under the toolbar and at least the sheet's margin from
-/// each side of the grid. The grid's top lies a gap above the toolbar's bottom. The palette and
-/// the boxes drawn like it lie here (`docs/design.md`, Look).
+/// each side of the grid. The grid's top lies a gap above the toolbar's bottom. The file search
+/// and the boxes drawn like it lie here (`docs/design.md`, Look).
 pub(crate) fn at_list_place(layer: Div, grid: Edges<f32>) -> Div {
     layer
         .flex()
@@ -1247,6 +1281,31 @@ pub(crate) fn at_list_place(layer: Div, grid: Edges<f32>) -> Div {
         .pt(px(grid.top + GAP + SHEET_MARGIN))
         .pl(px(grid.left + SHEET_MARGIN))
         .pr(px(grid.right + SHEET_MARGIN))
+}
+
+/// `content` where the command palette's box lies: its field on the Palette field, so the box
+/// starts `LIST_PADDING` above the Toolbar's controls, with its middle on the middle of the grid
+/// that lies `grid` from the window's edges, and no lower than `BOX_SPACING` above the window's
+/// bottom edge (`docs/design.md`, Command palette).
+fn at_palette_place(content: Div, grid: Edges<f32>, window: &Window, cx: &App) -> Div {
+    let viewport = window.viewport_size();
+    let width = f32::from(viewport.width);
+    let grid_middle = (grid.left + width - grid.right) / 2.;
+    let across = crate::toolbar::palette_box(
+        grid_middle,
+        width,
+        look::scaled(PALETTE_WIDTH, cx),
+        BOX_SPACING,
+    );
+    let top = toolbar::control_top(cx) - LIST_PADDING;
+    content
+        .absolute()
+        .left(px(across.left))
+        .top(px(top))
+        .w(px(across.width))
+        .max_h(px(f32::from(viewport.height) - top - BOX_SPACING))
+        .flex()
+        .flex_col()
 }
 
 /// Puts the middle of the macOS window buttons on the toolbar's middle, which moves with the
@@ -1317,6 +1376,13 @@ impl Render for RutaWindow {
         let can_drag = self.arrangement.can_drag();
         let sidebar_width = self.sidebar_width(window, cx);
         let grid_frame = self.grid_frame(sidebar_width, window, cx);
+        if let Some(view) = self.preview().cloned() {
+            // The preview draws after the window in this frame, so its header's move button
+            // offers the place it doesn't show in now.
+            view.update(cx, |view, _| {
+                view.set_shown_place(grid_frame.preview_place());
+            });
+        }
         let grid_padding = grid_frame.padding();
         let shelf_width = f32::from(grid_frame.grid_size(window.viewport_size()).width) - 2. * GAP;
         let shelf_view = self.render_shelf(minimized, shelf_width, window, cx);
@@ -1371,13 +1437,23 @@ impl Render for RutaWindow {
                             .children(self.render_preview(&grid_frame, cx))
                             .children(self.render_keys_bar(grid_padding, cx)),
                     )
-                    // A key may hide the sidebar during a drag of its edge, and the edge's
-                    // release still ends the drag.
-                    .when(sidebar_shown || self.sidebar_drag.is_some(), |row| {
-                        row.child(self.render_sidebar_edge(sidebar_width, cx))
-                    }),
+                    // A key may hide the sidebar or close the preview during a drag of its edge,
+                    // and the edge's release still ends the drag.
+                    .when(
+                        sidebar_shown || self.is_dragging_edge(Edge::Sidebar),
+                        |row| row.child(self.render_edge(Edge::Sidebar, sidebar_width, cx)),
+                    )
+                    .children(
+                        grid_frame
+                            .panel_width
+                            .or_else(|| self.is_dragging_edge(Edge::Panel).then_some(0.))
+                            .map(|width| {
+                                let x = Self::panel_edge_x(width, window);
+                                self.render_edge(Edge::Panel, x, cx)
+                            }),
+                    ),
             )
-            .children(self.render_list_over_grid(grid_frame.insets(), cx))
+            .children(self.render_list_over_grid(grid_frame.insets(), window, cx))
             .children(self.render_menu(window, cx))
     }
 }
@@ -1396,6 +1472,15 @@ struct GridFrame {
 }
 
 impl GridFrame {
+    /// Where an open preview shows: beside the grid while the frame has room for its panel,
+    /// and over the grid otherwise.
+    fn preview_place(&self) -> Place {
+        match self.panel_width {
+            Some(_) => Place::Beside,
+            None => Place::Over,
+        }
+    }
+
     /// The padding around the grid in its column under the toolbar and right of the sidebar:
     /// the gaps at the window's right and bottom edges, and at its left edge while the sidebar
     /// is hidden. The sidebar's own padding separates it from the grid. The top is a gap less,
@@ -1477,6 +1562,7 @@ mod attention;
 mod claude_session;
 mod closing;
 mod commands;
+mod edges;
 mod file_search;
 mod keys_bar;
 mod menu;
@@ -1488,7 +1574,6 @@ mod preview;
 mod search_in_files;
 mod settings_sheet;
 mod sidebar;
-mod sidebar_edge;
 mod status_poll;
 mod theme_picker;
 mod titles;
@@ -1499,9 +1584,10 @@ mod window_buttons;
 pub(crate) use claude_session::find_claude_sessions;
 #[cfg(all(test, unix))]
 pub(crate) use claude_session::set_claude_sessions_folder;
-pub(crate) use notifications::start_notifications;
 #[cfg(test)]
-pub(crate) use sidebar_edge::tests::drag_sidebar_edge;
+pub(crate) use edges::tests::drag_sidebar_edge;
+pub(crate) use notifications::start_notifications;
+pub(crate) use titles::render_mark;
 
 mod saving;
 

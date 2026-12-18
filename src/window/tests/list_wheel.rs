@@ -1,5 +1,6 @@
 //! The wheel in the command palette and the file search, from `docs/design.md`, sections
-//! "Command palette" and "Find a file".
+//! "Command palette" and "Find a file". The palette shows the scope Commands, whose rows are
+//! today's palette's.
 
 use gpui::{Modifiers, Point, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, point};
 
@@ -7,7 +8,7 @@ use super::markdown::{open_rendered, scrolled};
 use super::mouse::{display_offset, print_numbers};
 use super::*;
 use crate::list::{Scroll, VISIBLE_ROWS};
-use crate::look::{self, ROW_HEIGHT};
+use crate::look::{self, PALETTE_ROW_HEIGHT};
 use crate::palette::Target;
 
 /// The palette's rows that show, and the position of its selected entry.
@@ -62,9 +63,12 @@ fn wheel_palette(rows: f32, window: &WindowHandle<RutaWindow>, cx: &mut VisualTe
     );
 }
 
+/// The keys that open the palette on the scope Commands.
+const COMMANDS: &str = "cmd-shift-p tab tab";
+
 fn open_palette(cx: &mut TestAppContext) -> (WindowHandle<RutaWindow>, VisualTestContext) {
     let (window, mut cx) = open_without_sidebar(&testing::folder("palette-wheel"), cx);
-    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    cx.simulate_keystrokes(&crate::test_keys(COMMANDS));
     assert!(palette_is_open(&window, &mut cx));
     (window, cx)
 }
@@ -118,7 +122,7 @@ fn a_query_after_a_scroll_shows_the_best_match_at_the_top_selected(cx: &mut Test
 fn a_slow_swipe_of_a_trackpad_scrolls_the_palette(cx: &mut TestAppContext) {
     let (window, mut cx) = open_palette(cx);
     let row = window
-        .read_with(&cx, |_, cx| look::scaled(ROW_HEIGHT, cx))
+        .read_with(&cx, |_, cx| look::scaled(PALETTE_ROW_HEIGHT, cx))
         .unwrap();
     let half_a_row = ScrollDelta::Pixels(point(px(0.), px(-row / 2.)));
     wheel("palette-row-0", half_a_row, &mut cx);
@@ -162,7 +166,7 @@ fn the_wheel_over_the_palette_does_not_scroll_the_terminal_under_it(cx: &mut Tes
     let (window, mut cx) = open_without_sidebar(&testing::folder("palette-wheel-terminal"), cx);
     let id = focused(&window, &mut cx);
     print_numbers(&window, id, &mut cx);
-    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
+    cx.simulate_keystrokes(&crate::test_keys(COMMANDS));
     wheel_palette(5., &window, &mut cx);
     let over = bounds(palette_row(5), &mut cx).center();
     let up = ScrollDelta::Lines(point(0., 3.));
@@ -183,8 +187,9 @@ fn the_wheel_over_the_palette_does_not_scroll_the_preview_under_it(cx: &mut Test
     let repo = testing::repo("palette-wheel-preview", &[("long.md", &text)]);
     let (window, mut cx) = open(&repo, cx);
     open_rendered(&window, &["long.md"], &mut cx);
-    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
-    let over = bounds(palette_row(0), &mut cx).center();
+    cx.simulate_keystrokes(&crate::test_keys(COMMANDS));
+    // A row under the top of the preview's text, which starts under its header.
+    let over = bounds(palette_row(5), &mut cx).center();
     let down = ScrollDelta::Lines(point(0., -3.));
     wheel_at(over, down, &mut cx);
     assert_eq!(palette_rows(&window, &mut cx), (rows_from(3), 0));

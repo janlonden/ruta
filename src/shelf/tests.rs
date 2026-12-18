@@ -27,8 +27,8 @@ fn a_shelf_too_narrow_for_one_entry_beside_the_more_entry_shows_the_more_entry_a
 }
 
 /// A minimized terminal with id `id` and `mark`.
-fn minimized(id: u64, mark: Mark) -> MinimizedTerminal {
-    MinimizedTerminal {
+fn minimized(id: u64, mark: Mark) -> TitledTerminal {
+    TitledTerminal {
         id: TerminalId(id),
         title: format!("sh {id}"),
         mark,
@@ -37,7 +37,7 @@ fn minimized(id: u64, mark: Mark) -> MinimizedTerminal {
 
 #[test]
 fn a_terminal_minimized_into_a_full_shelf_raises_the_more_entrys_count_and_brings_its_mark() {
-    let mut terminals: Vec<MinimizedTerminal> = [Mark::Idle, Mark::Running, Mark::Idle, Mark::Idle]
+    let mut terminals: Vec<TitledTerminal> = [Mark::Idle, Mark::Running, Mark::Idle, Mark::Idle]
         .into_iter()
         .zip(1..)
         .map(|(mark, id)| minimized(id, mark))
@@ -67,7 +67,7 @@ fn a_terminal_minimized_into_a_full_shelf_raises_the_more_entrys_count_and_bring
 #[test]
 fn the_more_entry_shows_attention_then_failed_then_finished_then_running_then_idle() {
     let mark = |marks: &[Mark]| {
-        let terminals: Vec<MinimizedTerminal> = marks
+        let terminals: Vec<TitledTerminal> = marks
             .iter()
             .zip(1..)
             .map(|(&mark, id)| minimized(id, mark))

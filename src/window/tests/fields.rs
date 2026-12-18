@@ -180,7 +180,8 @@ fn the_arrows_enter_and_escape_drive_the_palette_and_the_file_search(cx: &mut Te
             this.palette().unwrap().read(cx).palette().selected_index()
         })
         .unwrap();
-    assert_eq!(selected, 1);
+    // The first command, under the terminal's row and the heading "Commands".
+    assert_eq!(selected, 3);
     cx.simulate_keystrokes("escape");
     assert!(!palette_is_open(&window, &mut cx));
     assert!(has_keyboard(&window, id, &mut cx));

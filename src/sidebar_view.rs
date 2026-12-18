@@ -17,7 +17,9 @@ use crate::actions::{
     SelectPreviousEntry,
 };
 use crate::list_view;
-use crate::look::parts::controls::{SegmentsHeight, segment, segments};
+use crate::look::parts::controls::{
+    SegmentsHeight, segment, segment_width, segments, segments_room,
+};
 use crate::look::parts::icon;
 use crate::look::{
     self, ARROW_GAP, ENTRY_PADDING, Icon, PART_GAP, ROW_CORNER, SIDEBAR_INSET, SIDEBAR_RIGHT_INSET,
@@ -28,7 +30,9 @@ use crate::sidebar::{
     Effect, EntryMark, Line, Press, SelectedLine, ShownEntry, Sidebar, Target, View,
 };
 use crate::sidebar_listing::SidebarListing;
+use crate::sidebar_width;
 use crate::typing::typed;
+use crate::window;
 
 /// A sidebar entry while it is dragged, which a drop on a terminal types as a path
 /// (`docs/design.md`, Mouse). GPUI takes the value of every row on every frame, so it shares
@@ -186,39 +190,58 @@ impl SidebarView {
     }
 
     /// The switch of the sidebar's two views at its top: "Files", and "Changes" with the number
-    /// of changed files. A click on a segment shows its view (`docs/design.md`, Sidebar).
-    fn render_switch(sidebar: &Sidebar, cx: &Context<Self>) -> gpui::Div {
+    /// of changed files. A click on a segment shows its view (`docs/design.md`, Sidebar). When
+    /// the switch is too narrow for both labels, "Changes" starts with an ellipsis and keeps
+    /// its number.
+    fn render_switch(sidebar: &Sidebar, window: &Window, cx: &Context<Self>) -> gpui::Div {
         let current = sidebar.view();
-        let views = [
-            (
-                View::FileTree,
-                SharedString::new_static(FILES_LABEL),
-                "sidebar-segment-files",
-            ),
-            (
-                View::ChangesList,
-                SharedString::from(Arc::clone(sidebar.changes_label())),
-                "sidebar-segment-changes",
-            ),
-        ];
-        let shown = views.map(|(view, label, selector)| {
-            segment(label, view == current, cx)
+        let changes = SharedString::from(Arc::clone(sidebar.changes_label()));
+        let changes_least = window::shown_sidebar_width(window, cx).map(|width| {
+            sidebar_width::changes_segment_least(
+                segments_room(width - SIDEBAR_INSET - SIDEBAR_RIGHT_INSET),
+                segment_width(FILES_LABEL, current == View::FileTree, window, cx),
+                segment_width(&changes, current == View::ChangesList, window, cx),
+            )
+        });
+        let shown_view = |view: View, segment: gpui::Div, selector: &'static str| {
+            segment
                 .flex_1()
                 .debug_selector(|| selector.into())
                 .on_mouse_down(
                     MouseButton::Left,
-                    cx.listener(move |this, _, _, cx| {
+                    cx.listener(move |this, _, window, cx| {
+                        // The sidebar under the switch would take the keyboard from the
+                        // focused terminal.
+                        window.prevent_default();
+                        cx.stop_propagation();
                         this.change(|sidebar| sidebar.switch_to(view), cx);
                     }),
                 )
-        });
+        };
+        let files = shown_view(
+            View::FileTree,
+            segment(FILES_LABEL, current == View::FileTree, cx),
+            "sidebar-segment-files",
+        );
+        let changes_label = div()
+            .min_w_0()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .text_ellipsis_start()
+            .child(changes);
+        let changes = shown_view(
+            View::ChangesList,
+            segment(changes_label, current == View::ChangesList, cx),
+            "sidebar-segment-changes",
+        )
+        .when_some(changes_least, |segment, least| segment.min_w(px(least)));
         div()
             .flex_none()
             .pl(px(SIDEBAR_INSET))
             .pr(px(SIDEBAR_RIGHT_INSET))
             .pb(px(SIDEBAR_SWITCH_GAP))
             .child(
-                segments(SegmentsHeight::Control, shown, cx)
+                segments(SegmentsHeight::Control, [files, changes], cx)
                     .debug_selector(|| "sidebar-switch".into()),
             )
     }
@@ -248,7 +271,7 @@ impl Render for SidebarView {
         } else {
             look::selection(&theme, theme.window_background)
         };
-        let switch = Self::render_switch(sidebar, cx);
+        let switch = Self::render_switch(sidebar, window, cx);
         let count = lines.len();
         let line_height = look::control_height(cx);
         let view = cx.entity();

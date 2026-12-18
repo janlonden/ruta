@@ -477,10 +477,10 @@ fn the_palette_lists_the_commands_that_it_can_run(cx: &mut TestAppContext) {
                 .collect()
         })
         .unwrap();
-    // Left out: the palette itself, the nine restore commands, the thirteen commands that move
+    // Left out: the palette itself, the nine restore commands, the sixteen commands that move
     // inside the palette, the sidebar or the preview, and "New terminal here", which the
-    // sidebar's context menu offers.
-    assert_eq!(labels.len(), Command::ALL.len() - 25);
+    // sidebar's context menu offers. The window's one terminal has a row of its own.
+    assert_eq!(labels.len(), Command::ALL.len() - 27 + 1);
     assert!(!labels.iter().any(|(label, _)| label == "New terminal here"));
     assert!(labels.contains(&("Increase font size".into(), Some(label("⌘=", "Ctrl+Alt+=")))));
     assert!(labels.contains(&("Decrease font size".into(), Some(label("⌘-", "Ctrl+Alt+-")))));
@@ -639,7 +639,8 @@ fn the_keys_inside_the_palette_follow_the_config(cx: &mut TestAppContext) {
             this.palette().unwrap().read(cx).palette().selected_index()
         })
         .unwrap();
-    assert_eq!(selected, 1);
+    // From the terminal's row over the heading "Commands" to the first command.
+    assert_eq!(selected, 3);
     cx.simulate_keystrokes("ctrl-g");
     assert!(!palette_is_open(&window, &mut cx));
 }
@@ -651,18 +652,18 @@ fn the_palette_restores_a_minimized_terminal_with_the_key_of_its_position(cx: &m
     let before = rects(&window, &mut cx);
     let minimized = focused(&window, &mut cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-m cmd-shift-p"));
-    let first = window
+    let row = window
         .read_with(&cx, |this, cx| {
-            this.palette().unwrap().read(cx).palette().matches()[0].clone()
+            this.palette().unwrap().read(cx).palette().matches()[1].clone()
         })
         .unwrap();
-    assert_eq!(first.label, "Restore sh");
+    assert_eq!((row.label.as_str(), row.note), ("sh", Some("minimized")));
     assert_eq!(
-        first.key.as_ref().map(crate::config::KeyLabel::as_str),
+        row.key.as_ref().map(crate::config::KeyLabel::as_str),
         Some(label("⌘1", "Ctrl+Alt+1").as_str())
     );
 
-    type_line("restore", &mut cx);
+    press("down enter", &mut cx);
     assert_eq!(rects(&window, &mut cx), before);
     assert_eq!(focused(&window, &mut cx), minimized);
     assert!(has_keyboard(&window, minimized, &mut cx));
@@ -827,11 +828,11 @@ mod screenshots {
         dispatch(&mut cx, window, CommandPalette);
         let image = screenshot(&mut cx, window);
         dump(&image, "palette");
-        // The grid runs from 260 to 716, so the palette keeps 24 pixels at each side of it,
-        // from 284 to 692, and starts 24 pixels under the toolbar, at 68. The strip between its
-        // left edge and its rows, from under its corner down past the field, has only the box
-        // color, so no line runs around the box or under the field.
-        assert!(area_is(&image, 284.0..288.0, 80.0..130.0, RED));
+        // The grid runs from 260 to 712, so the palette's box, with its middle on the grid's
+        // and 8 from the window's right edge, runs from 264 to 712, and its field from 268. The
+        // strip between its left edge and its field and rows, from under its corner down past
+        // the field, has only the box color, so no line runs around the box or under the field.
+        assert!(area_is(&image, 265.0..268.0, 20.0..130.0, RED));
     }
 
     #[test]

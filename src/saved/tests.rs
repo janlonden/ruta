@@ -294,6 +294,7 @@ fn a_launch_opens_no_window_whose_shells_all_ended_and_gives_the_first_the_unsho
         diff_form: DiffForm::Unified,
         preview_place: Place::Over,
         sidebar_width: None,
+        panel_width: None,
         shell_host: Some(HOST),
         welcome_seen: false,
     };
@@ -319,6 +320,7 @@ fn a_launch_on_a_new_shell_host_starts_a_new_shell_in_each_saved_folder() {
         diff_form: DiffForm::Unified,
         preview_place: Place::Over,
         sidebar_width: None,
+        panel_width: None,
         shell_host: Some(HOST),
         welcome_seen: false,
     };
@@ -370,6 +372,7 @@ fn saved_shells_of(host: Option<HostId>) -> Saved {
         diff_form: DiffForm::Unified,
         preview_place: Place::Over,
         sidebar_width: None,
+        panel_width: None,
         shell_host: host,
         welcome_seen: false,
     }
@@ -420,6 +423,7 @@ fn a_launch_without_a_shell_host_starts_a_new_shell_in_each_saved_folder() {
         diff_form: DiffForm::Unified,
         preview_place: Place::Over,
         sidebar_width: None,
+        panel_width: None,
         shell_host: Some(HOST),
         welcome_seen: false,
     };
@@ -457,6 +461,7 @@ fn the_saved_file_lists_the_shells_of_every_window() {
         diff_form: DiffForm::Unified,
         preview_place: Place::Over,
         sidebar_width: None,
+        panel_width: None,
         shell_host: None,
         welcome_seen: false,
     };
@@ -807,6 +812,7 @@ fn a_saved_grid_smaller_than_one_terminal_is_dropped_and_its_window_kept() {
         diff_form: DiffForm::Unified,
         preview_place: Place::Over,
         sidebar_width: None,
+        panel_width: None,
         shell_host: None,
         welcome_seen: false,
     };

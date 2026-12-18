@@ -286,6 +286,16 @@ fn the_same_key_in_contexts_that_never_have_the_keyboard_together_is_no_conflict
     assert!(parse(text).is_ok(), "{:?}", parse(text));
 }
 
+/// The row of scopes and the switch of "Choose theme" never show in one box.
+#[test]
+fn the_scope_keys_share_tab_with_the_switch_of_choose_theme_and_with_no_other_palette_key() {
+    assert!(parse("").is_ok());
+    assert_eq!(
+        problems("[keys]\npalette-next-scope = \"down\"\n"),
+        vec!["keys: palette-select-next and palette-next-scope both have down"]
+    );
+}
+
 /// A window key works in every context of the window, so a palette key or a files key that
 /// is the same hides it there.
 #[test]

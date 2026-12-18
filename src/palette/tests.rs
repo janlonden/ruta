@@ -3,6 +3,7 @@
 use super::*;
 use crate::command::{PathInView, Platform};
 use crate::config::Config;
+use crate::grid::Rect;
 use crate::status::Mark;
 use crate::update::{Offer, Update};
 
@@ -10,8 +11,8 @@ fn defaults() -> Config {
     Config::defaults(Platform::MacOs)
 }
 
-fn minimized(id: u64, title: &str) -> MinimizedTerminal {
-    MinimizedTerminal {
+fn titled(id: u64, title: &str) -> TitledTerminal {
+    TitledTerminal {
         id: TerminalId(id),
         title: title.into(),
         mark: Mark::Idle,
@@ -34,10 +35,10 @@ fn labeled<'a>(entries: &'a [Entry], label: &str) -> &'a Entry {
     entries.iter().find(|entry| entry.label == label).unwrap()
 }
 
-/// The palette leaves out itself, the nine restore commands, whose keys the entries of the
-/// minimized terminals show, the fourteen commands that move inside the palette, files and
+/// The palette leaves out itself, the nine restore commands, whose keys the rows of the
+/// minimized terminals show, the sixteen commands that move inside the palette, files and
 /// changes, or the preview, and "New terminal here", which the sidebar's context menu offers.
-const LEFT_OUT: usize = 25;
+const LEFT_OUT: usize = 27;
 
 #[test]
 fn the_palette_lists_every_command_but_itself_and_restore_with_its_key() {
@@ -113,16 +114,14 @@ fn the_palette_lists_reopen_closed_terminal_with_its_key() {
     assert_eq!(key(labeled(&macos, label)), Some("⇧⌘T"));
     let linux = entries_for_linux();
     assert_eq!(key(labeled(&linux, label)), Some("Ctrl+Shift+Alt+T"));
-    let windows = entries_for_windows(&[]);
+    let windows = entries_for_windows();
     assert_eq!(key(labeled(&windows, label)), Some("Ctrl+Shift+U"));
 }
 
 #[test]
 fn the_palette_on_windows_shows_the_windows_keys() {
-    let minimized = [minimized(3, "npm run dev")];
-    let windows = entries_for_windows(&minimized);
+    let windows = entries_for_windows();
     let shown = |label| key(labeled(&windows, label));
-    assert_eq!(shown("Restore npm run dev"), Some("Alt+1"));
     assert_eq!(shown("Split one above the other"), Some("Ctrl+Shift+S"));
     assert_eq!(
         shown("Swap with the terminal to the left"),
@@ -135,13 +134,12 @@ fn the_palette_on_windows_shows_the_windows_keys() {
     assert_eq!(shown("New terminal"), Some("Ctrl+Shift+T"));
 }
 
-/// What the palette lists from, on macOS with the default keys, no minimized terminal, no
-/// update, a path in view and no offer of Claude Code's notifications. A test changes the
-/// fields its case is about.
+/// What the palette lists its commands from, on macOS with the default keys, no update, a
+/// path in view and no offer of Claude Code's notifications. A test changes the fields its
+/// case is about.
 struct Listing<'a> {
     config: Config,
     platform: Platform,
-    minimized: &'a [MinimizedTerminal],
     offer: Option<Offer<'a>>,
     offers_claude_notifications: bool,
 }
@@ -151,17 +149,15 @@ impl<'a> Listing<'a> {
         Listing {
             config: defaults(),
             platform: Platform::MacOs,
-            minimized: &[],
             offer: None,
             offers_claude_notifications: false,
         }
     }
 
     fn entries(&self) -> Vec<Entry> {
-        entries(
+        commands(
             &self.config,
             self.platform,
-            self.minimized,
             self.offer,
             PathInView::Shown,
             self.offers_claude_notifications,
@@ -182,58 +178,31 @@ fn entries_for_linux() -> Vec<Entry> {
     .entries()
 }
 
-fn entries_for_windows(minimized: &[MinimizedTerminal]) -> Vec<Entry> {
+fn entries_for_windows() -> Vec<Entry> {
     Listing {
         config: Config::defaults(Platform::Windows),
         platform: Platform::Windows,
-        minimized,
         ..Listing::macos()
     }
     .entries()
 }
 
 #[test]
-fn each_minimized_terminal_has_an_entry_with_its_restore_key_before_the_commands() {
-    let minimized = [minimized(3, "npm run dev"), minimized(5, "zsh")];
-    let config = Config::parse(
-        "[keys]\nrestore-minimized-2 = \"cmd-alt-2\"\n",
-        Platform::MacOs,
-    )
-    .unwrap();
-    let entries = Listing {
-        config,
-        minimized: &minimized,
-        ..Listing::macos()
-    }
-    .entries();
-    assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT + 2);
-    assert_eq!(entries[0].label, "Restore npm run dev");
-    assert_eq!(key(&entries[0]), Some("⌘1"));
-    assert_eq!(entries[0].target, Target::Minimized(TerminalId(3)));
-    assert_eq!(entries[1].label, "Restore zsh");
-    assert_eq!(key(&entries[1]), Some("⌥⌘2"));
-    assert_eq!(entries[2].target, Target::Command(Command::NewTerminal));
-}
-
-#[test]
-fn an_update_has_an_install_entry_and_a_release_notes_entry_after_the_minimized_terminals() {
-    let minimized = [minimized(3, "npm run dev")];
+fn an_update_has_an_install_entry_and_a_release_notes_entry_before_the_commands() {
     let update = Update::example();
     let entries = Listing {
-        minimized: &minimized,
         offer: Some(Offer::Install(&update)),
         ..Listing::macos()
     }
     .entries();
-    assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT + 3);
-    assert_eq!(entries[0].target, Target::Minimized(TerminalId(3)));
-    assert_eq!(entries[1].label, "Install Ruta 0.4.0");
+    assert_eq!(entries.len(), Command::ALL.len() - LEFT_OUT + 2);
+    assert_eq!(entries[0].label, "Install Ruta 0.4.0");
+    assert_eq!(entries[0].key, None);
+    assert_eq!(entries[0].target, Target::InstallUpdate);
+    assert_eq!(entries[1].label, "Open release notes for 0.4.0");
     assert_eq!(entries[1].key, None);
-    assert_eq!(entries[1].target, Target::InstallUpdate);
-    assert_eq!(entries[2].label, "Open release notes for 0.4.0");
-    assert_eq!(entries[2].key, None);
-    assert_eq!(entries[2].target, Target::OpenReleaseNotes);
-    assert_eq!(entries[3].target, Target::Command(Command::NewTerminal));
+    assert_eq!(entries[1].target, Target::OpenReleaseNotes);
+    assert_eq!(entries[2].target, Target::Command(Command::NewTerminal));
 }
 
 #[test]
@@ -265,22 +234,8 @@ fn a_restart_without_an_update_lists_restart_ruta_alone() {
 }
 
 #[test]
-fn a_minimized_terminal_after_the_ninth_has_no_key() {
-    let minimized: Vec<MinimizedTerminal> =
-        (1..=10).map(|n| minimized(n, &format!("sh {n}"))).collect();
-    let entries = Listing {
-        minimized: &minimized,
-        ..Listing::macos()
-    }
-    .entries();
-    assert_eq!(key(&entries[8]), Some("⌘9"));
-    assert_eq!(entries[9].label, "Restore sh 10");
-    assert_eq!(entries[9].key, None);
-}
-
-#[test]
 fn typing_keeps_the_entries_that_contain_every_word_in_any_case() {
-    let palette = Palette::new(entries_for_macos());
+    let palette = commands_palette();
     let palette = palette.with_query("FOCUS");
     assert_eq!(
         labels(&palette),
@@ -295,7 +250,7 @@ fn typing_keeps_the_entries_that_contain_every_word_in_any_case() {
 
 #[test]
 fn a_shorter_query_brings_entries_back() {
-    let palette = Palette::new(entries_for_macos());
+    let palette = commands_palette();
     let palette = palette.with_query("quité");
     assert_eq!(labels(&palette), Vec::<&str>::new());
     let palette = palette.with_query("quit");
@@ -305,7 +260,7 @@ fn a_shorter_query_brings_entries_back() {
 
 #[test]
 fn the_selection_starts_at_the_first_match_and_wraps_around() {
-    let palette = Palette::new(entries_for_macos());
+    let palette = commands_palette();
     assert_eq!(palette.selected().unwrap().label, "New terminal");
     let palette = palette.select_previous();
     assert_eq!(
@@ -325,16 +280,14 @@ fn the_selection_starts_at_the_first_match_and_wraps_around() {
 
 #[test]
 fn the_wheel_scrolls_the_rows_and_leaves_the_selection_on_its_entry() {
-    let palette = Palette::new(entries_for_macos()).scrolled(5.);
+    let palette = commands_palette().scrolled(5.);
     assert_eq!(palette.shown(), 5..17);
     assert_eq!(palette.selected().unwrap().label, "New terminal");
 }
 
 #[test]
 fn a_query_after_a_scroll_shows_the_best_match_at_the_top_selected() {
-    let palette = Palette::new(entries_for_macos())
-        .scrolled(5.)
-        .with_query("focus");
+    let palette = commands_palette().scrolled(5.).with_query("focus");
     assert_eq!(palette.shown(), 0..4);
     assert_eq!(palette.selected().unwrap().label, "Focus left");
 }
@@ -357,4 +310,205 @@ fn the_entry_of_claude_code_s_notifications_comes_last_and_has_no_key() {
     assert_eq!(last.label, "Turn on Claude Code's notifications in Ruta");
     assert_eq!(last.key, None);
     assert_eq!(last.target, Target::TurnOnClaudeNotifications);
+}
+
+fn commands_palette() -> Palette {
+    Palette::new(Scope::Commands, Vec::new(), entries_for_macos())
+}
+
+/// A rectangle at column `x` and row `y`. The palette orders the terminals by where they start.
+fn at(x: u16, y: u16) -> Rect {
+    Rect {
+        x,
+        y,
+        width: 4,
+        height: 2,
+    }
+}
+
+/// The rows of a window with "vim" on the grid's left half, "cargo" at its top right with the
+/// focus and "zsh" under it, the grid listing them in another order, and "npm run dev" and
+/// "htop" on the Shelf.
+fn terminal_entries() -> Vec<Entry> {
+    let on_grid = [
+        (titled(3, "zsh"), at(12, 6)),
+        (titled(1, "vim"), at(0, 0)),
+        (titled(2, "cargo"), at(12, 0)),
+    ];
+    let minimized = [titled(4, "npm run dev"), titled(5, "htop")];
+    terminals(
+        &defaults(),
+        Platform::MacOs,
+        &on_grid,
+        Some(TerminalId(2)),
+        &minimized,
+    )
+}
+
+fn palette_on(scope: Scope) -> Palette {
+    Palette::new(scope, terminal_entries(), entries_for_macos())
+}
+
+/// The rows that the palette lists, a heading as `# ` and its text.
+fn rows(palette: &Palette) -> Vec<String> {
+    palette
+        .rows()
+        .iter()
+        .map(|row| match row {
+            Row::Heading(group) => format!("# {}", group.heading()),
+            Row::Entry(entry) => entry.label.clone(),
+        })
+        .collect()
+}
+
+fn selected_label(palette: &Palette) -> &str {
+    &palette.selected().unwrap().label
+}
+
+#[test]
+fn terminals_lists_the_grid_in_reading_order_then_the_minimized_ones_in_the_shelfs_order() {
+    let palette = palette_on(Scope::Terminals);
+    assert_eq!(
+        rows(&palette),
+        ["vim", "cargo", "zsh", "npm run dev", "htop"]
+    );
+}
+
+#[test]
+fn a_terminals_row_has_its_mark_and_says_which_has_the_focus_and_which_are_minimized() {
+    let entries = terminal_entries();
+    let notes: Vec<Option<&str>> = entries.iter().map(|entry| entry.note).collect();
+    assert_eq!(
+        notes,
+        [
+            None,
+            Some("has the focus"),
+            None,
+            Some("minimized"),
+            Some("minimized")
+        ]
+    );
+    assert!(entries.iter().all(|entry| entry.mark == Some(Mark::Idle)));
+    let keys: Vec<Option<&str>> = entries.iter().map(key).collect();
+    assert_eq!(keys, [None, None, None, Some("⌘1"), Some("⌘2")]);
+}
+
+#[test]
+fn a_minimized_terminals_row_shows_the_restore_key_of_its_place_from_the_config() {
+    let config = Config::parse(
+        "[keys]\nrestore-minimized-2 = \"cmd-alt-2\"\n",
+        Platform::MacOs,
+    )
+    .unwrap();
+    let minimized: Vec<TitledTerminal> = (1..=10).map(|n| titled(n, &format!("sh {n}"))).collect();
+    let entries = terminals(&config, Platform::MacOs, &[], None, &minimized);
+    assert_eq!(key(&entries[0]), Some("⌘1"));
+    assert_eq!(key(&entries[1]), Some("⌥⌘2"));
+    assert_eq!(key(&entries[8]), Some("⌘9"));
+    assert_eq!(entries[9].key, None);
+}
+
+#[test]
+fn enter_on_a_terminals_row_gives_that_terminal_the_keyboard() {
+    let palette = palette_on(Scope::Terminals);
+    assert_eq!(palette.chosen(), Some(Target::Terminal(TerminalId(1))));
+    let minimized = palette.select_next().select_next().select_next();
+    assert_eq!(selected_label(&minimized), "npm run dev");
+    assert_eq!(minimized.chosen(), Some(Target::Terminal(TerminalId(4))));
+}
+
+#[test]
+fn all_with_an_empty_query_shows_the_terminals_then_every_command_under_headings() {
+    let shown = rows(&palette_on(Scope::All));
+    assert_eq!(
+        shown[..8],
+        [
+            "# Terminals",
+            "vim",
+            "cargo",
+            "zsh",
+            "npm run dev",
+            "htop",
+            "# Commands",
+            "New terminal"
+        ]
+    );
+    assert_eq!(shown.len(), 7 + entries_for_macos().len());
+}
+
+#[test]
+fn all_with_a_query_shows_at_most_5_matches_of_each_group_in_order() {
+    let palette = palette_on(Scope::All).with_query("O");
+    let shown = rows(&palette);
+    assert_eq!(shown[..4], ["# Terminals", "cargo", "htop", "# Commands"]);
+    let commands = &shown[4..];
+    assert_eq!(commands.len(), 5, "{commands:?}");
+    assert!(
+        commands
+            .iter()
+            .all(|label| label.to_lowercase().contains('o'))
+    );
+    let in_commands = rows(&palette_on(Scope::Commands).with_query("O"));
+    assert_eq!(commands, &in_commands[..5]);
+    assert!(in_commands.len() > 5);
+}
+
+#[test]
+fn a_group_without_a_match_shows_nothing_in_all() {
+    let palette = palette_on(Scope::All).with_query("htop");
+    assert_eq!(rows(&palette), ["# Terminals", "htop"]);
+    let palette = palette.with_query("split side");
+    assert_eq!(rows(&palette), ["# Commands", "Split side by side"]);
+}
+
+#[test]
+fn terminals_and_commands_show_their_own_rows_without_headings() {
+    let terminals = palette_on(Scope::Terminals).with_query("o");
+    assert_eq!(rows(&terminals), ["cargo", "htop"]);
+    let commands = palette_on(Scope::Commands);
+    assert_eq!(rows(&commands)[0], "New terminal");
+    assert_eq!(rows(&commands).len(), entries_for_macos().len());
+}
+
+#[test]
+fn tab_shows_the_next_scope_and_shift_tab_the_one_before_and_the_query_stays() {
+    let palette = palette_on(Scope::All).with_query("zsh");
+    let next = palette.clone().next_scope();
+    assert_eq!(next.scope(), Scope::Terminals);
+    assert_eq!(next.query(), "zsh");
+    assert_eq!(rows(&next), ["zsh"]);
+    let next = next.next_scope();
+    assert_eq!(next.scope(), Scope::Commands);
+    assert_eq!(next.clone().next_scope().scope(), Scope::All);
+    assert_eq!(palette.previous_scope().scope(), Scope::Commands);
+    assert_eq!(next.previous_scope().scope(), Scope::Terminals);
+}
+
+#[test]
+fn a_new_scope_selects_its_first_row() {
+    let palette = palette_on(Scope::Terminals).select_next().select_next();
+    assert_eq!(selected_label(&palette), "zsh");
+    assert_eq!(selected_label(&palette.next_scope()), "New terminal");
+}
+
+#[test]
+fn the_selection_starts_on_the_first_entry_and_steps_over_the_headings() {
+    let palette = palette_on(Scope::All);
+    assert_eq!(selected_label(&palette), "vim");
+    let last = palette.select_previous();
+    assert_eq!(selected_label(&last), "End all terminals and quit");
+    let first = last.select_next();
+    assert_eq!(selected_label(&first), "vim");
+    let command = (0..5).fold(first, |palette, _| palette.select_next());
+    assert_eq!(selected_label(&command), "New terminal");
+    assert_eq!(selected_label(&command.select_previous()), "htop");
+}
+
+#[test]
+fn all_shows_12_rows_with_the_headings_and_the_first_entry_of_the_list_brings_its_heading_back() {
+    let palette = palette_on(Scope::All);
+    assert_eq!(palette.shown(), 0..12);
+    let at_end = palette.select_previous();
+    assert_eq!(at_end.shown().end, at_end.rows().len());
+    assert_eq!(at_end.select_next().shown(), 0..12);
 }

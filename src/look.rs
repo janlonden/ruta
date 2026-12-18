@@ -24,7 +24,7 @@ pub(crate) mod parts;
 
 pub(crate) use parts::{
     Button, ButtonWeight, CapsOn, Icon, control_height, icon_size, key_caps, key_caps_inset,
-    key_caps_width, plain_button_inset,
+    key_caps_width, plain_button_inset, typing_field,
 };
 
 /// The height of a line of terminal text, as a multiple of the font size.
@@ -189,6 +189,18 @@ pub(crate) const ROW_HEIGHT: f32 = 26.;
 pub(crate) const ROW_PADDING: f32 = ENTRY_PADDING;
 /// The space between a row's label and its key in the palette and the context menu.
 pub(crate) const ROW_GAP: f32 = 16.;
+/// The height of a row of the Command palette at the default font size (`docs/design.md`,
+/// Command palette).
+pub(crate) const PALETTE_ROW_HEIGHT: f32 = 32.;
+/// The height of the Command palette's footer at the default font size, which is a row's.
+pub(crate) const PALETTE_FOOTER_HEIGHT: f32 = PALETTE_ROW_HEIGHT;
+/// The space between the parts of a row of the Command palette, and of its query field: the
+/// icon, the label and the key.
+pub(crate) const PALETTE_PART_GAP: f32 = BOX_SPACING;
+/// The space between a row's edge and its icon in the Command palette, and between its query
+/// field's edge and the field's icon. With the box's `LIST_PADDING` it puts the icon one
+/// `PADDING` from the box's edge.
+pub(crate) const PALETTE_ROW_PADDING: f32 = PADDING - LIST_PADDING;
 /// The width of the context menu at the default font size, wide enough for the longest
 /// label next to a Linux key.
 pub(crate) const MENU_WIDTH: f32 = 340.;
@@ -397,6 +409,8 @@ pub(crate) const TABLE_HEAD_WEIGHT: FontWeight = FontWeight::MEDIUM;
 pub(crate) const LARGE_HEADING_WEIGHT: FontWeight = FontWeight::SEMIBOLD;
 /// The weight of the headings of levels 4 to 6 of Rendered Markdown.
 pub(crate) const LOWER_HEADING_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The weight of a group's heading in the Command palette.
+pub(crate) const GROUP_HEADING_WEIGHT: FontWeight = FontWeight::MEDIUM;
 
 /// How much of the text color a selected entry's background has, and the fill of a gray
 /// control (`docs/design.md`, Look).
@@ -771,7 +785,7 @@ pub(crate) fn sidebar_button_x(window_buttons: bool, cx: &App) -> f32 {
     if window_buttons {
         WINDOW_BUTTONS_X + WINDOW_BUTTONS_SPAN + SIDEBAR_BUTTON_GAP
     } else {
-        PADDING - (control_height(cx) - parts::icon_size(cx)) / 2.
+        parts::plain_button_inset(cx)
     }
 }
 

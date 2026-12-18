@@ -116,9 +116,12 @@ fn start_with(saved_path: Option<PathBuf>, shell: Shell, cx: &mut App) {
         .detach();
     cx.observe_global::<settings::SidebarWidth>(save_soon)
         .detach();
+    cx.observe_global::<settings::PanelWidth>(save_soon)
+        .detach();
 
     settings::set_font_size_change(saved.font_size_change, cx);
     settings::set_sidebar_width(saved.sidebar_width, cx);
+    settings::set_panel_width(saved.panel_width, cx);
     crate::claude_notifications::set_declined(saved.claude_notifications_declined, cx);
     settings::set_diff_form(saved.diff_form, cx);
     settings::set_preview_place(saved.preview_place, cx);
@@ -227,6 +230,7 @@ fn open_new_window(launch: &Launch, cx: &mut App) {
             diff_form: settings::diff_form(cx),
             preview_place: settings::preview_place(cx),
             sidebar_width: settings::sidebar_width(cx),
+            panel_width: settings::panel_width(cx),
             shell_host: host_id(cx),
             // A launch shows the welcome when the file has no record of it, so every save after
             // the launch records it as seen.

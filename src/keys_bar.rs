@@ -26,7 +26,9 @@ const SHOWN: [(Option<Command>, &str); 8] = [
 /// One key of the bar: a short word for what it does and its key caps.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct BarKey {
+    /// The word after the keys, such as "Palette".
     pub(crate) label: &'static str,
+    /// One label, or one per focus key while they don't share their modifiers.
     pub(crate) keys: Vec<KeyLabel>,
 }
 
@@ -88,6 +90,7 @@ impl KeysBar {
         }
     }
 
+    /// Whether the window draws the bar.
     pub(crate) fn is_shown(self) -> bool {
         match self {
             KeysBar::Held | KeysBar::Shown => true,
