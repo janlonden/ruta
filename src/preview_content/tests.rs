@@ -101,7 +101,7 @@ impl Content {
 
     fn path(&self, cx: &TestAppContext) -> PathBuf {
         self.entity
-            .read_with(cx, |content, _| content.title_row().path.clone())
+            .read_with(cx, |content, _| content.header().path.clone())
     }
 
     /// The events since the last read. The watcher may report the write that came before the

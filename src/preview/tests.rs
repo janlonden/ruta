@@ -1,8 +1,7 @@
-//! Tests of what the preview decides to show and its title row.
+//! Tests of what the preview decides to show and its header.
 
 use std::path::Path;
 
-use crate::command::Command;
 use crate::git::{Area, Change};
 use crate::sidebar::Target;
 
@@ -38,16 +37,16 @@ fn a_change_without_a_diff_gets_a_message() {
 }
 
 #[test]
-fn the_title_row_names_a_file_and_its_folder_inside_the_root() {
+fn the_header_names_a_file_and_its_folder_inside_the_root() {
     let target = Target::File("/repo/src/grid/mod.rs".into());
-    let title_row = TitleRow::of(&target, Path::new("/repo"));
-    assert_eq!(title_row.path, Path::new("/repo/src/grid/mod.rs"));
-    assert_eq!(title_row.name, "mod.rs");
-    assert_eq!(title_row.folder, "src/grid");
+    let header = Header::of(&target, Path::new("/repo"));
+    assert_eq!(header.path, Path::new("/repo/src/grid/mod.rs"));
+    assert_eq!(header.name, "mod.rs");
+    assert_eq!(header.folder, "src/grid");
 }
 
 #[test]
-fn the_title_row_of_a_change_joins_its_path_to_the_root() {
+fn the_header_of_a_change_joins_its_path_to_the_root() {
     let change = Change {
         area: Area::Unstaged,
         path: "README.md".into(),
@@ -55,16 +54,16 @@ fn the_title_row_of_a_change_joins_its_path_to_the_root() {
         from: None,
         lines: None,
     };
-    let title_row = TitleRow::of(&Target::Change(change), Path::new("/repo"));
-    assert_eq!(title_row.path, Path::new("/repo/README.md"));
-    assert_eq!(title_row.name, "README.md");
-    assert_eq!(title_row.folder, "");
+    let header = Header::of(&Target::Change(change), Path::new("/repo"));
+    assert_eq!(header.path, Path::new("/repo/README.md"));
+    assert_eq!(header.name, "README.md");
+    assert_eq!(header.folder, "");
 }
 
 #[test]
 fn a_file_outside_the_root_shows_its_whole_folder() {
-    let title_row = TitleRow::of(&Target::File("/notes/today.md".into()), Path::new("/repo"));
-    assert_eq!(title_row.folder, "/notes");
+    let header = Header::of(&Target::File("/notes/today.md".into()), Path::new("/repo"));
+    assert_eq!(header.folder, "/notes");
 }
 
 #[test]
@@ -113,41 +112,27 @@ fn the_switch_turns_rendered_markdown_into_source_and_back() {
 }
 
 #[test]
-fn close_is_alone_in_the_title_row_and_the_others_are_under_the_body() {
-    assert_eq!(
-        TITLE_ROW_ACTION,
-        Action {
-            command: Command::ClosePreview,
-            label: "Close"
-        }
-    );
-    let labels = |switch| {
-        row_of_actions(switch)
-            .map(|action| action.label)
-            .collect::<Vec<_>>()
+fn the_switch_has_a_segment_for_each_form_and_raises_the_one_shown() {
+    let segments = |switch: Switch| {
+        switch
+            .segments()
+            .map(|segment| (segment.label, segment.current))
     };
-    let copy = Command::CopyPath.label();
-    let open = Command::OpenInEditor.label();
-    assert_eq!(labels(None), [copy, open]);
-    let markdown = |form| Some(Switch::Markdown(form));
     assert_eq!(
-        labels(markdown(MarkdownForm::Rendered)),
-        [copy, open, "Source"]
+        segments(Switch::Markdown(MarkdownForm::Rendered)),
+        [("Rendered", true), ("Source", false)]
     );
     assert_eq!(
-        labels(markdown(MarkdownForm::Source)),
-        [copy, open, "Rendered"]
+        segments(Switch::Markdown(MarkdownForm::Source)),
+        [("Rendered", false), ("Source", true)]
     );
-    let commands: Vec<Command> = row_of_actions(markdown(MarkdownForm::Source))
-        .map(|action| action.command)
-        .collect();
     assert_eq!(
-        commands,
-        [
-            Command::CopyPath,
-            Command::OpenInEditor,
-            Command::ToggleMarkdownSource
-        ]
+        segments(Switch::Diff(DiffForm::Unified)),
+        [("Unified", true), ("Side by side", false)]
+    );
+    assert_eq!(
+        segments(Switch::Diff(DiffForm::SideBySide)),
+        [("Unified", false), ("Side by side", true)]
     );
 }
 
@@ -275,25 +260,30 @@ fn only_an_image_has_an_image_path() {
     }
 }
 
-/// A pill that takes `label` pixels without its key and `key` more with it.
-fn pill(label: f32, key: f32) -> PillWidths {
-    PillWidths { label, key }
+/// The width of the footer's buttons in each form: 300 with keys, 200 without and 150 with
+/// "Copy path" as its icon.
+fn footer_width(fit: FooterFit) -> f32 {
+    match fit {
+        FooterFit::Keys => 300.,
+        FooterFit::Labels => 200.,
+        FooterFit::CopyPathIcon => 150.,
+    }
 }
 
 #[test]
-fn the_row_of_actions_shows_the_keys_when_every_pill_fits_with_its_key() {
-    // 100 + 20, 8 between, 150 + 30: 308 pixels.
-    let pills = [pill(100., 20.), pill(150., 30.)];
-    assert!(row_shows_keys(pills, 8., 308.));
-    assert!(row_shows_keys(pills, 8., 400.));
+fn the_footer_drops_the_keys_first_and_then_the_label_of_copy_path() {
+    let fit = |room| footer_fit(room, footer_width);
+    assert_eq!(fit(400.), FooterFit::Keys);
+    assert_eq!(fit(300.), FooterFit::Keys);
+    assert_eq!(fit(299.), FooterFit::Labels);
+    assert_eq!(fit(200.), FooterFit::Labels);
+    assert_eq!(fit(199.), FooterFit::CopyPathIcon);
+    assert_eq!(fit(150.), FooterFit::CopyPathIcon);
 }
 
 #[test]
-fn the_row_of_actions_drops_every_key_when_the_pills_with_their_keys_are_wider_than_the_row() {
-    let pills = [pill(100., 20.), pill(150., 30.)];
-    assert!(!row_shows_keys(pills, 8., 307.));
-    // A pill without a key adds no key, and the other pill's key alone doesn't fit.
-    assert!(!row_shows_keys([pill(100., 0.), pill(150., 30.)], 8., 270.));
+fn a_footer_too_narrow_for_every_form_shows_the_narrowest() {
+    assert_eq!(footer_fit(100., footer_width), FooterFit::CopyPathIcon);
 }
 
 #[test]

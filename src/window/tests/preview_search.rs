@@ -163,17 +163,26 @@ fn the_find_key_with_a_selection_opens_the_row_with_an_empty_query_as_in_a_termi
 }
 
 #[gpui::test]
-fn the_search_rows_close_ends_where_the_box_of_the_title_rows_close_ends(cx: &mut TestAppContext) {
+fn the_search_rows_close_ends_12_from_the_sheets_edge_where_the_close_icon_above_it_ends(
+    cx: &mut TestAppContext,
+) {
     let repo = testing::repo("preview-search-close-end", &[("a.txt", "one\n")]);
     let (window, mut cx) = open(&repo, cx);
     open_text_preview(&window, &["a.txt"], &mut cx);
     find_in_preview(&mut cx);
     for change in [0, 4] {
         cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        let sheet = bounds("preview-sheet", &mut cx);
+        let row_close = bounds("search-row-close", &mut cx);
         assert_eq!(
-            bounds("search-row-close", &mut cx).right(),
-            bounds("preview-Close", &mut cx).right(),
+            f32::from(sheet.right() - row_close.right()),
+            12.,
             "at a change of {change}"
         );
+        // The close button has no fill, and its icon lies in its middle.
+        let close = bounds("preview-Close", &mut cx);
+        let icon = cx.update(|_, cx| look::parts::icon_size(cx));
+        let icon_end = close.right() - (close.size.width - px(icon)) / 2.;
+        assert_eq!(icon_end, row_close.right(), "at a change of {change}");
     }
 }

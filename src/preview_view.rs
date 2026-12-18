@@ -23,16 +23,17 @@ use crate::actions::{
 use crate::command::Command;
 use crate::config::KeyLabel;
 use crate::kit;
+use crate::look::parts::controls::{self, SegmentsHeight};
 use crate::look::{
-    self, BUTTON_SPACING, Button, ButtonWeight, CORNER_BUTTON_INSET, FILE_NAME_WEIGHT,
-    KIT_EDITOR_GUTTER_PADDING, KIT_EDITOR_PADDING_X, NAME_FOLDER_GAP, PADDING, ROW_GAP,
+    self, BAR_GAP, BOX_SPACING, Button, ButtonWeight, FILE_NAME_WEIGHT, Icon,
+    KIT_EDITOR_GUTTER_PADDING, KIT_EDITOR_PADDING_X, PADDING, ROW_GAP,
 };
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
 #[cfg(all(test, unix))]
 use crate::markdown_view::{ScrollPosition, TopBlock};
 use crate::position::Position;
 use crate::preview::{
-    self, BodyChange, Close, DiffForm, Find, ImageSize, MarkdownForm, PillWidths, Preview, Search,
+    self, BodyChange, Close, DiffForm, Find, FooterFit, ImageSize, MarkdownForm, Preview, Search,
     SheetFit, Switch,
 };
 use crate::preview_content::{self, ContentEvent, PreviewContent};
@@ -157,7 +158,7 @@ impl PreviewView {
 
     /// The absolute path of the file.
     pub(crate) fn path<'a>(&self, cx: &'a App) -> &'a Path {
-        &self.content.read(cx).title_row().path
+        &self.content.read(cx).header().path
     }
 
     /// What the sheet's width fits: the grid for a side-by-side diff, and the decoded size of
@@ -362,7 +363,7 @@ impl PreviewView {
         self.diff().map(|diff| form_of(diff.read(cx).mode()))
     }
 
-    /// What the switch in the row of actions switches, or `None` for a preview without one.
+    /// What the switch in the footer switches, or `None` for a preview without one.
     fn switch(&self, cx: &App) -> Option<Switch> {
         self.content
             .read(cx)
@@ -622,7 +623,7 @@ impl PreviewView {
                 // Kit's frame has the sheet's color, so it would show nothing and only take room
                 // from the diff.
                 .border_0()
-                // The sheet's title row names the file already (`docs/design.md`, Look).
+                // The sheet's header names the file already (`docs/design.md`, Look).
                 .header_visible(false)
                 .size_full()
                 .into_any_element(),
@@ -778,34 +779,57 @@ fn forget_image(path: &Path, window: &mut Window, cx: &mut App) {
     cx.remove_asset::<ImgResourceLoader>(&resource);
 }
 
-/// The button of a preview's `action`, with `key` after its label.
+/// `button` of the preview, which a click on runs `command`. Its debug selector names it by
+/// `name`. A button that shows only its icon has a tooltip with the command's label and `key`.
 fn button(
-    preview::Action { command, label }: preview::Action,
+    shown: &Button,
+    command: Command,
+    name: &'static str,
     key: Option<&KeyLabel>,
     this: &Entity<PreviewView>,
     cx: &App,
 ) -> impl IntoElement + use<> {
-    // The preview closes and switches through its own entity, so these buttons work whichever
-    // element has the keyboard. A click in the sidebar gives it the keyboard with the preview
-    // open, and an action dispatched from there misses the preview.
+    // The preview closes through its own entity, so the close button works whichever element
+    // has the keyboard. A click in the sidebar gives it the keyboard with the preview open, and
+    // an action dispatched from there misses the preview.
     let this = this.clone();
-    Button::new(ButtonWeight::Gray, label)
-        .with_key(key)
+    let tooltip_key = shown.label.is_none().then(|| key.cloned());
+    shown
         .render(cx)
-        .id(label)
-        .debug_selector(move || format!("preview-{label}"))
+        .id(name)
+        .debug_selector(move || format!("preview-{name}"))
+        .when_some(tooltip_key, |button, key| {
+            button.tooltip(move |window, cx| {
+                let text = match &key {
+                    Some(key) => format!("{}  {}", command.label(), key.as_str()).into(),
+                    None => command.label().into(),
+                };
+                kit::tooltip(text, window, cx)
+            })
+        })
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
             if command == Command::ClosePreview {
                 this.update(cx, |_, cx| cx.emit(PreviewEvent::Close));
-            } else if command == Command::ToggleMarkdownSource {
-                this.update(cx, |this, cx| this.switch_markdown(window, cx));
-            } else if command == Command::ToggleSideBySideDiff {
-                this.update(cx, PreviewView::switch_diff);
             } else {
                 window.dispatch_action(actions::action(command).boxed_clone(), cx);
             }
             cx.stop_propagation();
         })
+}
+
+/// "Copy path" and "Open in editor" in the form `fit` of the footer, with `keys` when the
+/// form shows them.
+fn footer_buttons(fit: FooterFit, keys: &[Option<KeyLabel>; 2]) -> [Button<'_>; 2] {
+    let key = |index: usize| keys[index].as_ref().filter(|_| fit.shows_keys());
+    let copy_path = if fit.copy_path_shows_label() {
+        Button::new(ButtonWeight::Gray, Command::CopyPath.label()).with_icon(Icon::Copy)
+    } else {
+        Button::icon_only(ButtonWeight::Gray, Icon::Copy)
+    };
+    [
+        copy_path.with_key(key(0)),
+        Button::new(ButtonWeight::Filled, Command::OpenInEditor.label()).with_key(key(1)),
+    ]
 }
 
 impl Focusable for PreviewView {
@@ -814,27 +838,157 @@ impl Focusable for PreviewView {
     }
 }
 
+impl PreviewView {
+    /// The header: the file's icon, name and folder from the left, and the close button without
+    /// a fill at the right, its icon ending one padding from the edge (`docs/design.md`, Look).
+    fn render_header(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let dim = look::hsla(look::theme(cx).dim);
+        let header = self.content.read(cx).header();
+        let (name, folder) = (header.name.clone(), header.folder.clone());
+        let close_key = self.shown_key(Command::ClosePreview, window);
+        let close = Button::icon_only(ButtonWeight::Plain, Icon::Close);
+        div()
+            .debug_selector(|| "preview-header".into())
+            .flex_none()
+            .h(px(look::bar_height(cx)))
+            .pl(px(PADDING))
+            .pr(px(look::plain_button_inset(cx)))
+            .flex()
+            .items_center()
+            .gap(px(BAR_GAP))
+            .child(look::parts::icon(Icon::File, dim, cx).debug_selector(|| "preview-icon".into()))
+            .child(
+                // A long folder gives way first, and the close button never does.
+                div()
+                    .debug_selector(|| "preview-title".into())
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .gap(px(BAR_GAP))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child(
+                        div()
+                            .debug_selector(|| "preview-name".into())
+                            .flex_none()
+                            .font_weight(FILE_NAME_WEIGHT)
+                            .child(name),
+                    )
+                    .child(
+                        // The end of a path names the folder, so the start gives way, as in
+                        // the toolbar.
+                        div()
+                            .debug_selector(|| "preview-folder".into())
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis_start()
+                            .text_color(dim)
+                            .child(folder),
+                    ),
+            )
+            .child(button(
+                &close,
+                Command::ClosePreview,
+                "Close",
+                close_key.as_ref(),
+                &cx.entity(),
+                cx,
+            ))
+    }
+
+    /// The footer: the switch of segments 8 from the left edge, and "Copy path" and "Open in
+    /// editor" ending 8 from the right edge, in the widest form that fits (`docs/design.md`,
+    /// Look).
+    fn render_footer(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let this = cx.entity();
+        let keys = [Command::CopyPath, Command::OpenInEditor]
+            .map(|command| self.shown_key(command, window));
+        let switch = self.switch(cx).map(|switch| {
+            let segments = switch.segments().map(|shown| {
+                let this = this.clone();
+                controls::segment(shown.label, shown.current, cx)
+                    .debug_selector(move || format!("preview-{}", shown.label))
+                    // The segments switch through the preview's own entity, as the close
+                    // button closes it, so they work while the sidebar has the keyboard.
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        cx.stop_propagation();
+                        if shown.current {
+                            return;
+                        }
+                        this.update(cx, |this, cx| match switch {
+                            Switch::Markdown(_) => this.switch_markdown(window, cx),
+                            Switch::Diff(_) => this.switch_diff(cx),
+                        });
+                    })
+            });
+            controls::segments(SegmentsHeight::Control, segments, cx)
+                .debug_selector(|| "preview-switch".into())
+        });
+        div()
+            .debug_selector(|| "preview-footer".into())
+            .flex_none()
+            .h(px(look::bar_height(cx)))
+            .px(px(BOX_SPACING))
+            .flex()
+            .items_center()
+            .gap(px(BAR_GAP))
+            .children(switch)
+            .child(
+                container_query(move |room, window, cx| {
+                    let width = |fit| {
+                        let buttons = footer_buttons(fit, &keys);
+                        buttons
+                            .iter()
+                            .map(|shown| shown.width(window, cx))
+                            .sum::<f32>()
+                            + BAR_GAP * (buttons.len() - 1) as f32
+                    };
+                    let fit = preview::footer_fit(f32::from(room.width), width);
+                    let [copy_path, open_in_editor] = footer_buttons(fit, &keys);
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap(px(BAR_GAP))
+                        .child(button(
+                            &copy_path,
+                            Command::CopyPath,
+                            "Copy path",
+                            keys[0].as_ref(),
+                            &this,
+                            cx,
+                        ))
+                        .child(button(
+                            &open_in_editor,
+                            Command::OpenInEditor,
+                            "Open in editor",
+                            keys[1].as_ref(),
+                            &this,
+                            cx,
+                        ))
+                })
+                .flex_1()
+                .min_w_0(),
+            )
+    }
+
+    /// The key that runs `command` in the preview, as its button or tooltip shows it.
+    fn shown_key(&self, command: Command, window: &Window) -> Option<KeyLabel> {
+        actions::shown_key(
+            actions::action(command).as_ref(),
+            &self.focus_handle,
+            window,
+        )
+    }
+}
+
 impl Render for PreviewView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Kit reads its font size from its own theme, so the preview hands it the size every
         // time, as a change to the font size or the config file may come while it is open.
         kit::follow_look(cx);
-        let theme = look::theme(cx).clone();
-        let this = cx.entity();
-        let keyed = |action: preview::Action| {
-            let key = actions::shown_key(
-                actions::action(action.command).as_ref(),
-                &self.focus_handle,
-                window,
-            );
-            (action, key)
-        };
-        let (close, close_key) = keyed(preview::TITLE_ROW_ACTION);
-        let title_row = self.content.read(cx).title_row();
-        let (name, folder) = (title_row.name.clone(), title_row.folder.clone());
-        let row: Vec<_> = preview::row_of_actions(self.switch(cx))
-            .map(keyed)
-            .collect();
         div()
             .key_context(SIDEBAR_CONTEXT)
             .child(
@@ -851,66 +1005,19 @@ impl Render for PreviewView {
                     .flex()
                     .flex_col()
                     .overflow_hidden()
-                    .child(
-                        // Two spacers of one share put the name in the middle. The right one
-                        // holds "Close" and never shrinks below it, so a long folder gives way
-                        // and "Close" stays at the row's end.
-                        div()
-                            .debug_selector(|| "preview-title-row".into())
-                            .flex_none()
-                            .h(px(look::bar_height(cx)))
-                            .px(px(CORNER_BUTTON_INSET))
-                            .flex()
-                            .items_center()
-                            .child(div().flex_1())
-                            .child(
-                                div()
-                                    .debug_selector(|| "preview-title".into())
-                                    .min_w_0()
-                                    .flex()
-                                    .gap(px(NAME_FOLDER_GAP))
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .child(
-                                        div()
-                                            .debug_selector(|| "preview-name".into())
-                                            .flex_none()
-                                            .font_weight(FILE_NAME_WEIGHT)
-                                            .child(name),
-                                    )
-                                    .child(
-                                        // The end of a path names the folder, so the start
-                                        // gives way, as in the toolbar.
-                                        div()
-                                            .debug_selector(|| "preview-folder".into())
-                                            .min_w_0()
-                                            .overflow_hidden()
-                                            .whitespace_nowrap()
-                                            .text_ellipsis_start()
-                                            .text_color(look::hsla(theme.dim))
-                                            .child(folder),
-                                    ),
-                            )
-                            .child(div().flex_1().flex().justify_end().child(button(
-                                close,
-                                close_key.as_ref(),
-                                &this,
-                                cx,
-                            ))),
-                    )
+                    .child(self.render_header(window, cx))
                     .children(
                         self.text()
                             .and_then(|text| text.search_row.as_ref())
                             .map(|row| {
                                 // The field starts where the body's text starts, and "close" ends
-                                // where the box of "Close" above it ends (`docs/design.md`, Look).
+                                // where the close icon above it ends (`docs/design.md`, Look).
                                 row.render(Self::step, Self::close_search, window, cx)
-                                    .pl(px(PADDING))
-                                    .pr(px(CORNER_BUTTON_INSET))
+                                    .px(px(PADDING))
                             }),
                     )
-                    // Absolute, so an image's own size can't stretch the preview. The rows
-                    // above and below hold the body's space at its top and bottom.
+                    // Absolute, so an image's own size can't stretch the preview. The header
+                    // and the footer hold the body's space at its top and bottom.
                     .child(
                         div()
                             .debug_selector(|| "preview-body".into())
@@ -927,35 +1034,7 @@ impl Render for PreviewView {
                                     .child(self.render_body(cx)),
                             ),
                     )
-                    .child(
-                        div()
-                            .debug_selector(|| "preview-actions".into())
-                            .flex_none()
-                            .h(px(look::bar_height(cx)))
-                            .child(container_query(move |room, window, cx| {
-                                let widths = row.iter().map(|(action, key)| {
-                                    let button = Button::new(ButtonWeight::Gray, action.label);
-                                    let label = button.width(window, cx);
-                                    let key = button.with_key(key.as_ref()).width(window, cx);
-                                    PillWidths {
-                                        label,
-                                        key: key - label,
-                                    }
-                                });
-                                let room = f32::from(room.width) - 2. * PADDING;
-                                let keys = preview::row_shows_keys(widths, BUTTON_SPACING, room);
-                                div()
-                                    .size_full()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .gap(px(BUTTON_SPACING))
-                                    .children(row.into_iter().map(|(action, key)| {
-                                        let key = key.as_ref().filter(|_| keys);
-                                        button(action, key, &this, cx)
-                                    }))
-                            })),
-                    ),
+                    .child(self.render_footer(window, cx)),
             )
             .size_full()
     }

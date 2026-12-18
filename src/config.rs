@@ -781,8 +781,7 @@ pub(crate) struct KeyLabel {
 }
 
 impl KeyLabel {
-    /// The whole label, such as `⇧⌘P`.
-    #[cfg(test)]
+    /// The whole label, such as `⇧⌘P`, for a tooltip that names a key.
     #[must_use]
     pub(crate) fn as_str(&self) -> &str {
         &self.text

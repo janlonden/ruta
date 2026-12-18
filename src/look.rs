@@ -25,6 +25,7 @@ pub(crate) mod parts;
 
 pub(crate) use parts::{
     Button, ButtonWeight, CapsOn, Icon, control_height, key_caps, key_caps_width,
+    plain_button_inset,
 };
 
 /// The height of a line of terminal text, as a multiple of the font size.
@@ -255,7 +256,7 @@ pub(crate) const SIDEBAR_RIGHT_INSET: f32 = GAP;
 pub(crate) const ENTRY_PADDING: f32 = 8.;
 /// The space between the parts of a title, an entry or an action: a mark, a text, a key and
 /// each line count of a change. It holds in a terminal's title row, in the minimized bar, in the
-/// toolbar's "Commands" label, in the sidebar's entries and in the preview's actions.
+/// toolbar's "Commands" label and in the sidebar's entries.
 pub(crate) const PART_GAP: f32 = 6.;
 /// How opaque the veil over the terminals is while the preview is open: the window's
 /// background at this opacity, so the terminals show through it.
@@ -263,7 +264,7 @@ pub(crate) const VEIL_OPACITY: f32 = 0.72;
 /// The widest the preview's sheet gets at the default font size: a text file's line numbers of
 /// up to four digits and 80 characters on one row. Only an image drawn wider than its body
 /// widens it.
-pub(crate) const SHEET_WIDTH: f32 = 700.;
+pub(crate) const SHEET_WIDTH: f32 = 704.;
 /// The space between the grid's edge and a sheet or a box over the grid: above a sheet and a
 /// box, below a sheet, and at each side when the grid is narrower than the sheet or the box.
 pub(crate) const SHEET_MARGIN: f32 = 24.;
@@ -288,13 +289,13 @@ pub(crate) const KIT_HUNK_ROW_PADDING_X: f32 = 12.;
 /// The size of the text of the row at the start of a hunk, at every font size. Kit draws it.
 #[expect(dead_code, reason = "Kit's diff takes no size from Ruta")]
 pub(crate) const KIT_HUNK_TEXT_SIZE: f32 = 12.;
-/// The space between two buttons in the row of the preview's actions: a box that shows sits
-/// one box spacing from its neighbour.
-pub(crate) const BUTTON_SPACING: f32 = BOX_SPACING;
-/// The space between a sheet's right edge and a button in its top right corner: the Preview's
-/// "Close", the settings sheet's "Close" and the "Back" of "Choose theme". The button ends its
-/// box where the text under it ends. The preview's title row has it at its left too, and its
-/// Search row at its right. Jan picked it, variant Y of prototype 08.
+/// The space between the parts of the Preview's header and footer: the icon, the file's name,
+/// its folder and the buttons, and the switch of segments and the buttons. A box that shows
+/// sits one box spacing from its neighbour.
+pub(crate) const BAR_GAP: f32 = BOX_SPACING;
+/// The space between a sheet's right edge and a button in its top right corner: the settings
+/// sheet's "Close" and the "Back" of "Choose theme". The button ends its box where the text
+/// under it ends. Jan picked it, variant Y of prototype 08.
 pub(crate) const CORNER_BUTTON_INSET: f32 = QUERY_PADDING_X;
 /// The space between a tooltip's left or right edge and its text.
 const TOOLTIP_PADDING_X: f32 = PADDING;
@@ -305,8 +306,8 @@ const TOOLTIP_MARGIN: f32 = 12.;
 /// the attention mark, which Claude Code's notifications bring. SF Mono has the glyph, and a
 /// font without it gets it from the platform's fallback (`docs/design.md`, Look).
 pub(crate) const NOTIFICATIONS_PILL_ICON: &str = "●";
-/// The space between a file's name and its folder: in the preview's title row, in a row of the
-/// file search and in a heading of the search in files. A sidebar entry keeps `PART_GAP`
+/// The space between a file's name and its folder: in a row of the file search and in a heading
+/// of the search in files. A sidebar entry keeps `PART_GAP`
 /// between them, because the sidebar is narrow (`docs/design.md`, Look).
 pub(crate) const NAME_FOLDER_GAP: f32 = 10.;
 /// The space between the column of keys and the column of values in the frontmatter of
@@ -401,7 +402,7 @@ pub(crate) const CURRENT_VIEW_LABEL_WEIGHT: FontWeight = FontWeight::MEDIUM;
 pub(crate) const CURRENT_OPTION_WEIGHT: FontWeight = FontWeight::MEDIUM;
 /// The weight of a confirmation's message.
 pub(crate) const CONFIRMATION_MESSAGE_WEIGHT: FontWeight = FontWeight::MEDIUM;
-/// The weight of a file's name beside its dim folder: in the preview's title row and in a
+/// The weight of a file's name beside its dim folder: in the preview's header and in a
 /// heading of the search in files.
 pub(crate) const FILE_NAME_WEIGHT: FontWeight = FontWeight::MEDIUM;
 /// The weight of the heading "Welcome to Ruta".
@@ -720,7 +721,7 @@ pub(crate) fn window_buttons_position(cx: &App) -> Point<Pixels> {
 }
 
 /// The height of the row above a terminal's text with its mark and title. The Search row, at
-/// the bottom of a terminal and under the Preview's title row, has the same height.
+/// the bottom of a terminal and under the Preview's header, has the same height.
 pub(crate) fn title_row_height(cx: &App) -> f32 {
     title_row_height_at(font_size(cx))
 }

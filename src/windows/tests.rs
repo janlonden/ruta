@@ -453,8 +453,8 @@ fn a_launch_opens_a_diff_in_the_saved_form_and_a_quit_saves_the_last_switch(
 
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
     window_cx.run_until_parked();
-    let pill = window_cx.debug_bounds("preview-Unified").unwrap().center();
-    window_cx.simulate_click(pill, gpui::Modifiers::default());
+    let segment = window_cx.debug_bounds("preview-Unified").unwrap().center();
+    window_cx.simulate_click(segment, gpui::Modifiers::default());
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
     window_cx.run_until_parked();
     assert_eq!(saved::load(&path).diff_form, DiffForm::Unified);

@@ -765,12 +765,13 @@ mod screenshots {
         wait_until("the diff loads", &mut cx, window, has_preview);
         let image = screenshot(&mut cx, window);
         let background = Theme::light().terminal_background;
-        // The sheet spans x = 288 to 689 and y = 68 to 329, and its row with the file's name
-        // ends at y = 112. The strip along its left edge, between its corners, has only its
-        // background, so no line runs around the sheet or under that row.
-        assert!(area_is(&image, 288.0..295.0, 80.0..317.0, background));
-        // The diff starts 12 pixels inside the sheet, and ends where the row of actions starts,
-        // at y = 281. Under its two lines of code the background runs from the sheet's edge
+        // The sheet spans x = 284 to 692 and y = 68 to 329, and its header ends at y = 112.
+        // The strip along its left edge, from under its corner to the footer at y = 285, has
+        // only its background, so no line runs around the sheet or under the header. The
+        // footer's switch starts 8 pixels inside the edge.
+        assert!(area_is(&image, 288.0..291.0, 80.0..285.0, background));
+        // The diff starts 12 pixels inside the sheet, and ends where the footer starts, at
+        // y = 285. Under its two lines of code the background runs from the sheet's edge
         // into the diff, so GPUI Kit draws no line around the diff.
         assert!(area_is(&image, 288.0..305.0, 250.0..280.0, background));
     }
