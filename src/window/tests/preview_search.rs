@@ -170,7 +170,8 @@ fn the_search_rows_close_ends_12_from_the_sheets_edge_where_the_close_icon_above
     let (window, mut cx) = open(&repo, cx);
     open_text_preview(&window, &["a.txt"], &mut cx);
     find_in_preview(&mut cx);
-    for change in [0, 4] {
+    // At a change of 24, font size 36, a control is more than 24 higher than its icon.
+    for change in [0, 4, 24] {
         cx.update(|_, cx| settings::set_font_size_change(change, cx));
         let sheet = bounds("preview-sheet", &mut cx);
         let row_close = bounds("search-row-close", &mut cx);

@@ -18,6 +18,7 @@ fn saved_windows_load_back_the_same() {
         diff_form: DiffForm::Unified,
         preview_place: Place::Over,
         sidebar_width: None,
+        panel_width: None,
         shell_host: None,
         welcome_seen: false,
     };
@@ -35,6 +36,7 @@ fn the_font_size_change_is_saved_with_no_windows() {
         diff_form: DiffForm::Unified,
         preview_place: Place::Over,
         sidebar_width: None,
+        panel_width: None,
         shell_host: None,
         welcome_seen: false,
     };
@@ -57,6 +59,7 @@ fn a_file_without_a_font_size_change_loads_with_the_change_0() {
     assert_eq!(saved.diff_form, DiffForm::Unified);
     assert_eq!(saved.preview_place, Place::Over);
     assert_eq!(saved.sidebar_width, None);
+    assert_eq!(saved.panel_width, None);
 }
 
 /// Files from before the welcome, from a user who updates.
@@ -90,6 +93,7 @@ fn the_form_of_a_diff_is_saved_with_no_windows() {
         diff_form: DiffForm::SideBySide,
         preview_place: Place::Over,
         sidebar_width: None,
+        panel_width: None,
         shell_host: None,
         welcome_seen: false,
     };
@@ -107,6 +111,7 @@ fn the_place_of_the_preview_is_saved_with_no_windows() {
         diff_form: DiffForm::Unified,
         preview_place: Place::Beside,
         sidebar_width: None,
+        panel_width: None,
         shell_host: None,
         welcome_seen: false,
     };
@@ -126,6 +131,7 @@ fn the_sidebar_width_is_saved_with_no_windows() {
         diff_form: DiffForm::Unified,
         preview_place: Place::Over,
         sidebar_width: Some(42),
+        panel_width: None,
         shell_host: None,
         welcome_seen: false,
     };
@@ -143,6 +149,7 @@ fn the_answer_not_now_to_claude_codes_notifications_is_saved_with_no_windows() {
         diff_form: DiffForm::Unified,
         preview_place: Place::Over,
         sidebar_width: None,
+        panel_width: None,
         shell_host: None,
         welcome_seen: false,
     };
@@ -165,6 +172,7 @@ fn a_window_without_terminals_is_not_loaded() {
             diff_form: DiffForm::Unified,
             preview_place: Place::Over,
             sidebar_width: None,
+            panel_width: None,
             shell_host: None,
             welcome_seen: false,
         },
@@ -229,6 +237,7 @@ fn a_write_cut_off_midway_leaves_the_old_file_whole() {
         diff_form: DiffForm::Unified,
         preview_place: Place::Over,
         sidebar_width: None,
+        panel_width: None,
         shell_host: None,
         welcome_seen: false,
     };
@@ -240,6 +249,7 @@ fn a_write_cut_off_midway_leaves_the_old_file_whole() {
         diff_form: DiffForm::Unified,
         preview_place: Place::Over,
         sidebar_width: None,
+        panel_width: None,
         shell_host: None,
         welcome_seen: false,
     };
@@ -262,6 +272,7 @@ fn a_write_of_windows_taken_earlier_does_not_replace_a_later_one() {
         diff_form: DiffForm::Unified,
         preview_place: Place::Over,
         sidebar_width: None,
+        panel_width: None,
         shell_host: None,
         welcome_seen: false,
     };
@@ -272,6 +283,7 @@ fn a_write_of_windows_taken_earlier_does_not_replace_a_later_one() {
         diff_form: DiffForm::Unified,
         preview_place: Place::Over,
         sidebar_width: None,
+        panel_width: None,
         shell_host: None,
         welcome_seen: false,
     };

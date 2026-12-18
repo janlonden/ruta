@@ -782,7 +782,7 @@ pub(crate) fn sidebar_button_x(window_buttons: bool, cx: &App) -> f32 {
     if window_buttons {
         WINDOW_BUTTONS_X + WINDOW_BUTTONS_SPAN + SIDEBAR_BUTTON_GAP
     } else {
-        PADDING - (control_height(cx) - parts::icon_size(cx)) / 2.
+        parts::plain_button_inset(cx)
     }
 }
 

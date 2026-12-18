@@ -2,7 +2,7 @@
 //! 12 and 16: where it lies, where its first entry and that entry's mark start, what a click on
 //! an entry does and the "+N" entry.
 
-use gpui::{Bounds, TestAppContext};
+use gpui::{Bounds, Modifiers, MouseButton, TestAppContext};
 
 use super::*;
 use crate::actions::{MinimizeTerminal, RenameTerminal};
@@ -206,6 +206,40 @@ fn more_entries_than_fit_end_in_a_more_entry_that_counts_the_rest(cx: &mut TestA
     );
     click("minimized-more", 1, &mut cx);
     assert!(palette_is_open(&window, &mut cx));
+}
+
+#[gpui::test]
+fn a_right_click_on_more_and_a_press_on_the_shelfs_empty_space_leave_the_keyboard_in_the_terminal(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = window_at("shelf-keyboard", false, cx);
+    for _ in 0..6 {
+        press("cmd-t", &mut cx);
+        cx.dispatch_action(MinimizeTerminal);
+    }
+    cx.simulate_resize(size(px(500.), px(700.)));
+    let terminal = focused(&window, &mut cx);
+    assert!(has_keyboard(&window, terminal, &mut cx));
+    let more = bounds("minimized-more", &mut cx);
+    super::menu::right_click(more.center(), &mut cx);
+    cx.run_until_parked();
+    assert!(
+        has_keyboard(&window, terminal, &mut cx),
+        "after a right-click on \"+N\""
+    );
+    // The gap after the first entry, which the Shelf has on every platform.
+    let first = bounds("minimized-0", &mut cx);
+    let next = cx.debug_bounds("minimized-1").unwrap_or(more);
+    let empty = gpui::point((first.right() + next.left()) / 2., first.center().y);
+    for button in [MouseButton::Left, MouseButton::Right] {
+        cx.simulate_mouse_down(empty, button, Modifiers::default());
+        cx.simulate_mouse_up(empty, button, Modifiers::default());
+        cx.run_until_parked();
+        assert!(
+            has_keyboard(&window, terminal, &mut cx),
+            "after a press of {button:?} on the Shelf's empty space"
+        );
+    }
 }
 
 #[gpui::test]

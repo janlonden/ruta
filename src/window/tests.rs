@@ -56,6 +56,7 @@ mod mouse;
 mod other_boxes;
 mod palette;
 mod palette_box;
+mod panel_width;
 mod preview_search;
 mod reload;
 mod reopen;

@@ -58,6 +58,13 @@ pub(crate) struct SidebarWidth(Option<u16>);
 
 impl Global for SidebarWidth {}
 
+/// The width of the preview beside the grid in every window, in characters, which a drag of its
+/// left edge sets, or `None` for the default width (`docs/design.md`, Look). It belongs to the
+/// app and not to a window, and a launch restores it.
+pub(crate) struct PanelWidth(Option<u16>);
+
+impl Global for PanelWidth {}
+
 /// Why the last write to the config file failed. It lives apart from `Settings`, because a
 /// window clears the line of a shell that didn't start when `Settings` changes, and a write
 /// doesn't read the file.
@@ -157,6 +164,19 @@ pub(crate) fn sidebar_width(cx: &App) -> Option<u16> {
 pub(crate) fn set_sidebar_width(width: Option<u16>, cx: &mut App) {
     if width != sidebar_width(cx) {
         cx.set_global(SidebarWidth(width));
+        cx.refresh_windows();
+    }
+}
+
+/// The width of the preview beside the grid in characters, or `None` for the default width.
+pub(crate) fn panel_width(cx: &App) -> Option<u16> {
+    cx.try_global::<PanelWidth>().and_then(|width| width.0)
+}
+
+/// Sets the width of the preview beside the grid and redraws every window.
+pub(crate) fn set_panel_width(width: Option<u16>, cx: &mut App) {
+    if width != panel_width(cx) {
+        cx.set_global(PanelWidth(width));
         cx.refresh_windows();
     }
 }

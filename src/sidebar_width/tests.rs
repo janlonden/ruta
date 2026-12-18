@@ -83,3 +83,15 @@ fn a_window_narrower_than_twice_the_least_width_takes_half_of_it() {
     assert_eq!(dragged(300., narrow), 27);
     assert_eq!(dragged(50., narrow), 27);
 }
+
+#[test]
+fn the_changes_segment_keeps_its_whole_width_while_files_leaves_room_for_it() {
+    assert_eq!(changes_segment_least(132., 44., 79.), 79.);
+    assert_eq!(changes_segment_least(132., 44., 88.), 88.);
+}
+
+#[test]
+fn the_changes_segment_gives_way_to_files_when_the_switch_is_narrower_than_both() {
+    assert_eq!(changes_segment_least(132., 44., 95.), 88.);
+    assert_eq!(changes_segment_least(40., 44., 95.), 0.);
+}

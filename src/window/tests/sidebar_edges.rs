@@ -12,6 +12,7 @@ use super::*;
 use crate::actions::{ShowChangesList, ShowFileTree};
 use crate::sidebar::View;
 use crate::testing::write;
+use crate::window::edges::tests::drag_sidebar_edge;
 
 /// A window in a repo with one changed file and two terminals side by side, with the
 /// sidebar's file tree drawn. It returns the left terminal.
@@ -133,6 +134,49 @@ fn a_click_on_a_segment_of_the_switch_shows_its_view_at_12_and_16(cx: &mut TestA
         );
         click("sidebar-segment-files", 1, &mut cx);
         assert_eq!(view(&mut cx), View::FileTree, "at a change of {change}");
+    }
+}
+
+#[gpui::test]
+fn a_click_on_a_segment_of_the_switch_leaves_the_keyboard_in_the_focused_terminal(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, _) = window_with_two_terminals("sidebar-edges-switch-keyboard", cx);
+    let terminal = focused(&window, &mut cx);
+    assert!(has_keyboard(&window, terminal, &mut cx));
+    for segment in ["sidebar-segment-changes", "sidebar-segment-files"] {
+        click(segment, 1, &mut cx);
+        assert!(has_keyboard(&window, terminal, &mut cx), "after {segment}");
+    }
+}
+
+/// The sidebar's least width doesn't follow the switch's labels, so at that width "Changes"
+/// with a count of three digits gives way, and the segments stay inside the switch.
+#[test]
+fn at_the_least_width_the_switch_holds_changes_with_a_count_of_three_digits_at_12_and_16() {
+    let mut app = app_with_real_text();
+    let repo = testing::repo("sidebar-edges-narrow-switch", &[("a.txt", "a\n")]);
+    for index in 0..123 {
+        write(&repo, &format!("new-{index}.txt"), "a\n");
+    }
+    let (window, mut cx) = open(&repo, &mut app);
+    wait_for("the sidebar counts the changes", &mut cx, |cx| {
+        window
+            .read_with(cx, |this, cx| this.sidebar(cx).changed_files() == 123)
+            .unwrap()
+    });
+    for change in SIZE_CHANGES {
+        cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        drag_sidebar_edge(-1000., &mut cx);
+        let switch = bounds("sidebar-switch", &mut cx);
+        let files = bounds("sidebar-segment-files", &mut cx);
+        let changes = bounds("sidebar-segment-changes", &mut cx);
+        assert!(
+            files.left() >= switch.left() + px(2.) && changes.right() <= switch.right() - px(2.),
+            "at a change of {change} the segments {files:?} and {changes:?} leave the switch \
+             {switch:?}"
+        );
+        assert!(changes.left() >= files.right(), "at a change of {change}");
     }
 }
 

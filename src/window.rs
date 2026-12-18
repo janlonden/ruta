@@ -45,6 +45,7 @@ use crate::status_poll::{STATUS_INTERVAL, StatusPoll, Wait};
 use crate::terminal_size::Size;
 use crate::terminal_view::{INITIAL_SIZE, TerminalEvent, TerminalView};
 use crate::theme_trial::{self, Change};
+use edges::Edge;
 use notifications::NotifyingMark;
 use over_grid::{Drawn, OpenBox, SubscribedView};
 use sidebar::FOLDER_INTERVAL;
@@ -62,8 +63,8 @@ pub(crate) struct RutaWindow {
     /// The box over the grid and the preview. Only `change_over_grid` changes them.
     over_grid: OverGrid<OpenBox, SubscribedView<PreviewView>>,
     drag: Option<crate::pointer::Drag>,
-    /// Present while the sidebar's edge is dragged.
-    sidebar_drag: Option<sidebar_edge::SidebarDrag>,
+    /// Present while the sidebar's edge or the preview's edge beside the grid is dragged.
+    edge_drag: Option<edges::EdgeDrag>,
     sidebar: sidebar::WindowSidebar,
     /// The commands from `commands::plain_window_commands`.
     plain_commands: Vec<(Command, Box<dyn Action>)>,
@@ -244,7 +245,7 @@ impl RutaWindow {
             shell,
             over_grid: OverGrid::default(),
             drag: None,
-            sidebar_drag: None,
+            edge_drag: None,
             sidebar: sidebar::WindowSidebar::new(window, cx),
             plain_commands: commands::plain_window_commands(),
             window_title: crate::APP_NAME.into(),
@@ -547,26 +548,32 @@ impl RutaWindow {
     /// over the Shelf while a terminal is minimized, and left of the preview while it shows
     /// beside the grid.
     fn grid_frame(&self, sidebar_width: f32, window: &Window, cx: &App) -> GridFrame {
-        let frame = GridFrame {
+        let frame = self.frame_without_panel(sidebar_width, cx);
+        let room = preview::panel_room(&frame, window, cx);
+        let beside = self
+            .preview()
+            .is_some_and(|view| room.shown(view.read(cx).place()) == Place::Beside);
+        GridFrame {
+            panel_width: beside.then(|| self.panel_width(room, cx)),
+            ..frame
+        }
+    }
+
+    /// Where the grid would lie in this window without the preview beside it.
+    fn frame_without_panel(&self, sidebar_width: f32, cx: &App) -> GridFrame {
+        GridFrame {
             sidebar_width: self.sidebar_state(cx).shown.then_some(sidebar_width),
             toolbar_height: look::toolbar_height(cx),
             shelf_height: (!self.arrangement.minimized().is_empty())
                 .then(|| look::control_height(cx)),
             panel_width: None,
-        };
-        let panel_width = preview::panel_width(cx);
-        let room = PanelRoom {
-            grid_width: f32::from(frame.grid_size(window.viewport_size()).width),
-            panel_width,
-            spacing: BOX_SPACING,
-        };
-        let beside = self
-            .preview()
-            .is_some_and(|view| room.shown(view.read(cx).place()) == Place::Beside);
-        GridFrame {
-            panel_width: beside.then_some(panel_width),
-            ..frame
         }
+    }
+
+    /// The room in this window for the preview beside the grid.
+    fn panel_room(&self, window: &Window, cx: &App) -> PanelRoom {
+        let frame = self.frame_without_panel(self.sidebar_width(window, cx), cx);
+        preview::panel_room(&frame, window, cx)
     }
 
     /// Adds a terminal that splits the focused one, and runs `shell` in it, or the shell that
@@ -1241,6 +1248,14 @@ pub(crate) fn grid_insets(window: &Window, cx: &App) -> Edges<f32> {
         })
 }
 
+/// The width the sidebar of `window` shows, or `None` for a window that isn't a Ruta window.
+pub(crate) fn shown_sidebar_width(window: &Window, cx: &App) -> Option<f32> {
+    window
+        .root::<RutaWindow>()
+        .flatten()
+        .map(|root| root.read(cx).sidebar_width(window, cx))
+}
+
 /// `layer` over the whole window with its child in the middle of the grid that lies `grid` from
 /// the window's edges, the sheet's margin under the toolbar and at least the sheet's margin from
 /// each side of the grid. The grid's top lies a gap above the toolbar's bottom. The file search
@@ -1347,6 +1362,13 @@ impl Render for RutaWindow {
         let can_drag = self.arrangement.can_drag();
         let sidebar_width = self.sidebar_width(window, cx);
         let grid_frame = self.grid_frame(sidebar_width, window, cx);
+        if let Some(view) = self.preview().cloned() {
+            // The preview draws after the window in this frame, so its header's move button
+            // offers the place it doesn't show in now.
+            view.update(cx, |view, _| {
+                view.set_shown_place(grid_frame.preview_place());
+            });
+        }
         let grid_padding = grid_frame.padding();
         let shelf_width = f32::from(grid_frame.grid_size(window.viewport_size()).width) - 2. * GAP;
         let shelf_view = self.render_shelf(minimized, shelf_width, window, cx);
@@ -1399,11 +1421,21 @@ impl Render for RutaWindow {
                             }))
                             .children(self.render_preview(&grid_frame, cx)),
                     )
-                    // A key may hide the sidebar during a drag of its edge, and the edge's
-                    // release still ends the drag.
-                    .when(sidebar_shown || self.sidebar_drag.is_some(), |row| {
-                        row.child(self.render_sidebar_edge(sidebar_width, cx))
-                    }),
+                    // A key may hide the sidebar or close the preview during a drag of its edge,
+                    // and the edge's release still ends the drag.
+                    .when(
+                        sidebar_shown || self.is_dragging_edge(Edge::Sidebar),
+                        |row| row.child(self.render_edge(Edge::Sidebar, sidebar_width, cx)),
+                    )
+                    .children(
+                        grid_frame
+                            .panel_width
+                            .or_else(|| self.is_dragging_edge(Edge::Panel).then_some(0.))
+                            .map(|width| {
+                                let x = Self::panel_edge_x(width, window);
+                                self.render_edge(Edge::Panel, x, cx)
+                            }),
+                    ),
             )
             .children(self.render_list_over_grid(grid_frame.insets(), window, cx))
             .children(self.render_menu(window, cx))
@@ -1424,6 +1456,15 @@ struct GridFrame {
 }
 
 impl GridFrame {
+    /// Where an open preview shows: beside the grid while the frame has room for its panel,
+    /// and over the grid otherwise.
+    fn preview_place(&self) -> Place {
+        match self.panel_width {
+            Some(_) => Place::Beside,
+            None => Place::Over,
+        }
+    }
+
     /// The padding around the grid in its column under the toolbar and right of the sidebar:
     /// the gaps at the window's right and bottom edges, and at its left edge while the sidebar
     /// is hidden. The sidebar's own padding separates it from the grid. The top is a gap less,
@@ -1505,6 +1546,7 @@ mod attention;
 mod claude_session;
 mod closing;
 mod commands;
+mod edges;
 mod file_search;
 mod menu;
 mod minimized;
@@ -1515,7 +1557,6 @@ mod preview;
 mod search_in_files;
 mod settings_sheet;
 mod sidebar;
-mod sidebar_edge;
 mod status_poll;
 mod theme_picker;
 mod titles;
@@ -1526,9 +1567,9 @@ mod window_buttons;
 pub(crate) use claude_session::find_claude_sessions;
 #[cfg(all(test, unix))]
 pub(crate) use claude_session::set_claude_sessions_folder;
-pub(crate) use notifications::start_notifications;
 #[cfg(test)]
-pub(crate) use sidebar_edge::tests::drag_sidebar_edge;
+pub(crate) use edges::tests::drag_sidebar_edge;
+pub(crate) use notifications::start_notifications;
 pub(crate) use titles::render_mark;
 
 mod saving;

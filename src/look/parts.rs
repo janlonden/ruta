@@ -154,11 +154,17 @@ pub(crate) fn control_height(cx: &App) -> f32 {
     scaled(CONTROL_HEIGHT, cx)
 }
 
-/// The space between a bar's edge and a button without a fill at its end. The button's box
-/// hangs outside the padding by half of what a control is higher than its icon, so its icon
-/// ends one padding from the edge, where text would (`docs/design.md`, Look).
+/// How far the box of a button without a fill hangs outside the padding: half of what a
+/// control is higher than its icon, and at most the padding, so the box never passes the bar's
+/// edge (`docs/design.md`, Look).
+fn plain_button_hang(cx: &App) -> f32 {
+    ((control_height(cx) - icon_size(cx)) / 2.).min(PADDING)
+}
+
+/// The space between a bar's edge and a button without a fill at its end, so its icon ends one
+/// padding from the edge, where text would (`docs/design.md`, Look).
 pub(crate) fn plain_button_inset(cx: &App) -> f32 {
-    PADDING - (control_height(cx) - icon_size(cx)) / 2.
+    PADDING - plain_button_hang(cx)
 }
 
 /// `share` of the text color over whatever lies under it: the fill of a gray control.
@@ -200,7 +206,7 @@ pub(crate) enum ButtonWeight {
 }
 
 /// A button a control high: an icon, a label and key caps, each of which it may lack. A button
-/// with only an icon is square.
+/// with only an icon is square, except a button without a fill above font size 24.
 #[derive(Clone, Debug)]
 pub(crate) struct Button<'a> {
     pub(crate) weight: ButtonWeight,
@@ -277,10 +283,20 @@ impl<'a> Button<'a> {
         (left, right)
     }
 
+    /// The width of a button with only its icon: a control's height, except that a button
+    /// without a fill hangs at most the padding past its icon at each side, so above font size
+    /// 24 it is narrower than it is high.
+    fn icon_only_width(&self, cx: &App) -> f32 {
+        match self.weight {
+            ButtonWeight::Plain => icon_size(cx) + 2. * plain_button_hang(cx),
+            ButtonWeight::Filled | ButtonWeight::Tinted | ButtonWeight::Gray => control_height(cx),
+        }
+    }
+
     /// The width that `render` draws the button at.
     pub(crate) fn width(&self, window: &Window, cx: &App) -> f32 {
         if self.is_square() {
-            return control_height(cx);
+            return self.icon_only_width(cx);
         }
         let (left, right) = self.padding(cx);
         let parts = [
@@ -360,7 +376,7 @@ impl<'a> Button<'a> {
             })
             .map(|button| {
                 if self.is_square() {
-                    button.w(size).justify_center()
+                    button.w(px(self.icon_only_width(cx))).justify_center()
                 } else {
                     button.pl(px(left)).pr(px(right))
                 }

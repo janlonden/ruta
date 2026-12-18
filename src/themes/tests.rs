@@ -4,7 +4,7 @@
 #![allow(clippy::unreadable_literal)]
 
 use super::*;
-use crate::colors::{mix, rgb};
+use crate::colors::{contrast, mix, rgb};
 use crate::look;
 
 #[test]
@@ -119,23 +119,6 @@ fn the_names_for_an_appearance_list_the_built_in_themes_and_then_the_user_s_in_o
     );
     assert_eq!(names(Appearance::Dark, &[]).len(), 8);
     assert!(names(Appearance::Dark, &user).contains(&"ember"));
-}
-
-/// The contrast ratio of two colors by WCAG 2's formula, from 1 to 21.
-fn contrast(one: Rgb, other: Rgb) -> f32 {
-    let luminance = |color: Rgb| {
-        let channel = |value: u8| {
-            let value = f32::from(value) / 255.;
-            if value <= 0.04045 {
-                value / 12.92
-            } else {
-                ((value + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b)
-    };
-    let (one, other) = (luminance(one), luminance(other));
-    (one.max(other) + 0.05) / (one.min(other) + 0.05)
 }
 
 #[test]
