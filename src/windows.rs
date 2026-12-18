@@ -151,7 +151,7 @@ fn remove_left_over_terminal_files(named: Vec<String>, terminals: Option<PathBuf
     }
 }
 
-/// Shows the welcome over the grid of the first window, as a first launch does
+/// Shows the welcome over the first window, as a first launch does
 /// (`docs/design.md`, Welcome).
 fn show_welcome(cx: &mut App) {
     let Some(first) = ruta_windows(cx).into_iter().next() else {

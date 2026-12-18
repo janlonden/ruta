@@ -45,7 +45,7 @@ pub(crate) const EDGE_REACH: f32 = GAP + 1.;
 const WINDOW_CORNER: f32 = 16.;
 /// The corner of a terminal, concentric with the window's corner at the space between them.
 pub(crate) const TERMINAL_CORNER: f32 = WINDOW_CORNER - BOX_SPACING;
-/// The corner of a box over the grid: the palette, the preview's sheet, the context menu, a
+/// The corner of a box over the window: the palette, the preview's sheet, the context menu, a
 /// confirmation, a tooltip and the problems with the config file.
 pub(crate) const BOX_CORNER: f32 = 12.;
 /// The space between an edge and text or a bare icon: a terminal's mark and text, and the
@@ -261,7 +261,7 @@ pub(crate) const VEIL_OPACITY: f32 = 0.72;
 pub(crate) const SHEET_WIDTH: f32 = 704.;
 /// The width of the preview beside the grid at the default font size.
 pub(crate) const PANEL_WIDTH: f32 = 400.;
-/// The space between the grid's edge and a sheet or a box over the grid: above a sheet and a
+/// The space between the grid's edge and a sheet or a box over the window: above a sheet and a
 /// box, below a sheet, and at each side when the grid is narrower than the sheet or the box.
 pub(crate) const SHEET_MARGIN: f32 = 24.;
 /// The space that Kit's editor keeps at its left, before the line numbers. Kit sets its editor's
@@ -424,7 +424,7 @@ struct Shadow {
     opacity: f32,
 }
 
-/// The shadows under a box over the grid in dark mode: one close to the box and one wide.
+/// The shadows under a box over the window in dark mode: one close to the box and one wide.
 const BOX_SHADOWS_DARK: [Shadow; 2] = [
     Shadow {
         drop: 2.,
@@ -437,7 +437,7 @@ const BOX_SHADOWS_DARK: [Shadow; 2] = [
         opacity: 0.45,
     },
 ];
-/// The shadows under a box over the grid in light mode, which are fainter because the window
+/// The shadows under a box over the window in light mode, which are fainter because the window
 /// is bright.
 const BOX_SHADOWS_LIGHT: [Shadow; 2] = [
     Shadow {
@@ -940,7 +940,7 @@ pub(crate) fn action_label(
         .children(key.map(|key| key_caps(key, CapsOn::Surface, cx)))
 }
 
-/// `tooltip` with the look of a box over the grid, a control high: the box color, the corner
+/// `tooltip` with the look of a box over the window, a control high: the box color, the corner
 /// and the shadows of a box, no line, and a label's font (`docs/design.md`, Look). Kit draws
 /// its tooltip in its own colors and sizes first.
 pub(crate) fn tooltip<E: Styled>(tooltip: E, cx: &App) -> E {
@@ -958,7 +958,7 @@ pub(crate) fn tooltip<E: Styled>(tooltip: E, cx: &App) -> E {
 }
 
 /// The box of the palette, the file search, the context menu, a confirmation
-/// and a dragged sidebar entry, which lie over the grid: the box color, the corner of a box and two shadows
+/// and a dragged sidebar entry, which lie over the window: the box color, the corner of a box and two shadows
 /// under it. A dragged sidebar entry takes an entry's corner in place of the box's.
 pub(crate) fn box_over_grid(cx: &App) -> Div {
     shadowed_box(&BOX_SHADOWS_DARK, &BOX_SHADOWS_LIGHT, cx)
@@ -970,8 +970,8 @@ pub(crate) fn problems_box(cx: &App) -> Div {
     shadowed_box(&PROBLEMS_SHADOW_DARK, &PROBLEMS_SHADOW_LIGHT, cx)
 }
 
-/// The preview's sheet over the grid: the focused terminal's background with the corner and
-/// the shadows of a box over the grid.
+/// The preview's sheet over the window: the focused terminal's background with the corner and
+/// the shadows of a box over the window.
 pub(crate) fn sheet(cx: &App) -> Div {
     box_over_grid(cx).bg(hsla(theme(cx).terminal_background))
 }

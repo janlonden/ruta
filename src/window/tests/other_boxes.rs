@@ -229,7 +229,7 @@ fn a_confirmation_in_a_short_window_keeps_its_answers_inside_the_window(cx: &mut
 }
 
 #[gpui::test]
-fn the_problems_box_ends_where_the_terminals_end_and_its_text_starts_12_inside(
+fn the_problems_box_is_as_wide_as_the_terminals_ends_where_they_end_and_its_text_starts_12_inside(
     cx: &mut TestAppContext,
 ) {
     let (window, mut cx) = open(&testing::folder("other-boxes-problems"), cx);
@@ -243,8 +243,7 @@ fn the_problems_box_ends_where_the_terminals_end_and_its_text_starts_12_inside(
         let at = format!("at size {font_size}");
         let terminal = bounds(format!("terminal-{}: focused", id.0).leak(), &mut cx);
         let box_ = bounds("problems", &mut cx);
-        assert_eq!(box_.left(), terminal.left(), "the left edge {at}");
-        assert_eq!(box_.right(), terminal.right(), "the right edge {at}");
+        assert_eq!(box_.size.width, terminal.size.width, "the width {at}");
         assert_eq!(box_.bottom(), terminal.bottom(), "the bottom edge {at}");
         let heading = bounds("problems-line-0", &mut cx);
         assert_near(

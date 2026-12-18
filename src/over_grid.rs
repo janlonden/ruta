@@ -1,4 +1,4 @@
-//! What a window draws over the grid: at most one box over the grid with where the keyboard
+//! What a window draws over the grid: at most one box over the window with where the keyboard
 //! returns when it closes, and the preview with what opened it, from `docs/design.md`, sections
 //! "Command palette", "Settings" and "Sidebar". This module is in the pure core. The
 //! window hands each change to `OverGrid::apply` and gives the keyboard where it says.
@@ -8,7 +8,7 @@ use crate::grid::Direction;
 use crate::keyboard::Keyboard;
 use crate::preview::Place;
 
-/// The box over the grid and the preview of a window. `B` is the window's open box and `P` its
+/// The box over the window and the preview of a window. `B` is the window's open box and `P` its
 /// open preview, so the rules here hold whatever the window draws.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct OverGrid<B, P> {
@@ -82,16 +82,16 @@ pub(crate) enum Transition<B, P> {
     /// keyboard.
     Command(Command),
     /// A terminal leaves the grid. A box or the preview keeps the keyboard, because both are
-    /// drawn over the grid and keep it until they close. Otherwise the focused terminal gets
+    /// drawn over the window and keep it until they close. Otherwise the focused terminal gets
     /// it.
     TerminalLeaves,
     /// A terminal takes the keyboard: a new terminal, a restored one, or the terminal of a
-    /// notification. The box and the preview over the grid close, so neither stays drawn over
+    /// notification. The box and the preview over the window close, so neither stays drawn over
     /// the grid without the keyboard. The preview beside the grid stays.
     TerminalTakesKeyboard,
-    /// The preview beside the grid goes over the grid, because the window no longer has room
+    /// The preview beside the grid goes over the window, because the window no longer has room
     /// for it beside the grid. A terminal that has the keyboard gives it to the preview, as a
-    /// move over the grid does, because the preview now covers it.
+    /// move over the window does, because the preview now covers it.
     PreviewGoesOverGrid,
 }
 
@@ -102,7 +102,7 @@ pub(crate) struct KeyboardAt {
     /// The part that has the keyboard, `Keyboard::Grid` while a box has it.
     pub(crate) keyboard: Keyboard,
     pub(crate) sidebar_shown: bool,
-    /// Where the open preview shows, and over the grid while none is open.
+    /// Where the open preview shows, and over the window while none is open.
     pub(crate) preview_place: Place,
     /// Whether the window itself has the keyboard and none of its parts does, as after a press
     /// on the Shelf from an open field. `keyboard` is `Keyboard::Grid` then.
@@ -241,7 +241,7 @@ impl<B, P> OverGrid<B, P> {
         }
     }
 
-    /// The preview goes over the grid. The keyboard leaves the terminals it covers: a terminal
+    /// The preview goes over the window. The keyboard leaves the terminals it covers: a terminal
     /// that has it gives it to the preview, and a box that would give it back to a terminal
     /// gives it to the preview.
     fn preview_goes_over_grid(self, at: KeyboardAt) -> (Self, Outcome<B>) {

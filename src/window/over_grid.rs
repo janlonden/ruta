@@ -30,7 +30,7 @@ pub(super) enum OpenBox {
 /// A change of what the window draws over its grid.
 pub(super) type OverGridTransition = Transition<OpenBox, SubscribedView<PreviewView>>;
 
-/// Where the window draws a box over the grid.
+/// Where the window draws a box over the window.
 pub(super) enum Drawn {
     /// Over the Toolbar with its field on the Palette field, as the command palette and
     /// Themes are drawn.
@@ -148,13 +148,13 @@ impl RutaWindow {
         self.apply_over_grid(open(new_box), at, window, cx);
     }
 
-    /// Closes the box over the grid as Esc does, and gives the keyboard back to where it was
+    /// Closes the box over the window as Esc does, and gives the keyboard back to where it was
     /// when the box opened.
     pub(super) fn close_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.change_over_grid(Transition::CloseBox, window, cx);
     }
 
-    /// Closes the box over the grid for a click beside it.
+    /// Closes the box over the window for a click beside it.
     pub(super) fn click_outside_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.change_over_grid(Transition::ClickOutside, window, cx);
     }
@@ -204,7 +204,7 @@ impl RutaWindow {
         cx.notify();
     }
 
-    /// Where the keyboard is outside the boxes over the grid, whether the sidebar is shown, and
+    /// Where the keyboard is outside the boxes over the window, whether the sidebar is shown, and
     /// where the preview shows.
     fn keyboard_at(&self, window: &Window, cx: &Context<Self>) -> KeyboardAt {
         let keyboard = if self.preview_has_keyboard(window, cx) {
@@ -222,7 +222,7 @@ impl RutaWindow {
         }
     }
 
-    /// The part of the window that has the keyboard. While a box over the grid has it, this is
+    /// The part of the window that has the keyboard. While a box over the window has it, this is
     /// the part the box opened from, where the keyboard goes back when the box closes.
     pub(super) fn keyboard(&self, window: &Window, cx: &Context<Self>) -> Keyboard {
         self.over_grid
@@ -237,7 +237,7 @@ impl RutaWindow {
         }
     }
 
-    /// Where the open box over the grid is drawn.
+    /// Where the open box over the window is drawn.
     pub(super) fn drawn_box(&self, cx: &App) -> Option<Drawn> {
         let open = self.over_grid.open_box()?;
         Some(open.drawn(cx))

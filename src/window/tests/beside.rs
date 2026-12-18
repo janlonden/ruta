@@ -164,7 +164,7 @@ fn the_commands_move_the_preview_and_the_palette_lists_them(cx: &mut TestAppCont
     let labels = palette_labels(&window, &mut cx);
     for label in [
         "Show the preview beside the grid",
-        "Show the preview over the grid",
+        "Show the preview over the window",
     ] {
         assert!(labels.iter().any(|shown| shown == label), "{labels:?}");
     }
@@ -252,7 +252,7 @@ fn in_a_window_too_narrow_for_the_panel_the_button_offers_the_place_beside_the_g
     let (window, mut cx) = window_beside("beside-narrow-button", 1600., cx);
     cx.simulate_resize(size(px(700.), px(800.)));
     assert!(cx.debug_bounds("preview-sheet").is_some());
-    // The button moves the preview from where it shows, over the grid, so it keeps the place
+    // The button moves the preview from where it shows, over the window, so it keeps the place
     // beside the grid for when the window has room again.
     click("preview-Move", 1, &mut cx);
     assert!(cx.debug_bounds("preview-sheet").is_some());

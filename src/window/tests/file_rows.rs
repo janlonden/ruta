@@ -11,18 +11,18 @@ use crate::look::{
     self, NAME_FOLDER_GAP, PALETTE_PART_GAP, PALETTE_ROW_HEIGHT, PALETTE_ROW_PADDING,
 };
 
-/// A name wider than any box over the grid. GPUI drops the punctuation before the ellipsis of
+/// A name wider than any box over the window. GPUI drops the punctuation before the ellipsis of
 /// a cut text, so the name has none where a box can cut it, and the cut is a whole number of
 /// characters.
 const LONG_NAME: &str =
     "AFileWithAnEvenLongerNameThatGoesPastTheRightEdgeOfTheFileSearchBoxForSureAndThenSomeMore.txt";
 
-/// A file in a folder wider than any box over the grid. Its start is the same as that of
+/// A file in a folder wider than any box over the window. Its start is the same as that of
 /// other deep folders, and its end names the folder that holds the file.
 const DEEP_FILE: &str = "packages/a-long-folder-name-for-the-toolbar/another-deeper-folder-inside-it/and-one-more-level-here/inner2.txt";
 
 /// A window of 1100 by 500 logical pixels in `folder` for screenshots, as wide as the audit's,
-/// with the sidebar hidden. A box over the grid fits in it at font size 16.
+/// with the sidebar hidden. A box over the window fits in it at font size 16.
 fn wide_window(folder: &Path) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {
     open_headless(
         folder,

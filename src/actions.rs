@@ -54,13 +54,13 @@ actions!(
         NewWindow,
         /// Shows the app's name and version in a dialog.
         About,
-        /// Shows the welcome box over the grid again.
+        /// Shows the welcome box over the window again.
         ShowWelcome,
         /// Shows the keys bar over the bottom of the grid until the next key or click.
         ShowKeys,
         /// Moves the preview beside the grid.
         ShowPreviewBeside,
-        /// Moves the preview over the grid.
+        /// Moves the preview over the window.
         ShowPreviewOver,
         /// The system's Minimize of the window menu, which minimizes the window.
         MinimizeWindow,
@@ -201,7 +201,7 @@ pub(crate) const TERMINAL_CONTEXT: &str = "Terminal";
 /// The key context of the command palette, and of the context menu and the other lists,
 /// which take the same keys.
 pub(crate) const PALETTE_CONTEXT: &str = "Palette";
-/// The key context of the sidebar, and of the preview over the grid.
+/// The key context of the sidebar, and of the preview over the window.
 pub(crate) const SIDEBAR_CONTEXT: &str = "Sidebar";
 /// The key context of the preview, inside `SIDEBAR_CONTEXT`.
 pub(crate) const PREVIEW_CONTEXT: &str = "Preview";

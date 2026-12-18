@@ -15,7 +15,7 @@ use crate::look::{
     LIST_PADDING, QUERY_PADDING_BOTTOM, QUERY_PADDING_TOP, QUERY_PADDING_X, ROW_HEIGHT,
     ROW_PADDING, SHEET_MARGIN,
 };
-use crate::window::{at_list_place, grid_insets};
+use crate::window::at_list_place;
 
 /// Asks before an action that ends a running command or a terminal, with `answer` and Cancel
 /// as the answers. The future gives `true` when the user picks `answer`. GPUI marks the answer named
@@ -104,7 +104,7 @@ impl ConfirmationView {
 }
 
 impl Render for ConfirmationView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
         // The selected answer has a faint fill, and the others are dim.
         let selected = self.answers.selected();
@@ -179,7 +179,7 @@ impl Render for ConfirmationView {
         // itself. It covers the window, so a click can't take the keyboard away from it. It
         // lies where the file search lies, and ends at least the sheet's margin above the window's
         // bottom edge (`docs/design.md`, Look).
-        at_list_place(div(), grid_insets(window, cx))
+        at_list_place(div(), cx)
             .pb(px(SHEET_MARGIN))
             .items_start()
             .id("confirmation")

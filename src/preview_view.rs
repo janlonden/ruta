@@ -1,4 +1,4 @@
-//! The preview on its sheet over the grid: a file's text with highlighting, Rendered Markdown,
+//! The preview on its sheet over the window: a file's text with highlighting, Rendered Markdown,
 //! an image, or a change's unified diff. This module is in the shell. `preview_content` holds
 //! what the preview shows, and this view draws it: GPUI Kit draws the read-only editor and the
 //! diff, `markdown_view` draws Rendered Markdown, and GPUI's `img` draws images. The Search row
@@ -62,7 +62,7 @@ pub(crate) enum PreviewEvent {
     OpenFolder(PathBuf),
 }
 
-/// The preview over the grid or beside it.
+/// The preview over the window or beside it.
 pub(crate) struct PreviewView {
     content: Entity<PreviewContent>,
     body: Body,

@@ -1,4 +1,4 @@
-//! The welcome box over the grid, from `docs/design.md`, section "Welcome". This module is in
+//! The welcome box over the window, from `docs/design.md`, section "Welcome". This module is in
 //! the shell. The view shows the rows of `welcome` and takes the keys of the palette, and emits
 //! the action row that runs, which the window carries out after it closes the box.
 
@@ -26,7 +26,7 @@ pub(crate) enum WelcomeEvent {
     Dismiss,
 }
 
-/// The welcome box over the grid.
+/// The welcome box over the window.
 pub(crate) struct WelcomeView {
     welcome: Welcome,
     focus_handle: FocusHandle,

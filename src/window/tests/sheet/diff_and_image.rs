@@ -1,5 +1,5 @@
 //! Screenshots of a diff and an image on the sheet (`docs/design.md`, Look), in a window of
-//! 1400 by 800 logical pixels with the sidebar. The usual sheet spans x = 478 to 1178 and
+//! 1400 by 800 logical pixels with the sidebar. The usual sheet spans x = 350 to 1050 and
 //! y = 68 to 776, and an image drawn wider than its body widens it. The body lies 12 pixels in
 //! from the sheet's left and right edges, between the row with the file's name and the row of
 //! actions.
@@ -11,7 +11,7 @@ use crate::actions::{OpenEntry, ShowChangesList};
 use crate::colors::Theme;
 
 /// The x and y of the sheet's body.
-const BODY: (Range<f32>, Range<f32>) = (490.0..1166.0, 112.0..732.0);
+const BODY: (Range<f32>, Range<f32>) = (362.0..1038.0, 112.0..732.0);
 
 /// A file of 60 lines, of which every seventh is longer than 80 characters.
 fn source() -> String {
@@ -104,7 +104,7 @@ fn the_diff_has_the_sheets_background(theme: &Theme, dark: bool) {
     dump(&image, name);
     let (_, ys) = BODY;
     // Left of the line numbers, and right of the short lines of code.
-    let strips = [490.0..498.0, 1100.0..1166.0];
+    let strips = [362.0..370.0, 972.0..1038.0];
     let backgrounds: Vec<Rgb> = device(&ys)
         .flat_map(|y| strips.iter().map(move |xs| (xs, y)))
         .map(|(xs, y)| background_of_row(&image, xs, y))
@@ -168,8 +168,8 @@ fn a_diff_has_one_background_apart_from_its_added_and_removed_lines_in_dark_mode
     the_diff_has_the_sheets_background(&Theme::dark(), true);
 }
 
-/// The x of the grid, right of the sidebar, where an image on a sheet of any width lies.
-const GRID_ACROSS: Range<f32> = 260.0..1400.0;
+/// The x of the window, where an image on a sheet of any width lies.
+const WINDOW_ACROSS: Range<f32> = 0.0..1400.0;
 
 /// Opens an untracked PNG of `width` by `height` pixels in one color, and returns the
 /// rectangle of device pixels that the color covers once the image has decoded.
@@ -188,10 +188,10 @@ fn image_extent(name: &str, width: u32, height: u32, dark: bool) -> (Range<u32>,
         cx.run_until_parked();
         repaint(&mut cx, window);
         image = screenshot(&mut cx, window);
-        area_has(&image, GRID_ACROSS, ys.clone(), is(MAGENTA))
+        area_has(&image, WINDOW_ACROSS, ys.clone(), is(MAGENTA))
     });
     dump(&image, name);
-    extent_where(&image, GRID_ACROSS, ys, is(MAGENTA))
+    extent_where(&image, WINDOW_ACROSS, ys, is(MAGENTA))
 }
 
 /// The name of a screenshot in dark or light mode.
@@ -233,9 +233,9 @@ fn a_wide_image_widens_the_sheet_and_keeps_its_size() {
 
 #[test]
 fn an_image_wider_than_the_widest_sheet_is_scaled_down_to_its_body() {
-    // The terminals span x = 264 to 1392 and the sheet 24 pixels inside them, with its body 12
-    // pixels inside the sheet.
-    let widest_body = 300.0..1356.0;
+    // The sheet spans x = 24 to 1376, 24 pixels inside the window, with its body 12 pixels
+    // inside the sheet.
+    let widest_body = 36.0..1364.0;
     for dark in [false, true] {
         let (xs, ys) = image_extent(&shot("very-wide-image", dark), 2400, 400, dark);
         assert!(spans(&xs, widest_body.clone()), "{xs:?}");

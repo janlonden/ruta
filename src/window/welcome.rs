@@ -1,5 +1,5 @@
 //! The welcome box in a window, from `docs/design.md`, section "Welcome". This module is in the
-//! shell. The welcome is a box over the grid, so a window key closes it first and Esc gives the
+//! shell. The welcome is a box over the window, so a window key closes it first and Esc gives the
 //! keyboard back to where it was.
 
 use gpui::{AppContext, Context, Window};
@@ -20,7 +20,7 @@ impl RutaWindow {
         Some(&subscribed.view)
     }
 
-    /// Shows the welcome over the grid, as the first launch and "Show welcome" do.
+    /// Shows the welcome over the window, as the first launch and "Show welcome" do.
     pub(crate) fn show_welcome(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_box(Transition::OpenBox, window, cx, |window, cx| {
             let view = cx.new(WelcomeView::new);

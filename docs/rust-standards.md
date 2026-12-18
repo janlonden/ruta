@@ -115,7 +115,7 @@ The code is fast by construction. `bench.sh` measures the speed numbers of `docs
 ## Styling uses named values
 
 - Every length, color, radius, shadow, duration and font weight that draws something is a named constant in `look.rs`, or a field of `Theme` for a color. The views and `terminal_view/paint.rs` hold no `px(<number>)`, no color literal and no `FontWeight::` variant.
-- A name says its role, such as the gap between rows or the corner of a box over the grid, and not its value.
+- A name says its role, such as the gap between rows or the corner of a box over the window, and not its value.
 - A length that grows with the font size goes through `look::scaled`. Gaps, corners and padding keep their pixel sizes, as "Look" in `docs/design.md` says.
 - The config file keeps its current styling keys and gains none for this.
 - A new value that is close to an existing one reuses the existing one. When the two cannot be one, ask Jan, because merging changes how the app looks.

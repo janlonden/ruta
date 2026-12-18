@@ -1,4 +1,4 @@
-//! "Choose theme" over the grid: the window shows the selected theme, Enter writes it into the
+//! "Choose theme" over the window: the window shows the selected theme, Enter writes it into the
 //! config file, and Esc or the window going away goes back to the theme in use.
 
 // A color reads as the six digits of `#rrggbb`, as in the theme files.

@@ -166,7 +166,7 @@ impl RutaWindow {
                         if !phase.bubble() || event.button != MouseButton::Left {
                             return;
                         }
-                        // A band hidden behind a box over the grid or the preview is not hovered.
+                        // A band hidden behind a box over the window or the preview is not hovered.
                         if !zones.iter().any(|(_, hitbox)| hitbox.is_hovered(window)) {
                             return;
                         }

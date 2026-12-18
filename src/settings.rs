@@ -45,7 +45,7 @@ pub(crate) struct DiffFormChoice(DiffForm);
 
 impl Global for DiffFormChoice {}
 
-/// The place that every preview opens in: the last move of a preview between over the grid and
+/// The place that every preview opens in: the last move of a preview between over the window and
 /// beside it. It belongs to the app and not to a window (`docs/design.md`, Look).
 pub(crate) struct PreviewPlaceChoice(Place);
 
@@ -124,7 +124,7 @@ pub(crate) fn set_diff_form(form: DiffForm, cx: &mut App) {
     }
 }
 
-/// The place that every preview opens in. It is over the grid until a move or a launch sets
+/// The place that every preview opens in. It is over the window until a move or a launch sets
 /// it.
 pub(crate) fn preview_place(cx: &App) -> Place {
     cx.try_global::<PreviewPlaceChoice>()

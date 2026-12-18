@@ -92,13 +92,13 @@ pub(crate) enum Command {
     OpenWithDefaultApp,
     /// Shows the app's name and version in a dialog.
     About,
-    /// Shows the welcome box over the grid again.
+    /// Shows the welcome box over the window again.
     ShowWelcome,
     /// Shows the keys bar over the bottom of the grid until the next key or click.
     ShowKeys,
     /// Moves the preview beside the grid, where every preview opens from then on.
     ShowPreviewBeside,
-    /// Moves the preview over the grid, where every preview opens from then on.
+    /// Moves the preview over the window, where every preview opens from then on.
     ShowPreviewOver,
     /// Quits and leaves the shells running in the shell host.
     Quit,
@@ -160,7 +160,7 @@ pub(crate) enum Scope {
     Window,
     /// In the focused terminal.
     Terminal,
-    /// In the sidebar, and in the preview over the grid.
+    /// In the sidebar, and in the preview over the window.
     Sidebar,
     /// In the command palette and the context menu.
     Palette,
@@ -791,7 +791,7 @@ impl Command {
             ),
             Command::ShowPreviewOver => Description::new(
                 "show-preview-over-grid",
-                "Show the preview over the grid",
+                "Show the preview over the window",
                 "",
                 "",
             ),

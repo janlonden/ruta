@@ -1,5 +1,5 @@
 //! "Choose theme" in a window, from `docs/design.md`, section "Choose theme". This module is in
-//! the shell. The picker is a box over the grid in the command palette's place, so a window key
+//! the shell. The picker is a box over the window in the command palette's place, so a window key
 //! closes it first and Esc gives the keyboard back to where it was. From a row of the scope
 //! Settings it takes the open palette's place, and Esc and Enter give the palette back.
 

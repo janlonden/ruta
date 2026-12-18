@@ -56,13 +56,13 @@ use sidebar::FOLDER_INTERVAL;
 /// couldn't start.
 const SHELL_PROBLEM_HEADING: &str = "A new terminal didn't open:";
 
-/// One window: its terminals, the sidebar and the lists and menus over the grid.
+/// One window: its terminals, the sidebar and the lists and menus over the window.
 pub(crate) struct RutaWindow {
     arrangement: Arrangement,
     terminals: HashMap<TerminalId, Terminal>,
     /// The shell that a new terminal runs when the config file names none.
     shell: Shell,
-    /// The box over the grid and the preview. Only `change_over_grid` changes them.
+    /// The box over the window and the preview. Only `change_over_grid` changes them.
     over_grid: OverGrid<OpenBox, SubscribedView<PreviewView>>,
     drag: Option<crate::pointer::Drag>,
     /// Present while the sidebar's edge or the preview's edge beside the grid is dragged.
@@ -842,7 +842,7 @@ impl RutaWindow {
     }
 
     /// Gives the keyboard to terminal `id`, restored first when it is minimized, as
-    /// `Arrangement::show` decides. A box over the grid and the preview close, because they
+    /// `Arrangement::show` decides. A box over the window and the preview close, because they
     /// cover the grid and would stay drawn without the keyboard. Every way of restoring comes
     /// here. Does nothing for a terminal that the window doesn't have, or one that doesn't fit
     /// back on the grid.
@@ -1191,21 +1191,21 @@ impl RutaWindow {
     }
 
     /// The command palette or "Choose theme" over the Toolbar, or the welcome at the place of a
-    /// list, `at_list_place`, in the grid that lies `grid` from the window's edges. A click beside it closes it, also a click on the sidebar.
-    fn render_list_over_grid(
+    /// list, `at_list_place`, each on the window's middle. A click beside it closes it, also a
+    /// click on the sidebar.
+    fn render_box_over_window(
         &self,
-        grid: Edges<f32>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement> {
         let layer = match self.drawn_box(cx)? {
             Drawn::Palette(view) => {
-                let content = at_palette_place(div().child(view), grid, window, cx);
+                let content = at_palette_place(div().child(view), window, cx);
                 Self::backdrop(content, Self::click_beside_palette, cx)
             }
             Drawn::List(view) => at_list_place(
                 Self::backdrop(div().max_w_full().child(view), Self::click_outside_box, cx),
-                grid,
+                cx,
             ),
             Drawn::ByItsKind => return None,
         };
@@ -1228,7 +1228,7 @@ impl RutaWindow {
         }
     }
 
-    /// A layer over the whole window with a box over the grid on it. A press of any mouse
+    /// A layer over the whole window with a box over the window on it. A press of any mouse
     /// button beside the box runs `close`, and a press on the box stays there
     /// (`docs/design.md`, Mouse).
     fn backdrop(
@@ -1260,36 +1260,38 @@ impl RutaWindow {
         })
     }
 
-    /// The problems box in a layer as large as the grid of `frame`. The preview's veil and
-    /// sheet cover the whole column, so the layer comes after them to draw over them and take
-    /// its clicks.
-    fn render_over_preview(&self, frame: &GridFrame, cx: &Context<Self>) -> Option<Div> {
-        let padding = frame.padding();
+    /// The problems box on the window's middle, as wide as the terminals of `frame` and with
+    /// its bottom where theirs is. The preview's veil and sheet cover the window under the
+    /// toolbar, so the box comes after them to draw over them and take its clicks.
+    fn render_problems_over_window(
+        &self,
+        frame: &GridFrame,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Option<Div> {
         let problems = self.render_problems(cx)?;
+        let terminals = f32::from(frame.grid_size(window.viewport_size()).width) - 2. * GAP;
         Some(
             div()
                 .absolute()
-                .top_0()
-                .left(px(padding.left))
-                .right(px(padding.right))
-                .bottom(px(padding.bottom))
-                .child(problems),
+                .left_0()
+                .right_0()
+                .bottom(px(frame.padding().bottom + GAP))
+                .flex()
+                .justify_center()
+                .child(problems.w(px(terminals))),
         )
     }
 
     /// The problems with the config file and the shell, over the bottom of the grid until
     /// they are fixed.
-    fn render_problems(&self, cx: &App) -> Option<impl IntoElement> {
+    fn render_problems(&self, cx: &App) -> Option<Div> {
         if self.problems.is_empty() {
             return None;
         }
         let red = look::theme(cx).red();
         Some(
             look::problems_box(cx)
-                .absolute()
-                .left(px(GAP))
-                .right(px(GAP))
-                .bottom(px(GAP))
                 .p(px(PADDING))
                 .debug_selector(|| "problems".into())
                 .children(
@@ -1309,19 +1311,6 @@ impl RutaWindow {
                 ),
         )
     }
-}
-
-/// How far the grid of `window` lies from the window's edges, or no inset for a window that
-/// isn't a Ruta window.
-pub(crate) fn grid_insets(window: &Window, cx: &App) -> Edges<f32> {
-    window
-        .root::<RutaWindow>()
-        .flatten()
-        .map_or_else(Edges::default, |root| {
-            let this = root.read(cx);
-            this.grid_frame(this.sidebar_width(window, cx), window, cx)
-                .insets()
-        })
 }
 
 /// Whether an open field of `window` has the keyboard: the rename field, which a click
@@ -1345,26 +1334,23 @@ pub(crate) fn shown_sidebar_width(window: &Window, cx: &App) -> Option<f32> {
         .map(|root| root.read(cx).sidebar_width(window, cx))
 }
 
-/// `layer` over the whole window with its child in the middle of the grid that lies `grid` from
-/// the window's edges, the sheet's margin under the toolbar and at least the sheet's margin from
-/// the terminals at each side of the grid. The grid's top lies a gap above the toolbar's bottom,
-/// and the terminals' boxes lie a gap inside its sides. The welcome and the boxes drawn like it
-/// lie here (`docs/design.md`, Look).
-pub(crate) fn at_list_place(layer: Div, grid: Edges<f32>) -> Div {
+/// `layer` over the whole window with its child on the window's middle, the sheet's margin under
+/// the toolbar and at least the sheet's margin from the window's sides. The welcome and the
+/// boxes drawn like it lie here (`docs/design.md`, Look).
+pub(crate) fn at_list_place(layer: Div, cx: &App) -> Div {
     layer
         .flex()
         .justify_center()
-        .pt(px(grid.top + GAP + SHEET_MARGIN))
-        .pl(px(grid.left + GAP + SHEET_MARGIN))
-        .pr(px(grid.right + GAP + SHEET_MARGIN))
+        .pt(px(look::toolbar_height(cx) + SHEET_MARGIN))
+        .px(px(SHEET_MARGIN))
 }
 
 /// `content` where the command palette's box lies: its field on the Palette field, so the box
-/// starts `LIST_PADDING` above the Toolbar's controls, with its middle on the middle of the grid
-/// that lies `grid` from the window's edges, clear of the macOS window buttons
-/// (`docs/design.md`, Command palette). The box sets its own most height in `palette_frame`.
-fn at_palette_place(content: Div, grid: Edges<f32>, window: &Window, cx: &App) -> Div {
-    let across = palette_across(grid, window, cx);
+/// starts `LIST_PADDING` above the Toolbar's controls, with its middle on the window's middle,
+/// clear of the macOS window buttons (`docs/design.md`, Command palette). The box sets its own
+/// most height in `palette_frame`.
+fn at_palette_place(content: Div, window: &Window, cx: &App) -> Div {
+    let across = palette_across(window, cx);
     content
         .absolute()
         .left(px(across.left))
@@ -1374,12 +1360,11 @@ fn at_palette_place(content: Div, grid: Edges<f32>, window: &Window, cx: &App) -
         .flex_col()
 }
 
-/// Where the command palette's box lies across `window`, whose grid lies `grid` from the
-/// window's edges.
-fn palette_across(grid: Edges<f32>, window: &Window, cx: &App) -> Across {
+/// Where the command palette's box lies across `window`.
+fn palette_across(window: &Window, cx: &App) -> Across {
     let width = f32::from(window.viewport_size().width);
     PaletteRoom {
-        grid_middle: (grid.left + width - grid.right) / 2.,
+        middle: width / 2.,
         left_end: look::window_buttons_end(toolbar::has_window_buttons_at_left(window)),
         right_end: width,
         spacing: BOX_SPACING,
@@ -1389,7 +1374,7 @@ fn palette_across(grid: Edges<f32>, window: &Window, cx: &App) -> Across {
 
 /// The width of the command palette's box in `window`, also before the box is laid out.
 pub(crate) fn palette_box_width(window: &Window, cx: &App) -> f32 {
-    palette_across(grid_insets(window, cx), window, cx).width
+    palette_across(window, cx).width
 }
 
 /// Where the command palette's box starts: `LIST_PADDING` above the Toolbar's controls, so its
@@ -1488,6 +1473,7 @@ impl Render for RutaWindow {
         let grid_padding = grid_frame.padding();
         let shelf_width = f32::from(grid_frame.grid_size(window.viewport_size()).width) - 2. * GAP;
         let veil = self.render_veil(&grid_frame, cx);
+        let sidebar_veil = self.render_sidebar_veil(&grid_frame, cx);
         let shelf_view = self.render_shelf(minimized, shelf_width, veil.is_some(), window, cx);
         let theme = look::theme(cx);
         div()
@@ -1536,10 +1522,9 @@ impl Render for RutaWindow {
                                     .left(px(grid_padding.left + GAP))
                                     .right(px(grid_padding.right + GAP))
                             }))
-                            .children(self.render_preview(&grid_frame, cx))
-                            .children(self.render_over_preview(&grid_frame, cx))
-                            .child(self.render_keys_bar(grid_padding, cx)),
+                            .children(self.render_panel(&grid_frame, cx)),
                     )
+                    .children(sidebar_veil)
                     // A key may hide the sidebar or close the preview during a drag of its edge,
                     // and the edge's release still ends the drag.
                     .when(
@@ -1554,9 +1539,12 @@ impl Render for RutaWindow {
                                 let x = Self::panel_edge_x(width, window);
                                 self.render_edge(Edge::Panel, x, cx)
                             }),
-                    ),
+                    )
+                    .children(self.render_sheet(&grid_frame))
+                    .children(self.render_problems_over_window(&grid_frame, window, cx))
+                    .child(self.render_keys_bar(grid_padding.bottom, cx)),
             )
-            .children(self.render_list_over_grid(grid_frame.insets(), window, cx))
+            .children(self.render_box_over_window(window, cx))
             .children(self.render_menu(window, cx))
     }
 }
@@ -1576,7 +1564,7 @@ struct GridFrame {
 
 impl GridFrame {
     /// Where an open preview shows: beside the grid while the frame has room for its panel,
-    /// and over the grid otherwise.
+    /// and over the window otherwise.
     fn preview_place(&self) -> Place {
         match self.panel_width {
             Some(_) => Place::Beside,
@@ -1634,7 +1622,7 @@ fn focus_word(focused: bool) -> &'static str {
 }
 
 /// A layer over the whole window that keeps the mouse from what lies under it, as the backdrop
-/// of a box over the grid and the layer behind a sheet are.
+/// of a box over the window and the layer behind a sheet are.
 fn occluding_layer() -> Div {
     div().absolute().inset_0().occlude()
 }

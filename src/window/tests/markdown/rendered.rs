@@ -187,13 +187,13 @@ fn headings_one_two_and_three_are_1_8_1_35_and_1_1_times_the_body_size() {
         "# HH\n\n## HH\n\n### HH\n\nHH\n",
         900.,
     );
-    // The heights of the runs of rows with text on the sheet, from x = 288 to 869, between its
+    // The heights of the runs of rows with text on the sheet, from x = 98 to 802, between its
     // title row, which ends at y = 112, and its row of actions, which starts at y = 524: the
     // letters' cap heights.
     let rows: Vec<bool> = (117 * SCALE as u32..520 * SCALE as u32)
         .map(|y| {
             let y = y as f32 / SCALE;
-            area_has(&image, 290.0..868.0, y..y + 1. / SCALE, dark)
+            area_has(&image, 100.0..800.0, y..y + 1. / SCALE, dark)
         })
         .collect();
     let heights: Vec<f32> = rows

@@ -455,9 +455,9 @@ pub(crate) struct Saved {
     /// unified.
     #[serde(default)]
     pub(crate) diff_form: DiffForm,
-    /// The place that every preview opens in, from the last move between over the grid and
+    /// The place that every preview opens in, from the last move between over the window and
     /// beside it (`docs/design.md`, Look). Files from before it was saved have none, which
-    /// means over the grid.
+    /// means over the window.
     #[serde(default)]
     pub(crate) preview_place: Place,
     /// The width of the sidebar in every window, in characters, which a drag of its edge

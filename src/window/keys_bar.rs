@@ -3,7 +3,7 @@
 //! draws the bar over the bottom of the grid with the keys of `keys_bar::bar_keys`.
 
 use gpui::{
-    Context, Div, Edges, ModifiersChangedEvent, MouseDownEvent, Subscription, Window, canvas, div,
+    Context, Div, ModifiersChangedEvent, MouseDownEvent, Subscription, Window, canvas, div,
     prelude::*, px,
 };
 
@@ -89,14 +89,14 @@ impl RutaWindow {
         cx.notify();
     }
 
-    /// The keys bar while it shows, for the grid's column whose padding around the grid is
-    /// `padding`: in the middle of the grid, the sheet's margin from the terminals at its sides,
-    /// and the sheet's margin above the window's bottom edge or above the Shelf. The grid's
-    /// bottom lies a gap above the terminals' bottom edges. A press of any mouse button goes to
-    /// `KeysBar::after_input` and on to what lies under it, also under a box over the grid,
-    /// whose layer keeps the press from the window's root. The bar follows presses also while
-    /// it is hidden, because a press with `⌘` down keeps it hidden.
-    pub(super) fn render_keys_bar(&self, padding: Edges<f32>, cx: &Context<Self>) -> Div {
+    /// The keys bar while it shows, on the window's middle, the sheet's margin from the window's
+    /// sides, and the sheet's margin above the window's bottom edge or above the Shelf. It lies
+    /// in the row of the sidebar and the grid's column, where `bottom` is the padding under the
+    /// grid, whose bottom lies a gap above the terminals' bottom edges. A press of any mouse
+    /// button goes to `KeysBar::after_input` and on to what lies under it, also under a box over
+    /// the window, whose layer keeps the press from the window's root. The bar follows presses
+    /// also while it is hidden, because a press with `⌘` down keeps it hidden.
+    pub(super) fn render_keys_bar(&self, bottom: f32, cx: &Context<Self>) -> Div {
         let this = cx.entity();
         let follows_presses = canvas(
             |_, _, _| {},
@@ -111,10 +111,9 @@ impl RutaWindow {
         );
         div()
             .absolute()
-            // The terminals' boxes lie a gap inside the grid's sides.
-            .left(px(padding.left + GAP + SHEET_MARGIN))
-            .right(px(padding.right + GAP + SHEET_MARGIN))
-            .bottom(px(padding.bottom + SHEET_MARGIN - GAP))
+            .left(px(SHEET_MARGIN))
+            .right(px(SHEET_MARGIN))
+            .bottom(px(bottom + SHEET_MARGIN - GAP))
             .flex()
             .justify_center()
             .child(follows_presses)

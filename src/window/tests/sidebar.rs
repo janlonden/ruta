@@ -770,15 +770,15 @@ mod screenshots {
         wait_until("the diff loads", &mut cx, window, has_preview);
         let image = screenshot(&mut cx, window);
         let background = Theme::light().terminal_background;
-        // The sheet spans x = 284 to 692 and y = 68 to 329, and its header ends at y = 112.
+        // The sheet spans x = 24 to 696 and y = 68 to 336, and its header ends at y = 112.
         // The strip along its left edge, from under its corner to the footer at y = 285, has
         // only its background, so no line runs around the sheet or under the header. The
         // footer's switch starts 8 pixels inside the edge.
-        assert!(area_is(&image, 288.0..291.0, 80.0..285.0, background));
+        assert!(area_is(&image, 24.0..27.0, 80.0..285.0, background));
         // The diff starts 12 pixels inside the sheet, and ends where the footer starts, at
         // y = 285. Under its two lines of code the background runs from the sheet's edge
         // into the diff, so GPUI Kit draws no line around the diff.
-        assert!(area_is(&image, 288.0..305.0, 250.0..280.0, background));
+        assert!(area_is(&image, 24.0..41.0, 250.0..280.0, background));
     }
 
     #[test]
@@ -794,15 +794,15 @@ mod screenshots {
         let image = screenshot(&mut cx, window);
         dump(&image, "sidebar-text");
         let background = Theme::light().terminal_background;
-        // The editor starts 12 pixels inside the sheet, which starts at x = 288, and ends where
+        // The editor starts 12 pixels inside the sheet, which starts at x = 24, and ends where
         // the row of actions starts, at y = 281. Under its one line of code the background
         // runs from the sheet's edge into the editor, so GPUI Kit draws no line around the
         // editor.
-        assert!(area_is(&image, 288.0..305.0, 250.0..280.0, background));
+        assert!(area_is(&image, 24.0..41.0, 250.0..280.0, background));
     }
 
     #[test]
-    fn an_image_file_is_shown_over_the_grid() {
+    fn an_image_file_is_shown_over_the_window() {
         let magenta = Rgb {
             r: 255,
             g: 0,
@@ -818,17 +818,17 @@ mod screenshots {
         wait_until("the image loads", &mut cx, window, has_preview);
         // The image decodes in the background.
         let mut image = screenshot(&mut cx, window);
-        testing::wait_for("a magenta pixel over the grid", || {
+        let across = 0.0..720.0;
+        testing::wait_for("a magenta pixel over the window", || {
             cx.run_until_parked();
             image = screenshot(&mut cx, window);
-            area_has(&image, GRID, HEIGHT, is(magenta))
+            area_has(&image, across.clone(), HEIGHT, is(magenta))
         });
         dump(&image, "sidebar-image");
-        // The small image shows at its own size in the middle of the sheet, so it stays clear
-        // of the sheet's left edge and of the bottom of the window.
-        let left_edge = GRID.start..GRID.start + 34.;
-        assert!(!area_has(&image, left_edge, HEIGHT, is(magenta)));
-        assert!(!area_has(&image, GRID, 346.0..360.0, is(magenta)));
+        // The small image shows at its own size in the middle of the sheet, which starts at
+        // x = 24, so it stays clear of the sheet's left edge and of the bottom of the window.
+        assert!(!area_has(&image, 24.0..58.0, HEIGHT, is(magenta)));
+        assert!(!area_has(&image, across, 346.0..360.0, is(magenta)));
     }
 }
 

@@ -388,7 +388,7 @@ impl DiffForm {
     }
 }
 
-/// Where the preview shows: as a sheet over the grid, or as a panel beside it at the window's
+/// Where the preview shows: as a sheet over the window, or as a panel beside the grid at the window's
 /// right. The last move belongs to the app, the state file keeps it, and every preview opens in
 /// it (`docs/design.md`, Look).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -409,7 +409,7 @@ impl Place {
         }
     }
 
-    /// Whether a preview that showed in this place goes over the grid when it shows in `now`,
+    /// Whether a preview that showed in this place goes over the window when it shows in `now`,
     /// as when a resize, the font size or the sidebar takes the room beside the grid. The
     /// keyboard then leaves the terminals that the preview covers.
     pub(crate) fn goes_over(self, now: Place) -> bool {
@@ -433,7 +433,7 @@ pub(crate) struct PanelRoom {
 
 impl PanelRoom {
     /// Where a preview in `place` shows. Beside the grid it shows only while the grid beside
-    /// it would be at least as wide as a panel of the default width, and over the grid
+    /// it would be at least as wide as a panel of the default width, and over the window
     /// otherwise.
     #[must_use]
     pub(crate) fn shown(self, place: Place) -> Place {

@@ -55,6 +55,7 @@ mod menu;
 mod minimized;
 mod mouse;
 mod other_boxes;
+mod over_window;
 mod palette;
 mod palette_box;
 mod palette_files;

@@ -1,10 +1,10 @@
-//! The preview in a window: its open, its close, its place, and its sheet over the grid or its
+//! The preview in a window: its open, its close, its place, and its sheet over the window or its
 //! panel beside it, from `docs/design.md`, sections "Sidebar" and "Look". This module is in the
 //! shell.
 
 use gpui::{
-    AnyElement, App, Context, Div, Edges, Entity, Focusable, Hsla, IntoElement, MouseButton,
-    Window, container_query, div, prelude::*, px,
+    App, Context, Div, Entity, Focusable, Hsla, MouseButton, Window, container_query, div,
+    prelude::*, px,
 };
 
 use super::sidebar::hand_off;
@@ -38,7 +38,7 @@ impl RutaWindow {
             .is_some_and(|view| view.read(cx).focus_handle(cx).contains_focused(window, cx))
     }
 
-    /// Opens the preview of `target` over the grid, at the line of `at` when a link names one.
+    /// Opens the preview of `target` over the window, at the line of `at` when a link names one.
     /// `opener` says where the keyboard goes when it closes.
     pub(super) fn open_preview(
         &mut self,
@@ -75,7 +75,7 @@ impl RutaWindow {
     }
 
     /// Where the open preview shows: beside the grid when it was moved there and the window
-    /// has room for it, and over the grid otherwise.
+    /// has room for it, and over the window otherwise.
     pub(super) fn preview_place(&self, window: &Window, cx: &App) -> Option<Place> {
         self.preview()?;
         let frame = self.grid_frame(self.sidebar_width(window, cx), window, cx);
@@ -83,7 +83,7 @@ impl RutaWindow {
     }
 
     /// Moves the preview to `place`, and every preview that opens after it. A preview that
-    /// comes over the grid takes the keyboard, as it does when it opens there.
+    /// comes over the window takes the keyboard, as it does when it opens there.
     pub(super) fn place_preview(
         &mut self,
         place: Place,
@@ -103,25 +103,27 @@ impl RutaWindow {
         cx.notify();
     }
 
-    /// The preview in the column of the grid that `frame` lays out: a panel at the window's
-    /// right beside the grid, or a sheet in the middle of the grid. The sheet lies over the
-    /// veil of `render_veil` and over the Shelf.
-    pub(super) fn render_preview(
-        &self,
-        frame: &GridFrame,
-        cx: &Context<Self>,
-    ) -> Option<AnyElement> {
+    /// The preview beside the grid, a panel at the window's right in the column of the grid
+    /// that `frame` lays out, while `frame` has room for it.
+    pub(super) fn render_panel(&self, frame: &GridFrame, cx: &Context<Self>) -> Option<Div> {
         let view = self.preview()?.clone();
-        Some(match frame.panel_width {
-            Some(width) => Self::render_panel(view, width, cx).into_any_element(),
-            None => Self::render_sheet(view, frame.padding()).into_any_element(),
-        })
+        let width = frame.panel_width?;
+        Some(Self::panel(view, width, cx))
     }
 
-    /// The veil under the preview's sheet while the preview is over the grid, which lets the
+    /// The preview over the window, a sheet on the window's middle, while `frame` has no room
+    /// for the panel. The sheet lies over the veil of `render_veil`, over the Shelf and over
+    /// the sidebar where it reaches it.
+    pub(super) fn render_sheet(&self, frame: &GridFrame) -> Option<Div> {
+        let view = self.preview()?.clone();
+        frame.panel_width.is_none().then(|| Self::sheet(view))
+    }
+
+    /// The veil under the preview's sheet while the preview is over the window, which lets the
     /// terminals show through and takes their clicks (`docs/design.md`, Look). A click on it
     /// closes the preview, as Esc does. It covers the grid's column. The Shelf lies over it
-    /// with a veil of its own, so a click on a shelf entry restores its terminal.
+    /// with a veil of its own, so a click on a shelf entry restores its terminal, and so does
+    /// the sidebar, with `render_sidebar_veil`.
     pub(super) fn render_veil(&self, frame: &GridFrame, cx: &Context<Self>) -> Option<Div> {
         self.preview()?;
         frame.panel_width.is_none().then(|| {
@@ -131,11 +133,30 @@ impl RutaWindow {
         })
     }
 
+    /// The veil over the sidebar while the preview is over the window. It has no hitbox, so
+    /// the sidebar under it takes its clicks as it does without the preview.
+    pub(super) fn render_sidebar_veil(&self, frame: &GridFrame, cx: &App) -> Option<Div> {
+        self.preview()?;
+        let width = frame
+            .sidebar_width
+            .filter(|_| frame.panel_width.is_none())?;
+        Some(
+            div()
+                .debug_selector(|| "sidebar-veil".into())
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left_0()
+                .w(px(width))
+                .bg(veil(cx)),
+        )
+    }
+
     /// The panel beside the grid, `width` wide, with a terminal's corner and the focused
     /// terminal's background. Its top is level with the terminals' top, and it keeps a box's
     /// space from the window's right and bottom edges (`docs/design.md`, Look). It lies in the
     /// right padding of the grid's column, whose top is a gap above the terminals' top.
-    fn render_panel(view: Entity<PreviewView>, width: f32, cx: &Context<Self>) -> Div {
+    fn panel(view: Entity<PreviewView>, width: f32, cx: &Context<Self>) -> Div {
         div()
             .debug_selector(|| "preview-panel".into())
             .absolute()
@@ -149,13 +170,13 @@ impl RutaWindow {
             .child(view)
     }
 
-    /// The preview's sheet in the middle of the grid's column, whose `padding` lies around the
-    /// grid at its sides and bottom, so the sheet keeps the sheet's margin from the grid's
-    /// sides and from the window's bottom edge also while the Shelf shows. The column's top is
-    /// the grid's top, a gap above the toolbar's bottom. The sheet's width depends on the room
-    /// inside the margins, so the sheet is laid out once GPUI knows that room. A press beside
-    /// the sheet reaches the veil or the Shelf under it.
-    fn render_sheet(view: Entity<PreviewView>, padding: Edges<f32>) -> Div {
+    /// The preview's sheet on the window's middle, in the row of the sidebar and the grid's
+    /// column, whose top is the grid's top, a gap above the toolbar's bottom. The sheet keeps
+    /// the sheet's margin from the window's sides and bottom edge, also while the Shelf shows.
+    /// The sheet's width depends on the room inside the margins, so the sheet is laid out once
+    /// GPUI knows that room. A press beside the sheet reaches the veil, the Shelf or the
+    /// sidebar under it.
+    fn sheet(view: Entity<PreviewView>) -> Div {
         let buttons = [MouseButton::Left];
         let room = container_query(move |room, window, cx| {
             // An update and not a read, because the decode of an image needs the app mutably.
@@ -184,15 +205,12 @@ impl RutaWindow {
             .inset_0()
             .pt(px(GAP + SHEET_MARGIN))
             .pb(px(SHEET_MARGIN))
-            // The terminals' boxes lie a gap inside the grid's sides, and the margin is kept
-            // from the terminals.
-            .pl(px(padding.left + GAP + SHEET_MARGIN))
-            .pr(px(padding.right + GAP + SHEET_MARGIN))
+            .px(px(SHEET_MARGIN))
             .child(room)
     }
 }
 
-/// The color of the veil over the terminals and the Shelf while the preview is over the grid:
+/// The color of the veil over the terminals and the Shelf while the preview is over the window:
 /// the window's background, which they show through.
 pub(super) fn veil(cx: &App) -> Hsla {
     look::hsla(look::theme(cx).window_background).opacity(VEIL_OPACITY)

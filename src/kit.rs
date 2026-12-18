@@ -192,7 +192,7 @@ pub(crate) fn follow_look(cx: &mut App) {
     });
 }
 
-/// Kit's tooltip with `text`, in the look of a box over the grid. Kit applies Ruta's style
+/// Kit's tooltip with `text`, in the look of a box over the window. Kit applies Ruta's style
 /// after its own.
 pub(crate) fn tooltip(text: SharedString, window: &mut Window, cx: &mut App) -> AnyView {
     look::tooltip(Tooltip::new(text), cx).build(window, cx)

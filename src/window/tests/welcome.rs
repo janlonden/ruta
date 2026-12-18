@@ -1,4 +1,4 @@
-//! The welcome box over the grid, from `docs/design.md`, section "Welcome": how the palette shows
+//! The welcome box over the window, from `docs/design.md`, section "Welcome": how the palette shows
 //! it again, the keys it shows, its offer of Claude Code's notifications and how it gives the
 //! keyboard back. The launch that shows it first is in `windows/tests.rs`.
 

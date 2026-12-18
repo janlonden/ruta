@@ -201,7 +201,7 @@ impl RutaWindow {
     }
 
     /// Gives the keyboard from the sidebar to the focused terminal. An open preview closes
-    /// first, because it would stay drawn over the grid without the keyboard.
+    /// first, because it would stay drawn over the window without the keyboard.
     fn leave_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.change_over_grid(Transition::Command(Command::SidebarLeave), window, cx);
         self.focus_terminal(window, cx);

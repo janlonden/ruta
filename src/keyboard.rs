@@ -1,17 +1,17 @@
 //! Where the keyboard goes in a window when a focus key or the sidebar moves it, from
 //! `docs/design.md`, section "Keyboard". This module is in the pure core. `over_grid` decides
-//! where it goes when a box over the grid or the preview opens or closes.
+//! where it goes when a box over the window or the preview opens or closes.
 
 use crate::arrangement::Arrangement;
 use crate::grid::Direction;
 use crate::preview::Place;
 use crate::sidebar::View;
 
-/// The part of a window that has the keyboard, or that gets it back when a box over the grid
+/// The part of a window that has the keyboard, or that gets it back when a box over the window
 /// closes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Keyboard {
-    /// The focused terminal, or a box over the grid that opened from it.
+    /// The focused terminal, or a box over the window that opened from it.
     Grid,
     Sidebar,
     /// The preview or its read-only editor.
@@ -35,7 +35,7 @@ pub(crate) enum FocusMove {
 /// of the grid it goes to the shown sidebar, and on the right edge to the preview beside the
 /// grid. In the sidebar only Focus right leaves it, because the sidebar lies left of the whole
 /// grid, and in the preview beside the grid only Focus left, for the same reason. In the
-/// preview over the grid the focus keys do nothing.
+/// preview over the window the focus keys do nothing.
 pub(crate) fn focus_towards(
     keyboard: Keyboard,
     direction: Direction,

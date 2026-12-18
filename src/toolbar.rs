@@ -162,8 +162,8 @@ pub(crate) struct Across {
 /// left edge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PaletteRoom {
-    /// The middle of the grid, where the box's middle lies.
-    pub(crate) grid_middle: f32,
+    /// The window's middle, where the box's middle lies.
+    pub(crate) middle: f32,
     /// Where the window buttons end on macOS, and the window's left edge elsewhere. The system
     /// draws its window buttons over the box, and a click there would close the window.
     pub(crate) left_end: f32,
@@ -174,17 +174,16 @@ pub(crate) struct PaletteRoom {
 }
 
 impl PaletteRoom {
-    /// Where the box lies: `width` wide with its middle on the grid's middle, and narrower
-    /// where that would bring it within the spacing of either end (`docs/design.md`, Command
-    /// palette).
+    /// Where the box lies: `width` wide with its middle on `middle`, and narrower where that
+    /// would bring it within the spacing of either end (`docs/design.md`, Command palette).
     #[must_use]
     pub(crate) fn palette_box(&self, width: f32) -> Across {
-        let room = (self.grid_middle - self.left_end - self.spacing)
-            .min(self.right_end - self.spacing - self.grid_middle)
+        let room = (self.middle - self.left_end - self.spacing)
+            .min(self.right_end - self.spacing - self.middle)
             .max(0.);
         let width = width.min(2. * room);
         Across {
-            left: self.grid_middle - width / 2.,
+            left: self.middle - width / 2.,
             width,
         }
     }

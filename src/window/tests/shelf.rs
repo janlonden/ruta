@@ -171,7 +171,7 @@ fn a_click_on_a_shelf_entry_restores_its_terminal(cx: &mut TestAppContext) {
     }
 }
 
-/// The veil over the grid lets the Shelf show through, and a click on an entry restores its
+/// The preview's veil lets the Shelf show through, and a click on an entry restores its
 /// terminal there too, which closes the Preview as the restore key does.
 #[gpui::test]
 fn a_click_on_a_shelf_entry_restores_its_terminal_also_while_the_preview_is_over_the_grid(

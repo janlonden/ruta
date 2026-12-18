@@ -1,4 +1,4 @@
-//! The preview as a sheet over the grid, with the terminals drawn behind a veil
+//! The preview as a sheet over the window, with the terminals drawn behind a veil
 //! (`docs/design.md`, Look): its size and place, and a click on the veil.
 
 use gpui::{Bounds, ImgResourceLoader, Modifiers, Resource, Size, TestAppContext, point};
@@ -152,12 +152,12 @@ fn a_wide_image_widens_the_sheet_to_its_width_and_the_bodys_padding(cx: &mut Tes
 }
 
 #[gpui::test]
-fn an_image_wider_than_the_grid_widens_the_sheet_to_24_pixels_from_each_side(
+fn an_image_wider_than_the_window_widens_the_sheet_to_24_pixels_from_its_sides(
     cx: &mut TestAppContext,
 ) {
-    let (sheet, grid) = sheet_of_png("sheet-image-very-wide", 2400, cx);
-    assert_eq!(f32::from(sheet.left() - grid.left()), 24.);
-    assert_eq!(f32::from(grid.right() - sheet.right()), 24.);
+    let (sheet, _) = sheet_of_png("sheet-image-very-wide", 2400, cx);
+    assert_eq!(f32::from(sheet.left()), 24.);
+    assert_eq!(1600. - f32::from(sheet.right()), 24.);
 }
 
 #[gpui::test]
@@ -231,57 +231,25 @@ fn click_veil(x: f32, cx: &mut VisualTestContext) {
 }
 
 #[gpui::test]
-fn in_a_wide_window_the_sheet_is_704_pixels_wide_in_the_middle_of_the_grid(
-    cx: &mut TestAppContext,
-) {
+fn in_a_wide_window_the_sheet_is_704_pixels_wide_on_the_windows_middle(cx: &mut TestAppContext) {
     let (_, mut cx) = window_with_preview("sheet-wide", 1600., cx);
-    let (sheet, grid) = (sheet(&mut cx), grid(&mut cx));
+    let sheet = sheet(&mut cx);
     assert_eq!(f32::from(sheet.size.width), 704.);
-    assert_eq!(sheet.center().x, grid.center().x);
+    assert_eq!(sheet.center().x, px(800.));
     assert_24_under_the_toolbar_and_above_the_bottom(sheet, &mut cx);
 }
 
 #[gpui::test]
-fn in_a_narrow_window_the_sheet_keeps_24_pixels_at_each_side(cx: &mut TestAppContext) {
-    let (window, mut cx) = window_with_preview("sheet-narrow", 600., cx);
+fn in_a_narrow_window_the_sheet_keeps_24_pixels_from_the_windows_sides(cx: &mut TestAppContext) {
+    let (_, mut cx) = window_with_preview("sheet-narrow", 600., cx);
     for font_size in SIZES {
         set_font_size(font_size, &mut cx);
-        let (sheet, terminal) = (sheet(&mut cx), focused_box(&window, &mut cx));
+        let sheet = sheet(&mut cx);
         let at = |what: &str| format!("{what} at size {font_size}");
-        assert_near(
-            sheet.left() - terminal.left(),
-            24.,
-            &at("the space at the left"),
-        );
-        assert_near(
-            terminal.right() - sheet.right(),
-            24.,
-            &at("the space at the right"),
-        );
+        assert_near(sheet.left(), 24., &at("the space at the left"));
+        assert_near(px(600.) - sheet.right(), 24., &at("the space at the right"));
         assert_24_under_the_toolbar_and_above_the_bottom(sheet, &mut cx);
     }
-}
-
-/// Screen check 8 found the sheet 701 wide, from 371 to 1072, over the terminals from 351 to
-/// 1092 in a window 1100 wide with the sidebar at font size 16.
-#[gpui::test]
-fn beside_the_sidebar_at_font_size_16_the_sheet_keeps_24_pixels_from_the_terminals(
-    cx: &mut TestAppContext,
-) {
-    let repo = testing::repo("sheet-beside-sidebar", &[]);
-    testing::write(&repo, "a.txt", "a\n");
-    let (window, mut cx) = open(&repo, cx);
-    cx.simulate_resize(size(px(1100.), px(800.)));
-    set_font_size(16., &mut cx);
-    open_from_file_search(&window, &mut cx);
-    let (sheet, terminal) = (sheet(&mut cx), focused_box(&window, &mut cx));
-    assert!(terminal.size.width < px(939. + 48.), "{terminal:?}");
-    assert_near(sheet.left() - terminal.left(), 24., "the space at the left");
-    assert_near(
-        terminal.right() - sheet.right(),
-        24.,
-        "the space at the right",
-    );
 }
 
 #[gpui::test]
@@ -441,14 +409,14 @@ fn a_click_beside_the_grid_closes_the_settings_over_the_preview_and_not_the_prev
 }
 
 /// Screenshots of the veil, in a window of 1400 by 400 logical pixels with the sidebar. The
-/// grid starts at x = 260, and the sheet at x = 478 in the middle of it.
+/// grid starts at x = 260, and the sheet at x = 348 on the window's middle.
 mod screenshots {
     use super::*;
     use crate::actions::{OpenEntry, ShowFileTree};
     use crate::colors::{Theme, mix};
 
     /// The strip of the focused terminal left of the sheet, below the toolbar.
-    const BESIDE_SHEET: (Range<f32>, Range<f32>) = (270.0..470.0, 44.0..396.0);
+    const BESIDE_SHEET: (Range<f32>, Range<f32>) = (270.0..340.0, 44.0..396.0);
 
     /// Prints a row of red blocks in the focused terminal, opens the preview of `a.txt`, and
     /// checks that the blocks show through the veil, faded towards the window's background.

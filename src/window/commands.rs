@@ -89,7 +89,7 @@ impl RutaWindow {
     }
 
     /// Runs `command` as if the keyboard were in `from`, or from where it is when `from` is
-    /// `None`. A box over the grid and the preview close first when `Transition::Command`
+    /// `None`. A box over the window and the preview close first when `Transition::Command`
     /// says so.
     fn run_command_from(
         &mut self,

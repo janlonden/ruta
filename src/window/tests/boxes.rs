@@ -1,4 +1,4 @@
-//! A box over the grid keeps the keyboard until it closes, from `docs/design.md`, section
+//! A box over the window keeps the keyboard until it closes, from `docs/design.md`, section
 //! "Command palette".
 
 use gpui::TestAppContext;

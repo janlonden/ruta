@@ -393,9 +393,9 @@ fn a_press_on_the_toolbar_that_is_not_a_double_click_moves_the_window() {
 }
 
 #[test]
-fn the_palettes_box_keeps_its_middle_on_the_grids_and_narrows_before_it_nears_an_edge() {
+fn the_palettes_box_keeps_its_middle_and_narrows_before_it_nears_an_edge() {
     let wide = PaletteRoom {
-        grid_middle: 676.,
+        middle: 676.,
         left_end: 0.,
         right_end: WINDOW,
         spacing: 8.,
@@ -409,7 +409,7 @@ fn the_palettes_box_keeps_its_middle_on_the_grids_and_narrows_before_it_nears_an
         }
     );
     let near_the_right = PaletteRoom {
-        grid_middle: 800.,
+        middle: 800.,
         left_end: 0.,
         right_end: 1000.,
         spacing: 8.,
@@ -423,7 +423,7 @@ fn the_palettes_box_keeps_its_middle_on_the_grids_and_narrows_before_it_nears_an
         }
     );
     let near_the_left = PaletteRoom {
-        grid_middle: 200.,
+        middle: 200.,
         left_end: 0.,
         right_end: 1000.,
         spacing: 8.,
@@ -442,7 +442,7 @@ fn the_palettes_box_keeps_its_middle_on_the_grids_and_narrows_before_it_nears_an
 fn the_palettes_box_keeps_the_spacing_from_the_window_buttons_at_the_left_end() {
     // macOS draws the window buttons up to 76 pixels from the left edge.
     let narrow = PaletteRoom {
-        grid_middle: 300.,
+        middle: 300.,
         left_end: 76.,
         right_end: 600.,
         spacing: 8.,

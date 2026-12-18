@@ -1,7 +1,7 @@
 //! The light and dark color sets, and how the color of a character cell resolves to RGB. This
 //! module is in the pure core. The defaults come from variant C of the look prototype, with grays
 //! close to the ones macOS uses and its blue as the accent. The grays of the terminals and of the
-//! boxes over the grid come from variant AB of the borderless prototype. They are Ruta's own
+//! boxes over the window come from variant AB of the borderless prototype. They are Ruta's own
 //! theme, and `themes` has the others.
 
 use alacritty_terminal::term::cell::{Cell, Flags};
@@ -20,7 +20,7 @@ pub(crate) struct Theme {
     /// The focused terminal and the preview, two steps brighter than the window.
     pub(crate) terminal_background: Rgb,
     /// The palette, the file search, the context menu, the confirmation and the problems with
-    /// the config file. The rename field, the sixth box over the grid, sits in a terminal's
+    /// the config file. The rename field, the sixth box over the window, sits in a terminal's
     /// title row on the terminal's background.
     pub(crate) box_background: Rgb,
     /// Text, and the parts of a label that matter most.
