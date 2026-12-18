@@ -17,12 +17,16 @@ use crate::actions::{
     SelectPreviousEntry,
 };
 use crate::list_view;
+use crate::look::parts::controls::{SegmentsHeight, segment, segments};
+use crate::look::parts::icon;
 use crate::look::{
-    self, ENTRY_PADDING, PART_GAP, ROW_CORNER, ROW_HEIGHT, SIDEBAR_INSET, SIDEBAR_RIGHT_INSET,
-    SIDEBAR_TOP_INSET,
+    self, ARROW_GAP, ENTRY_PADDING, Icon, PART_GAP, ROW_CORNER, SIDEBAR_INSET, SIDEBAR_RIGHT_INSET,
+    SIDEBAR_SWITCH_GAP, SIDEBAR_TOP_INSET,
 };
 use crate::pointer::Position;
-use crate::sidebar::{Effect, Line, Press, SelectedLine, ShownEntry, Sidebar, Target};
+use crate::sidebar::{
+    Effect, EntryMark, Line, Press, SelectedLine, ShownEntry, Sidebar, Target, View,
+};
 use crate::sidebar_listing::SidebarListing;
 use crate::typing::typed;
 
@@ -46,7 +50,7 @@ impl Render for DraggedEntry {
         // it left.
         look::root_text(look::box_over_grid(cx), cx)
             .debug_selector(|| "sidebar-dragged-entry".into())
-            .h(px(look::scaled(ROW_HEIGHT, cx)))
+            .h(px(look::control_height(cx)))
             .rounded(px(ROW_CORNER))
             .flex()
             .items_center()
@@ -58,6 +62,9 @@ impl Render for DraggedEntry {
             )
     }
 }
+
+/// The label of the file tree's segment in the sidebar's switch.
+const FILES_LABEL: &str = "Files";
 
 /// What the sidebar asks of the window.
 pub(crate) enum SidebarEvent {
@@ -177,6 +184,44 @@ impl SidebarView {
         self.change(|sidebar| sidebar.type_text(text, now), cx);
         cx.stop_propagation();
     }
+
+    /// The switch of the sidebar's two views at its top: "Files", and "Changes" with the number
+    /// of changed files. A click on a segment shows its view (`docs/design.md`, Sidebar).
+    fn render_switch(sidebar: &Sidebar, cx: &Context<Self>) -> gpui::Div {
+        let current = sidebar.view();
+        let views = [
+            (
+                View::FileTree,
+                SharedString::new_static(FILES_LABEL),
+                "sidebar-segment-files",
+            ),
+            (
+                View::ChangesList,
+                SharedString::from(Arc::clone(sidebar.changes_label())),
+                "sidebar-segment-changes",
+            ),
+        ];
+        let shown = views.map(|(view, label, selector)| {
+            segment(label, view == current, cx)
+                .flex_1()
+                .debug_selector(|| selector.into())
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        this.change(|sidebar| sidebar.switch_to(view), cx);
+                    }),
+                )
+        });
+        div()
+            .flex_none()
+            .pl(px(SIDEBAR_INSET))
+            .pr(px(SIDEBAR_RIGHT_INSET))
+            .pb(px(SIDEBAR_SWITCH_GAP))
+            .child(
+                segments(SegmentsHeight::Control, shown, cx)
+                    .debug_selector(|| "sidebar-switch".into()),
+            )
+    }
 }
 
 impl Focusable for SidebarView {
@@ -203,11 +248,11 @@ impl Render for SidebarView {
         } else {
             look::selection(&theme, theme.window_background)
         };
+        let switch = Self::render_switch(sidebar, cx);
         let count = lines.len();
-        let line_height = look::scaled(ROW_HEIGHT, cx);
-        let indent = look::sidebar_indent(window, cx);
+        let line_height = look::control_height(cx);
         let view = cx.entity();
-        let list = uniform_list("sidebar", count, move |range, _, _| {
+        let list = uniform_list("sidebar", count, move |range, _, cx| {
             let theme = &theme;
             range
                 .map(|line| {
@@ -237,7 +282,7 @@ impl Render for SidebarView {
                             shown,
                             theme,
                             (selected == Some(*index)).then_some(selection),
-                            indent,
+                            cx,
                         )),
                     }
                 })
@@ -261,6 +306,7 @@ impl Render for SidebarView {
             .flex_col()
             .pt(px(SIDEBAR_TOP_INSET))
             .pb(px(SIDEBAR_INSET))
+            .child(switch)
             .child(list)
             .children(message.map(|message| {
                 div()
@@ -315,9 +361,10 @@ fn render_entry(
     shown: &ShownEntry,
     theme: &crate::colors::Theme,
     selection: Option<Hsla>,
-    indent: f32,
+    cx: &App,
 ) -> gpui::Stateful<gpui::Div> {
     let text_color = theme.text(shown.dim);
+    let indent = look::sidebar_indent(cx);
     let hover = look::selection(theme, theme.window_background);
     let index = click.index;
     line.id(("sidebar-entry", index))
@@ -342,16 +389,7 @@ fn render_entry(
         .pl(px(ENTRY_PADDING + shown.depth as f32 * indent))
         .pr(px(ENTRY_PADDING))
         .gap(px(PART_GAP))
-        .child(
-            div()
-                .flex_none()
-                .text_color(look::hsla(theme.dim))
-                .when(shown.is_folder, |mark| {
-                    mark.debug_selector(move || format!("sidebar-arrow-{index}"))
-                        .on_mouse_down(MouseButton::Left, click.handler(true))
-                })
-                .child(SharedString::from(&shown.mark)),
-        )
+        .child(render_mark(&shown.mark, click, theme, cx))
         .child(
             // The name takes the room it needs first, so a change's folder is cut before it
             // (`docs/design.md`, Sidebar).
@@ -387,4 +425,42 @@ fn render_entry(
                         .child(SharedString::from(&counts.removed)),
                 )
         }))
+}
+
+/// What an entry shows before its name: a change's status letter, or in the file tree the
+/// arrow of a folder, or the room of one, and the icon of a folder or a file. A press on a
+/// folder's arrow opens or closes the folder.
+fn render_mark(
+    mark: &EntryMark,
+    click: &Click,
+    theme: &crate::colors::Theme,
+    cx: &App,
+) -> gpui::Div {
+    let index = click.index;
+    let dim = look::hsla(theme.dim);
+    let part = div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .text_color(dim)
+        .debug_selector(move || format!("sidebar-mark-{index}"));
+    let (arrow, shown) = match mark {
+        EntryMark::Status(status) => return part.child(SharedString::from(status)),
+        EntryMark::Folder { open } => (
+            Some(if *open { Icon::Down } else { Icon::Right }),
+            Icon::Folder,
+        ),
+        EntryMark::File => (None, Icon::File),
+    };
+    let arrow_width = px(look::parts::icon_size(cx));
+    part.gap(px(ARROW_GAP))
+        .child(match arrow {
+            Some(arrow) => div()
+                .flex_none()
+                .debug_selector(move || format!("sidebar-arrow-{index}"))
+                .on_mouse_down(MouseButton::Left, click.handler(true))
+                .child(icon(arrow, dim, cx)),
+            None => div().flex_none().w(arrow_width),
+        })
+        .child(icon(shown, dim, cx).debug_selector(move || format!("sidebar-icon-{index}")))
 }

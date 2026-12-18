@@ -9,9 +9,18 @@ use std::sync::Arc;
 use super::{Entry, Sidebar, VIEWS, View};
 use crate::git::{Area, Change};
 
-/// The mark before an open folder's name. Its width sets the file tree's indent, because a
-/// folder's children start under the folder's name.
-pub(crate) const OPEN_FOLDER_MARK: &str = "▾";
+/// What an entry shows before its name.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum EntryMark {
+    /// The status letter of a change.
+    Status(Arc<str>),
+    /// The arrow and the icon of a folder of the file tree. The arrow points down while the
+    /// folder is open.
+    Folder { open: bool },
+    /// The icon of a file of the file tree, after the room of an arrow, so it lines up with a
+    /// folder's icon.
+    File,
+}
 
 /// One line of the sidebar's list.
 #[derive(Clone, Debug, PartialEq)]
@@ -54,10 +63,8 @@ impl SelectedLine {
 pub(crate) struct ShownEntry {
     /// How deep a file lies in the tree. A change has depth 0.
     pub(crate) depth: usize,
-    /// The status letter of a change, or the chevron of a folder.
-    pub(crate) mark: Arc<str>,
-    /// Whether the entry is a folder.
-    pub(crate) is_folder: bool,
+    /// What the row shows before the name.
+    pub(crate) mark: EntryMark,
     /// The file's name in the file tree, or the change's path, as a drag shows it.
     pub(crate) text: Arc<str>,
     /// The file's name, which the row shows first.
@@ -88,7 +95,7 @@ impl Sidebar {
         &self.lines[self.state.view as usize]
     }
 
-    /// The toolbar's label of the changes list.
+    /// The label of the changes list in the sidebar's switch.
     pub(crate) fn changes_label(&self) -> &Arc<str> {
         &self.changes_label.0
     }
@@ -146,8 +153,7 @@ fn shown_entry(entry: &Entry) -> ShownEntry {
     match entry {
         Entry::Change(change) => ShownEntry {
             depth: 0,
-            mark: change.status.to_string().into(),
-            is_folder: false,
+            mark: EntryMark::Status(change.status.to_string().into()),
             text: match &change.from {
                 Some(from) => format!("{} → {}", from.display(), change.path.display()).into(),
                 None => change.path.display().to_string().into(),
@@ -164,12 +170,11 @@ fn shown_entry(entry: &Entry) -> ShownEntry {
             let name = file_name(&file.path);
             ShownEntry {
                 depth: file.depth,
-                mark: match (file.is_folder, expanded) {
-                    (true, true) => OPEN_FOLDER_MARK.into(),
-                    (true, false) => "▸".into(),
-                    (false, _) => " ".into(),
+                mark: if file.is_folder {
+                    EntryMark::Folder { open: *expanded }
+                } else {
+                    EntryMark::File
                 },
-                is_folder: file.is_folder,
                 text: Arc::clone(&name),
                 name,
                 folder_and_old_path: None,
@@ -203,11 +208,8 @@ fn folder_and_old_path(change: &Change) -> Option<Arc<str>> {
     }
 }
 
-/// The toolbar's label of the changes list while the number of changed files has one digit.
-pub(crate) const SHORTEST_CHANGES_LABEL: &str = "Changes 0";
-
-/// The toolbar's label of the changes list: "Changes" and the number of changed files. The
-/// toolbar draws it on every frame, so it is made once for each listing.
+/// The label of the changes list in the sidebar's switch: "Changes" and the number of changed
+/// files. The sidebar draws it on every frame, so it is made once for each listing.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ChangesLabel(Arc<str>);
 

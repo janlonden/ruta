@@ -507,7 +507,7 @@ impl RutaWindow {
 
     /// The size of the grid in pixels, as `render` lays it out.
     fn grid_size_on_screen(&self, window: &Window, cx: &App) -> gpui::Size<Pixels> {
-        self.grid_frame(self.sidebar_widths(window, cx).0, cx)
+        self.grid_frame(self.sidebar_width(window, cx), cx)
             .grid_size(window.viewport_size())
     }
 
@@ -1248,7 +1248,7 @@ impl Render for RutaWindow {
             .map(|(id, rect)| self.render_terminal(id, rect, cx))
             .collect();
         let can_drag = self.arrangement.can_drag();
-        let (sidebar_width, labels_width) = self.sidebar_widths(window, cx);
+        let sidebar_width = self.sidebar_width(window, cx);
         let grid_frame = self.grid_frame(sidebar_width, cx);
         let grid_padding = grid_frame.padding();
         div()
@@ -1263,7 +1263,7 @@ impl Render for RutaWindow {
             .map(|root| look::root_text(root, cx))
             .flex()
             .flex_col()
-            .child(self.render_toolbar(minimized, labels_width, window, cx))
+            .child(self.render_toolbar(minimized, sidebar_width, window, cx))
             .child(
                 div()
                     .flex_1()

@@ -16,7 +16,6 @@ use crate::colors::{Theme, mix};
 use crate::config::{self, KeyLabel};
 use crate::markdown::task::Gap;
 use crate::markdown::{Heading, LargeHeading};
-use crate::sidebar::OPEN_FOLDER_MARK;
 use crate::terminal_size::TextInsets;
 use crate::themes::{Appearance, ThemeMode};
 use crate::{font_size, settings, theme_trial};
@@ -85,6 +84,8 @@ const WINDOW_BUTTONS_X: f32 = SIDEBAR_INSET + ENTRY_PADDING;
 const WINDOW_BUTTON_SIZE: f32 = 14.;
 /// The toolbar never gets below this height, because the macOS window buttons need it.
 const TOOLBAR_MINIMUM: f32 = 40.;
+/// The space between the zoom button that macOS draws and the sidebar button.
+const SIDEBAR_BUTTON_GAP: f32 = PADDING;
 /// The width from the left edge of the close button to the right edge of the zoom button.
 /// macOS 26 and later draw buttons 14 pixels wide, with 23 pixels from one button's left edge
 /// to the next. Earlier versions draw smaller buttons, which leaves a wider gap after them.
@@ -94,8 +95,8 @@ const WINDOW_BUTTONS_SPAN: f32 = 60.;
 /// after it as the items of the toolbar have between them.
 pub(crate) const TOOLBAR_INSET_MACOS: f32 = WINDOW_BUTTONS_X + WINDOW_BUTTONS_SPAN + BAR_ITEM_GAP;
 /// How far the toolbar's content starts from the left edge where no window buttons sit at its
-/// left end: in macOS full screen, on Linux and on Windows. The sidebar's labels then start
-/// where the text of the sidebar's entries starts (`docs/design.md`, Look).
+/// left end: in macOS full screen, on Linux and on Windows. The folder then may start where
+/// the content of the sidebar's entries starts (`docs/design.md`, Look).
 pub(crate) const TOOLBAR_INSET: f32 = SIDEBAR_INSET + ENTRY_PADDING;
 /// The width of each of the minimize, maximize and close buttons that Ruta draws at the
 /// toolbar's right end on Windows, as Windows 11 draws them in a title bar.
@@ -111,12 +112,11 @@ pub(crate) const WINDOW_BUTTON_FONT: &str = "Segoe Fluent Icons";
 pub(crate) const CLOSE_BUTTON_HOVER: Rgb = crate::colors::rgb(0x00c4_2b1c);
 /// The glyph of the close button under the pointer, white on the red as in Windows 11.
 pub(crate) const CLOSE_BUTTON_HOVER_GLYPH: Rgb = crate::colors::rgb(0x00ff_ffff);
-/// The space between the items of a row at the top: the sidebar's two labels and the items
-/// in the middle of the toolbar, the entries of the minimized bar, and the field and the
+/// The space between the items of a row at the top: the items in the middle of the toolbar, the entries of the minimized bar, and the field and the
 /// labels of a terminal's search row.
 pub(crate) const BAR_ITEM_GAP: f32 = 20.;
-/// The space at the ends of each part of the toolbar: after the sidebar's labels, and at both
-/// ends of the middle, of the minimized bar and of the pills. Two items of neighbouring parts
+/// The space at the ends of each part of the toolbar: at both ends of the middle, of the
+/// minimized bar and of the pills. Two items of neighbouring parts
 /// are then as far apart as two items of one part (`docs/design.md`, Toolbar).
 pub(crate) const BAR_PART_PADDING: f32 = BAR_ITEM_GAP / 2.;
 /// The space between the last pill's box and the toolbar's right end. It is how far the
@@ -126,8 +126,7 @@ pub(crate) const TOOLBAR_END_INSET: f32 = 2. * GAP;
 /// The space after the toolbar's last part while no pill shows. With that part's
 /// `BAR_PART_PADDING`, its last text ends where a pill's text would end.
 pub(crate) const TOOLBAR_TEXT_END: f32 = TOOLBAR_END_INSET + PADDING - BAR_PART_PADDING;
-/// The largest part of the toolbar's width right of the sidebar's labels that the minimized
-/// bar takes.
+/// The largest part of the toolbar's width right of the sidebar that the minimized bar takes.
 pub(crate) const MINIMIZED_BAR_MAX_WIDTH: f32 = 0.5;
 /// The widest a minimized terminal's title shows whole in the minimized bar at the default
 /// font size: 24 characters of SF Mono at 12 pixels, which are 178.03 wide.
@@ -251,6 +250,13 @@ pub(crate) const SIDEBAR_TOP_INSET: f32 = GAP;
 /// terminal, it puts the entries as far from the grid as two terminals are from each other
 /// (`docs/design.md`, Look).
 pub(crate) const SIDEBAR_RIGHT_INSET: f32 = GAP;
+/// The space under the sidebar's switch: what a terminal's title row has more than a control,
+/// so the first entry starts level with the terminals' text (`docs/design.md`, Sidebar).
+pub(crate) const SIDEBAR_SWITCH_GAP: f32 = TITLE_ROW_EXTRA;
+/// The space between the arrow of a file tree's entry and its icon. A level's indent is the
+/// arrow's width and this, so a folder's children start their arrow under the folder's icon
+/// (`docs/design.md`, Sidebar).
+pub(crate) const ARROW_GAP: f32 = GAP;
 /// The space between the left or right edge of a sidebar entry or heading and its content.
 pub(crate) const ENTRY_PADDING: f32 = 8.;
 /// The space between the parts of a title, an entry or an action: a mark, a text, a key and
@@ -394,8 +400,6 @@ pub(crate) const TEXT_WEIGHT: FontWeight = FontWeight::NORMAL;
 pub(crate) const BOLD_TEXT_WEIGHT: FontWeight = FontWeight::BOLD;
 /// The weight of a terminal's title in its title row.
 pub(crate) const TITLE_WEIGHT: FontWeight = FontWeight::MEDIUM;
-/// The weight of the sidebar's label in the toolbar that names the current view.
-pub(crate) const CURRENT_VIEW_LABEL_WEIGHT: FontWeight = FontWeight::MEDIUM;
 /// The weight of the current one of a few options in a row: a value of a selected choice in
 /// the settings sheet, and "Light" or "Dark" in "Choose theme".
 pub(crate) const CURRENT_OPTION_WEIGHT: FontWeight = FontWeight::MEDIUM;
@@ -779,12 +783,26 @@ pub(crate) fn character_width(window: &Window, cx: &App) -> Pixels {
         .map_or(px(FALLBACK_CHARACTER_CELL_WIDTH), |advance| advance.width)
 }
 
-/// How far each level of the file tree is indented: the box of an open folder's mark in the
-/// one font at the font size, and `PART_GAP`. So a folder's children start their mark where
-/// the folder's name starts, at every font size. A text element rounds its width up to a whole
-/// pixel, so the mark's box is its advance rounded up.
-pub(crate) fn sidebar_indent(window: &Window, cx: &App) -> f32 {
-    text_box_width(OPEN_FOLDER_MARK, TEXT_WEIGHT, window, cx) + PART_GAP
+/// How far each level of the file tree is indented: the arrow, an icon wide, and `ARROW_GAP`.
+pub(crate) fn sidebar_indent(cx: &App) -> f32 {
+    parts::icon_size(cx) + ARROW_GAP
+}
+
+/// Where the sidebar button's box starts from the window's left edge: after the window buttons
+/// on macOS, and elsewhere where its icon sits one inset from the edge.
+fn sidebar_button_x(window_buttons: bool, cx: &App) -> f32 {
+    if window_buttons {
+        WINDOW_BUTTONS_X + WINDOW_BUTTONS_SPAN + SIDEBAR_BUTTON_GAP
+    } else {
+        PADDING - (control_height(cx) - parts::icon_size(cx)) / 2.
+    }
+}
+
+/// The space that the window buttons and the sidebar button take at the toolbar's left end,
+/// with a box's spacing after the sidebar button. The sidebar is at least this wide
+/// (`docs/design.md`, Toolbar).
+pub(crate) fn toolbar_buttons_width(window_buttons: bool, cx: &App) -> f32 {
+    sidebar_button_x(window_buttons, cx) + control_height(cx) + BOX_SPACING
 }
 
 /// The width of `text` in the one font at the font size and `weight`, as a text element draws

@@ -11,8 +11,8 @@ use super::*;
 use crate::actions::ShowChangesList;
 use crate::colors::Theme;
 use crate::look::{
-    self, ENTRY_PADDING, GAP, PART_GAP, ROW_CORNER, ROW_HEIGHT, SIDEBAR_INSET, SIDEBAR_TOP_INSET,
-    SIDEBAR_WIDTH,
+    self, ARROW_GAP, ENTRY_PADDING, GAP, PART_GAP, ROW_CORNER, SIDEBAR_INSET, SIDEBAR_SWITCH_GAP,
+    SIDEBAR_TOP_INSET, SIDEBAR_WIDTH,
 };
 use crate::testing::write;
 
@@ -23,16 +23,22 @@ struct Rows {
     height: f32,
     width: f32,
     character: f32,
+    icon: f32,
 }
 
 impl Rows {
     fn of(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) -> Rows {
         cx.update_window(window.into(), |_, window, cx| Rows {
-            // The row of the sidebar and the grid starts a gap above the toolbar's bottom.
-            top: look::toolbar_height(cx) - GAP + SIDEBAR_TOP_INSET,
-            height: look::scaled(ROW_HEIGHT, cx),
+            // The row of the sidebar and the grid starts a gap above the toolbar's bottom, and
+            // the lines start under the switch.
+            top: look::toolbar_height(cx) - GAP
+                + SIDEBAR_TOP_INSET
+                + look::control_height(cx)
+                + SIDEBAR_SWITCH_GAP,
+            height: look::control_height(cx),
             width: look::scaled(SIDEBAR_WIDTH, cx),
             character: look::text_width("m", FontWeight::NORMAL, window, cx),
+            icon: look::parts::icon_size(cx),
         })
         .unwrap()
     }
@@ -42,8 +48,14 @@ impl Rows {
         top..top + self.height
     }
 
-    /// Where an entry's text starts, after its one-character mark.
-    fn text_start(&self) -> f32 {
+    /// Where the name of an entry of the file tree starts, after the room of an arrow and the
+    /// icon.
+    fn file_text_start(&self) -> f32 {
+        SIDEBAR_INSET + ENTRY_PADDING + self.icon + ARROW_GAP + self.icon + PART_GAP
+    }
+
+    /// Where the name of a change starts, after its one-character status letter.
+    fn change_text_start(&self) -> f32 {
         SIDEBAR_INSET + ENTRY_PADDING + self.character + PART_GAP
     }
 }
@@ -150,7 +162,7 @@ fn a_name_too_long_for_its_row_in_the_file_tree_ends_in_an_ellipsis() {
             ellipsis_at(
                 &image,
                 End::End,
-                rows.text_start()..rows.width,
+                rows.file_text_start()..rows.width,
                 line,
                 rows.character,
                 background
@@ -182,11 +194,11 @@ fn a_change_shows_its_file_name_first_and_its_folder_dim_after_it_with_its_start
         dump(&image, &format!("sidebar-deep-change-{index}"));
         let theme = theme(&mut cx);
         let background = background_of(&image, &line);
-        let name_end = rows.text_start() + 8. * rows.character;
+        let name_end = rows.change_text_start() + 8. * rows.character;
         assert!(
             area_has(
                 &image,
-                rows.text_start()..name_end,
+                rows.change_text_start()..name_end,
                 line.clone(),
                 close_to(theme.foreground)
             ),

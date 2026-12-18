@@ -2,12 +2,12 @@
 
 use super::*;
 
-/// SF Mono at 12 pixels, whose labels end 218 pixels from the left on macOS, in a window of
-/// 1100 pixels.
+/// SF Mono at 12 pixels, with buttons that take 218 pixels at the toolbar's left end, in a
+/// window of 1100 pixels.
 const ROOM: Room = Room {
     character: 7.4,
     default: 260.,
-    labels: 218.,
+    buttons: 218.,
     window: 1100.,
 };
 
@@ -27,13 +27,13 @@ fn a_saved_width_is_that_many_characters() {
 }
 
 #[test]
-fn the_sidebar_is_never_narrower_than_its_labels_or_20_characters() {
+fn the_sidebar_is_never_narrower_than_the_buttons_or_20_characters() {
     assert_eq!(shown(Some(10), ROOM), 218.);
-    let short_labels = Room {
-        labels: 100.,
+    let few_buttons = Room {
+        buttons: 100.,
         ..ROOM
     };
-    assert_eq!(shown(Some(10), short_labels), 148.);
+    assert_eq!(shown(Some(10), few_buttons), 148.);
 }
 
 #[test]
@@ -62,16 +62,16 @@ fn a_drag_sets_the_nearest_whole_number_of_characters() {
 }
 
 #[test]
-fn a_drag_stops_at_the_labels_and_at_half_the_window() {
+fn a_drag_stops_at_the_buttons_and_at_half_the_window() {
     // 218 pixels need 29.5 characters.
     assert_eq!(dragged(0., ROOM), 30);
     // Half the window holds 74.3 characters.
     assert_eq!(dragged(1000., ROOM), 74);
-    let short_labels = Room {
-        labels: 100.,
+    let few_buttons = Room {
+        buttons: 100.,
         ..ROOM
     };
-    assert_eq!(dragged(50., short_labels), 20);
+    assert_eq!(dragged(50., few_buttons), 20);
 }
 
 #[test]
