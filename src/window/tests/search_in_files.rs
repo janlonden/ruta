@@ -14,13 +14,11 @@ use crate::testing::write;
 fn found(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<String> {
     window
         .read_with(cx, |this, cx| {
-            let Some(view) = this.search_in_files() else {
+            let Some(search) = this.search_in_files(cx) else {
                 return Vec::new();
             };
             let mut path = PathBuf::new();
-            let mut found: Vec<String> = view
-                .read(cx)
-                .search()
+            let mut found: Vec<String> = search
                 .rows()
                 .filter_map(|row| match row {
                     Row::Heading { path: heading, .. } => {
@@ -115,7 +113,7 @@ fn enter_opens_the_preview_at_the_line_and_esc_gives_the_keyboard_to_the_termina
     assert_eq!(marked_line(&window, &mut cx).unwrap().line, 3);
     assert!(
         window
-            .read_with(&cx, |this, _| this.search_in_files().is_none())
+            .read_with(&cx, |this, cx| this.search_in_files(cx).is_none())
             .unwrap()
     );
 
@@ -137,7 +135,8 @@ fn outside_a_repo_the_walk_of_the_folder_finds_the_line(cx: &mut TestAppContext)
 }
 
 /// Screenshots of the search in files, in the window of 720 by 360 logical pixels with the
-/// sidebar. The box spans x = 70 to 650, and the text of a match's row starts at x = 127.
+/// sidebar. The palette's box spans x = 264 to 712, and the text of a match's row starts at
+/// x = 331.
 mod screenshots {
     use super::*;
     use crate::actions::SearchInFiles;
@@ -154,17 +153,17 @@ mod screenshots {
         dispatch(&mut cx, window, SearchInFiles);
         type_field(&mut cx, window, "needle");
         wait_until("the search finds the line", &mut cx, window, |this, cx| {
-            this.search_in_files()
-                .is_some_and(|view| view.read(cx).search().rows().count() == 2)
+            this.search_in_files(cx)
+                .is_some_and(|search| search.rows().count() == 2)
         });
         let image = screenshot(&mut cx, window);
         dump(&image, "search-in-files");
         let theme = Theme::light();
-        // The row of the match, under the heading row of the file. The box runs from 288 to
-        // 689, in the middle of the grid beside the sidebar.
-        let row = 152.0..174.0;
-        let before_the_match = 333.0..480.0;
-        let the_match = 485.0..528.0;
+        // The row of the match, from 100 to 132 under the heading row of the file, in the
+        // palette's box on the middle of the grid beside the sidebar.
+        let row = 108.0..124.0;
+        let before_the_match = 333.0..476.0;
+        let the_match = 488.0..528.0;
         assert!(area_has(
             &image,
             before_the_match.clone(),
@@ -200,8 +199,8 @@ fn a_files_folder_is_as_far_from_its_name_in_the_file_search_as_in_a_heading(
     wait_for("the file search finds the file", &mut cx, |cx| {
         window
             .read_with(cx, |this, cx| {
-                this.file_search()
-                    .is_some_and(|view| view.read(cx).search().matches().count() == 1)
+                this.file_search(cx)
+                    .is_some_and(|search| search.matches().count() == 1)
             })
             .unwrap()
     });

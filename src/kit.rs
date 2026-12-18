@@ -133,7 +133,7 @@ pub(crate) fn follow_look(cx: &mut App) {
     let size = gpui::px(look::font_size(cx));
     // The preview and the field that renames a terminal sit on the focused terminal's
     // background, so a selection in them has the color of a selection in a terminal. The fields
-    // of the palette and the file search share Kit's one theme, so they get that color too.
+    // of the palette and the other lists share Kit's one theme, so they get that color too.
     let sheet = look::hsla(theme.terminal_background);
     let colors = [
         sheet,

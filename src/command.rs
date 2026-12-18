@@ -75,9 +75,9 @@ pub(crate) enum Command {
     ShowIgnoredFiles,
     /// Closes every folder of the file tree.
     CloseAllFolders,
-    /// Opens the file search over the grid.
+    /// Opens the command palette on Files.
     FindFile,
-    /// Opens the search in files over the grid.
+    /// Opens the command palette on In files.
     SearchInFiles,
     CopyPath,
     OpenInEditor,
@@ -161,7 +161,7 @@ pub(crate) enum Scope {
     Terminal,
     /// In the sidebar, and in the preview over the grid.
     Sidebar,
-    /// In the command palette, the file search and the context menu.
+    /// In the command palette and the context menu.
     Palette,
     /// In the preview, which is inside `Sidebar`.
     Preview,

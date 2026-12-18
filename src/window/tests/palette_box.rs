@@ -79,6 +79,52 @@ fn the_open_field_takes_the_palette_fields_place_and_the_box_lies_on_the_grids_m
     }
 }
 
+#[gpui::test]
+fn files_and_in_files_show_in_the_palettes_box_and_the_count_ends_12_from_its_edge(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("palette-box-files");
+    testing::write(&folder, "a.txt", "needle\n");
+    let (window, mut cx) = open(&folder, cx);
+    cx.simulate_resize(size(px(1100.), px(700.)));
+    wait_for("the sidebar follows the folder", &mut cx, |cx| {
+        super::sidebar::root(&window, cx).as_deref() == Some(folder.as_path())
+    });
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        let at = format!("at size {font_size}");
+        press("cmd-shift-p", &mut cx);
+        let all = bounds("palette-box", &mut cx);
+        press("escape", &mut cx);
+        for keys in ["cmd-p", "cmd-shift-f"] {
+            press(keys, &mut cx);
+            let scope = bounds("palette-box", &mut cx);
+            assert_eq!(
+                (scope.origin, scope.size.width),
+                (all.origin, all.size.width),
+                "{keys} {at}"
+            );
+        }
+        cx.simulate_input("needle");
+        wait_for("the search counts the line", &mut cx, |cx| {
+            cx.debug_bounds("palette-count").is_some()
+                && window
+                    .read_with(cx, |this, cx| {
+                        this.palette().unwrap().read(cx).palette().count()
+                    })
+                    .unwrap()
+                    .as_deref()
+                    == Some("1 in 1 file")
+        });
+        assert_near(
+            all.right() - bounds("palette-count", &mut cx).right(),
+            12.,
+            &format!("the count {at}"),
+        );
+        press("escape", &mut cx);
+    }
+}
+
 /// With an empty query the scope All shows the heading "Terminals", the window's one terminal,
 /// the heading "Commands" and then "New terminal" with its key.
 const NEW_TERMINAL_ROW: usize = 3;

@@ -137,19 +137,19 @@ The list over the **Toolbar**, opened from the **Palette field**, that finds a *
 _Avoid_: Launcher, command menu
 
 **Scope**:
-Which entries the **Command palette** shows: All, Terminals or Commands. All shows each kind under a heading. Tab and Shift+Tab move between the scopes, and the query stays.
+Which entries the **Command palette** shows: All, Terminals, Commands, Files (the **File search**) or In files (the **Search in files**). All shows each kind under a heading, the files only for a query. Tab and Shift+Tab move between the scopes, and the query stays.
 _Avoid_: Tab, filter, mode
 
 **File search**:
-The list over the **Grid** that finds a file of the **Focused terminal**'s file tree by letters of its path, and opens it in the **Preview**.
+The **Scope** Files of the **Command palette**, which finds a file of the **Focused terminal**'s file tree by letters of its path, and opens it in the **Preview**. All shows its best five matches for a query.
 _Avoid_: Quick open, fuzzy finder, go to file
 
 **Search in files**:
-The list over the **Grid** that finds the lines with a plain-text query in the files of the **Focused terminal**'s file tree, grouped by file, and opens the file of a line in the **Preview** at that line.
+The **Scope** In files of the **Command palette**, which finds the lines with a plain-text query in the files of the **Focused terminal**'s file tree, grouped by file, and opens the file of a line in the **Preview** at that line.
 _Avoid_: Grep, find in files, global search
 
 **Box over the grid**:
-One of twelve things the window draws over the **Grid**. On every platform these are the **Command palette**, the **File search**, the **Search in files**, the **Context menu**, the field that renames a **Terminal**, the **Settings sheet**, the **Welcome**, "Choose theme" and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's notifications in Ruta, and the "About Ruta" dialog. The first eight have the keyboard while they are open. Opening one of those eight closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
+One of ten things the window draws over the **Grid**. On every platform these are the **Command palette**, the **Context menu**, the field that renames a **Terminal**, the **Settings sheet**, the **Welcome**, "Choose theme" and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's notifications in Ruta, and the "About Ruta" dialog. The first six have the keyboard while they are open. Opening one of those six closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
 _Avoid_: Popup, modal, overlay
 
 **Sidebar**:
