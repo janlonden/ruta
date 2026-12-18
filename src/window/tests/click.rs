@@ -5,7 +5,7 @@
 use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, point};
 
 use super::*;
-use crate::look::{self, ROW_HEIGHT};
+use crate::look;
 use crate::sidebar::View;
 use crate::testing::write;
 
@@ -70,7 +70,7 @@ fn a_double_click_opens_the_preview_of_a_file_and_the_diff_of_a_change(cx: &mut 
     click("preview-Close", 1, &mut cx);
     assert_eq!(preview_path(&window, &mut cx), None);
 
-    click("sidebar-label-changes", 1, &mut cx);
+    click("sidebar-segment-changes", 1, &mut cx);
     assert_eq!(
         window
             .read_with(&cx, |this, cx| this.sidebar(cx).view())
@@ -238,7 +238,7 @@ fn a_move_of_the_selection_by_keyboard_scrolls_it_into_view(cx: &mut TestAppCont
     cx.run_until_parked();
     assert_eq!(selected(&window, &mut cx).as_deref(), Some("f01.txt"));
     let row = window
-        .read_with(&cx, |_, cx| look::scaled(ROW_HEIGHT, cx))
+        .read_with(&cx, |_, cx| look::control_height(cx))
         .unwrap();
     assert!(wheeled > row);
     // The second entry is at the top of the list.

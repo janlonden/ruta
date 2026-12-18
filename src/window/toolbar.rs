@@ -25,29 +25,34 @@ use crate::toolbar::{self, Commands, Fit, Pill, PillWidths, Sizes, ToolbarPress,
 use crate::updates;
 
 impl RutaWindow {
-    /// The toolbar at the top of the window: the sidebar's two labels in `labels_width` above the
-    /// sidebar, the focused terminal's folder in the middle, and the minimized bar of
-    /// `minimized` at the right end, with the update pill, the notifications pill and on
-    /// Windows the window buttons after it. A press on it moves, maximizes or restores the
-    /// window as `toolbar::press` says. The caller passes `minimized` to `shown_titles` first.
+    /// The toolbar at the top of the window: the focused terminal's folder in the middle, which
+    /// may reach over the sidebar of `sidebar_width`, and the minimized bar of `minimized` at
+    /// the right end, with the update pill, the notifications pill and on Windows the window
+    /// buttons after it. A press on it moves, maximizes or restores the window as
+    /// `toolbar::press` says. The caller passes `minimized` to `shown_titles` first.
     pub(super) fn render_toolbar(
         &self,
         minimized: Vec<MinimizedTerminal>,
-        labels_width: f32,
+        sidebar_width: f32,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let dim = look::hsla(look::theme(cx).dim);
         let sidebar_shown = self.sidebar_state(cx).shown;
         let inset = inset(window);
-        let left_width = if sidebar_shown { labels_width } else { inset };
+        // Over the sidebar the middle may reach until its folder starts at the inset.
+        let reach_start = inset - BAR_PART_PADDING;
+        let left_width = if sidebar_shown {
+            sidebar_width.max(reach_start)
+        } else {
+            inset
+        };
         let folder = self.focused_folder_label(cx);
         let branch = self.branch_label(cx).map(Arc::clone);
         let titles = self.shown_titles.titles();
         let update_label = updates::offer(cx).map(|offer| SharedString::from(offer.pill_label()));
         let room = f32::from(window.viewport_size().width) - left_width;
-        let over_sidebar =
-            sidebar_shown.then(|| labels_width - self.sidebar_labels_end(window, cx));
+        let over_sidebar = sidebar_shown.then_some(left_width - reach_start);
         let fit = measured_fit(
             Shown {
                 folder: folder.as_deref(),
@@ -94,14 +99,7 @@ impl RutaWindow {
             .child(
                 div()
                     .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(BAR_ITEM_GAP))
-                    .pl(px(inset))
-                    .when(sidebar_shown, |left| {
-                        left.w(px(left_width - fit.over_sidebar.unwrap_or(0.)))
-                            .children(self.render_sidebar_labels(cx))
-                    }),
+                    .w(px(left_width - fit.over_sidebar.unwrap_or(0.))),
             )
             .child(
                 div()
@@ -276,10 +274,16 @@ fn notifications_buttons() -> PillButtons {
     }
 }
 
+/// Whether the system draws the window buttons at the toolbar's left end: on macOS, out of
+/// full screen.
+pub(super) fn has_window_buttons_at_left(window: &Window) -> bool {
+    cfg!(target_os = "macos") && !window.is_fullscreen()
+}
+
 /// Where the toolbar's content starts from the window's left edge: after the window buttons
 /// on macOS, which full screen hides.
 pub(super) fn inset(window: &Window) -> f32 {
-    if cfg!(target_os = "macos") && !window.is_fullscreen() {
+    if has_window_buttons_at_left(window) {
         TOOLBAR_INSET_MACOS
     } else {
         TOOLBAR_INSET
@@ -360,8 +364,8 @@ struct Shown<'a> {
 }
 
 /// What the toolbar shows of `shown` in `room`, the width right of the sidebar, and
-/// `over_sidebar`, the width between the sidebar's labels and its right edge or `None` while
-/// the sidebar hides, from the measured widths of its items, with the keys that bind in the
+/// `over_sidebar`, the width over the sidebar that the middle may take or `None` while the
+/// sidebar hides, from the measured widths of its items, with the keys that bind in the
 /// element of `within`.
 fn measured_fit(
     shown: Shown,
