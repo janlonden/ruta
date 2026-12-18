@@ -536,66 +536,41 @@ fn a_press_on_the_toolbar_that_is_not_a_double_click_moves_the_window() {
 }
 
 #[test]
-fn the_palettes_box_keeps_its_middle_and_narrows_before_it_nears_an_edge() {
+fn the_palettes_box_lies_on_the_windows_middle_and_narrows_before_it_nears_an_edge() {
     let wide = PaletteRoom {
-        middle: 676.,
-        left_end: 0.,
-        right_end: WINDOW,
+        window: WINDOW,
         spacing: 8.,
     }
     .palette_box(580.);
     assert_eq!(
         wide,
         Across {
-            left: 386.,
+            left: 260.,
             width: 580.
         }
     );
-    let near_the_right = PaletteRoom {
-        middle: 800.,
-        left_end: 0.,
-        right_end: 1000.,
-        spacing: 8.,
-    }
-    .palette_box(580.);
-    assert_eq!(
-        near_the_right,
-        Across {
-            left: 608.,
-            width: 384.
-        }
-    );
-    let near_the_left = PaletteRoom {
-        middle: 200.,
-        left_end: 0.,
-        right_end: 1000.,
-        spacing: 8.,
-    }
-    .palette_box(580.);
-    assert_eq!(
-        near_the_left,
-        Across {
-            left: 8.,
-            width: 384.
-        }
-    );
-}
-
-#[test]
-fn the_palettes_box_keeps_the_spacing_from_the_window_buttons_at_the_left_end() {
-    // macOS draws the window buttons up to 76 pixels from the left edge.
     let narrow = PaletteRoom {
-        middle: 300.,
-        left_end: 76.,
-        right_end: 600.,
+        window: 400.,
         spacing: 8.,
     }
     .palette_box(580.);
     assert_eq!(
         narrow,
         Across {
-            left: 84.,
-            width: 432.
+            left: 8.,
+            width: 384.
+        }
+    );
+    let too_narrow = PaletteRoom {
+        window: 10.,
+        spacing: 8.,
+    }
+    .palette_box(580.);
+    assert_eq!(
+        too_narrow,
+        Across {
+            left: 5.,
+            width: 0.
         }
     );
 }

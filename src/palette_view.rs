@@ -1,4 +1,4 @@
-//! The command palette over the Toolbar. This module is in the shell. The view shows the field,
+//! The command palette under the Toolbar. This module is in the shell. The view shows the field,
 //! the row of scopes, the rows and the footer, takes the keys, and emits the entry that runs,
 //! which the window carries out after it closes the palette, or the file that the Preview
 //! opens. Its child `settings_rows` draws the rows of the settings and carries out what the
@@ -53,7 +53,7 @@ pub(crate) enum PaletteEvent {
     Dismiss,
 }
 
-/// The command palette over the Toolbar, with the reading of the files and the search in
+/// The command palette under the Toolbar, with the reading of the files and the search in
 /// files behind its scopes Files and In files.
 pub(crate) struct PaletteView {
     palette: Palette,
@@ -281,8 +281,8 @@ pub(crate) fn palette_frame(rows: usize, beside: f32, window: &Window, cx: &mut 
         .overflow_hidden()
 }
 
-/// The query field a control high on the Palette field's place, with the search icon where
-/// the rows have theirs, and `end` at its right end.
+/// The query field a control high at the top of the box, with the search icon where the rows
+/// have theirs, and `end` at its right end.
 pub(crate) fn palette_field(
     query: &QueryField,
     end: Option<AnyElement>,

@@ -1,7 +1,8 @@
 //! The Command palette's box at font size 12 and 16, from `docs/design.md`, section "Command
-//! palette": it opens over the Toolbar with its field on the Palette field and its middle on the
-//! window's middle, a row's icon lies under the field's icon and its key ends 12 from the box's
-//! edge, and the box shows at most 12 rows, headings counted.
+//! palette": it opens 24 under the Toolbar on the window's middle with its own field at its top,
+//! the Palette field stays as it is and a click on it closes the palette, a row's icon lies under
+//! the field's icon and its key ends 12 from the box's edge, and the box shows at most 12 rows,
+//! headings counted.
 
 use gpui::{Bounds, TestAppContext};
 
@@ -18,10 +19,6 @@ fn wide_window(name: &str, cx: &mut TestAppContext) -> VisualTestContext {
     cx
 }
 
-fn middle(bounds: Bounds<Pixels>) -> f32 {
-    f32::from(bounds.center().x)
-}
-
 /// The debug selector of the palette's row or heading at `index`, when one shows there.
 fn shown_row(index: usize, cx: &mut VisualTestContext) -> Option<Bounds<Pixels>> {
     let row: &'static str = format!("palette-row-{index}").leak();
@@ -29,46 +26,108 @@ fn shown_row(index: usize, cx: &mut VisualTestContext) -> Option<Bounds<Pixels>>
     cx.debug_bounds(row).or_else(|| cx.debug_bounds(heading))
 }
 
+/// The keys that open the palette on each scope, and "Choose theme" from the palette and from
+/// the row "Theme for dark" of Settings, each with what the test types after them.
+const OPENED: [(&str, &str, &str); 8] = [
+    ("All", "cmd-shift-p", ""),
+    ("Terminals", "cmd-shift-p tab", ""),
+    ("Commands", "cmd-shift-p tab tab", ""),
+    ("Files", "cmd-p", ""),
+    ("In files", "cmd-shift-f", ""),
+    ("Settings", "cmd-,", ""),
+    ("Choose theme", "cmd-shift-p", "choose theme"),
+    ("Choose theme from Settings", "cmd-,", "theme for dark"),
+];
+
+/// Opens the palette as `keys` and `typed` of `OPENED` say.
+fn open_palette(keys: &str, typed: &str, cx: &mut VisualTestContext) {
+    press(keys, cx);
+    if !typed.is_empty() {
+        type_line(typed, cx);
+    }
+}
+
 #[gpui::test]
-fn the_open_field_takes_the_palette_fields_place_and_the_box_lies_on_the_windows_middle(
+fn the_box_starts_24_under_the_toolbar_on_the_windows_middle_in_every_scope_and_in_choose_theme(
     cx: &mut TestAppContext,
 ) {
     let mut cx = wide_window("palette-box-place", cx);
     for font_size in SIZES {
         set_font_size(font_size, &mut cx);
-        let at = format!("at size {font_size}");
-        let field = bounds("palette-field", &mut cx);
-        press("cmd-shift-p", &mut cx);
-        let open = bounds("palette-query", &mut cx);
-        assert_eq!(open.top(), field.top(), "the open field's top {at}");
-        assert_eq!(
-            open.size.height, field.size.height,
-            "the open field's height {at}"
-        );
-        assert_near(open.center().x, middle(field), &format!("its middle {at}"));
-        let palette = bounds("palette-box", &mut cx);
-        assert_near(palette.center().x, 550., &format!("the box's middle {at}"));
-        assert_near(
-            palette.size.width,
-            (BOX_WIDTH * font_size / 12.).round(),
-            &format!("the box's width {at}"),
-        );
-        assert_near(
-            open.top() - palette.top(),
-            4.,
-            &format!("the box over the field {at}"),
-        );
-        assert_near(
-            open.left() - palette.left(),
-            4.,
-            &format!("the box left of the field {at}"),
-        );
-        assert_near(
-            palette.right() - open.right(),
-            4.,
-            &format!("the box right of the field {at}"),
-        );
-        press("escape", &mut cx);
+        for (shown, keys, typed) in OPENED {
+            let at = format!("in {shown} at size {font_size}");
+            let toolbar = bounds("toolbar", &mut cx);
+            open_palette(keys, typed, &mut cx);
+            let palette = bounds("palette-box", &mut cx);
+            assert_near(
+                palette.top() - toolbar.bottom(),
+                24.,
+                &format!("the box under the toolbar {at}"),
+            );
+            assert_near(palette.center().x, 550., &format!("the box's middle {at}"));
+            assert_near(
+                palette.size.width,
+                (BOX_WIDTH * font_size / 12.).round(),
+                &format!("the box's width {at}"),
+            );
+            let field = bounds("palette-query", &mut cx);
+            assert_near(
+                field.top() - palette.top(),
+                4.,
+                &format!("the field at the box's top {at}"),
+            );
+            assert_near(
+                field.left() - palette.left(),
+                4.,
+                &format!("the box left of the field {at}"),
+            );
+            assert_near(
+                palette.right() - field.right(),
+                4.,
+                &format!("the box right of the field {at}"),
+            );
+            press("escape escape", &mut cx);
+        }
+    }
+}
+
+#[gpui::test]
+fn the_palette_field_keeps_its_bounds_while_the_palette_is_open(cx: &mut TestAppContext) {
+    let mut cx = wide_window("palette-box-field", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        for (shown, keys, typed) in OPENED {
+            let at = format!("in {shown} at size {font_size}");
+            let closed = bounds("palette-field", &mut cx);
+            open_palette(keys, typed, &mut cx);
+            assert_eq!(bounds("palette-field", &mut cx), closed, "{at}");
+            press("escape escape", &mut cx);
+        }
+    }
+}
+
+#[gpui::test]
+fn a_click_on_the_palette_field_closes_the_open_palette_and_gives_the_keyboard_back(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open(&testing::folder("palette-box-field-click"), cx);
+    cx.simulate_resize(size(px(1100.), px(700.)));
+    let terminal = focused(&window, &mut cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        for (shown, keys, typed) in OPENED {
+            let at = format!("in {shown} at size {font_size}");
+            open_palette(keys, typed, &mut cx);
+            click("palette-field", 1, &mut cx);
+            assert!(!palette_is_open(&window, &mut cx), "the palette {at}");
+            assert!(
+                window
+                    .read_with(&cx, |this, _| this.theme_picker().is_none())
+                    .unwrap(),
+                "Choose theme {at}"
+            );
+            assert!(has_keyboard(&window, terminal, &mut cx), "{at}");
+        }
     }
 }
 
@@ -118,28 +177,19 @@ fn files_and_in_files_show_in_the_palettes_box_and_the_count_ends_12_from_its_ed
     }
 }
 
-#[cfg(target_os = "macos")]
 #[gpui::test]
-fn in_a_narrow_window_the_box_keeps_8_from_the_window_buttons(cx: &mut TestAppContext) {
+fn in_a_narrow_window_the_box_keeps_8_from_the_windows_edges_also_beside_the_window_buttons(
+    cx: &mut TestAppContext,
+) {
     let (_window, mut cx) = open_without_sidebar(&testing::folder("palette-box-narrow"), cx);
-    cx.simulate_resize(size(px(600.), px(700.)));
+    cx.simulate_resize(size(px(500.), px(700.)));
     for font_size in SIZES {
         set_font_size(font_size, &mut cx);
         let at = format!("at size {font_size}");
-        let grid = bounds("grid", &mut cx);
         press("cmd-shift-p", &mut cx);
         let palette = bounds("palette-box", &mut cx);
-        let buttons_end = crate::look::window_buttons_end(true);
-        assert_near(
-            palette.left(),
-            buttons_end + 8.,
-            &format!("the box's left {at}"),
-        );
-        assert_near(
-            palette.center().x,
-            middle(grid),
-            &format!("the box's middle {at}"),
-        );
+        assert_near(palette.left(), 8., &format!("the box's left {at}"));
+        assert_near(palette.right(), 492., &format!("the box's right {at}"));
         press("escape", &mut cx);
     }
 }
@@ -189,7 +239,9 @@ fn a_rows_icon_lies_under_the_fields_icon_at_12_and_its_key_ends_12_from_the_box
 
 #[gpui::test]
 fn the_box_shows_at_most_12_rows_headings_counted(cx: &mut TestAppContext) {
+    // 700 high, the box at size 16 has room for 10 rows under the toolbar.
     let mut cx = wide_window("palette-box-rows", cx);
+    cx.simulate_resize(size(px(1100.), px(800.)));
     for font_size in SIZES {
         set_font_size(font_size, &mut cx);
         press("cmd-shift-p", &mut cx);
@@ -466,7 +518,7 @@ fn in_a_short_window_problems_of_rows_out_of_view_take_no_room_from_the_rows_of_
             .last()
             .unwrap();
         assert!(last.0 < 9, "a row with a problem shows {at}");
-        let left = height - 8. - f32::from(bounds("palette-box", &mut cx).bottom());
+        let left = height - 24. - f32::from(bounds("palette-box", &mut cx).bottom());
         let row = (32. * font_size / 12.).round();
         assert!(
             left < row,

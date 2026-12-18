@@ -2,7 +2,7 @@
 //! with the Sidebar shown, at font size 12 and 16, and cover the Sidebar where they reach it
 //! (`docs/design.md`, Look).
 
-use gpui::{Bounds, Modifiers, TestAppContext, point};
+use gpui::{Bounds, Modifiers, MouseButton, TestAppContext, point};
 
 use super::system::{SIZES, set_font_size};
 use super::*;
@@ -73,12 +73,9 @@ fn sheet_width(
 }
 
 /// The width of the Command palette's box at `font_size`: 580 at the default font size, and
-/// narrower where it would come within 8 of the window's sides or of the macOS window buttons.
+/// narrower where it would come within 8 of the window's sides.
 fn palette_width(font_size: f32, cx: &mut VisualTestContext) -> f32 {
-    let middle = window_width(cx) / 2.;
-    let left_end = crate::look::window_buttons_end(cfg!(target_os = "macos"));
-    let room = (middle - left_end - 8.).min(middle - 8.);
-    (580. * font_size / 12.).round().min(2. * room)
+    (580. * font_size / 12.).round().min(window_width(cx) - 16.)
 }
 
 #[gpui::test]
@@ -331,4 +328,57 @@ fn a_click_on_the_sidebars_veil_closes_the_preview_and_reaches_no_entry(cx: &mut
     assert_eq!(preview(&window, &mut cx), None);
     assert!(sidebar_has_keyboard(&window, &mut cx));
     assert_eq!(selected(&window, &mut cx), first);
+}
+
+/// Review 16 found that a press within the sidebar's edge, over the veiled sidebar, started a
+/// drag of the sidebar's width and left the preview open.
+#[gpui::test]
+fn a_press_on_the_sidebars_edge_under_the_veil_closes_the_preview_and_keeps_the_width(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("over-window-sidebar-edge", &[("a.txt", "a\n")]);
+    // The sheet in the middle of a window 1600 wide leaves the sidebar's edge.
+    let (window, mut cx) = window_of(&repo, 1600., cx);
+    open_from_file_search(&window, &mut cx);
+    let sidebar = bounds("sidebar", &mut cx);
+    let on_edge = point(sidebar.right() - px(2.), sidebar.center().y);
+    cx.simulate_mouse_move(on_edge, None, Modifiers::default());
+    cx.simulate_mouse_down(on_edge, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(
+        on_edge + point(px(60.), px(0.)),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    cx.simulate_mouse_up(
+        on_edge + point(px(60.), px(0.)),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    cx.run_until_parked();
+    assert_eq!(preview(&window, &mut cx), None);
+    assert_eq!(bounds("sidebar", &mut cx).size.width, sidebar.size.width);
+}
+
+/// Review 16 found the problems box on the window's middle reaching into the footer of the
+/// preview beside the grid. Beside the panel it lies on the terminals' middle.
+#[gpui::test]
+fn beside_the_preview_the_problems_box_sits_on_the_terminals_middle_and_leaves_the_panel(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("over-window-problems-beside", &[("a.txt", "a\n")]);
+    let (window, mut cx) = window_of(&repo, 1600., cx);
+    open_from_file_search(&window, &mut cx);
+    cx.dispatch_action(crate::actions::ShowPreviewBeside);
+    change_config("[grid]\ncolumns = 2\n", &mut cx);
+    let (problems, terminal) = (bounds("problems", &mut cx), focused_box(&window, &mut cx));
+    let panel = bounds("preview-panel", &mut cx);
+    assert_eq!(
+        problems.size.width, terminal.size.width,
+        "{problems:?} {terminal:?}"
+    );
+    assert!(
+        (f32::from(problems.center().x - terminal.center().x)).abs() <= 0.5,
+        "{problems:?} {terminal:?}"
+    );
+    assert!(problems.right() <= panel.left(), "{problems:?} {panel:?}");
 }
