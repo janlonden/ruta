@@ -33,7 +33,7 @@ The one size, in pixels, that draws all text in every window. It is the size in 
 _Avoid_: Zoom, text size, scale
 
 **Theme**:
-The colors of one appearance, light or dark, under a name: the window, the backgrounds of the terminals and of the boxes over the grid, the text, the dim text, the accent, the cursor and the 16 colors. A name can have a theme for light, one for dark, or both, as Catppuccin has Latte and Mocha. The config file names one theme for light and one for dark. Ruta ships its own theme "Ruta" and seven others, and the user adds theme files. The code's `Theme` is one appearance's colors, and a `ThemeFile` holds the themes of one name. While "Choose theme" is open, every window shows the selected theme on trial in place of the config file's.
+The colors of one appearance, light or dark, under a name: the window, the backgrounds of the terminals and of the boxes over the window, the text, the dim text, the accent, the cursor and the 16 colors. A name can have a theme for light, one for dark, or both, as Catppuccin has Latte and Mocha. The config file names one theme for light and one for dark. Ruta ships its own theme "Ruta" and seven others, and the user adds theme files. The code's `Theme` is one appearance's colors, and a `ThemeFile` holds the themes of one name. While "Choose theme" is open, every window shows the selected theme on trial in place of the config file's.
 _Avoid_: Color scheme, palette, preview (for a theme on trial)
 
 **Theme on trial**:
@@ -109,7 +109,7 @@ The row at the top of the window with the sidebar button, the **Palette field**,
 _Avoid_: Title bar, header, tab bar
 
 **Palette field**:
-The field in the middle of the **Toolbar**, on the middle of the **Grid**. It shows the **Focused terminal**'s folder and branch and the key of the **Command palette**, and a click on it opens the **Command palette**.
+The field in the middle of the **Toolbar**, on the middle of the window, as wide as what it shows while there is room. It shows the **Focused terminal**'s folder and branch and the key of the **Command palette**, and a click on it opens the **Command palette**.
 _Avoid_: Omni field, search bar, address bar
 
 **Shelf**:
@@ -133,7 +133,7 @@ The **Terminals** of one window: their rectangles on the **Grid**, the **Minimiz
 _Avoid_: Layout, workspace
 
 **Command palette**:
-The list over the **Toolbar**, opened from the **Palette field**, that finds a **Terminal**, a command or a setting by part of its name in one of its **Scopes**. It gives the terminal the keyboard, restoring a **Minimized terminal**, runs the command, or changes the setting in its row and writes it into the config file.
+The list under the **Toolbar**, on the middle of the window, opened from the **Palette field**, that finds a **Terminal**, a command or a setting by part of its name in one of its **Scopes**. It gives the terminal the keyboard, restoring a **Minimized terminal**, runs the command, or changes the setting in its row and writes it into the config file.
 _Avoid_: Launcher, command menu
 
 **Scope**:
@@ -148,8 +148,8 @@ _Avoid_: Quick open, fuzzy finder, go to file
 The **Scope** In files of the **Command palette**, which finds the lines with a plain-text query in the files of the **Focused terminal**'s file tree, grouped by file, and opens the file of a line in the **Preview** at that line.
 _Avoid_: Grep, find in files, global search
 
-**Box over the grid**:
-One of nine things the window draws over the **Grid**. On every platform these are the **Command palette**, the **Context menu**, the field that renames a **Terminal**, the **Welcome**, "Choose theme" and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's notifications in Ruta, and the "About Ruta" dialog. The first five have the keyboard while they are open. Opening one of those five closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
+**Box over the window**:
+One of nine things the window draws over the **Grid**, and over the **Sidebar** where it reaches it. The ones that aren't drawn at the pointer or on a **Terminal** sit on the window's middle. On every platform these are the **Command palette**, the **Context menu**, the field that renames a **Terminal**, the **Welcome**, "Choose theme" and the problems with the config file. Only Linux draws the other three there: the confirmation before a running command or a terminal ends, the question whether to turn on Claude Code's notifications in Ruta, and the "About Ruta" dialog. The first five have the keyboard while they are open. Opening one of those five closes the one that was open. Closing one gives the keyboard back to where it was when the first of them opened: a **Terminal**, the **Sidebar** or the **Preview**.
 _Avoid_: Popup, modal, overlay
 
 **Sidebar**:
@@ -165,15 +165,15 @@ The staged, unstaged and untracked files, with their added and removed line coun
 _Avoid_: Git panel, status
 
 **Search row**:
-The row with a field that finds text, a note with the current match's place and the number of matches or that nothing matches, and a "close" label. A **Terminal**'s sits at its bottom, finds text in its scrollback and screen, and belongs to that one terminal. The **Preview**'s sits under its header and finds text in the file it shows. Neither is a **Box over the grid**.
+The row with a field that finds text, a note with the current match's place and the number of matches or that nothing matches, and a "close" label. A **Terminal**'s sits at its bottom, finds text in its scrollback and screen, and belongs to that one terminal. The **Preview**'s sits under its header and finds text in the file it shows. Neither is a **Box over the window**.
 _Avoid_: Find bar, search bar, search box, overlay
 
 **Preview**:
-The view that shows a file or a diff from the **Sidebar**, a file from the **File search** or the **Search in files**, or a file whose path a **Terminal**'s text shows. It shows in one of two places: over the grid, a sheet over the middle of the **Grid** with the terminals drawn behind a veil, or beside the grid, a panel at the window's right that the **Grid** gives way to. Its header shows the file's name and folder and the close button, and a footer under its body holds its other actions. It is not a **Box over the grid**.
+The view that shows a file or a diff from the **Sidebar**, a file from the **File search** or the **Search in files**, or a file whose path a **Terminal**'s text shows. It shows in one of two places: over the window, a sheet on the window's middle under the **Toolbar**, with the **Sidebar** and the terminals drawn behind a veil, or beside the grid, a panel at the window's right that the **Grid** gives way to. Its header shows the file's name and folder and the close button, and a footer under its body holds its other actions. It is not a **Box over the window**.
 _Avoid_: Viewer, popup
 
 **Welcome**:
-The box over the **Grid**, in the shape of the **Command palette**, that the first launch shows once: the things that matter most, each with its key from the config file, then "Turn on Claude Code's notifications in Ruta" while the palette offers it, "Open settings" and "Close". "Show welcome" in the palette shows it again. It is a **Box over the grid**, so Esc closes it and gives the keyboard back.
+The **Box over the window** in the shape of the **Command palette**, that the first launch shows once: the things that matter most, each with its key from the config file, then "Turn on Claude Code's notifications in Ruta" while the palette offers it, "Open settings" and "Close". "Show welcome" in the palette shows it again. It is a **Box over the window**, so Esc closes it and gives the keyboard back.
 _Avoid_: Onboarding, first-run screen, tour, splash
 
 **Rendered Markdown**:
