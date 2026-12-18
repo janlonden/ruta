@@ -566,9 +566,11 @@ fn a_query_while_no_window_is_connected_gets_no_answer_and_one_while_a_window_is
             .iter()
             .all(|event| !matches!(event, FeedEvent::Terminal(Event::PtyWrite(_))))
     );
+    // `head` now waits for the 5 bytes of the reply, because a loaded machine can take
+    // longer than the second above to bring it back.
     second.input(
         shell,
-        b"printf '\\033[c'; head -c 64 > answered; touch done\r",
+        b"stty min 1 time 0; printf '\\033[c'; head -c 5 > answered; touch done\r",
     );
     let mut replies = Vec::new();
     wait_for("the window's output state answers the query", || {
