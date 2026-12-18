@@ -108,6 +108,10 @@ pub(crate) enum Command {
     PaletteDismiss,
     /// Shows the list of the other appearance in "Choose theme".
     PaletteOtherAppearance,
+    /// Shows the next scope of the command palette.
+    PaletteNextScope,
+    /// Shows the scope before in the command palette.
+    PalettePreviousScope,
     SidebarSelectNext,
     SidebarSelectPrevious,
     /// Opens the selected folder, or moves into it.
@@ -279,7 +283,7 @@ const NO_RESTORE: Description = Description::new("", "", "", "");
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 83] = [
+    pub(crate) const ALL: [Command; 85] = [
         Command::CommandPalette,
         Command::NewTerminal,
         Command::NewTerminalInFolder,
@@ -354,6 +358,8 @@ impl Command {
         Command::PaletteRun,
         Command::PaletteDismiss,
         Command::PaletteOtherAppearance,
+        Command::PaletteNextScope,
+        Command::PalettePreviousScope,
         Command::SidebarSelectNext,
         Command::SidebarSelectPrevious,
         Command::SidebarOpenFolder,
@@ -419,6 +425,8 @@ impl Command {
                 | Command::PaletteRun
                 | Command::PaletteDismiss
                 | Command::PaletteOtherAppearance
+                | Command::PaletteNextScope
+                | Command::PalettePreviousScope
                 | Command::SidebarSelectNext
                 | Command::SidebarSelectPrevious
                 | Command::SidebarOpenFolder
@@ -460,7 +468,9 @@ impl Command {
             | Command::PaletteSelectPrevious
             | Command::PaletteRun
             | Command::PaletteDismiss
-            | Command::PaletteOtherAppearance => Scope::Palette,
+            | Command::PaletteOtherAppearance
+            | Command::PaletteNextScope
+            | Command::PalettePreviousScope => Scope::Palette,
             Command::ClosePreview
             | Command::ToggleMarkdownSource
             | Command::ToggleSideBySideDiff => Scope::Preview,
@@ -500,6 +510,26 @@ impl Command {
             | Command::ShowPreviewBeside
             | Command::ShowPreviewOver => Scope::Window,
         }
+    }
+
+    /// Whether a key that both commands have could run only one of them. Commands whose
+    /// scopes don't overlap never collide. Neither do the command that changes the palette's
+    /// scope and the one that switches the list of "Choose theme", because the row of scopes and
+    /// that switch never show in one box, and GPUI hands a key that one box doesn't take to the
+    /// next binding of the key.
+    pub(crate) fn collides_with(self, other: Command) -> bool {
+        let tab_in_one_box = |a, b| {
+            matches!(
+                (a, b),
+                (
+                    Command::PaletteNextScope | Command::PalettePreviousScope,
+                    Command::PaletteOtherAppearance
+                )
+            )
+        };
+        self.scope().overlaps(other.scope())
+            && !tab_in_one_box(self, other)
+            && !tab_in_one_box(other, self)
     }
 
     /// Whether the window runs the command when its action reaches the window. The sidebar's
@@ -849,6 +879,18 @@ impl Command {
                 "Show the themes of the other appearance",
                 "tab",
                 "tab",
+            ),
+            Command::PaletteNextScope => Description::new(
+                "palette-next-scope",
+                "Show the next scope of the palette",
+                "tab",
+                "tab",
+            ),
+            Command::PalettePreviousScope => Description::new(
+                "palette-previous-scope",
+                "Show the scope before in the palette",
+                "shift-tab",
+                "shift-tab",
             ),
             Command::SidebarSelectNext => Description::new(
                 "sidebar-select-next",

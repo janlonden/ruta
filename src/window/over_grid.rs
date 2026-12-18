@@ -38,7 +38,9 @@ pub(super) type OverGridTransition = Transition<OpenBox, SubscribedView<PreviewV
 
 /// Where the window draws a box over the grid.
 pub(super) enum Drawn {
-    /// Near the top of the window, as the palette is drawn.
+    /// Over the Toolbar with its field on the Palette field, as the command palette is drawn.
+    Palette(AnyView),
+    /// Near the top of the grid, as the file search is drawn.
     List(AnyView),
     /// In the middle of the grid, as the settings sheet is drawn.
     Sheet(AnyView),
@@ -63,7 +65,10 @@ impl OpenBox {
     /// so a new kind of box names both in one place.
     fn drawn_with_focus(&self, in_place: bool, cx: &App) -> (Drawn, FocusHandle) {
         match self {
-            OpenBox::Palette(subscribed) => list(subscribed, cx),
+            OpenBox::Palette(subscribed) => {
+                let (view, focus) = view_with_focus(subscribed, cx);
+                (Drawn::Palette(view), focus)
+            }
             OpenBox::FileSearch(subscribed) => list(subscribed, cx),
             OpenBox::SearchInFiles(subscribed) => list(subscribed, cx),
             OpenBox::Welcome(subscribed) => list(subscribed, cx),
@@ -76,7 +81,7 @@ impl OpenBox {
     }
 }
 
-/// A box whose view is drawn near the top of the window, with its focus handle.
+/// A box whose view is drawn near the top of the grid, with its focus handle.
 fn list<V: Render + Focusable>(subscribed: &SubscribedView<V>, cx: &App) -> (Drawn, FocusHandle) {
     let (view, focus) = view_with_focus(subscribed, cx);
     (Drawn::List(view), focus)

@@ -18,7 +18,7 @@ use crate::look::{
     PADDING, PART_GAP, TEXT_WEIGHT,
 };
 use crate::shelf;
-use crate::status::MinimizedTerminal;
+use crate::status::TitledTerminal;
 
 impl RutaWindow {
     /// Takes a terminal out of the grid. Its shell keeps running.
@@ -58,7 +58,7 @@ impl RutaWindow {
     /// `minimized` to `shown_titles` first.
     pub(super) fn render_shelf(
         &self,
-        mut minimized: Vec<MinimizedTerminal>,
+        mut minimized: Vec<TitledTerminal>,
         width: f32,
         window: &Window,
         cx: &mut Context<Self>,
@@ -184,7 +184,7 @@ pub(super) struct ShownTitles {
 impl ShownTitles {
     /// Takes the titles of `minimized`. A title that it has in the same font keeps its shown
     /// text, and another is measured and cut.
-    pub(super) fn follow(&mut self, minimized: &[MinimizedTerminal], window: &Window, cx: &App) {
+    pub(super) fn follow(&mut self, minimized: &[TitledTerminal], window: &Window, cx: &App) {
         let font = (look::font(cx), look::font_size(cx));
         if self.font.as_ref() != Some(&font) {
             self.whole.clear();

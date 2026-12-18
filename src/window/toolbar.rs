@@ -24,6 +24,12 @@ use crate::status::Mark;
 use crate::toolbar::{self, ButtonForm, ButtonWidths, Field, Sizes, ToolbarPress, Wanted};
 use crate::updates;
 
+/// How far the Toolbar's controls lie under the window's top edge: in the middle of the
+/// Toolbar.
+pub(super) fn control_top(cx: &App) -> f32 {
+    (look::toolbar_height(cx) - look::control_height(cx)) / 2.
+}
+
 impl RutaWindow {
     /// The Toolbar at the top of the window: the sidebar button, the Palette field on the
     /// middle of the grid beside a sidebar of `sidebar_width`, and at the right end the
@@ -70,7 +76,7 @@ impl RutaWindow {
             notifications: offers_notifications.then(|| notifications_button().width(window, cx)),
         };
         let fit = toolbar::fit(&wanted, &sizes);
-        let top = (look::toolbar_height(cx) - control) / 2.;
+        let top = control_top(cx);
         let shown = FieldText {
             folder,
             branch,

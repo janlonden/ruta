@@ -26,7 +26,7 @@ use crate::preview::{Preview, Search};
 use crate::shell_host::Listener;
 use crate::shell_host_connection::connect_to_test_host;
 use crate::sidebar::Entry;
-use crate::status::MinimizedTerminal;
+use crate::status::TitledTerminal;
 use crate::testing::{self, png, sh};
 
 mod at_a_line;
@@ -55,6 +55,7 @@ mod minimized;
 mod mouse;
 mod other_boxes;
 mod palette;
+mod palette_box;
 mod preview_search;
 mod reload;
 mod reopen;
@@ -318,10 +319,7 @@ fn folder_of(
         .unwrap()
 }
 
-fn minimized(
-    window: &WindowHandle<RutaWindow>,
-    cx: &mut VisualTestContext,
-) -> Vec<MinimizedTerminal> {
+fn minimized(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Vec<TitledTerminal> {
     window
         .read_with(cx, |this, _| this.arrangement().minimized_terminals())
         .unwrap()

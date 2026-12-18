@@ -171,7 +171,7 @@ impl Render for ConfirmationView {
             );
         // The confirmation is drawn apart from the window's own view, so it sets the font
         // itself. It covers the window, so a click can't take the keyboard away from it. It
-        // lies where the palette lies (`docs/design.md`, Look).
+        // lies where the file search lies (`docs/design.md`, Look).
         at_list_place(div(), grid_insets(window, cx))
             .items_start()
             .id("confirmation")

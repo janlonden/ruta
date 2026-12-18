@@ -142,7 +142,7 @@ impl RutaWindow {
 /// A terminal's mark. Idle, running and attention are dots: hollow when idle, filled with the
 /// accent when running and yellow for attention. The ended mark is a red cross for a failed
 /// command and a green check for a finished one, drawn as lines so it reads without color.
-pub(super) fn render_mark(mark: Mark, theme: &Theme) -> AnyElement {
+pub(crate) fn render_mark(mark: Mark, theme: &Theme) -> AnyElement {
     let fill = match mark {
         Mark::Idle => None,
         Mark::Running => Some(theme.accent),

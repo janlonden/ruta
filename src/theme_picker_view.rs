@@ -16,7 +16,7 @@ use crate::list_view::{
     ListEmitter, QueryField, confirmed_on_click, frame_with, query_line, row, with_list_keys,
     with_wheel,
 };
-use crate::look::{self, Button, ButtonWeight, CapsOn, ROW_GAP};
+use crate::look::{self, Button, ButtonWeight, CapsOn, ROW_GAP, ROW_HEIGHT};
 use crate::settings;
 use crate::theme_picker::{self, Kept, ThemePicker};
 use crate::theme_trial::{self, Change};
@@ -51,8 +51,9 @@ pub(crate) fn keep(kept: &Kept, window_appearance: Appearance, cx: &mut App) {
     }
 }
 
-/// Where "Choose theme" lies: in the palette's place, or in the settings sheet's place, with a
-/// "Back" button that gives the sheet back (`docs/design.md`, Settings sheet).
+/// Where "Choose theme" lies: at the place of a list, as from the palette, or in the settings
+/// sheet's place, with a "Back" button that gives the sheet back (`docs/design.md`, Settings
+/// sheet).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Place {
     Palette,
@@ -250,7 +251,7 @@ impl Render for ThemePickerView {
         let query_line = query_line(&self.query, Some(appearances), back, window, cx);
         frame_with(query_line, rows, note, &theme, cx)
             .map(|picker| with_list_keys(picker, cx))
-            .map(|picker| with_wheel(picker, cx))
+            .map(|picker| with_wheel(picker, ROW_HEIGHT, cx))
             .on_action(cx.listener(|view, _: &OtherAppearance, window, cx| {
                 let other = view.picker.appearance().other();
                 view.show_appearance(other, window, cx);

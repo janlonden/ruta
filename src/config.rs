@@ -634,7 +634,7 @@ impl Config {
                 parsed[..index]
                     .iter()
                     .filter(move |(first, _, other)| {
-                        other == strokes && first.scope().overlaps(command.scope())
+                        other == strokes && first.collides_with(*command)
                     })
                     .map(move |(first, _, _)| {
                         Problem::of_key(

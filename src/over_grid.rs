@@ -420,6 +420,8 @@ fn closes_preview(command: Command, keyboard: Keyboard, place: Place) -> bool {
         | Command::PaletteRun
         | Command::PaletteDismiss
         | Command::PaletteOtherAppearance
+        | Command::PaletteNextScope
+        | Command::PalettePreviousScope
         | Command::ClosePreview
         | Command::ToggleMarkdownSource
         | Command::ToggleSideBySideDiff => false,

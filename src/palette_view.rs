@@ -1,19 +1,26 @@
-//! The command palette over the grid. This module is in the shell. The view shows the list and
-//! takes the keys, and emits the entry that runs, which the window carries out after it closes
-//! the palette.
+//! The command palette over the Toolbar. This module is in the shell. The view shows the field,
+//! the row of scopes, the rows and the footer, takes the keys, and emits the entry that runs,
+//! which the window carries out after it closes the palette.
 
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, SharedString, Window,
-    prelude::*,
+    AnyElement, App, Context, Div, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton,
+    Render, Stateful, Window, div, prelude::*, px,
 };
 
+use crate::actions::{NextScope, PALETTE_CONTEXT, PreviousScope};
+use crate::colors::Theme;
+use crate::command::{Command, Platform};
 use crate::list::{Scroll, shown_rows};
 use crate::list_view::{
-    ListEmitter, QueryField, chosen_on_click, frame, row, with_label_and_key, with_list_keys,
-    with_wheel,
+    ListEmitter, QueryField, chosen_on_click, with_fill, with_list_keys, with_wheel,
 };
-use crate::look;
-use crate::palette::{Entry, Palette, Target};
+use crate::look::parts::{controls, icon};
+use crate::look::{
+    self, BOX_SPACING, CapsOn, GAP, GROUP_HEADING_WEIGHT, Icon, LIST_PADDING, PADDING,
+    PALETTE_FOOTER_HEIGHT, PALETTE_PART_GAP, PALETTE_ROW_HEIGHT, PALETTE_ROW_PADDING,
+};
+use crate::palette::{Entry, Palette, Row, Scope, Target};
+use crate::{settings, text_field};
 
 /// What the command palette asks of the window.
 pub(crate) enum PaletteEvent {
@@ -21,7 +28,7 @@ pub(crate) enum PaletteEvent {
     Dismiss,
 }
 
-/// The command palette over the grid.
+/// The command palette over the Toolbar.
 pub(crate) struct PaletteView {
     palette: Palette,
     query: QueryField,
@@ -30,16 +37,13 @@ pub(crate) struct PaletteView {
 impl EventEmitter<PaletteEvent> for PaletteView {}
 
 impl PaletteView {
-    /// A palette of `entries`.
-    pub(crate) fn new(entries: Vec<Entry>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let query = QueryField::new("Run a command", window, cx);
-        PaletteView {
-            palette: Palette::new(entries),
-            query,
-        }
+    /// A view of `palette`, whose query is empty.
+    pub(crate) fn new(palette: Palette, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let query = QueryField::new(palette.scope().placeholder(), window, cx);
+        PaletteView { palette, query }
     }
 
-    /// The palette's query, matches and selection.
+    /// The palette's scope, query, rows and selection.
     #[cfg(all(test, unix))]
     pub(crate) fn palette(&self) -> &Palette {
         &self.palette
@@ -49,6 +53,232 @@ impl PaletteView {
     #[cfg(all(test, unix))]
     pub(crate) fn query(&self) -> &QueryField {
         &self.query
+    }
+
+    /// Shows the scope that `change` gives the palette, with the query it has.
+    fn change_scope(
+        &mut self,
+        change: impl FnOnce(Palette) -> Palette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.palette = change(std::mem::take(&mut self.palette));
+        let placeholder = self.palette.scope().placeholder();
+        self.query.set_placeholder(placeholder, window, cx);
+        cx.notify();
+    }
+
+    /// The query field a control high on the Palette field's place, with the search icon
+    /// where the rows have theirs.
+    fn render_field(&self, theme: &Theme, window: &Window, cx: &mut App) -> Div {
+        look::typing_field(cx)
+            .debug_selector(|| "palette-query".into())
+            .mx(px(LIST_PADDING))
+            .mt(px(LIST_PADDING))
+            .flex()
+            .items_center()
+            .gap(px(PALETTE_PART_GAP))
+            .px(px(PALETTE_ROW_PADDING))
+            .child(
+                div()
+                    .debug_selector(|| "palette-query-icon".into())
+                    .flex_none()
+                    .flex()
+                    .child(icon(Icon::Search, look::hsla(theme.dim), cx)),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "query-field".into())
+                    .flex_1()
+                    .min_w_0()
+                    .child(self.query.field(window, cx)),
+            )
+    }
+
+    /// The row of scopes, with the one that shows tinted. A click on a scope shows it, and the
+    /// query field keeps the keyboard.
+    fn render_scopes(&self, cx: &mut Context<Self>) -> Div {
+        let shown = self.palette.scope();
+        div()
+            .flex_none()
+            .flex()
+            .mx(px(LIST_PADDING))
+            .my(px(GAP))
+            .children(Scope::ALL.map(|scope| {
+                controls::scope(scope.label(), scope == shown, cx)
+                    .debug_selector(move || format!("palette-scope-{}", scope.label()))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |view, _, window, cx| {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                            view.change_scope(|palette| palette.with_scope(scope), window, cx);
+                        }),
+                    )
+            }))
+    }
+
+    /// The row of `entry` at `index` of the rows: its icon or mark one inset from the box's
+    /// edge, its label and dim note, and its key ending one inset from the box's edge.
+    fn render_entry(
+        index: usize,
+        selected: bool,
+        entry: &Entry,
+        theme: &Theme,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let lead: Option<AnyElement> = match entry.mark {
+            Some(mark) => Some(crate::window::render_mark(mark, theme)),
+            None => icon_of(entry.target)
+                .map(|shown| icon(shown, look::hsla(theme.dim), cx).into_any_element()),
+        };
+        let label = div().min_w_0().truncate().child(entry.label.clone());
+        // A terminal's title is text that a program sets, so it keeps the one font.
+        let label = if entry.mark.is_some() {
+            label
+        } else {
+            look::label_text(label, cx)
+        };
+        let row = div()
+            .id(("palette-row", index))
+            .debug_selector(move || format!("palette-row-{index}"))
+            .flex()
+            .items_center()
+            .gap(px(PALETTE_PART_GAP))
+            .h(px(look::scaled(PALETTE_ROW_HEIGHT, cx)))
+            .px(px(PALETTE_ROW_PADDING))
+            .child(
+                div()
+                    .debug_selector(move || format!("palette-lead-{index}"))
+                    .flex_none()
+                    .flex()
+                    .justify_center()
+                    .w(px(look::icon_size(cx)))
+                    .children(lead),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .gap(px(PALETTE_PART_GAP))
+                    .child(label)
+                    .children(entry.note.map(|note| {
+                        look::label_text(div(), cx)
+                            .flex_none()
+                            .text_color(look::hsla(theme.dim))
+                            .child(note)
+                    })),
+            )
+            .children(entry.key.as_ref().map(|key| {
+                look::key_caps(key, CapsOn::Surface, cx)
+                    .debug_selector(move || format!("palette-key-{index}"))
+            }));
+        chosen_on_click(with_fill(row, selected, theme), entry.target, cx)
+    }
+
+    /// What the keys do: the arrows select, Enter runs and Tab changes the scope, each with
+    /// its key from the config file.
+    fn render_footer(theme: &Theme, cx: &App) -> Div {
+        let config = settings::config(cx);
+        let keys = |commands: &[Command]| -> Vec<Div> {
+            commands
+                .iter()
+                .filter_map(|command| config.key_label(*command, Platform::current()))
+                .map(|key| look::key_caps(&key, CapsOn::Surface, cx))
+                .collect()
+        };
+        let part = |keys: Vec<Div>, does: &'static str| {
+            (!keys.is_empty()).then(|| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(GAP))
+                    .children(keys)
+                    .child(does)
+            })
+        };
+        look::label_text(div(), cx)
+            .debug_selector(|| "palette-footer".into())
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap(px(BOX_SPACING))
+            .h(px(look::scaled(PALETTE_FOOTER_HEIGHT, cx)))
+            .px(px(PADDING))
+            .text_color(look::hsla(theme.dim))
+            .children(part(
+                keys(&[Command::PaletteSelectPrevious, Command::PaletteSelectNext]),
+                "select",
+            ))
+            .children(part(keys(&[Command::PaletteRun]), "run"))
+            .children(part(keys(&[Command::PaletteNextScope]), "scope"))
+    }
+}
+
+/// A group's heading at `index` of the rows: dim text at the bottom of a control of a row.
+fn render_heading(index: usize, heading: &'static str, theme: &Theme, cx: &App) -> Div {
+    look::label_text(div(), cx)
+        .debug_selector(move || format!("palette-heading-{index}"))
+        .flex_none()
+        .flex()
+        .items_end()
+        .h(px(controls::row_control_height(cx)))
+        .px(px(PALETTE_ROW_PADDING))
+        .pb(px(GAP))
+        .text_color(look::hsla(theme.dim))
+        .font_weight(GROUP_HEADING_WEIGHT)
+        .child(heading)
+}
+
+/// What the box says in place of the rows, such as "No command matches".
+fn render_note(note: &'static str, theme: &Theme, cx: &App) -> Div {
+    look::label_text(div(), cx)
+        .flex()
+        .items_center()
+        .h(px(look::scaled(PALETTE_ROW_HEIGHT, cx)))
+        .px(px(PALETTE_ROW_PADDING))
+        .text_color(look::hsla(theme.dim))
+        .child(note)
+}
+
+/// The icons of the commands that have one. A command without one shows an empty place, so
+/// its label starts where the others do.
+const COMMAND_ICONS: [(Command, Icon); 21] = [
+    (Command::NewTerminal, Icon::Plus),
+    (Command::NewTerminalInFolder, Icon::Folder),
+    (Command::NewWindow, Icon::Plus),
+    (Command::SplitSideBySide, Icon::Split),
+    (Command::SplitOneAboveTheOther, Icon::Split),
+    (Command::CloseTerminal, Icon::Close),
+    (Command::MinimizeTerminal, Icon::Minus),
+    (Command::ToggleSidebar, Icon::Sidebar),
+    (Command::ShowFileTree, Icon::Folder),
+    (Command::ShowChangesList, Icon::Branch),
+    (Command::FindFile, Icon::File),
+    (Command::SearchInFiles, Icon::Search),
+    (Command::CopyPath, Icon::Copy),
+    (Command::OpenInEditor, Icon::Open),
+    (Command::OpenWithDefaultApp, Icon::Open),
+    (Command::ShowInFileManager, Icon::Folder),
+    (Command::Settings, Icon::Sliders),
+    (Command::ChooseTheme, Icon::Sliders),
+    (Command::OpenConfig, Icon::File),
+    (Command::ShowPreviewBeside, Icon::Beside),
+    (Command::ShowPreviewOver, Icon::Over),
+];
+
+/// The icon of an entry that runs `target`, or `None` for an entry without one.
+fn icon_of(target: Target) -> Option<Icon> {
+    match target {
+        Target::Command(command) => COMMAND_ICONS
+            .iter()
+            .find(|(with_icon, _)| *with_icon == command)
+            .map(|(_, shown)| *shown),
+        Target::InstallUpdate | Target::Restart => Some(Icon::Get),
+        Target::OpenReleaseNotes => Some(Icon::Open),
+        Target::Terminal(_) | Target::TurnOnClaudeNotifications => None,
     }
 }
 
@@ -79,21 +309,53 @@ impl Focusable for PaletteView {
 impl Render for PaletteView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
-        let matches = self.palette.matches();
+        let rows = self.palette.rows();
         let selected = self.palette.selected_index();
-        let rows = shown_rows(&matches, self.palette.shown())
-            .map(|(index, entry)| {
-                row(index, index == selected, &theme, cx)
-                    .debug_selector(move || format!("palette-row-{index}"))
-                    .map(|row| chosen_on_click(row, entry.target, cx))
-                    .map(|row| with_label_and_key(row, entry.label.clone(), entry.key.as_ref(), cx))
+        let shown: Vec<AnyElement> = shown_rows(rows.iter().copied(), self.palette.shown())
+            .map(|(index, row)| match row {
+                Row::Heading(group) => {
+                    render_heading(index, group.heading(), &theme, cx).into_any_element()
+                }
+                Row::Entry(entry) => {
+                    Self::render_entry(index, index == selected, entry, &theme, cx)
+                        .into_any_element()
+                }
             })
-            .collect::<Vec<_>>();
-        let note = matches
+            .collect();
+        let note = rows
             .is_empty()
-            .then_some(SharedString::new_static("No command matches"));
-        frame(&self.query, None, rows, note, &theme, window, cx)
+            .then(|| render_note(self.palette.scope().no_match(), &theme, cx));
+        look::box_over_grid(cx)
+            .debug_selector(|| "palette-box".into())
+            .key_context(PALETTE_CONTEXT)
+            .map(text_field::with_field_events)
+            .w_full()
+            .max_h_full()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .child(self.render_field(&theme, window, cx))
+            .child(self.render_scopes(cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .flex()
+                    .flex_col()
+                    .px(px(LIST_PADDING))
+                    .pb(px(LIST_PADDING))
+                    .children(shown)
+                    .children(note),
+            )
+            .child(Self::render_footer(&theme, cx))
             .map(|palette| with_list_keys(palette, cx))
-            .map(|palette| with_wheel(palette, cx))
+            .map(|palette| with_wheel(palette, PALETTE_ROW_HEIGHT, cx))
+            .on_action(cx.listener(|view, _: &NextScope, window, cx| {
+                view.change_scope(Palette::next_scope, window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &PreviousScope, window, cx| {
+                view.change_scope(Palette::previous_scope, window, cx);
+            }))
     }
 }

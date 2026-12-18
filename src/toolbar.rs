@@ -142,6 +142,29 @@ impl Sizes {
     }
 }
 
+/// Where a box lies across the window.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Across {
+    /// Where the box starts from the window's left edge.
+    pub(crate) left: f32,
+    pub(crate) width: f32,
+}
+
+/// Where the Command palette's box lies across a window `viewport` wide: `width` wide with its
+/// middle on `grid_middle`, and narrower where that would bring it within `spacing` of the
+/// window's left or right edge (`docs/design.md`, Command palette).
+#[must_use]
+pub(crate) fn palette_box(grid_middle: f32, viewport: f32, width: f32, spacing: f32) -> Across {
+    let room = (grid_middle - spacing)
+        .min(viewport - spacing - grid_middle)
+        .max(0.);
+    let width = width.min(2. * room);
+    Across {
+        left: grid_middle - width / 2.,
+        width,
+    }
+}
+
 /// What the Toolbar shows of `wanted`. The field keeps its middle on the grid's middle and
 /// narrows from both ends before it comes within the spacing of a neighbour. As it narrows,
 /// the branch and then the folder shorten to their floors, and then it gives up the key and
