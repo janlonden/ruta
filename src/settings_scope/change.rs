@@ -66,24 +66,25 @@ pub(crate) enum Part {
 }
 
 /// What a click on `part` of the control of `setting` does with the values in `config`: a
-/// segment writes its choice, and minus or plus write the number 1 less or 1 more. A click on
-/// the current segment, or a step out of the range that the config check takes, writes
-/// nothing.
-pub(crate) fn act_on(setting: Setting, part: Part, config: &Config) -> Step {
+/// segment writes its choice, and minus or plus write the number 1 less or 1 more than `from`,
+/// or than the number in `config` without it. A click on the current segment, or a step out of
+/// the range that the config check takes, writes nothing.
+pub(crate) fn act_on(setting: Setting, part: Part, config: &Config, from: Option<f64>) -> Step {
     let written = match (setting, part) {
         (Setting::ThemeMode, Part::Choice(index)) => ThemeMode::ALL
             .get(index)
             .filter(|mode| **mode != config.theme_mode)
             .map(|mode| Written::Text(mode.name().into())),
         (Setting::FontSize, Part::Minus | Part::Plus) => {
-            let size = f64::from(config.font_size) + by(part);
+            let size = from.map_or(config.font_size, |size| size as f32);
+            let size = as_written(size + by(part) as f32);
             let range = f64::from(font_size::MIN)..=f64::from(font_size::MAX);
             range
                 .contains(&size)
                 .then(|| whole(size).map_or(Written::Float(size), Written::Integer))
         }
         (Setting::NotifyAfterSeconds, Part::Minus | Part::Plus) => {
-            let seconds = config.notify_after.as_secs() as f64 + by(part);
+            let seconds = from.unwrap_or(config.notify_after.as_secs() as f64) + by(part);
             let range = 0.0..=config::NOTIFY_AFTER_MAX_SECONDS as f64;
             range
                 .contains(&seconds)
@@ -92,6 +93,12 @@ pub(crate) fn act_on(setting: Setting, part: Part, config: &Config) -> Step {
         _ => None,
     };
     written.map_or(Step::Redraw, |written| Step::Write(setting, written))
+}
+
+/// `size` as the shortest decimal that reads back as it, so a size of `12.1` plus 1 writes
+/// `13.1` and not the digits that widening the `f32` adds.
+fn as_written(size: f32) -> f64 {
+    size.to_string().parse().unwrap_or_else(|_| f64::from(size))
 }
 
 /// What a step of the stepper adds to its number.

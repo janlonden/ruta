@@ -6,7 +6,7 @@
 
 use gpui::TestAppContext;
 
-use super::system::{SIZES, set_font_size};
+use super::system::{SIZES, assert_near, set_font_size};
 use super::*;
 use crate::colors::{Theme, rgb};
 use crate::settings_scope::{Row, Setting};
@@ -533,5 +533,31 @@ mod screenshots {
             0.0..480.0,
             is(Theme::light().terminal_background)
         ));
+    }
+}
+
+#[gpui::test]
+fn a_themes_name_and_its_note_draw_in_the_one_font(cx: &mut TestAppContext) {
+    let (_window, mut cx) = wide_window("choose-theme-one-font", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        let at = format!("at size {font_size}");
+        choose_theme(&mut cx);
+        // The test text system gives each character of a font the same width, so the font
+        // size tells the one font from a label's.
+        let character = cx.update(|window, cx| f32::from(look::character_width(window, cx)));
+        let note = bounds("theme-note-0", &mut cx);
+        // A text element's box rounds the text's width up to a whole pixel.
+        assert_near(
+            note.size.width,
+            (character * 6.).ceil(),
+            &format!("in use {at}"),
+        );
+        assert_eq!(
+            bounds("theme-name-0", &mut cx).size.height,
+            note.size.height,
+            "the name's line {at}"
+        );
+        press("escape", &mut cx);
     }
 }

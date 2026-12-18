@@ -421,10 +421,39 @@ fn the_second_press_of_a_double_click_on_a_part_acts_only_on_the_row_of_the_firs
     let plus = Input::Part(Setting::FontSize, Part::Plus);
     let first = answer(SettingsScope::new(Platform::MacOs), plus, "");
     let again = Input::PartAgain(Setting::FontSize, Part::Plus);
-    assert_eq!(answer(first.0.clone(), again, ""), first);
+    let (_, stepped) = answer(first.0.clone(), again, "");
+    let write = Step::Write(Setting::FontSize, Written::Integer(14));
+    assert_eq!(stepped, Answer::of(write));
 
     let elsewhere = Input::PartAgain(Setting::NotifyAfterSeconds, Part::Plus);
     let (after, nothing) = answer(first.0.clone(), elsewhere, "");
     assert_eq!(nothing, Answer::of(Step::Redraw));
     assert_eq!(after, first.0);
+}
+
+#[test]
+fn quick_clicks_on_plus_or_minus_step_from_the_number_written_last_until_the_reload_shows_it() {
+    let written = |answer: Answer| {
+        let Step::Write(_, written) = answer.step else {
+            panic!("{answer:?} writes nothing");
+        };
+        written
+    };
+    let plus = Input::Part(Setting::FontSize, Part::Plus);
+    let again = Input::PartAgain(Setting::FontSize, Part::Plus);
+    let (scope, first) = answer(SettingsScope::new(Platform::MacOs), plus, "");
+    assert_eq!(written(first), Written::Integer(13));
+    let (scope, second) = answer(scope, again, "");
+    assert_eq!(written(second), Written::Integer(14));
+
+    // The reload of the first write shows 13, and the second write is still on its way.
+    let scope = scope.reloaded(&drawn(""), &drawn("[font]\nsize = 13\n"));
+    let (scope, third) = answer(scope, plus, "");
+    assert_eq!(written(third), Written::Integer(15));
+
+    // Once the reload shows the number written last, a step starts from the file again.
+    let scope = scope.reloaded(&drawn("[font]\nsize = 13\n"), &drawn("[font]\nsize = 15\n"));
+    let minus = Input::Part(Setting::FontSize, Part::Minus);
+    let (_, fourth) = answer(scope, minus, "");
+    assert_eq!(written(fourth), Written::Integer(11));
 }

@@ -18,7 +18,7 @@ use crate::update::Offer;
 
 mod files;
 
-use files::{Files, Lines};
+use files::{Files, Folder, Lines};
 
 /// The most matches of each group that the scope All shows for a query (`docs/design.md`,
 /// Command palette).
@@ -321,6 +321,8 @@ pub(crate) struct Palette {
     commands: Vec<Entry>,
     files: Files,
     lines: Lines,
+    /// Whether Files and In files have a folder to search.
+    folder: Folder,
     /// The rows of the settings that match the query, an open field and the texts it refused.
     /// Its own selection follows the palette's while a row of the settings is selected.
     settings: SettingsScope,
@@ -339,6 +341,7 @@ impl Palette {
             commands,
             files: Files::default(),
             lines: Lines::default(),
+            folder: Folder::Found,
             settings: SettingsScope::default(),
             query: String::new(),
             selection: Selection::default(),
@@ -370,10 +373,29 @@ impl Palette {
         &self.query
     }
 
-    /// The palette on `scope`, with the query it had and the first entry selected.
+    /// The palette on `scope`, with the query it had and the first entry selected, also in
+    /// Files and In files, which keep their own selection.
     #[must_use]
     pub(crate) fn with_scope(self, scope: Scope) -> Palette {
-        Palette { scope, ..self }.at_first_entry()
+        Palette { scope, ..self }
+            .with_file_search(FileSearch::at_best_match)
+            .with_search_in_files(SearchInFiles::at_first_match)
+            .at_first_entry()
+    }
+
+    /// The palette in a box with room for `rows` rows, in every scope. A selected row that
+    /// showed stays in view.
+    #[must_use]
+    pub(crate) fn fitting(self, rows: usize) -> Palette {
+        let selection = self.selection.fitting(rows, self.rows().len());
+        Palette { selection, ..self }
+            .with_file_search(|search| search.fitting(rows))
+            .with_search_in_files(|search| search.fitting(rows))
+    }
+
+    /// The most rows that show in the box.
+    pub(crate) fn room(&self) -> usize {
+        self.selection.room()
     }
 
     /// The palette on the next scope, as Tab shows it.
@@ -546,7 +568,7 @@ impl Palette {
     fn at_first_entry(self) -> Palette {
         let rows = self.rows();
         let first = rows.iter().position(|row| row.is_entry()).unwrap_or(0);
-        let selection = selected_at(Selection::default(), first, &rows);
+        let selection = selected_at(self.selection.cleared(), first, &rows);
         Palette { selection, ..self }
     }
 

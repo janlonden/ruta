@@ -125,6 +125,32 @@ fn files_and_in_files_show_in_the_palettes_box_and_the_count_ends_12_from_its_ed
     }
 }
 
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn in_a_narrow_window_the_box_keeps_8_from_the_window_buttons(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open_without_sidebar(&testing::folder("palette-box-narrow"), cx);
+    cx.simulate_resize(size(px(600.), px(700.)));
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        let at = format!("at size {font_size}");
+        let grid = bounds("grid", &mut cx);
+        press("cmd-shift-p", &mut cx);
+        let palette = bounds("palette-box", &mut cx);
+        let buttons_end = crate::look::window_buttons_end(true);
+        assert_near(
+            palette.left(),
+            buttons_end + 8.,
+            &format!("the box's left {at}"),
+        );
+        assert_near(
+            palette.center().x,
+            middle(grid),
+            &format!("the box's middle {at}"),
+        );
+        press("escape", &mut cx);
+    }
+}
+
 /// With an empty query the scope All shows the heading "Terminals", the window's one terminal,
 /// the heading "Commands" and then "New terminal" with its key.
 const NEW_TERMINAL_ROW: usize = 3;
@@ -189,6 +215,82 @@ fn the_box_shows_at_most_12_rows_headings_counted(cx: &mut TestAppContext) {
             footer.size.height,
             (32. * font_size / 12.).round(),
             &format!("the footer's height at size {font_size}"),
+        );
+        press("escape", &mut cx);
+    }
+}
+
+/// Asserts that the box draws whole rows above its footer and the row of `selected` among
+/// them, while Down moves the selection over the first 12 rows.
+fn assert_the_rows_fit(
+    selected: impl Fn(&mut VisualTestContext) -> usize,
+    font_size: f32,
+    at: &str,
+    cx: &mut VisualTestContext,
+) {
+    let row_height = (32. * font_size / 12.).round();
+    for _ in 0..12 {
+        let footer = bounds("palette-footer", cx);
+        let palette = bounds("palette-box", cx);
+        assert!(footer.bottom() <= palette.bottom(), "the footer {at}");
+        for index in 0..60 {
+            if let Some(shown) = shown_row(index, cx) {
+                assert!(shown.bottom() <= footer.top(), "row {index} {at}");
+            }
+            let row: &'static str = format!("palette-row-{index}").leak();
+            if let Some(row) = cx.debug_bounds(row) {
+                assert_near(row.size.height, row_height, &format!("row {index} {at}"));
+            }
+        }
+        let selected = selected(cx);
+        assert!(
+            shown_row(selected, cx).is_some(),
+            "the selected row {selected} shows {at}"
+        );
+        press("down", cx);
+    }
+}
+
+#[gpui::test]
+fn in_a_short_window_the_box_shows_only_the_rows_that_fit_and_the_selected_one_among_them(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open(&testing::folder("palette-box-short"), cx);
+    cx.simulate_resize(size(px(1100.), px(400.)));
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        let at = format!("at size {font_size}");
+        press("cmd-shift-p", &mut cx);
+        let palette_selected = |cx: &mut VisualTestContext| {
+            window
+                .read_with(cx, |this, cx| {
+                    this.palette().unwrap().read(cx).palette().selected_index()
+                })
+                .unwrap()
+        };
+        assert_the_rows_fit(
+            palette_selected,
+            font_size,
+            &format!("in All {at}"),
+            &mut cx,
+        );
+        type_line("choose theme", &mut cx);
+        let theme_selected = |cx: &mut VisualTestContext| {
+            window
+                .read_with(cx, |this, cx| {
+                    this.theme_picker()
+                        .unwrap()
+                        .read(cx)
+                        .picker()
+                        .selected_index()
+                })
+                .unwrap()
+        };
+        assert_the_rows_fit(
+            theme_selected,
+            font_size,
+            &format!("in Themes {at}"),
+            &mut cx,
         );
         press("escape", &mut cx);
     }

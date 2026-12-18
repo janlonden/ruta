@@ -85,10 +85,30 @@ impl SettingsScope {
                 let (scope, step) = scope.select(row).entered(row, config, defaults);
                 (scope.with_field_of_click(true), step)
             }
-            Input::Part(setting, part) | Input::PartAgain(setting, part) => (
-                scope.select(Row::Setting(setting)),
-                act_on(setting, part, config),
-            ),
+            Input::Part(setting, part) | Input::PartAgain(setting, part) => {
+                let from = scope
+                    .stepped
+                    .filter(|(stepped, _)| *stepped == setting)
+                    .map(|(_, number)| number);
+                let step = act_on(setting, part, config, from);
+                let stepped = match &step {
+                    Step::Write(setting, Written::Integer(number)) => {
+                        Some((*setting, *number as f64))
+                    }
+                    Step::Write(setting, Written::Float(number)) => Some((*setting, *number)),
+                    Step::Write(..)
+                    | Step::Redraw
+                    | Step::Edit(_)
+                    | Step::ChooseTheme(_)
+                    | Step::OpenConfig
+                    | Step::Dismiss => scope.stepped,
+                };
+                let scope = SettingsScope {
+                    stepped,
+                    ..scope.select(Row::Setting(setting))
+                };
+                (scope, step)
+            }
         };
         (scope, Answer { field, step })
     }

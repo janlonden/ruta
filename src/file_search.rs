@@ -200,6 +200,23 @@ impl FileSearch {
         }
     }
 
+    /// The search in a box with room for `rows` rows.
+    #[must_use]
+    pub(crate) fn fitting(self, rows: usize) -> FileSearch {
+        let selection = self.selection.fitting(rows, self.matches.len());
+        FileSearch { selection, ..self }
+    }
+
+    /// The search with the best match selected, as after a change to the query.
+    #[must_use]
+    pub(crate) fn at_best_match(self) -> FileSearch {
+        FileSearch {
+            selection: self.selection.cleared(),
+            moved: false,
+            ..self
+        }
+    }
+
     fn selected_match(&self) -> Option<&Match> {
         self.matches.get(self.selection.index())
     }
@@ -293,7 +310,7 @@ impl FileSearch {
         self.matches
             .sort_unstable_by_key(|found| rank(positions, found));
         FileSearch {
-            selection: Selection::default(),
+            selection: self.selection.cleared(),
             moved: false,
             ..self
         }
@@ -311,7 +328,7 @@ impl FileSearch {
         matches.sort_by_key(|found| Reverse(found.in_name));
         FileSearch {
             matches,
-            selection: Selection::default(),
+            selection: self.selection.cleared(),
             moved: false,
             ..self
         }

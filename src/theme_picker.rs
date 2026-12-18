@@ -242,11 +242,23 @@ impl ThemePicker {
             .iter()
             .position(|entry| *entry.name == **selected)
             .unwrap_or_default();
-        let selection = Selection::default().relocated(index, matches.len());
+        let selection = picker.selection.cleared().relocated(index, matches.len());
         ThemePicker {
             selection,
             ..picker
         }
+    }
+
+    /// The picker in a box with room for `rows` rows. A selected row that showed stays in view.
+    #[must_use]
+    pub(crate) fn fitting(self, rows: usize) -> ThemePicker {
+        let selection = self.selection.fitting(rows, self.matches().len());
+        ThemePicker { selection, ..self }
+    }
+
+    /// The most rows that show in the box.
+    pub(crate) fn room(&self) -> usize {
+        self.selection.room()
     }
 
     /// The picker with the theme at `index` of `matches()` selected, as a click on its row
@@ -315,7 +327,7 @@ impl Query for ThemePicker {
         text.push_str(query);
         ThemePicker {
             query: text,
-            selection: Selection::default(),
+            selection: self.selection.cleared(),
             ..self
         }
         .with_selected_name()

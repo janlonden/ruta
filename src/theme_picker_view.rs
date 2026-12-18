@@ -18,7 +18,8 @@ use crate::list_view::{
 use crate::look::parts::{controls, icon};
 use crate::look::{self, GAP, Icon, PALETTE_ROW_HEIGHT};
 use crate::palette_view::{
-    footer, palette_field, palette_frame, palette_row, render_note, rows_part, under_field_row,
+    footer, footer_height, palette_field, palette_frame, palette_row, render_note, rows_part,
+    rows_that_fit, under_field_row,
 };
 use crate::settings;
 use crate::theme_picker::{self, Entry, Kept, ThemePicker};
@@ -192,8 +193,10 @@ impl ThemePickerView {
                 .debug_selector(move || format!("theme-swatch-{index}"))
                 .into_any_element()
         });
+        // A theme's name is a value of the config file and its note names the theme's file, so
+        // both keep the one font (`docs/design.md`, Look).
         let note = entry.note.clone().map(|note| {
-            look::label_text(div(), cx)
+            div()
                 .debug_selector(move || format!("theme-note-{index}"))
                 .flex_none()
                 .text_color(look::hsla(theme.dim))
@@ -201,7 +204,8 @@ impl ThemePickerView {
         });
         let row = palette_row(index, swatch, cx)
             .child(
-                look::label_text(div(), cx)
+                div()
+                    .debug_selector(move || format!("theme-name-{index}"))
                     .flex_1()
                     .min_w_0()
                     .truncate()
@@ -261,6 +265,13 @@ impl Focusable for ThemePickerView {
 impl Render for ThemePickerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
+        // The window's height and the font size change the room without a change of the
+        // picker, as in the palette.
+        let notes = usize::from(self.picker.matches().is_empty());
+        let rows = rows_that_fit(footer_height(cx), notes, window, cx);
+        if rows != self.picker.room() {
+            self.picker = std::mem::take(&mut self.picker).fitting(rows);
+        }
         let matches = self.picker.matches();
         let selected = self.picker.selected_index();
         let rows: Vec<Stateful<Div>> = shown_rows(&matches, self.picker.shown())

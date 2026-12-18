@@ -128,12 +128,32 @@ mod cmd_held {
     fn the_keys_bar_goes_when_the_window_stops_being_active(cx: &mut TestAppContext) {
         let (_window, mut cx) = open(&testing::folder("keys-bar-inactive"), cx);
         cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
 
         // `⌘Tab` moves to another app, which gets the Tab and the release of `⌘`.
         hold_cmd(HOLD, &mut cx);
         assert!(shows_keys_bar(&mut cx));
         cx.deactivate_window();
         assert!(!shows_keys_bar(&mut cx));
+    }
+
+    #[gpui::test]
+    fn cmd_held_alone_shows_the_keys_bar_after_a_cmd_click_on_the_window_in_the_background(
+        cx: &mut TestAppContext,
+    ) {
+        let (_window, mut cx) = open(&testing::folder("keys-bar-background"), cx);
+        cx.deactivate_window();
+
+        // macOS doesn't activate a window on a `⌘`-click, and the app in front gets the
+        // release of `⌘`.
+        let grid = bounds("grid", &mut cx).center();
+        cx.simulate_modifiers_change(Modifiers::command());
+        cx.simulate_click(grid, Modifiers::command());
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+
+        hold_cmd(HOLD, &mut cx);
+        assert!(shows_keys_bar(&mut cx));
     }
 
     #[gpui::test]

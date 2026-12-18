@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use super::*;
 use crate::command::Platform;
-use crate::list::{Key, List, Reply};
+use crate::list::{Key, List, Reply, Scroll};
 
 /// The config in `text` with the user's theme file `paper`, which has a theme for light.
 fn config(text: &str) -> Config {
@@ -198,4 +198,14 @@ fn after_enter_the_window_shows_the_kept_theme_of_its_own_appearance() {
     );
     let dark = vec![(Appearance::Dark, "Nord".to_string())];
     assert_eq!(shown_after(&dark, Appearance::Light), None);
+}
+
+#[test]
+fn a_box_with_room_for_fewer_rows_shows_the_selected_theme_among_them() {
+    let picker = ThemePicker::new(&config(""), Appearance::Light, Appearance::Light).fitting(3);
+    assert_eq!(picker.shown(), 0..3);
+    let picker = (0..4).fold(picker, |picker, _| picker.select_next());
+    assert_eq!(picker.shown(), 2..5);
+    let picker = picker.with_query("").with_appearance(Appearance::Dark);
+    assert_eq!(picker.shown().len(), 3);
 }

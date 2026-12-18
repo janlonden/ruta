@@ -46,6 +46,7 @@ pub(super) struct WindowSidebar {
     _sidebar_events: Subscription,
     /// The toolbar shows the sidebar's folder and branch.
     _sidebar_changes: Subscription,
+    _locations: Subscription,
     _listings: Subscription,
 }
 
@@ -68,6 +69,17 @@ impl WindowSidebar {
                 SidebarEvent::Leave => this.leave_sidebar(window, cx),
             });
         let sidebar_changes = cx.observe(&view, |_, _, cx| cx.notify());
+        // A palette that opened before the sidebar found the focused terminal's folder
+        // searches it once it is found.
+        let locations = cx.observe(&listing, |this: &mut RutaWindow, listing, cx| {
+            let Some(palette) = this.palette().cloned() else {
+                return;
+            };
+            let location = listing.read(cx).sidebar().location().cloned();
+            palette.update(cx, |palette, cx| {
+                palette.follow_location(location.as_ref(), cx);
+            });
+        });
         let listings = cx.subscribe_in(&listing, window, |this, _, _: &Listed, _, cx| {
             if let Some(preview) = this.preview().cloned() {
                 preview.update(cx, PreviewView::refresh_change);
@@ -78,6 +90,7 @@ impl WindowSidebar {
             view,
             _sidebar_events: sidebar_events,
             _sidebar_changes: sidebar_changes,
+            _locations: locations,
             _listings: listings,
         }
     }

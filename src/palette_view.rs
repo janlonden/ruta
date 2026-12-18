@@ -74,9 +74,9 @@ impl EventEmitter<PaletteEvent> for PaletteView {}
 
 impl PaletteView {
     /// A view of `palette`, whose query is empty. Files and In files search the files that the
-    /// file tree of `location` shows, the git-ignored ones only with `show_ignored`, and show
-    /// nothing without a location. Settings show `defaults` as the shell and the editor when
-    /// the config file names none.
+    /// file tree of `location` shows, the git-ignored ones only with `show_ignored`, and say
+    /// that they have no folder without a location, until `follow_location` gives one.
+    /// Settings show `defaults` as the shell and the editor when the config file names none.
     pub(crate) fn new(
         palette: Palette,
         location: Option<Location>,
@@ -89,6 +89,11 @@ impl PaletteView {
         let settings = cx.observe_global::<Settings>(|view: &mut Self, cx| {
             view.redraw(cx);
         });
+        let palette = if location.is_some() {
+            palette
+        } else {
+            palette.without_folder()
+        };
         let mut view = PaletteView {
             palette,
             query,
@@ -306,6 +311,22 @@ pub(crate) fn under_field_row() -> Div {
     div().flex_none().flex().mx(px(LIST_PADDING)).my(px(GAP))
 }
 
+/// How many rows fit in the palette's box in `window`, at least one: the box's room under the
+/// field and the row of scopes, less the footer `footer` high and `notes` notes, in rows of a
+/// palette's row height. A heading is lower than a row, so the rows that show fit with it too.
+pub(crate) fn rows_that_fit(footer: f32, notes: usize, window: &Window, cx: &App) -> usize {
+    let row = look::scaled(PALETTE_ROW_HEIGHT, cx);
+    let field = LIST_PADDING + look::control_height(cx);
+    let under_field = GAP + controls::row_control_height(cx) + GAP;
+    let room = crate::window::palette_box_height(window, cx)
+        - field
+        - under_field
+        - LIST_PADDING
+        - footer
+        - notes as f32 * row;
+    (room / row).floor().max(1.) as usize
+}
+
 /// The part of the box that holds the rows and the notes, one under the other.
 pub(crate) fn rows_part() -> Div {
     div()
@@ -344,10 +365,15 @@ pub(crate) fn footer(parts: &[(&[Command], &'static str)], theme: &Theme, cx: &A
         .items_center()
         .justify_end()
         .gap(px(BOX_SPACING))
-        .h(px(look::scaled(PALETTE_FOOTER_HEIGHT, cx)))
+        .h(px(footer_height(cx)))
         .px(px(PADDING))
         .text_color(look::hsla(theme.dim))
         .children(parts)
+}
+
+/// The height of the footer of what the keys do.
+pub(crate) fn footer_height(cx: &App) -> f32 {
+    look::scaled(PALETTE_FOOTER_HEIGHT, cx)
 }
 
 /// The row at `index` of the rows, a row high: `lead`, an icon or a mark, in its place one
@@ -356,6 +382,7 @@ pub(crate) fn palette_row(index: usize, lead: Option<AnyElement>, cx: &App) -> S
     div()
         .id(("palette-row", index))
         .debug_selector(move || format!("palette-row-{index}"))
+        .flex_none()
         .flex()
         .items_center()
         .gap(px(PALETTE_PART_GAP))
@@ -493,6 +520,18 @@ impl Focusable for PaletteView {
 impl Render for PaletteView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
+        let footer_height = match self.palette.scope() {
+            Scope::Settings => settings_rows::explanation_height(window, cx),
+            Scope::All | Scope::Terminals | Scope::Commands | Scope::Files | Scope::InFiles => {
+                footer_height(cx)
+            }
+        };
+        // The window's height and the font size change the room without a change of the
+        // palette, so each frame measures it, and the palette changes only when it differs.
+        let rows = rows_that_fit(footer_height, self.palette.notes().len(), window, cx);
+        if rows != self.palette.room() {
+            self.palette = std::mem::take(&mut self.palette).fitting(rows);
+        }
         let shown = match self.palette.scope() {
             Scope::All | Scope::Terminals | Scope::Commands | Scope::Settings => {
                 self.render_rows(&theme, window, cx)

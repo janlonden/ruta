@@ -172,3 +172,22 @@ fn an_arrow_key_drops_the_part_of_a_row_that_the_wheel_turned() {
     let after_key = Selection::default().scrolled(0.5, 30).next(30);
     assert_eq!(after_key.scrolled(0.5, 30).shown(30), 0..12);
 }
+
+#[test]
+fn a_box_with_room_for_fewer_rows_shows_and_scrolls_only_those() {
+    let selection = Selection::default().fitting(5, 20);
+    assert_eq!(selection.shown(20), 0..5);
+    let selection = (0..6).fold(selection, |selection, _| selection.next(20));
+    assert_eq!(selection.index(), 6);
+    assert_eq!(selection.shown(20), 2..7);
+    assert_eq!(selection.scrolled(100., 20).shown(20), 15..20);
+    assert_eq!(selection.cleared().shown(20), 0..5);
+}
+
+#[test]
+fn a_selection_that_shows_stays_in_view_when_the_room_shrinks() {
+    let selection = (0..10).fold(Selection::default(), |selection, _| selection.next(20));
+    assert_eq!(selection.shown(20), 0..12);
+    assert_eq!(selection.fitting(5, 20).shown(20), 6..11);
+    assert_eq!(selection.fitting(50, 20).shown(20), 0..12);
+}

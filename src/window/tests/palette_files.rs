@@ -148,3 +148,35 @@ fn enter_on_a_file_in_all_opens_the_preview(cx: &mut TestAppContext) {
     assert_eq!(preview_path(&window, &mut cx), Some(repo.join("zqx.txt")));
     assert!(!palette_is_open(&window, &mut cx));
 }
+
+#[gpui::test]
+fn a_palette_opened_before_the_folder_is_found_says_so_and_then_finds_the_files(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("palette-files-no-folder", &[("main.rs", "fn main() {}\n")]);
+    let (window, mut cx) = open_unsettled(&repo, sh(), "", |this, _| this, cx);
+    let notes = window
+        .update(&mut cx, |this, window, cx| {
+            assert!(
+                this.sidebar(cx).location().is_none(),
+                "the folder is found later"
+            );
+            this.open_palette(Scope::Files, window, cx);
+            let palette = this.palette().unwrap().read(cx).palette();
+            palette
+                .notes()
+                .into_iter()
+                .map(String::from)
+                .collect::<Vec<_>>()
+        })
+        .unwrap();
+    assert_eq!(notes, ["No folder to search"]);
+    cx.simulate_input("main");
+    wait_for("the palette finds the file", &mut cx, |cx| {
+        window
+            .read_with(cx, |this, cx| {
+                this.file_search(cx).unwrap().selected() == Some(Path::new("main.rs"))
+            })
+            .unwrap()
+    });
+}

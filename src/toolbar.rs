@@ -160,10 +160,18 @@ pub(crate) struct Across {
 
 /// Where the Command palette's box lies across a window `viewport` wide: `width` wide with its
 /// middle on `grid_middle`, and narrower where that would bring it within `spacing` of the
-/// window's left or right edge (`docs/design.md`, Command palette).
+/// window's right edge or of `left_end`, where the window buttons end on macOS and the window's
+/// left edge lies elsewhere. The system draws its window buttons over the box, and a click
+/// there would close the window (`docs/design.md`, Command palette).
 #[must_use]
-pub(crate) fn palette_box(grid_middle: f32, viewport: f32, width: f32, spacing: f32) -> Across {
-    let room = (grid_middle - spacing)
+pub(crate) fn palette_box(
+    grid_middle: f32,
+    left_end: f32,
+    viewport: f32,
+    width: f32,
+    spacing: f32,
+) -> Across {
+    let room = (grid_middle - left_end - spacing)
         .min(viewport - spacing - grid_middle)
         .max(0.);
     let width = width.min(2. * room);

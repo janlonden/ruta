@@ -4,7 +4,7 @@
 //! hands what it finds to the palette.
 
 use std::borrow::Cow;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::{Palette, Row, Scope};
 use crate::file_search::{FileSearch, Reading};
@@ -36,6 +36,18 @@ impl Default for Lines {
     }
 }
 
+/// Whether Files and In files have a folder to search: the root of the file tree of the
+/// focused terminal, which the sidebar can find after the palette opens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Folder {
+    #[default]
+    Found,
+    Missing,
+}
+
+/// What Files and In files say while they have no folder to search.
+pub(crate) const NO_FOLDER: &str = "No folder to search";
+
 impl Scope {
     /// Whether the scope shows the matches of the file search, so the files are read.
     fn shows_files(self) -> bool {
@@ -57,10 +69,34 @@ impl Palette {
         &self.lines.search
     }
 
-    /// Whether the files have to be read: the scope shows them and their reading hasn't
-    /// started (`docs/design.md`, Find a file).
+    /// Whether the files have to be read: the scope shows them, there is a folder, and their
+    /// reading hasn't started (`docs/design.md`, Find a file).
     pub(crate) fn wants_files(&self) -> bool {
-        self.scope.shows_files() && self.files.reading.is_none()
+        self.scope.shows_files() && self.folder == Folder::Found && self.files.reading.is_none()
+    }
+
+    /// The palette without a folder to search, so Files and In files say so.
+    #[must_use]
+    pub(crate) fn without_folder(self) -> Palette {
+        Palette {
+            folder: Folder::Missing,
+            ..self
+        }
+    }
+
+    /// The palette once the folder to search is found. In files searches again for its
+    /// query, which found nothing without a folder.
+    #[must_use]
+    pub(crate) fn with_folder(self) -> Palette {
+        let lines = Lines {
+            search: SearchInFiles::default().fitting(self.room()),
+            ..Lines::default()
+        };
+        Palette {
+            folder: Folder::Found,
+            lines,
+            ..self
+        }
     }
 
     /// The palette once the reading of the files has started.
@@ -76,15 +112,31 @@ impl Palette {
     }
 
     /// The palette with more files found. In All the selection stays on its row while that is
-    /// still an entry, because the files come after the other groups.
+    /// still an entry, because the files come after the other groups. A selected file stays
+    /// selected while it shows, because the new files can rank above it.
     #[must_use]
     pub(crate) fn with_files(self, paths: Vec<PathBuf>) -> Palette {
+        let selected_file = match self.rows().get(self.selection.index()) {
+            Some(Row::File(path)) => Some(path.to_path_buf()),
+            Some(Row::Heading(_) | Row::Entry(_) | Row::Setting(_)) | None => None,
+        };
         let palette = self.with_file_search(|search| search.with_files(paths));
-        if palette.selected_row_is_entry() {
-            palette
-        } else {
-            palette.at_first_entry()
+        match selected_file {
+            Some(path) => palette.with_file_selected(&path),
+            None if palette.selected_row_is_entry() => palette,
+            None => palette.at_first_entry(),
         }
+    }
+
+    /// The palette with the row of the file at `path` selected, or the first entry when that
+    /// file doesn't show.
+    fn with_file_selected(self, path: &Path) -> Palette {
+        let rows = self.rows();
+        let Some(index) = rows.iter().position(|row| *row == Row::File(path)) else {
+            return self.at_first_entry();
+        };
+        let selection = super::selected_at(self.selection, index, &rows);
+        Palette { selection, ..self }
     }
 
     /// The palette once the reading of the files ended, at the limit or not.
@@ -117,7 +169,7 @@ impl Palette {
             Reading::Done
         };
         let lines = Lines {
-            search: SearchInFiles::new(query.clone()),
+            search: SearchInFiles::new(query.clone()).fitting(self.room()),
             reading,
         };
         (Palette { lines, ..self }, query)
@@ -144,6 +196,7 @@ impl Palette {
     /// The dim text at the right end of the field: the count of In files.
     pub(crate) fn count(&self) -> Option<String> {
         match self.scope {
+            Scope::InFiles if self.folder == Folder::Missing => None,
             Scope::InFiles => self.lines.search.count(self.lines.reading),
             Scope::All | Scope::Terminals | Scope::Commands | Scope::Files | Scope::Settings => {
                 None
@@ -161,9 +214,23 @@ impl Palette {
                     .rows()
                     .iter()
                     .all(|row| matches!(row, Row::Setting(settings_scope::Row::OpenConfig)));
-                none.then(|| Cow::Borrowed(self.scope.no_match()))
-                    .into_iter()
-                    .collect()
+                // All shows the files too, so nothing matches only once they are read.
+                let reading =
+                    self.scope.shows_files() && self.files.reading == Some(Reading::Running);
+                match (none, reading) {
+                    (false, _) => Vec::new(),
+                    (true, true) => self
+                        .files
+                        .search
+                        .note(Reading::Running)
+                        .map(Cow::Owned)
+                        .into_iter()
+                        .collect(),
+                    (true, false) => vec![Cow::Borrowed(self.scope.no_match())],
+                }
+            }
+            Scope::Files | Scope::InFiles if self.folder == Folder::Missing => {
+                vec![Cow::Borrowed(NO_FOLDER)]
             }
             Scope::Files => {
                 let reading = self.files.reading.unwrap_or(Reading::Done);

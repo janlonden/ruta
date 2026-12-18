@@ -115,6 +115,20 @@ fn open_running(
     finish: impl FnOnce(RutaWindow, &mut Context<RutaWindow>) -> RutaWindow + 'static,
     cx: &mut TestAppContext,
 ) -> (WindowHandle<RutaWindow>, VisualTestContext) {
+    let (window, cx) = open_unsettled(folder, shell, config, finish, cx);
+    cx.run_until_parked();
+    (window, cx)
+}
+
+/// `open_running` without waiting for what the new window starts, such as the sidebar's search
+/// for the folder.
+fn open_unsettled(
+    folder: &Path,
+    shell: Shell,
+    config: &str,
+    finish: impl FnOnce(RutaWindow, &mut Context<RutaWindow>) -> RutaWindow + 'static,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext) {
     cx.executor().allow_parking();
     cx.update(|cx| {
         settings::apply(Config::parse(config, Platform::current()), cx);
@@ -132,7 +146,6 @@ fn open_running(
         })
         .unwrap();
     let cx = VisualTestContext::from_window(window.into(), cx);
-    cx.run_until_parked();
     (window, cx)
 }
 

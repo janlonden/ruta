@@ -108,6 +108,18 @@ impl PaletteView {
         }
     }
 
+    /// Takes `location` once the sidebar finds the folder that a palette opened before it
+    /// searches, and starts what the scope needs there.
+    pub(crate) fn follow_location(&mut self, location: Option<&Location>, cx: &mut Context<Self>) {
+        let Some(location) = location.filter(|_| self.searches.location.is_none()) else {
+            return;
+        };
+        self.searches.location = Some(location.clone());
+        self.change(Palette::with_folder);
+        self.follow_scope(cx);
+        cx.notify();
+    }
+
     /// Replaces the palette with what `change` makes of it.
     fn change(&mut self, change: impl FnOnce(Palette) -> Palette) {
         self.palette = change(std::mem::take(&mut self.palette));

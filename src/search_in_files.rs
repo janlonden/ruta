@@ -348,9 +348,28 @@ impl SearchInFiles {
             file.count = file.hits.len().to_string();
         }
         if !had_hits && self.hit_count > 0 {
-            self.selection = Selection::default().showing_below(1, self.row_count(), COVERED);
+            return self.at_first_match();
         }
         self
+    }
+
+    /// The search in a box with room for `rows` rows.
+    #[must_use]
+    pub(crate) fn fitting(self, rows: usize) -> SearchInFiles {
+        let selection = self.selection.fitting(rows, self.row_count());
+        SearchInFiles { selection, ..self }
+    }
+
+    /// The search with its first match selected and shown under its file's heading.
+    #[must_use]
+    pub(crate) fn at_first_match(self) -> SearchInFiles {
+        let cleared = self.selection.cleared();
+        let selection = if self.hit_count > 0 {
+            cleared.showing_below(1, self.row_count(), COVERED)
+        } else {
+            cleared
+        };
+        SearchInFiles { selection, ..self }
     }
 
     /// The rows that show. The first is always a heading: the heading of the file whose

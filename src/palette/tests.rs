@@ -704,3 +704,101 @@ fn files_and_in_files_keep_their_own_selection_and_choose_a_file_or_a_line() {
         Some(Choice::Line(PathBuf::from("a.txt"), hit.position()))
     );
 }
+
+#[test]
+fn files_arriving_in_all_keep_the_selected_file_selected() {
+    let files = ["src/a/main.rs", "src/b/main.rs"]
+        .map(PathBuf::from)
+        .to_vec();
+    let palette = palette_on(Scope::All)
+        .with_query("main.rs")
+        .with_files(files)
+        .select_next();
+    let picked = Some(Choice::File(PathBuf::from("src/b/main.rs")));
+    assert_eq!(palette.chosen(), picked);
+    let palette = palette.with_files(vec![PathBuf::from("main.rs")]);
+    assert_eq!(rows(&palette)[1], "main.rs");
+    assert_eq!(palette.chosen(), picked);
+}
+
+#[test]
+fn files_and_in_files_select_their_first_row_again_when_they_show_again() {
+    let files = ["a.rs", "b.rs", "c.rs"].map(PathBuf::from).to_vec();
+    let palette = palette_on(Scope::Files)
+        .with_query("rs")
+        .with_files(files)
+        .select_next()
+        .select_next()
+        .next_scope()
+        .previous_scope();
+    assert_eq!(palette.chosen(), Some(Choice::File(PathBuf::from("a.rs"))));
+    // The selection is on the best match again, so a better match that arrives takes it.
+    let palette = palette.with_files(vec![PathBuf::from("rs")]);
+    assert_eq!(palette.chosen(), Some(Choice::File(PathBuf::from("rs"))));
+
+    let (palette, query) = palette.next_scope().searching_lines();
+    let query = query.unwrap();
+    let first = Hit::new(1, "rs one", &query);
+    let second = Hit::new(2, "rs two", &query);
+    let palette = palette
+        .with_hits(vec![
+            (PathBuf::from("a.rs"), first.clone()),
+            (PathBuf::from("a.rs"), second),
+        ])
+        .select_next()
+        .previous_scope()
+        .next_scope();
+    assert_eq!(
+        palette.chosen(),
+        Some(Choice::Line(PathBuf::from("a.rs"), first.position()))
+    );
+}
+
+#[test]
+fn all_says_how_many_files_it_read_and_not_nothing_matches_while_it_reads_them() {
+    let palette = palette_on(Scope::All)
+        .reading_files()
+        .with_query("notes")
+        .with_files(vec![PathBuf::from("a.txt")]);
+    assert_eq!(palette.notes(), ["Reading files: 1"]);
+    assert_eq!(palette.files_read(false).notes(), ["Nothing matches"]);
+}
+
+#[test]
+fn files_and_in_files_say_that_there_is_no_folder_until_the_folder_is_found() {
+    let palette = palette_on(Scope::Files).without_folder().with_query("main");
+    assert!(!palette.wants_files());
+    assert_eq!(palette.notes(), ["No folder to search"]);
+    let (palette, _) = palette.next_scope().searching_lines();
+    let palette = palette.lines_found(false);
+    assert_eq!(palette.notes(), ["No folder to search"]);
+    assert_eq!(palette.count(), None);
+
+    let palette = palette.with_folder();
+    assert!(palette.searches_lines_again());
+    assert!(palette.previous_scope().wants_files());
+}
+
+#[test]
+fn a_box_with_room_for_fewer_rows_keeps_the_selected_row_among_the_rows_that_show() {
+    let palette = (0..7).fold(commands_palette().fitting(5), |palette, _| {
+        palette.select_next()
+    });
+    assert_eq!(palette.shown(), 3..8);
+    assert_eq!(palette.clone().with_query("").shown(), 0..5);
+
+    let files = (0..20).map(|index| PathBuf::from(format!("a{index:02}.rs")));
+    let files = palette
+        .with_scope(Scope::Files)
+        .with_query("a")
+        .with_files(files.collect())
+        .fitting(4);
+    let files = (0..5).fold(files, |files, _| files.select_next());
+    assert_eq!(files.shown(), 2..6);
+
+    let (lines, query) = files.next_scope().searching_lines();
+    let query = query.unwrap();
+    let hits = (1..20).map(|line| (PathBuf::from("a.rs"), Hit::new(line, "a hit", &query)));
+    let lines = lines.with_hits(hits.collect());
+    assert_eq!(lines.shown(), 0..4);
+}

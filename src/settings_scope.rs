@@ -211,6 +211,9 @@ pub(crate) struct SettingsScope {
     /// until its field closes with a text that the scope takes or a reload changes the row. The
     /// problem is in an `Arc`, which the scope draws on every frame without a copy.
     refused: Vec<(Setting, Arc<str>)>,
+    /// The number that the stepper of a setting wrote last, until a reload shows it. The write
+    /// and the reload take a moment, so the next click steps from here.
+    stepped: Option<(Setting, f64)>,
 }
 
 /// The row whose text field is open.
@@ -235,6 +238,7 @@ impl Default for SettingsScope {
             selected: 0,
             editing: None,
             refused: Vec::new(),
+            stepped: None,
         }
     }
 }
@@ -314,7 +318,8 @@ impl SettingsScope {
     }
 
     /// The scope after the settings changed from `before` to `after`. A row whose value or whose
-    /// problem from the config check changed no longer shows why its typed text was refused.
+    /// problem from the config check changed no longer shows why its typed text was refused. A
+    /// stepper steps from the file again once it shows the number written last.
     #[must_use]
     pub(crate) fn reloaded(self, before: &[Drawn], after: &[Drawn]) -> SettingsScope {
         let refused = self
@@ -325,7 +330,15 @@ impl SettingsScope {
                 of_row(before) == of_row(after)
             })
             .collect();
-        SettingsScope { refused, ..self }
+        let stepped = self.stepped.filter(|&(setting, number)| {
+            let shown = drawn_of(after, setting).map(|drawn| &drawn.value.shown);
+            !matches!(shown, Some(Shown::Number(text)) if text.parse::<f64>() == Ok(number))
+        });
+        SettingsScope {
+            refused,
+            stepped,
+            ..self
+        }
     }
 
     /// The scope with `row` selected, as a click on it selects it.

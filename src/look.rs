@@ -776,9 +776,19 @@ pub(crate) fn sidebar_indent(cx: &App) -> f32 {
 /// on macOS, and elsewhere where its icon sits one inset from the edge.
 pub(crate) fn sidebar_button_x(window_buttons: bool, cx: &App) -> f32 {
     if window_buttons {
-        WINDOW_BUTTONS_X + WINDOW_BUTTONS_SPAN + SIDEBAR_BUTTON_GAP
+        window_buttons_end(true) + SIDEBAR_BUTTON_GAP
     } else {
         parts::plain_button_inset(cx)
+    }
+}
+
+/// Where the window buttons that macOS draws at the toolbar's left end end from the window's
+/// left edge, or the edge itself without them.
+pub(crate) fn window_buttons_end(window_buttons: bool) -> f32 {
+    if window_buttons {
+        WINDOW_BUTTONS_X + WINDOW_BUTTONS_SPAN
+    } else {
+        0.
     }
 }
 

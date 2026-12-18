@@ -231,10 +231,11 @@ impl RutaWindow {
         let keys_bar_keys = Self::keys_bar_follows_keys(window, cx);
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             this.refresh_menu_bar(window, cx);
-            // Another app gets the keys and the release of `⌘`, such as the Tab of `⌘Tab`.
-            if !window.is_window_active() {
-                this.hide_keys_bar(window, cx);
-            }
+            // Another app gets the keys and the release of `⌘`, such as the Tab of `⌘Tab`. A
+            // `⌘`-click on a window in the background doesn't activate it, so the release of
+            // that `⌘` too can go to another app, and the window starts over when it becomes
+            // active.
+            this.hide_keys_bar(window, cx);
             this.see_focused(window, cx);
         });
         // A window that closes closes its terminals, and their notifications go with them. The
@@ -444,8 +445,7 @@ impl RutaWindow {
     }
 
     /// The command palette, while it is open.
-    #[cfg(all(test, unix))]
-    fn palette(&self) -> Option<&Entity<PaletteView>> {
+    pub(super) fn palette(&self) -> Option<&Entity<PaletteView>> {
         let OpenBox::Palette(subscribed) = self.over_grid.open_box()? else {
             return None;
         };
@@ -1359,27 +1359,39 @@ pub(crate) fn at_list_place(layer: Div, grid: Edges<f32>) -> Div {
 
 /// `content` where the command palette's box lies: its field on the Palette field, so the box
 /// starts `LIST_PADDING` above the Toolbar's controls, with its middle on the middle of the grid
-/// that lies `grid` from the window's edges, and no lower than `BOX_SPACING` above the window's
-/// bottom edge (`docs/design.md`, Command palette).
+/// that lies `grid` from the window's edges, clear of the macOS window buttons, and no lower
+/// than `BOX_SPACING` above the window's bottom edge (`docs/design.md`, Command palette).
 fn at_palette_place(content: Div, grid: Edges<f32>, window: &Window, cx: &App) -> Div {
     let viewport = window.viewport_size();
     let width = f32::from(viewport.width);
     let grid_middle = (grid.left + width - grid.right) / 2.;
     let across = crate::toolbar::palette_box(
         grid_middle,
+        look::window_buttons_end(toolbar::has_window_buttons_at_left(window)),
         width,
         look::scaled(PALETTE_WIDTH, cx),
         BOX_SPACING,
     );
-    let top = toolbar::control_top(cx) - LIST_PADDING;
     content
         .absolute()
         .left(px(across.left))
-        .top(px(top))
+        .top(px(palette_top(cx)))
         .w(px(across.width))
-        .max_h(px(f32::from(viewport.height) - top - BOX_SPACING))
+        .max_h(px(palette_box_height(window, cx)))
         .flex()
         .flex_col()
+}
+
+/// Where the command palette's box starts: `LIST_PADDING` above the Toolbar's controls, so its
+/// field lies on the Palette field.
+fn palette_top(cx: &App) -> f32 {
+    toolbar::control_top(cx) - LIST_PADDING
+}
+
+/// The most height the command palette's box of `window` takes: down to `BOX_SPACING` above
+/// the window's bottom edge (`docs/design.md`, Command palette).
+pub(crate) fn palette_box_height(window: &Window, cx: &App) -> f32 {
+    f32::from(window.viewport_size().height) - palette_top(cx) - BOX_SPACING
 }
 
 /// Puts the middle of the macOS window buttons on the toolbar's middle, which moves with the

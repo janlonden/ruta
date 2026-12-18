@@ -337,13 +337,12 @@ impl PaletteView {
     /// it with, so it keeps the box's height as the selection moves. It grows past that room
     /// only when the box is too narrow for the text.
     pub(super) fn render_explanation(&self, theme: &Theme, window: &Window, cx: &App) -> Div {
-        let room = look::label_line_height(window, cx) * SETTINGS_EXPLANATION_LINES;
         let footer = look::label_text(div(), cx)
             .debug_selector(|| "palette-footer".into())
             .flex_none()
             .px(px(PADDING))
             .py(px(PALETTE_PART_GAP))
-            .min_h(px(room + 2. * PALETTE_PART_GAP))
+            .min_h(px(explanation_height(window, cx)))
             .text_color(look::hsla(theme.dim));
         let explanation = div().debug_selector(|| "settings-explanation".into());
         match self.palette.selected_setting() {
@@ -362,4 +361,10 @@ impl PaletteView {
             None => footer,
         }
     }
+}
+
+/// The height of the footer of Settings: room for the config key and two lines of its
+/// explanation, so the box keeps its height as the selection moves.
+pub(super) fn explanation_height(window: &Window, cx: &App) -> f32 {
+    look::label_line_height(window, cx) * SETTINGS_EXPLANATION_LINES + 2. * PALETTE_PART_GAP
 }

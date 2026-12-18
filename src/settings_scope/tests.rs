@@ -446,20 +446,20 @@ fn plus_and_minus_step_a_number_by_one() {
     let config = Config::parse("[font]\nsize = 13.5\n", Platform::MacOs).unwrap();
     let write = |setting, written| Step::Write(setting, written);
     assert_eq!(
-        act_on(Setting::FontSize, Part::Plus, &config),
+        act_on(Setting::FontSize, Part::Plus, &config, None),
         write(Setting::FontSize, Written::Float(14.5))
     );
     let config = Config::defaults(Platform::MacOs);
     assert_eq!(
-        act_on(Setting::FontSize, Part::Plus, &config),
+        act_on(Setting::FontSize, Part::Plus, &config, None),
         write(Setting::FontSize, Written::Integer(13))
     );
     assert_eq!(
-        act_on(Setting::FontSize, Part::Minus, &config),
+        act_on(Setting::FontSize, Part::Minus, &config, None),
         write(Setting::FontSize, Written::Integer(11))
     );
     assert_eq!(
-        act_on(Setting::NotifyAfterSeconds, Part::Plus, &config),
+        act_on(Setting::NotifyAfterSeconds, Part::Plus, &config, None),
         write(Setting::NotifyAfterSeconds, Written::Integer(11))
     );
 }
@@ -469,22 +469,22 @@ fn a_step_past_the_end_of_a_numbers_range_writes_nothing() {
     let at = |text: &str| Config::parse(text, Platform::MacOs).unwrap();
     let smallest = at("[font]\nsize = 6\n");
     assert_eq!(
-        act_on(Setting::FontSize, Part::Minus, &smallest),
+        act_on(Setting::FontSize, Part::Minus, &smallest, None),
         Step::Redraw
     );
     let largest = at("[font]\nsize = 72\n");
     assert_eq!(
-        act_on(Setting::FontSize, Part::Plus, &largest),
+        act_on(Setting::FontSize, Part::Plus, &largest, None),
         Step::Redraw
     );
     let off = at("notify-after-seconds = 0\n");
     assert_eq!(
-        act_on(Setting::NotifyAfterSeconds, Part::Minus, &off),
+        act_on(Setting::NotifyAfterSeconds, Part::Minus, &off, None),
         Step::Redraw
     );
     let most = at("notify-after-seconds = 86400\n");
     assert_eq!(
-        act_on(Setting::NotifyAfterSeconds, Part::Plus, &most),
+        act_on(Setting::NotifyAfterSeconds, Part::Plus, &most, None),
         Step::Redraw
     );
 }
@@ -493,11 +493,20 @@ fn a_step_past_the_end_of_a_numbers_range_writes_nothing() {
 fn a_click_on_a_choice_writes_it_and_on_the_current_one_nothing() {
     let config = Config::defaults(Platform::MacOs);
     assert_eq!(
-        act_on(Setting::ThemeMode, Part::Choice(2), &config),
+        act_on(Setting::ThemeMode, Part::Choice(2), &config, None),
         Step::Write(Setting::ThemeMode, Written::Text("dark".into()))
     );
     assert_eq!(
-        act_on(Setting::ThemeMode, Part::Choice(0), &config),
+        act_on(Setting::ThemeMode, Part::Choice(0), &config, None),
         Step::Redraw
+    );
+}
+
+#[test]
+fn plus_on_a_font_size_with_a_decimal_writes_that_decimal_plus_one() {
+    let config = Config::parse("[font]\nsize = 12.1\n", Platform::MacOs).unwrap();
+    assert_eq!(
+        act_on(Setting::FontSize, Part::Plus, &config, None),
+        Step::Write(Setting::FontSize, Written::Float(13.1))
     );
 }

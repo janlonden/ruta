@@ -5,8 +5,8 @@
 
 use std::ops::Range;
 
-/// The most rows the palette, the file search and the search in files show at once. The arrow keys
-/// and the wheel scroll through the rest.
+/// The most rows the palette, the file search and the search in files show at once, where the box
+/// has room for them. The arrow keys and the wheel scroll through the rest.
 pub(crate) const VISIBLE_ROWS: usize = 12;
 
 /// A key that a list takes. The arrow keys, Enter and Esc are commands, so the config file may
@@ -103,16 +103,31 @@ pub(crate) fn previous(index: usize, count: usize) -> usize {
 }
 
 /// The selected row of the palette, the file search or the search in files, the first of the rows
-/// that show, and the part of a row that the wheel turned. The wheel moves the rows and leaves the
-/// selection, so the first row that shows is state of its own
-/// (`docs/design.md`, "Command palette").
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// that show, the part of a row that the wheel turned, and how many rows the box has room for.
+/// The wheel moves the rows and leaves the selection, so the first row that shows is state of
+/// its own (`docs/design.md`, "Command palette").
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Selection {
     index: usize,
     first: usize,
     /// The part of a row that the wheel turned and that no scroll has used yet, so the small
     /// steps of a trackpad add up.
     remainder: f32,
+    /// The most rows that show, from 1 to `VISIBLE_ROWS`: fewer where a short window or a large
+    /// font size leaves the box no room for `VISIBLE_ROWS`.
+    room: usize,
+}
+
+impl Default for Selection {
+    /// The first row selected and shown at the top, with room for `VISIBLE_ROWS`.
+    fn default() -> Selection {
+        Selection {
+            index: 0,
+            first: 0,
+            remainder: 0.,
+            room: VISIBLE_ROWS,
+        }
+    }
 }
 
 impl Selection {
@@ -121,10 +136,42 @@ impl Selection {
         self.index
     }
 
+    /// The most rows that show.
+    pub(crate) fn room(self) -> usize {
+        self.room
+    }
+
     /// The rows that show from a list of `count` rows.
     pub(crate) fn shown(self, count: usize) -> Range<usize> {
-        let first = self.first.min(first_shown_at_end(count));
-        first..(first + VISIBLE_ROWS).min(count)
+        let first = self.first.min(self.first_shown_at_end(count));
+        first..(first + self.room).min(count)
+    }
+
+    /// The selection in a box with room for `rows` rows of a list of `count`, at least one and
+    /// at most `VISIBLE_ROWS`. A selected row that showed stays in view.
+    #[must_use]
+    pub(crate) fn fitting(self, rows: usize, count: usize) -> Selection {
+        let room = rows.clamp(1, VISIBLE_ROWS);
+        let showed = self.shown(count).contains(&self.index);
+        let fitting = Selection { room, ..self };
+        if showed {
+            let first = fitting.shown(count).start;
+            Selection {
+                first: first.max((self.index + 1).saturating_sub(room)),
+                ..fitting
+            }
+        } else {
+            fitting
+        }
+    }
+
+    /// The first row selected and shown at the top, in a box with the same room.
+    #[must_use]
+    pub(crate) fn cleared(self) -> Selection {
+        Selection {
+            room: self.room,
+            ..Selection::default()
+        }
     }
 
     /// The selection on the next row, which wraps from the last to the first and shows.
@@ -166,12 +213,13 @@ impl Selection {
         let first = if index < self.first + covered {
             index.saturating_sub(covered)
         } else {
-            self.first.max((index + 1).saturating_sub(VISIBLE_ROWS))
+            self.first.max((index + 1).saturating_sub(self.room))
         };
         Selection {
             index,
-            first: first.min(first_shown_at_end(count)),
+            first: first.min(self.first_shown_at_end(count)),
             remainder: 0.,
+            ..self
         }
     }
 
@@ -182,7 +230,7 @@ impl Selection {
     pub(crate) fn scrolled(self, rows: f32, count: usize) -> Selection {
         let turned = self.remainder + rows;
         let whole = turned.trunc();
-        let last = first_shown_at_end(count);
+        let last = self.first_shown_at_end(count);
         let first = (self.first.min(last) as f32 + whole).clamp(0., last as f32) as usize;
         let remainder = turned - whole;
         // A part of a row past the end where the rows stopped would delay the next turn
@@ -193,6 +241,11 @@ impl Selection {
             remainder: if past_an_end { 0. } else { remainder },
             ..self
         }
+    }
+
+    /// The first row that shows when a list of `count` rows is scrolled to its end.
+    fn first_shown_at_end(self, count: usize) -> usize {
+        count.saturating_sub(self.room)
     }
 
     /// The selection with its rows moved when the first `covered` rows, which a heading
@@ -206,7 +259,7 @@ impl Selection {
             return self;
         }
         let past = self.index + 1;
-        let first = if down && past <= first_shown_at_end(count) {
+        let first = if down && past <= self.first_shown_at_end(count) {
             past
         } else {
             self.index.saturating_sub(covered)
@@ -217,11 +270,6 @@ impl Selection {
             ..self
         }
     }
-}
-
-/// The first row that shows when a list of `count` rows is scrolled to its end.
-fn first_shown_at_end(count: usize) -> usize {
-    count.saturating_sub(VISIBLE_ROWS)
 }
 
 /// The items of a list that show in the rows `shown`, each with its position in the list.
