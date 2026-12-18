@@ -130,62 +130,36 @@ impl PaletteView {
         cx.notify();
     }
 
-    /// The query field a control high on the Palette field's place, with the search icon
-    /// where the rows have theirs.
+    /// The query field, with the count of In files at its right end.
     fn render_field(&self, theme: &Theme, window: &Window, cx: &mut App) -> Div {
-        look::typing_field(cx)
-            .debug_selector(|| "palette-query".into())
-            .mx(px(LIST_PADDING))
-            .mt(px(LIST_PADDING))
-            .flex()
-            .items_center()
-            .gap(px(PALETTE_PART_GAP))
-            .px(px(PALETTE_ROW_PADDING))
-            .child(
-                div()
-                    .debug_selector(|| "palette-query-icon".into())
-                    .flex_none()
-                    .flex()
-                    .child(icon(Icon::Search, look::hsla(theme.dim), cx)),
-            )
-            .child(
-                div()
-                    .debug_selector(|| "query-field".into())
-                    .flex_1()
-                    .min_w_0()
-                    .child(self.query.field(window, cx)),
-            )
-            .children(self.palette.count().map(|count| {
-                div()
-                    .debug_selector(|| "palette-count".into())
-                    .flex_none()
-                    .whitespace_nowrap()
-                    .text_color(look::hsla(theme.dim))
-                    .child(count)
-            }))
+        let count = self.palette.count().map(|count| {
+            div()
+                .debug_selector(|| "palette-count".into())
+                .flex_none()
+                .whitespace_nowrap()
+                .text_color(look::hsla(theme.dim))
+                .child(count)
+                .into_any_element()
+        });
+        palette_field(&self.query, count, theme, window, cx)
     }
 
     /// The row of scopes, with the one that shows tinted. A click on a scope shows it, and the
     /// query field keeps the keyboard.
     fn render_scopes(&self, cx: &mut Context<Self>) -> Div {
         let shown = self.palette.scope();
-        div()
-            .flex_none()
-            .flex()
-            .mx(px(LIST_PADDING))
-            .my(px(GAP))
-            .children(Scope::ALL.map(|scope| {
-                controls::scope(scope.label(), scope == shown, cx)
-                    .debug_selector(move || format!("palette-scope-{}", scope.label()))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |view, _, window, cx| {
-                            window.prevent_default();
-                            cx.stop_propagation();
-                            view.change_scope(|palette| palette.with_scope(scope), window, cx);
-                        }),
-                    )
-            }))
+        under_field_row().children(Scope::ALL.map(|scope| {
+            controls::scope(scope.label(), scope == shown, cx)
+                .debug_selector(move || format!("palette-scope-{}", scope.label()))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |view, _, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                        view.change_scope(|palette| palette.with_scope(scope), window, cx);
+                    }),
+                )
+        }))
     }
 
     /// The row of `entry` at `index` of the rows: its icon or mark one inset from the box's
@@ -262,49 +236,123 @@ impl PaletteView {
             .collect()
     }
 
-    /// What the keys do: the arrows select, Enter runs and Tab changes the scope, each with
-    /// its key from the config file.
+    /// What the keys do: the arrows select, Enter runs and Tab changes the scope.
     fn render_footer(theme: &Theme, cx: &App) -> Div {
-        let config = settings::config(cx);
-        let keys = |commands: &[Command]| -> Vec<Div> {
-            commands
-                .iter()
-                .filter_map(|command| config.key_label(*command, Platform::current()))
-                .map(|key| look::key_caps(&key, CapsOn::Surface, cx))
-                .collect()
-        };
-        let part = |keys: Vec<Div>, does: &'static str| {
-            (!keys.is_empty()).then(|| {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(GAP))
-                    .children(keys)
-                    .child(does)
-            })
-        };
-        look::label_text(div(), cx)
-            .debug_selector(|| "palette-footer".into())
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_end()
-            .gap(px(BOX_SPACING))
-            .h(px(look::scaled(PALETTE_FOOTER_HEIGHT, cx)))
-            .px(px(PADDING))
-            .text_color(look::hsla(theme.dim))
-            .children(part(
-                keys(&[Command::PaletteSelectPrevious, Command::PaletteSelectNext]),
-                "select",
-            ))
-            .children(part(keys(&[Command::PaletteRun]), "run"))
-            .children(part(keys(&[Command::PaletteNextScope]), "scope"))
+        footer(
+            &[
+                (
+                    &[Command::PaletteSelectPrevious, Command::PaletteSelectNext],
+                    "select",
+                ),
+                (&[Command::PaletteRun], "run"),
+                (&[Command::PaletteNextScope], "scope"),
+            ],
+            theme,
+            cx,
+        )
     }
+}
+
+/// The box of the palette and of Themes, whose parts lie one under the other.
+pub(crate) fn palette_frame(cx: &mut App) -> Div {
+    look::box_over_grid(cx)
+        .debug_selector(|| "palette-box".into())
+        .key_context(PALETTE_CONTEXT)
+        .map(text_field::with_field_events)
+        .w_full()
+        .max_h_full()
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+}
+
+/// The query field a control high on the Palette field's place, with the search icon where
+/// the rows have theirs, and `end` at its right end.
+pub(crate) fn palette_field(
+    query: &QueryField,
+    end: Option<AnyElement>,
+    theme: &Theme,
+    window: &Window,
+    cx: &mut App,
+) -> Div {
+    look::typing_field(cx)
+        .debug_selector(|| "palette-query".into())
+        .mx(px(LIST_PADDING))
+        .mt(px(LIST_PADDING))
+        .flex()
+        .items_center()
+        .gap(px(PALETTE_PART_GAP))
+        .px(px(PALETTE_ROW_PADDING))
+        .child(
+            div()
+                .debug_selector(|| "palette-query-icon".into())
+                .flex_none()
+                .flex()
+                .child(icon(Icon::Search, look::hsla(theme.dim), cx)),
+        )
+        .child(
+            div()
+                .debug_selector(|| "query-field".into())
+                .flex_1()
+                .min_w_0()
+                .child(query.field(window, cx)),
+        )
+        .children(end)
+}
+
+/// The row under the field, where the row of scopes lies, from the rows' left edge to their
+/// right edge.
+pub(crate) fn under_field_row() -> Div {
+    div().flex_none().flex().mx(px(LIST_PADDING)).my(px(GAP))
+}
+
+/// The part of the box that holds the rows and the notes, one under the other.
+pub(crate) fn rows_part() -> Div {
+    div()
+        .flex_1()
+        .min_h_0()
+        .overflow_hidden()
+        .flex()
+        .flex_col()
+        .px(px(LIST_PADDING))
+        .pb(px(LIST_PADDING))
+}
+
+/// The footer of what the keys do: each part shows the keys of its commands from the config
+/// file and what they do, and a part whose commands have no key shows nothing.
+pub(crate) fn footer(parts: &[(&[Command], &'static str)], theme: &Theme, cx: &App) -> Div {
+    let config = settings::config(cx);
+    let parts = parts.iter().filter_map(|(commands, does)| {
+        let keys: Vec<Div> = commands
+            .iter()
+            .filter_map(|command| config.key_label(*command, Platform::current()))
+            .map(|key| look::key_caps(&key, CapsOn::Surface, cx))
+            .collect();
+        (!keys.is_empty()).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(GAP))
+                .children(keys)
+                .child(*does)
+        })
+    });
+    look::label_text(div(), cx)
+        .debug_selector(|| "palette-footer".into())
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_end()
+        .gap(px(BOX_SPACING))
+        .h(px(look::scaled(PALETTE_FOOTER_HEIGHT, cx)))
+        .px(px(PADDING))
+        .text_color(look::hsla(theme.dim))
+        .children(parts)
 }
 
 /// The row at `index` of the rows, a row high: `lead`, an icon or a mark, in its place one
 /// inset from the box's edge, and the parts that the caller adds after it.
-fn palette_row(index: usize, lead: Option<AnyElement>, cx: &App) -> Stateful<Div> {
+pub(crate) fn palette_row(index: usize, lead: Option<AnyElement>, cx: &App) -> Stateful<Div> {
     div()
         .id(("palette-row", index))
         .debug_selector(move || format!("palette-row-{index}"))
@@ -340,7 +388,7 @@ fn render_heading(index: usize, heading: &'static str, theme: &Theme, cx: &App) 
 }
 
 /// What the box says under the rows, such as "No command matches".
-fn render_note(note: impl Into<SharedString>, theme: &Theme, cx: &App) -> Div {
+pub(crate) fn render_note(note: impl Into<SharedString>, theme: &Theme, cx: &App) -> Div {
     look::label_text(div(), cx)
         .flex()
         .items_center()
@@ -471,26 +519,11 @@ impl Render for PaletteView {
                 Self::render_footer(&theme, cx)
             }
         };
-        look::box_over_grid(cx)
-            .debug_selector(|| "palette-box".into())
-            .key_context(PALETTE_CONTEXT)
-            .map(text_field::with_field_events)
-            .w_full()
-            .max_h_full()
-            .flex()
-            .flex_col()
-            .overflow_hidden()
+        palette_frame(cx)
             .child(self.render_field(&theme, window, cx))
             .child(self.render_scopes(cx))
             .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .flex()
-                    .flex_col()
-                    .px(px(LIST_PADDING))
-                    .pb(px(LIST_PADDING))
+                rows_part()
                     .children(notes_above)
                     .children(shown)
                     .children(notes_below),

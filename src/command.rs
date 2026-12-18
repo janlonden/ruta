@@ -40,7 +40,8 @@ pub(crate) enum Command {
     ToggleFullScreen,
     /// Opens the command palette on the scope Settings.
     Settings,
-    /// Opens "Choose theme" over the grid, which shows each theme as it is selected.
+    /// Opens "Choose theme" in the command palette's box, which shows each theme as it is
+    /// selected.
     ChooseTheme,
     /// Opens the config file with the editor command in a new terminal.
     OpenConfig,

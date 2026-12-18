@@ -6,6 +6,9 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use alacritty_terminal::vte::ansi::Rgb;
+
+use crate::colors::Theme;
 use crate::config::Config;
 use crate::list::{List, Query, Scroll, Selection};
 use crate::themes::Appearance;
@@ -18,12 +21,34 @@ pub(crate) struct Entry {
     pub(crate) name: Arc<str>,
     /// The dim text at the right of the row: the user's theme file and "in use".
     pub(crate) note: Option<Arc<str>>,
+    /// The colors that the row's swatch shows, or `None` for a theme that the config file
+    /// can't read.
+    pub(crate) swatch: Option<Swatch>,
     /// Whether the config file names the theme for its appearance.
     in_use: bool,
 }
 
+/// The colors of a theme that its row shows as a small swatch, in the order the swatch shows
+/// them (`docs/design.md`, Choose theme).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Swatch {
+    pub(crate) window: Rgb,
+    pub(crate) accent: Rgb,
+    pub(crate) text: Rgb,
+}
+
+impl Swatch {
+    fn of(theme: &Theme) -> Swatch {
+        Swatch {
+            window: theme.window_background,
+            accent: theme.accent,
+            text: theme.foreground,
+        }
+    }
+}
+
 impl Entry {
-    fn new(name: &str, is_own: bool, in_use: bool) -> Entry {
+    fn new(name: &str, theme: Option<&Theme>, is_own: bool, in_use: bool) -> Entry {
         let file = is_own.then(|| format!("{name}.toml"));
         let parts: Vec<&str> = file
             .as_deref()
@@ -33,6 +58,7 @@ impl Entry {
         Entry {
             name: name.into(),
             note: (!parts.is_empty()).then(|| parts.join(" · ").into()),
+            swatch: theme.map(Swatch::of),
             in_use,
         }
     }
@@ -51,7 +77,14 @@ impl Themes {
         let entries = config
             .theme_names(appearance)
             .into_iter()
-            .map(|name| Entry::new(name, config.is_own_theme(name, appearance), name == in_use))
+            .map(|name| {
+                Entry::new(
+                    name,
+                    config.theme(name, appearance).as_ref(),
+                    config.is_own_theme(name, appearance),
+                    name == in_use,
+                )
+            })
             .collect();
         Themes {
             entries,

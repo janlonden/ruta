@@ -1189,9 +1189,8 @@ impl RutaWindow {
             .into_any_element()
     }
 
-    /// The command palette over the Toolbar, or "Choose theme" or the welcome at the place of a
-    /// list, `at_list_place`, in the grid that lies `grid` from the
-    /// window's edges. A click beside it closes it, also a click on the sidebar.
+    /// The command palette or "Choose theme" over the Toolbar, or the welcome at the place of a
+    /// list, `at_list_place`, in the grid that lies `grid` from the window's edges. A click beside it closes it, also a click on the sidebar.
     fn render_list_over_grid(
         &self,
         grid: Edges<f32>,

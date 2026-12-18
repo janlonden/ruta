@@ -1,27 +1,22 @@
 //! The keys and clicks that the palette, the context menu and the confirmation share, the wheel of
-//! the palette, and the rows and the boxes that the palette, the context menu and "Choose theme"
-//! draw. This module is in the shell. Each of these views holds a `List` from the core, hands it a
+//! the palette, and the rows that the palette, the context menu and "Choose theme" draw. This module is in the shell. Each of these views holds a `List` from the core, hands it a
 //! `list::Key`, writes the new list back once and carries out the reply. The palette also hands
 //! its list the text of its query field, and searches in files again for it. The palette carries
 //! out a key itself on a row of the settings, because the answer needs the text of a row's field
 //! and the window.
 
 use gpui::{
-    AnyElement, App, Context, Div, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
-    IntoElement, MouseButton, ScrollDelta, ScrollEvent, SharedString, Stateful, Subscription,
-    Window, div, prelude::*, px,
+    App, Context, Div, ElementId, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
+    MouseButton, ScrollDelta, ScrollEvent, SharedString, Stateful, Subscription, Window, div,
+    prelude::*, px,
 };
 use gpui_kit::component::input::{InputEvent, InputState};
 
-use crate::actions::{Confirm, Dismiss, PALETTE_CONTEXT, SelectNext, SelectPrevious};
+use crate::actions::{Confirm, Dismiss, SelectNext, SelectPrevious};
 use crate::colors::Theme;
 use crate::config::KeyLabel;
 use crate::list::{Key, List, Query, Reply, Scroll};
-use crate::look::{
-    self, CORNER_BUTTON_INSET, CapsOn, LIST_PADDING, NAME_FOLDER_GAP, PALETTE_WIDTH,
-    QUERY_PADDING_BOTTOM, QUERY_PADDING_TOP, QUERY_PADDING_X, ROW_CORNER, ROW_GAP, ROW_HEIGHT,
-    ROW_PADDING,
-};
+use crate::look::{self, CapsOn, NAME_FOLDER_GAP, ROW_CORNER, ROW_GAP, ROW_HEIGHT, ROW_PADDING};
 use crate::text_field;
 
 /// A view of a list that answers each key by itself, so the view only emits what the user chose
@@ -345,102 +340,4 @@ pub(crate) fn with_label_and_key(
             .child(label),
     )
     .children(key.map(|key| look::key_caps(key, CapsOn::Surface, cx)))
-}
-
-/// A list's box with its `query_line` built by the caller, as "Choose theme" puts its labels
-/// "Light" and "Dark" beside the query, and "Back" after them in the palette's place.
-pub(crate) fn frame_with(
-    query_line: Div,
-    rows: Vec<Stateful<Div>>,
-    notes: impl IntoIterator<Item = SharedString>,
-    theme: &Theme,
-    cx: &mut App,
-) -> Div {
-    list_box(cx)
-        .debug_selector(|| "list-box".into())
-        .child(query_line)
-        .child(rows_column(rows, notes, theme, cx))
-}
-
-/// The box of a list over the grid, as wide as the palette, with the palette's key context. Its
-/// parts lie one under the other.
-pub(crate) fn list_box(cx: &mut App) -> Div {
-    look::box_over_grid(cx)
-        .key_context(PALETTE_CONTEXT)
-        .map(text_field::with_field_events)
-        .w(px(look::scaled(PALETTE_WIDTH, cx)))
-        .max_w_full()
-        .flex()
-        .flex_col()
-}
-
-/// The rows of a box one under the other, then dim `notes`.
-pub(crate) fn rows_column(
-    rows: Vec<Stateful<Div>>,
-    notes: impl IntoIterator<Item = SharedString>,
-    theme: &Theme,
-    cx: &App,
-) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .p(px(LIST_PADDING))
-        .children(rows)
-        .children(notes.into_iter().map(|note| note_row(note, theme, cx)))
-}
-
-/// The query field of a box over the grid, with `beside` at its right and `button` after it. A
-/// button in a sheet's top right corner ends its box where the rows' text ends
-/// (`docs/design.md`, Look).
-pub(crate) fn query_line(
-    query: &QueryField,
-    beside: Option<AnyElement>,
-    button: Option<AnyElement>,
-    window: &Window,
-    cx: &mut App,
-) -> Div {
-    let right = if button.is_some() {
-        CORNER_BUTTON_INSET
-    } else {
-        QUERY_PADDING_X
-    };
-    div()
-        .debug_selector(|| "query-line".into())
-        .flex()
-        .items_center()
-        .gap(px(ROW_GAP))
-        .pl(px(QUERY_PADDING_X))
-        .pr(px(right))
-        .pt(px(QUERY_PADDING_TOP))
-        .pb(px(QUERY_PADDING_BOTTOM))
-        .child(
-            // As high as a button, so a query line with a "Close" or "Back" button and one
-            // without are one height, and the rows under them start at one place.
-            div()
-                .flex_1()
-                .min_w_0()
-                .h(px(look::control_height(cx)))
-                .flex()
-                .items_center()
-                .child(
-                    div()
-                        .debug_selector(|| "query-field".into())
-                        .flex_1()
-                        .min_w_0()
-                        .child(query.field(window, cx)),
-                ),
-        )
-        .children(beside.map(|beside| div().flex_none().whitespace_nowrap().child(beside)))
-        .children(button.map(|button| div().flex_none().whitespace_nowrap().child(button)))
-}
-
-/// A dim line with the height of a row in place of the rows, such as "No theme matches".
-fn note_row(note: SharedString, theme: &Theme, cx: &App) -> Div {
-    look::label_text(div(), cx)
-        .text_color(look::hsla(theme.dim))
-        .child(note)
-        .h(px(look::scaled(ROW_HEIGHT, cx)))
-        .px(px(ROW_PADDING))
-        .flex()
-        .items_center()
 }

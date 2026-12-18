@@ -40,7 +40,7 @@ actions!(
         ToggleFullScreen,
         /// Opens the command palette on the scope Settings.
         Settings,
-        /// Opens "Choose theme" over the grid.
+        /// Opens "Choose theme" in the command palette's box.
         ChooseTheme,
         /// Opens the config file with the editor command in a new terminal.
         OpenConfig,

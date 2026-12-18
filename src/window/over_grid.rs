@@ -32,7 +32,8 @@ pub(super) type OverGridTransition = Transition<OpenBox, SubscribedView<PreviewV
 
 /// Where the window draws a box over the grid.
 pub(super) enum Drawn {
-    /// Over the Toolbar with its field on the Palette field, as the command palette is drawn.
+    /// Over the Toolbar with its field on the Palette field, as the command palette and
+    /// Themes are drawn.
     Palette(AnyView),
     /// Near the top of the grid, as the welcome is drawn.
     List(AnyView),
@@ -69,16 +70,22 @@ impl OpenBox {
     /// so a new kind of box names both in one place.
     fn drawn_with_focus(&self, cx: &App) -> (Drawn, FocusHandle) {
         match self {
-            OpenBox::Palette(subscribed) => {
-                let (view, focus) = view_with_focus(subscribed, cx);
-                (Drawn::Palette(view), focus)
-            }
+            OpenBox::Palette(subscribed) => palette(subscribed, cx),
+            OpenBox::ThemePicker(subscribed) => palette(subscribed, cx),
             OpenBox::Welcome(subscribed) => list(subscribed, cx),
-            OpenBox::ThemePicker(subscribed) => list(subscribed, cx),
             OpenBox::Menu(open) => (Drawn::ByItsKind, open.focus_handle(cx)),
             OpenBox::Rename(renaming) => (Drawn::ByItsKind, renaming.focus_handle(cx)),
         }
     }
+}
+
+/// A box whose view is drawn in the command palette's place, with its focus handle.
+fn palette<V: Render + Focusable>(
+    subscribed: &SubscribedView<V>,
+    cx: &App,
+) -> (Drawn, FocusHandle) {
+    let (view, focus) = view_with_focus(subscribed, cx);
+    (Drawn::Palette(view), focus)
 }
 
 /// A box whose view is drawn near the top of the grid, with its focus handle.

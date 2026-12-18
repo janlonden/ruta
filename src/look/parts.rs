@@ -4,6 +4,7 @@
 
 pub(crate) mod controls;
 
+use alacritty_terminal::vte::ansi::Rgb;
 use gpui::{
     App, Div, FontWeight, Hsla, ParentElement, SharedString, Styled, Svg, Window, div, prelude::*,
     px, svg,
@@ -39,6 +40,8 @@ const KEY_CAP_SIZE: f32 = 18.;
 const KEY_CAP_PADDING_X: f32 = 4.;
 /// The corner of a key cap.
 const KEY_CAP_CORNER: f32 = 4.;
+/// The corner of a theme's swatch, which is about as small as a key cap.
+const SWATCH_CORNER: f32 = KEY_CAP_CORNER;
 /// The space between two key caps.
 const KEY_CAP_GAP: f32 = 2.;
 /// The size of a key cap's text, as a multiple of the font size.
@@ -444,6 +447,20 @@ pub(crate) fn key_caps(label: &KeyLabel, on: CapsOn, cx: &App) -> Div {
                 .font_weight(KEY_CAP_WEIGHT)
                 .child(SharedString::from(cap.to_owned()))
         }))
+}
+
+/// A theme's swatch, as large as an icon: a stripe of each of `colors`, from the left.
+pub(crate) fn swatch(colors: [Rgb; 3], cx: &App) -> Div {
+    let [first, middle, last] = colors.map(|color| div().flex_1().h_full().bg(hsla(color)));
+    // GPUI clips a child to a rectangle and not to its parent's corners, so the outer stripes
+    // round their own.
+    div()
+        .flex_none()
+        .flex()
+        .size(px(icon_size(cx)))
+        .child(first.rounded_l(px(SWATCH_CORNER)))
+        .child(middle)
+        .child(last.rounded_r(px(SWATCH_CORNER)))
 }
 
 /// The width of what `key_caps` draws for `label`.

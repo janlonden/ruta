@@ -1,7 +1,7 @@
 //! "Choose theme" in a window, from `docs/design.md`, section "Choose theme". This module is in
-//! the shell. The picker is a box over the grid, so a window key closes it first and Esc gives
-//! the keyboard back to where it was. It lies at the place of a list. From a row of the scope
-//! Settings it takes the palette's place, and Esc and Enter give the palette back.
+//! the shell. The picker is a box over the grid in the command palette's place, so a window key
+//! closes it first and Esc gives the keyboard back to where it was. From a row of the scope
+//! Settings it takes the open palette's place, and Esc and Enter give the palette back.
 
 use gpui::{AppContext, Context, Window};
 
@@ -20,7 +20,7 @@ impl RutaWindow {
         Some(&subscribed.view)
     }
 
-    /// Opens "Choose theme" over the grid on the list of `appearance`, at the place of a list.
+    /// Opens "Choose theme" on the list of `appearance` in the command palette's place.
     pub(super) fn open_theme_picker(
         &mut self,
         appearance: Appearance,

@@ -1,24 +1,27 @@
-//! "Choose theme" over the grid, from `docs/design.md`, section "Choose theme". This module is
-//! in the shell. The view shows the list of one appearance in the palette's box, shows the
+//! Themes in the Command palette's box, from `docs/design.md`, section "Choose theme". This
+//! module is in the shell. The view shows the list of one appearance in the palette's box, shows the
 //! selected theme on trial in every window through `theme_trial`, and writes the themes that
 //! Enter keeps through `settings::write`. The window closes it on its events.
 
 use gpui::{
-    AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton,
-    Render, SharedString, Window, WindowId, div, prelude::*, px,
+    App, Context, Div, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, Render,
+    SharedString, Stateful, Window, WindowId, div, prelude::*, px,
 };
 
 use crate::actions::OtherAppearance;
 use crate::colors::Theme;
-use crate::command::{Command, Platform};
+use crate::command::Command;
 use crate::list::{Scroll, shown_rows};
 use crate::list_view::{
-    ListEmitter, QueryField, confirmed_on_click, frame_with, query_line, row, with_list_keys,
-    with_wheel,
+    ListEmitter, QueryField, confirmed_on_click, with_fill, with_list_keys, with_wheel,
 };
-use crate::look::{self, Button, ButtonWeight, CapsOn, ROW_GAP, ROW_HEIGHT};
+use crate::look::parts::{controls, icon};
+use crate::look::{self, GAP, Icon, PALETTE_ROW_HEIGHT};
+use crate::palette_view::{
+    footer, palette_field, palette_frame, palette_row, render_note, rows_part, under_field_row,
+};
 use crate::settings;
-use crate::theme_picker::{self, Kept, ThemePicker};
+use crate::theme_picker::{self, Entry, Kept, ThemePicker};
 use crate::theme_trial::{self, Change};
 use crate::themes::Appearance;
 
@@ -51,16 +54,16 @@ pub(crate) fn keep(kept: &Kept, window_appearance: Appearance, cx: &mut App) {
     }
 }
 
-/// Where "Choose theme" opened from: the palette's command, or a row of the scope Settings,
-/// whose palette it takes the place of, with a "Back" button that gives the palette back
-/// (`docs/design.md`, Settings).
+/// Where Themes opened from: the palette's command, or a row of the scope Settings, whose
+/// palette it takes the place of, with an arrow back that gives the palette back
+/// (`docs/design.md`, Choose theme).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Place {
     Palette,
     Settings,
 }
 
-/// "Choose theme" over the grid.
+/// Themes in the palette's box.
 pub(crate) struct ThemePickerView {
     picker: ThemePicker,
     /// The window it is open in, which owns the theme on trial it selects.
@@ -120,58 +123,96 @@ impl ThemePickerView {
         cx.notify();
     }
 
-    /// The labels "Light" and "Dark" beside the query, the one that shows in the text color,
-    /// and the key that switches between them.
-    fn render_appearances(&self, theme: &Theme, cx: &Context<Self>) -> gpui::Div {
+    /// The row under the field: the arrow back to Settings while the list lies in the
+    /// palette's place on Settings, and the switch of "Light" and "Dark" at its right end.
+    fn render_top_row(&self, cx: &Context<Self>) -> Div {
         let shown = self.picker.appearance();
-        let labels = [Appearance::Light, Appearance::Dark].map(|appearance| {
+        let segments = [Appearance::Light, Appearance::Dark].map(|appearance| {
             let label = match appearance {
                 Appearance::Light => "Light",
                 Appearance::Dark => "Dark",
             };
-            look::label_text(look::option_label(appearance == shown, theme), cx)
-                .id(label)
+            controls::segment(label, appearance == shown, cx)
                 .debug_selector(move || format!("theme-appearance-{}", appearance.name()))
-                .cursor_pointer()
-                .child(label)
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |view, _, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
                         view.show_appearance(appearance, window, cx);
                     }),
                 )
         });
-        let key =
-            settings::config(cx).key_label(Command::PaletteOtherAppearance, Platform::current());
-        div()
-            .flex()
-            .items_center()
-            .gap(px(ROW_GAP))
-            .children(labels)
-            .children(key.map(|key| look::key_caps(&key, CapsOn::Surface, cx)))
-    }
-
-    /// The button "Back" at the end of the query line, while the list lies in the place of the
-    /// palette on Settings.
-    fn render_back(&self, cx: &Context<Self>) -> Option<AnyElement> {
-        match self.place {
+        let back = match self.place {
             Place::Palette => None,
             Place::Settings => {
-                let dismiss =
-                    settings::config(cx).key_label(Command::PaletteDismiss, Platform::current());
-                let back = Button::new(ButtonWeight::Gray, "Back")
-                    .with_key(dismiss.as_ref())
-                    .render(cx)
-                    .id("theme-picker-back")
-                    .debug_selector(|| "theme-picker-back".into())
-                    .cursor_pointer()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|_, _, _, cx| cx.emit(ThemePickerEvent::Dismiss)),
-                    );
-                Some(back.into_any_element())
+                let theme = look::theme(cx);
+                let label = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(GAP))
+                    .child(icon(Icon::Left, look::hsla(theme.dim), cx))
+                    .child("Settings");
+                Some(
+                    controls::scope(label, false, cx)
+                        .debug_selector(|| "themes-back".into())
+                        .pl(px(GAP))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|_, _, window, cx| {
+                                window.prevent_default();
+                                cx.stop_propagation();
+                                cx.emit(ThemePickerEvent::Dismiss);
+                            }),
+                        ),
+                )
             }
-        }
+        };
+        under_field_row()
+            .items_center()
+            .children(back)
+            .child(div().flex_1())
+            .child(
+                controls::segments(controls::SegmentsHeight::InRow, segments, cx)
+                    .debug_selector(|| "themes-appearances".into()),
+            )
+    }
+
+    /// The row of the theme `entry` at `index` of the matches: its swatch where a row's icon
+    /// lies, its name and its note.
+    fn render_entry(
+        index: usize,
+        selected: bool,
+        entry: &Entry,
+        theme: &Theme,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let swatch = entry.swatch.map(|swatch| {
+            look::parts::swatch([swatch.window, swatch.accent, swatch.text], cx)
+                .debug_selector(move || format!("theme-swatch-{index}"))
+                .into_any_element()
+        });
+        let note = entry.note.clone().map(|note| {
+            look::label_text(div(), cx)
+                .debug_selector(move || format!("theme-note-{index}"))
+                .flex_none()
+                .text_color(look::hsla(theme.dim))
+                .child(SharedString::from(note))
+        });
+        let row = palette_row(index, swatch, cx)
+            .child(
+                look::label_text(div(), cx)
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(SharedString::from(entry.name.clone())),
+            )
+            .children(note);
+        confirmed_on_click(
+            with_fill(row, selected, theme),
+            move |picker| picker.select(index),
+            cx,
+        )
     }
 }
 
@@ -222,36 +263,30 @@ impl Render for ThemePickerView {
         let theme = look::theme(cx).clone();
         let matches = self.picker.matches();
         let selected = self.picker.selected_index();
-        let rows = shown_rows(&matches, self.picker.shown())
-            .map(|(index, entry)| {
-                let note = entry.note.clone().map(|note| {
-                    div()
-                        .debug_selector(move || format!("theme-note-{index}"))
-                        .flex_none()
-                        .text_color(look::hsla(theme.dim))
-                        .child(SharedString::from(note))
-                });
-                row(index, index == selected, &theme, cx)
-                    .debug_selector(move || format!("theme-row-{index}"))
-                    .map(|row| confirmed_on_click(row, move |picker| picker.select(index), cx))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .child(SharedString::from(entry.name.clone())),
-                    )
-                    .children(note)
-            })
-            .collect::<Vec<_>>();
+        let rows: Vec<Stateful<Div>> = shown_rows(&matches, self.picker.shown())
+            .map(|(index, entry)| Self::render_entry(index, index == selected, entry, &theme, cx))
+            .collect();
         let note = matches
             .is_empty()
-            .then_some(SharedString::new_static("No theme matches"));
-        let appearances = self.render_appearances(&theme, cx).into_any_element();
-        let back = self.render_back(cx);
-        let query_line = query_line(&self.query, Some(appearances), back, window, cx);
-        frame_with(query_line, rows, note, &theme, cx)
+            .then(|| render_note("No theme matches", &theme, cx));
+        palette_frame(cx)
+            .child(palette_field(&self.query, None, &theme, window, cx))
+            .child(self.render_top_row(cx))
+            .child(rows_part().children(rows).children(note))
+            .child(footer(
+                &[
+                    (
+                        &[Command::PaletteSelectPrevious, Command::PaletteSelectNext],
+                        "select",
+                    ),
+                    (&[Command::PaletteRun], "keep"),
+                    (&[Command::PaletteOtherAppearance], "light or dark"),
+                ],
+                &theme,
+                cx,
+            ))
             .map(|picker| with_list_keys(picker, cx))
-            .map(|picker| with_wheel(picker, ROW_HEIGHT, cx))
+            .map(|picker| with_wheel(picker, PALETTE_ROW_HEIGHT, cx))
             .on_action(cx.listener(|view, _: &OtherAppearance, window, cx| {
                 let other = view.picker.appearance().other();
                 view.show_appearance(other, window, cx);

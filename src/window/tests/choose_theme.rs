@@ -6,6 +6,7 @@
 
 use gpui::TestAppContext;
 
+use super::system::{SIZES, set_font_size};
 use super::*;
 use crate::colors::{Theme, rgb};
 use crate::settings_scope::{Row, Setting};
@@ -177,7 +178,7 @@ fn the_pointer_over_a_row_leaves_the_selection_and_a_click_keeps_the_row(cx: &mu
     let folder = testing::folder("choose-theme-pointer");
     let (window, mut cx, _) = open_with_config(&folder, "", cx);
     choose_theme(&mut cx);
-    let row = bounds("theme-row-1", &mut cx).center();
+    let row = bounds("palette-row-1", &mut cx).center();
     cx.simulate_mouse_move(row, None, gpui::Modifiers::default());
     cx.run_until_parked();
     let selected = window
@@ -202,36 +203,145 @@ fn the_pointer_over_a_row_leaves_the_selection_and_a_click_keeps_the_row(cx: &mu
     });
 }
 
+/// A window 1100 by 700 pixels with the sidebar, as the palette's window tests have it.
+fn wide_window(
+    name: &str,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext) {
+    let (window, cx) = open(&testing::folder(name), cx);
+    cx.simulate_resize(size(px(1100.), px(700.)));
+    (window, cx)
+}
+
 #[gpui::test]
-fn a_theme_row_of_the_settings_shows_the_list_in_the_palettes_place_and_esc_goes_back(
+fn a_theme_row_of_the_settings_opens_themes_on_its_appearance_in_the_palettes_box(
     cx: &mut TestAppContext,
 ) {
-    let (window, mut cx) = open(&testing::folder("choose-theme-sheet"), cx);
-    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
-    type_line("theme for dark", &mut cx);
-    assert_eq!(selected_setting(&window, &mut cx), None);
-    assert_eq!(picker_appearance(&window, &mut cx), Some(Appearance::Dark));
-    assert_eq!(
-        terminal_background(&mut cx),
-        Theme::dark().terminal_background
-    );
-    // The list lies over the grid.
-    let grid = bounds("grid", &mut cx);
-    let back = bounds("theme-picker-back", &mut cx);
-    assert!(grid.contains(&back.center()));
+    let (window, mut cx) = wide_window("choose-theme-settings-row", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        let at = format!("at size {font_size}");
+        press("cmd-,", &mut cx);
+        let settings = bounds("palette-box", &mut cx);
+        let scope_row = bounds("palette-scope-All", &mut cx);
+        type_line("theme for dark", &mut cx);
+        assert_eq!(
+            picker_appearance(&window, &mut cx),
+            Some(Appearance::Dark),
+            "{at}"
+        );
+        assert_eq!(
+            terminal_background(&mut cx),
+            Theme::dark().terminal_background,
+            "{at}"
+        );
+        let themes = bounds("palette-box", &mut cx);
+        assert_eq!(
+            (themes.origin, themes.size.width),
+            (settings.origin, settings.size.width),
+            "the box keeps its place {at}"
+        );
+        // The row of scopes gives way to the arrow back to Settings and the switch of
+        // "Light" and "Dark", which ends where the rows end.
+        assert!(cx.debug_bounds("palette-scope-All").is_none(), "{at}");
+        let back = bounds("themes-back", &mut cx);
+        let switch = bounds("themes-appearances", &mut cx);
+        assert_eq!(back.top(), scope_row.top(), "the arrow's top {at}");
+        assert_eq!(switch.top(), scope_row.top(), "the switch's top {at}");
+        assert_eq!(back.left(), bounds("palette-row-0", &mut cx).left(), "{at}");
+        assert_eq!(
+            switch.right(),
+            bounds("palette-row-0", &mut cx).right(),
+            "{at}"
+        );
 
-    press("escape", &mut cx);
-    assert_eq!(picker_appearance(&window, &mut cx), None);
-    assert_eq!(
-        selected_setting(&window, &mut cx),
-        Some(Row::Setting(Setting::ThemeDark))
-    );
+        press("escape", &mut cx);
+        assert_eq!(picker_appearance(&window, &mut cx), None, "{at}");
+        assert_eq!(
+            selected_setting(&window, &mut cx),
+            Some(Row::Setting(Setting::ThemeDark)),
+            "{at}"
+        );
+        assert_eq!(
+            terminal_background(&mut cx),
+            Theme::light().terminal_background,
+            "{at}"
+        );
+        press("escape", &mut cx);
+        assert_eq!(selected_setting(&window, &mut cx), None, "{at}");
+    }
+}
+
+#[gpui::test]
+fn a_click_on_light_shows_its_list_in_the_palettes_box(cx: &mut TestAppContext) {
+    let (window, mut cx) = wide_window("choose-theme-click-light", cx);
+    press("cmd-,", &mut cx);
+    type_line("theme for dark", &mut cx);
+    assert_eq!(picker_appearance(&window, &mut cx), Some(Appearance::Dark));
+    let switch = bounds("themes-appearances", &mut cx);
+    assert!(switch.contains(&bounds("theme-appearance-light", &mut cx).center()));
+    click("theme-appearance-light", 1, &mut cx);
+    assert_eq!(picker_appearance(&window, &mut cx), Some(Appearance::Light));
     assert_eq!(
         terminal_background(&mut cx),
         Theme::light().terminal_background
     );
-    press("escape", &mut cx);
-    assert_eq!(selected_setting(&window, &mut cx), None);
+    // The query field keeps the keyboard, so typing still filters the list.
+    cx.simulate_input("cat");
+    cx.run_until_parked();
+    assert_eq!(terminal_background(&mut cx), LATTE);
+    click("theme-appearance-dark", 1, &mut cx);
+    assert_eq!(picker_appearance(&window, &mut cx), Some(Appearance::Dark));
+}
+
+#[gpui::test]
+fn choose_theme_shows_in_the_palettes_box_and_the_windows_show_the_theme_as_the_selection_moves(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = wide_window("choose-theme-palette-box", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        let at = format!("at size {font_size}");
+        press("cmd-shift-p", &mut cx);
+        let palette = bounds("palette-box", &mut cx);
+        press("escape", &mut cx);
+        choose_theme(&mut cx);
+        assert_eq!(
+            picker_appearance(&window, &mut cx),
+            Some(Appearance::Light),
+            "{at}"
+        );
+        let themes = bounds("palette-box", &mut cx);
+        assert_eq!(
+            (themes.origin, themes.size.width),
+            (palette.origin, palette.size.width),
+            "the box takes the palette's place {at}"
+        );
+        assert!(cx.debug_bounds("themes-back").is_none(), "{at}");
+        // A row's swatch lies where a row's icon lies, under the field's icon.
+        let swatch = bounds("theme-swatch-0", &mut cx);
+        assert_eq!(
+            swatch.left(),
+            bounds("palette-query-icon", &mut cx).left(),
+            "the swatch {at}"
+        );
+        assert_eq!(swatch.size.width, swatch.size.height, "the swatch {at}");
+        // "in use" ends where a row's key ends, 12 from the box's edge.
+        assert_eq!(
+            themes.right() - bounds("theme-note-0", &mut cx).right(),
+            px(12.),
+            "the note {at}"
+        );
+
+        press("down", &mut cx);
+        assert_eq!(terminal_background(&mut cx), LATTE, "{at}");
+        press("down", &mut cx);
+        assert_ne!(terminal_background(&mut cx), LATTE, "{at}");
+        press("up", &mut cx);
+        assert_eq!(terminal_background(&mut cx), LATTE, "{at}");
+        press("escape", &mut cx);
+        assert_eq!(picker_appearance(&window, &mut cx), None, "{at}");
+    }
 }
 
 #[gpui::test]
@@ -256,12 +366,12 @@ fn enter_in_the_list_from_the_settings_keeps_the_theme_and_goes_back_to_the_pale
 }
 
 #[gpui::test]
-fn the_back_pill_of_the_list_goes_back_to_the_palette_on_settings(cx: &mut TestAppContext) {
+fn the_arrow_back_gives_the_palette_back_on_settings(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("choose-theme-sheet-back"), cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
     type_line("theme for light", &mut cx);
     press("down", &mut cx);
-    click("theme-picker-back", 1, &mut cx);
+    click("themes-back", 1, &mut cx);
     assert_eq!(picker_appearance(&window, &mut cx), None);
     assert_eq!(
         selected_setting(&window, &mut cx),
@@ -274,11 +384,11 @@ fn the_back_pill_of_the_list_goes_back_to_the_palette_on_settings(cx: &mut TestA
 }
 
 #[gpui::test]
-fn choose_theme_from_the_palette_has_no_back_pill(cx: &mut TestAppContext) {
+fn choose_theme_from_the_palette_has_no_arrow_back(cx: &mut TestAppContext) {
     let (_, mut cx) = open(&testing::folder("choose-theme-no-back"), cx);
     choose_theme(&mut cx);
     cx.run_until_parked();
-    assert!(cx.debug_bounds("theme-picker-back").is_none());
+    assert!(cx.debug_bounds("themes-back").is_none());
 }
 
 /// Opens two windows and selects Catppuccin in "Choose theme" of the second, so both show
@@ -413,9 +523,9 @@ mod screenshots {
         dispatch(&mut cx, window, crate::actions::SelectNext);
         let image = screenshot(&mut cx, window);
         dump(&image, "choose-theme");
-        // The toolbar has Catppuccin Latte's window background, and the terminal under the
-        // bottom of the grid its focused terminal background.
-        assert!(area_is(&image, 300.0..340.0, 2.0..8.0, rgb(0xdce0e8)));
+        // The toolbar right of the box has Catppuccin Latte's window background, and the
+        // terminal under the bottom of the grid its focused terminal background.
+        assert!(area_is(&image, 800.0..880.0, 2.0..8.0, rgb(0xdce0e8)));
         assert!(area_has(&image, 100.0..800.0, 440.0..470.0, is(LATTE)));
         assert!(!area_has(
             &image,

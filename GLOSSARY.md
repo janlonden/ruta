@@ -137,7 +137,7 @@ The list over the **Toolbar**, opened from the **Palette field**, that finds a *
 _Avoid_: Launcher, command menu
 
 **Scope**:
-Which entries the **Command palette** shows: All, Terminals, Commands, Files (the **File search**), In files (the **Search in files**) or Settings. All shows each kind under a heading, the files and the settings only for a query. Tab and Shift+Tab move between the scopes, and the query stays.
+Which entries the **Command palette** shows: All, Terminals, Commands, Files (the **File search**), In files (the **Search in files**) or Settings. All shows each kind under a heading, the files and the settings only for a query. Tab and Shift+Tab move between the scopes, and the query stays. Themes, the list of "Choose theme", shows in the same box, and only "Choose theme" or a theme's row of Settings opens it. Its row under the field holds the switch of "Light" and "Dark" in place of the scopes, and Tab switches those lists.
 _Avoid_: Tab, filter, mode
 
 **File search**:

@@ -291,10 +291,6 @@ pub(crate) const BAR_GAP: f32 = BOX_SPACING;
 /// The space between the keys bar's ends and its keys, and between two keys in a line of it,
 /// as the prototype of the omni spec draws it.
 pub(crate) const KEYS_BAR_PADDING_X: f32 = 16.;
-/// The space between a sheet's right edge and a button in its top right corner: the settings
-/// sheet's "Close" and the "Back" of "Choose theme". The button ends its box where the text
-/// under it ends. Jan picked it, variant Y of prototype 08.
-pub(crate) const CORNER_BUTTON_INSET: f32 = QUERY_PADDING_X;
 /// The space between a tooltip's left or right edge and its text.
 const TOOLTIP_PADDING_X: f32 = PADDING;
 /// The space around a tooltip, which keeps it off the pointer. It is Kit's `m_3`, which GPUI
@@ -389,9 +385,6 @@ pub(crate) const TEXT_WEIGHT: FontWeight = FontWeight::NORMAL;
 pub(crate) const BOLD_TEXT_WEIGHT: FontWeight = FontWeight::BOLD;
 /// The weight of a terminal's title in its title row.
 pub(crate) const TITLE_WEIGHT: FontWeight = FontWeight::MEDIUM;
-/// The weight of the current one of a few options in a row: "Light" or "Dark" in "Choose
-/// theme".
-pub(crate) const CURRENT_OPTION_WEIGHT: FontWeight = FontWeight::MEDIUM;
 /// The weight of a confirmation's message.
 pub(crate) const CONFIRMATION_MESSAGE_WEIGHT: FontWeight = FontWeight::MEDIUM;
 /// The weight of a file's name beside its dim folder: in the preview's header and in a
@@ -881,21 +874,6 @@ pub(crate) fn cut_text(text: &str, width: f32, cx: &App) -> SharedString {
         TruncateFrom::End,
     );
     cut
-}
-
-/// One of a few options in a row, "Light" and "Dark" in "Choose theme": the current one in the
-/// text color and medium weight, and the other dim.
-pub(crate) fn option_label(is_current: bool, theme: &Theme) -> Div {
-    let label = div().text_color(hsla(if is_current {
-        theme.foreground
-    } else {
-        theme.dim
-    }));
-    if is_current {
-        label.font_weight(CURRENT_OPTION_WEIGHT)
-    } else {
-        label
-    }
 }
 
 /// A label in dim text with its key caps after it, which a click runs: the close of a
