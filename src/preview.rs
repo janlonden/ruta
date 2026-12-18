@@ -408,6 +408,13 @@ impl Place {
             Place::Beside => Place::Over,
         }
     }
+
+    /// Whether a preview that showed in this place goes over the grid when it shows in `now`,
+    /// as when a resize, the font size or the sidebar takes the room beside the grid. The
+    /// keyboard then leaves the terminals that the preview covers.
+    pub(crate) fn goes_over(self, now: Place) -> bool {
+        (self, now) == (Place::Beside, Place::Over)
+    }
 }
 
 /// The room in a window for the panel beside the grid, in pixels at the font size. A drag of

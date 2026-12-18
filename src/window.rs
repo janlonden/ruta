@@ -46,6 +46,7 @@ use crate::status_poll::{STATUS_INTERVAL, StatusPoll, Wait};
 use crate::terminal_size::Size;
 use crate::terminal_view::{INITIAL_SIZE, TerminalEvent, TerminalView};
 use crate::theme_trial::{self, Change};
+use crate::toolbar::{Across, PaletteRoom};
 use edges::Edge;
 use notifications::NotifyingMark;
 use over_grid::{Drawn, OpenBox, SubscribedView};
@@ -1323,10 +1324,10 @@ pub(crate) fn grid_insets(window: &Window, cx: &App) -> Edges<f32> {
         })
 }
 
-/// Whether an open field of `window` has the keyboard: the rename field or a field of the
-/// settings sheet, which a click elsewhere ends. A press on a part that takes no keyboard, such
-/// as the Sidebar's switch, lets the window take the keyboard from such a field, so the field
-/// writes or cancels, and otherwise leaves the keyboard where it is.
+/// Whether an open field of `window` has the keyboard: the rename field, which a click
+/// elsewhere ends. A press on a part that takes no keyboard, such as the Sidebar's switch, lets
+/// the window take the keyboard from such a field, so the field writes or cancels, and
+/// otherwise leaves the keyboard where it is.
 pub(crate) fn field_has_keyboard(window: &Window, cx: &App) -> bool {
     window.root::<RutaWindow>().flatten().is_some_and(|root| {
         root.read(cx)
@@ -1362,16 +1363,7 @@ pub(crate) fn at_list_place(layer: Div, grid: Edges<f32>) -> Div {
 /// that lies `grid` from the window's edges, clear of the macOS window buttons, and no lower
 /// than `BOX_SPACING` above the window's bottom edge (`docs/design.md`, Command palette).
 fn at_palette_place(content: Div, grid: Edges<f32>, window: &Window, cx: &App) -> Div {
-    let viewport = window.viewport_size();
-    let width = f32::from(viewport.width);
-    let grid_middle = (grid.left + width - grid.right) / 2.;
-    let across = crate::toolbar::palette_box(
-        grid_middle,
-        look::window_buttons_end(toolbar::has_window_buttons_at_left(window)),
-        width,
-        look::scaled(PALETTE_WIDTH, cx),
-        BOX_SPACING,
-    );
+    let across = palette_across(grid, window, cx);
     content
         .absolute()
         .left(px(across.left))
@@ -1380,6 +1372,19 @@ fn at_palette_place(content: Div, grid: Edges<f32>, window: &Window, cx: &App) -
         .max_h(px(palette_box_height(window, cx)))
         .flex()
         .flex_col()
+}
+
+/// Where the command palette's box lies across `window`, whose grid lies `grid` from the
+/// window's edges.
+fn palette_across(grid: Edges<f32>, window: &Window, cx: &App) -> Across {
+    let width = f32::from(window.viewport_size().width);
+    PaletteRoom {
+        grid_middle: (grid.left + width - grid.right) / 2.,
+        left_end: look::window_buttons_end(toolbar::has_window_buttons_at_left(window)),
+        right_end: width,
+        spacing: BOX_SPACING,
+    }
+    .palette_box(look::scaled(PALETTE_WIDTH, cx))
 }
 
 /// Where the command palette's box starts: `LIST_PADDING` above the Toolbar's controls, so its
@@ -1467,9 +1472,8 @@ impl Render for RutaWindow {
             // offers the place it doesn't show in now.
             let shown = grid_frame.preview_place();
             let was = view.update(cx, |view, _| view.set_shown_place(shown));
-            if (was, shown) == (Place::Beside, Place::Over) {
-                // A resize, the font size or the sidebar took the room beside the grid. The
-                // keyboard moves after the frame, because focus doesn't change while the
+            if was.goes_over(shown) {
+                // The keyboard moves after the frame, because focus doesn't change while the
                 // window draws.
                 cx.defer_in(window, |this, window, cx| {
                     this.change_over_grid(Transition::PreviewGoesOverGrid, window, cx);

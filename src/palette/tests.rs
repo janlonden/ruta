@@ -1,13 +1,13 @@
 //! Tests of what the command palette lists, and how typing and the arrow keys change it.
 
 use super::*;
-use crate::command::{PathInView, Platform};
-use crate::config::Config;
-use crate::grid::Rect;
+use crate::command::{Command, PathInView, Platform};
+use crate::config::{Config, KeyLabel};
+use crate::grid::{Rect, TerminalId};
 use crate::list::Key;
 use crate::search_in_files::Hit;
 use crate::settings_scope::{Defaults, Input, Row as SettingRow, Setting, Step, Written};
-use crate::status::Mark;
+use crate::status::{Mark, TitledTerminal};
 use crate::update::{Offer, Update};
 
 fn defaults() -> Config {

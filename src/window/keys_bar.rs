@@ -10,7 +10,9 @@ use gpui::{
 use super::RutaWindow;
 use crate::command::Platform;
 use crate::keys_bar::{self, HOLD, Input, KeysBar};
-use crate::look::{self, BAR_GAP, BAR_PADDING_Y, CapsOn, GAP, KEYS_BAR_PADDING_X, SHEET_MARGIN};
+use crate::look::{
+    self, BAR_GAP, BAR_PADDING_Y, CapsOn, GAP, KEYS_BAR_KEY_GAP, KEYS_BAR_PADDING_X, SHEET_MARGIN,
+};
 use crate::settings;
 use crate::terminal_view::modifiers;
 
@@ -46,11 +48,8 @@ impl RutaWindow {
                 Input::KeyOrPress(modifiers(keystroke.modifiers))
             };
             // The update fails only once the window is closed, and then nothing shows.
-            this.update(cx, |this, cx| {
-                let next = this.keys_bar.after_input(input);
-                this.set_keys_bar(next, window, cx);
-            })
-            .ok();
+            this.update(cx, |this, cx| this.keys_bar_after(input, window, cx))
+                .ok();
         })
     }
 
@@ -62,6 +61,12 @@ impl RutaWindow {
     /// Hides the bar and ends the wait for the hold.
     pub(super) fn hide_keys_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.set_keys_bar(KeysBar::Hidden, window, cx);
+    }
+
+    /// Shows or hides the bar as a key or a press, `input`, asks.
+    fn keys_bar_after(&mut self, input: Input, window: &mut Window, cx: &mut Context<Self>) {
+        let next = self.keys_bar.after_input(input);
+        self.set_keys_bar(next, window, cx);
     }
 
     /// Shows or hides the bar as `next` says, and waits for the hold while it is `Waiting`.
@@ -99,10 +104,7 @@ impl RutaWindow {
                 window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
                     if phase.capture() {
                         let input = Input::KeyOrPress(modifiers(event.modifiers));
-                        this.update(cx, |this, cx| {
-                            let next = this.keys_bar.after_input(input);
-                            this.set_keys_bar(next, window, cx);
-                        });
+                        this.update(cx, |this, cx| this.keys_bar_after(input, window, cx));
                     }
                 });
             },
@@ -134,7 +136,7 @@ impl RutaWindow {
             .items_center()
             .justify_center()
             .gap_y(px(BAR_GAP))
-            .gap_x(px(KEYS_BAR_PADDING_X))
+            .gap_x(px(KEYS_BAR_KEY_GAP))
             .children(keys.into_iter().map(|key| {
                 div()
                     .flex()

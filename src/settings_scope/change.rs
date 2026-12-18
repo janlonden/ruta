@@ -90,7 +90,19 @@ pub(crate) fn act_on(setting: Setting, part: Part, config: &Config, from: Option
                 .contains(&seconds)
                 .then_some(Written::Integer(seconds as i64))
         }
-        _ => None,
+        (Setting::ThemeMode, Part::Minus | Part::Plus)
+        | (Setting::FontSize | Setting::NotifyAfterSeconds, Part::Choice(_))
+        | (
+            Setting::FontFamily
+            | Setting::ThemeLight
+            | Setting::ThemeDark
+            | Setting::Shell
+            | Setting::ShellIntegration
+            | Setting::OptionAsMeta
+            | Setting::Editor
+            | Setting::CheckForUpdates,
+            Part::Choice(_) | Part::Minus | Part::Plus,
+        ) => None,
     };
     written.map_or(Step::Redraw, |written| Step::Write(setting, written))
 }

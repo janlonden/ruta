@@ -81,7 +81,7 @@ fn a_tables_body_has_the_box_color_and_no_line_between_its_rows_and_cells() {
         let (_cx, _window, image) = rendered_shot_in(name, TABLE, 900., appearance);
         let theme = theme(appearance);
         let is_box = near(text_mix(&theme, 0.045).into());
-        let corner = crate::look::CORNER_RADIUS;
+        let corner = crate::look::BOX_CORNER;
         let across = extent_where(&image, TEXT, BODY, &is_box).0;
         let [down] = &boxes(&image, &is_box)[..] else {
             panic!("{name}: one table");
@@ -125,7 +125,7 @@ fn a_code_block_has_the_windows_background_and_its_language_in_its_top_right_cor
             panic!("{name}: two code blocks: {blocks:?}");
         };
         let across = extent_where(&image, TEXT, logical_range(with_language), &is_block).0;
-        let corner = crate::look::CORNER_RADIUS;
+        let corner = crate::look::BOX_CORNER;
         let xs = logical(across.start) + corner..logical(across.end) - corner;
         let rows = text_rows(&image, &xs, with_language, &is_block);
         // The language is the first line of ink, in dim text in the block's right end, and
@@ -172,7 +172,7 @@ fn a_code_block_with_no_language_shows_no_label_and_no_space_for_one() {
     let [with_language, without] = &blocks[..] else {
         panic!("two code blocks: {blocks:?}");
     };
-    let corner = crate::look::CORNER_RADIUS;
+    let corner = crate::look::BOX_CORNER;
     let across = extent_where(&image, TEXT, logical_range(without), &is_block).0;
     let xs = logical(across.start) + corner..logical(across.end) - corner;
     // The space above the code and under it, in logical pixels.
@@ -216,7 +216,7 @@ fn a_code_block_has_its_code_as_far_from_its_left_edge_as_its_label_ends_from_it
         panic!("one code block");
     };
     let across = extent_where(&image, TEXT, logical_range(block), &is_block).0;
-    let corner = crate::look::CORNER_RADIUS;
+    let corner = crate::look::BOX_CORNER;
     let xs = logical(across.start) + corner..logical(across.end) - corner;
     let ink = extent_where(&image, xs, logical_range(block), |pixel| !is_block(pixel)).0;
     // The ink of an M starts a pixel and a half right of its place in SF Mono at 12 pixels.

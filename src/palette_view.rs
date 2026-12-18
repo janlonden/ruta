@@ -15,7 +15,7 @@ use crate::actions::{NextScope, PALETTE_CONTEXT, PreviousScope};
 use crate::colors::Theme;
 use crate::command::{Command, Platform};
 use crate::git::Location;
-use crate::list::{Key, Scroll, shown_rows};
+use crate::list::{Fit, Key, Scroll, shown_rows};
 use crate::list_view::{
     ListEmitter, QueryField, chosen_on_click, with_fill, with_list_keys, with_wheel,
 };
@@ -314,7 +314,7 @@ pub(crate) fn under_field_row() -> Div {
 /// How many rows fit in the palette's box in `window`, at least one: the box's room under the
 /// field and the row of scopes, less the footer `footer` high and `notes` notes, in rows of a
 /// palette's row height. A heading is lower than a row, so the rows that show fit with it too.
-pub(crate) fn rows_that_fit(footer: f32, notes: usize, window: &Window, cx: &App) -> usize {
+fn rows_that_fit(footer: f32, notes: usize, window: &Window, cx: &App) -> usize {
     let row = look::scaled(PALETTE_ROW_HEIGHT, cx);
     let field = LIST_PADDING + look::control_height(cx);
     let under_field = GAP + controls::row_control_height(cx) + GAP;
@@ -325,6 +325,22 @@ pub(crate) fn rows_that_fit(footer: f32, notes: usize, window: &Window, cx: &App
         - footer
         - notes as f32 * row;
     (room / row).floor().max(1.) as usize
+}
+
+/// Fits `list` to the rows that fit in its box in `window` beside a footer `footer` high and
+/// `notes` notes. The window's height and the font size change the room without a change of
+/// the list, so each frame measures it, and the list changes only when the room differs.
+pub(crate) fn fit_to_box<L: Fit + Default>(
+    list: &mut L,
+    footer: f32,
+    notes: usize,
+    window: &Window,
+    cx: &App,
+) {
+    let rows = rows_that_fit(footer, notes, window, cx);
+    if rows != list.room() {
+        *list = std::mem::take(list).fitting(rows);
+    }
 }
 
 /// The part of the box that holds the rows and the notes, one under the other.
@@ -520,43 +536,41 @@ impl Focusable for PaletteView {
 impl Render for PaletteView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
-        let footer_height = match self.palette.scope() {
-            Scope::Settings => settings_rows::explanation_height(window, cx),
-            Scope::All | Scope::Terminals | Scope::Commands | Scope::Files | Scope::InFiles => {
-                footer_height(cx)
-            }
-        };
-        // The window's height and the font size change the room without a change of the
-        // palette, so each frame measures it, and the palette changes only when it differs.
-        let rows = rows_that_fit(footer_height, self.palette.notes().len(), window, cx);
-        if rows != self.palette.room() {
-            self.palette = std::mem::take(&mut self.palette).fitting(rows);
-        }
-        let shown = match self.palette.scope() {
-            Scope::All | Scope::Terminals | Scope::Commands | Scope::Settings => {
-                self.render_rows(&theme, window, cx)
-            }
-            Scope::Files => files::render_files(&self.palette, &theme, cx),
-            Scope::InFiles => files::render_lines(&self.palette, &theme, window, cx),
-        };
         let notes: Vec<Div> = self
             .palette
             .notes()
             .into_iter()
             .map(|note| render_note(note, &theme, cx))
             .collect();
-        // "Open the config file" stays the last row of Settings, under "No setting matches".
-        let (notes_above, notes_below) = match self.palette.scope() {
-            Scope::Settings => (notes, Vec::new()),
-            Scope::All | Scope::Terminals | Scope::Commands | Scope::Files | Scope::InFiles => {
-                (Vec::new(), notes)
-            }
+        // Settings explains the selected row in its footer, and says that no setting matches
+        // above "Open the config file", which stays its last row.
+        let (footer_height, footer, notes_above, notes_below) = match self.palette.scope() {
+            Scope::Settings => (
+                settings_rows::explanation_height(window, cx),
+                self.render_explanation(&theme, window, cx),
+                notes,
+                Vec::new(),
+            ),
+            Scope::All | Scope::Terminals | Scope::Commands | Scope::Files | Scope::InFiles => (
+                footer_height(cx),
+                Self::render_footer(&theme, cx),
+                Vec::new(),
+                notes,
+            ),
         };
-        let footer = match self.palette.scope() {
-            Scope::Settings => self.render_explanation(&theme, window, cx),
-            Scope::All | Scope::Terminals | Scope::Commands | Scope::Files | Scope::InFiles => {
-                Self::render_footer(&theme, cx)
+        fit_to_box(
+            &mut self.palette,
+            footer_height,
+            notes_above.len() + notes_below.len(),
+            window,
+            cx,
+        );
+        let shown = match self.palette.scope() {
+            Scope::All | Scope::Terminals | Scope::Commands | Scope::Settings => {
+                self.render_rows(&theme, window, cx)
             }
+            Scope::Files => files::render_files(&self.palette, &theme, cx),
+            Scope::InFiles => files::render_lines(&self.palette, &theme, window, cx),
         };
         palette_frame(cx)
             .child(self.render_field(&theme, window, cx))

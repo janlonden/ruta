@@ -9,7 +9,7 @@
 //!   `mouse`, `notification_sequence`, `osc`, `output_reader`, `over_grid`, `palette`,
 //!   `percent_decoding`, `pointer`, `position`, `preview`, `process/snapshot.rs`,
 //!   `process_probe/unix.rs`, `process_probe/windows.rs`, `saved`, `search`, `search_in_files`,
-//!   `settings_scope`,
+//!   `settings_scope`, `shelf`,
 //!   `shell_host/hosted_shells.rs`, `shell_host/parsed.rs`, `shell_host/protocol.rs`,
 //!   `shell_host/protocol/shell_start.rs`, `shell_host/screens.rs`, `shell_host/socket.rs`,
 //!   `shell_host/terminal_file.rs`, `shell_integration`, `shell_program`, `shell_quoting`,

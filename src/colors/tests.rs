@@ -280,3 +280,14 @@ fn the_brighter_of_the_box_and_the_text_draws_a_switchs_knob() {
     let dark = Theme::dark();
     assert_eq!(dark.brightest(), dark.foreground);
 }
+
+#[test]
+fn a_raised_part_has_the_box_color_in_a_light_theme_and_a_share_of_the_text_in_a_dark_one() {
+    let light = Theme::light();
+    assert_eq!(light.raised(0.16), light.box_background);
+    let dark = Theme::dark();
+    assert_eq!(
+        dark.raised(0.16),
+        mix(dark.foreground, dark.box_background, 0.16)
+    );
+}

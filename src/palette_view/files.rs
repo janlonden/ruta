@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use futures::StreamExt;
+use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
     AnyElement, App, Context, Div, HighlightStyle, SharedString, Stateful, StyledText, Task,
     Window, div, prelude::*, px,
@@ -128,7 +129,7 @@ impl PaletteView {
     /// Reads the files of `location` off the main thread and adds them as they arrive.
     fn read_files(&self, location: Location, token: Token, cx: &mut Context<Self>) -> Task<()> {
         let show_ignored = self.searches.show_ignored;
-        let (sender, mut receiver) = futures::channel::mpsc::unbounded();
+        let (sender, receiver) = futures::channel::mpsc::unbounded();
         let find = cx.background_spawn(async move {
             file_search::find(
                 &location,
@@ -139,28 +140,7 @@ impl PaletteView {
                 |batch| sender.unbounded_send(batch).is_ok(),
             )
         });
-        cx.spawn(async move |this, cx| {
-            while let Some(mut batch) = receiver.next().await {
-                // Batches that queued up while the list was drawn go in together.
-                while let Ok(more) = receiver.try_recv() {
-                    batch.extend(more);
-                }
-                let added = this.update(cx, |this, cx| {
-                    this.change(|palette| palette.with_files(batch));
-                    cx.notify();
-                });
-                if added.is_err() {
-                    return;
-                }
-            }
-            let limited = find.await;
-            // The update fails only once the palette is closed, and then no one reads the note.
-            this.update(cx, |this, cx| {
-                this.change(|palette| palette.files_read(limited));
-                cx.notify();
-            })
-            .ok();
-        })
+        Self::add_as_found(receiver, find, Palette::with_files, Palette::files_read, cx)
     }
 
     /// Searches the files of `location` for `query` off the main thread and adds the lines as
@@ -173,21 +153,37 @@ impl PaletteView {
         cx: &mut Context<Self>,
     ) -> Task<()> {
         let show_ignored = self.searches.show_ignored;
-        let (sender, mut receiver) = futures::channel::mpsc::unbounded();
+        let (sender, receiver) = futures::channel::mpsc::unbounded();
         let find = cx.background_spawn(async move {
             search_in_files::find(&location, show_ignored, &query, &token, |found| {
-                sender.unbounded_send(found).is_ok()
+                sender.unbounded_send([found]).is_ok()
             })
         });
+        Self::add_as_found(receiver, find, Palette::with_hits, Palette::lines_found, cx)
+    }
+
+    /// Adds to the palette with `add` what a search off the main thread sends to `receiver`,
+    /// and once the search `find` ends, says with `ended` whether it stopped at its limit.
+    fn add_as_found<I>(
+        mut receiver: UnboundedReceiver<I>,
+        find: Task<bool>,
+        add: fn(Palette, Vec<I::Item>) -> Palette,
+        ended: fn(Palette, bool) -> Palette,
+        cx: &mut Context<Self>,
+    ) -> Task<()>
+    where
+        I: IntoIterator + 'static,
+        I::Item: 'static,
+    {
         cx.spawn(async move |this, cx| {
             while let Some(found) = receiver.next().await {
-                // The lines that queued up while the list was drawn go in together.
-                let mut batch = vec![found];
+                // What queued up while the list was drawn goes in together.
+                let mut batch: Vec<I::Item> = found.into_iter().collect();
                 while let Ok(more) = receiver.try_recv() {
-                    batch.push(more);
+                    batch.extend(more);
                 }
                 let added = this.update(cx, |this, cx| {
-                    this.change(|palette| palette.with_hits(batch));
+                    this.change(|palette| add(palette, batch));
                     cx.notify();
                 });
                 if added.is_err() {
@@ -195,9 +191,10 @@ impl PaletteView {
                 }
             }
             let limited = find.await;
-            // The update fails only once the palette is closed, and then no one reads the count.
+            // The update fails only once the palette is closed, and then no one reads what the
+            // search says about its end.
             this.update(cx, |this, cx| {
-                this.change(|palette| palette.lines_found(limited));
+                this.change(|palette| ended(palette, limited));
                 cx.notify();
             })
             .ok();

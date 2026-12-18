@@ -7,11 +7,8 @@ use gpui::{
     point, prelude::*, px,
 };
 
-use super::super::{
-    FILL_SHARE, GAP, TEXT_WEIGHT, hsla, is_dark, label_text, label_width, scaled, theme,
-};
+use super::super::{FILL_SHARE, GAP, TEXT_WEIGHT, hsla, label_text, label_width, scaled, theme};
 use super::{CONTROL_CORNER, Icon, STRONG_FILL_SHARE, TINT_SHARE, control_height, fill, icon};
-use crate::colors::mix;
 
 /// The height of a control inside a row at the default font size: the switch of segments in a
 /// row and the stepper.
@@ -35,8 +32,8 @@ const SEGMENT_CORNER: f32 = CONTROL_CORNER - SEGMENTS_INSET;
 const SEGMENT_PADDING_X: f32 = 8.;
 /// The weight of the current segment's label.
 const CURRENT_SEGMENT_WEIGHT: FontWeight = FontWeight::MEDIUM;
-/// How much of the text color the current segment has over the box color in dark mode. In
-/// light mode it has the box color, which is the brightest there.
+/// How much of the text color the current segment has over the box color in a dark theme. In
+/// a light theme it has the box color, which is the brightest there.
 const RAISED_SHARE_DARK: f32 = 0.16;
 /// The space between the edge of a box of a value in a row and its text.
 const VALUE_BOX_PADDING_X: f32 = SEGMENT_PADDING_X;
@@ -158,13 +155,8 @@ pub(crate) fn segment(label: impl IntoElement, current: bool, cx: &App) -> Div {
     if !current {
         return segment.text_color(hsla(theme.dim));
     }
-    let raised = if is_dark(cx) {
-        mix(theme.foreground, theme.box_background, RAISED_SHARE_DARK)
-    } else {
-        theme.box_background
-    };
     segment
-        .bg(hsla(raised))
+        .bg(hsla(theme.raised(RAISED_SHARE_DARK)))
         .text_color(hsla(theme.foreground))
         .font_weight(CURRENT_SEGMENT_WEIGHT)
         .shadow(raised_shadow())

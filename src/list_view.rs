@@ -152,9 +152,8 @@ impl QueryField {
         )
     }
 
-    /// An empty field that shows `placeholder` and hands each change of its text to `on_change`,
-    /// as the settings sheet does, which filters its rows.
-    pub(crate) fn with_changes<V: 'static>(
+    /// An empty field that shows `placeholder` and hands each change of its text to `on_change`.
+    fn with_changes<V: 'static>(
         placeholder: &'static str,
         on_change: impl Fn(&mut V, &str, &mut Context<V>) + 'static,
         window: &mut Window,

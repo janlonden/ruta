@@ -390,7 +390,13 @@ fn a_press_on_the_toolbar_that_is_not_a_double_click_moves_the_window() {
 
 #[test]
 fn the_palettes_box_keeps_its_middle_on_the_grids_and_narrows_before_it_nears_an_edge() {
-    let wide = palette_box(676., 0., WINDOW, 580., 8.);
+    let wide = PaletteRoom {
+        grid_middle: 676.,
+        left_end: 0.,
+        right_end: WINDOW,
+        spacing: 8.,
+    }
+    .palette_box(580.);
     assert_eq!(
         wide,
         Across {
@@ -398,7 +404,13 @@ fn the_palettes_box_keeps_its_middle_on_the_grids_and_narrows_before_it_nears_an
             width: 580.
         }
     );
-    let near_the_right = palette_box(800., 0., 1000., 580., 8.);
+    let near_the_right = PaletteRoom {
+        grid_middle: 800.,
+        left_end: 0.,
+        right_end: 1000.,
+        spacing: 8.,
+    }
+    .palette_box(580.);
     assert_eq!(
         near_the_right,
         Across {
@@ -406,7 +418,13 @@ fn the_palettes_box_keeps_its_middle_on_the_grids_and_narrows_before_it_nears_an
             width: 384.
         }
     );
-    let near_the_left = palette_box(200., 0., 1000., 580., 8.);
+    let near_the_left = PaletteRoom {
+        grid_middle: 200.,
+        left_end: 0.,
+        right_end: 1000.,
+        spacing: 8.,
+    }
+    .palette_box(580.);
     assert_eq!(
         near_the_left,
         Across {
@@ -419,7 +437,13 @@ fn the_palettes_box_keeps_its_middle_on_the_grids_and_narrows_before_it_nears_an
 #[test]
 fn the_palettes_box_keeps_the_spacing_from_the_window_buttons_at_the_left_end() {
     // macOS draws the window buttons up to 76 pixels from the left edge.
-    let narrow = palette_box(300., 76., 600., 580., 8.);
+    let narrow = PaletteRoom {
+        grid_middle: 300.,
+        left_end: 76.,
+        right_end: 600.,
+        spacing: 8.,
+    }
+    .palette_box(580.);
     assert_eq!(
         narrow,
         Across {

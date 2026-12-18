@@ -46,7 +46,7 @@ const WINDOW_CORNER: f32 = 16.;
 pub(crate) const TERMINAL_CORNER: f32 = WINDOW_CORNER - BOX_SPACING;
 /// The corner of a box over the grid: the palette, the preview's sheet, the context menu, a
 /// confirmation, a tooltip and the problems with the config file.
-pub(crate) const CORNER_RADIUS: f32 = 12.;
+pub(crate) const BOX_CORNER: f32 = 12.;
 /// The space between an edge and text or a bare icon: a terminal's mark and text, and the
 /// preview's sheet and its body.
 pub(crate) const PADDING: f32 = 12.;
@@ -104,7 +104,7 @@ pub(crate) const WINDOW_BUTTON_FONT: &str = "Segoe Fluent Icons";
 /// The background of the close button under the pointer: the red of Windows 11.
 pub(crate) const CLOSE_BUTTON_HOVER: Rgb = crate::colors::rgb(0x00c4_2b1c);
 /// The glyph of the close button under the pointer, white on the red as in Windows 11.
-pub(crate) const CLOSE_BUTTON_HOVER_GLYPH: Rgb = crate::colors::rgb(0x00ff_ffff);
+pub(crate) const CLOSE_BUTTON_HOVER_GLYPH: Rgb = crate::colors::WHITE;
 /// The space between the field and the labels of a terminal's search row.
 pub(crate) const BAR_ITEM_GAP: f32 = 20.;
 /// The widest a minimized terminal's title shows whole on the Shelf at the default font
@@ -219,7 +219,7 @@ pub(crate) const WELCOME_SPACE: f32 = 8.;
 /// The corner of a row of the palette, the file search and the context menu, of a
 /// confirmation's answer, of an entry of the sidebar, of a dragged sidebar entry and of a
 /// button: concentric with a box's corner at the space between the box's edge and its rows.
-pub(crate) const ROW_CORNER: f32 = CORNER_RADIUS - LIST_PADDING;
+pub(crate) const ROW_CORNER: f32 = BOX_CORNER - LIST_PADDING;
 /// The corner of the gray of the preview's marked line.
 pub(crate) const MARKED_ROW_CORNER: f32 = 6.;
 /// How far the gray of the preview's marked line starts before the line's text: its corner, so
@@ -249,7 +249,7 @@ pub(crate) const ARROW_GAP: f32 = GAP;
 pub(crate) const ENTRY_PADDING: f32 = 8.;
 /// The space between the parts of a title, an entry or an action: a mark, a text, a key and
 /// each line count of a change. It holds in a terminal's title row, on the Shelf, in the
-/// toolbar's "Commands" label and in the sidebar's entries.
+/// sidebar's entries, in the welcome's keys and in an action's label and key.
 pub(crate) const PART_GAP: f32 = 6.;
 /// How opaque the veil over the terminals is while the preview is open: the window's
 /// background at this opacity, so the terminals show through it.
@@ -288,9 +288,12 @@ pub(crate) const KIT_HUNK_TEXT_SIZE: f32 = 12.;
 /// its folder and the buttons, and the switch of segments and the buttons. A box that shows
 /// sits one box spacing from its neighbour.
 pub(crate) const BAR_GAP: f32 = BOX_SPACING;
-/// The space between the keys bar's ends and its keys, and between two keys in a line of it,
-/// as the prototype of the omni spec draws it.
+/// The space between the keys bar's ends and its keys, as the prototype of the omni spec draws
+/// it.
 pub(crate) const KEYS_BAR_PADDING_X: f32 = 16.;
+/// The space between two keys in a line of the keys bar, as the prototype of the omni spec
+/// draws it.
+pub(crate) const KEYS_BAR_KEY_GAP: f32 = 16.;
 /// The space between a tooltip's left or right edge and its text.
 const TOOLTIP_PADDING_X: f32 = PADDING;
 /// The space around a tooltip, which keeps it off the pointer. It is Kit's `m_3`, which GPUI
@@ -911,7 +914,7 @@ pub(crate) fn action_label(
 pub(crate) fn tooltip<E: Styled>(tooltip: E, cx: &App) -> E {
     label_text(root_text(tooltip, cx), cx)
         .bg(hsla(theme(cx).box_background))
-        .rounded(px(CORNER_RADIUS))
+        .rounded(px(BOX_CORNER))
         .shadow(box_shadows(&BOX_SHADOWS_DARK, &BOX_SHADOWS_LIGHT, cx))
         .border_0()
         .flex()
@@ -946,7 +949,7 @@ pub(crate) fn sheet(cx: &App) -> Div {
 fn shadowed_box(dark: &[Shadow], light: &[Shadow], cx: &App) -> Div {
     div()
         .bg(hsla(theme(cx).box_background))
-        .rounded(px(CORNER_RADIUS))
+        .rounded(px(BOX_CORNER))
         .shadow(box_shadows(dark, light, cx))
 }
 

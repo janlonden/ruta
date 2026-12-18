@@ -10,7 +10,7 @@ use alacritty_terminal::vte::ansi::Rgb;
 
 use crate::colors::Theme;
 use crate::config::Config;
-use crate::list::{List, Query, Scroll, Selection};
+use crate::list::{Fit, List, Query, Scroll, Selection};
 use crate::themes::Appearance;
 
 /// One theme in a list. The view draws its name and note on every frame, so they are in an
@@ -249,18 +249,6 @@ impl ThemePicker {
         }
     }
 
-    /// The picker in a box with room for `rows` rows. A selected row that showed stays in view.
-    #[must_use]
-    pub(crate) fn fitting(self, rows: usize) -> ThemePicker {
-        let selection = self.selection.fitting(rows, self.matches().len());
-        ThemePicker { selection, ..self }
-    }
-
-    /// The most rows that show in the box.
-    pub(crate) fn room(&self) -> usize {
-        self.selection.room()
-    }
-
     /// The picker with the theme at `index` of `matches()` selected, as a click on its row
     /// selects it.
     #[must_use]
@@ -317,6 +305,17 @@ impl List for ThemePicker {
             })
             .collect();
         Some(kept)
+    }
+}
+
+impl Fit for ThemePicker {
+    fn room(&self) -> usize {
+        self.selection.room()
+    }
+
+    fn fitting(self, rows: usize) -> ThemePicker {
+        let selection = self.selection.fitting(rows, self.matches().len());
+        ThemePicker { selection, ..self }
     }
 }
 

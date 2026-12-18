@@ -158,26 +158,35 @@ pub(crate) struct Across {
     pub(crate) width: f32,
 }
 
-/// Where the Command palette's box lies across a window `viewport` wide: `width` wide with its
-/// middle on `grid_middle`, and narrower where that would bring it within `spacing` of the
-/// window's right edge or of `left_end`, where the window buttons end on macOS and the window's
-/// left edge lies elsewhere. The system draws its window buttons over the box, and a click
-/// there would close the window (`docs/design.md`, Command palette).
-#[must_use]
-pub(crate) fn palette_box(
-    grid_middle: f32,
-    left_end: f32,
-    viewport: f32,
-    width: f32,
-    spacing: f32,
-) -> Across {
-    let room = (grid_middle - left_end - spacing)
-        .min(viewport - spacing - grid_middle)
-        .max(0.);
-    let width = width.min(2. * room);
-    Across {
-        left: grid_middle - width / 2.,
-        width,
+/// The room across a window for the Command palette's box, in logical pixels from the window's
+/// left edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PaletteRoom {
+    /// The middle of the grid, where the box's middle lies.
+    pub(crate) grid_middle: f32,
+    /// Where the window buttons end on macOS, and the window's left edge elsewhere. The system
+    /// draws its window buttons over the box, and a click there would close the window.
+    pub(crate) left_end: f32,
+    /// The window's right edge.
+    pub(crate) right_end: f32,
+    /// The least space between the box and `left_end` or `right_end`.
+    pub(crate) spacing: f32,
+}
+
+impl PaletteRoom {
+    /// Where the box lies: `width` wide with its middle on the grid's middle, and narrower
+    /// where that would bring it within the spacing of either end (`docs/design.md`, Command
+    /// palette).
+    #[must_use]
+    pub(crate) fn palette_box(&self, width: f32) -> Across {
+        let room = (self.grid_middle - self.left_end - self.spacing)
+            .min(self.right_end - self.spacing - self.grid_middle)
+            .max(0.);
+        let width = width.min(2. * room);
+        Across {
+            left: self.grid_middle - width / 2.,
+            width,
+        }
     }
 }
 

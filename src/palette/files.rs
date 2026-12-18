@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::{Palette, Row, Scope};
 use crate::file_search::{FileSearch, Reading};
+use crate::list::Fit;
 use crate::search_in_files::{Hit, PlainQuery, SearchInFiles};
 use crate::settings_scope;
 

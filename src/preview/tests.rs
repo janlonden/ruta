@@ -218,7 +218,7 @@ fn a_side_by_side_diff_gets_the_widest_sheet() {
 }
 
 #[test]
-fn a_grid_narrower_than_the_usual_sheet_gets_a_sheet_28_pixels_from_each_side() {
+fn a_grid_narrower_than_the_usual_sheet_gets_a_sheet_24_pixels_from_each_side() {
     let room = SheetRoom {
         widest: 544.,
         ..ROOM
@@ -503,6 +503,14 @@ fn a_drag_of_the_panels_edge_sets_whole_characters_between_the_default_and_the_g
     assert_eq!(room.dragged(0.), 56);
     // 796 pixels hold 110.6 characters.
     assert_eq!(room.dragged(2000.), 110);
+}
+
+#[test]
+fn only_a_preview_beside_the_grid_that_shows_over_it_goes_over_the_grid() {
+    assert!(Place::Beside.goes_over(Place::Over));
+    assert!(!Place::Over.goes_over(Place::Over));
+    assert!(!Place::Beside.goes_over(Place::Beside));
+    assert!(!Place::Over.goes_over(Place::Beside));
 }
 
 #[test]

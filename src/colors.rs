@@ -36,6 +36,10 @@ pub(crate) struct Theme {
     pub(crate) ansi: [Rgb; 16],
 }
 
+/// White: the text on the accent where it has more contrast than the window's background
+/// (`docs/design.md`, Look), and the glyph of the Windows close button under the pointer.
+pub(crate) const WHITE: Rgb = rgb(0x00ff_ffff);
+
 /// The color written as `0xrrggbb`.
 pub(crate) const fn rgb(hex: u32) -> Rgb {
     Rgb {
@@ -156,11 +160,21 @@ impl Theme {
     /// The color of text on the accent, as on a filled button: white or the window's
     /// background, whichever has more contrast against the accent (`docs/design.md`, Look).
     pub(crate) fn on_accent(&self) -> Rgb {
-        let white = rgb(0x00ff_ffff);
-        if contrast(white, self.accent) >= contrast(self.window_background, self.accent) {
-            white
+        if contrast(WHITE, self.accent) >= contrast(self.window_background, self.accent) {
+            WHITE
         } else {
             self.window_background
+        }
+    }
+
+    /// The fill of a part raised from the box color, as the current segment of a switch of
+    /// segments: the box color where it is brighter than the text, as in a light theme, where
+    /// it is the brightest color, and otherwise the box color with `share` of the text color.
+    pub(crate) fn raised(&self, share: f32) -> Rgb {
+        if luminance(self.box_background) >= luminance(self.foreground) {
+            self.box_background
+        } else {
+            mix(self.foreground, self.box_background, share)
         }
     }
 

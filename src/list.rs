@@ -82,6 +82,17 @@ pub(crate) trait Scroll {
     fn scrolled(self, rows: f32) -> Self;
 }
 
+/// A list whose box shows only the rows that fit in it: the command palette and Themes. The
+/// window's height and the font size change the room, so the view fits the list on each frame.
+pub(crate) trait Fit: Sized {
+    /// The most rows that show in the box.
+    fn room(&self) -> usize;
+
+    /// The list in a box with room for `rows` rows. A selected row that showed stays in view.
+    #[must_use]
+    fn fitting(self, rows: usize) -> Self;
+}
+
 /// The index after `index` in a list of `count` items, which is the first after the last.
 /// An empty list keeps `index`.
 #[must_use]
