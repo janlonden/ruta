@@ -420,6 +420,7 @@ fn closes_preview(command: Command, keyboard: Keyboard, place: Place) -> bool {
         | Command::Settings
         | Command::ChooseTheme
         | Command::ShowWelcome
+        | Command::ShowKeys
         | Command::ShowPreviewBeside
         | Command::ShowPreviewOver
         | Command::OpenConfig

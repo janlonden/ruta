@@ -46,6 +46,7 @@ mod file_rows;
 mod font_size;
 mod images;
 mod joining_characters;
+mod keys_bar;
 mod ligatures;
 mod links;
 mod list_wheel;

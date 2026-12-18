@@ -93,6 +93,8 @@ pub(crate) enum Command {
     About,
     /// Shows the welcome box over the grid again.
     ShowWelcome,
+    /// Shows the keys bar over the bottom of the grid until the next key or click.
+    ShowKeys,
     /// Moves the preview beside the grid, where every preview opens from then on.
     ShowPreviewBeside,
     /// Moves the preview over the grid, where every preview opens from then on.
@@ -283,7 +285,7 @@ const NO_RESTORE: Description = Description::new("", "", "", "");
 
 impl Command {
     /// Every command, once each.
-    pub(crate) const ALL: [Command; 85] = [
+    pub(crate) const ALL: [Command; 86] = [
         Command::CommandPalette,
         Command::NewTerminal,
         Command::NewTerminalInFolder,
@@ -349,6 +351,7 @@ impl Command {
         Command::OpenWithDefaultApp,
         Command::About,
         Command::ShowWelcome,
+        Command::ShowKeys,
         Command::ShowPreviewBeside,
         Command::ShowPreviewOver,
         Command::Quit,
@@ -507,6 +510,7 @@ impl Command {
             | Command::SearchInFiles
             | Command::About
             | Command::ShowWelcome
+            | Command::ShowKeys
             | Command::ShowPreviewBeside
             | Command::ShowPreviewOver => Scope::Window,
         }
@@ -772,6 +776,10 @@ impl Command {
             // The first launch shows the welcome once, so it needs no key (`docs/design.md`,
             // Welcome).
             Command::ShowWelcome => Description::new("show-welcome", "Show welcome", "", ""),
+            // On macOS `⌘` held alone shows the keys, and on Linux and Windows the palette
+            // shows them, because a terminal takes Ctrl and Alt held down (`docs/design.md`,
+            // Keyboard).
+            Command::ShowKeys => Description::new("show-keys", "Show the keys", "", ""),
             // The button in the preview's header moves it, so neither needs a key
             // (`docs/design.md`, Look).
             Command::ShowPreviewBeside => Description::new(

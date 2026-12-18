@@ -254,7 +254,8 @@ fn mouse_button(button: MouseButton) -> Option<mouse::Button> {
     }
 }
 
-pub(super) fn modifiers(modifiers: gpui::Modifiers) -> Modifiers {
+/// The modifiers of a GPUI event as the core names them.
+pub(crate) fn modifiers(modifiers: gpui::Modifiers) -> Modifiers {
     Modifiers {
         control: modifiers.control,
         alt: modifiers.alt,

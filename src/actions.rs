@@ -56,6 +56,8 @@ actions!(
         About,
         /// Shows the welcome box over the grid again.
         ShowWelcome,
+        /// Shows the keys bar over the bottom of the grid until the next key or click.
+        ShowKeys,
         /// Moves the preview beside the grid.
         ShowPreviewBeside,
         /// Moves the preview over the grid.
@@ -242,6 +244,7 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::ScrollToBottom => Box::new(ScrollToBottom),
         Command::About => Box::new(About),
         Command::ShowWelcome => Box::new(ShowWelcome),
+        Command::ShowKeys => Box::new(ShowKeys),
         Command::ShowPreviewBeside => Box::new(ShowPreviewBeside),
         Command::ShowPreviewOver => Box::new(ShowPreviewOver),
         Command::Quit => Box::new(Quit),

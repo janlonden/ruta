@@ -178,6 +178,7 @@ impl RutaWindow {
             }
             Command::About => Self::about(window, cx),
             Command::ShowWelcome => self.show_welcome(window, cx),
+            Command::ShowKeys => self.show_keys_bar(window, cx),
             Command::ShowPreviewBeside => self.place_preview(Place::Beside, window, cx),
             Command::ShowPreviewOver => self.place_preview(Place::Over, window, cx),
             // `Command::runs_in_window` leaves these to the app, a terminal, the sidebar, the
