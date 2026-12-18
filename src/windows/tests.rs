@@ -16,7 +16,7 @@ use crate::command::Platform;
 use crate::config::Config;
 use crate::grid::tests::rect;
 use crate::grid::{GridSize, TerminalId};
-use crate::preview::DiffForm;
+use crate::preview::{DiffForm, Place};
 use crate::saved::tests::{hosted, terminal};
 use crate::saved::{self, SavedWindow};
 use crate::settings;
@@ -281,6 +281,7 @@ fn saved_windows(windows: Vec<SavedWindow>, font_size_change: i32) -> saved::Sav
         font_size_change,
         claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
+        preview_place: Place::Over,
         sidebar_width: None,
         shell_host: None,
         welcome_seen: false,
@@ -436,6 +437,7 @@ fn a_launch_opens_a_diff_in_the_saved_form_and_a_quit_saves_the_last_switch(
     };
     let saved = saved::Saved {
         diff_form: DiffForm::SideBySide,
+        preview_place: Place::Over,
         ..saved_windows(vec![window], 0)
     };
     saved::save(&path, &saved).unwrap();
@@ -458,6 +460,27 @@ fn a_launch_opens_a_diff_in_the_saved_form_and_a_quit_saves_the_last_switch(
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
     window_cx.run_until_parked();
     assert_eq!(saved::load(&path).diff_form, DiffForm::Unified);
+}
+
+#[gpui::test]
+fn a_launch_restores_the_place_of_the_preview_and_a_quit_saves_the_last_move(
+    cx: &mut TestAppContext,
+) {
+    let scratch = testing::folder("preview-place-launch");
+    let path = scratch.join("windows.json");
+    let saved = saved::Saved {
+        preview_place: Place::Beside,
+        ..saved_windows(two_windows(&scratch), 0)
+    };
+    saved::save(&path, &saved).unwrap();
+    let windows = start(&path, cx);
+    assert_eq!(cx.update(|cx| settings::preview_place(cx)), Place::Beside);
+
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.dispatch_action(crate::actions::ShowPreviewOver);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+    window_cx.run_until_parked();
+    assert_eq!(saved::load(&path).preview_place, Place::Over);
 }
 
 #[gpui::test]

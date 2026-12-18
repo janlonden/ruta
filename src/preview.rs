@@ -387,6 +387,51 @@ impl DiffForm {
     }
 }
 
+/// Where the preview shows: as a sheet over the grid, or as a panel beside it at the window's
+/// right. The last move belongs to the app, the state file keeps it, and every preview opens in
+/// it (`docs/design.md`, Look).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Place {
+    #[default]
+    Over,
+    Beside,
+}
+
+impl Place {
+    /// The place that the button in the header moves the preview to.
+    #[must_use]
+    pub(crate) fn moved(self) -> Place {
+        match self {
+            Place::Over => Place::Beside,
+            Place::Beside => Place::Over,
+        }
+    }
+}
+
+/// The room in a window for the panel beside the grid.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PanelRoom {
+    /// The grid's width without the panel.
+    pub(crate) grid_width: f32,
+    pub(crate) panel_width: f32,
+    /// The space between the grid and the panel.
+    pub(crate) spacing: f32,
+}
+
+impl PanelRoom {
+    /// Where a preview in `place` shows. Beside the grid it shows only while the grid beside
+    /// it would be at least as wide as the panel, and over the grid otherwise.
+    #[must_use]
+    pub(crate) fn shown(self, place: Place) -> Place {
+        let grid_beside = self.grid_width - self.panel_width - self.spacing;
+        match place {
+            Place::Beside if grid_beside >= self.panel_width => Place::Beside,
+            Place::Beside | Place::Over => Place::Over,
+        }
+    }
+}
+
 /// What the switch of segments in the footer switches: a Markdown file or a diff, in the form
 /// it shows now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

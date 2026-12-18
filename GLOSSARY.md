@@ -161,7 +161,7 @@ The row with a field that finds text, a note with the current match's place and 
 _Avoid_: Find bar, search bar, search box, overlay
 
 **Preview**:
-The sheet over the middle of the **Grid**, with the terminals drawn behind a veil, that shows a file or a diff from the **Sidebar**, a file from the **File search** or the **Search in files**, or a file whose path a **Terminal**'s text shows. Its header shows the file's name and folder and the close button, and a footer under its body holds its other actions. It is not a **Box over the grid**.
+The view that shows a file or a diff from the **Sidebar**, a file from the **File search** or the **Search in files**, or a file whose path a **Terminal**'s text shows. It shows in one of two places: over the grid, a sheet over the middle of the **Grid** with the terminals drawn behind a veil, or beside the grid, a panel at the window's right that the **Grid** gives way to. Its header shows the file's name and folder and the close button, and a footer under its body holds its other actions. It is not a **Box over the grid**.
 _Avoid_: Viewer, popup
 
 **Settings sheet**:

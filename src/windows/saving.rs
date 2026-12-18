@@ -146,6 +146,7 @@ fn windows_to_save(cx: &mut App) -> Saved {
         font_size_change: settings::font_size_change(cx),
         claude_notifications_declined: crate::claude_notifications::is_declined(cx),
         diff_form: settings::diff_form(cx),
+        preview_place: settings::preview_place(cx),
         sidebar_width: settings::sidebar_width(cx),
         shell_host: host_id(cx),
         // A launch shows the welcome when the file has no record of it, so every save after

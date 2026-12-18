@@ -11,6 +11,7 @@ use crate::config::THEME_MODE;
 use crate::grid::Split;
 use crate::menu::Handoff;
 use crate::over_grid::Transition;
+use crate::preview::Place;
 use crate::sidebar::{Sidebar, View};
 use crate::themes::ThemeMode;
 use crate::{look, settings};
@@ -149,6 +150,8 @@ impl RutaWindow {
             }
             Command::About => Self::about(window, cx),
             Command::ShowWelcome => self.show_welcome(window, cx),
+            Command::ShowPreviewBeside => self.place_preview(Place::Beside, window, cx),
+            Command::ShowPreviewOver => self.place_preview(Place::Over, window, cx),
             // `Command::runs_in_window` leaves these to the app, a terminal, the sidebar, the
             // palette and the preview, so their actions never reach this listener.
             Command::Quit

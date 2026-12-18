@@ -32,6 +32,7 @@ use crate::testing::{self, png, sh};
 mod at_a_line;
 mod attention;
 mod bench;
+mod beside;
 mod box_places;
 mod boxes;
 mod choose_theme;
