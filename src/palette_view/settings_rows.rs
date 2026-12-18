@@ -13,7 +13,10 @@ use gpui::{
 };
 use gpui_kit::component::input::InputState;
 
-use super::{PaletteEvent, PaletteView, icon_of, room_for_rows, rows_that_fit};
+use super::{
+    PaletteEvent, PaletteView, SCOPE_KEYS, footer_height, icon_of, room_for_rows, row_of_keys,
+    rows_that_fit,
+};
 use crate::colors::Theme;
 use crate::command::Command;
 use crate::list_view::with_fill;
@@ -160,6 +163,7 @@ impl PaletteView {
                 let problem = drawn.and_then(|_| {
                     self.shown_problem(setting).map(|problem| {
                         look::label_text(div(), cx)
+                            .debug_selector(move || format!("setting-problem-{}", setting.key()))
                             .pl(px(look::icon_size(cx) + PALETTE_PART_GAP))
                             .pb(px(PALETTE_ROW_PADDING))
                             .text_color(look::hsla(theme.red()))
@@ -363,20 +367,25 @@ impl PaletteView {
     }
 
     /// The footer of the scope Settings: the selected row's config key in the one font and its
-    /// explanation. Its room counts the key's line and the explanation's lines that GPUI draws
-    /// it with, so it keeps the box's height as the selection moves. It grows past that room
-    /// only when the box is too narrow for the text.
-    pub(super) fn render_explanation(&self, theme: &Theme, window: &Window, cx: &App) -> Div {
-        let footer = look::label_text(div(), cx)
-            .debug_selector(|| "palette-footer".into())
+    /// explanation, then the row of keys that the other scopes show. The explanation's room
+    /// counts the key's line and the explanation's lines that GPUI draws it with, so it keeps
+    /// the box's height as the selection moves. It grows past that room only when the box is
+    /// too narrow for the text.
+    pub(super) fn render_footer_of_settings(
+        &self,
+        theme: &Theme,
+        window: &Window,
+        cx: &App,
+    ) -> Div {
+        let room = look::label_text(div(), cx)
             .flex_none()
             .px(px(PADDING))
             .py(px(PALETTE_PART_GAP))
             .min_h(px(least_explanation_height(window, cx)))
             .text_color(look::hsla(theme.dim));
         let explanation = div().debug_selector(|| "settings-explanation".into());
-        match self.palette.selected_setting() {
-            Some(Row::Setting(setting)) => footer.child(
+        let room = match self.palette.selected_setting() {
+            Some(Row::Setting(setting)) => room.child(
                 explanation
                     .child(
                         // The key is what a user types in the config file.
@@ -387,9 +396,16 @@ impl PaletteView {
                     )
                     .child(setting.explanation()),
             ),
-            Some(Row::OpenConfig) => footer.child(explanation.child(OPEN_CONFIG_EXPLANATION)),
-            None => footer,
-        }
+            Some(Row::OpenConfig) => room.child(explanation.child(OPEN_CONFIG_EXPLANATION)),
+            None => room,
+        };
+        div()
+            .debug_selector(|| "palette-footer".into())
+            .flex_none()
+            .flex()
+            .flex_col()
+            .child(room)
+            .child(row_of_keys(&SCOPE_KEYS, theme, cx))
     }
 }
 
@@ -400,10 +416,10 @@ fn least_explanation_height(window: &Window, cx: &App) -> f32 {
 }
 
 impl PaletteView {
-    /// The height of the footer of Settings as `render_explanation` draws it: its least
-    /// height, or more where the box is too narrow for the selected row's explanation in
-    /// two lines.
-    pub(super) fn explanation_height(&self, window: &Window, cx: &App) -> f32 {
+    /// The height of the footer of Settings as `render_footer_of_settings` draws it: the row
+    /// of keys under the explanation's least height, or under more where the box is too narrow
+    /// for the selected row's explanation in two lines.
+    pub(super) fn footer_of_settings_height(&self, window: &Window, cx: &App) -> f32 {
         let explanation = match self.palette.selected_setting() {
             Some(Row::Setting(setting)) => setting.explanation(),
             Some(Row::OpenConfig) => OPEN_CONFIG_EXPLANATION,
@@ -416,7 +432,7 @@ impl PaletteView {
             Some(Row::OpenConfig) | None => 0.,
         };
         let drawn = key + lines as f32 * look::label_line_height(window, cx);
-        least_explanation_height(window, cx).max(drawn + 2. * PALETTE_PART_GAP)
+        least_explanation_height(window, cx).max(drawn + 2. * PALETTE_PART_GAP) + footer_height(cx)
     }
 
     /// The most rows of Settings that fit in the box in `window` beside what takes `beside` of

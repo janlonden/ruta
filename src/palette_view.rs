@@ -248,23 +248,17 @@ impl PaletteView {
             })
             .collect()
     }
-
-    /// What the keys do: the arrows select, Enter runs and Tab changes the scope.
-    fn render_footer(theme: &Theme, cx: &App) -> Div {
-        footer(
-            &[
-                (
-                    &[Command::PaletteSelectPrevious, Command::PaletteSelectNext],
-                    "select",
-                ),
-                (&[Command::PaletteRun], "run"),
-                (&[Command::PaletteNextScope], "scope"),
-            ],
-            theme,
-            cx,
-        )
-    }
 }
+
+/// What the keys do in every scope: the arrows select, Enter runs and Tab changes the scope.
+const SCOPE_KEYS: [(&[Command], &str); 3] = [
+    (
+        &[Command::PaletteSelectPrevious, Command::PaletteSelectNext],
+        "select",
+    ),
+    (&[Command::PaletteRun], "run"),
+    (&[Command::PaletteNextScope], "scope"),
+];
 
 /// The box of the palette and of Themes, whose parts lie one under the other, as high as it
 /// takes to show `rows` rows beside what takes `beside` of its height, and at most `box_height`.
@@ -381,9 +375,18 @@ pub(crate) fn rows_part() -> Div {
         .pb(px(LIST_PADDING))
 }
 
-/// The footer of what the keys do: each part shows the keys of its commands from the config
-/// file and what they do, and a part whose commands have no key shows nothing.
+/// The footer of what the keys do, which holds only the row of keys.
 pub(crate) fn footer(parts: &[(&[Command], &'static str)], theme: &Theme, cx: &App) -> Div {
+    div()
+        .debug_selector(|| "palette-footer".into())
+        .flex_none()
+        .child(row_of_keys(parts, theme, cx))
+}
+
+/// The row of what the keys do, a footer high, at the bottom of every footer of the box: each
+/// part shows the keys of its commands from the config file and what they do, and a part whose
+/// commands have no key shows nothing.
+fn row_of_keys(parts: &[(&[Command], &'static str)], theme: &Theme, cx: &App) -> Div {
     let config = settings::config(cx);
     let parts = parts.iter().filter_map(|(commands, does)| {
         let keys: Vec<Div> = commands
@@ -401,7 +404,7 @@ pub(crate) fn footer(parts: &[(&[Command], &'static str)], theme: &Theme, cx: &A
         })
     });
     look::label_text(div(), cx)
-        .debug_selector(|| "palette-footer".into())
+        .debug_selector(|| "palette-keys".into())
         .flex_none()
         .flex()
         .items_center()
@@ -568,17 +571,17 @@ impl Render for PaletteView {
             .into_iter()
             .map(|note| render_note(note, &theme, cx))
             .collect();
-        // Settings explains the selected row in its footer, and says that no setting matches
-        // above "Open the config file", which stays its last row.
+        // Settings explains the selected row in its footer above the row of keys, and says
+        // that no setting matches above "Open the config file", which stays its last row.
         let notes_height = notes_height(notes.len(), cx);
         let (beside, footer, notes_above, notes_below) = match self.palette.scope() {
             Scope::Settings => {
-                let beside = self.explanation_height(window, cx) + notes_height;
+                let beside = self.footer_of_settings_height(window, cx) + notes_height;
                 let rows = self.settings_rows_that_fit(beside, window, cx);
                 fit_to_rows(&mut self.palette, rows);
                 (
                     beside + self.problems_height(self.palette.shown(), window, cx),
-                    self.render_explanation(&theme, window, cx),
+                    self.render_footer_of_settings(&theme, window, cx),
                     notes,
                     Vec::new(),
                 )
@@ -586,7 +589,7 @@ impl Render for PaletteView {
             Scope::All | Scope::Terminals | Scope::Commands | Scope::Files | Scope::InFiles => {
                 let beside = footer_height(cx) + notes_height;
                 fit_to_box(&mut self.palette, beside, window, cx);
-                (beside, Self::render_footer(&theme, cx), Vec::new(), notes)
+                (beside, footer(&SCOPE_KEYS, &theme, cx), Vec::new(), notes)
             }
         };
         let shown = match self.palette.scope() {

@@ -131,6 +131,58 @@ fn a_click_on_the_palette_field_closes_the_open_palette_and_gives_the_keyboard_b
     }
 }
 
+/// The place of the row of keys in the open box: its left edge, right edge and bottom from the
+/// box's, and its height.
+fn keys_place(cx: &mut VisualTestContext) -> [Pixels; 4] {
+    let palette = bounds("palette-box", cx);
+    let keys = bounds("palette-keys", cx);
+    [
+        keys.left() - palette.left(),
+        palette.right() - keys.right(),
+        palette.bottom() - keys.bottom(),
+        keys.size.height,
+    ]
+}
+
+#[gpui::test]
+fn settings_and_choose_theme_show_the_row_of_keys_where_files_shows_it_under_the_explanation(
+    cx: &mut TestAppContext,
+) {
+    let mut cx = wide_window("palette-box-keys", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        press("cmd-p", &mut cx);
+        let files = keys_place(&mut cx);
+        let footer = bounds("palette-footer", &mut cx);
+        assert_eq!(
+            bounds("palette-keys", &mut cx),
+            footer,
+            "at size {font_size}"
+        );
+        press("escape", &mut cx);
+        for (shown, keys, typed) in OPENED {
+            let at = format!("in {shown} at size {font_size}");
+            open_palette(keys, typed, &mut cx);
+            assert_eq!(keys_place(&mut cx), files, "the row of keys {at}");
+            if shown == "Settings" {
+                let explanation = bounds("settings-explanation", &mut cx);
+                let row = bounds("palette-keys", &mut cx);
+                assert!(
+                    explanation.bottom() <= row.top(),
+                    "the explanation ends at {:?} under the row's top {:?} {at}",
+                    explanation.bottom(),
+                    row.top()
+                );
+                assert!(
+                    bounds("palette-footer", &mut cx).contains(&explanation.origin),
+                    "the explanation lies in the footer {at}"
+                );
+            }
+            press("escape escape", &mut cx);
+        }
+    }
+}
+
 #[gpui::test]
 fn files_and_in_files_show_in_the_palettes_box_and_the_count_ends_12_from_its_edge(
     cx: &mut TestAppContext,
@@ -387,6 +439,69 @@ fn in_a_short_window_the_rows_of_settings_with_a_problem_under_one_fit_above_the
         );
         press("cmd-,", &mut cx);
         assert_the_settings_fit(&window, &format!("at size {font_size}"), &mut cx);
+        press("escape", &mut cx);
+    }
+}
+
+/// Asserts that `inner` starts inside the box and ends above the top of `under`, and that the
+/// row of keys ends inside the box.
+fn assert_above(
+    inner: Bounds<Pixels>,
+    under: &'static str,
+    what: &str,
+    at: &str,
+    cx: &mut VisualTestContext,
+) {
+    let palette = bounds("palette-box", cx);
+    let under_top = bounds(under, cx).top();
+    let keys = bounds("palette-keys", cx);
+    assert!(
+        inner.top() >= palette.top(),
+        "{what} starts in the box {at}"
+    );
+    assert!(
+        inner.bottom() <= under_top,
+        "{what} ends at {:?} under the top {:?} of {under} {at}",
+        inner.bottom(),
+        under_top
+    );
+    assert!(
+        keys.bottom() <= palette.bottom(),
+        "the row of keys ends at {:?} under the box's bottom {:?} {at}",
+        keys.bottom(),
+        palette.bottom()
+    );
+}
+
+#[gpui::test]
+fn in_a_short_window_the_selected_setting_and_its_problem_lie_above_the_footer_and_its_explanation_above_the_keys(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open(&testing::folder("palette-box-keys-short"), cx);
+    cx.simulate_resize(size(px(1100.), px(400.)));
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        change_config(
+            &format!("notify-after-seconds = \"soon\"\n[font]\nsize = {font_size}"),
+            &mut cx,
+        );
+        press("cmd-,", &mut cx);
+        for step in 0..13 {
+            let at = format!("{step} rows down at size {font_size}");
+            let selected = window
+                .read_with(&cx, |this, cx| {
+                    this.palette().unwrap().read(cx).palette().selected_index()
+                })
+                .unwrap();
+            let row = bounds(format!("palette-row-{selected}").leak(), &mut cx);
+            assert_above(row, "palette-footer", "the selected row", &at, &mut cx);
+            if let Some(problem) = cx.debug_bounds("setting-problem-notify-after-seconds") {
+                assert_above(problem, "palette-footer", "the problem", &at, &mut cx);
+            }
+            let explanation = bounds("settings-explanation", &mut cx);
+            assert_above(explanation, "palette-keys", "the explanation", &at, &mut cx);
+            press("down", &mut cx);
+        }
         press("escape", &mut cx);
     }
 }
