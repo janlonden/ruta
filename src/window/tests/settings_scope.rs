@@ -698,12 +698,13 @@ mod screenshots {
         let image = screenshot(&mut cx, window);
         dump(&image, "settings-field");
         // The field of "Font size" holds "12" in the selected row, whose label and value have
-        // the text color. The sheet runs from 160 to 740 in the grid's middle, and a row's text
-        // ends 4 and 8 pixels inside its right edge, at 728. The rows lie from 120 to 340,
-        // between the pills that have the selected row's background too.
+        // the text color. The palette runs from 160 to 740 in the grid's middle, and a row's
+        // text ends 4 and 8 pixels inside its right edge, at 728. The chips of other rows have
+        // the selected row's background too, so the row's band comes from the strip left of
+        // its icon, where only the row's background lies. The rows lie from 40 to 400.
         let theme = Theme::light();
         let fill = look::selection(&theme, theme.box_background);
-        let (_, ys) = extent_where(&image, 160.0..740.0, 120.0..340.0, near(fill.into()));
+        let (_, ys) = extent_where(&image, 166.0..171.0, 40.0..400.0, near(fill.into()));
         let ys = ys.start as f32 / SCALE..ys.end as f32 / SCALE;
         let (xs, _) = extent_where(
             &image,
