@@ -1182,6 +1182,27 @@ impl RutaWindow {
         })
     }
 
+    /// The settings sheet and the problems box in a layer as large as the grid, whose column
+    /// has `padding` around the grid. The preview's veil and sheet cover the whole column, so
+    /// the layer comes after them to draw over them and take its clicks.
+    fn render_over_preview(&self, padding: &Edges<f32>, cx: &Context<Self>) -> Option<Div> {
+        let settings_sheet = self.render_settings_sheet(cx);
+        let problems = self.render_problems(cx);
+        if settings_sheet.is_none() && problems.is_none() {
+            return None;
+        }
+        Some(
+            div()
+                .absolute()
+                .top_0()
+                .left(px(padding.left))
+                .right(px(padding.right))
+                .bottom(px(padding.bottom))
+                .children(settings_sheet)
+                .children(problems),
+        )
+    }
+
     /// The problems with the config file and the shell, over the bottom of the grid until
     /// they are fixed.
     fn render_problems(&self, cx: &App) -> Option<impl IntoElement> {
@@ -1227,6 +1248,19 @@ pub(crate) fn grid_insets(window: &Window, cx: &App) -> Edges<f32> {
             this.grid_frame(this.sidebar_width(window, cx), window, cx)
                 .insets()
         })
+}
+
+/// Whether the focused terminal of `window` has the keyboard. A press on a part that takes no
+/// keyboard, such as the Sidebar's switch, leaves it there, and otherwise lets the part under
+/// it take the keyboard, so an open field writes or cancels as a click elsewhere makes it.
+pub(crate) fn terminal_has_keyboard(window: &Window, cx: &App) -> bool {
+    window.root::<RutaWindow>().flatten().is_some_and(|root| {
+        let this = root.read(cx);
+        this.arrangement
+            .focused()
+            .and_then(|id| this.terminal(id))
+            .is_some_and(|view| view.read(cx).focus_handle(cx).is_focused(window))
+    })
 }
 
 /// The width the sidebar of `window` shows, or `None` for a window that isn't a Ruta window.
@@ -1321,9 +1355,16 @@ impl Render for RutaWindow {
         if let Some(view) = self.preview().cloned() {
             // The preview draws after the window in this frame, so its header's move button
             // offers the place it doesn't show in now.
-            view.update(cx, |view, _| {
-                view.set_shown_place(grid_frame.preview_place());
-            });
+            let shown = grid_frame.preview_place();
+            let was = view.update(cx, |view, _| view.set_shown_place(shown));
+            if (was, shown) == (Place::Beside, Place::Over) {
+                // A resize, the font size or the sidebar took the room beside the grid. The
+                // keyboard moves after the frame, because focus doesn't change while the
+                // window draws.
+                cx.defer_in(window, |this, window, cx| {
+                    this.change_over_grid(Transition::PreviewGoesOverGrid, window, cx);
+                });
+            }
         }
         let grid_padding = grid_frame.padding();
         let shelf_width = f32::from(grid_frame.grid_size(window.viewport_size()).width) - 2. * GAP;
@@ -1364,9 +1405,7 @@ impl Render for RutaWindow {
                                     .relative()
                                     .size_full()
                                     .when(can_drag, |grid| grid.child(self.render_drag_layer(cx)))
-                                    .children(terminals)
-                                    .children(self.render_settings_sheet(cx))
-                                    .children(self.render_problems(cx)),
+                                    .children(terminals),
                             )
                             .children(shelf_view.map(|shelf| {
                                 shelf
@@ -1375,7 +1414,8 @@ impl Render for RutaWindow {
                                     .left(px(grid_padding.left + GAP))
                                     .right(px(grid_padding.right + GAP))
                             }))
-                            .children(self.render_preview(&grid_frame, cx)),
+                            .children(self.render_preview(&grid_frame, cx))
+                            .children(self.render_over_preview(&grid_padding, cx)),
                     )
                     // A key may hide the sidebar or close the preview during a drag of its edge,
                     // and the edge's release still ends the drag.

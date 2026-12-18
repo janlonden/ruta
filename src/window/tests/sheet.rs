@@ -365,6 +365,22 @@ fn a_click_on_the_veil_reaches_no_terminal(cx: &mut TestAppContext) {
     assert!(has_keyboard(&window, left, &mut cx));
 }
 
+#[gpui::test]
+fn the_settings_sheet_opened_over_the_preview_takes_its_clicks(cx: &mut TestAppContext) {
+    use crate::settings_sheet::{Row, Setting};
+    let (window, mut cx) = window_with_preview("sheet-settings-over", 1600., cx);
+    cx.simulate_keystrokes(&crate::test_keys("cmd-,"));
+    let selector = format!("setting-{}", Setting::FontSize.key()).leak();
+    click(selector, 1, &mut cx);
+    let selected = window
+        .read_with(&cx, |this, cx| {
+            this.settings_sheet().unwrap().read(cx).sheet().selected()
+        })
+        .unwrap();
+    assert_eq!(selected, Row::Setting(Setting::FontSize));
+    assert!(preview(&window, &mut cx).is_some());
+}
+
 /// Screenshots of the veil, in a window of 1400 by 400 logical pixels with the sidebar. The
 /// grid starts at x = 260, and the sheet at x = 478 in the middle of it.
 mod screenshots {
@@ -421,5 +437,44 @@ mod screenshots {
     #[test]
     fn a_terminals_text_shows_through_the_veil_beside_the_sheet_in_dark_mode() {
         blocks_show_through_the_veil("shot-veil-dark", &Theme::dark(), true);
+    }
+
+    #[test]
+    fn the_problems_box_is_painted_over_the_veil() {
+        let repo = testing::repo("shot-veil-problems", &[("a.txt", "a\n")]);
+        let (mut cx, window) = open_headless(&repo, size(px(1400.), px(400.)), |this, _| this);
+        cx.update_window(window.into(), |_, _, cx| {
+            let config = "[colors.light]\nbox-background = \"#ff00ff\"\n";
+            settings::apply(Config::parse(config, Platform::current()), cx);
+        })
+        .unwrap();
+        cx.update_window(window.into(), |_, _, cx| {
+            // The file is refused, so the color of the last good settings stays.
+            settings::apply(
+                Config::parse("[grid]\ncolumns = 2\n", Platform::current()),
+                cx,
+            );
+        })
+        .unwrap();
+        wait_until("the sidebar lists the file", &mut cx, window, |this, cx| {
+            this.sidebar(cx).location().is_some()
+        });
+        dispatch(&mut cx, window, ShowFileTree);
+        dispatch(&mut cx, window, OpenEntry);
+        wait_until("the file loads", &mut cx, window, |this, cx| {
+            this.preview()
+                .is_some_and(|view| view.read(cx).content(cx).preview().is_some())
+        });
+        let image = screenshot(&mut cx, window);
+        dump(&image, "shot-veil-problems");
+        let magenta = Rgb {
+            r: 255,
+            g: 0,
+            b: 255,
+        };
+        // The box ends 8 pixels above the window's bottom, and its text ends 12 pixels above
+        // that. The strip between them, clear of the corners and left of the sheet, which
+        // starts at 478, has only the box color.
+        assert!(area_is(&image, 280.0..470.0, 381.0..391.0, magenta));
     }
 }

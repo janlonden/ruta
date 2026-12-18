@@ -9,6 +9,7 @@ use crate::actions::{Focus, Resize, RestoreMinimized, Swap, action};
 use crate::command::Command;
 use crate::config::THEME_MODE;
 use crate::grid::Split;
+use crate::keyboard::Keyboard;
 use crate::menu::Handoff;
 use crate::over_grid::Transition;
 use crate::preview::Place;
@@ -70,10 +71,34 @@ impl RutaWindow {
             ))
     }
 
-    /// Runs a command that `Command::runs_in_window` gives the window. A box over the grid
-    /// and the preview close first when `Transition::Command` says so.
+    /// Runs a command that `Command::runs_in_window` gives the window.
     fn run_command(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+        self.run_command_from(command, None, window, cx);
+    }
+
+    /// Runs a command of a button in the preview, which acts on the preview's file wherever
+    /// the keyboard is. The button keeps the keyboard where it is.
+    pub(super) fn run_from_preview(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.run_command_from(command, Some(Keyboard::Preview), window, cx);
+    }
+
+    /// Runs `command` as if the keyboard were in `from`, or from where it is when `from` is
+    /// `None`. A box over the grid and the preview close first when `Transition::Command`
+    /// says so.
+    fn run_command_from(
+        &mut self,
+        command: Command,
+        from: Option<Keyboard>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.change_over_grid(Transition::Command(command), window, cx);
+        let from = from.unwrap_or_else(|| self.keyboard(window, cx));
         match command {
             Command::CommandPalette => self.open_palette(window, cx),
             Command::NewTerminal => self.split_focused(self.longer_side(window, cx), window, cx),
@@ -141,12 +166,14 @@ impl RutaWindow {
             }
             Command::FindFile => self.find_file(window, cx),
             Command::SearchInFiles => self.open_search_in_files(window, cx),
-            Command::CopyPath => self.copy_current_path(cx),
-            Command::OpenInEditor => self.open_current_in_editor(window, cx),
+            Command::CopyPath => self.copy_current_path(from, cx),
+            Command::OpenInEditor => self.open_current_in_editor(from, window, cx),
             Command::NewTerminalHere => self.new_terminal_here(window, cx),
-            Command::ShowInFileManager => self.hand_off_current(Handoff::ShowInFileManager, cx),
+            Command::ShowInFileManager => {
+                self.hand_off_current(Handoff::ShowInFileManager, from, cx);
+            }
             Command::OpenWithDefaultApp => {
-                self.hand_off_current(Handoff::OpenWithDefaultApp, cx);
+                self.hand_off_current(Handoff::OpenWithDefaultApp, from, cx);
             }
             Command::About => Self::about(window, cx),
             Command::ShowWelcome => self.show_welcome(window, cx),

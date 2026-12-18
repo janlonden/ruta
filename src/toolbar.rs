@@ -88,8 +88,10 @@ pub(crate) struct Field {
 pub(crate) struct Fit {
     /// The field, or `None` when it has no room.
     pub(crate) field: Option<Field>,
-    /// How the Update button shows, or `None` while there is no Update.
+    /// How the Update button shows, or `None` while there is no Update or no room for it.
     pub(crate) update: Option<ButtonForm>,
+    /// Whether the Notifications button shows.
+    pub(crate) notifications: bool,
 }
 
 /// The parts of the field that may show besides the folder.
@@ -128,6 +130,12 @@ impl Sizes {
         key.map_or(self.padding, |key| self.key_inset + key + self.gap)
     }
 
+    /// Whether buttons that take `buttons` at the right end keep the spacing from the sidebar
+    /// button.
+    fn has_room_for(&self, buttons: f32) -> bool {
+        self.buttons_end - buttons >= self.sidebar_button_end + self.spacing
+    }
+
     /// The widest the field gets while the buttons at the right end take `buttons`: as wide
     /// as twice the room from the grid's middle to the nearer neighbour, less the spacing.
     fn field_room(&self, buttons: f32) -> f32 {
@@ -146,25 +154,40 @@ impl Sizes {
 /// narrows from both ends before it comes within the spacing of a neighbour. As it narrows,
 /// the branch and then the folder shorten to their floors, and then it gives up the key and
 /// the branch. Once the folder at its floor doesn't fit, the Update button shows its icon, and
-/// the field shows the folder alone, as short as it must be.
+/// the field shows the folder alone, as short as it must be, or hides without it. When the
+/// buttons at the right end come within the spacing of the sidebar button, the Notifications
+/// button hides, and then the Update button (`docs/design.md`, Toolbar).
 #[must_use]
 pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
     let (label, icon) = match wanted.update {
         Some(_) => (Some(ButtonForm::Label), Some(ButtonForm::Icon)),
         None => (None, None),
     };
-    let width = |form: Option<ButtonForm>| sizes.field_room(buttons_width(wanted, sizes, form));
+    let notifications = wanted.notifications.is_some();
+    let width = |form: Option<ButtonForm>| {
+        sizes.field_room(buttons_width(wanted, sizes, form, notifications))
+    };
     if let Some(field) = fitting_field(wanted, sizes, width(label)) {
         return Fit {
             field: Some(field),
             update: label,
+            notifications,
         };
     }
-    // The room an icon gives back would bring back parts that hid before its label.
-    let width = width(icon);
+    if sizes.has_room_for(buttons_width(wanted, sizes, icon, notifications)) {
+        // The room an icon gives back would bring back parts that hid before its label.
+        let field = place(wanted, sizes, width(icon), Parts::FOLDER, Floors::Not);
+        return Fit {
+            field: Some(field).filter(|field| field.folder.is_some()),
+            update: icon,
+            notifications,
+        };
+    }
+    let update = icon.filter(|_| sizes.has_room_for(buttons_width(wanted, sizes, icon, false)));
     Fit {
-        field: (width > 0.).then(|| place(wanted, sizes, width, Parts::FOLDER, Floors::Not)),
-        update: icon,
+        field: None,
+        update,
+        notifications: false,
     }
 }
 
@@ -238,15 +261,22 @@ fn text_width(texts: [Option<f32>; 2], sizes: &Sizes) -> f32 {
     )
 }
 
-/// The width that the buttons at the right end take with the Update button in `form`, with
-/// the spacing between them.
-fn buttons_width(wanted: &Wanted, sizes: &Sizes, form: Option<ButtonForm>) -> f32 {
+/// The width that the buttons at the right end take with the Update button in `form` and the
+/// Notifications button while `notifications` shows it, with the spacing between them.
+fn buttons_width(
+    wanted: &Wanted,
+    sizes: &Sizes,
+    form: Option<ButtonForm>,
+    notifications: bool,
+) -> f32 {
     let update = wanted.update.zip(form).map(|(widths, form)| match form {
         ButtonForm::Label => widths.label,
         ButtonForm::Icon => widths.icon,
     });
     row_width(
-        [wanted.notifications, update].into_iter().flatten(),
+        [wanted.notifications.filter(|_| notifications), update]
+            .into_iter()
+            .flatten(),
         sizes.spacing,
     )
 }

@@ -772,11 +772,21 @@ pub(crate) fn sidebar_button_x(window_buttons: bool, cx: &App) -> f32 {
     }
 }
 
+/// The sidebar button, which shows only its icon and has no fill (`docs/design.md`, Toolbar).
+pub(crate) fn sidebar_button() -> Button<'static> {
+    Button::icon_only(ButtonWeight::Plain, Icon::Sidebar)
+}
+
+/// Where the sidebar button's box ends from the window's left edge.
+pub(crate) fn sidebar_button_end(window_buttons: bool, cx: &App) -> f32 {
+    sidebar_button_x(window_buttons, cx) + sidebar_button().icon_only_width(cx)
+}
+
 /// The space that the window buttons and the sidebar button take at the toolbar's left end,
 /// with a box's spacing after the sidebar button. The sidebar is at least this wide
 /// (`docs/design.md`, Toolbar).
 pub(crate) fn toolbar_buttons_width(window_buttons: bool, cx: &App) -> f32 {
-    sidebar_button_x(window_buttons, cx) + control_height(cx) + BOX_SPACING
+    sidebar_button_end(window_buttons, cx) + BOX_SPACING
 }
 
 /// The width of `text` in the one font at the font size and `weight`, as a text element draws

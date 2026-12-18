@@ -89,6 +89,7 @@ fn a_wide_toolbar_shows_the_whole_field_with_its_key_and_the_update_button_with_
                 key: true,
             }),
             update: Some(ButtonForm::Label),
+            notifications: true,
         }
     );
 }
@@ -258,6 +259,88 @@ fn what_the_field_shows_fits_in_it() {
             }
         }
     }
+}
+
+#[test]
+fn the_field_hides_rather_than_show_without_its_folder() {
+    for wanted in [wanted(), with_buttons()] {
+        for sidebar in [true, false] {
+            for width in widths() {
+                let fit = fit(&wanted, &sizes_at(width, sidebar));
+                assert!(
+                    fit.field.is_none_or(|field| field.folder.is_some()),
+                    "at {width}: {fit:?}"
+                );
+            }
+        }
+    }
+}
+
+/// The buttons at the right end at font size 48 on Windows: a control of 112 for the Update
+/// button's icon and for the Notifications button, and the window buttons of 138 after them.
+/// The sidebar button ends at 72.
+fn large(width: f32, sidebar: bool) -> (Wanted, Sizes) {
+    let wanted = Wanted {
+        update: Some(ButtonWidths {
+            label: 440.,
+            icon: 112.,
+        }),
+        notifications: Some(112.),
+        ..wanted()
+    };
+    let sizes = Sizes {
+        sidebar_button_end: 72.,
+        buttons_end: width - 138. - 8.,
+        ..sizes_at(width, sidebar)
+    };
+    (wanted, sizes)
+}
+
+#[test]
+fn the_buttons_at_the_right_never_come_within_8_of_the_sidebar_button() {
+    for sidebar in [true, false] {
+        for width in widths() {
+            let (wanted, sizes) = large(width, sidebar);
+            let fit = fit(&wanted, &sizes);
+            let update = wanted
+                .update
+                .zip(fit.update)
+                .map(|(widths, form)| match form {
+                    ButtonForm::Label => widths.label,
+                    ButtonForm::Icon => widths.icon,
+                });
+            let notifications = wanted.notifications.filter(|_| fit.notifications);
+            let shown: Vec<f32> = [notifications, update].into_iter().flatten().collect();
+            let start = sizes.buttons_end
+                - shown.iter().sum::<f32>()
+                - 8. * shown.len().saturating_sub(1) as f32;
+            assert!(start >= 72. + 8. - 0.01, "at {width}: {fit:?}");
+        }
+    }
+}
+
+#[test]
+fn the_notifications_button_hides_before_the_update_button_and_after_the_field() {
+    let mut hid = false;
+    for width in widths().rev() {
+        let (wanted, sizes) = large(width, false);
+        let fit = fit(&wanted, &sizes);
+        if !fit.notifications {
+            hid = true;
+            assert_eq!(fit.field, None, "at {width}: {fit:?}");
+        }
+        assert!(
+            fit.update.is_some() || !fit.notifications,
+            "at {width}: {fit:?}"
+        );
+    }
+    assert!(hid, "the Notifications button never hides");
+}
+
+#[test]
+fn the_toolbar_shows_the_notifications_button_while_it_has_the_room() {
+    assert!(fit(&with_buttons(), &sizes()).notifications);
+    assert!(!fit(&wanted(), &sizes()).notifications);
 }
 
 #[test]

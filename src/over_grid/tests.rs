@@ -561,3 +561,85 @@ fn beside_the_grid_a_terminal_that_takes_the_keyboard_leaves_the_preview_open() 
     assert_eq!(state.preview(), Some(&"file"));
     assert_eq!(state.open_box(), None);
 }
+
+#[test]
+fn closing_the_preview_beside_the_grid_leaves_the_keyboard_in_a_terminal_or_the_sidebar() {
+    for opener in [
+        Opener::Sidebar,
+        Opener::FileSearch,
+        Opener::SearchInFiles,
+        Opener::Terminal,
+    ] {
+        for keyboard in [Keyboard::Grid, Keyboard::Sidebar] {
+            let (state, outcome) = run(vec![
+                (
+                    Transition::OpenPreview("file", opener),
+                    beside(Keyboard::Sidebar),
+                ),
+                (Transition::ClosePreview, beside(keyboard)),
+            ]);
+            assert_eq!(state.preview(), None);
+            assert_eq!(
+                outcome.keyboard,
+                KeyboardTo::Stay,
+                "{opener:?} {keyboard:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn closing_the_preview_beside_the_grid_from_the_preview_gives_the_keyboard_back_as_over_it() {
+    let (_, outcome) = run(vec![
+        (
+            Transition::OpenPreview("file", Opener::Sidebar),
+            beside(Keyboard::Sidebar),
+        ),
+        (Transition::ClosePreview, beside(Keyboard::Preview)),
+    ]);
+    assert_eq!(outcome.keyboard, KeyboardTo::SidebarSelecting);
+}
+
+#[test]
+fn a_preview_that_goes_over_the_grid_takes_the_keyboard_from_a_terminal() {
+    let (state, outcome) = run(vec![
+        (
+            Transition::OpenPreview("file", Opener::Terminal),
+            beside(Keyboard::Grid),
+        ),
+        (Transition::PreviewGoesOverGrid, at(Keyboard::Grid)),
+    ]);
+    assert_eq!(state.preview(), Some(&"file"));
+    assert_eq!(outcome.keyboard, KeyboardTo::Preview);
+    for keyboard in [Keyboard::Sidebar, Keyboard::Preview] {
+        let (_, outcome) = run(vec![
+            (
+                Transition::OpenPreview("file", Opener::Terminal),
+                beside(Keyboard::Grid),
+            ),
+            (Transition::PreviewGoesOverGrid, at(keyboard)),
+        ]);
+        assert_eq!(outcome.keyboard, KeyboardTo::Stay, "{keyboard:?}");
+    }
+}
+
+#[test]
+fn a_box_from_a_terminal_gives_the_keyboard_to_a_preview_that_went_over_the_grid() {
+    let (state, outcome) = run(vec![
+        (
+            Transition::OpenPreview("file", Opener::Terminal),
+            beside(Keyboard::Grid),
+        ),
+        (Transition::OpenBox(Kind::Settings), beside(Keyboard::Grid)),
+        (Transition::PreviewGoesOverGrid, in_box()),
+    ]);
+    assert_eq!(outcome.keyboard, KeyboardTo::Stay);
+    let (_, outcome) = state.apply(Transition::CloseBox, in_box());
+    assert_eq!(outcome.keyboard, KeyboardTo::Preview);
+}
+
+#[test]
+fn without_a_preview_nothing_goes_over_the_grid() {
+    let (_, outcome) = run(vec![(Transition::PreviewGoesOverGrid, at(Keyboard::Grid))]);
+    assert_eq!(outcome.keyboard, KeyboardTo::Stay);
+}

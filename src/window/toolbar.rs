@@ -46,7 +46,7 @@ impl RutaWindow {
         let control = look::control_height(cx);
         let sizes = Sizes {
             grid_middle: (grid.left + viewport - grid.right) / 2.,
-            sidebar_button_end: look::sidebar_button_x(window_buttons_at_left, cx) + control,
+            sidebar_button_end: look::sidebar_button_end(window_buttons_at_left, cx),
             buttons_end: viewport - window_buttons::width() - BOX_SPACING,
             field_width: look::scaled(PALETTE_FIELD_WIDTH, cx),
             spacing: BOX_SPACING,
@@ -111,7 +111,7 @@ impl RutaWindow {
                     .right(px(BOX_SPACING))
                     .flex()
                     .gap(px(BOX_SPACING))
-                    .when(offers_notifications, |buttons| {
+                    .when(fit.notifications, |buttons| {
                         buttons.child(Self::render_notifications_button(cx))
                     })
                     .children(
@@ -142,7 +142,7 @@ impl RutaWindow {
             Some(key) => format!("{}  {}", Command::ToggleSidebar.label(), key.as_str()).into(),
             None => Command::ToggleSidebar.label().into(),
         };
-        Button::icon_only(ButtonWeight::Plain, Icon::Sidebar)
+        look::sidebar_button()
             .render(cx)
             .id("sidebar-button")
             .debug_selector(|| "sidebar-button".into())

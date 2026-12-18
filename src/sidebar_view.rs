@@ -211,9 +211,12 @@ impl SidebarView {
                     MouseButton::Left,
                     cx.listener(move |this, _, window, cx| {
                         // The sidebar under the switch would take the keyboard from the
-                        // focused terminal.
-                        window.prevent_default();
-                        cx.stop_propagation();
+                        // focused terminal. From an open field it takes it, so the field
+                        // writes or cancels.
+                        if window::terminal_has_keyboard(window, cx) {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        }
                         this.change(|sidebar| sidebar.switch_to(view), cx);
                     }),
                 )

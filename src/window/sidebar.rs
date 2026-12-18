@@ -13,7 +13,7 @@ use gpui::{
 use super::RutaWindow;
 use crate::command::{Command, Platform};
 use crate::editor;
-use crate::keyboard;
+use crate::keyboard::{self, Keyboard};
 use crate::menu::Handoff;
 use crate::over_grid::{Opener, Transition};
 use crate::position::Position;
@@ -220,18 +220,22 @@ impl RutaWindow {
             .map(|location| location.root.clone())
     }
 
-    /// The file in the preview, or the selected entry of the sidebar.
-    fn current_path(&self, cx: &Context<Self>) -> Option<std::path::PathBuf> {
+    /// The file that a command run with the keyboard in `from` acts on: the selected entry of
+    /// the sidebar while the sidebar has the keyboard, and otherwise the file in the preview
+    /// while it is open. Beside the grid the sidebar has the keyboard with the preview open,
+    /// and its selection can lie on another entry.
+    fn current_path(&self, from: Keyboard, cx: &Context<Self>) -> Option<std::path::PathBuf> {
         match self.preview() {
-            Some(preview) => Some(preview.read(cx).path(cx).to_path_buf()),
-            None => self.sidebar(cx).selected_path(),
+            Some(preview) if from != Keyboard::Sidebar => {
+                Some(preview.read(cx).path(cx).to_path_buf())
+            }
+            Some(_) | None => self.sidebar(cx).selected_path(),
         }
     }
 
-    /// Puts the path of the file in the preview, or of the selected entry of the sidebar, on
-    /// the clipboard.
-    pub(super) fn copy_current_path(&mut self, cx: &mut Context<Self>) {
-        if let Some(path) = self.current_path(cx) {
+    /// Puts the path of the file that `current_path` gives on the clipboard.
+    pub(super) fn copy_current_path(&mut self, from: Keyboard, cx: &mut Context<Self>) {
+        if let Some(path) = self.current_path(from, cx) {
             Self::copy_path_of(&path, cx);
         }
     }
@@ -241,9 +245,14 @@ impl RutaWindow {
         cx.write_to_clipboard(ClipboardItem::new_string(path.display().to_string()));
     }
 
-    /// Hands the file in the preview, or the selected entry of the sidebar, to the system.
-    pub(super) fn hand_off_current(&mut self, kind: Handoff, cx: &mut Context<Self>) {
-        if let Some(path) = self.current_path(cx) {
+    /// Hands the file that `current_path` gives to the system.
+    pub(super) fn hand_off_current(
+        &mut self,
+        kind: Handoff,
+        from: Keyboard,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(path) = self.current_path(from, cx) {
             hand_off(kind, &path, cx);
         }
     }
@@ -256,14 +265,21 @@ impl RutaWindow {
         }
     }
 
-    /// Types the editor command and the path into a new terminal, as `editor::line` gives
-    /// them, with the line and the column that the preview marks.
-    pub(super) fn open_current_in_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = self.current_path(cx) else {
+    /// Types the editor command and the path of the file that `current_path` gives into a new
+    /// terminal, as `editor::line` gives them, with the line and the column that the preview
+    /// marks in that file.
+    pub(super) fn open_current_in_editor(
+        &mut self,
+        from: Keyboard,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(path) = self.current_path(from, cx) else {
             return;
         };
         let at = self
             .preview()
+            .filter(|preview| preview.read(cx).path(cx) == path)
             .and_then(|preview| preview.read(cx).marked_at(cx));
         let root = self.root(cx);
         self.open_in_editor_from(root.as_deref(), &path, at, window, cx);

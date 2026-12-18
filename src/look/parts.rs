@@ -280,7 +280,7 @@ impl<'a> Button<'a> {
     /// The width of a button with only its icon: a control's height, except that a button
     /// without a fill hangs at most the padding past its icon at each side, so above font size
     /// 24 it is narrower than it is high.
-    fn icon_only_width(&self, cx: &App) -> f32 {
+    pub(crate) fn icon_only_width(&self, cx: &App) -> f32 {
         match self.weight {
             ButtonWeight::Plain => icon_size(cx) + 2. * plain_button_hang(cx),
             ButtonWeight::Filled | ButtonWeight::Tinted | ButtonWeight::Gray => control_height(cx),

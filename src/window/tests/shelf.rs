@@ -243,6 +243,28 @@ fn a_right_click_on_more_and_a_press_on_the_shelfs_empty_space_leave_the_keyboar
 }
 
 #[gpui::test]
+fn a_press_on_the_shelfs_empty_space_cancels_the_rename_field(cx: &mut TestAppContext) {
+    let (window, mut cx) = window_at("shelf-rename", false, cx);
+    // GPUI tells a view that the keyboard left it only while its window is active.
+    window
+        .update(&mut cx, |_, window, _| window.activate_window())
+        .unwrap();
+    press("cmd-t", &mut cx);
+    cx.dispatch_action(MinimizeTerminal);
+    let terminal = focused(&window, &mut cx);
+    cx.dispatch_action(RenameTerminal);
+    assert!(cx.debug_bounds("rename-field").is_some());
+    cx.simulate_input("renamed");
+    let entry = bounds("minimized-0", &mut cx);
+    let empty = gpui::point(entry.right() + px(4.), entry.center().y);
+    cx.simulate_mouse_down(empty, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(empty, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("rename-field").is_none());
+    assert_eq!(title(&window, terminal, &mut cx), "sh");
+}
+
+#[gpui::test]
 fn a_zoomed_terminal_covers_the_grid_and_leaves_the_shelf_in_sight(cx: &mut TestAppContext) {
     let (window, mut cx) = window_at("shelf-zoom", false, cx);
     press("cmd-t", &mut cx);
