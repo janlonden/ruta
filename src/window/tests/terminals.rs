@@ -7,7 +7,7 @@ use gpui::TestAppContext;
 use super::attention::mark;
 use super::*;
 use crate::grid::Direction;
-use crate::look::TOOLBAR_HEIGHT;
+use crate::look::{TITLE_ROW_HEIGHT, TOOLBAR_HEIGHT};
 use crate::process;
 use crate::status::Mark;
 use crate::status_poll::STATUS_INTERVAL;
@@ -161,8 +161,10 @@ fn a_triple_click_on_an_empty_line_keeps_the_clipboard(cx: &mut TestAppContext) 
     assert_eq!(clipboard_text(&mut cx).as_deref(), Some("before"));
 }
 
-/// The first line of text, which starts after the toolbar, the gaps and the title row.
-const FIRST_LINE: gpui::Point<Pixels> = gpui::point(px(24.), px(TOOLBAR_HEIGHT + 42.));
+/// The middle of the first line of text, which starts after the toolbar and the title row, and
+/// is 18 pixels high.
+const FIRST_LINE: gpui::Point<Pixels> =
+    gpui::point(px(24.), px(TOOLBAR_HEIGHT + TITLE_ROW_HEIGHT + 9.));
 
 /// Clears the screen and prints `<word>-42` on its first line.
 fn print_first_line(
@@ -979,12 +981,12 @@ mod screenshots {
 
     /// Where two terminals side by side lie in the screenshot window: the left one, the
     /// window between them, and the right one.
-    const LEFT: Range<f32> = 6.0..237.0;
-    const BETWEEN: Range<f32> = 237.0..243.0;
-    const RIGHT: Range<f32> = 243.0..474.0;
+    const LEFT: Range<f32> = 8.0..236.0;
+    const BETWEEN: Range<f32> = 236.0..244.0;
+    const RIGHT: Range<f32> = 244.0..472.0;
     /// The title row of a terminal in the top row of the grid, and what lies under it.
-    const TITLE_ROW: Range<f32> = 43.0..73.0;
-    const UNDER_TITLE_ROW: Range<f32> = 73.0..234.0;
+    const TITLE_ROW: Range<f32> = 44.0..76.0;
+    const UNDER_TITLE_ROW: Range<f32> = 76.0..232.0;
 
     /// Two terminals side by side, each with its prompt. The right one has the focus.
     fn two_terminals(name: &str) -> (HeadlessAppContext, WindowHandle<RutaWindow>) {

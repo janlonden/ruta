@@ -9,7 +9,7 @@ use crate::look::INLINE_CODE_MIX;
 
 /// The sheet in the window of `rendered_shot`, 900 pixels wide: from its left edge to the
 /// window's right edge, and from under its title row to above its row of actions.
-const SHEET: (Range<f32>, Range<f32>) = (288.0..900.0, 113.0..520.0);
+const SHEET: (Range<f32>, Range<f32>) = (284.0..900.0, 113.0..520.0);
 
 /// Switches the screenshot window to dark mode and captures it.
 fn dark_shot(
@@ -34,7 +34,7 @@ fn no_pixel_of_a_done_tasks_checkbox_has_the_accent_in_light_and_in_dark_mode() 
         // The checkbox is the first thing on the first line, 24 pixels inside the sheet.
         let not_sheet = |pixel: Rgb| pixel != theme.terminal_background;
         let (box_xs, _) = extent_where(image, xs.clone(), ys.clone(), not_sheet);
-        assert_eq!(box_xs.start as f32 / SCALE, 312.);
+        assert_eq!(box_xs.start as f32 / SCALE, 308.);
     }
 }
 

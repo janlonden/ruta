@@ -230,14 +230,15 @@ fn direction(from: Rect, to: Rect) -> Direction {
 }
 
 /// The point in logical pixels of the corner of the grid's cell at `column` and `row`, in the
-/// window with the sidebar. The grid lies right of the sidebar and under the toolbar, with a
-/// gap at the right and the bottom.
+/// window with the sidebar. The grid lies right of the sidebar and starts a gap above the
+/// toolbar's bottom, with a gap at the right and the bottom.
 fn cell_point(column: f32, row: f32) -> (f32, f32) {
     let width = DEFAULT_WINDOW_WIDTH - SIDEBAR_WIDTH - GAP;
-    let height = DEFAULT_WINDOW_HEIGHT - TOOLBAR_HEIGHT - GAP;
+    let top = TOOLBAR_HEIGHT - GAP;
+    let height = DEFAULT_WINDOW_HEIGHT - top - GAP;
     (
         SIDEBAR_WIDTH + width * column / f32::from(COLUMNS),
-        TOOLBAR_HEIGHT + height * row / f32::from(ROWS),
+        top + height * row / f32::from(ROWS),
     )
 }
 

@@ -10,9 +10,6 @@ pub(crate) const MAX: f32 = 72.;
 /// that the design lists at this size.
 pub(crate) const DEFAULT: f32 = 12.;
 
-/// The toolbar never gets below this height, because the macOS window buttons need it.
-pub(crate) const TOOLBAR_MINIMUM: f32 = 40.;
-
 /// The font size that `setting` and `change` give, kept from `MIN` to `MAX`.
 #[must_use]
 pub(crate) fn size(setting: f32, change: i32) -> f32 {
@@ -45,18 +42,6 @@ fn moved(setting: f32, change: i32, step: f32) -> i32 {
 /// How much larger than the layout of the design the layout is at `font_size`.
 pub(crate) fn scale(font_size: f32) -> f32 {
     font_size / DEFAULT
-}
-
-/// The height of the toolbar at `font_size`.
-pub(crate) fn toolbar_height(font_size: f32) -> f32 {
-    (TOOLBAR_MINIMUM * scale(font_size)).max(TOOLBAR_MINIMUM)
-}
-
-/// How far below their place at the default font size the macOS window buttons sit at
-/// `font_size`: half of what the toolbar grew, so their middle stays on the toolbar's middle
-/// (`docs/design.md`, Look).
-pub(crate) fn window_buttons_shift(font_size: f32) -> f32 {
-    (toolbar_height(font_size) - TOOLBAR_MINIMUM) / 2.
 }
 
 #[cfg(test)]

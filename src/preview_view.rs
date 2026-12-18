@@ -26,7 +26,7 @@ use crate::config::KeyLabel;
 use crate::kit;
 use crate::look::{
     self, CORNER_PILL_INSET, FILE_NAME_WEIGHT, KIT_EDITOR_GUTTER_PADDING, KIT_EDITOR_PADDING_X,
-    NAME_FOLDER_GAP, PADDING, PILL_GAP, PREVIEW_BAR_HEIGHT, ROW_GAP,
+    NAME_FOLDER_GAP, PADDING, PILL_GAP, ROW_GAP,
 };
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
 #[cfg(all(test, unix))]
@@ -855,7 +855,7 @@ impl Render for PreviewView {
                         div()
                             .debug_selector(|| "preview-title-row".into())
                             .flex_none()
-                            .h(px(look::scaled(PREVIEW_BAR_HEIGHT, cx)))
+                            .h(px(look::bar_height(cx)))
                             .px(px(CORNER_PILL_INSET))
                             .flex()
                             .items_center()
@@ -929,7 +929,7 @@ impl Render for PreviewView {
                         div()
                             .debug_selector(|| "preview-actions".into())
                             .flex_none()
-                            .h(px(look::scaled(PREVIEW_BAR_HEIGHT, cx)))
+                            .h(px(look::bar_height(cx)))
                             .child(container_query(move |room, window, cx| {
                                 let widths = row.iter().map(|(action, key)| {
                                     look::pill_widths(action.label, key.as_ref(), window, cx)

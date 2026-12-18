@@ -18,8 +18,8 @@ use crate::actions::{
 };
 use crate::list_view;
 use crate::look::{
-    self, ENTRY_CORNER_RADIUS, ENTRY_PADDING, PART_GAP, ROW_HEIGHT, SIDEBAR_INSET,
-    SIDEBAR_RIGHT_INSET, SIDEBAR_TOP_INSET,
+    self, ENTRY_PADDING, PART_GAP, ROW_CORNER, ROW_HEIGHT, SIDEBAR_INSET, SIDEBAR_RIGHT_INSET,
+    SIDEBAR_TOP_INSET,
 };
 use crate::pointer::Position;
 use crate::sidebar::{Effect, Line, Press, SelectedLine, ShownEntry, Sidebar, Target};
@@ -47,7 +47,7 @@ impl Render for DraggedEntry {
         look::root_text(look::box_over_grid(cx), cx)
             .debug_selector(|| "sidebar-dragged-entry".into())
             .h(px(look::scaled(ROW_HEIGHT, cx)))
-            .rounded(px(ENTRY_CORNER_RADIUS))
+            .rounded(px(ROW_CORNER))
             .flex()
             .items_center()
             .px(px(ENTRY_PADDING))
@@ -336,7 +336,7 @@ fn render_entry(
             },
             |entry, _, _, cx| cx.new(|_| entry.clone()),
         )
-        .rounded(px(ENTRY_CORNER_RADIUS))
+        .rounded(px(ROW_CORNER))
         .when_some(selection, gpui::Styled::bg)
         .text_color(look::hsla(text_color))
         .pl(px(ENTRY_PADDING + shown.depth as f32 * indent))

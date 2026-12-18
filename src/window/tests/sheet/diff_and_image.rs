@@ -1,6 +1,6 @@
 //! Screenshots of a diff and an image on the sheet (`docs/design.md`, Look), in a window of
-//! 1400 by 800 logical pixels with the sidebar. The usual sheet spans x = 478.5 to 1178.5 and
-//! y = 68 to 769, and an image drawn wider than its body widens it. The body lies 12 pixels in
+//! 1400 by 800 logical pixels with the sidebar. The usual sheet spans x = 478 to 1178 and
+//! y = 68 to 776, and an image drawn wider than its body widens it. The body lies 12 pixels in
 //! from the sheet's left and right edges, between the row with the file's name and the row of
 //! actions.
 
@@ -11,7 +11,7 @@ use crate::actions::{OpenEntry, ShowChangesList};
 use crate::colors::Theme;
 
 /// The x and y of the sheet's body.
-const BODY: (Range<f32>, Range<f32>) = (490.5..1166.5, 112.0..725.0);
+const BODY: (Range<f32>, Range<f32>) = (490.0..1166.0, 112.0..732.0);
 
 /// A file of 60 lines, of which every seventh is longer than 80 characters.
 fn source() -> String {
@@ -104,7 +104,7 @@ fn the_diff_has_the_sheets_background(theme: &Theme, dark: bool) {
     dump(&image, name);
     let (_, ys) = BODY;
     // Left of the line numbers, and right of the short lines of code.
-    let strips = [490.5..498.0, 1100.0..1166.0];
+    let strips = [490.0..498.0, 1100.0..1166.0];
     let backgrounds: Vec<Rgb> = device(&ys)
         .flat_map(|y| strips.iter().map(move |xs| (xs, y)))
         .map(|(xs, y)| background_of_row(&image, xs, y))
@@ -233,9 +233,9 @@ fn a_wide_image_widens_the_sheet_and_keeps_its_size() {
 
 #[test]
 fn an_image_wider_than_the_widest_sheet_is_scaled_down_to_its_body() {
-    // The grid spans x = 260 to 1397 and the sheet 28 pixels inside it, with its body 12
+    // The grid spans x = 260 to 1396 and the sheet 24 pixels inside it, with its body 12
     // pixels inside the sheet.
-    let widest_body = 300.0..1357.0;
+    let widest_body = 296.0..1360.0;
     for dark in [false, true] {
         let (xs, ys) = image_extent(&shot("very-wide-image", dark), 2400, 400, dark);
         assert!(spans(&xs, widest_body.clone()), "{xs:?}");
@@ -264,12 +264,12 @@ fn an_image_1000_by_2000_is_scaled_down_to_the_bodys_height_on_the_usual_sheet()
 
 #[test]
 fn a_wide_image_taller_than_the_body_gets_a_sheet_as_wide_as_it_is_drawn() {
-    // At the body's 613 pixels of height, 1600 by 1000 is drawn about 981 wide, less than the
-    // widest body of 1057.
+    // At the body's 620 pixels of height, 1600 by 1000 is drawn about 992 wide, less than the
+    // widest body of 1064.
     for dark in [false, true] {
         let (xs, ys) = image_extent(&shot("wide-and-tall-image", dark), 1600, 1000, dark);
         assert!(spans(&ys, BODY.1), "{ys:?}");
-        assert!(is_long(&xs, 981), "{xs:?}");
+        assert!(is_long(&xs, 992), "{xs:?}");
     }
 }
 

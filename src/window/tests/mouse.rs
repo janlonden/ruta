@@ -17,14 +17,15 @@ fn rect_of(window: &WindowHandle<RutaWindow>, id: TerminalId, cx: &mut VisualTes
 }
 
 /// The window position of a cell boundary: column `column` and row `row` of the grid, which
-/// lies under the toolbar with a gap on its other three sides.
+/// starts a gap above the toolbar's bottom and has a gap on its other three sides.
 fn grid_point(column: f32, row: f32, cx: &mut VisualTestContext) -> Point<Pixels> {
     let size = cx.update(|window, _| window.viewport_size());
     let width = f32::from(size.width) - 2. * GAP;
-    let height = f32::from(size.height) - TOOLBAR_HEIGHT - GAP;
+    let top = TOOLBAR_HEIGHT - GAP;
+    let height = f32::from(size.height) - top - GAP;
     point(
         px(GAP + column * width / f32::from(COLUMNS)),
-        px(TOOLBAR_HEIGHT + row * height / f32::from(ROWS)),
+        px(top + row * height / f32::from(ROWS)),
     )
 }
 
@@ -34,9 +35,10 @@ const LINE: f32 = 18.;
 /// A window position in the text of the terminal in the grid's top left corner: `x` pixels
 /// into line `line`, counted from 0.
 pub(super) fn text_point(x: f32, line: f32) -> Point<Pixels> {
-    // The grid's gap and the terminal's gap, then the padding or the title row.
+    // The grid's gap and the terminal's gap, then the padding or the title row. The first
+    // terminal starts at the toolbar's bottom.
     let left = 2. * GAP + PADDING;
-    let top = TOOLBAR_HEIGHT + GAP + TITLE_ROW_HEIGHT;
+    let top = TOOLBAR_HEIGHT + TITLE_ROW_HEIGHT;
     point(px(left + x), px(top + (line + 0.5) * LINE))
 }
 

@@ -23,8 +23,8 @@ use crate::command::{Command, PathInView, Platform};
 use crate::grid::{CellShape, Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove};
 use crate::look::{
-    self, CORNER_RADIUS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, MIN_WINDOW_HEIGHT,
-    MIN_WINDOW_WIDTH, PADDING, SHEET_MARGIN,
+    self, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,
+    PADDING, SHEET_MARGIN, TERMINAL_CORNER,
 };
 use crate::menu::Menu;
 use crate::over_grid::{Opener, OverGrid, Transition};
@@ -1063,7 +1063,7 @@ impl RutaWindow {
                     .relative()
                     .size_full()
                     .bg(look::hsla(theme.terminal(focused)))
-                    .rounded(px(CORNER_RADIUS))
+                    .rounded(px(TERMINAL_CORNER))
                     .overflow_hidden()
                     .flex()
                     .flex_col()
@@ -1087,8 +1087,8 @@ impl RutaWindow {
 
     /// The palette, the file search, the search in files or the welcome near the top of the
     /// grid, in the middle of the grid that lies `grid` from the window's edges. It keeps the
-    /// sheet's margin from the grid's top and from each side of the grid, as the settings sheet
-    /// does. A click beside it closes it, also a click on the sidebar.
+    /// sheet's margin under the toolbar and from each side of the grid, as the settings sheet
+    /// does. The grid's top lies a gap above the toolbar's bottom. A click beside it closes it, also a click on the sidebar.
     fn render_list_over_grid(
         &self,
         grid: Edges<f32>,
@@ -1101,7 +1101,7 @@ impl RutaWindow {
             Self::backdrop(div().max_w_full().child(view), Self::click_outside_box, cx)
                 .flex()
                 .justify_center()
-                .pt(px(grid.top + SHEET_MARGIN))
+                .pt(px(grid.top + GAP + SHEET_MARGIN))
                 .pl(px(grid.left + SHEET_MARGIN))
                 .pr(px(grid.right + SHEET_MARGIN)),
         ))
@@ -1123,7 +1123,8 @@ impl RutaWindow {
     }
 
     /// The layer over the grid behind a sheet, the preview's or the settings sheet's, with the
-    /// sheet's margin. A press of one of `buttons` on it runs `close`. The sheet on it keeps
+    /// sheet's margin from the toolbar, the window's bottom edge and the grid's sides. The
+    /// grid's top lies a gap above the toolbar's bottom and its bottom a gap above the window's. A press of one of `buttons` on it runs `close`. The sheet on it keeps
     /// its own presses through `keeps_presses`. It has no color of its own. The preview gives it
     /// the veil's.
     fn sheet_layer(
@@ -1141,7 +1142,9 @@ impl RutaWindow {
                     }),
                 )
             })
-            .p(px(SHEET_MARGIN))
+            .pt(px(SHEET_MARGIN + GAP))
+            .pb(px(SHEET_MARGIN - GAP))
+            .px(px(SHEET_MARGIN))
     }
 
     /// The problems with the config file and the shell, over the bottom of the grid until
@@ -1265,6 +1268,7 @@ impl Render for RutaWindow {
                 div()
                     .flex_1()
                     .min_h_0()
+                    .mt(px(grid_padding.top))
                     .relative()
                     .flex()
                     .children(self.render_sidebar(sidebar_width, cx))
@@ -1272,7 +1276,6 @@ impl Render for RutaWindow {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .pt(px(grid_padding.top))
                             .pr(px(grid_padding.right))
                             .pb(px(grid_padding.bottom))
                             .pl(px(grid_padding.left))
@@ -1311,12 +1314,14 @@ struct GridFrame {
 impl GridFrame {
     /// The padding around the grid in its column under the toolbar and right of the sidebar:
     /// the gaps at the window's right and bottom edges, and at its left edge while the sidebar
-    /// is hidden. The sidebar's own padding separates it from the grid. The top has none,
-    /// because the toolbar's space under its text counts as part of the gap, so the grid's top
-    /// edge is the toolbar's bottom (`docs/design.md`, Look).
+    /// is hidden. The sidebar's own padding separates it from the grid. The top is a gap less,
+    /// because the toolbar's space under its controls is the space above the first terminal,
+    /// so the grid's top edge lies a gap above the toolbar's bottom (`docs/design.md`, Look).
+    /// The row of the sidebar and the grid moves up by it, so the sidebar's first row stays
+    /// level with the first terminal.
     fn padding(&self) -> Edges<f32> {
         Edges {
-            top: 0.,
+            top: -GAP,
             right: GAP,
             bottom: GAP,
             left: if self.sidebar_width.is_some() {

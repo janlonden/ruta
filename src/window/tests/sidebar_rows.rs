@@ -11,7 +11,7 @@ use super::*;
 use crate::actions::ShowChangesList;
 use crate::colors::Theme;
 use crate::look::{
-    self, CORNER_RADIUS, ENTRY_PADDING, PART_GAP, ROW_HEIGHT, SIDEBAR_INSET, SIDEBAR_TOP_INSET,
+    self, ENTRY_PADDING, GAP, PART_GAP, ROW_CORNER, ROW_HEIGHT, SIDEBAR_INSET, SIDEBAR_TOP_INSET,
     SIDEBAR_WIDTH,
 };
 use crate::testing::write;
@@ -28,7 +28,8 @@ struct Rows {
 impl Rows {
     fn of(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>) -> Rows {
         cx.update_window(window.into(), |_, window, cx| Rows {
-            top: look::toolbar_height(cx) + SIDEBAR_TOP_INSET,
+            // The row of the sidebar and the grid starts a gap above the toolbar's bottom.
+            top: look::toolbar_height(cx) - GAP + SIDEBAR_TOP_INSET,
             height: look::scaled(ROW_HEIGHT, cx),
             width: look::scaled(SIDEBAR_WIDTH, cx),
             character: look::text_width("m", FontWeight::NORMAL, window, cx),
@@ -243,7 +244,7 @@ fn drag_to(cx: &mut HeadlessAppContext, window: WindowHandle<RutaWindow>, at: Po
 }
 
 /// How many device pixels of the box color lie in the square at the top left corner of a box
-/// near `left` and `top`, as wide as a box's corner. The layout rounds the box's edges to
+/// near `left` and `top`, as wide as an entry's corner, which holds none of the entry's text. The layout rounds the box's edges to
 /// device pixels, so the square starts where the box's straight edges start, past its corner.
 fn box_pixels_in_corner(image: &RgbaImage, left: f32, top: f32, theme: &Theme) -> usize {
     let box_color = theme.box_background;
@@ -251,7 +252,7 @@ fn box_pixels_in_corner(image: &RgbaImage, left: f32, top: f32, theme: &Theme) -
         let [r, g, b, _] = image.get_pixel(x, y).0;
         distance(Rgb { r, g, b }, box_color) <= 6
     };
-    let corner = (CORNER_RADIUS * SCALE) as u32;
+    let corner = (ROW_CORNER * SCALE) as u32;
     let (left, top) = ((left * SCALE) as u32 - 2, (top * SCALE) as u32 - 2);
     let top = (top..top + corner)
         .find(|&y| is_box(left + 2 * corner, y))
@@ -311,7 +312,7 @@ fn a_dragged_entry_has_the_corner_of_the_entry_it_came_from() {
         let entry = box_pixels_in_corner(&image, SIDEBAR_INSET, line.start, &theme);
         let dragged = box_pixels_in_corner(&image, SIDEBAR_INSET, line.start + down, &theme);
         // The edge of a curve can fall on either side of a device pixel, so the counts may
-        // differ by a few pixels. A corner of 8 in place of 6 leaves about 24 more outside it.
+        // differ by a few pixels.
         assert!(
             entry.abs_diff(dragged) <= 6,
             "the entry's corner has {entry} pixels of the box and the dragged entry's \

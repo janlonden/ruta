@@ -49,7 +49,7 @@ fn the_pill_names_the_mode_it_switches_to_and_a_click_on_it_switches(cx: &mut Te
 }
 
 #[gpui::test]
-fn side_by_side_widens_the_sheet_to_28_pixels_from_each_side_of_the_grid(cx: &mut TestAppContext) {
+fn side_by_side_widens_the_sheet_to_24_pixels_from_each_side_of_the_grid(cx: &mut TestAppContext) {
     let (window, mut cx, _) = window_with_two_changes("side-by-side-sheet", cx);
     cx.simulate_resize(size(px(1600.), px(800.)));
     open_diff(&window, &mut cx);
@@ -57,8 +57,8 @@ fn side_by_side_widens_the_sheet_to_28_pixels_from_each_side_of_the_grid(cx: &mu
 
     click("preview-Side by side", 1, &mut cx);
     let (widened, room) = (sheet(&mut cx), grid(&mut cx));
-    assert_eq!(f32::from(widened.left() - room.left()), 28.);
-    assert_eq!(f32::from(room.right() - widened.right()), 28.);
+    assert_eq!(f32::from(widened.left() - room.left()), 24.);
+    assert_eq!(f32::from(room.right() - widened.right()), 24.);
 
     click("preview-Unified", 1, &mut cx);
     assert_eq!(f32::from(sheet(&mut cx).size.width), 700.);

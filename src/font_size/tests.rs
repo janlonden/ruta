@@ -69,28 +69,3 @@ fn the_layout_scales_with_the_font_size_divided_by_12() {
     assert_eq!(scale(24.), 2.);
     assert_eq!(scale(6.), 0.5);
 }
-
-#[test]
-fn the_toolbar_is_never_below_40_pixels() {
-    assert_eq!(toolbar_height(12.), 40.);
-    assert_eq!(toolbar_height(6.), 40.);
-    assert_eq!(toolbar_height(24.), 80.);
-}
-
-/// The window buttons' middle stays on the toolbar's middle at every font size
-/// (`docs/design.md`, Look), so they move down by half of what the toolbar grew, and not at
-/// all below the default size, where the toolbar keeps its 40 pixels.
-#[test]
-fn the_window_buttons_move_down_by_half_of_what_the_toolbar_grew() {
-    assert_eq!(window_buttons_shift(12.), 0.);
-    assert_eq!(window_buttons_shift(6.), 0.);
-    assert!((window_buttons_shift(16.) - 20. / 3.).abs() < 1e-4);
-    for size in 6..=72 {
-        let size = size as f32;
-        let middle_above_buttons = toolbar_height(size) / 2. - window_buttons_shift(size);
-        assert!(
-            (middle_above_buttons - TOOLBAR_MINIMUM / 2.).abs() < 1e-4,
-            "at {size}"
-        );
-    }
-}

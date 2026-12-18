@@ -25,26 +25,44 @@ use crate::{font_size, settings, theme_trial};
 /// The height of a line of terminal text, as a multiple of the font size.
 pub(crate) const LINE_HEIGHT: f32 = 1.5;
 
+/// The space between two boxes that show, and between such a box and the window's edge: two
+/// terminals, and a terminal and the window's left, right and bottom edges (`docs/design.md`,
+/// Look).
+pub(crate) const BOX_SPACING: f32 = 8.;
 /// The space around each terminal. Two terminals side by side are twice this far apart.
-pub(crate) const GAP: f32 = 3.;
+pub(crate) const GAP: f32 = BOX_SPACING / 2.;
 /// How far from an edge, in pixels, a press grabs it: the edge between two terminals and the
 /// sidebar's right edge. It covers the gap between two terminals and the outermost 2 pixels of
 /// each, and stops short of the text.
-pub(crate) const EDGE_REACH: f32 = 5.;
-/// The corner of a box: a terminal, the preview's sheet, the palette, the file search, the
-/// context menu, a confirmation and the problems with the config file.
-pub(crate) const CORNER_RADIUS: f32 = 8.;
-/// The space between a terminal's left or right edge and its text, and between the preview's
-/// sheet and its body.
+pub(crate) const EDGE_REACH: f32 = GAP + 2.;
+/// The corner of the window, which macOS draws.
+const WINDOW_CORNER: f32 = 16.;
+/// The corner of a terminal, concentric with the window's corner at the space between them.
+pub(crate) const TERMINAL_CORNER: f32 = WINDOW_CORNER - BOX_SPACING;
+/// The corner of a box over the grid: the palette, the preview's sheet, the context menu, a
+/// confirmation, a tooltip and the problems with the config file.
+pub(crate) const CORNER_RADIUS: f32 = 12.;
+/// The space between an edge and text or a bare icon: a terminal's mark and text, and the
+/// preview's sheet and its body.
 pub(crate) const PADDING: f32 = 12.;
 /// The space under a terminal's text, which stays above the search row while the row is open.
-pub(crate) const PADDING_BOTTOM: f32 = 10.;
+/// Text sits one inset from every edge.
+pub(crate) const PADDING_BOTTOM: f32 = PADDING;
+/// The height of a control at the default font size: a button, the switch of segments and a
+/// sidebar entry.
+pub(crate) const CONTROL_HEIGHT: f32 = 28.;
+/// The space above and below a control in a bar: the Toolbar and the preview's two rows.
+pub(crate) const BAR_PADDING_Y: f32 = 8.;
+/// How much higher a terminal's title row is than a control, so the sidebar's entries start
+/// where the terminals' text starts.
+const TITLE_ROW_EXTRA: f32 = 4.;
 /// The height of the toolbar at the top of the window at the default font size.
 #[cfg(all(test, unix))]
-pub(crate) const TOOLBAR_HEIGHT: f32 = font_size::TOOLBAR_MINIMUM;
+pub(crate) const TOOLBAR_HEIGHT: f32 = CONTROL_HEIGHT + 2. * BAR_PADDING_Y;
 /// The height of the row above a terminal's text with its mark and title at the default font
 /// size.
-pub(crate) const TITLE_ROW_HEIGHT: f32 = 30.;
+#[cfg(all(test, unix))]
+pub(crate) const TITLE_ROW_HEIGHT: f32 = CONTROL_HEIGHT + TITLE_ROW_EXTRA;
 
 /// The width of a new window that has no saved bounds.
 pub(crate) const DEFAULT_WINDOW_WIDTH: f32 = 1100.;
@@ -55,11 +73,13 @@ pub(crate) const MIN_WINDOW_WIDTH: f32 = 400.;
 /// The smallest height the system lets a window shrink to.
 pub(crate) const MIN_WINDOW_HEIGHT: f32 = 250.;
 /// How far from the window's left edge macOS draws the close, minimize and zoom buttons,
-/// which sit at the toolbar's left end.
-const WINDOW_BUTTONS_X: f32 = 14.;
-/// How far from the window's top edge macOS draws the close, minimize and zoom buttons at the
-/// default font size, where their middle is on the toolbar's middle.
-const WINDOW_BUTTONS_Y: f32 = 13.;
+/// which sit at the toolbar's left end: where the sidebar's content starts, its inset and an
+/// entry's padding.
+const WINDOW_BUTTONS_X: f32 = SIDEBAR_INSET + ENTRY_PADDING;
+/// The height of the close, minimize and zoom buttons that macOS draws.
+const WINDOW_BUTTON_SIZE: f32 = 14.;
+/// The toolbar never gets below this height, because the macOS window buttons need it.
+const TOOLBAR_MINIMUM: f32 = 40.;
 /// The width from the left edge of the close button to the right edge of the zoom button.
 /// macOS 26 and later draw buttons 14 pixels wide, with 23 pixels from one button's left edge
 /// to the next. Earlier versions draw smaller buttons, which leaves a wider gap after them.
@@ -174,7 +194,7 @@ pub(crate) const QUERY_PADDING_TOP: f32 = 12.;
 pub(crate) const QUERY_PADDING_BOTTOM: f32 = QUERY_PADDING_TOP - LIST_PADDING;
 /// The space between the edge of the palette, the file search or the context menu and its
 /// rows.
-pub(crate) const LIST_PADDING: f32 = 6.;
+pub(crate) const LIST_PADDING: f32 = 4.;
 /// The height of a row of the palette, the file search, the context menu, the confirmation's
 /// answers and the sidebar at the default font size.
 pub(crate) const ROW_HEIGHT: f32 = 26.;
@@ -205,13 +225,14 @@ pub(crate) const ANSWERS_TOP: f32 = 8.;
 /// a confirmation's answers.
 pub(crate) const WELCOME_SPACE: f32 = ANSWERS_TOP;
 /// The corner of a row of the palette, the file search and the context menu, of a
-/// confirmation's answer, of an entry of the sidebar, of a dragged sidebar entry and of a pill
-/// in the preview.
-pub(crate) const ENTRY_CORNER_RADIUS: f32 = 6.;
-/// How far the gray of the preview's marked line starts before the line's text: the corner of
-/// an entry, so the gray's straight edge starts where the text starts. Jan picked it in
-/// prototype 09.
-pub(crate) const MARKED_ROW_LEAD: f32 = ENTRY_CORNER_RADIUS;
+/// confirmation's answer, of an entry of the sidebar, of a dragged sidebar entry and of a
+/// button: concentric with a box's corner at the space between the box's edge and its rows.
+pub(crate) const ROW_CORNER: f32 = CORNER_RADIUS - LIST_PADDING;
+/// The corner of the gray of the preview's marked line.
+pub(crate) const MARKED_ROW_CORNER: f32 = 6.;
+/// How far the gray of the preview's marked line starts before the line's text: its corner, so
+/// the gray's straight edge starts where the text starts. Jan picked it in prototype 09.
+pub(crate) const MARKED_ROW_LEAD: f32 = MARKED_ROW_CORNER;
 
 /// The width of the sidebar at the default font size.
 pub(crate) const SIDEBAR_WIDTH: f32 = 260.;
@@ -244,12 +265,7 @@ pub(crate) const VEIL_OPACITY: f32 = 0.72;
 pub(crate) const SHEET_WIDTH: f32 = 700.;
 /// The space between the grid's edge and a sheet or a box over the grid: above a sheet and a
 /// box, below a sheet, and at each side when the grid is narrower than the sheet or the box.
-pub(crate) const SHEET_MARGIN: f32 = 28.;
-/// The height of a sheet's bar at the default font size: the preview's title row, with the
-/// file's name and folder in the middle and "Close" at its right end, and the row under a
-/// sheet's body with its actions. One height puts the pills as far from the sheet's top edge as
-/// from its bottom edge (`docs/design.md`, Look).
-pub(crate) const PREVIEW_BAR_HEIGHT: f32 = 44.;
+pub(crate) const SHEET_MARGIN: f32 = 24.;
 /// The space that Kit's editor keeps at its left, before the line numbers. Kit sets its editor's
 /// padding from its size on every render and takes none from Ruta, so this names Kit's number.
 pub(crate) const KIT_EDITOR_GUTTER_PADDING: f32 = 6.;
@@ -334,6 +350,9 @@ pub(crate) const CODE_BLOCK_PADDING_X: f32 = KIT_CODE_LABEL_INSET;
 /// The space between the top or bottom edge of a table's cell or the frontmatter in Rendered
 /// Markdown and its text.
 pub(crate) const MARKDOWN_BOX_PADDING_Y: f32 = 8.;
+/// The corner of a box in Rendered Markdown: a table, a code block and the frontmatter. It is
+/// smaller than the code block's padding, so the code starts past the corner.
+pub(crate) const MARKDOWN_BOX_CORNER: f32 = 8.;
 /// The thickness of a quote's bar and of a rule in Rendered Markdown.
 pub(crate) const MARKDOWN_BAR_THICKNESS: f32 = 3.;
 /// How much of the text color a quote's bar in Rendered Markdown has.
@@ -642,28 +661,64 @@ pub(crate) fn markdown_heading_scale(heading: Heading) -> f32 {
 }
 
 /// The length of a part of the layout that grows with the font size: `at_default` pixels
-/// at the default size.
+/// at the default size, in whole pixels.
 pub(crate) fn scaled(at_default: f32, cx: &App) -> f32 {
-    at_default * font_size::scale(font_size(cx))
+    scaled_at(at_default, font_size(cx))
 }
 
-/// The height of the toolbar, which stays 40 pixels or more because of the macOS window
-/// buttons.
-pub(crate) fn toolbar_height(cx: &App) -> f32 {
-    font_size::toolbar_height(font_size(cx))
+/// `at_default` pixels at the default font size grown to `font_size`, rounded to a whole pixel
+/// so an edge never falls between two pixels.
+fn scaled_at(at_default: f32, font_size: f32) -> f32 {
+    (at_default * font_size::scale(font_size)).round()
 }
 
-/// Where macOS draws the close, minimize and zoom buttons at the toolbar's left end: their
-/// middle on the toolbar's middle at the font size.
-pub(crate) fn window_buttons_position(cx: &App) -> Point<Pixels> {
-    let y = WINDOW_BUTTONS_Y + font_size::window_buttons_shift(font_size(cx));
+/// The height of a control at `font_size`.
+fn control_height_at(font_size: f32) -> f32 {
+    scaled_at(CONTROL_HEIGHT, font_size)
+}
+
+/// The height of a bar at `font_size`: a control with space above and below it.
+fn bar_height_at(font_size: f32) -> f32 {
+    control_height_at(font_size) + 2. * BAR_PADDING_Y
+}
+
+/// The height of the toolbar at `font_size`: a bar, and never below `TOOLBAR_MINIMUM`.
+fn toolbar_height_at(font_size: f32) -> f32 {
+    bar_height_at(font_size).max(TOOLBAR_MINIMUM)
+}
+
+/// The height of a terminal's title row at `font_size`.
+fn title_row_height_at(font_size: f32) -> f32 {
+    control_height_at(font_size) + TITLE_ROW_EXTRA
+}
+
+/// Where macOS draws the close, minimize and zoom buttons at `font_size`: where the sidebar's
+/// content starts, with their middle on the toolbar's middle.
+fn window_buttons_position_at(font_size: f32) -> Point<Pixels> {
+    let y = (toolbar_height_at(font_size) - WINDOW_BUTTON_SIZE) / 2.;
     point(px(WINDOW_BUTTONS_X), px(y))
+}
+
+/// The height of a bar under or over the preview's body: a control with space above and below
+/// it, as the toolbar is.
+pub(crate) fn bar_height(cx: &App) -> f32 {
+    bar_height_at(font_size(cx))
+}
+
+/// The height of the toolbar.
+pub(crate) fn toolbar_height(cx: &App) -> f32 {
+    toolbar_height_at(font_size(cx))
+}
+
+/// Where macOS draws the close, minimize and zoom buttons at the toolbar's left end.
+pub(crate) fn window_buttons_position(cx: &App) -> Point<Pixels> {
+    window_buttons_position_at(font_size(cx))
 }
 
 /// The height of the row above a terminal's text with its mark and title. The Search row, at
 /// the bottom of a terminal and under the Preview's title row, has the same height.
 pub(crate) fn title_row_height(cx: &App) -> f32 {
-    scaled(TITLE_ROW_HEIGHT, cx)
+    title_row_height_at(font_size(cx))
 }
 
 /// What lies between a terminal's share of the grid and its text. The window and the
@@ -893,7 +948,7 @@ fn pill_on(
     action_label(label, key, theme, cx)
         .px(px(PILL_PADDING_X))
         .py(px(PILL_PADDING_Y))
-        .rounded(px(ENTRY_CORNER_RADIUS))
+        .rounded(px(ROW_CORNER))
         .bg(selection(theme, base))
 }
 
@@ -965,3 +1020,6 @@ pub(crate) fn hsla(rgb: Rgb) -> Hsla {
     }
     .into()
 }
+
+#[cfg(test)]
+mod tests;

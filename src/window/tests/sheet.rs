@@ -144,17 +144,19 @@ fn a_wide_image_widens_the_sheet_to_its_width_and_the_bodys_padding(cx: &mut Tes
     let (sheet, grid) = sheet_of_png("sheet-image-wide", 1000, cx);
     assert_eq!(f32::from(sheet.size.width), 1024.);
     assert_eq!(sheet.center().x, grid.center().x);
+    // The grid's top lies 4 above the toolbar's bottom and its bottom 4 above the window's, so
+    // the sheet keeps 24 from both.
     assert_eq!(f32::from(sheet.top() - grid.top()), 28.);
-    assert_eq!(f32::from(grid.bottom() - sheet.bottom()), 28.);
+    assert_eq!(f32::from(grid.bottom() - sheet.bottom()), 20.);
 }
 
 #[gpui::test]
-fn an_image_wider_than_the_grid_widens_the_sheet_to_28_pixels_from_each_side(
+fn an_image_wider_than_the_grid_widens_the_sheet_to_24_pixels_from_each_side(
     cx: &mut TestAppContext,
 ) {
     let (sheet, grid) = sheet_of_png("sheet-image-very-wide", 2400, cx);
-    assert_eq!(f32::from(sheet.left() - grid.left()), 28.);
-    assert_eq!(f32::from(grid.right() - sheet.right()), 28.);
+    assert_eq!(f32::from(sheet.left() - grid.left()), 24.);
+    assert_eq!(f32::from(grid.right() - sheet.right()), 24.);
 }
 
 #[gpui::test]
@@ -209,6 +211,16 @@ fn a_tall_image_gets_a_sheet_as_wide_as_it_is_drawn_and_never_narrower_than_the_
     assert!(f32::from(sheet.center().x - grid.center().x).abs() <= 0.5);
 }
 
+/// Checks that `sheet` starts 24 pixels under the toolbar and ends 24 above the bottom edge of
+/// a window 800 pixels high.
+fn assert_24_under_the_toolbar_and_above_the_bottom(
+    sheet: Bounds<Pixels>,
+    cx: &mut VisualTestContext,
+) {
+    assert_eq!(f32::from(sheet.top() - bounds("toolbar", cx).bottom()), 24.);
+    assert_eq!(800. - f32::from(sheet.bottom()), 24.);
+}
+
 /// Clicks the veil at `x` pixels from the grid's left edge, halfway down the grid.
 fn click_veil(x: f32, cx: &mut VisualTestContext) {
     let grid = grid(cx);
@@ -225,18 +237,16 @@ fn in_a_wide_window_the_sheet_is_700_pixels_wide_in_the_middle_of_the_grid(
     let (sheet, grid) = (sheet(&mut cx), grid(&mut cx));
     assert_eq!(f32::from(sheet.size.width), 700.);
     assert_eq!(sheet.center().x, grid.center().x);
-    assert_eq!(f32::from(sheet.top() - grid.top()), 28.);
-    assert_eq!(f32::from(grid.bottom() - sheet.bottom()), 28.);
+    assert_24_under_the_toolbar_and_above_the_bottom(sheet, &mut cx);
 }
 
 #[gpui::test]
-fn in_a_narrow_window_the_sheet_keeps_28_pixels_at_each_side(cx: &mut TestAppContext) {
+fn in_a_narrow_window_the_sheet_keeps_24_pixels_at_each_side(cx: &mut TestAppContext) {
     let (_, mut cx) = window_with_preview("sheet-narrow", 600., cx);
     let (sheet, grid) = (sheet(&mut cx), grid(&mut cx));
-    assert_eq!(f32::from(sheet.left() - grid.left()), 28.);
-    assert_eq!(f32::from(grid.right() - sheet.right()), 28.);
-    assert_eq!(f32::from(sheet.top() - grid.top()), 28.);
-    assert_eq!(f32::from(grid.bottom() - sheet.bottom()), 28.);
+    assert_eq!(f32::from(sheet.left() - grid.left()), 24.);
+    assert_eq!(f32::from(grid.right() - sheet.right()), 24.);
+    assert_24_under_the_toolbar_and_above_the_bottom(sheet, &mut cx);
 }
 
 #[gpui::test]

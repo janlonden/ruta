@@ -18,8 +18,8 @@ use crate::colors::Theme;
 use crate::config::KeyLabel;
 use crate::list::{Key, List, Query, Reply, Scroll};
 use crate::look::{
-    self, CORNER_PILL_INSET, ENTRY_CORNER_RADIUS, LIST_PADDING, NAME_FOLDER_GAP, PALETTE_WIDTH,
-    QUERY_PADDING_BOTTOM, QUERY_PADDING_TOP, QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING,
+    self, CORNER_PILL_INSET, LIST_PADDING, NAME_FOLDER_GAP, PALETTE_WIDTH, QUERY_PADDING_BOTTOM,
+    QUERY_PADDING_TOP, QUERY_PADDING_X, ROW_CORNER, ROW_GAP, ROW_HEIGHT, ROW_PADDING,
 };
 use crate::text_field;
 
@@ -258,7 +258,7 @@ pub(crate) fn with_selected_fill(
     theme: &Theme,
 ) -> Stateful<Div> {
     let fill = look::selection(theme, theme.box_background);
-    row.rounded(px(ENTRY_CORNER_RADIUS))
+    row.rounded(px(ROW_CORNER))
         .when(selected, |row| row.bg(fill))
 }
 

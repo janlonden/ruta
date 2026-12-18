@@ -129,7 +129,12 @@ impl RutaWindow {
             .gap(px(PART_GAP))
             .h(px(look::title_row_height(cx)))
             .px(px(PADDING))
-            .child(render_mark(mark, theme))
+            .child(
+                div()
+                    .flex_none()
+                    .debug_selector(move || format!("title-mark-{}", id.0))
+                    .child(render_mark(mark, theme)),
+            )
             .child(title)
     }
 }

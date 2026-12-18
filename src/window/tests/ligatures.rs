@@ -22,8 +22,9 @@ const LINE: f32 = 18.;
 /// The left edge of the text of the one terminal of a screenshot window: the grid's gap and
 /// the terminal's gap, then the padding.
 const TEXT_LEFT: f32 = 2. * GAP + PADDING;
-/// The top edge of that text, under the toolbar, the grid's gap and the title row.
-const TEXT_TOP: f32 = TOOLBAR_HEIGHT + GAP + TITLE_ROW_HEIGHT;
+/// The top edge of that text, under the toolbar and the title row. The terminal starts at the
+/// toolbar's bottom.
+const TEXT_TOP: f32 = TOOLBAR_HEIGHT + TITLE_ROW_HEIGHT;
 /// The line that the tests print on, counted from 0.
 const ROW: usize = 4;
 

@@ -10,7 +10,7 @@ use gpui::{
 
 use super::RutaWindow;
 use super::sidebar::hand_off;
-use crate::look::{self, PADDING, PREVIEW_BAR_HEIGHT, SHEET_WIDTH, VEIL_OPACITY};
+use crate::look::{self, PADDING, SHEET_WIDTH, VEIL_OPACITY};
 use crate::menu::Handoff;
 use crate::over_grid::{Opener, Transition};
 use crate::position::Position;
@@ -83,9 +83,7 @@ impl RutaWindow {
             let width = SheetRoom {
                 usual: look::scaled(SHEET_WIDTH, cx),
                 widest: f32::from(room.width),
-                body_height: f32::from(room.height)
-                    - look::scaled(PREVIEW_BAR_HEIGHT, cx)
-                    - look::scaled(PREVIEW_BAR_HEIGHT, cx),
+                body_height: f32::from(room.height) - look::bar_height(cx) - look::bar_height(cx),
                 body_padding: PADDING,
             }
             .sheet_width(fit);

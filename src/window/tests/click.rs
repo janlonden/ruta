@@ -328,12 +328,7 @@ fn at_72_pixels_the_sidebar_row_and_the_preview_rows_hold_their_text(cx: &mut Te
         preview_path(&window, cx).is_some()
     });
     let sheet = bounds("preview-sheet", &mut cx);
-    let (title_row, actions_row) = cx.update(|_, cx| {
-        (
-            look::scaled(look::PREVIEW_BAR_HEIGHT, cx),
-            look::scaled(look::PREVIEW_BAR_HEIGHT, cx),
-        )
-    });
+    let (title_row, actions_row) = cx.update(|_, cx| (look::bar_height(cx), look::bar_height(cx)));
     let close = bounds("preview-Close", &mut cx);
     assert!(f32::from(close.size.height) <= title_row);
     assert!(f32::from(close.bottom() - sheet.top()) <= title_row);

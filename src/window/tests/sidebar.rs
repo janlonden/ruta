@@ -690,7 +690,7 @@ mod screenshots {
         assert!(area_has(&after, SIDEBAR, HEIGHT, is(theme.box_background)));
         // The change is the entry under the "Unstaged" heading. Its background reaches its left
         // edge between its corners, so no line is drawn around it.
-        assert!(area_is(&after, 6.0..8.0, 76.0..88.0, theme.box_background));
+        assert!(area_is(&after, 8.0..10.0, 79.0..87.0, theme.box_background));
         assert!(!area_has(&after, SIDEBAR, HEIGHT, is(theme.accent)));
         // "+2" in the changes list.
         assert!(area_has(&after, SIDEBAR, HEIGHT, is(theme.ansi[2])));

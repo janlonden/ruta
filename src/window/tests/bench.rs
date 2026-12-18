@@ -88,10 +88,12 @@ fn eight_terminals(folder: &Path) -> (HeadlessAppContext, WindowHandle<RutaWindo
 /// The window position of the boundary of column `column`, a quarter down the grid.
 fn column_point(column: f32) -> Point<Pixels> {
     let width = f32::from(BENCH_WINDOW.width) - 2. * GAP;
-    let height = f32::from(BENCH_WINDOW.height) - TOOLBAR_HEIGHT - GAP;
+    // The grid's top lies a gap above the toolbar's bottom.
+    let top = TOOLBAR_HEIGHT - GAP;
+    let height = f32::from(BENCH_WINDOW.height) - top - GAP;
     point(
         px(GAP + column * width / f32::from(COLUMNS)),
-        px(TOOLBAR_HEIGHT + height / 4.),
+        px(top + height / 4.),
     )
 }
 

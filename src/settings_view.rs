@@ -20,8 +20,8 @@ use crate::list_view::{
     ListView, QueryField, list_box, query_line, rows_column, with_fill, with_list_keys,
 };
 use crate::look::{
-    self, CONFIG_KEY_WEIGHT, LIST_PADDING, PREVIEW_BAR_HEIGHT, QUERY_PADDING_X, ROW_GAP,
-    ROW_HEIGHT, ROW_PADDING, SETTINGS_EXPLANATION_LINES,
+    self, CONFIG_KEY_WEIGHT, LIST_PADDING, QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING,
+    SETTINGS_EXPLANATION_LINES,
 };
 use crate::settings::{self, Settings};
 use crate::settings_sheet::{
@@ -434,7 +434,7 @@ impl Render for SettingsView {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .h(px(look::scaled(PREVIEW_BAR_HEIGHT, cx)))
+                    .h(px(look::bar_height(cx)))
                     .child(open_config),
             )
     }

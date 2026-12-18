@@ -827,11 +827,11 @@ mod screenshots {
         dispatch(&mut cx, window, CommandPalette);
         let image = screenshot(&mut cx, window);
         dump(&image, "palette");
-        // The grid runs from 260 to 717, so the palette keeps 28 pixels at each side of it,
-        // from 288 to 689, and starts 28 pixels under the toolbar. The strip between its left
-        // edge and its rows, from under its corner down past the field, has only the box
+        // The grid runs from 260 to 716, so the palette keeps 24 pixels at each side of it,
+        // from 284 to 692, and starts 24 pixels under the toolbar, at 68. The strip between its
+        // left edge and its rows, from under its corner down past the field, has only the box
         // color, so no line runs around the box or under the field.
-        assert!(area_is(&image, 288.0..293.0, 78.0..130.0, RED));
+        assert!(area_is(&image, 284.0..288.0, 80.0..130.0, RED));
     }
 
     #[test]
@@ -848,9 +848,9 @@ mod screenshots {
             g: 0,
             b: 255,
         };
-        // The box ends 6 pixels above the window's bottom, and its text ends 12 pixels above
+        // The box ends 8 pixels above the window's bottom, and its text ends 12 pixels above
         // that. The strip between them, clear of the corners, has only the box color.
-        assert!(area_is(&image, 20.0..460.0, 226.0..233.0, magenta));
+        assert!(area_is(&image, 20.0..460.0, 221.0..231.0, magenta));
     }
 
     #[test]

@@ -21,8 +21,8 @@ use gpui_kit::component::text::FrontmatterPlugin;
 use crate::colors::Theme;
 use crate::kit;
 use crate::look::{
-    self, CODE_BLOCK_PADDING_X, CORNER_RADIUS, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX,
-    LARGE_HEADING_WEIGHT, LOWER_HEADING_WEIGHT, MARKDOWN_BAR_THICKNESS, MARKDOWN_BOX_MIX,
+    self, CODE_BLOCK_PADDING_X, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX, LARGE_HEADING_WEIGHT,
+    LOWER_HEADING_WEIGHT, MARKDOWN_BAR_THICKNESS, MARKDOWN_BOX_CORNER, MARKDOWN_BOX_MIX,
     MARKDOWN_BOX_PADDING_X, MARKDOWN_BOX_PADDING_Y, MARKDOWN_FONT, MARKDOWN_LINE_HEIGHT,
     MARKDOWN_PADDING, PADDING, QUOTE_BAR_MIX, QUOTE_TEXT_MIX, RULE_MIX, RULE_SPACE, RULE_WIDTH,
     TABLE_HEAD_MIX, TABLE_HEAD_WEIGHT,
@@ -461,7 +461,7 @@ impl MarkdownPlugin for Frontmatter {
             .gap_x(px(FRONTMATTER_KEY_GAP))
             .px(px(MARKDOWN_BOX_PADDING_X))
             .py(px(MARKDOWN_BOX_PADDING_Y))
-            .rounded(px(CORNER_RADIUS))
+            .rounded(px(MARKDOWN_BOX_CORNER))
             .bg(look::text_mix(theme, MARKDOWN_BOX_MIX))
             .text_size(px(look::frontmatter_size(cx)))
             .children(
@@ -572,7 +572,7 @@ fn style(window: &Window, cx: &App) -> TextViewStyle {
         .with_code_block(
             StyleRefinement::default()
                 .font_family(look::font_family(cx))
-                .rounded(px(CORNER_RADIUS))
+                .rounded(px(MARKDOWN_BOX_CORNER))
                 .border_color(window_background)
                 .px(px(CODE_BLOCK_PADDING_X)),
         )
@@ -589,7 +589,7 @@ fn style(window: &Window, cx: &App) -> TextViewStyle {
                 .bg(look::text_mix(theme, MARKDOWN_BOX_MIX))
                 // Without Kit's frame the head row's background reaches the table's edge.
                 .border_0()
-                .rounded(px(CORNER_RADIUS)),
+                .rounded(px(MARKDOWN_BOX_CORNER)),
         )
         // Kit draws a line under the head row and between the cells in these colors. A
         // transparent line shows the row's own background.

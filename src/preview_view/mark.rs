@@ -110,7 +110,7 @@ impl Mark {
                 let theme = look::theme(cx);
                 let gray = look::selection(theme, theme.terminal_background);
                 window.with_content_mask(Some(ContentMask { bounds: body }), |window| {
-                    window.paint_quad(fill(band, gray).corner_radii(px(look::ENTRY_CORNER_RADIUS)));
+                    window.paint_quad(fill(band, gray).corner_radii(px(look::MARKED_ROW_CORNER)));
                 });
             },
         )

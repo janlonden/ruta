@@ -200,7 +200,7 @@ impl Shot {
             .into_iter()
             .filter(|band| {
                 let run = &runs[band.start];
-                band.len() >= 6
+                band.len() >= 4
                     && run.start >= 2
                     && on_box(run.start - 2, band.start)
                     && on_box(run.end + 1, band.start)

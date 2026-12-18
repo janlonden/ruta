@@ -142,14 +142,14 @@ fn at_72_pixels_the_toolbar_and_the_title_row_hold_their_text(cx: &mut TestAppCo
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
     let toolbar = cx.update(|_, cx| look::toolbar_height(cx));
-    assert_eq!(toolbar, 240.);
+    assert_eq!(toolbar, 184.);
     let label = cx.debug_bounds("commands-label").unwrap();
     assert!(
         f32::from(label.bottom()) <= toolbar && f32::from(label.top()) >= 0.,
         "{label:?} in a toolbar {toolbar} high"
     );
-    let title_row = cx.update(|_, cx| look::scaled(look::TITLE_ROW_HEIGHT, cx));
-    assert_eq!(title_row, 180.);
+    let title_row = cx.update(|_, cx| look::title_row_height(cx));
+    assert_eq!(title_row, 172.);
 }
 
 #[gpui::test]
@@ -157,8 +157,5 @@ fn the_toolbar_stays_40_pixels_or_more_at_a_small_font(cx: &mut TestAppContext) 
     let (_, mut cx) = open(&testing::folder("small"), cx);
     change_config("[font]\nsize = 6", &mut cx);
     assert_eq!(cx.update(|_, cx| look::toolbar_height(cx)), 40.);
-    assert_eq!(
-        cx.update(|_, cx| look::scaled(look::TITLE_ROW_HEIGHT, cx)),
-        15.
-    );
+    assert_eq!(cx.update(|_, cx| look::title_row_height(cx)), 18.);
 }

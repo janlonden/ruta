@@ -67,6 +67,7 @@ mod sidebar;
 mod sidebar_edges;
 mod sidebar_rows;
 mod sidebar_width;
+mod system;
 mod terminals;
 mod text_lines;
 mod text_menu;
