@@ -1729,16 +1729,18 @@ fn restart_ruta_while_idle_saves_and_starts_the_app_bundle_without_asking(cx: &m
 }
 
 #[gpui::test]
-fn a_click_on_the_update_pill_restarts_ruta_once_the_program_file_changed(cx: &mut TestAppContext) {
-    let path = testing::folder("restart-pill").join("windows.json");
+fn a_click_on_the_update_button_restarts_ruta_once_the_program_file_changed(
+    cx: &mut TestAppContext,
+) {
+    let path = testing::folder("restart-button").join("windows.json");
     let program = crate::shell_host::tests::program_of_this_version();
     let windows = start(&path, cx);
     let mut restarted = cx.expect_restart();
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
     window_cx.update(|_, cx| updates::set_program_changed(program, cx));
     window_cx.run_until_parked();
-    let pill = window_cx.debug_bounds("update-pill").unwrap().center();
-    window_cx.simulate_click(pill, gpui::Modifiers::default());
+    let button = window_cx.debug_bounds("update-button").unwrap().center();
+    window_cx.simulate_click(button, gpui::Modifiers::default());
     window_cx.run_until_parked();
     assert!(restarted.try_recv().unwrap().is_some());
 }
@@ -2067,42 +2069,42 @@ fn run_claude(window: WindowHandle<RutaWindow>, scratch: &Path, cx: &mut TestApp
 }
 
 #[cfg(unix)]
-fn claude_notifications_pill_is_drawn(
+fn claude_notifications_button_is_drawn(
     window: WindowHandle<RutaWindow>,
     cx: &mut TestAppContext,
 ) -> bool {
-    claude_notifications::testing::pill_is_drawn(&mut VisualTestContext::from_window(
+    claude_notifications::testing::button_is_drawn(&mut VisualTestContext::from_window(
         window.into(),
         cx,
     ))
 }
 
-/// Answers "Not now" on the notifications pill of `window`, which shows it because `claude` runs.
+/// Answers "Not now" on the Notifications button of `window`, which shows it because `claude` runs.
 #[cfg(unix)]
-fn answer_not_now_on_the_pill(window: WindowHandle<RutaWindow>, cx: &mut TestAppContext) {
-    assert!(claude_notifications_pill_is_drawn(window, cx));
+fn answer_not_now_on_the_button(window: WindowHandle<RutaWindow>, cx: &mut TestAppContext) {
+    assert!(claude_notifications_button_is_drawn(window, cx));
     let mut window_cx = VisualTestContext::from_window(window.into(), cx);
-    let pill = window_cx
-        .debug_bounds("notifications-pill")
+    let button = window_cx
+        .debug_bounds("notifications-button")
         .unwrap()
         .center();
-    window_cx.simulate_click(pill, gpui::Modifiers::default());
+    window_cx.simulate_click(button, gpui::Modifiers::default());
     window_cx.simulate_prompt_answer("Not now");
     window_cx.run_until_parked();
-    assert!(!claude_notifications_pill_is_drawn(window, cx));
+    assert!(!claude_notifications_button_is_drawn(window, cx));
 }
 
 // The test runs `claude` from `testing::install_sleep`, which says why Windows lacks it.
 #[cfg(unix)]
 #[gpui::test]
-fn quitting_saves_the_answer_not_now_to_the_pill_of_claude_codes_notifications(
+fn quitting_saves_the_answer_not_now_to_the_button_of_claude_codes_notifications(
     cx: &mut TestAppContext,
 ) {
     let scratch = testing::folder("claude-notifications-not-now-saved");
     let path = scratch.join("windows.json");
     let windows = start(&path, cx);
     run_claude(windows[0], &scratch, cx);
-    answer_not_now_on_the_pill(windows[0], cx);
+    answer_not_now_on_the_button(windows[0], cx);
     let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
     window_cx.run_until_parked();
@@ -2122,7 +2124,7 @@ fn the_answer_not_now_to_claude_codes_notifications_is_saved_once_the_pause_ends
     pass_the_pause(cx);
     assert!(!saved::load(&path).claude_notifications_declined);
 
-    answer_not_now_on_the_pill(windows[0], cx);
+    answer_not_now_on_the_button(windows[0], cx);
     assert!(!saved::load(&path).claude_notifications_declined);
     pass_the_pause(cx);
     assert!(saved::load(&path).claude_notifications_declined);
@@ -2131,7 +2133,7 @@ fn the_answer_not_now_to_claude_codes_notifications_is_saved_once_the_pause_ends
 // The test runs `claude` from `testing::install_sleep`, which says why Windows lacks it.
 #[cfg(unix)]
 #[gpui::test]
-fn a_launch_from_a_state_file_with_the_answer_not_now_shows_no_pill(cx: &mut TestAppContext) {
+fn a_launch_from_a_state_file_with_the_answer_not_now_shows_no_button(cx: &mut TestAppContext) {
     let scratch = testing::folder("claude-notifications-not-now-launch");
     let path = scratch.join("windows.json");
     let saved = saved::Saved {
@@ -2143,13 +2145,13 @@ fn a_launch_from_a_state_file_with_the_answer_not_now_shows_no_pill(cx: &mut Tes
     let windows = start(&path, cx);
     // The focused terminal of the first window has no rename, so its title names `claude`.
     run_claude(windows[0], &scratch, cx);
-    assert!(!claude_notifications_pill_is_drawn(windows[0], cx));
+    assert!(!claude_notifications_button_is_drawn(windows[0], cx));
 }
 
 // The test runs `claude` from `testing::install_sleep`, which says why Windows lacks it.
 #[cfg(unix)]
 #[gpui::test]
-fn a_launch_from_a_state_file_with_the_answer_not_now_to_claude_codes_bell_shows_no_pill(
+fn a_launch_from_a_state_file_with_the_answer_not_now_to_claude_codes_bell_shows_no_button(
     cx: &mut TestAppContext,
 ) {
     let scratch = testing::folder("claude-bell-not-now-older-ruta");
@@ -2166,5 +2168,5 @@ fn a_launch_from_a_state_file_with_the_answer_not_now_to_claude_codes_bell_shows
     std::fs::write(&path, older.to_string()).unwrap();
     let windows = start(&path, cx);
     run_claude(windows[0], &scratch, cx);
-    assert!(!claude_notifications_pill_is_drawn(windows[0], cx));
+    assert!(!claude_notifications_button_is_drawn(windows[0], cx));
 }

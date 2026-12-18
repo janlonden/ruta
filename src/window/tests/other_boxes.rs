@@ -161,6 +161,39 @@ fn a_confirmations_text_starts_12_inside_it_and_its_answers_lie_4_inside(cx: &mu
     }
 }
 
+/// The review's case: a window at its least height with a large font, where the box no longer
+/// fits under its place under the Toolbar.
+#[gpui::test]
+fn a_confirmation_in_a_short_window_keeps_its_answers_inside_the_window(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open(&testing::folder("other-boxes-short"), cx);
+    cx.update(|_, cx| crate::confirmation_view::install(cx));
+    cx.simulate_resize(size(px(1100.), px(look::MIN_WINDOW_HEIGHT)));
+    set_font_size(24., &mut cx);
+    show_about(&mut cx);
+    let height = cx.update(|window, _| window.viewport_size().height);
+    let confirmation = bounds("confirmation-box", &mut cx);
+    let answer = bounds("answer-0", &mut cx);
+    assert!(
+        answer.bottom() <= height,
+        "the answer {answer:?} ends under the window's bottom edge at {height:?}"
+    );
+    assert!(
+        confirmation.bottom() <= height - px(look::SHEET_MARGIN),
+        "the box {confirmation:?} ends less than the sheet's margin over the window's bottom \
+         edge at {height:?}"
+    );
+    assert_near(
+        confirmation.bottom() - answer.bottom(),
+        ROW_INSET,
+        "the answer's bottom",
+    );
+    let message = bounds("confirmation-message", &mut cx);
+    assert!(
+        message.top() > confirmation.top() && message.top() < answer.top(),
+        "the message {message:?} starts in the box {confirmation:?} over the answer {answer:?}"
+    );
+}
+
 #[gpui::test]
 fn the_problems_box_ends_where_the_terminals_end_and_its_text_starts_12_inside(
     cx: &mut TestAppContext,

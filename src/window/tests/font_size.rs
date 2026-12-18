@@ -135,15 +135,14 @@ fn a_larger_font_gives_a_terminal_fewer_columns_and_rows_and_its_shell_the_new_s
 #[gpui::test]
 fn at_72_pixels_the_toolbar_and_the_title_row_hold_their_text(cx: &mut TestAppContext) {
     let (_, mut cx) = open(&testing::folder("clipping"), cx);
-    // The sidebar is 1560 wide at 72 pixels, and the toolbar hides the "Commands" label in a
-    // window without room for it.
+    // The sidebar is 1560 wide at 72 pixels, so the Palette field narrows to the grid.
     cx.simulate_resize(size(px(3000.), px(1500.)));
     change_config("[font]\nsize = 72", &mut cx);
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
     let toolbar = cx.update(|_, cx| look::toolbar_height(cx));
     assert_eq!(toolbar, 184.);
-    let label = cx.debug_bounds("commands-label").unwrap();
+    let label = cx.debug_bounds("palette-field-folder").unwrap();
     assert!(
         f32::from(label.bottom()) <= toolbar && f32::from(label.top()) >= 0.,
         "{label:?} in a toolbar {toolbar} high"

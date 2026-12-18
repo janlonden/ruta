@@ -13,7 +13,7 @@ use crate::list_view::{ListEmitter, chosen_on_click, take_key, with_selected_fil
 use crate::look::{
     self, ANSWER_GAP, CONFIRMATION_GAP, CONFIRMATION_MESSAGE_WEIGHT, CONFIRMATION_WIDTH,
     LIST_PADDING, QUERY_PADDING_BOTTOM, QUERY_PADDING_TOP, QUERY_PADDING_X, ROW_HEIGHT,
-    ROW_PADDING,
+    ROW_PADDING, SHEET_MARGIN,
 };
 use crate::window::{at_list_place, grid_insets};
 
@@ -138,10 +138,15 @@ impl Render for ConfirmationView {
             .on_key_down(cx.listener(Self::key_down))
             .w(px(look::scaled(CONFIRMATION_WIDTH, cx)))
             .max_w_full()
+            .max_h_full()
             .flex()
             .flex_col()
             .child(
+                // In a short window the message scrolls, and the answers stay in sight.
                 div()
+                    .id("confirmation-text")
+                    .min_h_0()
+                    .overflow_y_scroll()
                     .flex()
                     .flex_col()
                     .gap(px(CONFIRMATION_GAP))
@@ -163,6 +168,7 @@ impl Render for ConfirmationView {
             )
             .child(
                 div()
+                    .flex_none()
                     .flex()
                     .justify_end()
                     .gap(px(ANSWER_GAP))
@@ -171,8 +177,10 @@ impl Render for ConfirmationView {
             );
         // The confirmation is drawn apart from the window's own view, so it sets the font
         // itself. It covers the window, so a click can't take the keyboard away from it. It
-        // lies where the palette lies (`docs/design.md`, Look).
+        // lies where the palette lies, and ends at least the sheet's margin above the window's
+        // bottom edge (`docs/design.md`, Look).
         at_list_place(div(), grid_insets(window, cx))
+            .pb(px(SHEET_MARGIN))
             .items_start()
             .id("confirmation")
             .occlude()

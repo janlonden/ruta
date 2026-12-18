@@ -10,11 +10,13 @@
 )]
 
 use gpui::{
-    App, BoxShadow, Div, FontWeight, IntoElement, ParentElement, Pixels, Styled, div, point,
-    prelude::*, px,
+    App, BoxShadow, Div, FontWeight, IntoElement, ParentElement, Pixels, Styled, Window, div,
+    point, prelude::*, px,
 };
 
-use super::super::{FILL_SHARE, hsla, is_dark, label_text, scaled, theme};
+use super::super::{
+    FILL_SHARE, TEXT_WEIGHT, hsla, is_dark, label_text, label_width, scaled, theme,
+};
 use super::{CONTROL_CORNER, Icon, STRONG_FILL_SHARE, control_height, fill, icon};
 use crate::colors::mix;
 
@@ -127,6 +129,21 @@ pub(crate) fn segments(
         .rounded(px(CONTROL_CORNER))
         .bg(fill(FILL_SHARE, cx))
         .children(segments)
+}
+
+/// The room for the segments in a switch of segments `width` wide.
+pub(crate) fn segments_room(width: f32) -> f32 {
+    width - 2. * SEGMENTS_INSET
+}
+
+/// The width of a segment whose label `label` shows whole, while it is `current` or not.
+pub(crate) fn segment_width(label: &str, current: bool, window: &Window, cx: &App) -> f32 {
+    let weight = if current {
+        CURRENT_SEGMENT_WEIGHT
+    } else {
+        TEXT_WEIGHT
+    };
+    label_width(label, weight, window, cx).ceil() + 2. * SEGMENT_PADDING_X
 }
 
 /// A segment with `label`, raised while it is `current`.

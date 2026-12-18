@@ -142,6 +142,10 @@ impl RutaWindow {
                 .h(px(look::control_height(cx)))
                 .gap(px(BOX_SPACING))
                 .overflow_hidden()
+                // A right-click on "+N" and a press between the entries do nothing
+                // (`docs/design.md`, Minimized terminals), so the window must not take the
+                // keyboard from the focused terminal.
+                .on_any_mouse_down(|_, window, _| window.prevent_default())
                 .children(entries)
                 .children(more),
         )
