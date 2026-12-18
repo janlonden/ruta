@@ -1191,8 +1191,8 @@ impl RutaWindow {
     }
 
     /// The command palette or "Choose theme" at the palette's place, or the welcome at the
-    /// place of a list, `at_list_place`, each on the window's middle. A click beside it closes it, also a
-    /// click on the sidebar.
+    /// place of a list, `at_list_place`, each on the window's middle. A click beside it closes
+    /// it, also a click on the sidebar.
     fn render_box_over_window(
         &self,
         window: &Window,
