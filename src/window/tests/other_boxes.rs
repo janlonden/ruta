@@ -161,6 +161,40 @@ fn a_confirmations_text_starts_12_inside_it_and_its_answers_lie_4_inside(cx: &mu
     }
 }
 
+/// Checks that the row of `selector` is a control high, as the system's heights have a
+/// control and a palette's row and these rows are like a sidebar entry and a button.
+fn assert_control_high(selector: &'static str, at: &str, cx: &mut VisualTestContext) {
+    let control = cx.update(|_, cx| look::control_height(cx));
+    assert_near(
+        bounds(selector, cx).size.height,
+        control,
+        &format!("{selector}'s height {at}"),
+    );
+}
+
+#[gpui::test]
+fn the_rows_of_the_context_menu_the_welcome_and_a_confirmation_are_a_control_high(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open(&testing::folder("other-boxes-row-height"), cx);
+    cx.update(|_, cx| crate::confirmation_view::install(cx));
+    let id = focused(&window, &mut cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        let at = format!("at size {font_size}");
+        right_click(title_bounds(id, &mut cx).center(), &mut cx);
+        assert_control_high("menu-item-0", &at, &mut cx);
+        press("escape", &mut cx);
+        cx.dispatch_action(crate::actions::ShowWelcome);
+        assert_control_high("welcome-key-0", &at, &mut cx);
+        assert_control_high("welcome-action-0", &at, &mut cx);
+        press("escape", &mut cx);
+        show_about(&mut cx);
+        assert_control_high("answer-0", &at, &mut cx);
+        press("escape", &mut cx);
+    }
+}
+
 /// The review's case: a window at its least height with a large font, where the box no longer
 /// fits under its place under the Toolbar.
 #[gpui::test]

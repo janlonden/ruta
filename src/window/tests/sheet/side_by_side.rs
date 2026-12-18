@@ -94,3 +94,17 @@ fn a_diff_that_refreshes_after_its_file_changes_stays_side_by_side(cx: &mut Test
     );
     assert_eq!(diff_form(&window, &mut cx), Some(DiffForm::SideBySide));
 }
+
+#[gpui::test]
+fn a_side_by_side_diff_beside_the_grid_shows_in_the_panels_width(cx: &mut TestAppContext) {
+    let (window, mut cx, _) = window_with_two_changes("side-by-side-beside", cx);
+    cx.simulate_resize(size(px(1600.), px(800.)));
+    open_diff(&window, &mut cx);
+    click("preview-Move", 1, &mut cx);
+    let (panel, grid_before) = (bounds("preview-panel", &mut cx), grid(&mut cx));
+
+    click("preview-Side by side", 1, &mut cx);
+    assert_eq!(diff_form(&window, &mut cx), Some(DiffForm::SideBySide));
+    assert_eq!(bounds("preview-panel", &mut cx), panel);
+    assert_eq!(grid(&mut cx), grid_before);
+}

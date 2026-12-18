@@ -132,6 +132,24 @@ fn the_shelf_is_a_control_high_8_under_the_grid_and_8_above_the_windows_bottom_e
     }
 }
 
+/// Every gap is 4, 8, 12, 16 or 24 (`docs/design.md`, Look).
+#[gpui::test]
+fn a_shelf_entrys_title_starts_8_after_its_mark(cx: &mut TestAppContext) {
+    let (_, mut cx) = window_at("shelf-gap", false, cx);
+    press("cmd-t", &mut cx);
+    cx.dispatch_action(MinimizeTerminal);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        let mark = bounds("minimized-mark-0", &mut cx);
+        let title = bounds("minimized-title-0", &mut cx);
+        assert_near(
+            title.left() - mark.right(),
+            8.,
+            &format!("the space after the mark at size {font_size}"),
+        );
+    }
+}
+
 #[gpui::test]
 fn a_click_on_a_shelf_entry_restores_its_terminal(cx: &mut TestAppContext) {
     let (window, mut cx) = window_at("shelf-click", false, cx);

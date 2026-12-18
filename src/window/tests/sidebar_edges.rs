@@ -91,6 +91,21 @@ fn the_entries_content_starts_16_from_the_windows_left_edge_at_12_and_16(cx: &mu
     }
 }
 
+/// Every gap is 4, 8, 12, 16 or 24 (`docs/design.md`, Look).
+#[gpui::test]
+fn an_entrys_name_starts_8_after_its_arrow_and_icon_at_12_and_16(cx: &mut TestAppContext) {
+    let (_, mut cx, _) = window_with_two_terminals("sidebar-edges-name", cx);
+    cx.dispatch_action(ShowFileTree);
+    for change in SIZE_CHANGES {
+        cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        assert_eq!(
+            bounds("sidebar-name-0", &mut cx).left() - bounds("sidebar-mark-0", &mut cx).right(),
+            px(8.),
+            "at a change of {change}"
+        );
+    }
+}
+
 #[gpui::test]
 fn an_entrys_box_ends_8_from_the_grid_and_the_switch_spans_the_entries_at_12_and_16(
     cx: &mut TestAppContext,

@@ -181,9 +181,9 @@ pub(crate) const QUERY_PADDING_BOTTOM: f32 = QUERY_PADDING_TOP - LIST_PADDING;
 /// The space between the edge of the palette, the file search or the context menu and its
 /// rows.
 pub(crate) const LIST_PADDING: f32 = 4.;
-/// The height of a row of the context menu, the confirmation's answers and the sidebar at the
-/// default font size.
-pub(crate) const ROW_HEIGHT: f32 = 26.;
+/// The height of a row of the context menu and the welcome, and of the confirmation's answers,
+/// at the default font size: a control's, as a sidebar entry and a button have.
+pub(crate) const ROW_HEIGHT: f32 = CONTROL_HEIGHT;
 /// The space between a row's left or right edge and its text, in the context menu and the
 /// confirmation's answers. It is a sidebar entry's, so every
 /// selectable row starts its text at one inset. Jan picked it in prototype 09.
@@ -251,7 +251,7 @@ pub(crate) const ENTRY_PADDING: f32 = 8.;
 /// The space between the parts of a title, an entry or an action: a mark, a text, a key and
 /// each line count of a change. It holds in a terminal's title row, on the Shelf, in the
 /// sidebar's entries, in the welcome's keys and in an action's label and key.
-pub(crate) const PART_GAP: f32 = 6.;
+pub(crate) const PART_GAP: f32 = 8.;
 /// How opaque the veil over the terminals is while the preview is open: the window's
 /// background at this opacity, so the terminals show through it.
 pub(crate) const VEIL_OPACITY: f32 = 0.72;
@@ -302,7 +302,8 @@ const TOOLTIP_PADDING_X: f32 = PADDING;
 const TOOLTIP_MARGIN: f32 = 12.;
 /// The space between a file's name and its folder: in a row of a file and in a heading of In
 /// files in the palette. A sidebar entry keeps `PART_GAP`
-/// between them, because the sidebar is narrow (`docs/design.md`, Look).
+/// between them, because the sidebar is narrow (`docs/design.md`, Look). It is 10, outside the
+/// gaps of 4, 8, 12, 16 and 24, so the rows of files keep their look.
 pub(crate) const NAME_FOLDER_GAP: f32 = 10.;
 /// The space between the column of keys and the column of values in the frontmatter of
 /// Rendered Markdown.
