@@ -47,6 +47,10 @@ fn wanted() -> Wanted {
 /// The width of the field that shows all of `wanted`.
 const WHOLE: f32 = 276. + 2. * 53.;
 
+/// The field with all of `wanted` in a window of even width: `WHOLE` and a pixel of slack,
+/// rounded up to an even width.
+const FIELD: f32 = WHOLE + 2.;
+
 /// `wanted` with an Update button of 110 with its label and 28 with its icon alone, and the
 /// Notifications button of 28.
 fn with_buttons() -> Wanted {
@@ -127,8 +131,8 @@ fn a_wide_toolbar_shows_the_whole_field_with_its_key_and_the_update_button_with_
         fit(&with_buttons(), &sizes()),
         Fit {
             field: Some(Field {
-                left: 550. - WHOLE / 2.,
-                width: WHOLE,
+                left: 550. - FIELD / 2.,
+                width: FIELD,
                 folder: Some(100.),
                 branch: Some(120.),
                 key: true,
@@ -176,21 +180,22 @@ fn the_field_is_as_wide_as_what_it_shows_and_shows_less_only_when_the_whole_does
             fit(&wanted, &sizes_at(1100.))
                 .field
                 .map(|field| field.width),
-            Some(WHOLE)
+            Some(FIELD)
         );
         for width in narrowing() {
             let fit = fit(&wanted, &sizes_at(width));
             let Some(field) = fit.field else {
                 continue;
             };
-            // A window of odd width gives the field a pixel more, so it starts on a whole pixel.
+            // The field has a pixel of slack, and a pixel more when that gives it the parity of
+            // the window's width, so it starts on a whole pixel.
             let more = field.width - shown_width(&field);
-            assert!((0. ..=1.).contains(&more), "at {width}: {fit:?}");
+            assert!((1. ..=2.).contains(&more), "at {width}: {fit:?}");
             let whole = (field.key, field.folder, field.branch) == (true, Some(100.), Some(120.));
             if !whole {
                 assert!(
-                    width / 2. - WHOLE / 2. < 116. + 8.
-                        || width / 2. + WHOLE / 2. > field_end(width, &wanted, &fit),
+                    width / 2. - FIELD / 2. < 116. + 8.
+                        || width / 2. + FIELD / 2. > field_end(width, &wanted, &fit),
                     "the whole field fits at {width}: {fit:?}"
                 );
             }
@@ -274,11 +279,12 @@ fn the_branch_and_then_the_folder_shorten_to_their_floors_before_the_key_goes() 
         ..with_buttons()
     };
     // In a window 724 wide the field has 200 from the window's middle to the Update button
-    // less 8, so 400 less 53 at each side less the icons and the gaps leaves 238 of text.
+    // less 8, so 400 less 53 at each side, the icons, the gaps and a pixel of slack leaves
+    // 237 of text.
     let field = fit(&long, &sizes_at(724.)).field.unwrap();
     assert_eq!(
         (field.key, field.folder, field.branch),
-        (true, Some(118.), Some(120.))
+        (true, Some(117.), Some(120.))
     );
 }
 
@@ -403,6 +409,60 @@ fn the_field_is_never_narrower_than_with_a_folder_at_its_floor_its_icon_and_the_
     };
     let field = fit(&without_a_key, &sizes()).field.unwrap();
     assert_eq!(field.width, 16. + 8. + 90. + 2. * 12.);
+}
+
+/// The review of the fixes of ticket 15: at a scale of 125 % or 150 % the window is 1100.5
+/// wide, and the field took its parity from 1101 and its middle from 1100.5, so its rounded
+/// left edge moved its right end past the room, within 8 of the buttons.
+#[test]
+fn in_a_window_of_a_fractional_width_the_field_lies_on_whole_pixels_and_keeps_8_from_each_neighbour()
+ {
+    // An Update button of 109.75 puts the room's right end on 0.75 of a pixel.
+    let wanted = Wanted {
+        update: Some(ButtonWidths {
+            label: 109.75,
+            icon: 28.,
+        }),
+        ..with_buttons()
+    };
+    let mut shown = 0;
+    for width in narrowing().map(|width| width + 0.5) {
+        let fit = fit(&wanted, &sizes_at(width));
+        let Some(field) = fit.field else {
+            continue;
+        };
+        shown += 1;
+        assert_eq!(field.width.fract(), 0., "at {width}: {fit:?}");
+        assert_eq!(field.left.fract(), 0., "at {width}: {fit:?}");
+        assert!(
+            (field.left + field.width / 2. - width / 2.).abs() <= 0.5,
+            "at {width}: {fit:?}"
+        );
+        assert!(field.left >= 116. + 8., "at {width}: {fit:?}");
+        let end = match fit.update {
+            Some(ButtonForm::Label) => width - 8. - 28. - 8. - 109.75 - 8.,
+            _ => field_end(width, &wanted, &fit),
+        };
+        assert!(field.left + field.width <= end, "at {width}: {fit:?}");
+    }
+    assert!(shown > 0);
+}
+
+/// A snap of the field's edges to device pixels, which aren't whole logical pixels at a scale
+/// of 125 % or 150 %, takes at most a pixel from its text, so the field has a pixel more than
+/// what it shows.
+#[test]
+fn the_field_has_a_pixel_more_than_what_it_shows() {
+    for width in narrowing().flat_map(|width| [width, width + 0.5]) {
+        let fit = fit(&with_buttons(), &sizes_at(width));
+        let Some(field) = fit.field else {
+            continue;
+        };
+        assert!(
+            field.width >= shown_width(&field) + 1.,
+            "at {width}: {fit:?}"
+        );
+    }
 }
 
 #[test]

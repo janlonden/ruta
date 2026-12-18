@@ -121,9 +121,12 @@ impl Parts {
 }
 
 impl Sizes {
-    /// The window's middle, where the field's middle lies.
+    /// The window's middle, where the field's middle lies, on the window's width rounded to a
+    /// whole pixel. A scale of 125 % or 150 % gives a window width such as 1100.5, and the
+    /// field's parity in `whole_pixels` comes from the same rounded width, so its left edge is
+    /// a whole pixel inside its room.
     fn middle(&self) -> f32 {
-        self.window / 2.
+        self.window.round() / 2.
     }
 
     /// The space at each end of the field outside its text: the key caps with their inset and
@@ -260,7 +263,7 @@ fn fitting_field(wanted: &Wanted, sizes: &Sizes, room: f32, giving_up: &[Parts])
                 ],
                 sizes,
             );
-            floors + 2. * sizes.side(key) <= room
+            floors + 2. * sizes.side(key) + SNAP_SLACK <= room
         })
         .map(|parts| place(wanted, sizes, room, parts))
 }
@@ -271,7 +274,7 @@ fn fitting_field(wanted: &Wanted, sizes: &Sizes, room: f32, giving_up: &[Parts])
 fn place(wanted: &Wanted, sizes: &Sizes, room: f32, parts: Parts) -> Field {
     let key = wanted.key.filter(|_| parts.key);
     let branch = wanted.branch.filter(|_| parts.branch);
-    let whole = text_width([wanted.folder, branch], sizes) + 2. * sizes.side(key);
+    let whole = text_width([wanted.folder, branch], sizes) + 2. * sizes.side(key) + SNAP_SLACK;
     let least = text_width([Some(sizes.folder_floor), None], sizes) + 2. * sizes.side(key);
     let width = room.min(sizes.whole_pixels(whole.max(least), false));
     let excess = (whole - width).max(0.);
@@ -282,7 +285,7 @@ fn place(wanted: &Wanted, sizes: &Sizes, room: f32, parts: Parts) -> Field {
         (excess - branch_cut).min(folder - folder.min(sizes.folder_floor))
     });
     Field {
-        left: (sizes.middle() - width / 2.).round(),
+        left: sizes.middle() - width / 2.,
         width,
         folder: wanted
             .folder
@@ -292,6 +295,11 @@ fn place(wanted: &Wanted, sizes: &Sizes, room: f32, parts: Parts) -> Field {
         key: key.is_some(),
     }
 }
+
+/// The width the field has beyond what it shows. At a scale of 125 % or 150 % a whole logical
+/// pixel is not a whole device pixel, and the layout's snap of the field's edges to device
+/// pixels may take up to this much from its text, which would then cut a folder that fits.
+const SNAP_SLACK: f32 = 1.;
 
 /// The width of the field's text: an icon and a gap before each of `texts` that shows, and a
 /// gap between them.
