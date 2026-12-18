@@ -772,15 +772,15 @@ mod screenshots {
         wait_until("the diff loads", &mut cx, window, has_preview);
         let image = screenshot(&mut cx, window);
         let background = Theme::light().terminal_background;
-        // The sheet spans x = 24 to 696 and y = 68 to 336, and its header ends at y = 112.
+        // The sheet spans x = 160 to 560 and y = 68 to 336, and its header ends at y = 112.
         // The strip along its left edge, from under its corner to the footer at y = 285, has
         // only its background, so no line runs around the sheet or under the header. The
         // footer's switch starts 8 pixels inside the edge.
-        assert!(area_is(&image, 24.0..27.0, 80.0..285.0, background));
+        assert!(area_is(&image, 160.0..163.0, 80.0..285.0, background));
         // The diff starts 12 pixels inside the sheet, and ends where the footer starts, at
         // y = 285. Under its two lines of code the background runs from the sheet's edge
         // into the diff, so GPUI Kit draws no line around the diff.
-        assert!(area_is(&image, 24.0..41.0, 250.0..280.0, background));
+        assert!(area_is(&image, 160.0..177.0, 250.0..280.0, background));
     }
 
     #[test]
@@ -796,11 +796,11 @@ mod screenshots {
         let image = screenshot(&mut cx, window);
         dump(&image, "sidebar-text");
         let background = Theme::light().terminal_background;
-        // The editor starts 12 pixels inside the sheet, which starts at x = 24, and ends where
+        // The editor starts 12 pixels inside the sheet, which starts at x = 160, and ends where
         // the row of actions starts, at y = 281. Under its one line of code the background
         // runs from the sheet's edge into the editor, so GPUI Kit draws no line around the
         // editor.
-        assert!(area_is(&image, 24.0..41.0, 250.0..280.0, background));
+        assert!(area_is(&image, 160.0..177.0, 250.0..280.0, background));
     }
 
     #[test]
@@ -828,8 +828,8 @@ mod screenshots {
         });
         dump(&image, "sidebar-image");
         // The small image shows at its own size in the middle of the sheet, which starts at
-        // x = 24, so it stays clear of the sheet's left edge and of the bottom of the window.
-        assert!(!area_has(&image, 24.0..58.0, HEIGHT, is(magenta)));
+        // x = 160, so it stays clear of the sheet's left edge and of the bottom of the window.
+        assert!(!area_has(&image, 160.0..194.0, HEIGHT, is(magenta)));
         assert!(!area_has(&image, across, 346.0..360.0, is(magenta)));
     }
 }

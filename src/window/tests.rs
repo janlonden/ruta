@@ -302,6 +302,20 @@ fn click(selector: &'static str, count: usize, cx: &mut VisualTestContext) {
     click_at(position, count, cx);
 }
 
+/// Clicks the sidebar's `entry` while the preview stays open, which gives the sidebar the
+/// keyboard, and leaves the preview over the window. The sidebar under the veil takes no click,
+/// so the preview moves beside the grid for the click, and a window too narrow for the panel
+/// sends it back over the window, which leaves the keyboard in the sidebar (`docs/design.md`,
+/// Keyboard). The window must have room beside the grid, and it is 700 wide after.
+fn click_sidebar_under_the_preview(entry: &'static str, cx: &mut VisualTestContext) {
+    cx.dispatch_action(crate::actions::ShowPreviewBeside);
+    bounds("preview-panel", cx);
+    click(entry, 1, cx);
+    let height = cx.update(|window, _| window.viewport_size().height);
+    cx.simulate_resize(size(px(700.), height));
+    bounds("preview-sheet", cx);
+}
+
 /// The bounds of the element whose debug selector is `selector`, once the window has drawn.
 fn bounds(selector: &'static str, cx: &mut VisualTestContext) -> gpui::Bounds<Pixels> {
     cx.run_until_parked();

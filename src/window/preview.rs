@@ -8,7 +8,7 @@ use gpui::{
 };
 
 use super::sidebar::hand_off;
-use super::{GridFrame, RutaWindow};
+use super::{GridFrame, RutaWindow, TERMINALS_INSET};
 use crate::look::{
     self, BOX_SPACING, GAP, PADDING, PANEL_WIDTH, SHEET_MARGIN, SHEET_WIDTH, TERMINAL_CORNER,
     VEIL_OPACITY,
@@ -113,43 +113,39 @@ impl RutaWindow {
 
     /// The preview over the window, a sheet on the window's middle, while `frame` has no room
     /// for the panel. The sheet lies over the veil of `render_veil`, over the Shelf and over
-    /// the sidebar where it reaches it.
-    pub(super) fn render_sheet(&self, frame: &GridFrame) -> Option<Div> {
+    /// the sidebar where it reaches it. It is at most as wide as the terminals of `frame` less
+    /// the sheet's margin at each side, as it was in the middle of the grid.
+    pub(super) fn render_sheet(&self, frame: &GridFrame, window: &Window) -> Option<Div> {
         let view = self.preview()?.clone();
-        frame.panel_width.is_none().then(|| Self::sheet(view))
+        let terminals = f32::from(frame.grid_size(window.viewport_size()).width) - 2. * GAP;
+        frame
+            .panel_width
+            .is_none()
+            .then(|| Self::sheet(view, terminals - 2. * SHEET_MARGIN))
     }
 
     /// The veil under the preview's sheet while the preview is over the window, which lets the
     /// terminals show through and takes their clicks (`docs/design.md`, Look). A click on it
     /// closes the preview, as Esc does. It covers the grid's column. The Shelf lies over it
-    /// with a veil of its own, so a click on a shelf entry restores its terminal, and so does
-    /// the sidebar, with `render_sidebar_veil`.
+    /// with a veil of its own, so a click on a shelf entry restores its terminal.
     pub(super) fn render_veil(&self, frame: &GridFrame, cx: &Context<Self>) -> Option<Div> {
-        self.preview()?;
-        frame.panel_width.is_none().then(|| {
-            Self::closing_layer(&[MouseButton::Left], Self::close_preview, cx)
-                .debug_selector(|| "preview-veil".into())
-                .bg(veil(cx))
-        })
+        self.preview_veil(frame, cx)
+            .map(|veil| veil.debug_selector(|| "preview-veil".into()))
     }
 
-    /// The veil over the sidebar while the preview is over the window. It has no hitbox, so
-    /// the sidebar under it takes its clicks as it does without the preview.
-    pub(super) fn render_sidebar_veil(&self, frame: &GridFrame, cx: &App) -> Option<Div> {
+    /// The veil over the sidebar while the preview is over the window, which takes the
+    /// sidebar's clicks as `render_veil` takes the terminals'.
+    pub(super) fn render_sidebar_veil(&self, frame: &GridFrame, cx: &Context<Self>) -> Option<Div> {
+        self.preview_veil(frame, cx)
+            .map(|veil| veil.debug_selector(|| "sidebar-veil".into()))
+    }
+
+    /// A veil that a click closes the preview on, while the preview is over the window.
+    fn preview_veil(&self, frame: &GridFrame, cx: &Context<Self>) -> Option<Div> {
         self.preview()?;
-        let width = frame
-            .sidebar_width
-            .filter(|_| frame.panel_width.is_none())?;
-        Some(
-            div()
-                .debug_selector(|| "sidebar-veil".into())
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .left_0()
-                .w(px(width))
-                .bg(veil(cx)),
-        )
+        frame.panel_width.is_none().then(|| {
+            Self::closing_layer(&[MouseButton::Left], Self::close_preview, cx).bg(veil(cx))
+        })
     }
 
     /// The panel beside the grid, `width` wide, with a terminal's corner and the focused
@@ -176,14 +172,14 @@ impl RutaWindow {
     /// The sheet's width depends on the room inside the margins, so the sheet is laid out once
     /// GPUI knows that room. A press beside the sheet reaches the veil, the Shelf or the
     /// sidebar under it.
-    fn sheet(view: Entity<PreviewView>) -> Div {
+    fn sheet(view: Entity<PreviewView>, widest: f32) -> Div {
         let buttons = [MouseButton::Left];
         let room = container_query(move |room, window, cx| {
             // An update and not a read, because the decode of an image needs the app mutably.
             let fit = view.update(cx, |view, cx| view.sheet_fit(window, cx));
             let width = SheetRoom {
                 usual: look::scaled(SHEET_WIDTH, cx),
-                widest: f32::from(room.width),
+                widest: f32::from(room.width).min(widest),
                 body_height: f32::from(room.height) - look::bar_height(cx) - look::bar_height(cx),
                 body_padding: PADDING,
             }
@@ -205,7 +201,7 @@ impl RutaWindow {
             .inset_0()
             .pt(px(GAP + SHEET_MARGIN))
             .pb(px(SHEET_MARGIN))
-            .px(px(SHEET_MARGIN))
+            .px(px(TERMINALS_INSET + SHEET_MARGIN))
             .child(room)
     }
 }

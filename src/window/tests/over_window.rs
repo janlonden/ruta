@@ -45,10 +45,31 @@ fn assert_on_windows_middle(
     );
 }
 
+/// How far the terminals' outer sides lie inside the window's left and right edges.
+const TERMINALS_INSET: f32 = 8.;
+
+/// The room across the window for a box: up to the sheet's margin from the terminals' outer
+/// sides, also over the sidebar.
+fn box_room(cx: &mut VisualTestContext) -> f32 {
+    window_width(cx) - 2. * (TERMINALS_INSET + SHEET_MARGIN)
+}
+
 /// The width of a box `usual` wide at the default font size, at `font_size`, and narrower where
-/// it would come within the sheet's margin of the window's sides.
+/// it would leave the room of `box_room`.
 fn box_width(usual: f32, font_size: f32, cx: &mut VisualTestContext) -> f32 {
-    (usual * font_size / 12.).min(window_width(cx) - 2. * SHEET_MARGIN)
+    (usual * font_size / 12.).min(box_room(cx))
+}
+
+/// The width of the sheet at `font_size`: 704 at the default font size, and at most as wide as
+/// the window's terminals less the sheet's margin at each side, as it was in the middle of the
+/// grid.
+fn sheet_width(
+    font_size: f32,
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> f32 {
+    let terminals = f32::from(focused_box(window, cx).size.width);
+    (704. * font_size / 12.).min(terminals - 2. * SHEET_MARGIN)
 }
 
 /// The width of the Command palette's box at `font_size`: 580 at the default font size, and
@@ -110,9 +131,10 @@ fn the_welcome_and_the_confirmation_sit_on_the_windows_middle(cx: &mut TestAppCo
 }
 
 /// In a window 500 wide the Welcome and the confirmation are narrower than their width, and the
-/// sidebar no longer limits them, so they keep the sheet's margin from the window's sides.
+/// sidebar no longer limits them, so they keep the sheet's margin from the terminals' outer
+/// sides, 32 from the window's sides.
 #[gpui::test]
-fn in_a_narrow_window_the_welcome_and_the_confirmation_keep_24_from_the_windows_sides(
+fn in_a_narrow_window_the_welcome_and_the_confirmation_keep_24_from_the_terminals_outer_sides(
     cx: &mut TestAppContext,
 ) {
     let (_window, mut cx) = window_of(&testing::folder("over-window-narrow"), 500., cx);
@@ -163,17 +185,14 @@ fn the_keys_bar_sits_on_the_windows_middle(cx: &mut TestAppContext) {
         cx.dispatch_action(crate::actions::ShowKeys);
         let bar = bounds("keys-bar", &mut cx);
         let width = f32::from(bar.size.width);
-        assert!(
-            width <= window_width(&mut cx) - 2. * SHEET_MARGIN,
-            "{bar:?}"
-        );
+        assert!(width <= box_room(&mut cx), "{bar:?}");
         assert_on_windows_middle(&format!("the keys bar at {font_size}"), bar, width, &mut cx);
         press("escape", &mut cx);
     }
 }
 
-/// The sheet is 704 wide at the default font size, and 939 at 16, which the grid beside the
-/// sidebar in a window 1100 wide had no room for.
+/// The sheet is 704 wide at the default font size. At 16 it would be 939, and it keeps the
+/// width of the terminals beside the sidebar less the sheet's margins, 780.
 #[gpui::test]
 fn the_sheet_of_a_file_sits_on_the_windows_middle_and_its_veil_covers_the_sidebar(
     cx: &mut TestAppContext,
@@ -184,7 +203,7 @@ fn the_sheet_of_a_file_sits_on_the_windows_middle_and_its_veil_covers_the_sideba
     open_from_file_search(&window, &mut cx);
     for font_size in SIZES {
         set_font_size(font_size, &mut cx);
-        let width = box_width(704., font_size, &mut cx);
+        let width = sheet_width(font_size, &window, &mut cx);
         let sheet = bounds("preview-sheet", &mut cx);
         assert_on_windows_middle(&format!("the sheet at {font_size}"), sheet, width, &mut cx);
         let (sidebar, veil) = (bounds("sidebar", &mut cx), bounds("sidebar-veil", &mut cx));
@@ -214,7 +233,7 @@ fn the_sheet_of_a_diff_sits_on_the_windows_middle(cx: &mut TestAppContext) {
     });
     for font_size in SIZES {
         set_font_size(font_size, &mut cx);
-        let width = box_width(704., font_size, &mut cx);
+        let width = sheet_width(font_size, &window, &mut cx);
         let sheet = bounds("preview-sheet", &mut cx);
         assert_on_windows_middle(&format!("the diff at {font_size}"), sheet, width, &mut cx);
     }
@@ -267,4 +286,49 @@ fn in_a_narrow_window_the_palette_covers_the_sidebar_and_keeps_its_width(cx: &mu
         assert!(palette_is_open(&window, &mut cx), "at {font_size}");
         press("escape", &mut cx);
     }
+}
+
+/// The veil covers the sidebar as it covers the terminals: a click on it closes the preview, the
+/// keyboard goes where Esc would give it back, and the sidebar's entry under it takes no click.
+#[gpui::test]
+fn a_click_on_the_sidebars_veil_closes_the_preview_and_reaches_no_entry(cx: &mut TestAppContext) {
+    let repo = testing::repo(
+        "over-window-sidebar-veil",
+        &[("a.txt", "a\n"), ("b.txt", "b\n")],
+    );
+    let (window, mut cx) = window_of(&repo, 1100., cx);
+    wait_for("the sidebar lists the files", &mut cx, |cx| {
+        entries(&window, cx) == ["a.txt", "b.txt"]
+    });
+    let sidebar = bounds("sidebar", &mut cx);
+    let below_entries = point(sidebar.left() + px(40.), sidebar.bottom() - px(40.));
+
+    // From the file search the keyboard goes back to the terminal.
+    press("cmd-p", &mut cx);
+    type_line("a.txt", &mut cx);
+    wait_for("the file loads", &mut cx, |cx| {
+        preview(&window, cx).is_some()
+    });
+    let before = selected(&window, &mut cx);
+    cx.simulate_click(below_entries, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(preview(&window, &mut cx), None);
+    let id = focused(&window, &mut cx);
+    assert!(has_keyboard(&window, id, &mut cx));
+    assert_eq!(selected(&window, &mut cx), before);
+
+    // From the sidebar the keyboard goes back to the sidebar. A click on the veil over the
+    // second entry doesn't select it.
+    press("cmd-shift-e", &mut cx);
+    let first = selected(&window, &mut cx);
+    press("enter", &mut cx);
+    wait_for("the file loads", &mut cx, |cx| {
+        preview(&window, cx).is_some()
+    });
+    let second = bounds("sidebar-entry-1", &mut cx).center();
+    cx.simulate_click(second, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(preview(&window, &mut cx), None);
+    assert!(sidebar_has_keyboard(&window, &mut cx));
+    assert_eq!(selected(&window, &mut cx), first);
 }

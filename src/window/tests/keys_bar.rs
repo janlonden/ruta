@@ -58,9 +58,10 @@ fn show_the_keys_in_the_palette_shows_the_keys_bar_until_the_next_key_or_click(
 }
 
 /// In a window too narrow for its keys on one line, the keys bar keeps the sheet's margin from
-/// the window's sides, also over the sidebar, and from the window's bottom edge.
+/// the terminals' outer sides, 32 from the window's sides, also over the sidebar, and 24 from
+/// the window's bottom edge.
 #[gpui::test]
-fn in_a_narrow_window_the_keys_bar_keeps_24_from_the_windows_sides_and_bottom_edge(
+fn in_a_narrow_window_the_keys_bar_keeps_24_from_the_terminals_outer_sides_and_the_bottom_edge(
     cx: &mut TestAppContext,
 ) {
     let (window, mut cx) = open(&testing::folder("keys-bar-narrow"), cx);
@@ -72,8 +73,8 @@ fn in_a_narrow_window_the_keys_bar_keeps_24_from_the_windows_sides_and_bottom_ed
         let at = |what: &str| format!("{what} at size {font_size}: {bar:?}");
         // The layout rounds each edge to a device pixel, half a pixel on the test's screen.
         for (space, what) in [
-            (bar.left(), "the space at the left"),
-            (px(500.) - bar.right(), "the space at the right"),
+            (bar.left() - px(8.), "the space at the left"),
+            (px(500. - 8.) - bar.right(), "the space at the right"),
             (px(700.) - bar.bottom(), "the space under it"),
         ] {
             assert!((f32::from(space) - 24.).abs() <= 0.5, "{}", at(what));

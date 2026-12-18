@@ -141,7 +141,7 @@ mod screenshots {
 
     /// A strip across the sheet, from its left edge past the line numbers and the short lines
     /// to its right edge, in the gap between the glyphs of the first line and the second.
-    const GAP: (Range<f32>, Range<f32>) = (290.0..687.0, 134.0..142.0);
+    const GAP: (Range<f32>, Range<f32>) = (162.0..559.0, 134.0..142.0);
 
     /// Whether the strip `GAP` has the sheet's background alone.
     fn gap_is_background(image: &RgbaImage, theme: &Theme) -> bool {
@@ -169,7 +169,7 @@ mod screenshots {
 
     /// The Search row under the title row, between the placeholder of its empty field and
     /// "close", where a band of another color or a frame around the field would show.
-    const SEARCH_ROW: (Range<f32>, Range<f32>) = (425.0..615.0, 112.0..142.0);
+    const SEARCH_ROW: (Range<f32>, Range<f32>) = (297.0..487.0, 112.0..142.0);
 
     /// Opens `a.txt` with `SHORT_LINES` in dark or light mode and opens its Search row.
     fn search_shot(name: &str, dark: bool) -> RgbaImage {

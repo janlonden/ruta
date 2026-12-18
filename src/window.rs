@@ -1335,15 +1335,20 @@ pub(crate) fn shown_sidebar_width(window: &Window, cx: &App) -> Option<f32> {
 }
 
 /// `layer` over the whole window with its child on the window's middle, the sheet's margin under
-/// the toolbar and at least the sheet's margin from the window's sides. The welcome and the
+/// the toolbar and at least the sheet's margin from the terminals' outer sides. The welcome and the
 /// boxes drawn like it lie here (`docs/design.md`, Look).
 pub(crate) fn at_list_place(layer: Div, cx: &App) -> Div {
     layer
         .flex()
         .justify_center()
         .pt(px(look::toolbar_height(cx) + SHEET_MARGIN))
-        .px(px(SHEET_MARGIN))
+        .px(px(TERMINALS_INSET + SHEET_MARGIN))
 }
+
+/// How far the terminals' outer sides lie inside the window's left and right edges: the gap at
+/// the window's edge and the gap around a terminal. The boxes over the window and the preview's
+/// sheet keep their margin from there, also over the sidebar.
+const TERMINALS_INSET: f32 = 2. * GAP;
 
 /// `content` where the command palette's box lies: its field on the Palette field, so the box
 /// starts `LIST_PADDING` above the Toolbar's controls, with its middle on the window's middle,
@@ -1497,7 +1502,7 @@ impl Render for RutaWindow {
                     .mt(px(grid_padding.top))
                     .relative()
                     .flex()
-                    .children(self.render_sidebar(sidebar_width, cx))
+                    .children(self.render_sidebar(sidebar_width, sidebar_veil, cx))
                     .child(
                         div()
                             .flex_1()
@@ -1524,7 +1529,6 @@ impl Render for RutaWindow {
                             }))
                             .children(self.render_panel(&grid_frame, cx)),
                     )
-                    .children(sidebar_veil)
                     // A key may hide the sidebar or close the preview during a drag of its edge,
                     // and the edge's release still ends the drag.
                     .when(
@@ -1540,7 +1544,7 @@ impl Render for RutaWindow {
                                 self.render_edge(Edge::Panel, x, cx)
                             }),
                     )
-                    .children(self.render_sheet(&grid_frame))
+                    .children(self.render_sheet(&grid_frame, window))
                     .children(self.render_problems_over_window(&grid_frame, window, cx))
                     .child(self.render_keys_bar(grid_padding.bottom, cx)),
             )

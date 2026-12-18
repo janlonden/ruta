@@ -346,15 +346,22 @@ impl RutaWindow {
         );
     }
 
-    /// The sidebar `width` pixels wide, or `None` while it is hidden.
-    pub(super) fn render_sidebar(&self, width: f32, cx: &App) -> Option<impl IntoElement> {
+    /// The sidebar `width` pixels wide with `veil` over it, or `None` while it is hidden.
+    pub(super) fn render_sidebar(
+        &self,
+        width: f32,
+        veil: Option<gpui::Div>,
+        cx: &App,
+    ) -> Option<impl IntoElement> {
         self.sidebar_state(cx).shown.then(|| {
             div()
                 .flex_none()
                 .debug_selector(|| "sidebar".into())
+                .relative()
                 .w(px(width))
                 .h_full()
                 .child(self.sidebar.view.clone())
+                .children(veil)
         })
     }
 

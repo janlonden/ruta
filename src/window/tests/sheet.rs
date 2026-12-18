@@ -152,12 +152,12 @@ fn a_wide_image_widens_the_sheet_to_its_width_and_the_bodys_padding(cx: &mut Tes
 }
 
 #[gpui::test]
-fn an_image_wider_than_the_window_widens_the_sheet_to_24_pixels_from_its_sides(
+fn an_image_wider_than_the_grid_widens_the_sheet_to_24_pixels_from_each_side(
     cx: &mut TestAppContext,
 ) {
-    let (sheet, _) = sheet_of_png("sheet-image-very-wide", 2400, cx);
-    assert_eq!(f32::from(sheet.left()), 24.);
-    assert_eq!(1600. - f32::from(sheet.right()), 24.);
+    let (sheet, grid) = sheet_of_png("sheet-image-very-wide", 2400, cx);
+    assert_eq!(f32::from(sheet.left() - grid.left()), 24.);
+    assert_eq!(f32::from(grid.right() - sheet.right()), 24.);
 }
 
 #[gpui::test]
@@ -240,14 +240,22 @@ fn in_a_wide_window_the_sheet_is_704_pixels_wide_on_the_windows_middle(cx: &mut 
 }
 
 #[gpui::test]
-fn in_a_narrow_window_the_sheet_keeps_24_pixels_from_the_windows_sides(cx: &mut TestAppContext) {
-    let (_, mut cx) = window_with_preview("sheet-narrow", 600., cx);
+fn in_a_narrow_window_the_sheet_keeps_24_pixels_at_each_side(cx: &mut TestAppContext) {
+    let (window, mut cx) = window_with_preview("sheet-narrow", 600., cx);
     for font_size in SIZES {
         set_font_size(font_size, &mut cx);
-        let sheet = sheet(&mut cx);
+        let (sheet, terminal) = (sheet(&mut cx), focused_box(&window, &mut cx));
         let at = |what: &str| format!("{what} at size {font_size}");
-        assert_near(sheet.left(), 24., &at("the space at the left"));
-        assert_near(px(600.) - sheet.right(), 24., &at("the space at the right"));
+        assert_near(
+            sheet.left() - terminal.left(),
+            24.,
+            &at("the space at the left"),
+        );
+        assert_near(
+            terminal.right() - sheet.right(),
+            24.,
+            &at("the space at the right"),
+        );
         assert_24_under_the_toolbar_and_above_the_bottom(sheet, &mut cx);
     }
 }

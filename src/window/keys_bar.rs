@@ -7,7 +7,7 @@ use gpui::{
     prelude::*, px,
 };
 
-use super::RutaWindow;
+use super::{RutaWindow, TERMINALS_INSET};
 use crate::command::Platform;
 use crate::keys_bar::{self, HOLD, Input, KeysBar};
 use crate::look::{
@@ -89,8 +89,8 @@ impl RutaWindow {
         cx.notify();
     }
 
-    /// The keys bar while it shows, on the window's middle, the sheet's margin from the window's
-    /// sides, and the sheet's margin above the window's bottom edge or above the Shelf. It lies
+    /// The keys bar while it shows, on the window's middle, the sheet's margin from the
+    /// terminals' outer sides, and the sheet's margin above the window's bottom edge or above the Shelf. It lies
     /// in the row of the sidebar and the grid's column, where `bottom` is the padding under the
     /// grid, whose bottom lies a gap above the terminals' bottom edges. A press of any mouse
     /// button goes to `KeysBar::after_input` and on to what lies under it, also under a box over
@@ -111,8 +111,8 @@ impl RutaWindow {
         );
         div()
             .absolute()
-            .left(px(SHEET_MARGIN))
-            .right(px(SHEET_MARGIN))
+            .left(px(TERMINALS_INSET + SHEET_MARGIN))
+            .right(px(TERMINALS_INSET + SHEET_MARGIN))
             .bottom(px(bottom + SHEET_MARGIN - GAP))
             .flex()
             .justify_center()

@@ -185,7 +185,7 @@ mod screenshots {
     const SHORT_LINES: &str = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n";
 
     /// The line numbers' column.
-    const NUMBERS: Range<f32> = 34.0..79.0;
+    const NUMBERS: Range<f32> = 172.0..217.0;
 
     /// Lines in a block, indented by 4 spaces, so the marked line 3 starts with an indent.
     const INDENTED_LINES: &str = "fn a() {\n    b\n    c\n    d\n}\n";
@@ -231,7 +231,7 @@ mod screenshots {
         let selection = rgb(look::selection(theme, theme.terminal_background));
         (220..580)
             .map(|half| half as f32 / SCALE)
-            .filter(|&y| area_is(image, 400.0..660.0, row(y), selection))
+            .filter(|&y| area_is(image, 272.0..532.0, row(y), selection))
             .collect()
     }
 
@@ -278,7 +278,7 @@ mod screenshots {
 
     /// Where the gray of the marked line ends: the right edge of the body, 12 pixels inside the
     /// sheet, where GPUI Kit's editor wraps its text.
-    const BAND_END: f32 = 679.0;
+    const BAND_END: f32 = 545.0;
 
     /// Checks the marked line's gray against variant B of prototype 09 (`docs/design.md`,
     /// Look): it starts 6 pixels before the text with the corner of an entry at both ends,

@@ -104,11 +104,14 @@ fn the_arrow_and_a_double_click_on_the_name_open_and_close_a_folder(cx: &mut Tes
     });
 }
 
+/// Over the window the veil covers the sidebar, so the preview shows beside the grid.
 #[gpui::test]
 fn a_click_on_an_entry_replaces_an_open_preview(cx: &mut TestAppContext) {
     let (window, mut cx, _) = window_in_repo("click-replace", cx);
+    cx.simulate_resize(size(px(1600.), px(800.)));
     click("sidebar-entry-1", 2, &mut cx);
     assert_eq!(preview_path(&window, &mut cx).as_deref(), Some("a.txt"));
+    cx.dispatch_action(crate::actions::ShowPreviewBeside);
     click("sidebar-entry-2", 1, &mut cx);
     assert_eq!(preview_path(&window, &mut cx).as_deref(), Some("b.txt"));
     // A click on a folder leaves the preview alone.
@@ -127,8 +130,9 @@ fn preview_with_the_keyboard_in_the_sidebar(
     cx: &mut TestAppContext,
 ) -> (WindowHandle<RutaWindow>, VisualTestContext) {
     let (window, mut cx, _) = window_in_repo(name, cx);
+    cx.simulate_resize(size(px(1600.), px(800.)));
     click("sidebar-entry-1", 2, &mut cx);
-    click("sidebar-entry-0", 1, &mut cx);
+    click_sidebar_under_the_preview("sidebar-entry-0", &mut cx);
     assert_eq!(preview_path(&window, &mut cx).as_deref(), Some("a.txt"));
     assert!(sidebar_has_keyboard(&window, &mut cx));
     (window, cx)

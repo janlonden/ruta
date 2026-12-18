@@ -1,6 +1,6 @@
 //! The boxes of Rendered Markdown (`docs/design.md`, Look): a table, a code block,
 //! frontmatter, a quote and a rule. The screenshots are 900 by 600 logical pixels with the
-//! sidebar. The sheet runs from x = 98 to 802, its title row ends at y = 112, its row of
+//! sidebar. The sheet runs from x = 160 to 740, its title row ends at y = 112, its row of
 //! actions starts at y = 524, and the text lies 24 pixels inside each side of the sheet.
 
 use super::super::toolbar::app_with_real_text;
@@ -9,7 +9,7 @@ use crate::colors::Theme;
 use crate::look::text_mix;
 
 /// The left and the right end of the text of Rendered Markdown on the sheet.
-const TEXT: Range<f32> = 122.0..778.0;
+const TEXT: Range<f32> = 184.0..716.0;
 /// From the bottom of the sheet's title row to the top of its row of actions.
 const BODY: Range<f32> = 113.0..523.0;
 
@@ -24,7 +24,7 @@ fn theme(appearance: WindowAppearance) -> Theme {
 /// A strip a corner inside the left edge of a box, left of its text. The edges of letters blend
 /// into every color, and the box's corners blend with the sheet, so the top and bottom of a
 /// box come from this strip.
-const MARGIN: Range<f32> = 130.0..134.0;
+const MARGIN: Range<f32> = 192.0..196.0;
 
 /// The logical pixel of the device pixel at `device`.
 fn logical(device: u32) -> f32 {
@@ -241,7 +241,7 @@ fn a_rule_is_a_short_bar_in_the_middle_of_the_sheet_and_no_line_spans_the_sheet(
         // for right of them.
         let (xs, ys) = extent_where(
             &image,
-            400.0..TEXT.end,
+            272.0..TEXT.end,
             BODY,
             near(text_mix(&theme, 0.16).into()),
         );
@@ -377,7 +377,7 @@ fn no_line_is_drawn_in_the_preview_of_markdown_with_a_table_a_code_block_a_quote
         let theme = theme(appearance);
         let sheet = theme.terminal_background;
         // Between the sheet's left edge and the boxes there is only the sheet.
-        assert!(area_is(&image, 98.0..TEXT.start, BODY, sheet), "{name}");
+        assert!(area_is(&image, 160.0..TEXT.start, BODY, sheet), "{name}");
         // Down a strip inside each box, past its corners, each pixel is the sheet or the
         // background of a box, so no line runs along a box's top or bottom.
         let fills = [
@@ -397,7 +397,7 @@ fn no_line_is_drawn_in_the_preview_of_markdown_with_a_table_a_code_block_a_quote
         assert_eq!(logical(bar_xs.end - bar_xs.start), 3., "{name}: {bar_xs:?}");
         let quote = logical_range(&quote);
         assert!(
-            area_is(&image, 125.0..MARGIN.end, quote.clone(), sheet),
+            area_is(&image, 187.0..MARGIN.end, quote.clone(), sheet),
             "{name}"
         );
         let text = TEXT.start + 16.0..TEXT.end;

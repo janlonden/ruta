@@ -233,9 +233,9 @@ fn a_wide_image_widens_the_sheet_and_keeps_its_size() {
 
 #[test]
 fn an_image_wider_than_the_widest_sheet_is_scaled_down_to_its_body() {
-    // The sheet spans x = 24 to 1376, 24 pixels inside the window, with its body 12 pixels
-    // inside the sheet.
-    let widest_body = 36.0..1364.0;
+    // The terminals span x = 264 to 1392. The sheet is as wide as them less 24 at each side,
+    // from 160 to 1240 on the window's middle, with its body 12 pixels inside the sheet.
+    let widest_body = 172.0..1228.0;
     for dark in [false, true] {
         let (xs, ys) = image_extent(&shot("very-wide-image", dark), 2400, 400, dark);
         assert!(spans(&xs, widest_body.clone()), "{xs:?}");

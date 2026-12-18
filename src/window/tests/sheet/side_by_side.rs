@@ -47,17 +47,18 @@ fn a_click_on_a_segment_of_the_switch_shows_the_diff_in_that_form(cx: &mut TestA
     assert_eq!(diff_form(&window, &mut cx), Some(DiffForm::Unified));
 }
 
+/// The sheet widens to the terminals' width less 24 at each side, on the window's middle.
 #[gpui::test]
-fn side_by_side_widens_the_sheet_to_24_pixels_from_the_windows_sides(cx: &mut TestAppContext) {
+fn side_by_side_widens_the_sheet_to_the_terminals_less_24_at_each_side(cx: &mut TestAppContext) {
     let (window, mut cx, _) = window_with_two_changes("side-by-side-sheet", cx);
     cx.simulate_resize(size(px(1600.), px(800.)));
     open_diff(&window, &mut cx);
     assert_eq!(f32::from(sheet(&mut cx).size.width), 704.);
 
     click("preview-Side by side", 1, &mut cx);
-    let widened = sheet(&mut cx);
-    assert_eq!(f32::from(widened.left()), 24.);
-    assert_eq!(1600. - f32::from(widened.right()), 24.);
+    let (widened, room) = (sheet(&mut cx), focused_box(&window, &mut cx));
+    assert_eq!(widened.size.width, room.size.width - px(48.));
+    assert_eq!(widened.center().x, px(800.));
 
     click("preview-Unified", 1, &mut cx);
     assert_eq!(f32::from(sheet(&mut cx).size.width), 704.);

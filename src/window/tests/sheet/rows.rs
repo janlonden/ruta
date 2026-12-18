@@ -335,7 +335,7 @@ fn open_markdown(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) 
 /// Clicks the folder above `a.md`, which gives the sidebar the keyboard and leaves the preview
 /// open.
 fn give_the_sidebar_the_keyboard(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) {
-    click("sidebar-entry-0", 1, cx);
+    click_sidebar_under_the_preview("sidebar-entry-0", cx);
     assert!(preview(window, cx).is_some());
     assert!(sidebar_has_keyboard(window, cx));
 }
@@ -451,9 +451,9 @@ mod screenshots {
     use crate::colors::Theme;
 
     /// The footer under the body, inside the sheet.
-    const FOOTER: (Range<f32>, Range<f32>) = (300.0..680.0, 290.0..329.0);
+    const FOOTER: (Range<f32>, Range<f32>) = (172.0..552.0, 290.0..329.0);
     /// The right end of the header, where the close button is.
-    const CLOSE: (Range<f32>, Range<f32>) = (560.0..689.0, 68.0..110.0);
+    const CLOSE: (Range<f32>, Range<f32>) = (432.0..561.0, 68.0..110.0);
 
     /// Opens the preview of a text file, and checks that "Copy path" has the background of a
     /// selected entry on the sheet, 6 % of the text color over the focused terminal's
