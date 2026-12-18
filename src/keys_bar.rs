@@ -48,6 +48,15 @@ pub(crate) fn bar_keys(config: &Config, platform: Platform) -> Vec<BarKey> {
         .collect()
 }
 
+/// A key or a press of a mouse button, which hides the bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Input {
+    /// A modifier pressed and released with no other key, which GPUI sends as a key too.
+    LoneModifier,
+    /// Any other key, or a press of a mouse button, with the modifiers `held` down.
+    KeyOrPress(Modifiers),
+}
+
 /// Whether the keys bar shows, and why.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum KeysBar {
@@ -60,6 +69,9 @@ pub(crate) enum KeysBar {
     /// "Show the keys" showed the bar, which shows until the next key or click. The modifiers
     /// don't hide it.
     Shown,
+    /// A key or a press came while `⌘` was down, and the bar stays hidden until `⌘` is
+    /// released.
+    Spent,
 }
 
 impl KeysBar {
@@ -77,7 +89,12 @@ impl KeysBar {
         match self {
             KeysBar::Hidden if cmd_alone => KeysBar::Waiting,
             KeysBar::Waiting | KeysBar::Held if !cmd_alone => KeysBar::Hidden,
-            KeysBar::Hidden | KeysBar::Waiting | KeysBar::Held | KeysBar::Shown => self,
+            KeysBar::Spent if !held.platform => KeysBar::Hidden,
+            KeysBar::Hidden
+            | KeysBar::Waiting
+            | KeysBar::Held
+            | KeysBar::Shown
+            | KeysBar::Spent => self,
         }
     }
 
@@ -86,7 +103,19 @@ impl KeysBar {
     pub(crate) fn after_hold(self) -> KeysBar {
         match self {
             KeysBar::Waiting => KeysBar::Held,
-            KeysBar::Hidden | KeysBar::Held | KeysBar::Shown => self,
+            KeysBar::Hidden | KeysBar::Held | KeysBar::Shown | KeysBar::Spent => self,
+        }
+    }
+
+    /// The bar after `input`. A lone modifier changes nothing, because the modifiers alone
+    /// decide while `⌘` is held, and they don't hide the bar that "Show the keys" showed. Any
+    /// other key or press hides the bar, and keeps it hidden while `⌘` stays down.
+    #[must_use]
+    pub(crate) fn after_input(self, input: Input) -> KeysBar {
+        match input {
+            Input::LoneModifier => self,
+            Input::KeyOrPress(held) if held.platform => KeysBar::Spent,
+            Input::KeyOrPress(_) => KeysBar::Hidden,
         }
     }
 
@@ -94,7 +123,7 @@ impl KeysBar {
     pub(crate) fn is_shown(self) -> bool {
         match self {
             KeysBar::Held | KeysBar::Shown => true,
-            KeysBar::Hidden | KeysBar::Waiting => false,
+            KeysBar::Hidden | KeysBar::Waiting | KeysBar::Spent => false,
         }
     }
 }

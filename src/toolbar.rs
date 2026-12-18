@@ -38,7 +38,7 @@ pub(crate) struct ButtonWidths {
 pub(crate) struct Sizes {
     /// The middle of the grid, where the field's middle lies.
     pub(crate) grid_middle: f32,
-    /// Where the sidebar button's box ends.
+    /// Where the sidebar button's box ends, or the key caps beside it while the keys bar shows.
     pub(crate) sidebar_button_end: f32,
     /// Where the buttons at the right end end, or the field at the latest without them.
     pub(crate) buttons_end: f32,

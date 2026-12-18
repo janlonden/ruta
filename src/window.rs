@@ -227,7 +227,7 @@ impl RutaWindow {
         let polls = Self::poll(wakes, window, cx);
         saving::on_close(window, cx);
         let bounds = cx.observe_window_bounds(window, |_, _, cx| crate::windows::save_soon(cx));
-        let keys_bar_keys = Self::hide_keys_bar_on_keys(window, cx);
+        let keys_bar_keys = Self::keys_bar_follows_keys(window, cx);
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             this.refresh_menu_bar(window, cx);
             // Another app gets the keys and the release of `⌘`, such as the Tab of `⌘Tab`.
@@ -449,6 +449,23 @@ impl RutaWindow {
             return None;
         };
         Some(&subscribed.view)
+    }
+
+    /// The palette's file search, while the palette shows Files.
+    #[cfg(all(test, unix))]
+    fn file_search<'a>(&'a self, cx: &'a App) -> Option<&'a crate::file_search::FileSearch> {
+        let palette = self.palette()?.read(cx).palette();
+        (palette.scope() == Scope::Files).then(|| palette.file_search())
+    }
+
+    /// The palette's search in files, while the palette shows In files.
+    #[cfg(all(test, unix))]
+    fn search_in_files<'a>(
+        &'a self,
+        cx: &'a App,
+    ) -> Option<&'a crate::search_in_files::SearchInFiles> {
+        let palette = self.palette()?.read(cx).palette();
+        (palette.scope() == Scope::InFiles).then(|| palette.search_in_files())
     }
 
     /// The lines of the problems that this window shows.
@@ -929,7 +946,9 @@ impl RutaWindow {
         }
     }
 
-    /// Opens the command palette on `scope`.
+    /// Opens the command palette on `scope`. Files and In files search the root of the file
+    /// tree, with the git-ignored files only when the tree shows them. The sidebar follows the
+    /// focused terminal also while it is hidden, so they work either way.
     pub(super) fn open_palette(
         &mut self,
         scope: Scope,
@@ -952,17 +971,30 @@ impl RutaWindow {
             crate::claude_notifications::is_offered(cx),
         );
         let palette = Palette::new(scope, terminals, commands);
+        let sidebar = self.sidebar(cx);
+        let location = sidebar.location().cloned();
+        let show_ignored = sidebar.show_ignored();
         self.open_box(Transition::OpenBox, window, cx, |window, cx| {
-            let view = cx.new(|cx| PaletteView::new(palette, window, cx));
+            let view = cx.new(|cx| PaletteView::new(palette, location, show_ignored, window, cx));
             OpenBox::Palette(Self::open_subscribed_view(
                 view,
                 window,
                 cx,
-                |this, event: &PaletteEvent, window, cx| {
-                    this.close_box(window, cx);
-                    if let PaletteEvent::Run(target) = event {
+                |this, event: &PaletteEvent, window, cx| match event {
+                    PaletteEvent::Run(target) => {
+                        this.close_box(window, cx);
                         this.run(*target, window, cx);
                     }
+                    // The preview takes the keyboard in the palette's place, and its Esc gives
+                    // it to the terminal (`docs/design.md`, Find a file).
+                    PaletteEvent::Open { path, at, opener } => this.open_preview(
+                        crate::sidebar::Target::File(path.clone()),
+                        *at,
+                        *opener,
+                        window,
+                        cx,
+                    ),
+                    PaletteEvent::Dismiss => this.close_box(window, cx),
                 },
             ))
         });
@@ -1144,8 +1176,8 @@ impl RutaWindow {
             .into_any_element()
     }
 
-    /// The command palette over the Toolbar, or the file search, the search in files or the
-    /// welcome at the place of a list, `at_list_place`, in the grid that lies `grid` from the
+    /// The command palette over the Toolbar, or "Choose theme" or the welcome at the place of a
+    /// list, `at_list_place`, in the grid that lies `grid` from the
     /// window's edges. A click beside it closes it, also a click on the sidebar.
     fn render_list_over_grid(
         &self,
@@ -1322,7 +1354,7 @@ pub(crate) fn shown_sidebar_width(window: &Window, cx: &App) -> Option<f32> {
 
 /// `layer` over the whole window with its child in the middle of the grid that lies `grid` from
 /// the window's edges, the sheet's margin under the toolbar and at least the sheet's margin from
-/// each side of the grid. The grid's top lies a gap above the toolbar's bottom. The file search
+/// each side of the grid. The grid's top lies a gap above the toolbar's bottom. The welcome
 /// and the boxes drawn like it lie here (`docs/design.md`, Look).
 pub(crate) fn at_list_place(layer: Div, grid: Edges<f32>) -> Div {
     layer
@@ -1491,7 +1523,7 @@ impl Render for RutaWindow {
                             }))
                             .children(self.render_preview(&grid_frame, cx))
                             .children(self.render_over_preview(&grid_frame, cx))
-                            .children(self.render_keys_bar(grid_padding, cx)),
+                            .child(self.render_keys_bar(grid_padding, cx)),
                     )
                     // A key may hide the sidebar or close the preview during a drag of its edge,
                     // and the edge's release still ends the drag.
@@ -1619,7 +1651,6 @@ mod claude_session;
 mod closing;
 mod commands;
 mod edges;
-mod file_search;
 mod keys_bar;
 mod menu;
 mod minimized;
@@ -1627,7 +1658,6 @@ mod mouse;
 mod notifications;
 mod over_grid;
 mod preview;
-mod search_in_files;
 mod settings_sheet;
 mod sidebar;
 mod status_poll;

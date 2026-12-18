@@ -275,6 +275,11 @@ impl SearchInFiles {
         }
     }
 
+    /// The query that the search is for, or `None` while the field is empty.
+    pub(crate) fn query(&self) -> Option<&PlainQuery> {
+        self.query.as_ref()
+    }
+
     /// The dim text beside the query: the matches and their files, and whether the search
     /// still runs.
     pub(crate) fn count(&self, reading: Reading) -> Option<String> {
@@ -428,7 +433,7 @@ const QUERY_RULE: &str = "Plain text. A capital letter makes the search match ca
 const SEARCHING: &str = "Searching";
 
 /// What the box says when the search found nothing.
-const NO_MATCH: &str = "No match";
+pub(crate) const NO_MATCH: &str = "No match";
 
 /// The rows at the top that the heading of the top file covers.
 const COVERED: usize = 1;

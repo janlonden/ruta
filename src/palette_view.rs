@@ -1,15 +1,19 @@
 //! The command palette over the Toolbar. This module is in the shell. The view shows the field,
 //! the row of scopes, the rows and the footer, takes the keys, and emits the entry that runs,
-//! which the window carries out after it closes the palette.
+//! which the window carries out after it closes the palette, or the file that the Preview
+//! opens.
+
+use std::path::PathBuf;
 
 use gpui::{
     AnyElement, App, Context, Div, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton,
-    Render, Stateful, Window, div, prelude::*, px,
+    Render, SharedString, Stateful, Window, div, prelude::*, px,
 };
 
 use crate::actions::{NextScope, PALETTE_CONTEXT, PreviousScope};
 use crate::colors::Theme;
 use crate::command::{Command, Platform};
+use crate::git::Location;
 use crate::list::{Scroll, shown_rows};
 use crate::list_view::{
     ListEmitter, QueryField, chosen_on_click, with_fill, with_list_keys, with_wheel,
@@ -19,28 +23,56 @@ use crate::look::{
     self, BOX_SPACING, CapsOn, GAP, GROUP_HEADING_WEIGHT, Icon, LIST_PADDING, PADDING,
     PALETTE_FOOTER_HEIGHT, PALETTE_PART_GAP, PALETTE_ROW_HEIGHT, PALETTE_ROW_PADDING,
 };
-use crate::palette::{Entry, Palette, Row, Scope, Target};
+use crate::over_grid::Opener;
+use crate::palette::{Choice, Entry, Palette, Row, Scope, Target};
+use crate::position::Position;
 use crate::{settings, text_field};
+
+mod files;
+
+use files::Searches;
 
 /// What the command palette asks of the window.
 pub(crate) enum PaletteEvent {
     Run(Target),
+    /// Opens the file at this absolute path in the Preview, at this place.
+    Open {
+        path: PathBuf,
+        at: Option<Position>,
+        opener: Opener,
+    },
     Dismiss,
 }
 
-/// The command palette over the Toolbar.
+/// The command palette over the Toolbar, with the reading of the files and the search in
+/// files behind its scopes Files and In files.
 pub(crate) struct PaletteView {
     palette: Palette,
     query: QueryField,
+    searches: Searches,
 }
 
 impl EventEmitter<PaletteEvent> for PaletteView {}
 
 impl PaletteView {
-    /// A view of `palette`, whose query is empty.
-    pub(crate) fn new(palette: Palette, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    /// A view of `palette`, whose query is empty. Files and In files search the files that the
+    /// file tree of `location` shows, the git-ignored ones only with `show_ignored`, and show
+    /// nothing without a location.
+    pub(crate) fn new(
+        palette: Palette,
+        location: Option<Location>,
+        show_ignored: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let query = QueryField::new(palette.scope().placeholder(), window, cx);
-        PaletteView { palette, query }
+        let mut view = PaletteView {
+            palette,
+            query,
+            searches: Searches::new(location, show_ignored),
+        };
+        view.follow_scope(cx);
+        view
     }
 
     /// The palette's scope, query, rows and selection.
@@ -65,6 +97,7 @@ impl PaletteView {
         self.palette = change(std::mem::take(&mut self.palette));
         let placeholder = self.palette.scope().placeholder();
         self.query.set_placeholder(placeholder, window, cx);
+        self.follow_scope(cx);
         cx.notify();
     }
 
@@ -93,6 +126,14 @@ impl PaletteView {
                     .min_w_0()
                     .child(self.query.field(window, cx)),
             )
+            .children(self.palette.count().map(|count| {
+                div()
+                    .debug_selector(|| "palette-count".into())
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .text_color(look::hsla(theme.dim))
+                    .child(count)
+            }))
     }
 
     /// The row of scopes, with the one that shows tinted. A click on a scope shows it, and the
@@ -139,23 +180,7 @@ impl PaletteView {
         } else {
             look::label_text(label, cx)
         };
-        let row = div()
-            .id(("palette-row", index))
-            .debug_selector(move || format!("palette-row-{index}"))
-            .flex()
-            .items_center()
-            .gap(px(PALETTE_PART_GAP))
-            .h(px(look::scaled(PALETTE_ROW_HEIGHT, cx)))
-            .px(px(PALETTE_ROW_PADDING))
-            .child(
-                div()
-                    .debug_selector(move || format!("palette-lead-{index}"))
-                    .flex_none()
-                    .flex()
-                    .justify_center()
-                    .w(px(look::icon_size(cx)))
-                    .children(lead),
-            )
+        let row = palette_row(index, lead, cx)
             .child(
                 div()
                     .flex_1()
@@ -174,7 +199,29 @@ impl PaletteView {
                 look::key_caps(key, CapsOn::Surface, cx)
                     .debug_selector(move || format!("palette-key-{index}"))
             }));
-        chosen_on_click(with_fill(row, selected, theme), entry.target, cx)
+        chosen_on_click(
+            with_fill(row, selected, theme),
+            Choice::Run(entry.target),
+            cx,
+        )
+    }
+
+    /// The rows of All, Terminals or Commands that show: headings, entries and files.
+    fn render_rows(&self, theme: &Theme, cx: &Context<Self>) -> Vec<AnyElement> {
+        let rows = self.palette.rows();
+        let selected = self.palette.selected_index();
+        shown_rows(rows.iter().copied(), self.palette.shown())
+            .map(|(index, row)| match row {
+                Row::Heading(group) => {
+                    render_heading(index, group.heading(), theme, cx).into_any_element()
+                }
+                Row::Entry(entry) => Self::render_entry(index, index == selected, entry, theme, cx)
+                    .into_any_element(),
+                Row::File(path) => {
+                    files::render_file(index, index == selected, path, theme, cx).into_any_element()
+                }
+            })
+            .collect()
     }
 
     /// What the keys do: the arrows select, Enter runs and Tab changes the scope, each with
@@ -217,6 +264,28 @@ impl PaletteView {
     }
 }
 
+/// The row at `index` of the rows, a row high: `lead`, an icon or a mark, in its place one
+/// inset from the box's edge, and the parts that the caller adds after it.
+fn palette_row(index: usize, lead: Option<AnyElement>, cx: &App) -> Stateful<Div> {
+    div()
+        .id(("palette-row", index))
+        .debug_selector(move || format!("palette-row-{index}"))
+        .flex()
+        .items_center()
+        .gap(px(PALETTE_PART_GAP))
+        .h(px(look::scaled(PALETTE_ROW_HEIGHT, cx)))
+        .px(px(PALETTE_ROW_PADDING))
+        .child(
+            div()
+                .debug_selector(move || format!("palette-lead-{index}"))
+                .flex_none()
+                .flex()
+                .justify_center()
+                .w(px(look::icon_size(cx)))
+                .children(lead),
+        )
+}
+
 /// A group's heading at `index` of the rows: dim text at the bottom of a control of a row.
 fn render_heading(index: usize, heading: &'static str, theme: &Theme, cx: &App) -> Div {
     look::label_text(div(), cx)
@@ -232,15 +301,15 @@ fn render_heading(index: usize, heading: &'static str, theme: &Theme, cx: &App) 
         .child(heading)
 }
 
-/// What the box says in place of the rows, such as "No command matches".
-fn render_note(note: &'static str, theme: &Theme, cx: &App) -> Div {
+/// What the box says under the rows, such as "No command matches".
+fn render_note(note: impl Into<SharedString>, theme: &Theme, cx: &App) -> Div {
     look::label_text(div(), cx)
         .flex()
         .items_center()
         .h(px(look::scaled(PALETTE_ROW_HEIGHT, cx)))
         .px(px(PALETTE_ROW_PADDING))
         .text_color(look::hsla(theme.dim))
-        .child(note)
+        .child(note.into())
 }
 
 /// The icons of the commands that have one. A command without one shows an empty place, so
@@ -290,12 +359,29 @@ impl ListEmitter for PaletteView {
         &mut self.palette
     }
 
-    fn chosen(&self, target: Target) -> PaletteEvent {
-        PaletteEvent::Run(target)
+    fn chosen(&self, choice: Choice) -> PaletteEvent {
+        match choice {
+            Choice::Run(target) => PaletteEvent::Run(target),
+            Choice::File(path) => PaletteEvent::Open {
+                path: self.searches.absolute(&path),
+                at: None,
+                opener: Opener::FileSearch,
+            },
+            Choice::Line(path, at) => PaletteEvent::Open {
+                path: self.searches.absolute(&path),
+                at: Some(at),
+                opener: Opener::SearchInFiles,
+            },
+        }
     }
 
     fn dismissed(&self) -> PaletteEvent {
         PaletteEvent::Dismiss
+    }
+
+    /// A change of the query may start the search in files over.
+    fn list_changed(&mut self, cx: &mut Context<Self>) {
+        self.follow_scope(cx);
     }
 }
 
@@ -309,22 +395,17 @@ impl Focusable for PaletteView {
 impl Render for PaletteView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
-        let rows = self.palette.rows();
-        let selected = self.palette.selected_index();
-        let shown: Vec<AnyElement> = shown_rows(rows.iter().copied(), self.palette.shown())
-            .map(|(index, row)| match row {
-                Row::Heading(group) => {
-                    render_heading(index, group.heading(), &theme, cx).into_any_element()
-                }
-                Row::Entry(entry) => {
-                    Self::render_entry(index, index == selected, entry, &theme, cx)
-                        .into_any_element()
-                }
-            })
+        let shown = match self.palette.scope() {
+            Scope::All | Scope::Terminals | Scope::Commands => self.render_rows(&theme, cx),
+            Scope::Files => files::render_files(&self.palette, &theme, cx),
+            Scope::InFiles => files::render_lines(&self.palette, &theme, window, cx),
+        };
+        let notes: Vec<Div> = self
+            .palette
+            .notes()
+            .into_iter()
+            .map(|note| render_note(note, &theme, cx))
             .collect();
-        let note = rows
-            .is_empty()
-            .then(|| render_note(self.palette.scope().no_match(), &theme, cx));
         look::box_over_grid(cx)
             .debug_selector(|| "palette-box".into())
             .key_context(PALETTE_CONTEXT)
@@ -346,7 +427,7 @@ impl Render for PaletteView {
                     .px(px(LIST_PADDING))
                     .pb(px(LIST_PADDING))
                     .children(shown)
-                    .children(note),
+                    .children(notes),
             )
             .child(Self::render_footer(&theme, cx))
             .map(|palette| with_list_keys(palette, cx))

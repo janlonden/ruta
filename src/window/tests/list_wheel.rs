@@ -212,7 +212,7 @@ fn the_wheel_scrolls_the_file_search(cx: &mut TestAppContext) {
     let rows = |cx: &mut VisualTestContext| {
         window
             .read_with(cx, |this, cx| {
-                let search = this.file_search().unwrap().read(cx).search();
+                let search = this.file_search(cx).unwrap();
                 (
                     search.matches().len(),
                     search.shown(),
@@ -224,14 +224,10 @@ fn the_wheel_scrolls_the_file_search(cx: &mut TestAppContext) {
     wait_for("the search lists the files", &mut cx, |cx| rows(cx).0 == 20);
     assert_eq!(rows(&mut cx), (20, rows_from(0), Some(0)));
 
-    wheel(
-        "file-search-row-0",
-        ScrollDelta::Lines(point(0., -3.)),
-        &mut cx,
-    );
+    wheel("palette-row-0", ScrollDelta::Lines(point(0., -3.)), &mut cx);
     assert_eq!(rows(&mut cx), (20, rows_from(3), Some(0)));
     wheel(
-        "file-search-row-3",
+        "palette-row-3",
         ScrollDelta::Lines(point(0., -100.)),
         &mut cx,
     );

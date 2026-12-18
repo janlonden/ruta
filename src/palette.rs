@@ -2,14 +2,22 @@
 //! the list. This module is in the pure core.
 
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 
 use crate::claude_notifications::offer;
 use crate::command::{Command, PathInView, Platform};
 use crate::config::{Config, KeyLabel};
+use crate::file_search::{self, FileSearch};
 use crate::grid::{Rect, TerminalId};
 use crate::list::{self, List, Query, Scroll, Selection};
+use crate::position::Position;
+use crate::search_in_files::{self, SearchInFiles};
 use crate::status::{Mark, TitledTerminal};
 use crate::update::Offer;
+
+mod files;
+
+use files::{Files, Lines};
 
 /// The most matches of each group that the scope All shows for a query (`docs/design.md`,
 /// Command palette).
@@ -28,11 +36,21 @@ pub(crate) enum Scope {
     All,
     Terminals,
     Commands,
+    /// The file search.
+    Files,
+    /// The search in files.
+    InFiles,
 }
 
 impl Scope {
     /// The scopes in the order of the row of scopes.
-    pub(crate) const ALL: [Scope; 3] = [Scope::All, Scope::Terminals, Scope::Commands];
+    pub(crate) const ALL: [Scope; 5] = [
+        Scope::All,
+        Scope::Terminals,
+        Scope::Commands,
+        Scope::Files,
+        Scope::InFiles,
+    ];
 
     /// The scope's name in the row of scopes.
     pub(crate) fn label(self) -> &'static str {
@@ -40,15 +58,19 @@ impl Scope {
             Scope::All => "All",
             Scope::Terminals => "Terminals",
             Scope::Commands => "Commands",
+            Scope::Files => "Files",
+            Scope::InFiles => "In files",
         }
     }
 
     /// What the empty query field says.
     pub(crate) fn placeholder(self) -> &'static str {
         match self {
-            Scope::All => "Search terminals and commands",
+            Scope::All => "Search terminals, commands and files",
             Scope::Terminals => "Search terminals",
             Scope::Commands => "Run a command",
+            Scope::Files => "Find a file",
+            Scope::InFiles => "Search in files",
         }
     }
 
@@ -58,15 +80,19 @@ impl Scope {
             Scope::All => "Nothing matches",
             Scope::Terminals => "No terminal matches",
             Scope::Commands => "No command matches",
+            Scope::Files => file_search::NO_MATCH,
+            Scope::InFiles => search_in_files::NO_MATCH,
         }
     }
 
-    /// The groups whose entries the scope shows, in their order.
+    /// The groups whose entries the scope shows, in their order. Files and In files show the
+    /// rows of their search instead, which keep their own selection.
     fn groups(self) -> &'static [Group] {
         match self {
-            Scope::All => &[Group::Terminals, Group::Commands],
+            Scope::All => &[Group::Terminals, Group::Commands, Group::Files],
             Scope::Terminals => &[Group::Terminals],
             Scope::Commands => &[Group::Commands],
+            Scope::Files | Scope::InFiles => &[],
         }
     }
 
@@ -101,6 +127,8 @@ impl Scope {
 pub(crate) enum Group {
     Terminals,
     Commands,
+    /// The matches of the file search, which show only for a query.
+    Files,
 }
 
 impl Group {
@@ -109,6 +137,7 @@ impl Group {
         match self {
             Group::Terminals => "Terminals",
             Group::Commands => "Commands",
+            Group::Files => "Files",
         }
     }
 }
@@ -239,17 +268,34 @@ pub(crate) fn commands(
         .collect()
 }
 
-/// One row of the command palette: a group's heading or an entry.
+/// One row of the command palette: a group's heading, an entry, or a file that the file
+/// search matched.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Row<'a> {
     Heading(Group),
     Entry(&'a Entry),
+    /// A file's path, relative to the root of the file tree.
+    File(&'a Path),
 }
 
 impl Row<'_> {
+    /// Whether the row can be selected, which a heading can't.
     fn is_entry(self) -> bool {
-        matches!(self, Row::Entry(_))
+        match self {
+            Row::Entry(_) | Row::File(_) => true,
+            Row::Heading(_) => false,
+        }
     }
+}
+
+/// What a row of the command palette does when it is chosen.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Choice {
+    Run(Target),
+    /// Opens the file at this path, relative to the root of the file tree, in the Preview.
+    File(PathBuf),
+    /// Opens the file at this path, relative to the root, in the Preview at this place.
+    Line(PathBuf, Position),
 }
 
 /// The palette's scope, its entries, its query and its selection.
@@ -258,6 +304,8 @@ pub(crate) struct Palette {
     scope: Scope,
     terminals: Vec<Entry>,
     commands: Vec<Entry>,
+    files: Files,
+    lines: Lines,
     query: String,
     /// An index into `rows()`, which is always an entry's row while the rows have an entry,
     /// and the rows that show.
@@ -271,6 +319,8 @@ impl Palette {
             scope,
             terminals,
             commands,
+            files: Files::default(),
+            lines: Lines::default(),
             query: String::new(),
             selection: Selection::default(),
         }
@@ -308,10 +358,20 @@ impl Palette {
         self.with_scope(scope)
     }
 
-    fn entries(&self, group: Group) -> &[Entry] {
+    /// At most `most` rows of `group`: its entries whose label holds each of `words`, or for
+    /// files the matches of the file search, which an empty query leaves out.
+    fn group_rows(&self, group: Group, words: &[&str], most: usize) -> Vec<Row<'_>> {
         match group {
-            Group::Terminals => &self.terminals,
-            Group::Commands => &self.commands,
+            Group::Terminals => matching(&self.terminals, words, most),
+            Group::Commands => matching(&self.commands, words, most),
+            Group::Files if words.is_empty() => Vec::new(),
+            Group::Files => self
+                .files
+                .search
+                .matches()
+                .take(most)
+                .map(Row::File)
+                .collect(),
         }
     }
 
@@ -331,13 +391,7 @@ impl Palette {
             .groups()
             .iter()
             .flat_map(|&group| {
-                let found: Vec<Row> = self
-                    .entries(group)
-                    .iter()
-                    .filter(|entry| entry.matches(&words))
-                    .take(most)
-                    .map(Row::Entry)
-                    .collect();
+                let found = self.group_rows(group, &words, most);
                 let heading = (headings && !found.is_empty()).then_some(Row::Heading(group));
                 heading.into_iter().chain(found)
             })
@@ -351,22 +405,30 @@ impl Palette {
             .into_iter()
             .filter_map(|row| match row {
                 Row::Entry(entry) => Some(entry),
-                Row::Heading(_) => None,
+                Row::Heading(_) | Row::File(_) => None,
             })
             .collect()
     }
 
     /// The selected entry, or `None` when nothing matches.
+    #[cfg(test)]
     pub(crate) fn selected(&self) -> Option<&Entry> {
         match self.rows().get(self.selection.index()) {
             Some(Row::Entry(entry)) => Some(entry),
-            Some(Row::Heading(_)) | None => None,
+            Some(Row::Heading(_) | Row::File(_)) | None => None,
         }
     }
 
     /// The position of the selected entry in `rows()`.
     pub(crate) fn selected_index(&self) -> usize {
         self.selection.index()
+    }
+
+    /// Whether the selected row is an entry or a file, and not a heading or past the rows.
+    fn selected_row_is_entry(&self) -> bool {
+        self.rows()
+            .get(self.selection.index())
+            .is_some_and(|row| row.is_entry())
     }
 
     /// The palette with the first entry of the rows selected and shown from the top.
@@ -394,6 +456,16 @@ impl Palette {
     }
 }
 
+/// The rows of at most `most` of `entries` whose label holds each of `words`.
+fn matching<'a>(entries: &'a [Entry], words: &[&str], most: usize) -> Vec<Row<'a>> {
+    entries
+        .iter()
+        .filter(|entry| entry.matches(words))
+        .take(most)
+        .map(Row::Entry)
+        .collect()
+}
+
 /// `selection` on the row at `index` of `rows`, with the heading right above it in view too.
 fn selected_at(selection: Selection, index: usize, rows: &[Row]) -> Selection {
     let under_heading = index
@@ -404,18 +476,40 @@ fn selected_at(selection: Selection, index: usize, rows: &[Row]) -> Selection {
 }
 
 impl List for Palette {
-    type Choice = Target;
+    type Choice = Choice;
 
     fn select_next(self) -> Palette {
-        self.stepped(list::next)
+        match self.scope {
+            Scope::All | Scope::Terminals | Scope::Commands => self.stepped(list::next),
+            Scope::Files => self.with_file_search(FileSearch::select_next),
+            Scope::InFiles => self.with_search_in_files(SearchInFiles::select_next),
+        }
     }
 
     fn select_previous(self) -> Palette {
-        self.stepped(list::previous)
+        match self.scope {
+            Scope::All | Scope::Terminals | Scope::Commands => self.stepped(list::previous),
+            Scope::Files => self.with_file_search(FileSearch::select_previous),
+            Scope::InFiles => self.with_search_in_files(SearchInFiles::select_previous),
+        }
     }
 
-    fn chosen(&self) -> Option<Target> {
-        self.selected().map(|entry| entry.target)
+    fn chosen(&self) -> Option<Choice> {
+        match self.scope {
+            Scope::All | Scope::Terminals | Scope::Commands => {
+                match self.rows().get(self.selection.index())? {
+                    Row::Entry(entry) => Some(Choice::Run(entry.target)),
+                    Row::File(path) => Some(Choice::File(path.to_path_buf())),
+                    Row::Heading(_) => None,
+                }
+            }
+            Scope::Files => self.files.search.chosen().map(Choice::File),
+            Scope::InFiles => self
+                .lines
+                .search
+                .chosen()
+                .map(|(path, at)| Choice::Line(path, at)),
+        }
     }
 }
 
@@ -428,18 +522,31 @@ impl Query for Palette {
             query: text,
             ..self
         }
+        .with_file_search(|search| search.with_query(query))
         .at_first_entry()
     }
 }
 
 impl Scroll for Palette {
     fn shown(&self) -> Range<usize> {
-        self.selection.shown(self.rows().len())
+        match self.scope {
+            Scope::All | Scope::Terminals | Scope::Commands => {
+                self.selection.shown(self.rows().len())
+            }
+            Scope::Files => self.files.search.shown(),
+            Scope::InFiles => self.lines.search.shown(),
+        }
     }
 
     fn scrolled(self, rows: f32) -> Palette {
-        let selection = self.selection.scrolled(rows, self.rows().len());
-        Palette { selection, ..self }
+        match self.scope {
+            Scope::All | Scope::Terminals | Scope::Commands => {
+                let selection = self.selection.scrolled(rows, self.rows().len());
+                Palette { selection, ..self }
+            }
+            Scope::Files => self.with_file_search(|search| search.scrolled(rows)),
+            Scope::InFiles => self.with_search_in_files(|search| search.scrolled(rows)),
+        }
     }
 }
 
