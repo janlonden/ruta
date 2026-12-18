@@ -139,8 +139,17 @@ impl Sizes {
         self.buttons_end - buttons >= self.sidebar_button_end + self.spacing
     }
 
+    /// `width` rounded up, or down when `down`, to whole pixels of the window width's parity,
+    /// so a field that wide on the window's middle starts on a whole pixel. A field that starts
+    /// between two pixels gives a pixel of its text up to the layout's rounding.
+    fn whole_pixels(&self, width: f32, down: bool) -> f32 {
+        let rounded = if down { width.floor() } else { width.ceil() };
+        let odd = (rounded - self.window.round()).rem_euclid(2.);
+        if down { rounded - odd } else { rounded + odd }
+    }
+
     /// The widest the field gets while the buttons at the right end take `buttons`: twice the
-    /// room from the window's middle to the nearer neighbour, less the spacing.
+    /// room from the window's middle to the nearer neighbour, less the spacing, in whole pixels.
     fn field_room(&self, buttons: f32) -> f32 {
         let right = if buttons > 0. {
             self.buttons_end - buttons - self.spacing
@@ -149,7 +158,7 @@ impl Sizes {
         };
         let left = self.sidebar_button_end + self.spacing;
         let half = (self.middle() - left).min(right - self.middle());
-        (2. * half).max(0.)
+        self.whole_pixels(2. * half, true).max(0.)
     }
 }
 
@@ -256,14 +265,16 @@ fn fitting_field(wanted: &Wanted, sizes: &Sizes, room: f32, giving_up: &[Parts])
         .map(|parts| place(wanted, sizes, room, parts))
 }
 
-/// The field with `parts`, as wide as they want and at most `room`. The branch and then the
-/// folder give up what the text needs beyond the room, down to their floors.
+/// The field with `parts`, as wide as they want and at most `room`, and never narrower than
+/// with a folder at its floor, its icon and the key, also without a folder. The branch and then
+/// the folder give up what the text needs beyond the room, down to their floors.
 fn place(wanted: &Wanted, sizes: &Sizes, room: f32, parts: Parts) -> Field {
     let key = wanted.key.filter(|_| parts.key);
     let branch = wanted.branch.filter(|_| parts.branch);
     let whole = text_width([wanted.folder, branch], sizes) + 2. * sizes.side(key);
-    let width = room.min(whole);
-    let excess = whole - width;
+    let least = text_width([Some(sizes.folder_floor), None], sizes) + 2. * sizes.side(key);
+    let width = room.min(sizes.whole_pixels(whole.max(least), false));
+    let excess = (whole - width).max(0.);
     let branch_cut = branch.map_or(0., |branch| {
         excess.min(branch - branch.min(sizes.branch_floor))
     });
@@ -271,7 +282,7 @@ fn place(wanted: &Wanted, sizes: &Sizes, room: f32, parts: Parts) -> Field {
         (excess - branch_cut).min(folder - folder.min(sizes.folder_floor))
     });
     Field {
-        left: sizes.middle() - width / 2.,
+        left: (sizes.middle() - width / 2.).round(),
         width,
         folder: wanted
             .folder

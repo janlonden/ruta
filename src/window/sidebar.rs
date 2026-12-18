@@ -157,6 +157,14 @@ impl RutaWindow {
         }
     }
 
+    /// Makes the sidebar follow no folder, as before a window knows its first terminal's
+    /// folder.
+    #[cfg(all(test, unix))]
+    pub(super) fn follow_no_folder(&mut self, cx: &mut Context<Self>) {
+        self.sidebar.listing = cx.new(|_| SidebarListing::new());
+        cx.notify();
+    }
+
     /// Moves the sidebar to `folder`.
     pub(super) fn follow_folder(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
         self.sidebar

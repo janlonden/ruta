@@ -183,10 +183,9 @@ fn the_field_is_as_wide_as_what_it_shows_and_shows_less_only_when_the_whole_does
             let Some(field) = fit.field else {
                 continue;
             };
-            assert!(
-                (field.width - shown_width(&field)).abs() < 0.01,
-                "at {width}: {fit:?}"
-            );
+            // A window of odd width gives the field a pixel more, so it starts on a whole pixel.
+            let more = field.width - shown_width(&field);
+            assert!((0. ..=1.).contains(&more), "at {width}: {fit:?}");
             let whole = (field.key, field.folder, field.branch) == (true, Some(100.), Some(120.));
             if !whole {
                 assert!(
@@ -375,6 +374,76 @@ fn a_field_without_a_folder_shows_its_key() {
     };
     let field = fit(&wanted, &sizes()).field.unwrap();
     assert_eq!((field.key, field.folder, field.branch), (true, None, None));
+}
+
+/// The field with a folder at its floor of 90, its icon and the key: 16 + 8 + 90, and 53 at
+/// each side.
+const LEAST: f32 = 16. + 8. + 90. + 2. * 53.;
+
+#[test]
+fn the_field_is_never_narrower_than_with_a_folder_at_its_floor_its_icon_and_the_key() {
+    for folder in [None, Some(20.)] {
+        let wanted = Wanted {
+            folder,
+            branch: None,
+            ..with_buttons()
+        };
+        let field = fit(&wanted, &sizes()).field.unwrap();
+        assert_eq!(
+            (field.left, field.width),
+            (550. - LEAST / 2., LEAST),
+            "with the folder {folder:?}"
+        );
+    }
+    let without_a_key = Wanted {
+        folder: None,
+        branch: None,
+        key: None,
+        ..with_buttons()
+    };
+    let field = fit(&without_a_key, &sizes()).field.unwrap();
+    assert_eq!(field.width, 16. + 8. + 90. + 2. * 12.);
+}
+
+#[test]
+fn the_fields_width_and_left_edge_are_whole_pixels_with_its_middle_within_half_a_pixel_of_the_windows()
+ {
+    // At font size 13 an icon is 17 and the key caps lie 5.5 from the field's end.
+    let wanted = Wanted {
+        folder: Some(101.),
+        branch: Some(57.),
+        key: Some(40.5),
+        ..with_buttons()
+    };
+    let whole = 2. * (5.5 + 40.5 + 8.) + 17. + 8. + 101. + 8. + 17. + 8. + 57.;
+    let mut shown = 0;
+    for width in narrowing() {
+        let sizes = Sizes {
+            icon: 17.,
+            key_inset: 5.5,
+            ..sizes_at(width)
+        };
+        let fit = fit(&wanted, &sizes);
+        let Some(field) = fit.field else {
+            continue;
+        };
+        shown += 1;
+        assert_eq!(field.width.fract(), 0., "at {width}: {fit:?}");
+        assert_eq!(field.left.fract(), 0., "at {width}: {fit:?}");
+        assert!(
+            (field.left + field.width / 2. - width / 2.).abs() <= 0.5,
+            "at {width}: {fit:?}"
+        );
+        assert!(field.left >= 116. + 8., "at {width}: {fit:?}");
+        assert!(
+            field.left + field.width <= field_end(width, &wanted, &fit),
+            "at {width}: {fit:?}"
+        );
+        if field.key && field.folder == wanted.folder && field.branch == wanted.branch {
+            assert!(field.width >= whole, "the text is cut at {width}: {fit:?}");
+        }
+    }
+    assert!(shown > 0);
 }
 
 #[test]

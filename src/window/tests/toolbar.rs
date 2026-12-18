@@ -338,6 +338,60 @@ fn beside_the_preview_the_field_lies_on_the_windows_middle_and_the_update_button
     }
 }
 
+/// A window `width` wide at `font_size` in a repo named `folder` on `branch`, with the sidebar
+/// shown or hidden, once the field shows the branch.
+fn window_on_branch(
+    folder: &str,
+    branch: &str,
+    sidebar: bool,
+    width: f32,
+    font_size: f32,
+    app: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext) {
+    let repo = testing::repo(folder, &[("a.txt", "a\n")]);
+    testing::git(&repo, &["switch", "-q", "-c", branch]);
+    let (window, mut cx) = if sidebar {
+        open(&repo, app)
+    } else {
+        open_without_sidebar(&repo, app)
+    };
+    cx.simulate_resize(size(px(width), px(700.)));
+    set_font_size(font_size, &mut cx);
+    wait_for("the field shows the branch", &mut cx, |cx| {
+        window
+            .read_with(cx, |this, cx| {
+                this.branch_label(cx).map(AsRef::as_ref) == Some(branch)
+            })
+            .unwrap()
+    });
+    (window, cx)
+}
+
+/// Checks that the field shows the folder and `branch` whole, each as wide as its text.
+fn assert_text_whole(
+    window: &WindowHandle<RutaWindow>,
+    branch: &str,
+    at: &str,
+    cx: &mut VisualTestContext,
+) {
+    let label = window
+        .read_with(cx, RutaWindow::focused_folder_label)
+        .unwrap()
+        .expect("the field shows a folder");
+    for (part, text) in [
+        ("palette-field-folder", label.as_str()),
+        ("palette-field-branch", branch),
+    ] {
+        let whole =
+            cx.update(|window, cx| look::text_box_width(text, look::TEXT_WEIGHT, window, cx));
+        assert_close(
+            bounds(part, cx).size.width,
+            px(whole),
+            &format!("{part} {at}"),
+        );
+    }
+}
+
 /// At font size 12 and 16, with the sidebar shown and hidden, a short folder and branch give a
 /// narrower field than a long folder and branch, both lie on the window's middle, and the short
 /// field shows its folder and branch whole. The folder is in the run's temporary folder, whose
@@ -346,22 +400,8 @@ fn beside_the_preview_the_field_lies_on_the_windows_middle_and_the_update_button
 fn a_short_folder_and_branch_give_a_narrower_field_than_long_ones() {
     let field = |folder: &str, branch: &str, sidebar: bool, font_size: f32, whole: bool| {
         let mut app = app_with_real_text();
-        let repo = testing::repo(folder, &[("a.txt", "a\n")]);
-        testing::git(&repo, &["switch", "-q", "-c", branch]);
-        let (window, mut cx) = if sidebar {
-            open(&repo, &mut app)
-        } else {
-            open_without_sidebar(&repo, &mut app)
-        };
-        cx.simulate_resize(size(px(1800.), px(700.)));
-        set_font_size(font_size, &mut cx);
-        wait_for("the field shows the branch", &mut cx, |cx| {
-            window
-                .read_with(cx, |this, cx| {
-                    this.branch_label(cx).map(AsRef::as_ref) == Some(branch)
-                })
-                .unwrap()
-        });
+        let (window, mut cx) =
+            window_on_branch(folder, branch, sidebar, 1800., font_size, &mut app);
         let at = format!("of {folder} at {font_size} with the sidebar {sidebar}");
         let field = bounds("palette-field", &mut cx);
         assert_close(
@@ -369,25 +409,8 @@ fn a_short_folder_and_branch_give_a_narrower_field_than_long_ones() {
             px(900.),
             &format!("the field's middle {at}"),
         );
-        if !whole {
-            return field.size.width;
-        }
-        // The field has the room for its whole folder and branch, so neither is cut.
-        let label = window
-            .read_with(&cx, RutaWindow::focused_folder_label)
-            .unwrap()
-            .expect("the field shows a folder");
-        for (part, text) in [
-            ("palette-field-folder", label.as_str()),
-            ("palette-field-branch", branch),
-        ] {
-            let whole =
-                cx.update(|window, cx| look::text_box_width(text, look::TEXT_WEIGHT, window, cx));
-            assert_close(
-                bounds(part, &mut cx).size.width,
-                px(whole),
-                &format!("{part} {at}"),
-            );
+        if whole {
+            assert_text_whole(&window, branch, &at, &mut cx);
         }
         field.size.width
     };
@@ -408,6 +431,66 @@ fn a_short_folder_and_branch_give_a_narrower_field_than_long_ones() {
             );
         }
     }
+}
+
+/// The bug review of ticket 15 found that in a window of odd width the field started between
+/// two pixels, and the layout's rounding could cut a folder that fit with an ellipsis. In a
+/// window 1801 wide at font size 13 and 15, with the sidebar shown and hidden, the field's
+/// width and left edge are whole pixels, its middle lies within half a pixel of the window's,
+/// and it shows its folder and branch whole.
+#[test]
+fn in_a_window_of_odd_width_the_field_lies_on_whole_pixels_and_shows_its_text_whole() {
+    for sidebar in [true, false] {
+        for font_size in [13., 15.] {
+            let mut app = app_with_real_text();
+            let (window, mut cx) = window_on_branch("f", "b", sidebar, 1801., font_size, &mut app);
+            let at = format!("at {font_size} with the sidebar {sidebar}");
+            let field = bounds("palette-field", &mut cx);
+            for (edge, value) in [("left edge", field.left()), ("width", field.size.width)] {
+                assert_eq!(
+                    f32::from(value).fract(),
+                    0.,
+                    "the field's {edge} is {value:?} {at}"
+                );
+            }
+            assert!(
+                (f32::from(field.center().x) - 900.5).abs() <= 0.5,
+                "the field's middle is {:?} {at}",
+                field.center().x
+            );
+            assert_text_whole(&window, "b", &at, &mut cx);
+        }
+    }
+}
+
+/// The bug review of ticket 15 found that while the sidebar follows no folder, the field was
+/// only as wide as the key caps with their space at each side. It is never narrower than with
+/// a folder of 12 characters, its icon and the key.
+#[gpui::test]
+fn without_a_folder_the_field_is_as_wide_as_with_a_folder_of_12_characters(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open(&testing::folder("toolbar-no-folder"), cx);
+    cx.simulate_resize(size(px(1100.), px(700.)));
+    window
+        .update(&mut cx, |this, _, cx| this.follow_no_folder(cx))
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(
+        window
+            .read_with(&cx, RutaWindow::focused_folder_label)
+            .unwrap(),
+        None
+    );
+    let field = bounds("palette-field", &mut cx).size.width;
+    let key = bounds("palette-field-key", &mut cx).size.width;
+    let least = cx.update(|_, cx| {
+        look::scaled(look::FOLDER_FLOOR, cx) + look::icon_size(cx) + 2. * f32::from(key)
+    });
+    assert!(
+        f32::from(field) >= least,
+        "the field is {field:?}, less than {least}"
+    );
 }
 
 #[gpui::test]
