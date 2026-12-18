@@ -2,7 +2,7 @@
 //! "Look", at font size 12 and 16: where the panel lies, the button and the commands that move
 //! it, the keyboard beside it, and a window too narrow for it.
 
-use gpui::{Bounds, Modifiers, TestAppContext};
+use gpui::{Modifiers, TestAppContext};
 
 use super::system::{SIZES, assert_near, set_font_size};
 use super::*;
@@ -12,12 +12,6 @@ use crate::actions::{MinimizeTerminal, ShowPreviewBeside, ShowPreviewOver};
 /// whole pixels.
 fn panel_width(font_size: f32) -> f32 {
     (400. * font_size / 12.).round()
-}
-
-/// The box of the focused terminal as the window draws it.
-fn focused_box(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Bounds<Pixels> {
-    let id = focused(window, cx);
-    bounds(format!("terminal-{}: focused", id.0).leak(), cx)
 }
 
 /// A window of `width` by 800 pixels with the sidebar hidden, showing `a.txt` in the preview
@@ -218,6 +212,8 @@ fn focus_right_on_the_grids_right_edge_moves_the_keyboard_to_the_preview_and_foc
     assert!(preview(&window, &mut cx).is_some());
 }
 
+/// Screen check 8 found the preview beside a grid 392 wide in a window 816 wide, where the
+/// panel is 400.
 #[gpui::test]
 fn a_window_too_narrow_for_the_panel_beside_the_grid_shows_the_preview_over_the_grid(
     cx: &mut TestAppContext,
@@ -225,15 +221,27 @@ fn a_window_too_narrow_for_the_panel_beside_the_grid_shows_the_preview_over_the_
     let (window, mut cx) = window_beside("beside-narrow", 1600., cx);
     for font_size in SIZES {
         set_font_size(font_size, &mut cx);
-        // The grid beside the panel would be 4 narrower than the panel.
-        let width = 2. * panel_width(font_size) + 8. + 4. + 4. - 4.;
-        cx.simulate_resize(size(px(width), px(800.)));
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("preview-panel").is_none(), "{width}");
-        assert!(cx.debug_bounds("preview-sheet").is_some(), "{width}");
-        let width = width + 4.;
-        cx.simulate_resize(size(px(width), px(800.)));
-        assert_beside(&window, width, font_size, &mut cx);
+        let panel = panel_width(font_size);
+        // The terminal starts 8 from the window's left edge and ends 8 before the panel, which
+        // ends 8 before the right edge, so at this width the terminal is as wide as the panel.
+        let fits = 2. * panel + 24.;
+        for width in [fits - 8., fits - 1.] {
+            cx.simulate_resize(size(px(width), px(800.)));
+            cx.run_until_parked();
+            assert!(
+                cx.debug_bounds("preview-panel").is_none(),
+                "beside a grid {} wide in a window {width} wide at size {font_size}",
+                f32::from(focused_box(&window, &mut cx).size.width)
+            );
+            assert!(cx.debug_bounds("preview-sheet").is_some(), "{width}");
+        }
+        cx.simulate_resize(size(px(fits), px(800.)));
+        assert_beside(&window, fits, font_size, &mut cx);
+        assert_near(
+            focused_box(&window, &mut cx).size.width,
+            panel,
+            &format!("the grid beside the panel at size {font_size}"),
+        );
     }
 }
 

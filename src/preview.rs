@@ -421,9 +421,9 @@ impl Place {
 /// its left edge sets its width in whole characters (`docs/design.md`, Look).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PanelRoom {
-    /// The grid's width without the panel.
+    /// The width that the terminals span without the panel.
     pub(crate) grid_width: f32,
-    /// The space between the grid and the panel.
+    /// The space between the terminals and the panel.
     pub(crate) spacing: f32,
     /// The width of one character of the one font.
     pub(crate) character: f32,

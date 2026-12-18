@@ -164,10 +164,14 @@ enum GivenUp {
 /// What `fit` has given up, with the folder and the branch of `wanted()`.
 fn given_up(fit: &Fit, sizes: &Sizes) -> GivenUp {
     if fit.update == Some(ButtonForm::Icon) {
-        // The room that the icon gives back brings back nothing that hid before.
+        // The room that the icon gives back brings back nothing that hid before, and the
+        // folder keeps its floor.
         assert!(
-            fit.field
-                .is_none_or(|field| !field.key && field.branch.is_none()),
+            fit.field.is_none_or(|field| !field.key
+                && field.branch.is_none()
+                && field
+                    .folder
+                    .is_some_and(|folder| folder >= sizes.folder_floor)),
             "{fit:?}"
         );
         return GivenUp::UpdateLabel;

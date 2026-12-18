@@ -2,7 +2,7 @@
 //! rows, and the changes it writes into the config file, from `docs/design.md`, section
 //! "Settings".
 
-use gpui::{Bounds, TestAppContext};
+use gpui::{Bounds, FontWeight, TestAppContext};
 
 use super::system::{SIZES, assert_near};
 use super::*;
@@ -413,7 +413,7 @@ fn a_click_inside_the_open_field_places_the_cursor_and_keeps_it_open(cx: &mut Te
     cx.simulate_keystrokes(&crate::test_keys("cmd-, down enter"));
     cx.simulate_input("4");
     let field = bounds("setting-field", &mut cx);
-    // The text is at the field's right end, so a click at the left end puts the cursor before it.
+    // The field is as wide as its text, so a click at its left end puts the cursor before it.
     click_at(
         gpui::point(field.left() + px(2.), field.center().y),
         1,
@@ -580,6 +580,82 @@ fn the_box_keeps_its_height_and_a_value_its_place_as_the_selection_moves_over_ev
     }
 }
 
+/// Screen check 6 found the "0" of "Notify after seconds" at 916.5 between minus and plus, and at
+/// 941 at the row's right end once Enter opened its field, at font size 12, and 1028 and 1062 at
+/// 16.
+#[gpui::test]
+fn enter_on_a_text_or_a_number_opens_its_field_with_the_value_where_the_row_showed_it(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, path) = tall_window("settings-field-place", cx);
+    let rows = [
+        Setting::FontFamily,
+        Setting::FontSize,
+        Setting::Shell,
+        Setting::Editor,
+        Setting::NotifyAfterSeconds,
+    ];
+    for font_size in SIZES {
+        std::fs::write(
+            &path,
+            format!("notify-after-seconds = 0\n\n[font]\nsize = {font_size}\n"),
+        )
+        .unwrap();
+        wait_for("the font size of the file", &mut cx, |cx| {
+            cx.update(|_, cx| look::font_size(cx))
+                .total_cmp(&font_size)
+                .is_eq()
+        });
+        press("cmd-,", &mut cx);
+        for setting in rows {
+            while selected_row(&window, &mut cx) != Row::Setting(setting) {
+                press("down", &mut cx);
+            }
+            let key = setting.key();
+            let value = bounds(format!("setting-value-{key}").leak(), &mut cx);
+            press("enter", &mut cx);
+            assert!(is_editing(&window, &mut cx), "{key}");
+            let field = bounds("setting-field", &mut cx);
+            let ends = if matches!(setting, Setting::FontSize | Setting::NotifyAfterSeconds) {
+                vec![(value.left(), field.left()), (value.right(), field.right())]
+            } else {
+                vec![(value.right(), field.right())]
+            };
+            for (shown, edited) in ends {
+                // The layout rounds each edge to a device pixel, half a pixel on the test's
+                // screen.
+                assert!(
+                    (f32::from(edited - shown)).abs() <= 0.5,
+                    "the value of {key} at size {font_size} moves from {value:?} to {field:?}"
+                );
+            }
+            press("escape", &mut cx);
+        }
+        press("escape", &mut cx);
+    }
+}
+
+/// The field of a number lies between minus and plus, as wide as the text typed into it.
+#[gpui::test]
+fn a_numbers_field_widens_with_the_typed_text_between_minus_and_plus(cx: &mut TestAppContext) {
+    let (_, mut cx, _) = tall_window("settings-field-widens", cx);
+    press("cmd-, down enter", &mut cx);
+    cx.simulate_input("86400");
+    cx.run_until_parked();
+    let field = bounds("setting-field", &mut cx);
+    let typed = cx.update(|window, cx| look::text_width("86400", FontWeight::MEDIUM, window, cx));
+    assert!(
+        (f32::from(field.size.width) - typed).abs() <= 1.,
+        "{field:?} holds {typed}"
+    );
+    let control = bounds("setting-control-font.size", &mut cx);
+    let step = cx.update(|_, cx| look::parts::controls::row_control_height(cx));
+    assert!(
+        (f32::from(control.right() - field.right()) - step).abs() <= 1.,
+        "{field:?} ends a step before {control:?}"
+    );
+}
+
 #[gpui::test]
 fn a_click_on_a_segment_writes_that_choice(cx: &mut TestAppContext) {
     let (_, mut cx, path) = tall_window("settings-segment", cx);
@@ -718,32 +794,37 @@ mod screenshots {
     }
 
     #[test]
-    fn a_text_rows_field_shows_its_selected_value_at_the_right_end_of_the_row() {
+    fn a_number_rows_field_shows_its_selected_value_where_the_stepper_showed_it() {
         let (mut cx, window) = window_in("shot-settings-field", false);
         dispatch(&mut cx, window, crate::actions::Settings);
         dispatch(&mut cx, window, crate::actions::SelectNext);
+        let stepper = screenshot(&mut cx, window);
         dispatch(&mut cx, window, crate::actions::Confirm);
-        let image = screenshot(&mut cx, window);
-        dump(&image, "settings-field");
-        // The field of "Font size" holds "12" in the selected row, whose label and value have
-        // the text color. The palette runs from 160 to 740 in the grid's middle, and a row's
-        // text ends 4 and 8 pixels inside its right edge, at 728. The chips of other rows have
-        // the selected row's background too, so the row's band comes from the strip left of
-        // its icon, where only the row's background lies. The rows lie from 40 to 400.
+        let field = screenshot(&mut cx, window);
+        dump(&field, "settings-field");
+        // "Font size" holds its default 12, dim, in the selected row, and its field holds it in
+        // the text color. The palette runs from 160 to 740 in the grid's middle, and the
+        // stepper ends 12 inside it, at 728: plus from 704, the value between 680 and 704, and
+        // minus before it. The chips of other rows have the selected row's background too, so
+        // the row's band comes from the strip left of its icon, where only the row's background
+        // lies. The rows lie from 40 to 400.
         let theme = Theme::light();
         let fill = look::selection(&theme, theme.box_background);
-        let (_, ys) = extent_where(&image, 166.0..171.0, 40.0..400.0, near(fill.into()));
+        let (_, ys) = extent_where(&field, 166.0..171.0, 40.0..400.0, near(fill.into()));
         let ys = ys.start as f32 / SCALE..ys.end as f32 / SCALE;
-        let (xs, _) = extent_where(
-            &image,
-            160.0..740.0,
-            ys,
-            near(look::hsla(theme.foreground).into()),
-        );
-        let right = xs.end as f32 / SCALE;
+        let value = |image: &RgbaImage, color: Rgb| {
+            let (xs, _) = extent_where(
+                image,
+                680.0..704.0,
+                ys.clone(),
+                near(look::hsla(color).into()),
+            );
+            xs.start as f32 / SCALE..xs.end as f32 / SCALE
+        };
+        let (shown, edited) = (value(&stepper, theme.dim), value(&field, theme.foreground));
         assert!(
-            (718.0..=728.0).contains(&right),
-            "the value in the field ends at {right}, at the row's right end"
+            (edited.start - shown.start).abs() <= 1. && (edited.end - shown.end).abs() <= 1.,
+            "the value moves from {shown:?} to {edited:?}"
         );
     }
 }

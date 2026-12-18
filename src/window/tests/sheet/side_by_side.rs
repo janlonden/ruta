@@ -55,7 +55,7 @@ fn side_by_side_widens_the_sheet_to_24_pixels_from_each_side_of_the_grid(cx: &mu
     assert_eq!(f32::from(sheet(&mut cx).size.width), 704.);
 
     click("preview-Side by side", 1, &mut cx);
-    let (widened, room) = (sheet(&mut cx), grid(&mut cx));
+    let (widened, room) = (sheet(&mut cx), focused_box(&window, &mut cx));
     assert_eq!(f32::from(widened.left() - room.left()), 24.);
     assert_eq!(f32::from(room.right() - widened.right()), 24.);
 

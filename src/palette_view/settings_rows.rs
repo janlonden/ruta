@@ -246,66 +246,90 @@ impl PaletteView {
         } else {
             theme.foreground
         });
-        let control = if let Some(field) = self.field_of(setting) {
-            let input = div()
-                .debug_selector(|| "setting-field".into())
-                .flex_1()
+        let field = self.field_of(setting);
+        let text = |text: &Arc<str>| {
+            div()
+                .debug_selector(move || format!("setting-value-{key}"))
                 .min_w_0()
-                .text_color(look::hsla(theme.foreground))
-                .capture_any_mouse_down(cx.listener(Self::press_in_field))
-                // Kit's field lets a click through to the row, which would close the field.
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                // The text keeps to the right, where the row showed the value.
-                .child(text_field::input(&field.input, window, cx).text_right());
-            controls::value_box(input, false, cx).flex_1()
-        } else {
-            let text = |text: &Arc<str>| {
-                div()
-                    .debug_selector(move || format!("setting-value-{key}"))
-                    .min_w_0()
-                    .truncate()
-                    .text_color(color)
-                    .child(SharedString::from(Arc::clone(text)))
-            };
-            match &drawn.value.shown {
-                Shown::Switch(on) => controls::switch(*on, cx),
-                Shown::Choice { options, current } => controls::segments(
-                    controls::SegmentsHeight::InRow,
-                    options.iter().enumerate().map(|(position, option)| {
-                        let segment = controls::segment(*option, position == *current, cx)
-                            .debug_selector(move || format!("setting-segment-{key}-{option}"));
-                        let segment = if position == *current {
-                            segment.text_color(color)
-                        } else {
-                            segment
-                        };
-                        Self::on_part(segment, setting, Part::Choice(position), cx)
-                    }),
+                .truncate()
+                .text_color(color)
+                .child(SharedString::from(Arc::clone(text)))
+        };
+        let control = match (&drawn.value.shown, field) {
+            // The field takes the value's place between minus and plus, as wide as its text. A
+            // press on a step goes to the row, which writes the field.
+            (Shown::Number(_), Some(field)) => {
+                let typed = field.input.read(cx).value();
+                let width = controls::stepper_value_width(&typed, window, cx);
+                controls::stepper(
+                    controls::stepper_step(Icon::Minus, cx),
+                    Self::render_setting_field(field, theme, window, cx).w(px(width)),
+                    controls::stepper_step(Icon::Plus, cx),
                     cx,
-                ),
-                Shown::Number(number) => controls::stepper(
-                    Self::on_part(
-                        controls::stepper_step(Icon::Minus, cx)
-                            .debug_selector(move || format!("setting-minus-{key}")),
-                        setting,
-                        Part::Minus,
-                        cx,
-                    ),
-                    text(number),
-                    Self::on_part(
-                        controls::stepper_step(Icon::Plus, cx)
-                            .debug_selector(move || format!("setting-plus-{key}")),
-                        setting,
-                        Part::Plus,
-                        cx,
-                    ),
-                    cx,
-                ),
-                Shown::Text(value) => controls::value_box(text(value), false, cx),
-                Shown::Theme(name) => controls::value_box(text(name), true, cx),
+                )
             }
+            // The text keeps to the right, where the row showed the value.
+            (_, Some(field)) => controls::value_box(
+                Self::render_setting_field(field, theme, window, cx).flex_1(),
+                false,
+                cx,
+            )
+            .flex_1(),
+            (Shown::Switch(on), None) => controls::switch(*on, cx),
+            (Shown::Choice { options, current }, None) => controls::segments(
+                controls::SegmentsHeight::InRow,
+                options.iter().enumerate().map(|(position, option)| {
+                    let segment = controls::segment(*option, position == *current, cx)
+                        .debug_selector(move || format!("setting-segment-{key}-{option}"));
+                    let segment = if position == *current {
+                        segment.text_color(color)
+                    } else {
+                        segment
+                    };
+                    Self::on_part(segment, setting, Part::Choice(position), cx)
+                }),
+                cx,
+            ),
+            (Shown::Number(number), None) => controls::stepper(
+                Self::on_part(
+                    controls::stepper_step(Icon::Minus, cx)
+                        .debug_selector(move || format!("setting-minus-{key}")),
+                    setting,
+                    Part::Minus,
+                    cx,
+                ),
+                text(number),
+                Self::on_part(
+                    controls::stepper_step(Icon::Plus, cx)
+                        .debug_selector(move || format!("setting-plus-{key}")),
+                    setting,
+                    Part::Plus,
+                    cx,
+                ),
+                cx,
+            ),
+            (Shown::Text(value), None) => controls::value_box(text(value), false, cx),
+            (Shown::Theme(name), None) => controls::value_box(text(name), true, cx),
         };
         control.debug_selector(move || format!("setting-control-{key}"))
+    }
+
+    /// The open text field `field` with its value right-aligned, which the caller places where
+    /// the row showed the value.
+    fn render_setting_field(
+        field: &Field,
+        theme: &Theme,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        div()
+            .debug_selector(|| "setting-field".into())
+            .min_w_0()
+            .text_color(look::hsla(theme.foreground))
+            .capture_any_mouse_down(cx.listener(Self::press_in_field))
+            // Kit's field lets a click through to the row, which would close the field.
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(text_field::input(&field.input, window, cx).text_right())
     }
 
     /// `element` on which a left press acts on `part` of the control of `setting`, and not on

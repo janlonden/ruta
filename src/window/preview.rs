@@ -184,8 +184,10 @@ impl RutaWindow {
             .inset_0()
             .pt(px(GAP + SHEET_MARGIN))
             .pb(px(SHEET_MARGIN))
-            .pl(px(padding.left + SHEET_MARGIN))
-            .pr(px(padding.right + SHEET_MARGIN))
+            // The terminals' boxes lie a gap inside the grid's sides, and the margin is kept
+            // from the terminals.
+            .pl(px(padding.left + GAP + SHEET_MARGIN))
+            .pr(px(padding.right + GAP + SHEET_MARGIN))
             .child(room)
     }
 }
@@ -200,7 +202,9 @@ pub(super) fn veil(cx: &App) -> Hsla {
 /// The window lays out the grid and the panel by it.
 pub(super) fn panel_room(frame: &GridFrame, window: &Window, cx: &App) -> PanelRoom {
     PanelRoom {
-        grid_width: f32::from(frame.grid_size(window.viewport_size()).width),
+        // The terminals' boxes lie a gap inside the grid's edges, and the panel's width is
+        // compared with the grid as it shows.
+        grid_width: f32::from(frame.grid_size(window.viewport_size()).width) - 2. * GAP,
         spacing: BOX_SPACING,
         character: f32::from(look::character_width(window, cx)),
         default: look::scaled(PANEL_WIDTH, cx),

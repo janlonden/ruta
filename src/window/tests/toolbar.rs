@@ -135,6 +135,41 @@ fn the_toolbars_parts_and_both_buttons_fit_at_every_width_at_font_size_48() {
     assert_parts_fit(false, true, true, 48.);
 }
 
+/// Screen check 3 found the folder cut to a part of its ellipsis just before the field hides:
+/// at font size 12 the third dot cut in a window 420 wide and a sliver at 410, and at 16 two
+/// dots at 500. The folder shows at least 12 characters, or the field hides.
+#[test]
+fn the_field_shows_at_least_12_characters_of_the_folder_or_hides_at_every_width() {
+    for font_size in SIZES {
+        let mut app = app_with_real_text();
+        let (_window, mut cx) = crowded_window(true, &mut app);
+        set_font_size(font_size, &mut cx);
+        find_update(&mut cx);
+        offer_claude_notifications(&mut cx);
+        let floor = cx.update(|_, cx| look::scaled(look::FOLDER_FLOOR, cx));
+        let mut hid = false;
+        for width in (400..=1100).rev().step_by(2) {
+            let width = f32::from(width as u16);
+            cx.simulate_resize(size(px(width), px(600.)));
+            cx.run_until_parked();
+            let Some(folder) = cx.debug_bounds("palette-field-folder") else {
+                hid = true;
+                continue;
+            };
+            // The layout rounds each edge to a device pixel, half a pixel on the test's screen.
+            assert!(
+                f32::from(folder.size.width) >= floor - 1.,
+                "the folder is {} wide in a window {width} wide at size {font_size}",
+                f32::from(folder.size.width)
+            );
+        }
+        assert!(
+            hid,
+            "the field hides in a narrow window at size {font_size}"
+        );
+    }
+}
+
 /// While the keys bar shows, the sidebar button's key lies beside the button, and the field and
 /// the buttons at the right end keep 8 from it at every width.
 #[test]

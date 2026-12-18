@@ -7,7 +7,9 @@ use gpui::{
     point, prelude::*, px,
 };
 
-use super::super::{FILL_SHARE, GAP, TEXT_WEIGHT, hsla, label_text, label_width, scaled, theme};
+use super::super::{
+    FILL_SHARE, GAP, TEXT_WEIGHT, hsla, label_text, label_width, scaled, text_width, theme,
+};
 use super::{CONTROL_CORNER, Icon, STRONG_FILL_SHARE, TINT_SHARE, control_height, fill, icon};
 
 /// The height of a control inside a row at the default font size: the switch of segments in a
@@ -209,6 +211,12 @@ pub(crate) fn stepper(minus: Div, value: impl IntoElement, plus: Div, cx: &App) 
                 .child(value),
         )
         .child(plus)
+}
+
+/// The width of `value` as the stepper draws it. The value's text field is this wide, so the
+/// value stays where the stepper showed it.
+pub(crate) fn stepper_value_width(value: &str, window: &Window, cx: &App) -> f32 {
+    text_width(value, STEPPER_VALUE_WEIGHT, window, cx)
 }
 
 /// A step of the stepper with `shown`, a minus or a plus.

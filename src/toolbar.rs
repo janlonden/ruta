@@ -46,7 +46,7 @@ pub(crate) struct Sizes {
     pub(crate) field_width: f32,
     /// The least space between the field and a neighbour, and the space between two buttons.
     pub(crate) spacing: f32,
-    /// The width a folder that shows keeps at least, until the Update button shows its icon.
+    /// The width a folder that shows keeps at least.
     pub(crate) folder_floor: f32,
     /// The width a branch that shows keeps at least.
     pub(crate) branch_floor: f32,
@@ -194,9 +194,9 @@ impl PaletteRoom {
 /// narrows from both ends before it comes within the spacing of a neighbour. As it narrows,
 /// the branch and then the folder shorten to their floors, and then it gives up the key and
 /// the branch. Once the folder at its floor doesn't fit, the Update button shows its icon, and
-/// the field shows the folder alone, as short as it must be, or hides without it. When the
-/// buttons at the right end come within the spacing of the sidebar button, the Notifications
-/// button hides, and then the Update button (`docs/design.md`, Toolbar).
+/// the field shows the folder alone, down to its floor, or hides. When the buttons at the
+/// right end come within the spacing of the sidebar button, the Notifications button hides,
+/// and then the Update button (`docs/design.md`, Toolbar).
 #[must_use]
 pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
     let (label, icon) = match wanted.update {
@@ -207,7 +207,7 @@ pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
     let width = |form: Option<ButtonForm>| {
         sizes.field_room(buttons_width(wanted, sizes, form, notifications))
     };
-    if let Some(field) = fitting_field(wanted, sizes, width(label)) {
+    if let Some(field) = fitting_field(wanted, sizes, width(label), &Parts::GIVING_UP) {
         return Fit {
             field: Some(field),
             update: label,
@@ -216,9 +216,9 @@ pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
     }
     if sizes.has_room_for(buttons_width(wanted, sizes, icon, notifications)) {
         // The room an icon gives back would bring back parts that hid before its label.
-        let field = place(wanted, sizes, width(icon), Parts::FOLDER, Floors::Not);
+        let field = fitting_field(wanted, sizes, width(icon), &[Parts::FOLDER]);
         return Fit {
-            field: Some(field).filter(|field| field.folder.is_some()),
+            field: field.filter(|field| field.folder.is_some()),
             update: icon,
             notifications,
         };
@@ -231,11 +231,12 @@ pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
     }
 }
 
-/// The field `width` wide with the most parts whose text fits at its floors, or `None` when
-/// not even the folder at its floor fits.
-fn fitting_field(wanted: &Wanted, sizes: &Sizes, width: f32) -> Option<Field> {
-    Parts::GIVING_UP
-        .into_iter()
+/// The field `width` wide with the first of `giving_up` whose text fits at its floors, or
+/// `None` when none fits.
+fn fitting_field(wanted: &Wanted, sizes: &Sizes, width: f32, giving_up: &[Parts]) -> Option<Field> {
+    giving_up
+        .iter()
+        .copied()
         .find(|&parts| {
             let key = wanted.key.filter(|_| parts.key);
             let floors = text_width(
@@ -250,32 +251,21 @@ fn fitting_field(wanted: &Wanted, sizes: &Sizes, width: f32) -> Option<Field> {
             );
             floors + 2. * sizes.side(key) <= width
         })
-        .map(|parts| place(wanted, sizes, width, parts, Floors::Kept))
-}
-
-/// Whether a text shortens only down to its floor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Floors {
-    Kept,
-    Not,
+        .map(|parts| place(wanted, sizes, width, parts))
 }
 
 /// The field `width` wide with `parts`. The branch and then the folder give up what the text
-/// needs beyond the room, down to their floors while `floors` keeps them.
-fn place(wanted: &Wanted, sizes: &Sizes, width: f32, parts: Parts, floors: Floors) -> Field {
+/// needs beyond the room, down to their floors.
+fn place(wanted: &Wanted, sizes: &Sizes, width: f32, parts: Parts) -> Field {
     let key = wanted.key.filter(|_| parts.key);
     let branch = wanted.branch.filter(|_| parts.branch);
     let room = width - 2. * sizes.side(key);
     let excess = (text_width([wanted.folder, branch], sizes) - room).max(0.);
-    let floor = |text: f32, floor: f32| match floors {
-        Floors::Kept => text.min(floor),
-        Floors::Not => 0.,
-    };
     let branch_cut = branch.map_or(0., |branch| {
-        excess.min(branch - floor(branch, sizes.branch_floor))
+        excess.min(branch - branch.min(sizes.branch_floor))
     });
     let folder_cut = wanted.folder.map_or(0., |folder| {
-        (excess - branch_cut).min(folder - floor(folder, sizes.folder_floor))
+        (excess - branch_cut).min(folder - folder.min(sizes.folder_floor))
     });
     Field {
         left: sizes.grid_middle - width / 2.,

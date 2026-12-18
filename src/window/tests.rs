@@ -322,6 +322,16 @@ fn focused(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Ter
         .unwrap()
 }
 
+/// The box of the focused terminal as the window draws it. In a window with one terminal it is
+/// the grid as it shows, which lies a gap inside the grid's element at each side.
+fn focused_box(
+    window: &WindowHandle<RutaWindow>,
+    cx: &mut VisualTestContext,
+) -> gpui::Bounds<Pixels> {
+    let id = focused(window, cx);
+    bounds(format!("terminal-{}: focused", id.0).leak(), cx)
+}
+
 /// The folder of terminal `id`.
 fn folder_of(
     window: &WindowHandle<RutaWindow>,

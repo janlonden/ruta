@@ -3,6 +3,7 @@
 
 use gpui::{Bounds, ImgResourceLoader, Modifiers, Resource, Size, TestAppContext, point};
 
+use super::system::{SIZES, assert_near, set_font_size};
 use super::*;
 
 mod diff_and_image;
@@ -86,8 +87,8 @@ fn window_with_preview(
     (window, cx)
 }
 
-/// The bounds of the sheet, the grid and the sheet's body in a window of `window_size` that
-/// shows the image `file` with `bytes`, once GPUI has decoded the image.
+/// The bounds of the sheet, the window's one terminal and the sheet's body in a window of
+/// `window_size` that shows the image `file` with `bytes`, once GPUI has decoded the image.
 fn sheet_of_image(
     name: &str,
     file: &str,
@@ -95,18 +96,18 @@ fn sheet_of_image(
     window_size: Size<Pixels>,
     cx: &mut TestAppContext,
 ) -> (Bounds<Pixels>, Bounds<Pixels>, Bounds<Pixels>) {
-    let (_, mut cx, path) = window_with_file(name, file, bytes, window_size, cx);
+    let (window, mut cx, path) = window_with_file(name, file, bytes, window_size, cx);
     let image = Resource::Path(path.into());
     wait_for("the image decodes", &mut cx, |cx| {
         cx.update(|_, cx| matches!(cx.fetch_asset::<ImgResourceLoader>(&image), Some(Ok(_))))
     });
     let sheet = sheet(&mut cx);
     let body = bounds("preview-body", &mut cx);
-    (sheet, grid(&mut cx), body)
+    (sheet, focused_box(&window, &mut cx), body)
 }
 
-/// The bounds of the sheet and the grid in a window of 1600 by 800 pixels that shows a PNG of
-/// `width` by 40 pixels.
+/// The bounds of the sheet and the window's one terminal in a window of 1600 by 800 pixels that
+/// shows a PNG of `width` by 40 pixels.
 fn sheet_of_png(
     name: &str,
     width: u32,
@@ -144,10 +145,10 @@ fn a_wide_image_widens_the_sheet_to_its_width_and_the_bodys_padding(cx: &mut Tes
     let (sheet, grid) = sheet_of_png("sheet-image-wide", 1000, cx);
     assert_eq!(f32::from(sheet.size.width), 1024.);
     assert_eq!(sheet.center().x, grid.center().x);
-    // The grid's top lies 4 above the toolbar's bottom and its bottom 4 above the window's, so
+    // The terminal's top is the toolbar's bottom and its bottom lies 8 above the window's, so
     // the sheet keeps 24 from both.
-    assert_eq!(f32::from(sheet.top() - grid.top()), 28.);
-    assert_eq!(f32::from(grid.bottom() - sheet.bottom()), 20.);
+    assert_eq!(f32::from(sheet.top() - grid.top()), 24.);
+    assert_eq!(f32::from(grid.bottom() - sheet.bottom()), 16.);
 }
 
 #[gpui::test]
@@ -242,11 +243,45 @@ fn in_a_wide_window_the_sheet_is_704_pixels_wide_in_the_middle_of_the_grid(
 
 #[gpui::test]
 fn in_a_narrow_window_the_sheet_keeps_24_pixels_at_each_side(cx: &mut TestAppContext) {
-    let (_, mut cx) = window_with_preview("sheet-narrow", 600., cx);
-    let (sheet, grid) = (sheet(&mut cx), grid(&mut cx));
-    assert_eq!(f32::from(sheet.left() - grid.left()), 24.);
-    assert_eq!(f32::from(grid.right() - sheet.right()), 24.);
-    assert_24_under_the_toolbar_and_above_the_bottom(sheet, &mut cx);
+    let (window, mut cx) = window_with_preview("sheet-narrow", 600., cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        let (sheet, terminal) = (sheet(&mut cx), focused_box(&window, &mut cx));
+        let at = |what: &str| format!("{what} at size {font_size}");
+        assert_near(
+            sheet.left() - terminal.left(),
+            24.,
+            &at("the space at the left"),
+        );
+        assert_near(
+            terminal.right() - sheet.right(),
+            24.,
+            &at("the space at the right"),
+        );
+        assert_24_under_the_toolbar_and_above_the_bottom(sheet, &mut cx);
+    }
+}
+
+/// Screen check 8 found the sheet 701 wide, from 371 to 1072, over the terminals from 351 to
+/// 1092 in a window 1100 wide with the sidebar at font size 16.
+#[gpui::test]
+fn beside_the_sidebar_at_font_size_16_the_sheet_keeps_24_pixels_from_the_terminals(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("sheet-beside-sidebar", &[]);
+    testing::write(&repo, "a.txt", "a\n");
+    let (window, mut cx) = open(&repo, cx);
+    cx.simulate_resize(size(px(1100.), px(800.)));
+    set_font_size(16., &mut cx);
+    open_from_file_search(&window, &mut cx);
+    let (sheet, terminal) = (sheet(&mut cx), focused_box(&window, &mut cx));
+    assert!(terminal.size.width < px(939. + 48.), "{terminal:?}");
+    assert_near(sheet.left() - terminal.left(), 24., "the space at the left");
+    assert_near(
+        terminal.right() - sheet.right(),
+        24.,
+        "the space at the right",
+    );
 }
 
 #[gpui::test]
