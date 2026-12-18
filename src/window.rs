@@ -1260,8 +1260,9 @@ impl RutaWindow {
         })
     }
 
-    /// The problems box on the window's middle, as wide as the terminals of `frame` and with
-    /// its bottom where theirs is. The preview's veil and sheet cover the window under the
+    /// The problems box as wide as the terminals of `frame` and with its bottom where theirs
+    /// is, on the window's middle, or on the terminals' middle while the preview shows beside
+    /// the grid. The preview's veil and sheet cover the window under the
     /// toolbar, so the box comes after them to draw over them and take its clicks.
     fn render_problems_over_window(
         &self,
@@ -1271,11 +1272,15 @@ impl RutaWindow {
     ) -> Option<Div> {
         let problems = self.render_problems(cx)?;
         let terminals = f32::from(frame.grid_size(window.viewport_size()).width) - 2. * GAP;
+        let across = match frame.panel_width {
+            Some(_) => frame.insets(),
+            None => Edges::default(),
+        };
         Some(
             div()
                 .absolute()
-                .left_0()
-                .right_0()
+                .left(px(across.left))
+                .right(px(across.right))
                 .bottom(px(frame.padding().bottom + GAP))
                 .flex()
                 .justify_center()
@@ -1478,6 +1483,7 @@ impl Render for RutaWindow {
         let grid_padding = grid_frame.padding();
         let shelf_width = f32::from(grid_frame.grid_size(window.viewport_size()).width) - 2. * GAP;
         let veil = self.render_veil(&grid_frame, cx);
+        let veiled = veil.is_some();
         let sidebar_veil = self.render_sidebar_veil(&grid_frame, cx);
         let shelf_view = self.render_shelf(minimized, shelf_width, veil.is_some(), window, cx);
         let theme = look::theme(cx);
@@ -1530,9 +1536,9 @@ impl Render for RutaWindow {
                             .children(self.render_panel(&grid_frame, cx)),
                     )
                     // A key may hide the sidebar or close the preview during a drag of its edge,
-                    // and the edge's release still ends the drag.
+                    // and the edge's release still ends the drag. The veil takes a new press.
                     .when(
-                        sidebar_shown || self.is_dragging_edge(Edge::Sidebar),
+                        (sidebar_shown && !veiled) || self.is_dragging_edge(Edge::Sidebar),
                         |row| row.child(self.render_edge(Edge::Sidebar, sidebar_width, cx)),
                     )
                     .children(
