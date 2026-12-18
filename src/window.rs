@@ -1191,6 +1191,14 @@ pub(crate) fn grid_insets(window: &Window, cx: &App) -> Edges<f32> {
         })
 }
 
+/// The width the sidebar of `window` shows, or `None` for a window that isn't a Ruta window.
+pub(crate) fn shown_sidebar_width(window: &Window, cx: &App) -> Option<f32> {
+    window
+        .root::<RutaWindow>()
+        .flatten()
+        .map(|root| root.read(cx).sidebar_width(window, cx))
+}
+
 /// `layer` over the whole window with its child in the middle of the grid that lies `grid` from
 /// the window's edges, the sheet's margin under the toolbar and at least the sheet's margin from
 /// each side of the grid. The grid's top lies a gap above the toolbar's bottom. The palette and

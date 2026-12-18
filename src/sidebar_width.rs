@@ -40,6 +40,15 @@ pub(crate) fn dragged(x: f32, room: Room) -> u16 {
     (x / room.character).round().max(fewest).min(most) as u16
 }
 
+/// The least width of the "Changes" segment of the sidebar's switch, whose two segments share
+/// `room`: its whole width `changes` while the "Files" segment, `files` wide, leaves room for
+/// it, and the rest when it doesn't. The least width of the sidebar doesn't follow the labels,
+/// so there the label gives way and the switch holds both segments (`docs/design.md`, Sidebar).
+#[must_use]
+pub(crate) fn changes_segment_least(room: f32, files: f32, changes: f32) -> f32 {
+    changes.min(room - files).max(0.)
+}
+
 impl Room {
     /// The least width: 20 characters, or the space the buttons take. Half the window wins
     /// over it.
