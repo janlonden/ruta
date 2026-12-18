@@ -129,8 +129,8 @@ impl Render for ConfirmationView {
                         .child(label.clone()),
                 )
         });
-        // The message starts where the answers' text ends, and the answers lie as far inside
-        // the box as the rows of a list.
+        // The message starts as far inside the box as the welcome's heading, and the answers
+        // lie as far inside it as the rows of a list (`docs/design.md`, Look).
         let confirmation = look::label_text(look::box_over_grid(cx), cx)
             .debug_selector(|| "confirmation-box".into())
             .key_context("Confirmation")
