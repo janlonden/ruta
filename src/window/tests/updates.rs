@@ -1,4 +1,4 @@
-//! The update pill, the palette's entries of an Update, the About dialog's line and the
+//! The Update button, the palette's entries of an Update, the About dialog's line and the
 //! terminal "Update Ruta". The tests set the Update as a check would and the changed program
 //! file as the watch would, make no request, and replace the install command
 //! (`docs/design.md`, Updates).
@@ -29,37 +29,37 @@ fn change_program_file(cx: &mut VisualTestContext) {
     cx.update(|_, cx| updates::set_program_changed(testing::folder("program").join("ruta"), cx));
 }
 
-/// Whether the toolbar has the update pill with `label`.
-fn pill_reads(label: &str, cx: &mut VisualTestContext) -> bool {
+/// Whether the toolbar has the Update button with `label`.
+fn button_reads(label: &str, cx: &mut VisualTestContext) -> bool {
     cx.run_until_parked();
-    let selector = format!("update-pill: {label}").leak();
+    let selector = format!("update-button: {label}").leak();
     cx.debug_bounds(selector).is_some()
 }
 
-fn pill_is_drawn(cx: &mut VisualTestContext) -> bool {
+fn button_is_drawn(cx: &mut VisualTestContext) -> bool {
     cx.run_until_parked();
-    cx.debug_bounds("update-pill").is_some()
+    cx.debug_bounds("update-button").is_some()
 }
 
 #[gpui::test]
-fn the_toolbar_shows_the_update_pill_only_while_there_is_an_update(cx: &mut TestAppContext) {
-    let (_window, mut cx) = open(&testing::folder("update-pill"), cx);
-    assert!(!pill_is_drawn(&mut cx));
+fn the_toolbar_shows_the_update_button_only_while_there_is_an_update(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open(&testing::folder("update-button"), cx);
+    assert!(!button_is_drawn(&mut cx));
     cx.update(|_, cx| updates::set_update(Some(Update::example()), cx));
-    assert!(pill_is_drawn(&mut cx));
+    assert!(button_is_drawn(&mut cx));
     cx.update(|_, cx| updates::set_update(None, cx));
-    assert!(!pill_is_drawn(&mut cx));
+    assert!(!button_is_drawn(&mut cx));
 }
 
 #[gpui::test]
-fn a_reload_that_turns_the_checks_off_hides_the_update_pill(cx: &mut TestAppContext) {
-    let (_window, mut cx) = open_with_update("update-pill-off", cx);
+fn a_reload_that_turns_the_checks_off_hides_the_update_button(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open_with_update("update-button-off", cx);
     change_config("font.size = 14\n", &mut cx);
-    assert!(pill_is_drawn(&mut cx));
+    assert!(button_is_drawn(&mut cx));
     change_config("check-for-updates = false\n", &mut cx);
-    assert!(!pill_is_drawn(&mut cx));
+    assert!(!button_is_drawn(&mut cx));
     change_config("check-for-updates = true\n", &mut cx);
-    assert!(!pill_is_drawn(&mut cx));
+    assert!(!button_is_drawn(&mut cx));
 }
 
 #[gpui::test]
@@ -94,7 +94,7 @@ fn installed(folder: &Path) -> bool {
 }
 
 #[gpui::test]
-fn a_click_on_the_update_pill_opens_the_terminal_update_ruta_and_types_the_install_command(
+fn a_click_on_the_update_button_opens_the_terminal_update_ruta_and_types_the_install_command(
     cx: &mut TestAppContext,
 ) {
     let folder = testing::folder("update-install");
@@ -121,20 +121,20 @@ fn a_click_on_the_update_pill_opens_the_terminal_update_ruta_and_types_the_insta
     });
 }
 
-/// Clicks the update pill and waits until the terminal "Update Ruta" has run the install
+/// Clicks the Update button and waits until the terminal "Update Ruta" has run the install
 /// command, which it returns.
 fn install(
     window: &WindowHandle<RutaWindow>,
     folder: &Path,
     cx: &mut VisualTestContext,
 ) -> TerminalId {
-    click("update-pill", 1, cx);
+    click("update-button", 1, cx);
     wait_for("the install command runs", cx, |_| installed(folder));
     focused(window, cx)
 }
 
 #[gpui::test]
-fn while_the_terminal_update_ruta_exists_the_pill_and_the_palette_focus_it(
+fn while_the_terminal_update_ruta_exists_the_button_and_the_palette_focus_it(
     cx: &mut TestAppContext,
 ) {
     let folder = testing::folder("update-install-again");
@@ -145,7 +145,7 @@ fn while_the_terminal_update_ruta_exists_the_pill_and_the_palette_focus_it(
 
     click_at(title_bounds(first, &mut cx).center(), 1, &mut cx);
     assert_eq!(focused(&window, &mut cx), first);
-    click("update-pill", 1, &mut cx);
+    click("update-button", 1, &mut cx);
     assert_eq!(focused(&window, &mut cx), terminal);
     assert_eq!(rects(&window, &mut cx).len(), 2);
 
@@ -185,7 +185,7 @@ fn a_terminal_the_user_renamed_update_ruta_is_not_the_install_terminal(cx: &mut 
     testing::type_line_at_once("Update Ruta", &mut cx);
     assert_eq!(title(&window, renamed, &mut cx), "Update Ruta");
 
-    click("update-pill", 1, &mut cx);
+    click("update-button", 1, &mut cx);
     assert_eq!(rects(&window, &mut cx).len(), 2);
     assert_ne!(focused(&window, &mut cx), renamed);
     wait_for("the install command runs", &mut cx, |_| installed(&folder));
@@ -200,7 +200,7 @@ fn a_click_restores_the_terminal_update_ruta_from_the_shelf(cx: &mut TestAppCont
     press("cmd-m", &mut cx);
     assert_eq!(minimized(&window, &mut cx).len(), 1);
 
-    click("update-pill", 1, &mut cx);
+    click("update-button", 1, &mut cx);
     assert_eq!(minimized(&window, &mut cx).len(), 0);
     assert_eq!(focused(&window, &mut cx), terminal);
     assert_eq!(rects(&window, &mut cx).len(), 2);
@@ -230,19 +230,19 @@ fn about_ruta_in_the_palette_says_that_the_update_is_available(cx: &mut TestAppC
 }
 
 #[gpui::test]
-fn a_changed_program_file_turns_the_update_pill_into_restart_ruta(cx: &mut TestAppContext) {
-    let (_window, mut cx) = open_with_update("update-restart-pill", cx);
-    assert!(pill_reads("Update 0.4.0", &mut cx));
+fn a_changed_program_file_turns_the_update_button_into_restart_ruta(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open_with_update("update-restart-button", cx);
+    assert!(button_reads("Update 0.4.0", &mut cx));
     change_program_file(&mut cx);
-    assert!(pill_reads("Restart Ruta", &mut cx));
-    assert!(!pill_reads("Update 0.4.0", &mut cx));
+    assert!(button_reads("Restart Ruta", &mut cx));
+    assert!(!button_reads("Update 0.4.0", &mut cx));
 }
 
 #[gpui::test]
 fn a_changed_program_file_shows_restart_ruta_without_an_update(cx: &mut TestAppContext) {
     let (_window, mut cx) = open(&testing::folder("update-restart-alone"), cx);
     change_program_file(&mut cx);
-    assert!(pill_reads("Restart Ruta", &mut cx));
+    assert!(button_reads("Restart Ruta", &mut cx));
 }
 
 #[gpui::test]
@@ -265,7 +265,7 @@ fn a_reload_that_turns_the_checks_off_hides_restart_ruta_until_they_are_on_again
     let (window, mut cx) = open_with_update("update-restart-off", cx);
     change_program_file(&mut cx);
     change_config("check-for-updates = false\n", &mut cx);
-    assert!(!pill_is_drawn(&mut cx));
+    assert!(!button_is_drawn(&mut cx));
     press("cmd-shift-p", &mut cx);
     let labels = palette_labels(&window, &mut cx);
     assert!(!labels.contains(&"Restart Ruta".to_string()));
@@ -273,10 +273,10 @@ fn a_reload_that_turns_the_checks_off_hides_restart_ruta_until_they_are_on_again
     press("escape", &mut cx);
 
     change_config("check-for-updates = true\n", &mut cx);
-    assert!(pill_reads("Restart Ruta", &mut cx));
+    assert!(button_reads("Restart Ruta", &mut cx));
 }
 
-/// The update pill's tooltip in a screenshot window too narrow for the pill's label.
+/// The Update button's tooltip in a screenshot window too narrow for the button's label.
 mod screenshots {
     use std::time::Duration;
 
@@ -285,19 +285,13 @@ mod screenshots {
     use super::*;
     use crate::colors::Theme;
 
-    /// The window's width: 126 logical pixels right of the toolbar's inset, too few for the
-    /// pill's label beside the middle's padding. The inset differs by platform, because macOS
-    /// keeps room for its window buttons, so a Linux window as wide as the Mac's had room for
-    /// the label and showed no tooltip.
-    const WIDTH: f32 = if cfg!(target_os = "macos") {
-        look::TOOLBAR_INSET_MACOS
-    } else {
-        look::TOOLBAR_INSET
-    } + 126.;
+    /// The window's width, too narrow for the Update button's label beside the Palette field
+    /// with the folder at its floor.
+    const WIDTH: f32 = 300.;
 
-    /// A window of `WIDTH` by 240 logical pixels in dark mode with an update, whose pill shows
+    /// A window of `WIDTH` by 240 logical pixels in dark mode with an update, whose button shows
     /// only its icon, with the pointer resting on the icon until the tooltip shows. It gives
-    /// the screenshot and the rows of the pill.
+    /// the screenshot and the rows of the button.
     fn tooltip_shot() -> (RgbaImage, Range<u32>) {
         let folder = testing::folder("shot-update-tooltip");
         let (mut cx, window) = open_headless_with(
@@ -311,7 +305,7 @@ mod screenshots {
         follow_appearance(&mut cx, window, appearance(true));
         repaint(&mut cx, window);
         let theme = Theme::dark();
-        // The update button is tinted with the accent over the toolbar.
+        // The Update button is tinted with the accent over the toolbar.
         let tint = crate::colors::mix(theme.accent, theme.window_background, 0.14);
         let button = near(look::hsla(tint).to_rgb());
         let (xs, ys) = extent_where(&screenshot(&mut cx, window), 0.0..WIDTH, 0.0..44.0, button);

@@ -40,7 +40,7 @@ pub(crate) fn update(cx: &App) -> Option<&Update> {
     cx.try_global::<Updates>()?.update.as_ref()
 }
 
-/// What the update pill and the palette offer: the install of the Update, or a restart once an
+/// What the Update button and the palette offer: the install of the Update, or a restart once an
 /// install changed the program file.
 pub(crate) fn offer(cx: &App) -> Option<Offer<'_>> {
     let updates = cx.try_global::<Updates>()?;
@@ -58,14 +58,14 @@ pub(crate) fn changed_program(cx: &App) -> Option<&Path> {
 }
 
 /// Records that an install changed the program file at `program` and redraws every window, so
-/// each toolbar's update pill offers the restart. The window tests call it in place of the
+/// each toolbar's Update button offers the restart. The window tests call it in place of the
 /// watch.
 pub(crate) fn set_program_changed(program: PathBuf, cx: &mut App) {
     cx.default_global::<Updates>().changed_program = Some(program);
     cx.refresh_windows();
 }
 
-/// Records what a check found and redraws every window, so each toolbar shows the update pill
+/// Records what a check found and redraws every window, so each toolbar shows the Update button
 /// or hides it. The window tests call it in place of a check.
 pub(crate) fn set_update(update: Option<Update>, cx: &mut App) {
     let updates = cx.default_global::<Updates>();
@@ -98,7 +98,7 @@ fn follow_settings(cx: &mut App) {
             cx.default_global::<Updates>().checks = Some(checks);
         }
         Reload::Keep => {}
-        // Each window redraws on a change of the settings, and the redraw hides the pill.
+        // Each window redraws on a change of the settings, and the redraw hides the button.
         Reload::TurnOff => {
             let updates = cx.default_global::<Updates>();
             updates.checks = None;

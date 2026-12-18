@@ -269,7 +269,7 @@ fn end_after_dispatch(ending: Ending, cx: &mut App) {
 /// the shell host's protocol version, the restart keeps the shells, and else it asks before it
 /// ends them (`docs/design.md`, Updates).
 fn restart(cx: &mut App) {
-    // The palette and the update pill offer the restart only once the program file changed.
+    // The palette and the Update button offer the restart only once the program file changed.
     let Some(program) = crate::updates::changed_program(cx).map(Path::to_path_buf) else {
         return;
     };

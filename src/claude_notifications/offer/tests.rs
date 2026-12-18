@@ -55,11 +55,11 @@ fn the_palette_makes_the_offer_only_once_a_read_finds_it() {
 }
 
 #[test]
-fn the_pill_shows_once_claude_code_ran_while_the_file_offers_the_hook_and_until_not_now() {
-    assert!(seen_offer().shows_pill());
-    assert!(!Offer::default().read(Ok(Reading::Offer)).shows_pill());
-    assert!(!seen_offer().read(Ok(Reading::Chosen)).shows_pill());
-    assert!(!seen_offer().declined(true).shows_pill());
+fn the_button_shows_once_claude_code_ran_while_the_file_offers_the_hook_and_until_not_now() {
+    assert!(seen_offer().shows_button());
+    assert!(!Offer::default().read(Ok(Reading::Offer)).shows_button());
+    assert!(!seen_offer().read(Ok(Reading::Chosen)).shows_button());
+    assert!(!seen_offer().declined(true).shows_button());
     assert!(seen_offer().declined(true).is_offered());
 }
 
@@ -67,7 +67,7 @@ fn the_pill_shows_once_claude_code_ran_while_the_file_offers_the_hook_and_until_
 fn a_failed_read_keeps_what_ruta_knew_and_says_why() {
     let failed = seen_offer().read(Err("reading the file: permission denied".into()));
     assert!(failed.is_offered());
-    assert!(failed.shows_pill());
+    assert!(failed.shows_button());
     assert_eq!(
         failed.problem(),
         Some("reading the file: permission denied")
@@ -86,7 +86,7 @@ fn turn_on_that_wrote_the_file_takes_away_the_offer_and_the_problem() {
         .written(Err("permission denied".into()))
         .written(Ok(Reading::Offer));
     assert!(!offer.is_offered());
-    assert!(!offer.shows_pill());
+    assert!(!offer.shows_button());
     assert_eq!(offer.problem(), None);
 }
 
@@ -96,7 +96,7 @@ fn turn_on_that_wrote_nothing_keeps_the_offer_and_says_why() {
     assert!(offer.is_offered());
     assert_eq!(offer.problem(), Some("It isn't a JSON object."));
     let offer = seen_offer().written(Err("writing the file: permission denied".into()));
-    assert!(offer.shows_pill());
+    assert!(offer.shows_button());
     assert_eq!(offer.problem(), Some("writing the file: permission denied"));
 }
 

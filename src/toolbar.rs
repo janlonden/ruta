@@ -1,11 +1,12 @@
-//! The layout of the toolbar from `docs/design.md`, sections "Toolbar", "Updates" and "Claude
-//! Code's notifications": which items show and how wide each one is,
-//! from the widths the items want and the room the window gives, and what a press on the
-//! toolbar does to the window. This module is in the pure core.
+//! The layout of the Toolbar from `docs/design.md`, sections "Toolbar", "Updates" and "Claude
+//! Code's notifications": where the Palette field lies, how wide it is and what it shows, and
+//! how the Update button shows, from the widths the parts want and where the grid and the
+//! buttons lie, and what a press on the Toolbar does to the window. This module is in the pure
+//! core.
 
 use crate::command::Platform;
 
-/// The widths the toolbar's items take when they have all the room they want, in logical
+/// The widths the Toolbar's parts take when they have all the room they want, in logical
 /// pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Wanted {
@@ -13,348 +14,241 @@ pub(crate) struct Wanted {
     pub(crate) folder: Option<f32>,
     /// The branch, or `None` when the folder is outside a repo.
     pub(crate) branch: Option<f32>,
-    /// The "Commands" label without its key.
-    pub(crate) commands: f32,
-    /// What the palette's key adds to the "Commands" label, with the space before it. It is
-    /// zero when the palette has no key.
-    pub(crate) commands_key: f32,
-    /// The update pill, or `None` while there is no Update.
-    pub(crate) update: Option<PillWidths>,
-    /// The notifications pill, or `None` while Ruta doesn't offer to turn on Claude Code's
-    /// notifications.
-    pub(crate) claude_notifications: Option<PillWidths>,
+    /// The palette's key as key caps, or `None` when the palette has no key.
+    pub(crate) key: Option<f32>,
+    /// The Update button, or `None` while there is no Update.
+    pub(crate) update: Option<ButtonWidths>,
+    /// The Notifications button, which shows only its icon, or `None` while Ruta doesn't offer
+    /// to turn on Claude Code's notifications.
+    pub(crate) notifications: Option<f32>,
 }
 
-/// The widths of a pill's box at the right end.
+/// The widths of a button at the right end.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct PillWidths {
-    /// The pill with its label, such as "Update 0.4.0".
+pub(crate) struct ButtonWidths {
+    /// The button with its label, such as "Update 0.4.0".
     pub(crate) label: f32,
-    /// The pill with its icon alone.
+    /// The button with its icon alone.
     pub(crate) icon: f32,
 }
 
-/// The sizes of the toolbar that don't come from its text, in logical pixels at the current
-/// font size.
+/// Where the Toolbar's neighbours of the field lie and the sizes that don't come from text, in
+/// logical pixels from the window's left edge at the current font size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Sizes {
-    /// The width right of the sidebar.
-    pub(crate) room: f32,
-    /// The width over the sidebar that the middle may take, left of `room`, or `None` while
-    /// the sidebar hides. The middle takes it once the folder and the branch are
-    /// at their floors, before an item hides.
-    pub(crate) over_sidebar: Option<f32>,
-    /// The width of the window buttons at the right end, which Ruta draws on Windows. It is
-    /// zero on the other platforms.
-    pub(crate) window_buttons: f32,
-    /// The width a folder that shows keeps at least.
+    /// The middle of the grid, where the field's middle lies.
+    pub(crate) grid_middle: f32,
+    /// Where the sidebar button's box ends.
+    pub(crate) sidebar_button_end: f32,
+    /// Where the buttons at the right end end, or the field at the latest without them.
+    pub(crate) buttons_end: f32,
+    /// The widest the field gets.
+    pub(crate) field_width: f32,
+    /// The least space between the field and a neighbour, and the space between two buttons.
+    pub(crate) spacing: f32,
+    /// The width a folder that shows keeps at least, until the Update button shows its icon.
     pub(crate) folder_floor: f32,
     /// The width a branch that shows keeps at least.
     pub(crate) branch_floor: f32,
-    /// The space between two items of the middle.
+    /// The width of the icon before the folder and before the branch.
+    pub(crate) icon: f32,
+    /// The space between two parts in the field.
     pub(crate) gap: f32,
-    /// The space at the two ends of the middle together.
-    pub(crate) middle_padding: f32,
-    /// The space between two pills.
-    pub(crate) pill_gap: f32,
-    /// The space before the first pill.
-    pub(crate) pills_start: f32,
-    /// The space after the last pill, which the toolbar has only while a pill shows.
-    pub(crate) pills_end: f32,
-    /// The space after the middle, which the toolbar has only while no pill shows.
-    pub(crate) text_end: f32,
+    /// The least space between the field's ends and its text.
+    pub(crate) padding: f32,
+    /// The space between the key caps and the field's right end.
+    pub(crate) key_inset: f32,
 }
 
-/// How the "Commands" label shows.
+/// How a button at the right end shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Commands {
-    /// The label and the palette's key.
-    WithKey,
-    /// The label alone.
-    WithoutKey,
-    /// Nothing.
-    Hidden,
-}
-
-/// How a pill at the right end shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Pill {
-    /// The pill with its label.
+pub(crate) enum ButtonForm {
+    /// The button with its label.
     Label,
-    /// The pill with its icon alone, and the label in a tooltip.
+    /// The button with its icon alone, and the label in a tooltip.
     Icon,
 }
 
-/// What the toolbar shows.
+/// Where the Palette field lies and what it shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Fit {
+pub(crate) struct Field {
+    /// Where the field starts from the window's left edge.
+    pub(crate) left: f32,
+    pub(crate) width: f32,
     /// The width of the folder, or `None` when it hides.
     pub(crate) folder: Option<f32>,
     /// The width of the branch, or `None` when it hides.
     pub(crate) branch: Option<f32>,
-    /// How the "Commands" label shows.
-    pub(crate) commands: Commands,
-    /// How the update pill shows, or `None` while there is no Update.
-    pub(crate) update: Option<Pill>,
-    /// How the notifications pill shows, or `None` while Ruta doesn't offer it.
-    pub(crate) claude_notifications: Option<Pill>,
-    /// How far the middle reaches left over the sidebar, up to `Sizes::over_sidebar`, or
-    /// `None` while it keeps right of the sidebar and centers its items there. A middle that
-    /// reaches starts its items at its left end, so once it reaches all the way, the folder
-    /// starts at the toolbar's inset (`docs/design.md`, Toolbar).
-    pub(crate) over_sidebar: Option<f32>,
+    /// Whether the palette's key shows at the field's right end.
+    pub(crate) key: bool,
 }
 
-impl Fit {
-    /// Whether a pill shows, which gives the toolbar the space after the last pill.
-    pub(crate) fn shows_pill(&self) -> bool {
-        self.update.is_some() || self.claude_notifications.is_some()
-    }
+/// What the Toolbar shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Fit {
+    /// The field, or `None` when it has no room.
+    pub(crate) field: Option<Field>,
+    /// How the Update button shows, or `None` while there is no Update.
+    pub(crate) update: Option<ButtonForm>,
 }
 
-/// How the two pills at the right end show.
+/// The parts of the field that may show besides the folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Pills {
-    update: Pill,
-    /// `None` when the notifications pill hides.
-    claude_notifications: Option<Pill>,
+struct Parts {
+    key: bool,
+    branch: bool,
 }
 
-impl Pills {
-    /// The pills in the order they give up their room: the notifications pill drops its label,
-    /// the notifications pill hides, and then the update pill drops its label.
-    const DROPPING: [Pills; 4] = [
-        Pills {
-            update: Pill::Label,
-            claude_notifications: Some(Pill::Label),
+impl Parts {
+    /// The parts in the order the field gives them up: the key, and then the branch.
+    const GIVING_UP: [Parts; 3] = [
+        Parts {
+            key: true,
+            branch: true,
         },
-        Pills {
-            update: Pill::Label,
-            claude_notifications: Some(Pill::Icon),
+        Parts {
+            key: false,
+            branch: true,
         },
-        Pills {
-            update: Pill::Label,
-            claude_notifications: None,
-        },
-        Pills::FEWEST,
+        Parts::FOLDER,
     ];
 
-    /// The last step of `DROPPING`, which the toolbar keeps however narrow it gets.
-    const FEWEST: Pills = Pills {
-        update: Pill::Icon,
-        claude_notifications: None,
+    /// The folder alone.
+    const FOLDER: Parts = Parts {
+        key: false,
+        branch: false,
     };
-
-    /// The width that the pills of `wanted` take, with the space before, between and after
-    /// them, or the space at the toolbar's end when none shows.
-    fn width(self, wanted: &Wanted, sizes: &Sizes) -> f32 {
-        let width = |widths: Option<PillWidths>, pill: Option<Pill>| {
-            widths.zip(pill).map(|(widths, pill)| match pill {
-                Pill::Label => widths.label,
-                Pill::Icon => widths.icon,
-            })
-        };
-        let shown = [
-            width(wanted.update, Some(self.update)),
-            width(wanted.claude_notifications, self.claude_notifications),
-        ];
-        if shown.iter().all(Option::is_none) {
-            return sizes.text_end;
-        }
-        sizes.pills_start + row_width(shown.into_iter().flatten(), sizes.pill_gap) + sizes.pills_end
-    }
-
-    /// The toolbar's `fit` with these pills, for the pills that `wanted` has.
-    fn shown(self, wanted: &Wanted, fit: Fit) -> Fit {
-        Fit {
-            update: wanted.update.map(|_| self.update),
-            claude_notifications: wanted.claude_notifications.and(self.claude_notifications),
-            ..fit
-        }
-    }
 }
 
 impl Sizes {
-    /// The width of the middle: `room` less the window buttons.
-    fn items_room(&self) -> f32 {
-        self.room - self.window_buttons
+    /// The space at each end of the field outside its text: the key caps with their inset and
+    /// a gap while the key shows, and the padding otherwise. The text sits in the field's
+    /// middle, so both ends take it.
+    fn side(&self, key: Option<f32>) -> f32 {
+        key.map_or(self.padding, |key| self.key_inset + key + self.gap)
     }
 
-    /// The most room the middle takes over the sidebar.
-    fn reach(&self) -> f32 {
-        self.over_sidebar.unwrap_or(0.)
-    }
-
-    /// Whether the middle at `floor_width` fits, with the room over the sidebar.
-    fn middle_fits(&self, floor_width: f32) -> bool {
-        floor_width <= self.items_room() + self.reach()
+    /// The widest the field gets while the buttons at the right end take `buttons`: as wide
+    /// as twice the room from the grid's middle to the nearer neighbour, less the spacing.
+    fn field_room(&self, buttons: f32) -> f32 {
+        let right = if buttons > 0. {
+            self.buttons_end - buttons - self.spacing
+        } else {
+            self.buttons_end
+        };
+        let left = self.sidebar_button_end + self.spacing;
+        let half = (self.grid_middle - left).min(right - self.grid_middle);
+        (2. * half).clamp(0., self.field_width)
     }
 }
 
-/// The toolbar's items that fit in `sizes.room` beside the window buttons. The pills take
-/// their widths first. They give up their room in the order of `Pills::DROPPING` only when
-/// nothing would be left beside them.
+/// What the Toolbar shows of `wanted`. The field keeps its middle on the grid's middle and
+/// narrows from both ends before it comes within the spacing of a neighbour. As it narrows,
+/// the branch and then the folder shorten to their floors, and then it gives up the key and
+/// the branch. Once the folder at its floor doesn't fit, the Update button shows its icon, and
+/// the field shows the folder alone, as short as it must be.
 #[must_use]
 pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
-    let beside = |pills: Pills| Sizes {
-        room: sizes.room - pills.width(wanted, sizes),
-        ..*sizes
+    let (label, icon) = match wanted.update {
+        Some(_) => (Some(ButtonForm::Label), Some(ButtonForm::Icon)),
+        None => (None, None),
     };
-    let [labels, dropping @ ..] = Pills::DROPPING;
-    let room = beside(labels);
-    if empty_middle_fits(wanted, &room) {
-        return labels.shown(wanted, fit_items(wanted, &room));
+    let width = |form: Option<ButtonForm>| sizes.field_room(buttons_width(wanted, sizes, form));
+    if let Some(field) = fitting_field(wanted, sizes, width(label)) {
+        return Fit {
+            field: Some(field),
+            update: label,
+        };
     }
-    // The room an icon gives back would bring back items that hid before its label.
-    let pills = dropping
+    // The room an icon gives back would bring back parts that hid before its label.
+    let width = width(icon);
+    Fit {
+        field: (width > 0.).then(|| place(wanted, sizes, width, Parts::FOLDER, Floors::Not)),
+        update: icon,
+    }
+}
+
+/// The field `width` wide with the most parts whose text fits at its floors, or `None` when
+/// not even the folder at its floor fits.
+fn fitting_field(wanted: &Wanted, sizes: &Sizes, width: f32) -> Option<Field> {
+    Parts::GIVING_UP
         .into_iter()
-        .find(|&pills| empty_middle_fits(wanted, &beside(pills)))
-        .unwrap_or(Pills::FEWEST);
-    pills.shown(
-        wanted,
-        place(wanted, &beside(pills), Middle::NOTHING, Reach::All),
+        .find(|&parts| {
+            let key = wanted.key.filter(|_| parts.key);
+            let floors = text_width(
+                [
+                    wanted.folder.map(|folder| folder.min(sizes.folder_floor)),
+                    wanted
+                        .branch
+                        .filter(|_| parts.branch)
+                        .map(|branch| branch.min(sizes.branch_floor)),
+                ],
+                sizes,
+            );
+            floors + 2. * sizes.side(key) <= width
+        })
+        .map(|parts| place(wanted, sizes, width, parts, Floors::Kept))
+}
+
+/// Whether a text shortens only down to its floor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Floors {
+    Kept,
+    Not,
+}
+
+/// The field `width` wide with `parts`. The branch and then the folder give up what the text
+/// needs beyond the room, down to their floors while `floors` keeps them.
+fn place(wanted: &Wanted, sizes: &Sizes, width: f32, parts: Parts, floors: Floors) -> Field {
+    let key = wanted.key.filter(|_| parts.key);
+    let branch = wanted.branch.filter(|_| parts.branch);
+    let room = width - 2. * sizes.side(key);
+    let excess = (text_width([wanted.folder, branch], sizes) - room).max(0.);
+    let floor = |text: f32, floor: f32| match floors {
+        Floors::Kept => text.min(floor),
+        Floors::Not => 0.,
+    };
+    let branch_cut = branch.map_or(0., |branch| {
+        excess.min(branch - floor(branch, sizes.branch_floor))
+    });
+    let folder_cut = wanted.folder.map_or(0., |folder| {
+        (excess - branch_cut).min(folder - floor(folder, sizes.folder_floor))
+    });
+    Field {
+        left: sizes.grid_middle - width / 2.,
+        width,
+        folder: wanted
+            .folder
+            .map(|folder| folder - folder_cut)
+            .filter(|&folder| folder > 0.),
+        branch: branch.map(|branch| branch - branch_cut),
+        key: key.is_some(),
+    }
+}
+
+/// The width of the field's text: an icon and a gap before each of `texts` that shows, and a
+/// gap between them.
+fn text_width(texts: [Option<f32>; 2], sizes: &Sizes) -> f32 {
+    row_width(
+        texts
+            .into_iter()
+            .flatten()
+            .map(|text| sizes.icon + sizes.gap + text),
+        sizes.gap,
     )
 }
 
-/// Whether the empty middle fits in `sizes.room` and the room over the sidebar.
-fn empty_middle_fits(wanted: &Wanted, sizes: &Sizes) -> bool {
-    sizes.middle_fits(Middle::NOTHING.floor_width(wanted, sizes))
-}
-
-/// The items of the middle that fit in `sizes.room`, beside the window buttons and the pills.
-fn fit_items(wanted: &Wanted, sizes: &Sizes) -> Fit {
-    let fits = |middle: Middle| sizes.middle_fits(middle.floor_width(wanted, sizes));
-    if fits(Middle::ALL) {
-        return place(wanted, sizes, Middle::ALL, Reach::AsNeeded);
-    }
-    let middle = Middle::HIDING
-        .into_iter()
-        .find(|&middle| fits(middle))
-        .unwrap_or(Middle::NOTHING);
-    place(wanted, sizes, middle, Reach::All)
-}
-
-/// How far the middle reaches over the sidebar.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Reach {
-    /// As far as the middle needs once the branch and the folder are at their floors.
-    AsNeeded,
-    /// All the way to the toolbar's inset, once the middle hides an item.
-    All,
-}
-
-/// The items of the middle that the toolbar may show.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Middle {
-    folder: bool,
-    branch: bool,
-    commands: Commands,
-}
-
-impl Middle {
-    /// Every item of the middle.
-    const ALL: Middle = Middle {
-        folder: true,
-        branch: true,
-        commands: Commands::WithKey,
-    };
-
-    /// The middle with fewer and fewer items, in the order the toolbar hides them.
-    const HIDING: [Middle; 4] = [
-        Middle {
-            folder: true,
-            branch: false,
-            commands: Commands::WithKey,
-        },
-        Middle {
-            folder: false,
-            branch: false,
-            commands: Commands::WithKey,
-        },
-        Middle {
-            folder: false,
-            branch: false,
-            commands: Commands::WithoutKey,
-        },
-        Middle::NOTHING,
-    ];
-
-    /// The middle with no items, the last step of `HIDING`.
-    const NOTHING: Middle = Middle {
-        folder: false,
-        branch: false,
-        commands: Commands::Hidden,
-    };
-
-    /// The widths of the folder, the branch and the "Commands" label that show, with all
-    /// the room they want.
-    fn wanted(self, wanted: &Wanted) -> [Option<f32>; 3] {
-        let commands = match self.commands {
-            Commands::WithKey => Some(wanted.commands + wanted.commands_key),
-            Commands::WithoutKey => Some(wanted.commands),
-            Commands::Hidden => None,
-        };
-        [
-            wanted.folder.filter(|_| self.folder),
-            wanted.branch.filter(|_| self.branch),
-            commands,
-        ]
-    }
-
-    /// The width of the middle with the folder and the branch at their floors.
-    fn floor_width(self, wanted: &Wanted, sizes: &Sizes) -> f32 {
-        let [folder, branch, commands] = self.wanted(wanted);
-        let items = [
-            folder.map(|folder| folder.min(sizes.folder_floor)),
-            branch.map(|branch| branch.min(sizes.branch_floor)),
-            commands,
-        ];
-        middle_width(items, sizes)
-    }
-}
-
-/// The width of the middle with the items that show.
-fn middle_width(items: [Option<f32>; 3], sizes: &Sizes) -> f32 {
-    sizes.middle_padding + row_width(items.into_iter().flatten(), sizes.gap)
-}
-
-/// The toolbar with the items of `middle`. The branch and then the folder give up what the
-/// middle needs beyond its room, each down to its floor. With `Reach::AsNeeded` the middle
-/// then takes the rest from over the sidebar, and with `Reach::All` that room counts as the
-/// middle's from the start.
-fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, reach: Reach) -> Fit {
-    let items = middle.wanted(wanted);
-    let [folder, branch, _] = items;
-    let width = middle_width(items, sizes);
-    let reached = match reach {
-        Reach::AsNeeded => 0.,
-        Reach::All => sizes.reach(),
-    };
-    let room = sizes.items_room() + reached;
-    let excess = (width - room).max(0.);
-    let branch_cut = branch.map_or(0., |branch| {
-        excess.min(branch - branch.min(sizes.branch_floor))
+/// The width that the buttons at the right end take with the Update button in `form`, with
+/// the spacing between them.
+fn buttons_width(wanted: &Wanted, sizes: &Sizes, form: Option<ButtonForm>) -> f32 {
+    let update = wanted.update.zip(form).map(|(widths, form)| match form {
+        ButtonForm::Label => widths.label,
+        ButtonForm::Icon => widths.icon,
     });
-    let folder_cut = folder.map_or(0., |folder| {
-        (excess - branch_cut).min(folder - folder.min(sizes.folder_floor))
-    });
-    Fit {
-        folder: folder.map(|folder| folder - folder_cut),
-        branch: branch.map(|branch| branch - branch_cut),
-        commands: middle.commands,
-        update: None,
-        claude_notifications: None,
-        over_sidebar: match reach {
-            Reach::AsNeeded => {
-                let needed = excess - branch_cut - folder_cut;
-                sizes
-                    .over_sidebar
-                    .filter(|_| needed > 0.)
-                    .map(|most| needed.min(most))
-            }
-            Reach::All => sizes.over_sidebar,
-        },
-    }
+    row_width(
+        [wanted.notifications, update].into_iter().flatten(),
+        sizes.spacing,
+    )
 }
 
 /// The width of items in a row with `gap` between each two.

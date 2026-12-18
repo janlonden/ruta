@@ -209,7 +209,7 @@ fn rest_on_first_link(
 }
 
 #[test]
-fn the_commands_label_keeps_its_key_while_a_links_tooltip_shows() {
+fn the_palette_field_keeps_its_key_while_a_links_tooltip_shows() {
     let mut app = app_with_real_text();
     let (still, _window, _at, mut cx) = rest_on_first_link(
         "markdown-link-tooltip",
@@ -224,7 +224,7 @@ fn the_commands_label_keeps_its_key_while_a_links_tooltip_shows() {
 // the window again after that, so this test passes without the fix too, and guards the end
 // state.
 #[test]
-fn the_commands_label_keeps_its_key_after_a_link_to_a_missing_file() {
+fn the_palette_field_keeps_its_key_after_a_link_to_a_missing_file() {
     let mut app = app_with_real_text();
     let (still, window, at, mut cx) = rest_on_first_link(
         "markdown-link-missing-key",

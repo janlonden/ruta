@@ -444,7 +444,7 @@ pub(crate) struct Saved {
     #[serde(default)]
     pub(crate) font_size_change: i32,
     /// Whether the user answered "Not now" to Ruta's offer to turn on Claude Code's
-    /// notifications, which hides the notifications pill for good (`docs/design.md`, Claude
+    /// notifications, which hides the Notifications button for good (`docs/design.md`, Claude
     /// Code's notifications). The key keeps the name from the offer of Claude Code's bell, so
     /// that answer counts too, because it was to the same question about Claude Code. Files
     /// from before it was saved have none, which means no answer.
