@@ -1,4 +1,4 @@
-//! The update pill at the right end of the toolbar and what the palette's entries of an Update
+//! The Update button at the right end of the toolbar and what the palette's entries of an Update
 //! do (`docs/design.md`, Updates). This module is in the shell.
 
 use gpui::{App, Context, IntoElement, MouseButton, SharedString, Window, prelude::*};
@@ -6,26 +6,26 @@ use gpui::{App, Context, IntoElement, MouseButton, SharedString, Window, prelude
 use super::{RutaWindow, home_folder};
 use crate::command::Platform;
 use crate::shell_program::Shell;
-use crate::toolbar::Pill;
+use crate::toolbar::ButtonForm;
 use crate::update;
 use crate::updates;
 
 impl RutaWindow {
-    /// The update pill, with `label` or, as `pill` says, its icon and `label` in a tooltip. A
+    /// The Update button, with `label` or, as `form` says, its icon and `label` in a tooltip. A
     /// click on it installs the Update, or restarts Ruta once an install changed the program
     /// file.
-    pub(super) fn render_update_pill(
+    pub(super) fn render_update_button(
         label: SharedString,
-        pill: Pill,
+        form: ButtonForm,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let buttons = super::toolbar::update_buttons(&label);
-        Self::render_pill("update-pill", label.clone(), &buttons, pill, cx)
-            .debug_selector(move || format!("update-pill: {label}"))
+        Self::render_toolbar_button("update-button", label.clone(), &buttons, form, cx)
+            .debug_selector(move || format!("update-button: {label}"))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| {
-                    // The toolbar under the pill would start to move the window.
+                    // The Toolbar under the button would start to move the window.
                     cx.stop_propagation();
                     if let Some(target) = updates::offer(cx).map(|offer| offer.target()) {
                         this.run(target, window, cx);
@@ -34,7 +34,7 @@ impl RutaWindow {
             )
     }
 
-    /// Installs the Update, from a click on the update pill or the palette's "Install Ruta":
+    /// Installs the Update, from a click on the Update button or the palette's "Install Ruta":
     /// opens the terminal "Update Ruta", which splits the focused terminal, and types the
     /// install command into its shell (`docs/design.md`, Updates). While the terminal that
     /// this window opened for the install is open, it focuses that terminal instead.

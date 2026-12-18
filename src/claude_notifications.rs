@@ -46,9 +46,9 @@ pub(crate) fn start_at(path: PathBuf, cx: &mut App) {
 }
 
 /// Reads the settings file again once a terminal starts Claude Code, so a change made outside
-/// Ruta counts, and then lets the toolbar show the notifications pill while the file offers
+/// Ruta counts, and then lets the toolbar show the Notifications button while the file offers
 /// the hook.
-/// The pill waits for the read, so it doesn't show for a key set by hand since the last read.
+/// The button waits for the read, so it doesn't show for a key set by hand since the last read.
 pub(crate) fn claude_code_started(cx: &mut App) {
     read(Offer::claude_code_started, cx);
 }
@@ -85,9 +85,9 @@ fn offer_is(question: impl FnOnce(&Offer) -> bool, cx: &App) -> bool {
         .is_some_and(|notifications| question(&notifications.offer))
 }
 
-/// Whether the toolbar shows the notifications pill.
-pub(crate) fn shows_pill(cx: &App) -> bool {
-    offer_is(Offer::shows_pill, cx)
+/// Whether the toolbar shows the Notifications button.
+pub(crate) fn shows_button(cx: &App) -> bool {
+    offer_is(Offer::shows_button, cx)
 }
 
 /// Whether the palette offers to turn on Claude Code's notifications.
@@ -129,7 +129,7 @@ fn buttons() -> [PromptButton; 2] {
 }
 
 /// Asks the question, and after "Turn on" adds Ruta's hook to the file off the main thread.
-/// "Not now" hides the notifications pill for good, and the state file keeps it from the next
+/// "Not now" hides the Notifications button for good, and the state file keeps it from the next
 /// save.
 pub(crate) fn ask(window: &mut Window, cx: &mut App) {
     let Some(path) = path(cx) else {

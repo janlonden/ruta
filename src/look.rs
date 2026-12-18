@@ -23,8 +23,8 @@ use crate::{font_size, settings, theme_trial};
 pub(crate) mod parts;
 
 pub(crate) use parts::{
-    Button, ButtonWeight, CapsOn, Icon, control_height, key_caps, key_caps_width,
-    plain_button_inset,
+    Button, ButtonWeight, CapsOn, Icon, control_height, icon_size, key_caps, key_caps_inset,
+    key_caps_width, plain_button_inset,
 };
 
 /// The height of a line of terminal text, as a multiple of the font size.
@@ -91,14 +91,6 @@ const SIDEBAR_BUTTON_GAP: f32 = PADDING;
 /// macOS 26 and later draw buttons 14 pixels wide, with 23 pixels from one button's left edge
 /// to the next. Earlier versions draw smaller buttons, which leaves a wider gap after them.
 const WINDOW_BUTTONS_SPAN: f32 = 60.;
-/// How far the toolbar's content starts from the left edge on macOS, where the system draws
-/// the close, minimize and zoom buttons over the toolbar. The zoom button gets the same space
-/// after it as the items of the toolbar have between them.
-pub(crate) const TOOLBAR_INSET_MACOS: f32 = WINDOW_BUTTONS_X + WINDOW_BUTTONS_SPAN + BAR_ITEM_GAP;
-/// How far the toolbar's content starts from the left edge where no window buttons sit at its
-/// left end: in macOS full screen, on Linux and on Windows. The folder then may start where
-/// the content of the sidebar's entries starts (`docs/design.md`, Look).
-pub(crate) const TOOLBAR_INSET: f32 = SIDEBAR_INSET + ENTRY_PADDING;
 /// The width of each of the minimize, maximize and close buttons that Ruta draws at the
 /// toolbar's right end on Windows, as Windows 11 draws them in a title bar.
 pub(crate) const WINDOW_BUTTON_WIDTH: f32 = 46.;
@@ -113,20 +105,8 @@ pub(crate) const WINDOW_BUTTON_FONT: &str = "Segoe Fluent Icons";
 pub(crate) const CLOSE_BUTTON_HOVER: Rgb = crate::colors::rgb(0x00c4_2b1c);
 /// The glyph of the close button under the pointer, white on the red as in Windows 11.
 pub(crate) const CLOSE_BUTTON_HOVER_GLYPH: Rgb = crate::colors::rgb(0x00ff_ffff);
-/// The space between the items of a row at the top: the items in the middle of the toolbar,
-/// and the field and the labels of a terminal's search row.
+/// The space between the field and the labels of a terminal's search row.
 pub(crate) const BAR_ITEM_GAP: f32 = 20.;
-/// The space at the ends of each part of the toolbar: at both ends of the middle and of the
-/// pills. Two items of neighbouring parts
-/// are then as far apart as two items of one part (`docs/design.md`, Toolbar).
-pub(crate) const BAR_PART_PADDING: f32 = BAR_ITEM_GAP / 2.;
-/// The space between the last pill's box and the toolbar's right end. It is how far the
-/// terminals' boxes are from the window's right edge, so the pill's box ends where theirs end
-/// (`docs/design.md`, Toolbar).
-pub(crate) const TOOLBAR_END_INSET: f32 = 2. * GAP;
-/// The space after the toolbar's last part while no pill shows. With that part's
-/// `BAR_PART_PADDING`, its last text ends where a pill's text would end.
-pub(crate) const TOOLBAR_TEXT_END: f32 = TOOLBAR_END_INSET + PADDING - BAR_PART_PADDING;
 /// The widest a minimized terminal's title shows whole on the Shelf at the default font
 /// size: 24 characters of SF Mono at 12 pixels, which are 178.03 wide.
 pub(crate) const MINIMIZED_TITLE_MAX_WIDTH: f32 = 179.;
@@ -135,10 +115,12 @@ pub(crate) const MINIMIZED_TITLE_MAX_WIDTH: f32 = 179.;
 /// a cut title shows 22 characters and the ellipsis, as Jan chose from variant A of the
 /// terminal chrome prototype.
 pub(crate) const MINIMIZED_TITLE_CUT_WIDTH: f32 = 171.;
-/// The width the toolbar keeps of the folder before it hides it, at the default font size:
+/// The widest the Palette field gets, at the default font size.
+pub(crate) const PALETTE_FIELD_WIDTH: f32 = 400.;
+/// The width the Palette field keeps of the folder, at the default font size:
 /// 12 characters of SF Mono at 12 pixels, which are 89.02 wide.
 pub(crate) const FOLDER_FLOOR: f32 = 90.;
-/// The width the toolbar keeps of the branch before it hides it, at the default font size:
+/// The width the Palette field keeps of the branch before it hides it, at the default font size:
 /// 16 characters of SF Mono at 12 pixels, which are 118.69 wide.
 pub(crate) const BRANCH_FLOOR: f32 = 119.;
 /// The width and height of a terminal's mark.
@@ -301,10 +283,6 @@ const TOOLTIP_PADDING_X: f32 = PADDING;
 /// The space around a tooltip, which keeps it off the pointer. It is Kit's `m_3`, which GPUI
 /// counts from the pointer.
 const TOOLTIP_MARGIN: f32 = 12.;
-/// What the notifications button shows in place of its label in a narrow toolbar: the dot of
-/// the attention mark, which Claude Code's notifications bring. SF Mono has the glyph, and a
-/// font without it gets it from the platform's fallback (`docs/design.md`, Look).
-pub(crate) const NOTIFICATIONS_PILL_ICON: &str = "●";
 /// The space between a file's name and its folder: in a row of the file search and in a heading
 /// of the search in files. A sidebar entry keeps `PART_GAP`
 /// between them, because the sidebar is narrow (`docs/design.md`, Look).
@@ -784,7 +762,7 @@ pub(crate) fn sidebar_indent(cx: &App) -> f32 {
 
 /// Where the sidebar button's box starts from the window's left edge: after the window buttons
 /// on macOS, and elsewhere where its icon sits one inset from the edge.
-fn sidebar_button_x(window_buttons: bool, cx: &App) -> f32 {
+pub(crate) fn sidebar_button_x(window_buttons: bool, cx: &App) -> f32 {
     if window_buttons {
         WINDOW_BUTTONS_X + WINDOW_BUTTONS_SPAN + SIDEBAR_BUTTON_GAP
     } else {
@@ -892,14 +870,8 @@ pub(crate) fn option_label(is_current: bool, theme: &Theme) -> Div {
     }
 }
 
-/// What `key` adds after the label of `action_label`, with the space before it, or zero
-/// without a key.
-pub(crate) fn key_width(key: Option<&KeyLabel>, window: &Window, cx: &App) -> f32 {
-    key.map_or(0., |key| PART_GAP + key_caps_width(key, window, cx))
-}
-
-/// A label in dim text with its key caps after it, which a click runs: the toolbar's
-/// "Commands" label and the close of a terminal's search row.
+/// A label in dim text with its key caps after it, which a click runs: the close of a
+/// terminal's search row.
 pub(crate) fn action_label(
     label: impl IntoElement,
     key: Option<&KeyLabel>,

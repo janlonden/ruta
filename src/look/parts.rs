@@ -166,6 +166,20 @@ fn fill(share: f32, cx: &App) -> Hsla {
     hsla(theme(cx).foreground).opacity(share)
 }
 
+/// The box of a field a control high, which a click opens something from: a gray control's
+/// fill, its stronger fill under the pointer, and its corner. The caller adds its width and
+/// what it shows, as the Palette field does.
+pub(crate) fn field(cx: &App) -> Div {
+    let hover = fill(STRONG_FILL_SHARE, cx);
+    div()
+        .flex_none()
+        .h(px(control_height(cx)))
+        .rounded(px(CONTROL_CORNER))
+        .cursor_pointer()
+        .bg(fill(FILL_SHARE, cx))
+        .hover(move |style| style.bg(hover))
+}
+
 /// The four weights of a button (`docs/design.md`, Look).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ButtonWeight {
@@ -205,6 +219,17 @@ impl<'a> Button<'a> {
         Button {
             weight,
             icon: Some(icon),
+            label: None,
+            key: None,
+        }
+    }
+
+    /// A square button of `weight` with nothing in it. The caller adds what it shows, as the
+    /// Notifications button adds the attention mark.
+    pub(crate) fn square(weight: ButtonWeight) -> Self {
+        Button {
+            weight,
+            icon: None,
             label: None,
             key: None,
         }

@@ -105,8 +105,12 @@ The mark on a **Terminal** whose program asked for attention, until the terminal
 _Avoid_: Alert, bell, badge, urgent, notification
 
 **Toolbar**:
-The row at the top of the window with the **Focused terminal**'s folder and branch, and the **Update pill** and the **Notifications pill** while they show. On Windows it ends in the minimize, maximize and close buttons that Ruta draws.
+The row at the top of the window with the sidebar button, the **Palette field**, and the **Notifications button** and the **Update button** while they show. On Windows it ends in the minimize, maximize and close buttons that Ruta draws.
 _Avoid_: Title bar, header, tab bar
+
+**Palette field**:
+The field in the middle of the **Toolbar**, on the middle of the **Grid**. It shows the **Focused terminal**'s folder and branch and the key of the **Command palette**, and a click on it opens the **Command palette**.
+_Avoid_: Omni field, search bar, address bar
 
 **Shelf**:
 The row under the **Grid** that holds one entry per minimized terminal, as many as fit, and counts the rest. It shows only while a terminal is minimized.
@@ -196,10 +200,10 @@ _Avoid_: Upgrade, new version
 The copy of Ruta that the install command put in place. A build from source is not one, and only an installed Ruta looks for an **Update**.
 _Avoid_: Release build, app (on its own)
 
-**Update pill**:
-The pill at the right end of the **Toolbar** that offers an **Update**, and "Restart Ruta" once an install changed the program file of the running Ruta, with or without an **Update**. Only an **Installed Ruta** shows it, and `check-for-updates = false` hides it.
-_Avoid_: Update mark, update button, badge
+**Update button**:
+The tinted button at the right end of the **Toolbar** that offers an **Update**, and "Restart Ruta" once an install changed the program file of the running Ruta, with or without an **Update**. Only an **Installed Ruta** shows it, and `check-for-updates = false` hides it.
+_Avoid_: Update pill, update mark, badge
 
-**Notifications pill**:
-The pill after the **Update pill** that offers to turn on Claude Code's notifications in Ruta, which adds a Notification hook to Claude Code's settings. It shows once a **Terminal** has run Claude Code while the key `preferredNotifChannel` in Claude Code's settings is missing or `auto` and the hook isn't there. "Not now" hides it for good, and so does a "Not now" to the bell pill of Ruta 0.5.0.
-_Avoid_: Bell pill, Claude pill, Claude Code pill
+**Notifications button**:
+The button left of the **Update button** that offers to turn on Claude Code's notifications in Ruta, which adds a Notification hook to Claude Code's settings. It shows the **Attention mark**'s dot and has its label in a tooltip. It shows once a **Terminal** has run Claude Code while the key `preferredNotifChannel` in Claude Code's settings is missing or `auto` and the hook isn't there. "Not now" hides it for good, and so does a "Not now" to the bell pill of Ruta 0.5.0.
+_Avoid_: Notifications pill, bell pill, Claude pill, Claude Code pill

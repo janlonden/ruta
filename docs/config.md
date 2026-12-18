@@ -30,7 +30,7 @@ shell-integration = false
 scrollback = 50000
 ```
 
-`check-for-updates` is `true` by default. A release build of Ruta then asks GitHub at launch and every 24 hours whether a newer release exists, and shows an update pill when one does. A build from source never asks. `false` turns the checks off, and Ruta then makes no request at all. A change applies when Ruta reloads the file. The settings sheet shows it too.
+`check-for-updates` is `true` by default. A release build of Ruta then asks GitHub at launch and every 24 hours whether a newer release exists, and shows the Update button in the toolbar when one does. A build from source never asks. `false` turns the checks off, and Ruta then makes no request at all. A change applies when Ruta reloads the file. The settings sheet shows it too.
 
 ```toml
 check-for-updates = false

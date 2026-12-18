@@ -72,7 +72,7 @@ pub(crate) struct RutaWindow {
     /// The minimized terminals' titles as the Shelf shows them.
     shown_titles: minimized::ShownTitles,
     /// The terminal that this window opened for the install of an Update. A click on the
-    /// update pill focuses it while it is open. A terminal with the same rename is not it,
+    /// Update button focuses it while it is open. A terminal with the same rename is not it,
     /// such as one the user renamed or one a launch restored (`docs/design.md`, Updates).
     install_terminal: Option<TerminalId>,
     /// What the status poll keeps from one round to the next.
@@ -920,7 +920,7 @@ impl RutaWindow {
 
     /// Runs an entry of the palette from where the keyboard returned when the palette closed,
     /// so that a command reaches the same handler as its key would there: the terminal's, the
-    /// sidebar's, the preview's, the window's or the app's. A click on the update pill runs its
+    /// sidebar's, the preview's, the window's or the app's. A click on the Update button runs its
     /// offer here too.
     fn run(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         match target {

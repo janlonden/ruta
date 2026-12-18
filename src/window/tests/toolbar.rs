@@ -1,23 +1,25 @@
-//! The toolbar's items fit in the window with a long branch, the middle reaches over the
-//! sidebar before it cuts the folder or the branch, two neighbouring items of a full toolbar
-//! are one gap apart, and the last pill ends where the rightmost terminal ends. The window lays
-//! out with the real text system, so the text has its real widths.
+//! The Toolbar's parts at font size 12 and 16, with the sidebar shown and hidden: the Palette
+//! field's middle is the grid's middle, the Update button ends where the grid ends, and the
+//! sidebar button, the field and the Update button share one top and one height with 8 above
+//! and below. No part overlaps another or passes the window's edges at any width, and the
+//! field's key stays while something draws over the window.
 
 use gpui::{Bounds, Modifiers, TestAppContext, TestDispatcher};
 
+use super::system::{SIZES, set_font_size};
 use super::*;
+use crate::actions::ToggleSidebar;
 
-/// A branch longer than any toolbar has room for.
+/// A branch longer than any field has room for.
 const LONG_BRANCH: &str =
     "feature/ABC-1234-make-the-toolbar-handle-very-long-branch-names-gracefully";
 
-/// The debug selectors of the toolbar's items, from left to right.
-const ITEMS: [&str; 5] = [
-    "toolbar-folder",
-    "toolbar-branch",
-    "commands-label",
-    "update-pill",
-    "notifications-pill",
+/// The debug selectors of the Toolbar's parts, from left to right.
+const PARTS: [&str; 4] = [
+    "sidebar-button",
+    "palette-field",
+    "notifications-button",
+    "update-button",
 ];
 
 /// A test app whose windows lay text out with the platform's fonts, as the app does.
@@ -37,7 +39,7 @@ fn crowded_window(
     } else {
         open_without_sidebar(&repo, cx)
     };
-    wait_for("the toolbar shows the branch", &mut cx, |cx| {
+    wait_for("the field shows the branch", &mut cx, |cx| {
         window
             .read_with(cx, |this, cx| {
                 this.branch_label(cx).map(AsRef::as_ref) == Some(LONG_BRANCH)
@@ -47,19 +49,19 @@ fn crowded_window(
     (window, cx)
 }
 
-/// The toolbar's items that show at `width`, with their bounds, from left to right.
-fn items_at(width: f32, cx: &mut VisualTestContext) -> Vec<(&'static str, Bounds<Pixels>)> {
+/// The Toolbar's parts that show at `width`, with their bounds, from left to right.
+fn parts_at(width: f32, cx: &mut VisualTestContext) -> Vec<(&'static str, Bounds<Pixels>)> {
     cx.simulate_resize(size(px(width), px(600.)));
     cx.run_until_parked();
-    let mut items: Vec<_> = ITEMS
+    let mut parts: Vec<_> = PARTS
         .into_iter()
-        .filter_map(|item| cx.debug_bounds(item).map(|bounds| (item, bounds)))
+        .filter_map(|part| cx.debug_bounds(part).map(|bounds| (part, bounds)))
         .collect();
-    items.sort_by(|(_, a), (_, b)| f32::from(a.left()).total_cmp(&f32::from(b.left())));
-    items
+    parts.sort_by(|(_, a), (_, b)| f32::from(a.left()).total_cmp(&f32::from(b.left())));
+    parts
 }
 
-/// Sets an Update, as a check would, so the toolbar has the update pill.
+/// Sets an Update, as a check would, so the Toolbar has the Update button.
 fn find_update(cx: &mut VisualTestContext) {
     cx.update(|_, cx| {
         crate::updates::set_update(Some(crate::update::Update::example()), cx);
@@ -67,7 +69,7 @@ fn find_update(cx: &mut VisualTestContext) {
 }
 
 /// Offers the hook with a missing settings file and starts Claude Code as a terminal would, so
-/// the toolbar has the notifications pill.
+/// the Toolbar has the Notifications button.
 fn offer_claude_notifications(cx: &mut VisualTestContext) {
     let path = testing::folder("toolbar-claude-notifications").join("settings.json");
     cx.update(|_, cx| {
@@ -77,10 +79,10 @@ fn offer_claude_notifications(cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// Checks that no two of the toolbar's items overlap and none passes the window's edges at
-/// each width, with the update pill when `update` and the notifications pill when
-/// `claude_notifications`.
-fn assert_items_fit(sidebar: bool, update: bool, claude_notifications: bool) {
+/// Checks that no part of the Toolbar passes the window's edges at each width, and that the
+/// field is at least 8 from its neighbours and the buttons 8 apart, with the Update button when
+/// `update` and the Notifications button when `claude_notifications`.
+fn assert_parts_fit(sidebar: bool, update: bool, claude_notifications: bool) {
     let mut app = app_with_real_text();
     let (_window, mut cx) = crowded_window(sidebar, &mut app);
     if update {
@@ -89,231 +91,140 @@ fn assert_items_fit(sidebar: bool, update: bool, claude_notifications: bool) {
     if claude_notifications {
         offer_claude_notifications(&mut cx);
     }
-    for width in [400., 800., 1800.] {
-        let items = items_at(width, &mut cx);
-        for (item, bounds) in &items {
+    for width in [400., 600., 800., 1100., 1800.] {
+        let parts = parts_at(width, &mut cx);
+        for (part, bounds) in &parts {
             assert!(
                 f32::from(bounds.left()) >= 0. && f32::from(bounds.right()) <= width,
-                "{item} passes the edge at {width}: {bounds:?}"
+                "{part} passes the edge at {width}: {bounds:?}"
             );
         }
-        for pair in items.windows(2) {
-            let [(left_item, left), (right_item, right)] = pair else {
+        for pair in parts.windows(2) {
+            let [(left_part, left), (right_part, right)] = pair else {
                 unreachable!("windows(2) gives pairs");
             };
+            // The layout rounds each edge to a device pixel, half a pixel on the test's screen.
             assert!(
-                left.right() <= right.left(),
-                "{left_item} overlaps {right_item} at {width}: {left:?} and {right:?}"
+                f32::from(right.left() - left.right()) >= 8. - 1.,
+                "{left_part} is within 8 of {right_part} at {width}: {left:?} and {right:?}"
             );
         }
     }
 }
 
 #[test]
-fn the_toolbar_items_fit_beside_the_sidebar_at_every_width() {
-    assert_items_fit(true, false, false);
+fn the_toolbars_parts_fit_beside_the_sidebar_at_every_width() {
+    assert_parts_fit(true, false, false);
 }
 
 #[test]
-fn the_toolbar_items_fit_without_the_sidebar_at_every_width() {
-    assert_items_fit(false, false, false);
+fn the_toolbars_parts_fit_without_the_sidebar_at_every_width() {
+    assert_parts_fit(false, false, false);
 }
 
 #[test]
-fn the_toolbar_items_and_the_update_pill_fit_at_every_width() {
-    assert_items_fit(true, true, false);
-    assert_items_fit(false, true, false);
+fn the_toolbars_parts_and_both_buttons_fit_at_every_width() {
+    assert_parts_fit(true, true, true);
+    assert_parts_fit(false, true, true);
 }
 
-#[test]
-fn the_toolbar_items_and_both_pills_fit_at_every_width() {
-    assert_items_fit(true, true, true);
-    assert_items_fit(false, true, true);
-}
-
-/// At font size 16 in a window 1100 wide, the notifications pill leaves the middle less room
-/// right of the sidebar than the folder and the branch keep at their floors. The space over
-/// the sidebar right of its labels holds them, so neither hides.
-#[test]
-fn the_folder_and_the_branch_take_the_room_over_the_sidebar_before_they_hide() {
-    let mut app = app_with_real_text();
-    let repo = testing::repo("toolbar-over-sidebar", &[("a.txt", "a\n")]);
-    let (window, mut cx) = open(&repo, &mut app);
-    wait_for("the toolbar has the branch", &mut cx, |cx| {
-        window
-            .read_with(cx, |this, cx| this.branch_label(cx).is_some())
-            .unwrap()
-    });
-    cx.update(|_, cx| settings::set_font_size_change(4, cx));
-    offer_claude_notifications(&mut cx);
-    let items = items_at(1100., &mut cx);
-    let shown: Vec<&str> = items.iter().map(|(item, _)| *item).collect();
-    assert_eq!(
-        shown,
-        [
-            "toolbar-folder",
-            "toolbar-branch",
-            "commands-label",
-            "notifications-pill",
-        ]
-    );
-    for pair in items.windows(2) {
-        let [(left_item, left), (right_item, right)] = pair else {
-            unreachable!("windows(2) gives pairs");
-        };
-        assert!(
-            left.right() <= right.left(),
-            "{left_item} overlaps {right_item}: {left:?} and {right:?}"
-        );
-    }
-}
-
-/// In a full toolbar, with the sidebar at its least width and both pills,
-/// two neighbouring items are `BAR_ITEM_GAP` apart, in one part and across two parts
-/// (`docs/design.md`, Toolbar).
-#[test]
-fn neighbouring_items_of_a_full_toolbar_are_one_gap_apart() {
-    let mut app = app_with_real_text();
-    let (_window, mut cx) = crowded_window(true, &mut app);
-    find_update(&mut cx);
-    offer_claude_notifications(&mut cx);
-    cx.update(|_, cx| settings::set_sidebar_width(Some(1), cx));
-    let items = items_at(1400., &mut cx);
-    let shown: Vec<&str> = items.iter().map(|(item, _)| *item).collect();
-    assert_eq!(
-        shown,
-        [
-            "toolbar-folder",
-            "toolbar-branch",
-            "commands-label",
-            "update-pill",
-            "notifications-pill",
-        ]
-    );
-    for pair in items.windows(2) {
-        let [(left_item, left), (right_item, right)] = pair else {
-            unreachable!("windows(2) gives pairs");
-        };
-        let left_end = f32::from(left.right());
-        let expected = look::BAR_ITEM_GAP;
-        let gap = f32::from(right.left()) - left_end;
-        // The layout rounds each edge to a device pixel, half a pixel on the test's screen.
-        assert!(
-            (gap - expected).abs() <= 1.,
-            "{left_item} to {right_item} is {gap}, not {expected}: {items:?}"
-        );
-    }
-}
-
-#[test]
-fn the_notifications_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_label() {
-    let mut app = app_with_real_text();
-    let (_window, mut cx) = crowded_window(false, &mut app);
-    find_update(&mut cx);
-    offer_claude_notifications(&mut cx);
-    // A pill that hides has the width 0.
-    let width = |item: &str, items: &[(&str, Bounds<Pixels>)]| {
-        items
-            .iter()
-            .find(|(shown, _)| *shown == item)
-            .map_or(0., |(_, bounds)| f32::from(bounds.size.width))
-    };
-    let wide = items_at(1800., &mut cx);
-    let (update_label, bell_label) = (
-        width("update-pill", &wide),
-        width("notifications-pill", &wide),
-    );
-    let widths: Vec<(f32, f32)> = (100..1800)
-        .step_by(10)
-        .map(|room| {
-            let items = items_at(room as f32, &mut cx);
-            (
-                width("update-pill", &items),
-                width("notifications-pill", &items),
-            )
-        })
-        .collect();
+/// Checks `actual` against `wanted` within the half pixel that the layout rounds an edge to.
+fn assert_close(actual: Pixels, wanted: Pixels, what: &str) {
     assert!(
-        widths
-            .iter()
-            .all(|&(update, bell)| update >= update_label || bell == 0.),
-        "the update pill drops its label only after the notifications pill hides: {widths:?}"
-    );
-    assert!(
-        widths
-            .iter()
-            .any(|&(update, bell)| update >= update_label && bell > 0. && bell < bell_label),
-        "some width shows the update pill's label and the notifications pill's icon: {widths:?}"
-    );
-    assert!(
-        widths
-            .iter()
-            .any(|&(update, bell)| update >= update_label && bell == 0.),
-        "some width shows the update pill's label without the notifications pill: {widths:?}"
+        (f32::from(actual) - f32::from(wanted)).abs() <= 0.5,
+        "{what} is {actual:?}, not {wanted:?}"
     );
 }
 
-#[test]
-fn the_update_pill_keeps_its_label_until_nothing_else_is_left_beside_it() {
-    let mut app = app_with_real_text();
-    let (_window, mut cx) = crowded_window(false, &mut app);
+/// At font size 12 and 16, with the sidebar shown and hidden: the field's middle is the grid's
+/// middle, the Update button ends where the rightmost terminal's box ends, and the sidebar
+/// button, the field and the Update button share one top and one height, 8 under the window's
+/// top and 8 above the Toolbar's bottom. On Windows the window buttons lie between the Update
+/// button and the window's right edge.
+#[gpui::test]
+fn the_field_lies_on_the_grids_middle_and_the_controls_share_one_top_and_height(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open(&testing::folder("toolbar-places"), cx);
+    cx.simulate_resize(size(px(1100.), px(700.)));
     find_update(&mut cx);
-    let pill_width = |items: &[(&str, Bounds<Pixels>)]| {
-        items
-            .iter()
-            .find(|(item, _)| *item == "update-pill")
-            .map(|(_, bounds)| f32::from(bounds.size.width))
-            .expect("the toolbar has the update pill")
-    };
-    let with_label = pill_width(&items_at(1800., &mut cx));
-    for width in (100..1800).step_by(50) {
-        let items = items_at(width as f32, &mut cx);
-        let others_show = items.iter().any(|(item, _)| *item != "update-pill");
-        if others_show {
-            assert_eq!(pill_width(&items), with_label, "at {width}: {items:?}");
+    let terminal = focused(&window, &mut cx);
+    for sidebar in [true, false] {
+        for font_size in SIZES {
+            set_font_size(font_size, &mut cx);
+            let shown = window
+                .read_with(&cx, |this, cx| this.sidebar_state(cx).shown)
+                .unwrap();
+            if shown != sidebar {
+                cx.dispatch_action(ToggleSidebar);
+                cx.run_until_parked();
+            }
+            let what = |part: &str| format!("{part} at {font_size} with the sidebar {sidebar}");
+            let grid = bounds("grid", &mut cx);
+            let field = bounds("palette-field", &mut cx);
+            assert_close(
+                field.center().x,
+                grid.center().x,
+                &what("the field's middle"),
+            );
+
+            let terminal_box = bounds(format!("terminal-{}: focused", terminal.0).leak(), &mut cx);
+            let update = bounds("update-button", &mut cx);
+            assert_close(
+                update.right(),
+                terminal_box.right() - px(window_buttons::width()),
+                &what("the Update button's end"),
+            );
+
+            let toolbar = cx.update(|_, cx| look::toolbar_height(cx));
+            let control = super::system::control(font_size);
+            for (part, bounds) in [
+                ("the sidebar button", bounds("sidebar-button", &mut cx)),
+                ("the field", field),
+                ("the Update button", update),
+            ] {
+                assert_close(bounds.top(), px(8.), &what(&format!("{part}'s top")));
+                assert_close(
+                    bounds.size.height,
+                    px(control),
+                    &what(&format!("{part}'s height")),
+                );
+                assert_close(
+                    bounds.bottom(),
+                    px(toolbar - 8.),
+                    &what(&format!("{part}'s bottom")),
+                );
+            }
         }
     }
-    let narrowest = items_at(100., &mut cx);
-    assert!(
-        pill_width(&narrowest) < with_label,
-        "the pill drops its label: {narrowest:?}"
-    );
 }
 
 #[gpui::test]
-fn the_last_pills_box_ends_where_the_rightmost_terminals_box_ends(cx: &mut TestAppContext) {
-    let (window, mut cx) = open(&testing::folder("toolbar-right-end"), cx);
-    let terminal = focused(&window, &mut cx);
-    find_update(&mut cx);
-    for change in [0, 4] {
-        cx.update(|_, cx| settings::set_font_size_change(change, cx));
-        let edge = bounds(format!("terminal-{}: focused", terminal.0).leak(), &mut cx).right();
-        assert_eq!(
-            bounds("update-pill", &mut cx).right(),
-            edge,
-            "the update pill alone at a change of {change}"
-        );
-    }
-    offer_claude_notifications(&mut cx);
-    let edge = bounds(format!("terminal-{}: focused", terminal.0).leak(), &mut cx).right();
-    assert_eq!(
-        bounds("notifications-pill", &mut cx).right(),
-        edge,
-        "the notifications pill after the update pill"
-    );
+fn the_sidebar_button_shows_and_hides_the_sidebar(cx: &mut TestAppContext) {
+    let (window, mut cx) = open(&testing::folder("toolbar-sidebar-button"), cx);
+    let shown = |cx: &mut VisualTestContext| {
+        window
+            .read_with(cx, |this, cx| this.sidebar_state(cx).shown)
+            .unwrap()
+    };
+    assert!(shown(&mut cx));
+    click("sidebar-button", 1, &mut cx);
+    assert!(!shown(&mut cx));
+    click("sidebar-button", 1, &mut cx);
+    assert!(shown(&mut cx));
 }
 
-/// The bounds of the toolbar's folder and of the "Commands" label. Both change when the label
-/// loses its key, because the toolbar centers the shorter middle.
+/// The bounds of the field's folder and of its key. The key goes when the field narrows, and
+/// a key the window can't find for a frame drops it too.
 pub(super) fn middle_of_toolbar(cx: &mut VisualTestContext) -> [Bounds<Pixels>; 2] {
-    ["toolbar-folder", "commands-label"].map(|item| {
-        cx.debug_bounds(item)
-            .unwrap_or_else(|| panic!("the toolbar shows {item}"))
+    ["palette-field-folder", "palette-field-key"].map(|part| {
+        cx.debug_bounds(part)
+            .unwrap_or_else(|| panic!("the toolbar shows {part}"))
     })
 }
 
 #[gpui::test]
-fn the_commands_label_keeps_its_key_while_a_sidebar_entry_is_dragged(cx: &mut TestAppContext) {
+fn the_field_keeps_its_key_while_a_sidebar_entry_is_dragged(cx: &mut TestAppContext) {
     let repo = testing::repo("toolbar-drag-entry", &[("a.txt", "a\n")]);
     let (window, mut cx) = open(&repo, cx);
     let terminal = focused(&window, &mut cx);
@@ -339,90 +250,4 @@ fn the_commands_label_keeps_its_key_while_a_sidebar_entry_is_dragged(cx: &mut Te
 
     cx.simulate_mouse_up(to, MouseButton::Left, none);
     cx.run_until_parked();
-}
-
-/// The bounds of `item` among `items`, if it shows.
-fn bounds_of(item: &str, items: &[(&str, Bounds<Pixels>)]) -> Option<Bounds<Pixels>> {
-    items
-        .iter()
-        .find_map(|(shown, bounds)| (*shown == item).then_some(*bounds))
-}
-
-/// Checks that the folder starts at the toolbar's inset among the toolbar's `items` at
-/// `width`: on macOS `BAR_ITEM_GAP` after the window buttons, and elsewhere where the content
-/// of the sidebar's entries starts.
-fn folder_starts_at_the_inset(width: u32, items: &[(&str, Bounds<Pixels>)]) {
-    let Some(folder) = bounds_of("toolbar-folder", items) else {
-        panic!("the toolbar shows the folder at {width}: {items:?}");
-    };
-    let inset = if cfg!(target_os = "macos") { 96. } else { 16. };
-    // The layout rounds each edge to a device pixel, half a pixel on the test's screen.
-    assert!(
-        (f32::from(folder.left()) - inset).abs() <= 1.,
-        "the folder starts at {folder:?}, not {inset}, at {width}: {items:?}"
-    );
-}
-
-/// At font size 16, with the notifications pill, the toolbar gives up space in the order of
-/// `docs/design.md`, Toolbar. While the folder and the branch show, each keeps its floor or its
-/// whole text. The middle reaches all the way over the sidebar, until the folder starts at the
-/// toolbar's inset, before the branch hides. The test's folder is a long path that shows its
-/// floor.
-#[test]
-fn the_middle_reaches_over_the_sidebar_before_it_cuts_the_folder_or_the_branch() {
-    let mut app = app_with_real_text();
-    let repo = testing::repo("toolbar-reach", &[("a.txt", "a\n")]);
-    let (window, mut cx) = open(&repo, &mut app);
-    wait_for("the toolbar has the branch", &mut cx, |cx| {
-        window
-            .read_with(cx, |this, cx| this.branch_label(cx).is_some())
-            .unwrap()
-    });
-    cx.update(|_, cx| settings::set_font_size_change(4, cx));
-    offer_claude_notifications(&mut cx);
-    let (folder, branch) = window
-        .read_with(&cx, |this, cx| {
-            (
-                this.focused_folder_label(cx).unwrap(),
-                this.branch_label(cx).unwrap().to_string(),
-            )
-        })
-        .unwrap();
-    let (folder_floor, folder_width, branch_width) = cx.update(|window, cx| {
-        let width = |text: &str| look::text_width(text, look::TEXT_WEIGHT, window, cx);
-        (
-            look::scaled(look::FOLDER_FLOOR, cx),
-            width(&folder),
-            width(&branch),
-        )
-    });
-    let mut seen = [false; 2];
-    for width in (700..=1400).rev().step_by(5) {
-        let items = items_at(width as f32, &mut cx);
-        let shown = |item| bounds_of(item, &items).map(|bounds| f32::from(bounds.size.width));
-        match (shown("toolbar-folder"), shown("toolbar-branch")) {
-            (Some(shown_folder), Some(shown_branch)) => {
-                seen[0] = true;
-                assert!(
-                    shown_folder >= folder_width.min(folder_floor) - 1.,
-                    "the folder {folder:?} is cut below its floor of {folder_floor} at \
-                     {width}: {items:?}"
-                );
-                assert!(
-                    shown_branch >= branch_width - 1.,
-                    "the branch {branch:?} of {branch_width} is cut at {width}: {items:?}"
-                );
-            }
-            (Some(_), None) => {
-                seen[1] = true;
-                folder_starts_at_the_inset(width, &items);
-            }
-            (None, _) => {}
-        }
-    }
-    assert_eq!(
-        seen,
-        [true, true],
-        "some width shows the folder and the branch, and some the folder alone"
-    );
 }

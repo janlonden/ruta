@@ -210,11 +210,11 @@ fn a_build_from_source_offers_what_the_window_tests_set() {
 }
 
 #[test]
-fn the_update_pill_reads_restart_ruta_once_the_program_file_changed() {
+fn the_update_button_reads_restart_ruta_once_the_program_file_changed() {
     let update = update(&release("v0.4.0"), "0.3.0").unwrap();
-    assert_eq!(Offer::Install(&update).pill_label(), "Update 0.4.0");
-    assert_eq!(Offer::Restart(Some(&update)).pill_label(), "Restart Ruta");
-    assert_eq!(Offer::Restart(None).pill_label(), "Restart Ruta");
+    assert_eq!(Offer::Install(&update).button_label(), "Update 0.4.0");
+    assert_eq!(Offer::Restart(Some(&update)).button_label(), "Restart Ruta");
+    assert_eq!(Offer::Restart(None).button_label(), "Restart Ruta");
 }
 
 #[test]
