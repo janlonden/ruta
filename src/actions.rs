@@ -136,9 +136,9 @@ actions!(
         ShowIgnoredFiles,
         /// Closes every folder of the file tree.
         CloseAllFolders,
-        /// Opens the file search over the grid.
+        /// Opens the command palette on Files.
         FindFile,
-        /// Opens the search in files over the grid.
+        /// Opens the command palette on In files.
         SearchInFiles,
         /// Copies the path of the file in the preview, or of the selected entry in the sidebar.
         CopyPath,
@@ -198,7 +198,7 @@ actions!(
 pub(crate) const WINDOW_CONTEXT: &str = "Ruta";
 /// The key context of a terminal.
 pub(crate) const TERMINAL_CONTEXT: &str = "Terminal";
-/// The key context of the command palette, and of the file search and the context menu,
+/// The key context of the command palette, and of the context menu and the other lists,
 /// which take the same keys.
 pub(crate) const PALETTE_CONTEXT: &str = "Palette";
 /// The key context of the sidebar, and of the preview over the grid.

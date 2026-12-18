@@ -285,15 +285,15 @@ fn a_click_on_a_file_search_entry_opens_the_file(cx: &mut TestAppContext) {
     wait_for("the search lists the files", &mut cx, |cx| {
         window
             .read_with(cx, |this, cx| {
-                this.file_search()
-                    .is_some_and(|view| view.read(cx).search().matches().count() == 4)
+                this.file_search(cx)
+                    .is_some_and(|search| search.matches().count() == 4)
             })
             .unwrap()
     });
-    click("file-search-row-0", 1, &mut cx);
+    click("palette-row-0", 1, &mut cx);
     assert!(
         window
-            .read_with(&cx, |this, _| this.file_search().is_none())
+            .read_with(&cx, |this, cx| this.file_search(cx).is_none())
             .unwrap()
     );
     assert!(preview_path(&window, &mut cx).is_some());

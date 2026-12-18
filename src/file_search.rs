@@ -18,6 +18,9 @@ pub(crate) use find::{Files, Stop, find};
 /// The most files a search reads.
 pub(crate) const LIMIT: usize = 100_000;
 
+/// What the file search says when no file matches.
+pub(crate) const NO_MATCH: &str = "No file matches";
+
 /// How far the reading of the files has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Reading {
@@ -210,7 +213,7 @@ impl FileSearch {
                 "Reading files: {}",
                 with_separators(self.file_count())
             )),
-            Reading::Done if self.selected().is_none() => Some("No file matches".into()),
+            Reading::Done if self.selected().is_none() => Some(NO_MATCH.into()),
             Reading::Done => None,
         }
     }

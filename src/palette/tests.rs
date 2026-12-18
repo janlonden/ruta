@@ -5,6 +5,7 @@ use crate::command::{PathInView, Platform};
 use crate::config::Config;
 use crate::grid::Rect;
 use crate::list::Key;
+use crate::search_in_files::Hit;
 use crate::settings_scope::{Defaults, Input, Row as SettingRow, Setting, Step, Written};
 use crate::status::Mark;
 use crate::update::{Offer, Update};
@@ -359,6 +360,7 @@ fn rows(palette: &Palette) -> Vec<String> {
         .map(|row| match row {
             Row::Heading(group) => format!("# {}", group.heading()),
             Row::Entry(entry) => entry.label.clone(),
+            Row::File(path) => path.display().to_string(),
             Row::Setting(SettingRow::Setting(setting)) => setting.label().to_string(),
             Row::Setting(SettingRow::OpenConfig) => "Open the config file".to_string(),
         })
@@ -415,10 +417,16 @@ fn a_minimized_terminals_row_shows_the_restore_key_of_its_place_from_the_config(
 #[test]
 fn enter_on_a_terminals_row_gives_that_terminal_the_keyboard() {
     let palette = palette_on(Scope::Terminals);
-    assert_eq!(palette.chosen(), Some(Target::Terminal(TerminalId(1))));
+    assert_eq!(
+        palette.chosen(),
+        Some(Choice::Run(Target::Terminal(TerminalId(1))))
+    );
     let minimized = palette.select_next().select_next().select_next();
     assert_eq!(selected_label(&minimized), "npm run dev");
-    assert_eq!(minimized.chosen(), Some(Target::Terminal(TerminalId(4))));
+    assert_eq!(
+        minimized.chosen(),
+        Some(Choice::Run(Target::Terminal(TerminalId(4))))
+    );
 }
 
 #[test]
@@ -483,10 +491,10 @@ fn tab_shows_the_next_scope_and_shift_tab_the_one_before_and_the_query_stays() {
     assert_eq!(rows(&next), ["zsh"]);
     let next = next.next_scope();
     assert_eq!(next.scope(), Scope::Commands);
-    let last = next.clone().next_scope();
-    assert_eq!(last.scope(), Scope::Settings);
-    assert_eq!(last.next_scope().scope(), Scope::All);
+    assert_eq!(next.clone().next_scope().scope(), Scope::Files);
     assert_eq!(palette.previous_scope().scope(), Scope::Settings);
+    assert_eq!(Scope::InFiles.next(), Scope::Settings);
+    assert_eq!(Scope::Settings.next(), Scope::All);
     assert_eq!(next.previous_scope().scope(), Scope::Terminals);
 }
 
@@ -548,7 +556,7 @@ fn settings_lists_each_setting_then_the_config_file_without_headings() {
         palette.selected_setting(),
         Some(SettingRow::Setting(Setting::FontFamily))
     );
-    assert_eq!(palette.note(), None);
+    assert_eq!(palette.notes(), Vec::<std::borrow::Cow<str>>::new());
 }
 
 #[test]
@@ -560,7 +568,7 @@ fn settings_filters_by_label_key_and_explanation_and_keeps_the_config_file() {
     );
     let nothing = palette.with_query("htop");
     assert_eq!(rows(&nothing), ["Open the config file"]);
-    assert_eq!(nothing.note(), Some("No setting matches"));
+    assert_eq!(nothing.notes(), ["No setting matches"]);
 }
 
 #[test]
@@ -651,4 +659,48 @@ fn settings_defaults() -> Defaults {
 /// The label of the selected row, an entry's or a setting's.
 fn palette_selected(palette: &Palette) -> String {
     rows(palette)[palette.selected_index()].clone()
+}
+
+#[test]
+fn all_shows_the_matching_files_after_the_commands_only_for_a_query() {
+    let files = ["notes.txt", "src/zsh.rs", "zsh/a.txt"]
+        .map(PathBuf::from)
+        .to_vec();
+    let palette = palette_on(Scope::All).with_files(files);
+    assert!(!rows(&palette).contains(&"# Files".to_string()));
+    let shown = rows(&palette.with_query("zsh"));
+    assert_eq!(
+        shown,
+        ["# Terminals", "zsh", "# Files", "src/zsh.rs", "zsh/a.txt"]
+    );
+}
+
+#[test]
+fn files_arriving_in_all_select_the_first_file_when_nothing_else_matches() {
+    let palette = palette_on(Scope::All).with_query("notes");
+    assert_eq!(palette.chosen(), None);
+    let palette = palette.with_files(vec![PathBuf::from("notes.txt")]);
+    assert_eq!(
+        palette.chosen(),
+        Some(Choice::File(PathBuf::from("notes.txt")))
+    );
+}
+
+#[test]
+fn files_and_in_files_keep_their_own_selection_and_choose_a_file_or_a_line() {
+    let files = vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")];
+    let palette = palette_on(Scope::Files).with_files(files).select_next();
+    assert_eq!(palette.chosen(), Some(Choice::File(PathBuf::from("b.txt"))));
+
+    let palette = palette.with_query("needle").next_scope();
+    assert!(palette.searches_lines_again());
+    let (palette, query) = palette.searching_lines();
+    let query = query.unwrap();
+    assert!(!palette.searches_lines_again());
+    let hit = Hit::new(3, "a needle", &query);
+    let palette = palette.with_hits(vec![(PathBuf::from("a.txt"), hit.clone())]);
+    assert_eq!(
+        palette.chosen(),
+        Some(Choice::Line(PathBuf::from("a.txt"), hit.position()))
+    );
 }

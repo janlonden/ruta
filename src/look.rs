@@ -180,11 +180,11 @@ pub(crate) const QUERY_PADDING_BOTTOM: f32 = QUERY_PADDING_TOP - LIST_PADDING;
 /// The space between the edge of the palette, the file search or the context menu and its
 /// rows.
 pub(crate) const LIST_PADDING: f32 = 4.;
-/// The height of a row of the palette, the file search, the context menu, the confirmation's
-/// answers and the sidebar at the default font size.
+/// The height of a row of the context menu, the confirmation's answers and the sidebar at the
+/// default font size.
 pub(crate) const ROW_HEIGHT: f32 = 26.;
-/// The space between a row's left or right edge and its text, in the palette, the file
-/// search, the context menu and the confirmation's answers. It is a sidebar entry's, so every
+/// The space between a row's left or right edge and its text, in the context menu and the
+/// confirmation's answers. It is a sidebar entry's, so every
 /// selectable row starts its text at one inset. Jan picked it in prototype 09.
 pub(crate) const ROW_PADDING: f32 = ENTRY_PADDING;
 /// The space between a row's label and its key in the palette and the context menu.
@@ -300,8 +300,8 @@ const TOOLTIP_PADDING_X: f32 = PADDING;
 /// The space around a tooltip, which keeps it off the pointer. It is Kit's `m_3`, which GPUI
 /// counts from the pointer.
 const TOOLTIP_MARGIN: f32 = 12.;
-/// The space between a file's name and its folder: in a row of the file search and in a heading
-/// of the search in files. A sidebar entry keeps `PART_GAP`
+/// The space between a file's name and its folder: in a row of a file and in a heading of In
+/// files in the palette. A sidebar entry keeps `PART_GAP`
 /// between them, because the sidebar is narrow (`docs/design.md`, Look).
 pub(crate) const NAME_FOLDER_GAP: f32 = 10.;
 /// The space between the column of keys and the column of values in the frontmatter of

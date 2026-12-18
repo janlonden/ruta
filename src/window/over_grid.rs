@@ -8,23 +8,19 @@ use gpui::{
 };
 
 use super::{RutaWindow, menu, titles};
-use crate::file_search_view::FileSearchView;
 use crate::keyboard::Keyboard;
 use crate::over_grid::{KeyboardAt, KeyboardTo, Transition};
 use crate::palette_view::PaletteView;
 use crate::preview_view::PreviewView;
-use crate::search_in_files_view::SearchInFilesView;
 use crate::theme_picker_view::ThemePickerView;
 use crate::theme_trial::{self, Change};
 use crate::welcome_view::WelcomeView;
 
-/// The palette, the file search, the search in files, the context menu, the rename field,
-/// "Choose theme" or the welcome while it is open. These are the boxes over the
+/// The palette, the context menu, the rename field, "Choose theme" or the welcome while it is
+/// open. These are the boxes over the
 /// grid that have the keyboard until they close, and `OverGrid` says when they open and close.
 pub(super) enum OpenBox {
     Palette(SubscribedView<PaletteView>),
-    FileSearch(SubscribedView<FileSearchView>),
-    SearchInFiles(SubscribedView<SearchInFilesView>),
     Menu(menu::OpenMenu),
     Rename(titles::Renaming),
     ThemePicker(SubscribedView<ThemePickerView>),
@@ -38,7 +34,7 @@ pub(super) type OverGridTransition = Transition<OpenBox, SubscribedView<PreviewV
 pub(super) enum Drawn {
     /// Over the Toolbar with its field on the Palette field, as the command palette is drawn.
     Palette(AnyView),
-    /// Near the top of the grid, as the file search is drawn.
+    /// Near the top of the grid, as the welcome is drawn.
     List(AnyView),
     /// Where its kind draws it: the context menu at the pointer and the rename field in the
     /// title row.
@@ -64,8 +60,6 @@ impl OpenBox {
                 let (view, focus) = view_with_focus(subscribed, cx);
                 (Drawn::Palette(view), focus)
             }
-            OpenBox::FileSearch(subscribed) => list(subscribed, cx),
-            OpenBox::SearchInFiles(subscribed) => list(subscribed, cx),
             OpenBox::Welcome(subscribed) => list(subscribed, cx),
             OpenBox::ThemePicker(subscribed) => list(subscribed, cx),
             OpenBox::Menu(open) => (Drawn::ByItsKind, open.focus_handle(cx)),
@@ -90,7 +84,7 @@ fn view_with_focus<V: Render + Focusable>(
     )
 }
 
-/// The view of the palette, the file search, the context menu or the preview while it is
+/// The view of the palette, the context menu or the preview while it is
 /// open, with the window's subscription to its events. Dropping it ends the subscription.
 pub(super) struct SubscribedView<V> {
     pub(super) view: Entity<V>,

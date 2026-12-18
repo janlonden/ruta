@@ -1,10 +1,10 @@
-//! The keys and clicks that the palette, the file search, the search in files, the context menu and
-//! the confirmation share, the wheel of the first three, and the rows and the box that the file
-//! search, the search in files and the context menu draw. This module is in the shell. Each of these views holds a `List` from the core, hands
-//! it a `list::Key`, writes the new list back once and carries out the reply. The palette and the
-//! file search also hand their list the text of their query field, and the search in files searches
-//! again for it. The palette carries out a key itself on a row of the settings, because the
-//! answer needs the text of a row's field and the window.
+//! The keys and clicks that the palette, the context menu and the confirmation share, the wheel of
+//! the palette, and the rows and the boxes that the palette, the context menu and "Choose theme"
+//! draw. This module is in the shell. Each of these views holds a `List` from the core, hands it a
+//! `list::Key`, writes the new list back once and carries out the reply. The palette also hands
+//! its list the text of its query field, and searches in files again for it. The palette carries
+//! out a key itself on a row of the settings, because the answer needs the text of a row's field
+//! and the window.
 
 use gpui::{
     AnyElement, App, Context, Div, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
@@ -158,7 +158,7 @@ impl QueryField {
     }
 
     /// An empty field that shows `placeholder` and hands each change of its text to `on_change`,
-    /// as the search in files does, which searches again for each query.
+    /// as the settings sheet does, which filters its rows.
     pub(crate) fn with_changes<V: 'static>(
         placeholder: &'static str,
         on_change: impl Fn(&mut V, &str, &mut Context<V>) + 'static,
@@ -252,7 +252,7 @@ pub(crate) fn confirmed_on_click<V: ListEmitter>(
     )
 }
 
-/// One row of the file search or the context menu, with a faint fill when it is
+/// One row of the context menu or the welcome, with a faint fill when it is
 /// selected or under the pointer.
 pub(crate) fn row(
     id: impl Into<ElementId>,
@@ -347,28 +347,7 @@ pub(crate) fn with_label_and_key(
     .children(key.map(|key| look::key_caps(key, CapsOn::Surface, cx)))
 }
 
-/// The box of the file search and the search in files: the query field with a dim
-/// `count` beside it, then the rows, then dim `notes`. The box has the palette's key context.
-pub(crate) fn frame(
-    query: &QueryField,
-    count: Option<SharedString>,
-    rows: Vec<Stateful<Div>>,
-    notes: impl IntoIterator<Item = SharedString>,
-    theme: &Theme,
-    window: &Window,
-    cx: &mut App,
-) -> Div {
-    let count = count.map(|count| {
-        div()
-            .text_color(look::hsla(theme.dim))
-            .child(count)
-            .into_any_element()
-    });
-    let query_line = query_line(query, count, None, window, cx);
-    frame_with(query_line, rows, notes, theme, cx)
-}
-
-/// `frame` with its `query_line` built by the caller, as "Choose theme" puts its labels
+/// A list's box with its `query_line` built by the caller, as "Choose theme" puts its labels
 /// "Light" and "Dark" beside the query, and "Back" after them in the palette's place.
 pub(crate) fn frame_with(
     query_line: Div,

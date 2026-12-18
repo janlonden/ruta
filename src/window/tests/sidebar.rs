@@ -839,8 +839,7 @@ fn search_selection(
 ) -> Option<String> {
     window
         .read_with(cx, |this, cx| {
-            let view = this.file_search()?;
-            let selected = view.read(cx).search().selected()?;
+            let selected = this.file_search(cx)?.selected()?;
             Some(selected.display().to_string())
         })
         .unwrap()
@@ -872,7 +871,7 @@ fn cmd_p_finds_a_file_by_letters_of_its_path_with_the_sidebar_hidden(cx: &mut Te
     );
     assert!(
         window
-            .read_with(&cx, |this, _| this.file_search().is_none())
+            .read_with(&cx, |this, cx| this.file_search(cx).is_none())
             .unwrap()
     );
     cx.simulate_keystrokes(&crate::test_keys("escape"));
@@ -896,7 +895,7 @@ fn esc_closes_the_file_search_and_a_preview_from_it_with_the_sidebar_shown(
     cx.simulate_keystrokes(&crate::test_keys("escape"));
     assert!(
         window
-            .read_with(&cx, |this, _| this.file_search().is_none())
+            .read_with(&cx, |this, cx| this.file_search(cx).is_none())
             .unwrap()
     );
     assert!(terminal_has_keyboard(&window, &mut cx));

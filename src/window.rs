@@ -452,6 +452,23 @@ impl RutaWindow {
         Some(&subscribed.view)
     }
 
+    /// The palette's file search, while the palette shows Files.
+    #[cfg(all(test, unix))]
+    fn file_search<'a>(&'a self, cx: &'a App) -> Option<&'a crate::file_search::FileSearch> {
+        let palette = self.palette()?.read(cx).palette();
+        (palette.scope() == Scope::Files).then(|| palette.file_search())
+    }
+
+    /// The palette's search in files, while the palette shows In files.
+    #[cfg(all(test, unix))]
+    fn search_in_files<'a>(
+        &'a self,
+        cx: &'a App,
+    ) -> Option<&'a crate::search_in_files::SearchInFiles> {
+        let palette = self.palette()?.read(cx).palette();
+        (palette.scope() == Scope::InFiles).then(|| palette.search_in_files())
+    }
+
     /// The lines of the problems that this window shows.
     #[cfg(all(test, unix))]
     fn problem_lines(&self) -> Vec<String> {
@@ -930,7 +947,9 @@ impl RutaWindow {
         }
     }
 
-    /// Opens the command palette on `scope`.
+    /// Opens the command palette on `scope`. Files and In files search the root of the file
+    /// tree, with the git-ignored files only when the tree shows them. The sidebar follows the
+    /// focused terminal also while it is hidden, so they work either way.
     pub(super) fn open_palette(
         &mut self,
         scope: Scope,
@@ -954,11 +973,15 @@ impl RutaWindow {
         );
         let palette = Palette::new(scope, terminals, commands)
             .with_settings(SettingsScope::new(Platform::current()));
+        let sidebar = self.sidebar(cx);
+        let location = sidebar.location().cloned();
+        let show_ignored = sidebar.show_ignored();
         // The shell and the editor without a key in the config file are the ones a new
         // terminal and "Open in editor" run.
         let defaults = Defaults::new(self.shell.clone(), &default_editor());
         self.open_box(Transition::OpenBox, window, cx, |window, cx| {
-            let view = cx.new(|cx| PaletteView::new(palette, defaults, window, cx));
+            let view = cx
+                .new(|cx| PaletteView::new(palette, location, show_ignored, defaults, window, cx));
             OpenBox::Palette(Self::open_subscribed_view(
                 view,
                 window,
@@ -968,8 +991,21 @@ impl RutaWindow {
                         this.open_theme_picker_in_place(*appearance, window, cx);
                     }
                     PaletteEvent::Run(target) => {
+                        this.write_palettes_field(window, cx);
                         this.close_box(window, cx);
                         this.run(*target, window, cx);
+                    }
+                    // The preview takes the keyboard in the palette's place, and its Esc gives
+                    // it to the terminal (`docs/design.md`, Find a file).
+                    PaletteEvent::Open { path, at, opener } => {
+                        this.write_palettes_field(window, cx);
+                        this.open_preview(
+                            crate::sidebar::Target::File(path.clone()),
+                            *at,
+                            *opener,
+                            window,
+                            cx,
+                        );
                     }
                     PaletteEvent::Dismiss => this.close_box(window, cx),
                 },
@@ -1153,8 +1189,8 @@ impl RutaWindow {
             .into_any_element()
     }
 
-    /// The command palette over the Toolbar, or the file search, the search in files or the
-    /// welcome at the place of a list, `at_list_place`, in the grid that lies `grid` from the
+    /// The command palette over the Toolbar, or "Choose theme" or the welcome at the place of a
+    /// list, `at_list_place`, in the grid that lies `grid` from the
     /// window's edges. A click beside it closes it, also a click on the sidebar.
     fn render_list_over_grid(
         &self,
@@ -1179,11 +1215,17 @@ impl RutaWindow {
     /// Closes the palette for a click beside it, after its open field writes, as the
     /// keyboard leaving the field writes it.
     fn click_beside_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.write_palettes_field(window, cx);
+        self.click_outside_box(window, cx);
+    }
+
+    /// Writes the open field of a row of the settings in the open palette, before the palette
+    /// closes and drops it.
+    fn write_palettes_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(OpenBox::Palette(subscribed)) = self.over_grid.open_box() {
             let view = subscribed.view.clone();
             view.update(cx, |view, cx| view.write_open_field(window, cx));
         }
-        self.click_outside_box(window, cx);
     }
 
     /// A layer over the whole window with a box over the grid on it. A press of any mouse
@@ -1304,7 +1346,7 @@ pub(crate) fn shown_sidebar_width(window: &Window, cx: &App) -> Option<f32> {
 
 /// `layer` over the whole window with its child in the middle of the grid that lies `grid` from
 /// the window's edges, the sheet's margin under the toolbar and at least the sheet's margin from
-/// each side of the grid. The grid's top lies a gap above the toolbar's bottom. The file search
+/// each side of the grid. The grid's top lies a gap above the toolbar's bottom. The welcome
 /// and the boxes drawn like it lie here (`docs/design.md`, Look).
 pub(crate) fn at_list_place(layer: Div, grid: Edges<f32>) -> Div {
     layer
@@ -1601,7 +1643,6 @@ mod claude_session;
 mod closing;
 mod commands;
 mod edges;
-mod file_search;
 mod keys_bar;
 mod menu;
 mod minimized;
@@ -1609,7 +1650,6 @@ mod mouse;
 mod notifications;
 mod over_grid;
 mod preview;
-mod search_in_files;
 mod sidebar;
 mod status_poll;
 mod theme_picker;

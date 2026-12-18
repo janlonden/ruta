@@ -63,17 +63,10 @@ fn choose_theme_from_a_row_of_the_settings_sits_in_the_middle_of_the_grid(cx: &m
 }
 
 #[gpui::test]
-fn the_file_search_and_the_boxes_drawn_like_it_sit_in_the_middle_of_the_grid(
-    cx: &mut TestAppContext,
-) {
+fn choose_theme_and_the_welcome_sit_in_the_middle_of_the_grid(cx: &mut TestAppContext) {
     let mut cx = wide_window("box-places-lists", cx);
     for font_size in SIZES {
         set_font_size(font_size, &mut cx);
-        for keys in ["cmd-p", "cmd-shift-f"] {
-            press(keys, &mut cx);
-            assert_in_middle_of_grid("list-box", 580., font_size, &mut cx);
-            press("escape", &mut cx);
-        }
         cx.dispatch_action(crate::actions::ChooseTheme);
         assert_in_middle_of_grid("list-box", 580., font_size, &mut cx);
         press("escape", &mut cx);
@@ -109,11 +102,6 @@ fn every_box_over_the_grid_starts_the_sheets_margin_under_the_toolbar(cx: &mut T
         assert_sheet_margin_under_toolbar("list-box", font_size, &mut cx);
         press("escape escape", &mut cx);
 
-        for keys in ["cmd-p", "cmd-shift-f"] {
-            press(keys, &mut cx);
-            assert_sheet_margin_under_toolbar("list-box", font_size, &mut cx);
-            press("escape", &mut cx);
-        }
         cx.dispatch_action(crate::actions::ChooseTheme);
         assert_sheet_margin_under_toolbar("list-box", font_size, &mut cx);
         press("escape", &mut cx);
@@ -188,13 +176,13 @@ fn a_query_line_is_as_high_without_a_pill_as_with_one(cx: &mut TestAppContext) {
     let mut cx = wide_window("box-places-query-line", cx);
     for font_size in SIZES {
         set_font_size(font_size, &mut cx);
-        press("cmd-p", &mut cx);
-        let file_search = bounds("query-line", &mut cx).size.height;
+        cx.dispatch_action(crate::actions::ChooseTheme);
+        let choose_theme = bounds("query-line", &mut cx).size.height;
         press("escape", &mut cx);
         press("cmd-,", &mut cx);
         type_line("theme for light", &mut cx);
         let with_back = bounds("query-line", &mut cx).size.height;
         press("escape escape", &mut cx);
-        assert_eq!(file_search, with_back, "at size {font_size}");
+        assert_eq!(choose_theme, with_back, "at size {font_size}");
     }
 }

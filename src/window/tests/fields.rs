@@ -45,8 +45,8 @@ fn field_text(
                 .palette()
                 .map(|view| view.read(cx).palette().query().to_string()),
             Field::FileSearch => this
-                .file_search()
-                .map(|view| view.read(cx).search().query().to_string()),
+                .file_search(cx)
+                .map(|search| search.query().to_string()),
         })
         .unwrap()
 }
@@ -64,7 +64,8 @@ fn field_input(
                 .palette()
                 .map(|view| view.read(cx).query().input().clone()),
             Field::FileSearch => this
-                .file_search()
+                .file_search(cx)
+                .and(this.palette())
                 .map(|view| view.read(cx).query().input().clone()),
         })
         .unwrap()
@@ -189,9 +190,7 @@ fn the_arrows_enter_and_escape_drive_the_palette_and_the_file_search(cx: &mut Te
     cx.simulate_keystrokes(&crate::test_keys("cmd-p"));
     let search = |cx: &mut VisualTestContext| {
         window
-            .read_with(cx, |this, cx| {
-                this.file_search().unwrap().read(cx).search().clone()
-            })
+            .read_with(cx, |this, cx| this.file_search(cx).unwrap().clone())
             .unwrap()
     };
     wait_for("the file search reads the files", &mut cx, |cx| {
