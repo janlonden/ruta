@@ -140,3 +140,14 @@ fn a_view_of_the_sidebar_has_the_keyboard_only_while_the_sidebar_has_it_and_show
     assert!(!has(Keyboard::Grid, View::ChangesList));
     assert!(!has(Keyboard::Preview, View::ChangesList));
 }
+
+#[test]
+fn the_file_commands_act_on_the_sidebars_selection_only_beside_the_grid_or_without_a_preview() {
+    for from in [Keyboard::Grid, Keyboard::Sidebar, Keyboard::Preview] {
+        assert!(acts_on_selection(from, None), "{from:?}");
+        assert!(!acts_on_selection(from, Some(Place::Over)), "{from:?}");
+    }
+    assert!(acts_on_selection(Keyboard::Sidebar, Some(Place::Beside)));
+    assert!(!acts_on_selection(Keyboard::Grid, Some(Place::Beside)));
+    assert!(!acts_on_selection(Keyboard::Preview, Some(Place::Beside)));
+}

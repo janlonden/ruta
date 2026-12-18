@@ -228,7 +228,7 @@ impl RutaWindow {
         let polls = Self::poll(wakes, window, cx);
         saving::on_close(window, cx);
         let bounds = cx.observe_window_bounds(window, |_, _, cx| crate::windows::save_soon(cx));
-        let keys_bar_keys = Self::hide_keys_bar_on_keys(window, cx);
+        let keys_bar_keys = Self::keys_bar_follows_keys(window, cx);
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             this.refresh_menu_bar(window, cx);
             // Another app gets the keys and the release of `⌘`, such as the Tab of `⌘Tab`.
@@ -1260,10 +1260,11 @@ impl RutaWindow {
         })
     }
 
-    /// The problems box in a layer as large as the grid, whose column has `padding` around the
-    /// grid. The preview's veil and sheet cover the whole column, so the layer comes after them
-    /// to draw over them and take its clicks.
-    fn render_over_preview(&self, padding: &Edges<f32>, cx: &Context<Self>) -> Option<Div> {
+    /// The problems box in a layer as large as the grid of `frame`. The preview's veil and
+    /// sheet cover the whole column, so the layer comes after them to draw over them and take
+    /// its clicks.
+    fn render_over_preview(&self, frame: &GridFrame, cx: &Context<Self>) -> Option<Div> {
+        let padding = frame.padding();
         let problems = self.render_problems(cx)?;
         Some(
             div()
@@ -1323,16 +1324,16 @@ pub(crate) fn grid_insets(window: &Window, cx: &App) -> Edges<f32> {
         })
 }
 
-/// Whether the focused terminal of `window` has the keyboard. A press on a part that takes no
-/// keyboard, such as the Sidebar's switch, leaves it there, and otherwise lets the part under
-/// it take the keyboard, so an open field writes or cancels as a click elsewhere makes it.
-pub(crate) fn terminal_has_keyboard(window: &Window, cx: &App) -> bool {
+/// Whether an open field of `window` has the keyboard: the rename field or a field of the
+/// settings sheet, which a click elsewhere ends. A press on a part that takes no keyboard, such
+/// as the Sidebar's switch, lets the window take the keyboard from such a field, so the field
+/// writes or cancels, and otherwise leaves the keyboard where it is.
+pub(crate) fn field_has_keyboard(window: &Window, cx: &App) -> bool {
     window.root::<RutaWindow>().flatten().is_some_and(|root| {
-        let this = root.read(cx);
-        this.arrangement
-            .focused()
-            .and_then(|id| this.terminal(id))
-            .is_some_and(|view| view.read(cx).focus_handle(cx).is_focused(window))
+        root.read(cx)
+            .over_grid
+            .open_box()
+            .is_some_and(|open| open.field_has_keyboard(window, cx))
     })
 }
 
@@ -1514,8 +1515,8 @@ impl Render for RutaWindow {
                                     .right(px(grid_padding.right + GAP))
                             }))
                             .children(self.render_preview(&grid_frame, cx))
-                            .children(self.render_over_preview(&grid_padding, cx))
-                            .children(self.render_keys_bar(grid_padding, cx)),
+                            .children(self.render_over_preview(&grid_frame, cx))
+                            .child(self.render_keys_bar(grid_padding, cx)),
                     )
                     // A key may hide the sidebar or close the preview during a drag of its edge,
                     // and the edge's release still ends the drag.

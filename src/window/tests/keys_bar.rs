@@ -57,6 +57,22 @@ fn show_the_keys_in_the_palette_shows_the_keys_bar_until_the_next_key_or_click(
     assert!(!shows_keys_bar(&mut cx));
 }
 
+#[gpui::test]
+fn a_lone_modifier_tapped_keeps_the_keys_bar_that_show_the_keys_showed(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open(&testing::folder("keys-bar-lone-modifier"), cx);
+
+    show_the_keys(&mut cx);
+    for tapped in [
+        Modifiers::shift(),
+        Modifiers::control(),
+        Modifiers::command(),
+    ] {
+        cx.simulate_modifiers_change(tapped);
+        cx.simulate_modifiers_change(Modifiers::none());
+        assert!(shows_keys_bar(&mut cx), "{tapped:?}");
+    }
+}
+
 #[cfg(not(target_os = "macos"))]
 #[gpui::test]
 fn no_modifier_held_alone_shows_the_keys_bar_on_linux(cx: &mut TestAppContext) {
@@ -152,6 +168,32 @@ mod cmd_held {
         wait_for("the split opens", &mut cx, |cx| {
             rects(&window, cx).len() == 3
         });
+    }
+
+    #[gpui::test]
+    fn a_key_or_a_press_with_cmd_keeps_the_keys_bar_hidden_until_cmd_is_pressed_again(
+        cx: &mut TestAppContext,
+    ) {
+        let (_window, mut cx) = open(&testing::folder("keys-bar-spent"), cx);
+
+        // `⌘⇧P` opens the palette, and `⌘` stays down once `⇧` is released.
+        cx.simulate_modifiers_change(Modifiers::command());
+        cx.simulate_modifiers_change(Modifiers::command_shift());
+        press("cmd-shift-p", &mut cx);
+        hold_cmd(10 * HOLD, &mut cx);
+        assert!(!shows_keys_bar(&mut cx), "after a key");
+        cx.simulate_modifiers_change(Modifiers::none());
+        press("escape", &mut cx);
+
+        let grid = bounds("grid", &mut cx).center();
+        cx.simulate_modifiers_change(Modifiers::command_shift());
+        cx.simulate_click(grid, Modifiers::command_shift());
+        hold_cmd(10 * HOLD, &mut cx);
+        assert!(!shows_keys_bar(&mut cx), "after a press");
+
+        cx.simulate_modifiers_change(Modifiers::none());
+        hold_cmd(HOLD, &mut cx);
+        assert!(shows_keys_bar(&mut cx), "after ⌘ is pressed again");
     }
 
     #[gpui::test]

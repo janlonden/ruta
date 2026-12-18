@@ -167,14 +167,14 @@ impl RutaWindow {
             }
             Command::FindFile => self.open_palette(Scope::Files, window, cx),
             Command::SearchInFiles => self.open_palette(Scope::InFiles, window, cx),
-            Command::CopyPath => self.copy_current_path(from, cx),
+            Command::CopyPath => self.copy_current_path(from, window, cx),
             Command::OpenInEditor => self.open_current_in_editor(from, window, cx),
             Command::NewTerminalHere => self.new_terminal_here(window, cx),
             Command::ShowInFileManager => {
-                self.hand_off_current(Handoff::ShowInFileManager, from, cx);
+                self.hand_off_current(Handoff::ShowInFileManager, from, window, cx);
             }
             Command::OpenWithDefaultApp => {
-                self.hand_off_current(Handoff::OpenWithDefaultApp, from, cx);
+                self.hand_off_current(Handoff::OpenWithDefaultApp, from, window, cx);
             }
             Command::About => Self::about(window, cx),
             Command::ShowWelcome => self.show_welcome(window, cx),

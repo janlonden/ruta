@@ -22,6 +22,7 @@ fn at(keyboard: Keyboard) -> KeyboardAt {
         keyboard,
         sidebar_shown: true,
         preview_place: Place::Over,
+        window_has_it: false,
     }
 }
 
@@ -124,6 +125,7 @@ fn esc_in_the_preview_of_the_sidebar_gives_the_keyboard_back_to_the_shown_sideba
         keyboard: Keyboard::Preview,
         sidebar_shown: false,
         preview_place: Place::Over,
+        window_has_it: false,
     };
     let (_, outcome) = run(vec![
         (
@@ -176,6 +178,7 @@ fn a_box_whose_part_closed_in_the_meantime_gives_the_keyboard_to_the_focused_ter
         keyboard: Keyboard::Grid,
         sidebar_shown: false,
         preview_place: Place::Over,
+        window_has_it: false,
     };
     let (_, outcome) = run(vec![
         (Transition::OpenBox(Kind::Palette), at(Keyboard::Sidebar)),
@@ -585,6 +588,31 @@ fn closing_the_preview_beside_the_grid_leaves_the_keyboard_in_a_terminal_or_the_
                 "{opener:?} {keyboard:?}"
             );
         }
+    }
+}
+
+#[test]
+fn closing_the_preview_beside_the_grid_while_the_window_has_the_keyboard_gives_it_to_the_terminal()
+{
+    let window = KeyboardAt {
+        window_has_it: true,
+        ..beside(Keyboard::Grid)
+    };
+    for opener in [
+        Opener::Sidebar,
+        Opener::FileSearch,
+        Opener::SearchInFiles,
+        Opener::Terminal,
+    ] {
+        let (state, outcome) = run(vec![
+            (
+                Transition::OpenPreview("file", opener),
+                beside(Keyboard::Sidebar),
+            ),
+            (Transition::ClosePreview, window),
+        ]);
+        assert_eq!(state.preview(), None);
+        assert_eq!(outcome.keyboard, KeyboardTo::Terminal, "{opener:?}");
     }
 }
 

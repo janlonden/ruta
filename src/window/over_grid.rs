@@ -52,6 +52,19 @@ impl OpenBox {
         self.drawn_with_focus(cx).1
     }
 
+    /// Whether the box holds a field that a click elsewhere ends, and that field has the
+    /// keyboard: the rename field (`docs/design.md`, Sidebar). The palette's backdrop takes
+    /// every press beside it, so a field of Settings never sees such a press.
+    pub(super) fn field_has_keyboard(&self, window: &Window, cx: &App) -> bool {
+        match self {
+            OpenBox::Rename(renaming) => renaming.focus_handle(cx).is_focused(window),
+            OpenBox::Palette(_)
+            | OpenBox::Menu(_)
+            | OpenBox::ThemePicker(_)
+            | OpenBox::Welcome(_) => false,
+        }
+    }
+
     /// Where the box is drawn, and the focus handle that gives it the keyboard, from one match,
     /// so a new kind of box names both in one place.
     fn drawn_with_focus(&self, cx: &App) -> (Drawn, FocusHandle) {
@@ -198,6 +211,7 @@ impl RutaWindow {
             keyboard,
             sidebar_shown: self.sidebar_state(cx).shown,
             preview_place: self.preview_place(window, cx).unwrap_or_default(),
+            window_has_it: self.focus_handle.is_focused(window),
         }
     }
 
