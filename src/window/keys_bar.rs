@@ -90,9 +90,9 @@ impl RutaWindow {
     }
 
     /// The keys bar while it shows, for the grid's column whose padding around the grid is
-    /// `padding`: in the middle of the grid, the sheet's margin from its sides, and the sheet's
-    /// margin above the window's bottom edge or above the Shelf. The grid's bottom lies a gap
-    /// above the terminals' bottom edges. A press of any mouse button goes to
+    /// `padding`: in the middle of the grid, the sheet's margin from the terminals at its sides,
+    /// and the sheet's margin above the window's bottom edge or above the Shelf. The grid's
+    /// bottom lies a gap above the terminals' bottom edges. A press of any mouse button goes to
     /// `KeysBar::after_input` and on to what lies under it, also under a box over the grid,
     /// whose layer keeps the press from the window's root. The bar follows presses also while
     /// it is hidden, because a press with `⌘` down keeps it hidden.
@@ -111,8 +111,9 @@ impl RutaWindow {
         );
         div()
             .absolute()
-            .left(px(padding.left + SHEET_MARGIN))
-            .right(px(padding.right + SHEET_MARGIN))
+            // The terminals' boxes lie a gap inside the grid's sides.
+            .left(px(padding.left + GAP + SHEET_MARGIN))
+            .right(px(padding.right + GAP + SHEET_MARGIN))
             .bottom(px(padding.bottom + SHEET_MARGIN - GAP))
             .flex()
             .justify_center()

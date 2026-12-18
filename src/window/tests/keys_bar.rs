@@ -57,6 +57,32 @@ fn show_the_keys_in_the_palette_shows_the_keys_bar_until_the_next_key_or_click(
     assert!(!shows_keys_bar(&mut cx));
 }
 
+/// In a window too narrow for its keys on one line, the keys bar keeps the sheet's margin from
+/// the terminals at each side and from the window's bottom edge.
+#[gpui::test]
+fn in_a_narrow_window_the_keys_bar_keeps_24_from_the_terminals_and_the_bottom_edge(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = open_without_sidebar(&testing::folder("keys-bar-narrow"), cx);
+    cx.simulate_resize(size(px(500.), px(700.)));
+    for font_size in [12., 16.] {
+        change_config(&format!("[font]\nsize = {font_size}"), &mut cx);
+        window.update(&mut cx, RutaWindow::show_keys_bar).unwrap();
+        let bar = bounds("keys-bar", &mut cx);
+        let terminal = focused_box(&window, &mut cx);
+        let at = |what: &str| format!("{what} at size {font_size}: {bar:?} over {terminal:?}");
+        // The layout rounds each edge to a device pixel, half a pixel on the test's screen.
+        for (space, what) in [
+            (bar.left() - terminal.left(), "the space at the left"),
+            (terminal.right() - bar.right(), "the space at the right"),
+            (px(700.) - bar.bottom(), "the space under it"),
+        ] {
+            assert!((f32::from(space) - 24.).abs() <= 0.5, "{}", at(what));
+        }
+        press("a", &mut cx);
+    }
+}
+
 #[gpui::test]
 fn a_lone_modifier_tapped_keeps_the_keys_bar_that_show_the_keys_showed(cx: &mut TestAppContext) {
     let (_window, mut cx) = open(&testing::folder("keys-bar-lone-modifier"), cx);

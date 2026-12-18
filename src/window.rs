@@ -1347,15 +1347,16 @@ pub(crate) fn shown_sidebar_width(window: &Window, cx: &App) -> Option<f32> {
 
 /// `layer` over the whole window with its child in the middle of the grid that lies `grid` from
 /// the window's edges, the sheet's margin under the toolbar and at least the sheet's margin from
-/// each side of the grid. The grid's top lies a gap above the toolbar's bottom. The welcome
-/// and the boxes drawn like it lie here (`docs/design.md`, Look).
+/// the terminals at each side of the grid. The grid's top lies a gap above the toolbar's bottom,
+/// and the terminals' boxes lie a gap inside its sides. The welcome and the boxes drawn like it
+/// lie here (`docs/design.md`, Look).
 pub(crate) fn at_list_place(layer: Div, grid: Edges<f32>) -> Div {
     layer
         .flex()
         .justify_center()
         .pt(px(grid.top + GAP + SHEET_MARGIN))
-        .pl(px(grid.left + SHEET_MARGIN))
-        .pr(px(grid.right + SHEET_MARGIN))
+        .pl(px(grid.left + GAP + SHEET_MARGIN))
+        .pr(px(grid.right + GAP + SHEET_MARGIN))
 }
 
 /// `content` where the command palette's box lies: its field on the Palette field, so the box
