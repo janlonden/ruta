@@ -198,7 +198,8 @@ impl RutaWindow {
         cx.notify();
     }
 
-    /// Where the keyboard is outside the boxes over the grid, and whether the sidebar is shown.
+    /// Where the keyboard is outside the boxes over the grid, whether the sidebar is shown, and
+    /// where the preview shows.
     fn keyboard_at(&self, window: &Window, cx: &Context<Self>) -> KeyboardAt {
         let keyboard = if self.preview_has_keyboard(window, cx) {
             Keyboard::Preview
@@ -210,6 +211,7 @@ impl RutaWindow {
         KeyboardAt {
             keyboard,
             sidebar_shown: self.sidebar_state(cx).shown,
+            preview_place: self.preview_place(window, cx).unwrap_or_default(),
         }
     }
 

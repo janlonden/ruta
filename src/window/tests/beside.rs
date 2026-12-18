@@ -1,0 +1,265 @@
+//! The Preview beside the grid, from `docs/design.md`, sections "Sidebar", "Keyboard" and
+//! "Look", at font size 12 and 16: where the panel lies, the button and the commands that move
+//! it, the keyboard beside it, and a window too narrow for it.
+
+use gpui::{Bounds, Modifiers, TestAppContext};
+
+use super::system::{SIZES, assert_near, set_font_size};
+use super::*;
+use crate::actions::{MinimizeTerminal, ShowPreviewBeside, ShowPreviewOver};
+
+/// The panel's width at `font_size`: 400 at the default font size, grown with the font size in
+/// whole pixels.
+fn panel_width(font_size: f32) -> f32 {
+    (400. * font_size / 12.).round()
+}
+
+/// The box of the focused terminal as the window draws it.
+fn focused_box(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Bounds<Pixels> {
+    let id = focused(window, cx);
+    bounds(format!("terminal-{}: focused", id.0).leak(), cx)
+}
+
+/// A window of `width` by 800 pixels with the sidebar hidden, showing `a.txt` in the preview
+/// beside the grid, moved there by the button in its header.
+fn window_beside(
+    name: &str,
+    width: f32,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext) {
+    let (window, mut cx, _) =
+        window_with_file(name, "a.txt", b"a\n", size(px(width), px(800.)), cx);
+    click("preview-Move", 1, &mut cx);
+    (window, cx)
+}
+
+/// Checks that the panel's top is level with the focused terminal's top, that the panel is 8
+/// from that terminal and from the right and bottom edges of a window `width` by 800 pixels, and
+/// that no veil shows.
+fn assert_beside(
+    window: &WindowHandle<RutaWindow>,
+    width: f32,
+    font_size: f32,
+    cx: &mut VisualTestContext,
+) {
+    let panel = bounds("preview-panel", cx);
+    let terminal = focused_box(window, cx);
+    let at = |what: &str| format!("{what} at size {font_size}");
+    assert_near(
+        panel.top(),
+        f32::from(terminal.top()),
+        &at("the panel's top"),
+    );
+    assert_near(
+        panel.left() - terminal.right(),
+        8.,
+        &at("the space between the grid and the panel"),
+    );
+    assert_near(px(width) - panel.right(), 8., &at("the space at the right"));
+    assert_near(px(800.) - panel.bottom(), 8., &at("the space under it"));
+    assert_near(
+        panel.size.width,
+        panel_width(font_size),
+        &at("the panel's width"),
+    );
+    assert!(cx.debug_bounds("preview-veil").is_none(), "the veil shows");
+    assert!(
+        cx.debug_bounds("preview-sheet").is_none(),
+        "the sheet shows"
+    );
+}
+
+#[gpui::test]
+fn beside_the_grid_the_panel_is_level_with_the_grid_8_from_it_and_from_the_windows_edges(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = window_beside("beside-place", 1600., cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        assert_beside(&window, 1600., font_size, &mut cx);
+    }
+}
+
+#[gpui::test]
+fn with_the_shelf_the_panel_still_ends_8_above_the_bottom_and_the_shelf_is_as_wide_as_the_grid(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("beside-shelf", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+    cx.simulate_resize(size(px(1600.), px(800.)));
+    press("cmd-t", &mut cx);
+    cx.dispatch_action(MinimizeTerminal);
+    open_from_file_search(&window, &mut cx);
+    click("preview-Move", 1, &mut cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        assert_beside(&window, 1600., font_size, &mut cx);
+        let terminal = focused_box(&window, &mut cx);
+        let shelf = bounds("shelf", &mut cx);
+        assert_near(
+            shelf.right(),
+            f32::from(terminal.right()),
+            &format!("the Shelf's right edge at size {font_size}"),
+        );
+    }
+}
+
+#[gpui::test]
+fn over_the_grid_with_the_shelf_the_sheet_ends_24_above_the_windows_bottom_edge(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("over-shelf", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+    cx.simulate_resize(size(px(1600.), px(800.)));
+    press("cmd-t", &mut cx);
+    cx.dispatch_action(MinimizeTerminal);
+    open_from_file_search(&window, &mut cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        assert_near(
+            px(800.) - bounds("preview-sheet", &mut cx).bottom(),
+            24.,
+            &format!("the space under the sheet at size {font_size}"),
+        );
+    }
+}
+
+#[gpui::test]
+fn the_button_moves_the_preview_and_a_new_window_opens_the_next_file_in_the_same_place(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = window_beside("beside-button", 1600., cx);
+    assert!(cx.debug_bounds("preview-panel").is_some());
+    click("preview-Move", 1, &mut cx);
+    assert!(cx.debug_bounds("preview-panel").is_none());
+    assert!(cx.debug_bounds("preview-sheet").is_some());
+    assert!(cx.debug_bounds("preview-veil").is_some());
+    click("preview-Move", 1, &mut cx);
+    assert!(cx.debug_bounds("preview-panel").is_some());
+    press("escape", &mut cx);
+    assert_eq!(preview(&window, &mut cx), None);
+
+    let folder = window
+        .read_with(&cx, RutaWindow::focused_folder)
+        .unwrap()
+        .unwrap();
+    let (other, mut other_cx) = open_without_sidebar(&folder, &mut cx);
+    other_cx.simulate_resize(size(px(1600.), px(800.)));
+    open_from_file_search(&other, &mut other_cx);
+    assert_beside(&other, 1600., 12., &mut other_cx);
+}
+
+#[gpui::test]
+fn the_commands_move_the_preview_and_the_palette_lists_them(cx: &mut TestAppContext) {
+    let (window, mut cx, _) = window_with_file(
+        "beside-commands",
+        "a.txt",
+        b"a\n",
+        size(px(1600.), px(800.)),
+        cx,
+    );
+    cx.dispatch_action(ShowPreviewBeside);
+    cx.run_until_parked();
+    assert_beside(&window, 1600., 12., &mut cx);
+    cx.dispatch_action(ShowPreviewOver);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("preview-sheet").is_some());
+    assert!(cx.debug_bounds("preview-panel").is_none());
+
+    press("escape cmd-shift-p", &mut cx);
+    let labels = palette_labels(&window, &mut cx);
+    for label in [
+        "Show the preview beside the grid",
+        "Show the preview over the grid",
+    ] {
+        assert!(labels.iter().any(|shown| shown == label), "{labels:?}");
+    }
+}
+
+#[gpui::test]
+fn beside_the_grid_a_click_in_a_terminal_gives_it_the_keyboard_and_the_preview_stays(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = window_beside("beside-click", 1600., cx);
+    window
+        .update(&mut cx, |_, window, _| window.activate_window())
+        .unwrap();
+    assert!(preview_has_keyboard(&window, &mut cx));
+    let id = focused(&window, &mut cx);
+    click_at(focused_box(&window, &mut cx).center(), 1, &mut cx);
+    assert!(has_keyboard(&window, id, &mut cx));
+    assert!(preview(&window, &mut cx).is_some());
+    assert!(cx.debug_bounds("preview-panel").is_some());
+}
+
+#[gpui::test]
+fn focus_right_on_the_grids_right_edge_moves_the_keyboard_to_the_preview_and_focus_left_returns_it(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = window_beside("beside-keys", 1600., cx);
+    window
+        .update(&mut cx, |_, window, _| window.activate_window())
+        .unwrap();
+    let left = focused(&window, &mut cx);
+    click_at(focused_box(&window, &mut cx).center(), 1, &mut cx);
+    press("cmd-d", &mut cx);
+    let right = focused(&window, &mut cx);
+    assert_ne!(left, right);
+    assert!(preview(&window, &mut cx).is_some());
+
+    // The left terminal isn't on the right edge, so the key moves to its neighbour.
+    press("cmd-alt-left cmd-alt-right", &mut cx);
+    assert!(has_keyboard(&window, right, &mut cx));
+    press("cmd-alt-right", &mut cx);
+    assert!(preview_has_keyboard(&window, &mut cx));
+    assert_eq!(focused(&window, &mut cx), right);
+    press("cmd-alt-left", &mut cx);
+    assert!(has_keyboard(&window, right, &mut cx));
+    assert!(preview(&window, &mut cx).is_some());
+}
+
+#[gpui::test]
+fn a_window_too_narrow_for_the_panel_beside_the_grid_shows_the_preview_over_the_grid(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = window_beside("beside-narrow", 1600., cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        // The grid beside the panel would be 4 narrower than the panel.
+        let width = 2. * panel_width(font_size) + 8. + 4. + 4. - 4.;
+        cx.simulate_resize(size(px(width), px(800.)));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("preview-panel").is_none(), "{width}");
+        assert!(cx.debug_bounds("preview-sheet").is_some(), "{width}");
+        let width = width + 4.;
+        cx.simulate_resize(size(px(width), px(800.)));
+        assert_beside(&window, width, font_size, &mut cx);
+    }
+}
+
+#[gpui::test]
+fn each_shell_gets_its_new_size_when_the_panel_shows_and_when_it_goes(cx: &mut TestAppContext) {
+    let (window, mut cx, _) = window_with_file(
+        "beside-shells",
+        "a.txt",
+        b"a\n",
+        size(px(1600.), px(800.)),
+        cx,
+    );
+    let id = focused(&window, &mut cx);
+    let (over, _) = columns_and_rows(&window, id, &mut cx);
+    click("preview-Move", 1, &mut cx);
+    let (beside, _) = columns_and_rows(&window, id, &mut cx);
+    let character = window
+        .update(&mut cx, |_, window, cx| {
+            f32::from(crate::look::character_width(window, cx))
+        })
+        .unwrap();
+    // The grid gives the panel and the space before it, 408 pixels.
+    let lost = (over - beside) as f32;
+    assert!((lost - 408. / character).abs() <= 1., "{over} to {beside}");
+    let close = bounds("preview-Close", &mut cx).center();
+    cx.simulate_click(close, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(columns_and_rows(&window, id, &mut cx).0, over);
+}

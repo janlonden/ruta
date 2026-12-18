@@ -31,6 +31,7 @@ use crate::over_grid::{Opener, OverGrid, Transition};
 use crate::palette::{self, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
 use crate::pointer::Area;
+use crate::preview::{PanelRoom, Place};
 use crate::preview_view::PreviewView;
 use crate::pty::Pty;
 use crate::settings;
@@ -507,7 +508,7 @@ impl RutaWindow {
 
     /// The size of the grid in pixels, as `render` lays it out.
     fn grid_size_on_screen(&self, window: &Window, cx: &App) -> gpui::Size<Pixels> {
-        self.grid_frame(self.sidebar_width(window, cx), cx)
+        self.grid_frame(self.sidebar_width(window, cx), window, cx)
             .grid_size(window.viewport_size())
     }
 
@@ -543,13 +544,28 @@ impl RutaWindow {
     }
 
     /// Where the grid lies in this window, beside a sidebar of `sidebar_width` while it shows,
-    /// and over the Shelf while a terminal is minimized.
-    fn grid_frame(&self, sidebar_width: f32, cx: &App) -> GridFrame {
-        GridFrame {
+    /// over the Shelf while a terminal is minimized, and left of the preview while it shows
+    /// beside the grid.
+    fn grid_frame(&self, sidebar_width: f32, window: &Window, cx: &App) -> GridFrame {
+        let frame = GridFrame {
             sidebar_width: self.sidebar_state(cx).shown.then_some(sidebar_width),
             toolbar_height: look::toolbar_height(cx),
             shelf_height: (!self.arrangement.minimized().is_empty())
                 .then(|| look::control_height(cx)),
+            panel_width: None,
+        };
+        let panel_width = preview::panel_width(cx);
+        let room = PanelRoom {
+            grid_width: f32::from(frame.grid_size(window.viewport_size()).width),
+            panel_width,
+            spacing: BOX_SPACING,
+        };
+        let beside = self
+            .preview()
+            .is_some_and(|view| room.shown(view.read(cx).place()) == Place::Beside);
+        GridFrame {
+            panel_width: beside.then_some(panel_width),
+            ..frame
         }
     }
 
@@ -1016,7 +1032,8 @@ impl RutaWindow {
     ) {
         let keyboard = self.keyboard(window, cx);
         let shown = self.sidebar_state(cx).shown;
-        match keyboard::focus_towards(keyboard, direction, &self.arrangement, shown) {
+        let preview = self.preview_place(window, cx);
+        match keyboard::focus_towards(keyboard, direction, &self.arrangement, shown, preview) {
             FocusMove::Stay => {}
             FocusMove::FocusedTerminal => self.focus_terminal(window, cx),
             FocusMove::Terminal(arrangement) => {
@@ -1024,6 +1041,11 @@ impl RutaWindow {
                 self.focus_terminal(window, cx);
             }
             FocusMove::Sidebar => self.focus_sidebar(window, cx),
+            FocusMove::Preview => {
+                if let Some(view) = self.preview() {
+                    view.read(cx).keyboard_handle(cx).focus(window, cx);
+                }
+            }
         }
     }
 
@@ -1130,19 +1152,27 @@ impl RutaWindow {
         close: fn(&mut Self, &mut Window, &mut Context<Self>),
         cx: &Context<Self>,
     ) -> Div {
-        buttons
-            .iter()
-            .fold(occluding_layer(), |layer, &button| {
-                layer.on_mouse_down(
-                    button,
-                    cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                        close(this, window, cx);
-                    }),
-                )
-            })
+        Self::closing_layer(buttons, close, cx)
             .pt(px(SHEET_MARGIN + GAP))
             .pb(px(SHEET_MARGIN - GAP))
             .px(px(SHEET_MARGIN))
+    }
+
+    /// A layer that keeps the mouse from what lies under it, where a press of one of `buttons`
+    /// runs `close`.
+    fn closing_layer(
+        buttons: &[MouseButton],
+        close: fn(&mut Self, &mut Window, &mut Context<Self>),
+        cx: &Context<Self>,
+    ) -> Div {
+        buttons.iter().fold(occluding_layer(), |layer, &button| {
+            layer.on_mouse_down(
+                button,
+                cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                    close(this, window, cx);
+                }),
+            )
+        })
     }
 
     /// The problems with the config file and the shell, over the bottom of the grid until
@@ -1187,7 +1217,8 @@ pub(crate) fn grid_insets(window: &Window, cx: &App) -> Edges<f32> {
         .flatten()
         .map_or_else(Edges::default, |root| {
             let this = root.read(cx);
-            this.grid_frame(this.sidebar_width(window, cx), cx).insets()
+            this.grid_frame(this.sidebar_width(window, cx), window, cx)
+                .insets()
         })
 }
 
@@ -1279,7 +1310,7 @@ impl Render for RutaWindow {
             .collect();
         let can_drag = self.arrangement.can_drag();
         let sidebar_width = self.sidebar_width(window, cx);
-        let grid_frame = self.grid_frame(sidebar_width, cx);
+        let grid_frame = self.grid_frame(sidebar_width, window, cx);
         let grid_padding = grid_frame.padding();
         let shelf_width = f32::from(grid_frame.grid_size(window.viewport_size()).width) - 2. * GAP;
         let shelf_view = self.render_shelf(minimized, shelf_width, window, cx);
@@ -1320,7 +1351,6 @@ impl Render for RutaWindow {
                                     .size_full()
                                     .when(can_drag, |grid| grid.child(self.render_drag_layer(cx)))
                                     .children(terminals)
-                                    .children(self.render_preview(cx))
                                     .children(self.render_settings_sheet(cx))
                                     .children(self.render_problems(cx)),
                             )
@@ -1330,7 +1360,8 @@ impl Render for RutaWindow {
                                     .bottom(px(BOX_SPACING))
                                     .left(px(grid_padding.left + GAP))
                                     .right(px(grid_padding.right + GAP))
-                            })),
+                            }))
+                            .children(self.render_preview(&grid_frame, cx)),
                     )
                     // A key may hide the sidebar during a drag of its edge, and the edge's
                     // release still ends the drag.
@@ -1352,6 +1383,8 @@ struct GridFrame {
     toolbar_height: f32,
     /// The Shelf's height, or `None` while it is hidden.
     shelf_height: Option<f32>,
+    /// The width of the preview beside the grid, or `None` while it doesn't show there.
+    panel_width: Option<f32>,
 }
 
 impl GridFrame {
@@ -1362,11 +1395,12 @@ impl GridFrame {
     /// so the grid's top edge lies a gap above the toolbar's bottom (`docs/design.md`, Look).
     /// The row of the sidebar and the grid moves up by it, so the sidebar's first row stays
     /// level with the first terminal. The Shelf lies in the bottom padding, a box's space from
-    /// the window's bottom edge and from the terminals.
+    /// the window's bottom edge and from the terminals. The preview beside the grid lies in the
+    /// right padding, a box's space from the window's right edge and from the terminals.
     fn padding(&self) -> Edges<f32> {
         Edges {
             top: -GAP,
-            right: GAP,
+            right: GAP + self.panel_width.map_or(0., |width| width + BOX_SPACING),
             bottom: GAP + self.shelf_height.map_or(0., |height| height + BOX_SPACING),
             left: if self.sidebar_width.is_some() {
                 0.

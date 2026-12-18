@@ -56,6 +56,10 @@ actions!(
         About,
         /// Shows the welcome box over the grid again.
         ShowWelcome,
+        /// Moves the preview beside the grid.
+        ShowPreviewBeside,
+        /// Moves the preview over the grid.
+        ShowPreviewOver,
         /// The system's Minimize of the window menu, which minimizes the window.
         MinimizeWindow,
         /// The system's Zoom of the window menu.
@@ -234,6 +238,8 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::ScrollToBottom => Box::new(ScrollToBottom),
         Command::About => Box::new(About),
         Command::ShowWelcome => Box::new(ShowWelcome),
+        Command::ShowPreviewBeside => Box::new(ShowPreviewBeside),
+        Command::ShowPreviewOver => Box::new(ShowPreviewOver),
         Command::Quit => Box::new(Quit),
         Command::EndAllAndQuit => Box::new(EndAllAndQuit),
         Command::NewWindow => Box::new(NewWindow),

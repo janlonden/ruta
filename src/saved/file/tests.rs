@@ -1,7 +1,7 @@
 //! These tests write and read state files in a scratch folder.
 
 use super::*;
-use crate::preview::DiffForm;
+use crate::preview::{DiffForm, Place};
 use crate::saved::tests::two_windows;
 use crate::sidebar::{SidebarState, View};
 use crate::testing;
@@ -16,6 +16,7 @@ fn saved_windows_load_back_the_same() {
         font_size_change: -3,
         claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
+        preview_place: Place::Over,
         sidebar_width: None,
         shell_host: None,
         welcome_seen: false,
@@ -32,6 +33,7 @@ fn the_font_size_change_is_saved_with_no_windows() {
         font_size_change: 5,
         claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
+        preview_place: Place::Over,
         sidebar_width: None,
         shell_host: None,
         welcome_seen: false,
@@ -53,6 +55,7 @@ fn a_file_without_a_font_size_change_loads_with_the_change_0() {
     assert_eq!(saved.font_size_change, 0);
     assert!(!saved.claude_notifications_declined);
     assert_eq!(saved.diff_form, DiffForm::Unified);
+    assert_eq!(saved.preview_place, Place::Over);
     assert_eq!(saved.sidebar_width, None);
 }
 
@@ -85,12 +88,32 @@ fn the_form_of_a_diff_is_saved_with_no_windows() {
         font_size_change: 0,
         claude_notifications_declined: false,
         diff_form: DiffForm::SideBySide,
+        preview_place: Place::Over,
         sidebar_width: None,
         shell_host: None,
         welcome_seen: false,
     };
     save(&path, &saved).unwrap();
     assert_eq!(load(&path).diff_form, DiffForm::SideBySide);
+}
+
+#[test]
+fn the_place_of_the_preview_is_saved_with_no_windows() {
+    let path = testing::folder("preview-place").join("windows.json");
+    let saved = Saved {
+        windows: vec![],
+        font_size_change: 0,
+        claude_notifications_declined: false,
+        diff_form: DiffForm::Unified,
+        preview_place: Place::Beside,
+        sidebar_width: None,
+        shell_host: None,
+        welcome_seen: false,
+    };
+    save(&path, &saved).unwrap();
+    assert_eq!(load(&path).preview_place, Place::Beside);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains(r#""preview_place": "beside""#), "{text}");
 }
 
 #[test]
@@ -101,6 +124,7 @@ fn the_sidebar_width_is_saved_with_no_windows() {
         font_size_change: 0,
         claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
+        preview_place: Place::Over,
         sidebar_width: Some(42),
         shell_host: None,
         welcome_seen: false,
@@ -117,6 +141,7 @@ fn the_answer_not_now_to_claude_codes_notifications_is_saved_with_no_windows() {
         font_size_change: 0,
         claude_notifications_declined: true,
         diff_form: DiffForm::Unified,
+        preview_place: Place::Over,
         sidebar_width: None,
         shell_host: None,
         welcome_seen: false,
@@ -138,6 +163,7 @@ fn a_window_without_terminals_is_not_loaded() {
             font_size_change: 0,
             claude_notifications_declined: false,
             diff_form: DiffForm::Unified,
+            preview_place: Place::Over,
             sidebar_width: None,
             shell_host: None,
             welcome_seen: false,
@@ -201,6 +227,7 @@ fn a_write_cut_off_midway_leaves_the_old_file_whole() {
         font_size_change: 2,
         claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
+        preview_place: Place::Over,
         sidebar_width: None,
         shell_host: None,
         welcome_seen: false,
@@ -211,6 +238,7 @@ fn a_write_cut_off_midway_leaves_the_old_file_whole() {
         font_size_change: 0,
         claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
+        preview_place: Place::Over,
         sidebar_width: None,
         shell_host: None,
         welcome_seen: false,
@@ -232,6 +260,7 @@ fn a_write_of_windows_taken_earlier_does_not_replace_a_later_one() {
         font_size_change: 1,
         claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
+        preview_place: Place::Over,
         sidebar_width: None,
         shell_host: None,
         welcome_seen: false,
@@ -241,6 +270,7 @@ fn a_write_of_windows_taken_earlier_does_not_replace_a_later_one() {
         font_size_change: 0,
         claude_notifications_declined: false,
         diff_form: DiffForm::Unified,
+        preview_place: Place::Over,
         sidebar_width: None,
         shell_host: None,
         welcome_seen: false,

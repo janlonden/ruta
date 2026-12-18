@@ -16,7 +16,7 @@ use crate::command::Platform;
 use crate::config::{self, Config, ConfigError, Problem};
 use crate::font_size;
 use crate::look;
-use crate::preview::DiffForm;
+use crate::preview::{DiffForm, Place};
 use crate::theme_trial::{self, Change};
 use crate::watch;
 
@@ -44,6 +44,12 @@ impl Global for FontSizeChange {}
 pub(crate) struct DiffFormChoice(DiffForm);
 
 impl Global for DiffFormChoice {}
+
+/// The place that every preview opens in: the last move of a preview between over the grid and
+/// beside it. It belongs to the app and not to a window (`docs/design.md`, Look).
+pub(crate) struct PreviewPlaceChoice(Place);
+
+impl Global for PreviewPlaceChoice {}
 
 /// The sidebar's width in every window, in characters, which a drag of its edge sets, or
 /// `None` for the default width (`docs/design.md`, Sidebar). It belongs to the app and not to a
@@ -108,6 +114,20 @@ pub(crate) fn diff_form(cx: &App) -> DiffForm {
 pub(crate) fn set_diff_form(form: DiffForm, cx: &mut App) {
     if form != diff_form(cx) {
         cx.set_global(DiffFormChoice(form));
+    }
+}
+
+/// The place that every preview opens in. It is over the grid until a move or a launch sets
+/// it.
+pub(crate) fn preview_place(cx: &App) -> Place {
+    cx.try_global::<PreviewPlaceChoice>()
+        .map_or_default(|choice| choice.0)
+}
+
+/// Sets the place that every preview opens in.
+pub(crate) fn set_preview_place(place: Place, cx: &mut App) {
+    if place != preview_place(cx) {
+        cx.set_global(PreviewPlaceChoice(place));
     }
 }
 
