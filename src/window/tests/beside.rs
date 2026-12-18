@@ -369,3 +369,31 @@ fn a_preview_that_goes_over_the_grid_takes_the_keyboard_from_the_terminal_under_
     assert!(cx.debug_bounds("preview-panel").is_some());
     assert!(preview_has_keyboard(&window, &mut cx));
 }
+
+#[gpui::test]
+fn beside_the_grid_a_click_on_the_sidebars_switch_leaves_the_keyboard_in_the_preview(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = window_beside_from_sidebar("beside-switch", cx);
+    assert!(preview_has_keyboard(&window, &mut cx));
+    click("sidebar-segment-changes", 1, &mut cx);
+    assert!(preview_has_keyboard(&window, &mut cx));
+}
+
+#[gpui::test]
+fn beside_the_grid_the_close_button_gives_the_keyboard_that_the_window_has_to_the_terminal(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = window_beside_from_sidebar("beside-close-window", cx);
+    // The 8 pixels under the grid belong to no part, so the window takes the keyboard there.
+    let under_grid = gpui::point(focused_box(&window, &mut cx).center().x, px(796.));
+    click_at(under_grid, 1, &mut cx);
+    let id = focused(&window, &mut cx);
+    assert!(!has_keyboard(&window, id, &mut cx));
+    assert!(!sidebar_has_keyboard(&window, &mut cx));
+    assert!(!preview_has_keyboard(&window, &mut cx));
+
+    click("preview-Close", 1, &mut cx);
+    assert_eq!(preview(&window, &mut cx), None);
+    assert!(has_keyboard(&window, id, &mut cx));
+}

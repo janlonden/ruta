@@ -68,5 +68,18 @@ pub(crate) fn view_has_keyboard(keyboard: Keyboard, current: View, wanted: View)
     keyboard == Keyboard::Sidebar && current == wanted
 }
 
+/// Whether "Copy path", "Open in editor", "Show in file manager" and "Open with default app",
+/// run with the keyboard in `from`, act on the sidebar's selected entry, with the preview shown
+/// in `preview` or closed. Beside the grid the sidebar has the keyboard with the preview open
+/// and its selection can lie on another entry, so they act on that entry. Over the grid they
+/// act on the preview's file, which covers the grid (`docs/design.md`, Keyboard).
+pub(crate) fn acts_on_selection(from: Keyboard, preview: Option<Place>) -> bool {
+    match preview {
+        None => true,
+        Some(Place::Beside) => from == Keyboard::Sidebar,
+        Some(Place::Over) => false,
+    }
+}
+
 #[cfg(test)]
 mod tests;

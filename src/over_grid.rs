@@ -104,6 +104,9 @@ pub(crate) struct KeyboardAt {
     pub(crate) sidebar_shown: bool,
     /// Where the open preview shows, and over the grid while none is open.
     pub(crate) preview_place: Place,
+    /// Whether the window itself has the keyboard and none of its parts does, as after a press
+    /// on the Shelf from an open field. `keyboard` is `Keyboard::Grid` then.
+    pub(crate) window_has_it: bool,
 }
 
 /// Where the keyboard goes after a transition.
@@ -298,19 +301,26 @@ impl<B, P> OverGrid<B, P> {
     /// Closes the preview. The keyboard goes to the sidebar or the focused terminal, as
     /// `returns_to_sidebar` says, and stays in a box that is open over the preview. Beside the
     /// grid it also stays in the terminal or the sidebar that has it, because the preview
-    /// covered neither.
+    /// covered neither, and goes to the focused terminal from the window itself.
     fn close_preview(self, at: KeyboardAt) -> (Self, Outcome<B>) {
         let Some(preview) = self.preview else {
             return (self, Outcome::stay());
         };
-        let beside_without_keyboard =
-            at.preview_place == Place::Beside && at.keyboard != Keyboard::Preview;
-        let keyboard = if self.boxes.is_some() || beside_without_keyboard {
+        let keyboard = if self.boxes.is_some() {
             KeyboardTo::Stay
-        } else if returns_to_sidebar(at, preview.opener) {
-            KeyboardTo::SidebarSelecting
         } else {
-            KeyboardTo::Terminal
+            match (at.keyboard, at.preview_place) {
+                (Keyboard::Grid, Place::Beside) if at.window_has_it => KeyboardTo::Terminal,
+                (Keyboard::Grid | Keyboard::Sidebar, Place::Beside) => KeyboardTo::Stay,
+                (Keyboard::Grid | Keyboard::Sidebar, Place::Over)
+                | (Keyboard::Preview, Place::Over | Place::Beside) => {
+                    if returns_to_sidebar(at, preview.opener) {
+                        KeyboardTo::SidebarSelecting
+                    } else {
+                        KeyboardTo::Terminal
+                    }
+                }
+            }
         };
         let state = OverGrid {
             boxes: self.boxes,

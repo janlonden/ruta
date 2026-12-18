@@ -3,7 +3,7 @@
 //! gives the keyboard back to where it was, and "Choose theme" from one of its rows takes its
 //! place.
 
-use gpui::{AppContext, Context, IntoElement, MouseButton, Window, div, prelude::*};
+use gpui::{AppContext, Context, Edges, IntoElement, MouseButton, Window, div, prelude::*};
 
 use super::{Drawn, OpenBox, RutaWindow};
 use crate::over_grid::Transition;
@@ -44,17 +44,21 @@ impl RutaWindow {
         });
     }
 
-    /// The settings sheet over the middle of the grid, or "Choose theme" in its place. The
-    /// terminals beside it keep their colors, because the sheet changes how they look. A click
-    /// beside it closes it.
-    pub(super) fn render_settings_sheet(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
+    /// The settings sheet over the middle of the grid, or "Choose theme" in its place, on a
+    /// layer that reaches `around` past the grid. The terminals beside it keep their colors,
+    /// because the sheet changes how they look. A click beside it closes it.
+    pub(super) fn render_settings_sheet(
+        &self,
+        around: Edges<f32>,
+        cx: &Context<Self>,
+    ) -> Option<impl IntoElement> {
         let Drawn::Sheet(view) = self.drawn_box(cx)? else {
             return None;
         };
         let buttons = [MouseButton::Left];
         let sheet = div().max_w_full().max_h_full().flex().child(view);
         Some(
-            Self::sheet_layer(&buttons, Self::click_outside_box, cx)
+            Self::sheet_layer(&buttons, around, Self::click_outside_box, cx)
                 .flex()
                 .justify_center()
                 .items_start()

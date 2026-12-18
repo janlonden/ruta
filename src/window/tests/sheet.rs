@@ -381,6 +381,36 @@ fn the_settings_sheet_opened_over_the_preview_takes_its_clicks(cx: &mut TestAppC
     assert!(preview(&window, &mut cx).is_some());
 }
 
+#[gpui::test]
+fn a_click_beside_the_grid_closes_the_settings_sheet_over_the_preview_and_not_the_preview(
+    cx: &mut TestAppContext,
+) {
+    let repo = testing::repo("sheet-settings-beside-grid", &[("a.txt", "a\n")]);
+    let (window, mut cx) = open_without_sidebar(&repo, cx);
+    cx.simulate_resize(size(px(1600.), px(800.)));
+    press("cmd-t", &mut cx);
+    cx.dispatch_action(crate::actions::MinimizeTerminal);
+    open_from_file_search(&window, &mut cx);
+    let settings_open = |cx: &mut VisualTestContext| {
+        window
+            .read_with(cx, |this, _| this.settings_sheet().is_some())
+            .unwrap()
+    };
+    // Beside the Shelf's entry, and on the preview's footer under the grid.
+    let entry = bounds("minimized-0", &mut cx);
+    let beside_shelf = point(entry.right() + px(4.), entry.center().y);
+    let footer = point(sheet(&mut cx).center().x, sheet(&mut cx).bottom() - px(4.));
+    assert!(footer.y > grid(&mut cx).bottom());
+    for at in [beside_shelf, footer] {
+        press("cmd-,", &mut cx);
+        assert!(settings_open(&mut cx));
+        cx.simulate_click(at, Modifiers::default());
+        cx.run_until_parked();
+        assert!(!settings_open(&mut cx), "{at:?}");
+        assert!(preview(&window, &mut cx).is_some(), "{at:?}");
+    }
+}
+
 /// Screenshots of the veil, in a window of 1400 by 400 logical pixels with the sidebar. The
 /// grid starts at x = 260, and the sheet at x = 478 in the middle of it.
 mod screenshots {

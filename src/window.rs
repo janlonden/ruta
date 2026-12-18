@@ -1182,20 +1182,22 @@ impl RutaWindow {
             .child(content.on_any_mouse_down(|_, _, cx| cx.stop_propagation()))
     }
 
-    /// The layer over the grid behind a sheet, the preview's or the settings sheet's, with the
-    /// sheet's margin from the toolbar, the window's bottom edge and the grid's sides. The
-    /// grid's top lies a gap above the toolbar's bottom and its bottom a gap above the window's. A press of one of `buttons` on it runs `close`. The sheet on it keeps
-    /// its own presses through `keeps_presses`. It has no color of its own. The preview gives it
-    /// the veil's.
+    /// The layer behind the settings sheet, which reaches `around` past the grid at its sides
+    /// and bottom, with the sheet's margin from the toolbar, the window's bottom edge and the
+    /// grid's sides. The grid's top lies a gap above the toolbar's bottom and its bottom a gap
+    /// above the window's. A press of one of `buttons` on it runs `close`. The sheet on it keeps
+    /// its own presses through `keeps_presses`. It has no color of its own.
     fn sheet_layer(
         buttons: &[MouseButton],
+        around: Edges<f32>,
         close: fn(&mut Self, &mut Window, &mut Context<Self>),
         cx: &Context<Self>,
     ) -> Div {
         Self::closing_layer(buttons, close, cx)
             .pt(px(SHEET_MARGIN + GAP))
-            .pb(px(SHEET_MARGIN - GAP))
-            .px(px(SHEET_MARGIN))
+            .pb(px(around.bottom + SHEET_MARGIN - GAP))
+            .pl(px(around.left + SHEET_MARGIN))
+            .pr(px(around.right + SHEET_MARGIN))
     }
 
     /// A layer that keeps the mouse from what lies under it, where a press of one of `buttons`
@@ -1215,24 +1217,38 @@ impl RutaWindow {
         })
     }
 
-    /// The settings sheet and the problems box in a layer as large as the grid, whose column
-    /// has `padding` around the grid. The preview's veil and sheet cover the whole column, so
-    /// the layer comes after them to draw over them and take its clicks.
-    fn render_over_preview(&self, padding: &Edges<f32>, cx: &Context<Self>) -> Option<Div> {
-        let settings_sheet = self.render_settings_sheet(cx);
+    /// The settings sheet and the problems box in the grid's column of `frame`, after the
+    /// preview's veil and sheet, so they draw over them and take their clicks. The problems box
+    /// lies on the grid. The settings sheet's layer covers the grid, and the whole column while
+    /// the veil covers it, so a click on the veil beside the grid, such as beside the Shelf,
+    /// closes the settings sheet and not the preview under it.
+    fn render_over_preview(&self, frame: &GridFrame, cx: &Context<Self>) -> Option<Div> {
+        let padding = frame.padding();
+        let veil = self.preview().is_some() && frame.preview_place() == Place::Over;
+        let (sheet_inset, around) = if veil {
+            (Edges::default(), padding)
+        } else {
+            (padding, Edges::default())
+        };
+        let settings_sheet = self.render_settings_sheet(around, cx);
         let problems = self.render_problems(cx);
         if settings_sheet.is_none() && problems.is_none() {
             return None;
         }
-        Some(
+        let inside = |inset: Edges<f32>| {
             div()
                 .absolute()
                 .top_0()
-                .left(px(padding.left))
-                .right(px(padding.right))
-                .bottom(px(padding.bottom))
-                .children(settings_sheet)
-                .children(problems),
+                .left(px(inset.left))
+                .right(px(inset.right))
+                .bottom(px(inset.bottom))
+        };
+        Some(
+            div()
+                .absolute()
+                .inset_0()
+                .child(inside(sheet_inset).children(settings_sheet))
+                .child(inside(padding).children(problems)),
         )
     }
 
@@ -1283,16 +1299,16 @@ pub(crate) fn grid_insets(window: &Window, cx: &App) -> Edges<f32> {
         })
 }
 
-/// Whether the focused terminal of `window` has the keyboard. A press on a part that takes no
-/// keyboard, such as the Sidebar's switch, leaves it there, and otherwise lets the part under
-/// it take the keyboard, so an open field writes or cancels as a click elsewhere makes it.
-pub(crate) fn terminal_has_keyboard(window: &Window, cx: &App) -> bool {
+/// Whether an open field of `window` has the keyboard: the rename field or a field of the
+/// settings sheet, which a click elsewhere ends. A press on a part that takes no keyboard, such
+/// as the Sidebar's switch, lets the window take the keyboard from such a field, so the field
+/// writes or cancels, and otherwise leaves the keyboard where it is.
+pub(crate) fn field_has_keyboard(window: &Window, cx: &App) -> bool {
     window.root::<RutaWindow>().flatten().is_some_and(|root| {
-        let this = root.read(cx);
-        this.arrangement
-            .focused()
-            .and_then(|id| this.terminal(id))
-            .is_some_and(|view| view.read(cx).focus_handle(cx).is_focused(window))
+        root.read(cx)
+            .over_grid
+            .open_box()
+            .is_some_and(|open| open.field_has_keyboard(window, cx))
     })
 }
 
@@ -1474,7 +1490,7 @@ impl Render for RutaWindow {
                                     .right(px(grid_padding.right + GAP))
                             }))
                             .children(self.render_preview(&grid_frame, cx))
-                            .children(self.render_over_preview(&grid_padding, cx))
+                            .children(self.render_over_preview(&grid_frame, cx))
                             .children(self.render_keys_bar(grid_padding, cx)),
                     )
                     // A key may hide the sidebar or close the preview during a drag of its edge,

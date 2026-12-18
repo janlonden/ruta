@@ -170,6 +170,20 @@ fn esc_from_the_sidebar_closes_the_preview_and_the_terminal_has_the_keyboard(
     assert_preview_closed_and_terminal_has_keyboard(&window, &mut cx);
 }
 
+#[gpui::test]
+fn over_the_grid_copy_path_from_the_sidebar_copies_the_previews_file(cx: &mut TestAppContext) {
+    let (window, mut cx) = preview_with_the_keyboard_in_the_sidebar("click-preview-copy", cx);
+    assert_eq!(selected(&window, &mut cx).as_deref(), Some("dir"));
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-c"));
+    let copied = cx.read_from_clipboard().and_then(|item| item.text());
+    assert!(
+        copied
+            .as_deref()
+            .is_some_and(|path| path.ends_with("a.txt")),
+        "{copied:?}"
+    );
+}
+
 /// A repo with more files than the sidebar shows at once, and a window with them listed and
 /// the first one selected by a click.
 fn window_with_many_files(

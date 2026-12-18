@@ -221,12 +221,15 @@ impl RutaWindow {
     }
 
     /// The file that a command run with the keyboard in `from` acts on: the selected entry of
-    /// the sidebar while the sidebar has the keyboard, and otherwise the file in the preview
-    /// while it is open. Beside the grid the sidebar has the keyboard with the preview open,
-    /// and its selection can lie on another entry.
-    fn current_path(&self, from: Keyboard, cx: &Context<Self>) -> Option<std::path::PathBuf> {
+    /// the sidebar or the file in the preview, as `keyboard::acts_on_selection` says.
+    fn current_path(
+        &self,
+        from: Keyboard,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Option<std::path::PathBuf> {
         match self.preview() {
-            Some(preview) if from != Keyboard::Sidebar => {
+            Some(preview) if !keyboard::acts_on_selection(from, self.preview_place(window, cx)) => {
                 Some(preview.read(cx).path(cx).to_path_buf())
             }
             Some(_) | None => self.sidebar(cx).selected_path(),
@@ -234,8 +237,13 @@ impl RutaWindow {
     }
 
     /// Puts the path of the file that `current_path` gives on the clipboard.
-    pub(super) fn copy_current_path(&mut self, from: Keyboard, cx: &mut Context<Self>) {
-        if let Some(path) = self.current_path(from, cx) {
+    pub(super) fn copy_current_path(
+        &mut self,
+        from: Keyboard,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(path) = self.current_path(from, window, cx) {
             Self::copy_path_of(&path, cx);
         }
     }
@@ -250,9 +258,10 @@ impl RutaWindow {
         &mut self,
         kind: Handoff,
         from: Keyboard,
+        window: &Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(path) = self.current_path(from, cx) {
+        if let Some(path) = self.current_path(from, window, cx) {
             hand_off(kind, &path, cx);
         }
     }
@@ -274,7 +283,7 @@ impl RutaWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(path) = self.current_path(from, cx) else {
+        let Some(path) = self.current_path(from, window, cx) else {
             return;
         };
         let at = self

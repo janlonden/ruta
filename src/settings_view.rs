@@ -117,7 +117,6 @@ impl SettingsView {
     }
 
     /// Whether a row's text field has the keyboard.
-    #[cfg(all(test, unix))]
     pub(crate) fn is_editing(&self) -> bool {
         self.field.is_some()
     }

@@ -371,3 +371,23 @@ fn the_shelf_cuts_a_title_again_only_when_the_font_changes() {
         "a change of the font size keeps {bigger:?}"
     );
 }
+
+#[gpui::test]
+fn a_press_on_the_shelfs_empty_space_leaves_the_keyboard_in_the_sidebar(cx: &mut TestAppContext) {
+    let (window, mut cx) = window_at("shelf-sidebar-keyboard", true, cx);
+    press("cmd-t", &mut cx);
+    cx.dispatch_action(MinimizeTerminal);
+    press("cmd-shift-e", &mut cx);
+    assert!(sidebar_has_keyboard(&window, &mut cx));
+    let entry = bounds("minimized-0", &mut cx);
+    let empty = gpui::point(entry.right() + px(4.), entry.center().y);
+    for button in [MouseButton::Left, MouseButton::Right] {
+        cx.simulate_mouse_down(empty, button, Modifiers::default());
+        cx.simulate_mouse_up(empty, button, Modifiers::default());
+        cx.run_until_parked();
+        assert!(
+            sidebar_has_keyboard(&window, &mut cx),
+            "after a press of {button:?} on the Shelf's empty space"
+        );
+    }
+}
