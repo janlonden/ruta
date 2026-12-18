@@ -620,7 +620,7 @@ mod screenshots {
     /// The sidebar's switch, a control high at the first terminal's top.
     const SWITCH: Range<f32> = 44.0..72.0;
     /// The sidebar's entries, under the switch.
-    const ENTRIES: Range<f32> = 76.0..354.0;
+    const ENTRIES: Range<f32> = 80.0..354.0;
 
     fn has_changes(this: &RutaWindow, cx: &App) -> bool {
         this.sidebar(cx).changed_files() > 0
@@ -691,7 +691,7 @@ mod screenshots {
         assert!(area_is(
             &after,
             8.0..10.0,
-            112.0..124.0,
+            116.0..128.0,
             theme.box_background
         ));
         assert!(!area_has(&after, SIDEBAR, HEIGHT, is(theme.accent)));

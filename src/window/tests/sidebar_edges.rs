@@ -1,5 +1,6 @@
 //! The sidebar lines up with the grid: the switch at its top starts level with the first
-//! terminal's top, and the first entry level with the terminals' text. The entries' content
+//! terminal's top, and the first entry starts 8 under the switch, as the terminals start 8 under
+//! the toolbar's controls. The entries' content
 //! starts where the window buttons start, and their boxes end as far from the grid as terminals
 //! are from each other. A folder's children start their arrow under its icon, a dragged entry
 //! has an entry's height, and a click on a segment of the switch shows its view
@@ -43,7 +44,7 @@ fn terminal_bounds(id: TerminalId, focus: &str, cx: &mut VisualTestContext) -> B
 const SIZE_CHANGES: [i32; 2] = [0, 4];
 
 #[gpui::test]
-fn the_switch_starts_level_with_the_first_terminal_and_the_first_entry_with_its_text_at_12_and_16(
+fn the_switch_starts_level_with_the_first_terminal_and_the_first_entry_8_under_the_switch_at_12_and_16(
     cx: &mut TestAppContext,
 ) {
     let (_, mut cx, left) = window_with_two_terminals("sidebar-edges-top", cx);
@@ -51,21 +52,21 @@ fn the_switch_starts_level_with_the_first_terminal_and_the_first_entry_with_its_
         cx.update(|_, cx| settings::set_font_size_change(change, cx));
         cx.dispatch_action(ShowFileTree);
         let terminal = terminal_bounds(left, "unfocused", &mut cx);
-        let text = bounds("terminal-text", &mut cx);
+        let switch = bounds("sidebar-switch", &mut cx);
         assert_eq!(
-            bounds("sidebar-switch", &mut cx).top(),
+            switch.top(),
             terminal.top(),
             "the switch at a change of {change}"
         );
         assert_eq!(
-            bounds("sidebar-entry-0", &mut cx).top(),
-            text.top(),
+            bounds("sidebar-entry-0", &mut cx).top() - switch.bottom(),
+            px(8.),
             "the file tree at a change of {change}"
         );
         cx.dispatch_action(ShowChangesList);
         assert_eq!(
-            bounds("sidebar-heading-0", &mut cx).top(),
-            text.top(),
+            bounds("sidebar-heading-0", &mut cx).top() - switch.bottom(),
+            px(8.),
             "the changes list at a change of {change}"
         );
     }

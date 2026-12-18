@@ -59,8 +59,7 @@ pub(crate) const PADDING_BOTTOM: f32 = PADDING;
 pub(crate) const CONTROL_HEIGHT: f32 = 28.;
 /// The space above and below a control in a bar: the Toolbar and the preview's two rows.
 pub(crate) const BAR_PADDING_Y: f32 = 8.;
-/// How much higher a terminal's title row is than a control, so the sidebar's entries start
-/// where the terminals' text starts.
+/// How much higher a terminal's title row is than a control.
 const TITLE_ROW_EXTRA: f32 = 4.;
 /// The height of the toolbar at the top of the window at the default font size.
 #[cfg(all(test, unix))]
@@ -239,9 +238,10 @@ pub(crate) const SIDEBAR_TOP_INSET: f32 = GAP;
 /// terminal, it puts the entries as far from the grid as two terminals are from each other
 /// (`docs/design.md`, Look).
 pub(crate) const SIDEBAR_RIGHT_INSET: f32 = GAP;
-/// The space under the sidebar's switch: what a terminal's title row has more than a control,
-/// so the first entry starts level with the terminals' text (`docs/design.md`, Sidebar).
-pub(crate) const SIDEBAR_SWITCH_GAP: f32 = TITLE_ROW_EXTRA;
+/// The space under the sidebar's switch: the space under the toolbar's controls, so the first
+/// entry is as far under the switch as the terminals are under the controls (`docs/design.md`,
+/// Sidebar).
+pub(crate) const SIDEBAR_SWITCH_GAP: f32 = BAR_PADDING_Y;
 /// The space between the arrow of a file tree's entry and its icon. A level's indent is the
 /// arrow's width and this, so a folder's children start their arrow under the folder's icon
 /// (`docs/design.md`, Sidebar).
