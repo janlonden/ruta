@@ -266,12 +266,8 @@ impl Render for ThemePickerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
         let notes = usize::from(self.picker.matches().is_empty());
-        fit_to_box(
-            &mut self.picker,
-            footer_height(cx) + notes_height(notes, cx),
-            window,
-            cx,
-        );
+        let beside = footer_height(cx) + notes_height(notes, cx);
+        fit_to_box(&mut self.picker, beside, window, cx);
         let matches = self.picker.matches();
         let selected = self.picker.selected_index();
         let rows: Vec<Stateful<Div>> = shown_rows(&matches, self.picker.shown())
@@ -280,7 +276,7 @@ impl Render for ThemePickerView {
         let note = matches
             .is_empty()
             .then(|| render_note("No theme matches", &theme, cx));
-        palette_frame(cx)
+        palette_frame(rows.len(), beside, window, cx)
             .child(palette_field(&self.query, None, &theme, window, cx))
             .child(self.render_top_row(cx))
             .child(rows_part().children(rows).children(note))

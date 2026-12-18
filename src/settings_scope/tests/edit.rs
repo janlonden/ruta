@@ -503,3 +503,31 @@ fn a_write_of_the_field_or_a_failed_write_ends_the_steps_from_the_number_written
     let (_, stepped) = answer_with(scope, plus, "[font]\nsize = 20\n");
     assert_eq!(written_number(&stepped), &Written::Integer(21));
 }
+
+#[test]
+fn a_stepper_whose_reloads_merge_steps_from_the_file_once_it_shows_the_number_written_last() {
+    let plus = Input::Part(Setting::FontSize, Part::Plus);
+    let minus = Input::Part(Setting::FontSize, Part::Minus);
+    let twelve = drawn("[font]\nsize = 12\n");
+    let thirteen = drawn("[font]\nsize = 13\n");
+
+    // Plus writes 13 and minus 12, and one reload sees the file at 12 as before.
+    let (scope, _) = answer_with(SettingsScope::new(Platform::MacOs), plus, "");
+    let (scope, _) = answer(scope, minus, "");
+    let scope = scope.reloaded(&twelve, &twelve);
+    // The file changes to 13 by hand.
+    let scope = scope.reloaded(&twelve, &thirteen);
+    let (_, stepped) = answer_with(scope, plus, "[font]\nsize = 13\n");
+    assert_eq!(written_number(&stepped), &Written::Integer(14));
+
+    // Plus, minus and plus write 13, 12 and 13, and one reload sees 13 before a plus writes 14.
+    let (scope, _) = answer(SettingsScope::new(Platform::MacOs), plus, "");
+    let (scope, _) = answer(scope, minus, "");
+    let (scope, _) = answer(scope, plus, "");
+    let scope = scope.reloaded(&twelve, &thirteen);
+    let (scope, _) = answer_with(scope, plus, "[font]\nsize = 13\n");
+    // The file changes to 12 by hand, which no step on its way wrote.
+    let scope = scope.reloaded(&thirteen, &twelve);
+    let (_, stepped) = answer(scope, plus, "");
+    assert_eq!(written_number(&stepped), &Written::Integer(13));
+}

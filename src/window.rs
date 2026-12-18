@@ -1360,8 +1360,8 @@ pub(crate) fn at_list_place(layer: Div, grid: Edges<f32>) -> Div {
 
 /// `content` where the command palette's box lies: its field on the Palette field, so the box
 /// starts `LIST_PADDING` above the Toolbar's controls, with its middle on the middle of the grid
-/// that lies `grid` from the window's edges, clear of the macOS window buttons, and no lower
-/// than `BOX_SPACING` above the window's bottom edge (`docs/design.md`, Command palette).
+/// that lies `grid` from the window's edges, clear of the macOS window buttons
+/// (`docs/design.md`, Command palette). The box sets its own most height in `palette_frame`.
 fn at_palette_place(content: Div, grid: Edges<f32>, window: &Window, cx: &App) -> Div {
     let across = palette_across(grid, window, cx);
     content
@@ -1369,7 +1369,6 @@ fn at_palette_place(content: Div, grid: Edges<f32>, window: &Window, cx: &App) -
         .left(px(across.left))
         .top(px(palette_top(cx)))
         .w(px(across.width))
-        .max_h(px(palette_box_height(window, cx)))
         .flex()
         .flex_col()
 }
@@ -1398,8 +1397,8 @@ fn palette_top(cx: &App) -> f32 {
     toolbar::control_top(cx) - LIST_PADDING
 }
 
-/// The most height the command palette's box of `window` takes: down to `BOX_SPACING` above
-/// the window's bottom edge (`docs/design.md`, Command palette).
+/// The most height the command palette's box of `window` takes while its rows fit: down to
+/// `BOX_SPACING` above the window's bottom edge (`docs/design.md`, Command palette).
 pub(crate) fn palette_box_height(window: &Window, cx: &App) -> f32 {
     f32::from(window.viewport_size().height) - palette_top(cx) - BOX_SPACING
 }

@@ -196,6 +196,21 @@ impl Selection {
         }
     }
 
+    /// The most rows, from `most` down to one, for which `fits` holds of that count and of the
+    /// rows of a list of `count` that show in a box with room for them, or one when it holds
+    /// for none.
+    pub(crate) fn most_rows_where(
+        self,
+        most: usize,
+        count: usize,
+        fits: impl Fn(usize, Range<usize>) -> bool,
+    ) -> usize {
+        (1..=most)
+            .rev()
+            .find(|&rows| fits(rows, self.fitting(rows, count).shown(count)))
+            .unwrap_or(1)
+    }
+
     /// The first row selected and shown at the top, in a box with the same room.
     #[must_use]
     pub(crate) fn cleared(self) -> Selection {

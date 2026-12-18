@@ -4,6 +4,7 @@
 //! of the open field, and carries out the answer: it writes a value through `settings::write`,
 //! opens or drops the field, and emits what the window carries out.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use gpui::{
@@ -12,7 +13,7 @@ use gpui::{
 };
 use gpui_kit::component::input::InputState;
 
-use super::{PaletteEvent, PaletteView, icon_of};
+use super::{PaletteEvent, PaletteView, icon_of, room_for_rows, rows_that_fit};
 use crate::colors::Theme;
 use crate::command::Command;
 use crate::list_view::with_fill;
@@ -381,9 +382,21 @@ impl PaletteView {
         least_explanation_height(window, cx).max(drawn + 2. * PALETTE_PART_GAP)
     }
 
-    /// The height of the problems under the rows of the settings that the query lists, as
-    /// `render_setting` draws them. Each row that shows one is that much higher than a row.
-    pub(super) fn problems_height(&self, window: &Window, cx: &App) -> f32 {
+    /// The most rows of Settings that fit in the box in `window` beside what takes `beside` of
+    /// its height, with the problems under those of them that show.
+    pub(super) fn settings_rows_that_fit(&self, beside: f32, window: &Window, cx: &App) -> usize {
+        let room = room_for_rows(beside, window, cx);
+        let row = look::scaled(PALETTE_ROW_HEIGHT, cx);
+        self.palette
+            .most_settings_rows_where(rows_that_fit(beside, window, cx), |rows, shown| {
+                rows as f32 * row + self.problems_height(shown, window, cx) <= room
+            })
+    }
+
+    /// The height of the problems under the rows of the settings at `shown` in the rows that the
+    /// query lists, as `render_setting` draws them. Each row that shows one is that much higher
+    /// than a row.
+    pub(super) fn problems_height(&self, shown: Range<usize>, window: &Window, cx: &App) -> f32 {
         let width = crate::window::palette_box_width(window, cx)
             - 2. * LIST_PADDING
             - 2. * PALETTE_ROW_PADDING
@@ -393,6 +406,8 @@ impl PaletteView {
         self.palette
             .settings()
             .rows()
+            .get(shown)
+            .unwrap_or_default()
             .iter()
             .filter_map(|row| match row {
                 Row::Setting(setting) => self.shown_problem(*setting),

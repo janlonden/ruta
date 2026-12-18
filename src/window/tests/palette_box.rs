@@ -359,3 +359,126 @@ fn in_a_narrow_short_window_the_rows_of_settings_fit_above_an_explanation_that_w
         press("escape", &mut cx);
     }
 }
+
+/// Resizes the window, from 400 high, until the palette's box has room for one row, and 24
+/// pixels shorter, so the room holds well under two rows.
+fn shorten_to_room_for_one_row(
+    window: &WindowHandle<RutaWindow>,
+    at: &str,
+    cx: &mut VisualTestContext,
+) {
+    let room = |cx: &mut VisualTestContext| {
+        window
+            .read_with(cx, |this, cx| {
+                crate::list::Fit::room(this.palette().unwrap().read(cx).palette())
+            })
+            .unwrap()
+    };
+    let mut height = 400.;
+    while room(cx) > 1 {
+        assert!(height > 0., "the box has room for more than one row {at}");
+        height -= 4.;
+        cx.simulate_resize(size(px(1100.), px(height)));
+        cx.run_until_parked();
+    }
+    cx.simulate_resize(size(px(1100.), px(height - 24.)));
+    cx.run_until_parked();
+}
+
+/// Asserts that the selected entry at `row` and the footer lie inside the box, with the entry
+/// above the footer.
+fn assert_the_entry_shows(row: &'static str, at: &str, cx: &mut VisualTestContext) {
+    let palette = bounds("palette-box", cx);
+    let footer = bounds("palette-footer", cx);
+    let entry = bounds(row, cx);
+    assert!(
+        entry.bottom() <= footer.top(),
+        "the selected entry ends at {:?} under the footer's top {:?} {at}",
+        entry.bottom(),
+        footer.top()
+    );
+    assert!(entry.top() >= palette.top(), "the selected entry {at}");
+    assert!(
+        footer.bottom() <= palette.bottom(),
+        "the footer ends at {:?} under the box's bottom {:?} {at}",
+        footer.bottom(),
+        palette.bottom()
+    );
+}
+
+#[gpui::test]
+fn with_room_for_one_row_the_box_holds_the_heading_and_the_selected_entry_of_all_and_in_files(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("palette-box-one-row");
+    testing::write(&folder, "a.txt", "needle\nneedle\n");
+    let (window, mut cx) = open(&folder, cx);
+    cx.simulate_resize(size(px(1100.), px(400.)));
+    wait_for("the sidebar follows the folder", &mut cx, |cx| {
+        super::sidebar::root(&window, cx).as_deref() == Some(folder.as_path())
+    });
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        cx.simulate_resize(size(px(1100.), px(400.)));
+        let at = format!("at size {font_size}");
+        press("cmd-shift-p", &mut cx);
+        shorten_to_room_for_one_row(&window, &at, &mut cx);
+        assert!(
+            cx.debug_bounds("palette-heading-0").is_some(),
+            "in All {at}"
+        );
+        assert_the_entry_shows("palette-row-1", &format!("in All {at}"), &mut cx);
+        press("escape", &mut cx);
+
+        press("cmd-shift-f", &mut cx);
+        cx.simulate_input("needle");
+        wait_for("the search counts the lines", &mut cx, |cx| {
+            window
+                .read_with(cx, |this, cx| {
+                    this.palette().unwrap().read(cx).palette().count()
+                })
+                .unwrap()
+                .as_deref()
+                == Some("2 in 1 file")
+        });
+        assert!(
+            cx.debug_bounds("search-in-files-name-0").is_some(),
+            "the heading in In files {at}"
+        );
+        assert_the_entry_shows("palette-row-1", &format!("in In files {at}"), &mut cx);
+        press("escape", &mut cx);
+    }
+}
+
+#[gpui::test]
+fn in_a_short_window_problems_of_rows_out_of_view_take_no_room_from_the_rows_of_settings(
+    cx: &mut TestAppContext,
+) {
+    let (_window, mut cx) = open(&testing::folder("palette-box-problems-out-of-view"), cx);
+    let height = 360.;
+    cx.simulate_resize(size(px(1100.), px(height)));
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        let at = format!("at size {font_size}");
+        change_config(
+            &format!(
+                "check-for-updates = 1979-05-27\nnotify-after-seconds = 1979-05-27\n\
+                 [font]\nsize = {font_size}"
+            ),
+            &mut cx,
+        );
+        press("cmd-,", &mut cx);
+        let last = (0..13)
+            .filter_map(|index| shown_row(index, &mut cx).map(|row| (index, row)))
+            .last()
+            .unwrap();
+        assert!(last.0 < 9, "a row with a problem shows {at}");
+        let left = height - 8. - f32::from(bounds("palette-box", &mut cx).bottom());
+        let row = (32. * font_size / 12.).round();
+        assert!(
+            left < row,
+            "{left} pixels under the box have room for another row {at}"
+        );
+        press("escape", &mut cx);
+    }
+}

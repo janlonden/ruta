@@ -266,14 +266,16 @@ impl PaletteView {
     }
 }
 
-/// The box of the palette and of Themes, whose parts lie one under the other.
-pub(crate) fn palette_frame(cx: &mut App) -> Div {
+/// The box of the palette and of Themes, whose parts lie one under the other, as high as it
+/// takes to show `rows` rows beside what takes `beside` of its height, and at most `box_height`.
+pub(crate) fn palette_frame(rows: usize, beside: f32, window: &Window, cx: &mut App) -> Div {
+    let most_height = box_height(rows, beside, window, cx);
     look::box_over_grid(cx)
         .debug_selector(|| "palette-box".into())
         .key_context(PALETTE_CONTEXT)
         .map(text_field::with_field_events)
         .w_full()
-        .max_h_full()
+        .max_h(px(most_height))
         .flex()
         .flex_col()
         .overflow_hidden()
@@ -325,11 +327,25 @@ pub(crate) fn under_field_row() -> Div {
 /// too.
 fn rows_that_fit(beside: f32, window: &Window, cx: &App) -> usize {
     let row = look::scaled(PALETTE_ROW_HEIGHT, cx);
+    (room_for_rows(beside, window, cx) / row).floor().max(1.) as usize
+}
+
+/// The height that the palette's box in `window` has for its rows under the field and the row
+/// of scopes, less `beside` for what the box shows beside the rows.
+fn room_for_rows(beside: f32, window: &Window, cx: &App) -> f32 {
     let field = LIST_PADDING + look::control_height(cx);
     let under_field = GAP + controls::row_control_height(cx) + GAP;
-    let room =
-        crate::window::palette_box_height(window, cx) - field - under_field - LIST_PADDING - beside;
-    (room / row).floor().max(1.) as usize
+    crate::window::palette_box_height(window, cx) - field - under_field - LIST_PADDING - beside
+}
+
+/// The most height of the palette's box in `window` that shows `rows` rows beside what takes
+/// `beside` of its height. It reaches lower than `palette_box_height` when the list shows more
+/// rows than fit, as a heading and one entry do in a box with room for one row, so the box
+/// holds every row that shows.
+fn box_height(rows: usize, beside: f32, window: &Window, cx: &App) -> f32 {
+    let rows_height = rows as f32 * look::scaled(PALETTE_ROW_HEIGHT, cx);
+    let overflow = (rows_height - room_for_rows(beside, window, cx)).max(0.);
+    crate::window::palette_box_height(window, cx) + overflow
 }
 
 /// The height of `notes` notes under or above the rows, each a row high.
@@ -338,11 +354,16 @@ pub(crate) fn notes_height(notes: usize, cx: &App) -> f32 {
 }
 
 /// Fits `list` to the rows that fit in its box in `window` beside what takes `beside` of its
-/// height: the footer, the notes, and the problems under the rows of Settings. The window's
-/// height and the font size change the room without a change of the list, so each frame
-/// measures it, and the list changes only when the room differs.
+/// height: the footer and the notes. Settings counts the problems under its rows in
+/// `settings_rows_that_fit`. The window's height and the font size change the room without a
+/// change of the list, so each frame measures it, and the list changes only when the room
+/// differs.
 pub(crate) fn fit_to_box<L: Fit + Default>(list: &mut L, beside: f32, window: &Window, cx: &App) {
-    let rows = rows_that_fit(beside, window, cx);
+    fit_to_rows(list, rows_that_fit(beside, window, cx));
+}
+
+/// Fits `list` to a box with room for `rows` rows, when its room differs.
+fn fit_to_rows<L: Fit + Default>(list: &mut L, rows: usize) {
     if rows != list.room() {
         *list = std::mem::take(list).fitting(rows);
     }
@@ -550,21 +571,24 @@ impl Render for PaletteView {
         // Settings explains the selected row in its footer, and says that no setting matches
         // above "Open the config file", which stays its last row.
         let notes_height = notes_height(notes.len(), cx);
-        let (beside_rows, footer, notes_above, notes_below) = match self.palette.scope() {
-            Scope::Settings => (
-                self.explanation_height(window, cx) + self.problems_height(window, cx),
-                self.render_explanation(&theme, window, cx),
-                notes,
-                Vec::new(),
-            ),
-            Scope::All | Scope::Terminals | Scope::Commands | Scope::Files | Scope::InFiles => (
-                footer_height(cx),
-                Self::render_footer(&theme, cx),
-                Vec::new(),
-                notes,
-            ),
+        let (beside, footer, notes_above, notes_below) = match self.palette.scope() {
+            Scope::Settings => {
+                let beside = self.explanation_height(window, cx) + notes_height;
+                let rows = self.settings_rows_that_fit(beside, window, cx);
+                fit_to_rows(&mut self.palette, rows);
+                (
+                    beside + self.problems_height(self.palette.shown(), window, cx),
+                    self.render_explanation(&theme, window, cx),
+                    notes,
+                    Vec::new(),
+                )
+            }
+            Scope::All | Scope::Terminals | Scope::Commands | Scope::Files | Scope::InFiles => {
+                let beside = footer_height(cx) + notes_height;
+                fit_to_box(&mut self.palette, beside, window, cx);
+                (beside, Self::render_footer(&theme, cx), Vec::new(), notes)
+            }
         };
-        fit_to_box(&mut self.palette, beside_rows + notes_height, window, cx);
         let shown = match self.palette.scope() {
             Scope::All | Scope::Terminals | Scope::Commands | Scope::Settings => {
                 self.render_rows(&theme, window, cx)
@@ -572,7 +596,7 @@ impl Render for PaletteView {
             Scope::Files => files::render_files(&self.palette, &theme, cx),
             Scope::InFiles => files::render_lines(&self.palette, &theme, window, cx),
         };
-        palette_frame(cx)
+        palette_frame(shown.len(), beside, window, cx)
             .child(self.render_field(&theme, window, cx))
             .child(self.render_scopes(cx))
             .child(

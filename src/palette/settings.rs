@@ -3,6 +3,8 @@
 //! module is in the pure core. `settings_scope` decides what the settings answer, and the
 //! palette moves its own selection with them.
 
+use std::ops::Range;
+
 use super::{Palette, Row, selected_at};
 use crate::config::Config;
 use crate::list::{Key, List};
@@ -21,6 +23,19 @@ impl Palette {
     pub(crate) fn settings(&self) -> &SettingsScope {
         &self.settings
     }
+
+    /// The most rows of Settings, from `most` down to one, for which `fits` holds of that
+    /// count and of the rows of `settings().rows()` that show in a box with room for them, as
+    /// the problems under the rows that show take room from the rows.
+    pub(crate) fn most_settings_rows_where(
+        &self,
+        most: usize,
+        fits: impl Fn(usize, Range<usize>) -> bool,
+    ) -> usize {
+        self.selection
+            .most_rows_where(most, self.settings.rows().len(), fits)
+    }
+
     /// The selected row of the settings, or `None` when another row is selected.
     pub(crate) fn selected_setting(&self) -> Option<settings_scope::Row> {
         match self.rows().get(self.selection.index()) {

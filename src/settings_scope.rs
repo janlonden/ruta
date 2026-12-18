@@ -232,22 +232,28 @@ impl Stepped {
 
     /// The numbers still on their way after the settings changed from `before` to `after`, or
     /// `None` once the file shows the number written last, or a number that no step wrote,
-    /// such as one typed into the file or a field. A reload that leaves the setting as it was
-    /// comes from another change, and the steps stay on their way.
+    /// such as one typed into the file or a field. Otherwise a reload that leaves the setting
+    /// as it was comes from another change, and the steps stay on their way.
     fn reloaded(self, before: &[Drawn], after: &[Drawn]) -> Option<Stepped> {
         let shown = |rows| drawn_of(rows, self.setting).map(|drawn| &drawn.value.shown);
         let now = shown(after);
+        let number = match now {
+            Some(Shown::Number(text)) => text.parse::<f64>().ok(),
+            Some(Shown::Switch(_) | Shown::Choice { .. } | Shown::Text(_) | Shown::Theme(_))
+            | None => None,
+        };
+        // A plus and a minus whose reloads merge leave the setting as it was, and the file
+        // then shows the number written last.
+        let is = |written: &f64| number.is_some_and(|number| written.total_cmp(&number).is_eq());
+        if self.written.last().is_some_and(is) {
+            return None;
+        }
         if shown(before) == now {
             return Some(self);
         }
-        let Some(Shown::Number(text)) = now else {
-            return None;
-        };
-        let number = text.parse::<f64>().ok()?;
-        let at = self
-            .written
-            .iter()
-            .position(|written| written.total_cmp(&number).is_eq())?;
+        // A number written twice is on the file from the later write, as the writes keep
+        // their order.
+        let at = self.written.iter().rposition(is)?;
         let written = self.written[at + 1..].to_vec();
         (!written.is_empty()).then_some(Stepped { written, ..self })
     }
