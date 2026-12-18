@@ -278,3 +278,94 @@ fn each_shell_gets_its_new_size_when_the_panel_shows_and_when_it_goes(cx: &mut T
     cx.run_until_parked();
     assert_eq!(columns_and_rows(&window, id, &mut cx).0, over);
 }
+
+/// A window 1600 by 800 pixels with the sidebar, showing `a.txt`, opened from the sidebar, in
+/// the preview beside the grid. The window is active, so its views learn of the keyboard.
+fn window_beside_from_sidebar(
+    name: &str,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<RutaWindow>, VisualTestContext) {
+    let repo = testing::repo(name, &[("a.txt", "a\n"), ("b.txt", "b\n")]);
+    let (window, mut cx) = open(&repo, cx);
+    cx.simulate_resize(size(px(1600.), px(800.)));
+    window
+        .update(&mut cx, |_, window, _| window.activate_window())
+        .unwrap();
+    wait_for("the sidebar lists the files", &mut cx, |cx| {
+        entries(&window, cx) == ["a.txt", "b.txt"]
+    });
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-e enter"));
+    wait_for("the file loads", &mut cx, |cx| {
+        preview(&window, cx).is_some()
+    });
+    click("preview-Move", 1, &mut cx);
+    assert!(cx.debug_bounds("preview-panel").is_some());
+    (window, cx)
+}
+
+#[gpui::test]
+fn beside_the_grid_the_close_button_leaves_the_keyboard_in_the_terminal_that_has_it(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = window_beside_from_sidebar("beside-close-terminal", cx);
+    let id = focused(&window, &mut cx);
+    click_at(focused_box(&window, &mut cx).center(), 1, &mut cx);
+    assert!(has_keyboard(&window, id, &mut cx));
+    click("preview-Close", 1, &mut cx);
+    assert_eq!(preview(&window, &mut cx), None);
+    assert!(has_keyboard(&window, id, &mut cx));
+}
+
+#[gpui::test]
+fn beside_the_grid_copy_path_from_the_sidebar_copies_its_selected_entry_and_the_footer_the_previews_file(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = window_beside_from_sidebar("beside-copy-path", cx);
+    let folder = window
+        .read_with(&cx, RutaWindow::focused_folder)
+        .unwrap()
+        .unwrap();
+    let copied = |cx: &mut VisualTestContext| cx.read_from_clipboard().and_then(|item| item.text());
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-e down"));
+    assert!(sidebar_has_keyboard(&window, &mut cx));
+    assert_eq!(selected(&window, &mut cx).as_deref(), Some("b.txt"));
+    assert!(preview(&window, &mut cx).is_some());
+
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-c"));
+    assert_eq!(
+        copied(&mut cx),
+        Some(folder.join("b.txt").display().to_string())
+    );
+
+    click("preview-Copy path", 1, &mut cx);
+    assert_eq!(
+        copied(&mut cx),
+        Some(folder.join("a.txt").display().to_string())
+    );
+    assert!(sidebar_has_keyboard(&window, &mut cx));
+}
+
+#[gpui::test]
+fn a_preview_that_goes_over_the_grid_takes_the_keyboard_from_the_terminal_under_it(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = window_beside("beside-goes-over", 1000., cx);
+    window
+        .update(&mut cx, |_, window, _| window.activate_window())
+        .unwrap();
+    let id = focused(&window, &mut cx);
+    click_at(focused_box(&window, &mut cx).center(), 1, &mut cx);
+    assert!(has_keyboard(&window, id, &mut cx));
+
+    // The grid beside the panel would be narrower than the panel.
+    cx.simulate_resize(size(px(800.), px(800.)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("preview-sheet").is_some());
+    assert!(preview_has_keyboard(&window, &mut cx));
+
+    // Back beside the grid, the preview keeps the keyboard.
+    cx.simulate_resize(size(px(1000.), px(800.)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("preview-panel").is_some());
+    assert!(preview_has_keyboard(&window, &mut cx));
+}

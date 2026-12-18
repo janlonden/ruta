@@ -81,10 +81,11 @@ fn offer_claude_notifications(cx: &mut VisualTestContext) {
 
 /// Checks that no part of the Toolbar passes the window's edges at each width, and that the
 /// field is at least 8 from its neighbours and the buttons 8 apart, with the Update button when
-/// `update` and the Notifications button when `claude_notifications`.
-fn assert_parts_fit(sidebar: bool, update: bool, claude_notifications: bool) {
+/// `update` and the Notifications button when `claude_notifications`, at `font_size`.
+fn assert_parts_fit(sidebar: bool, update: bool, claude_notifications: bool, font_size: f32) {
     let mut app = app_with_real_text();
     let (_window, mut cx) = crowded_window(sidebar, &mut app);
+    set_font_size(font_size, &mut cx);
     if update {
         find_update(&mut cx);
     }
@@ -96,7 +97,7 @@ fn assert_parts_fit(sidebar: bool, update: bool, claude_notifications: bool) {
         for (part, bounds) in &parts {
             assert!(
                 f32::from(bounds.left()) >= 0. && f32::from(bounds.right()) <= width,
-                "{part} passes the edge at {width}: {bounds:?}"
+                "{part} passes the edge at {width} at size {font_size}: {bounds:?}"
             );
         }
         for pair in parts.windows(2) {
@@ -106,7 +107,8 @@ fn assert_parts_fit(sidebar: bool, update: bool, claude_notifications: bool) {
             // The layout rounds each edge to a device pixel, half a pixel on the test's screen.
             assert!(
                 f32::from(right.left() - left.right()) >= 8. - 1.,
-                "{left_part} is within 8 of {right_part} at {width}: {left:?} and {right:?}"
+                "{left_part} is within 8 of {right_part} at {width} at size {font_size}: \
+                 {left:?} and {right:?}"
             );
         }
     }
@@ -114,18 +116,42 @@ fn assert_parts_fit(sidebar: bool, update: bool, claude_notifications: bool) {
 
 #[test]
 fn the_toolbars_parts_fit_beside_the_sidebar_at_every_width() {
-    assert_parts_fit(true, false, false);
+    assert_parts_fit(true, false, false, 12.);
 }
 
 #[test]
 fn the_toolbars_parts_fit_without_the_sidebar_at_every_width() {
-    assert_parts_fit(false, false, false);
+    assert_parts_fit(false, false, false, 12.);
 }
 
 #[test]
 fn the_toolbars_parts_and_both_buttons_fit_at_every_width() {
-    assert_parts_fit(true, true, true);
-    assert_parts_fit(false, true, true);
+    assert_parts_fit(true, true, true, 12.);
+    assert_parts_fit(false, true, true, 12.);
+}
+
+#[test]
+fn the_toolbars_parts_and_both_buttons_fit_at_every_width_at_font_size_48() {
+    assert_parts_fit(false, true, true, 48.);
+}
+
+/// Above font size 24 the sidebar button is narrower than a control is high, and the field
+/// that it limits starts 8 after the button's box.
+#[gpui::test]
+fn at_font_size_36_the_field_starts_8_after_the_sidebar_buttons_box(cx: &mut TestAppContext) {
+    let (_window, mut cx) = open_without_sidebar(&testing::folder("toolbar-button-end"), cx);
+    cx.simulate_resize(size(px(1000.), px(700.)));
+    set_font_size(36., &mut cx);
+    let button = bounds("sidebar-button", &mut cx);
+    assert!(
+        f32::from(button.size.width) < super::system::control(36.),
+        "{button:?}"
+    );
+    assert_close(
+        bounds("palette-field", &mut cx).left(),
+        button.right() + px(8.),
+        "the field's left edge",
+    );
 }
 
 /// Checks `actual` against `wanted` within the half pixel that the layout rounds an edge to.

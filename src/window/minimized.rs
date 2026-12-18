@@ -144,8 +144,13 @@ impl RutaWindow {
                 .overflow_hidden()
                 // A right-click on "+N" and a press between the entries do nothing
                 // (`docs/design.md`, Minimized terminals), so the window must not take the
-                // keyboard from the focused terminal.
-                .on_any_mouse_down(|_, window, _| window.prevent_default())
+                // keyboard from the focused terminal. From an open field it takes it, so the
+                // field writes or cancels.
+                .on_any_mouse_down(|_, window, cx| {
+                    if super::terminal_has_keyboard(window, cx) {
+                        window.prevent_default();
+                    }
+                })
                 .children(entries)
                 .children(more),
         )

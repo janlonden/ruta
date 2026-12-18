@@ -89,6 +89,10 @@ pub(crate) enum Transition<B, P> {
     /// notification. The box and the preview over the grid close, so neither stays drawn over
     /// the grid without the keyboard. The preview beside the grid stays.
     TerminalTakesKeyboard,
+    /// The preview beside the grid goes over the grid, because the window no longer has room
+    /// for it beside the grid. A terminal that has the keyboard gives it to the preview, as a
+    /// move over the grid does, because the preview now covers it.
+    PreviewGoesOverGrid,
 }
 
 /// Where the keyboard is outside the boxes, whether the sidebar is shown, and where the
@@ -230,7 +234,36 @@ impl<B, P> OverGrid<B, P> {
                     Outcome::new(KeyboardTo::Terminal, closed),
                 )
             }
+            Transition::PreviewGoesOverGrid => self.preview_goes_over_grid(at),
         }
+    }
+
+    /// The preview goes over the grid. The keyboard leaves the terminals it covers: a terminal
+    /// that has it gives it to the preview, and a box that would give it back to a terminal
+    /// gives it to the preview.
+    fn preview_goes_over_grid(self, at: KeyboardAt) -> (Self, Outcome<B>) {
+        if self.preview.is_none() {
+            return (self, Outcome::stay());
+        }
+        let Some(boxes) = self.boxes else {
+            let keyboard = match at.keyboard {
+                Keyboard::Grid => KeyboardTo::Preview,
+                Keyboard::Sidebar | Keyboard::Preview => KeyboardTo::Stay,
+            };
+            return (self, Outcome::new(keyboard, Vec::new()));
+        };
+        let returns_to = match boxes.returns_to {
+            Keyboard::Grid => Keyboard::Preview,
+            Keyboard::Sidebar | Keyboard::Preview => boxes.returns_to,
+        };
+        let state = OverGrid {
+            boxes: Some(Boxes {
+                returns_to,
+                ..boxes
+            }),
+            preview: self.preview,
+        };
+        (state, Outcome::stay())
     }
 
     /// Opens `open` and closes the boxes that were open. The keyboard returns where the first
@@ -263,12 +296,16 @@ impl<B, P> OverGrid<B, P> {
     }
 
     /// Closes the preview. The keyboard goes to the sidebar or the focused terminal, as
-    /// `returns_to_sidebar` says, and stays in a box that is open over the preview.
+    /// `returns_to_sidebar` says, and stays in a box that is open over the preview. Beside the
+    /// grid it also stays in the terminal or the sidebar that has it, because the preview
+    /// covered neither.
     fn close_preview(self, at: KeyboardAt) -> (Self, Outcome<B>) {
         let Some(preview) = self.preview else {
             return (self, Outcome::stay());
         };
-        let keyboard = if self.boxes.is_some() {
+        let beside_without_keyboard =
+            at.preview_place == Place::Beside && at.keyboard != Keyboard::Preview;
+        let keyboard = if self.boxes.is_some() || beside_without_keyboard {
             KeyboardTo::Stay
         } else if returns_to_sidebar(at, preview.opener) {
             KeyboardTo::SidebarSelecting
@@ -383,6 +420,7 @@ fn closes_preview(command: Command, keyboard: Keyboard, place: Place) -> bool {
         | Command::Settings
         | Command::ChooseTheme
         | Command::ShowWelcome
+        | Command::ShowKeys
         | Command::ShowPreviewBeside
         | Command::ShowPreviewOver
         | Command::OpenConfig

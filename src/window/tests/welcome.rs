@@ -33,7 +33,8 @@ fn key_rows(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> Ve
                 .iter()
                 .map(|row| {
                     let keys: Vec<&str> = row.keys.iter().map(KeyLabel::as_str).collect();
-                    format!("{} {}", row.label, keys.join(" "))
+                    let hold = if row.held { "hold " } else { "" };
+                    format!("{} {hold}{}", row.label, keys.join(" "))
                 })
                 .collect()
         })
@@ -61,20 +62,21 @@ fn escape_closes_the_welcome_and_gives_the_keyboard_back_to_the_terminal(cx: &mu
 }
 
 #[gpui::test]
-fn the_welcome_shows_the_six_things_with_their_keys(cx: &mut TestAppContext) {
+fn the_welcome_shows_the_things_to_read_with_their_keys(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("welcome-keys"), cx);
     show_welcome(&mut cx);
-    let expected = if cfg!(target_os = "macos") {
-        [
+    let expected: &[&str] = if cfg!(target_os = "macos") {
+        &[
             "Command palette ⇧⌘P",
             "New terminal ⌘T",
             "Split side by side ⌘D",
             "Move the focus ⌥⌘←↓↑→",
             "Find a file ⌘P",
             "Open a file path shown in a terminal ⌘click",
+            "Show the keys hold ⌘",
         ]
     } else {
-        [
+        &[
             "Command palette Ctrl+Shift+P",
             "New terminal Ctrl+Shift+T",
             "Split side by side Ctrl+Shift+D",

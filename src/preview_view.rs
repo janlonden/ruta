@@ -54,6 +54,9 @@ const SEARCH_PLACEHOLDER: &str = "Find in the file";
 /// What the preview asks of the window.
 pub(crate) enum PreviewEvent {
     Close,
+    /// A button in the header or the footer runs this command on the preview's file, wherever
+    /// the keyboard is.
+    Run(Command),
     /// A link in Rendered Markdown leads to this folder, which opens in the file manager
     /// (`docs/design.md`, Rendered Markdown).
     OpenFolder(PathBuf),
@@ -172,9 +175,10 @@ impl PreviewView {
         self.place
     }
 
-    /// Takes `shown`, where the window shows the preview now, for the header's move button.
-    pub(crate) fn set_shown_place(&mut self, shown: Place) {
-        self.shown_place = shown;
+    /// Takes `shown`, where the window shows the preview now, for the header's move button,
+    /// and gives back where the window showed it before.
+    pub(crate) fn set_shown_place(&mut self, shown: Place) -> Place {
+        std::mem::replace(&mut self.shown_place, shown)
     }
 
     /// Moves the preview to `place`.
@@ -856,12 +860,13 @@ fn button(
                 kit::tooltip(text, window, cx)
             })
         })
-        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-            if command == Command::ClosePreview {
-                this.update(cx, |_, cx| cx.emit(PreviewEvent::Close));
+        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+            let event = if command == Command::ClosePreview {
+                PreviewEvent::Close
             } else {
-                window.dispatch_action(actions::action(command).boxed_clone(), cx);
-            }
+                PreviewEvent::Run(command)
+            };
+            this.update(cx, |_, cx| cx.emit(event));
             cx.stop_propagation();
         })
 }

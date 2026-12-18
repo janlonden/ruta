@@ -4,8 +4,7 @@
 
 use crate::claude_notifications::offer;
 use crate::command::{Command, Platform};
-use crate::config::{Config, KeyLabel, held_with, key_label};
-use crate::grid::Direction;
+use crate::config::{Config, KeyLabel, key_label};
 use crate::list::List;
 
 /// The line at the top of the box.
@@ -14,16 +13,8 @@ pub(crate) const HEADING: &str = "Welcome to Ruta";
 /// The dim line at the bottom of the box.
 pub(crate) const NOTE: &str = "\"Show welcome\" in the palette shows this again.";
 
-/// The focus keys in the order the row shows them, with the name of each one's arrow key.
-const FOCUS_ARROWS: [(Direction, &str); 4] = [
-    (Direction::Left, "left"),
-    (Direction::Down, "down"),
-    (Direction::Up, "up"),
-    (Direction::Right, "right"),
-];
-
-/// What the focus row shows in place of one arrow when the four keys share their modifiers.
-const FOCUS_ARROW_SYMBOLS: &str = "←↓↑→";
+/// What a row shows before keys that are held down.
+pub(crate) const HOLD: &str = "hold";
 
 /// What the path row shows in place of a key after the modifier.
 const CLICK: &str = "click";
@@ -34,48 +25,48 @@ pub(crate) struct KeyRow {
     pub(crate) label: &'static str,
     /// The keys as the config file binds them. None when it unbinds the command.
     pub(crate) keys: Vec<KeyLabel>,
+    /// Whether the keys are held down and not pressed, which the row says with "hold" before
+    /// them.
+    pub(crate) held: bool,
 }
 
-/// The six rows to read, with the keys that `config` binds on `platform`.
+/// The rows to read, with the keys that `config` binds on `platform`. The last says how to
+/// show the keys: `⌘` held on macOS, and the key of "Show the keys" elsewhere, where the row
+/// shows only while the config file binds one, because no key is held there (`docs/design.md`,
+/// Keyboard).
 pub(crate) fn key_rows(config: &Config, platform: Platform) -> Vec<KeyRow> {
     let command_row = |command: Command| KeyRow {
         label: command.label(),
         keys: config.key_label(command, platform).into_iter().collect(),
+        held: false,
     };
-    vec![
+    let show_keys = match platform {
+        Platform::MacOs => Some(KeyRow {
+            label: Command::ShowKeys.label(),
+            keys: vec![key_label("cmd-a", platform).without_key()],
+            held: true,
+        }),
+        Platform::Linux | Platform::Windows => {
+            Some(command_row(Command::ShowKeys)).filter(|row| !row.keys.is_empty())
+        }
+    };
+    let rows = vec![
         command_row(Command::CommandPalette),
         command_row(Command::NewTerminal),
         command_row(Command::SplitSideBySide),
         KeyRow {
             label: "Move the focus",
-            keys: focus_keys(config, platform),
+            keys: config.focus_key_labels(platform),
+            held: false,
         },
         command_row(Command::FindFile),
         KeyRow {
             label: "Open a file path shown in a terminal",
             keys: vec![path_click(platform)],
+            held: false,
         },
-    ]
-}
-
-/// The keys of the four focus commands. When they are one set of modifiers with the four
-/// arrows, as by default, they show as one label, such as `⌥⌘←↓↑→`, and otherwise each shows.
-fn focus_keys(config: &Config, platform: Platform) -> Vec<KeyLabel> {
-    let bound: Vec<&str> = FOCUS_ARROWS
-        .iter()
-        .filter_map(|(direction, _)| config.keys(Command::Focus(*direction)))
-        .collect();
-    let shared = bound.len() == FOCUS_ARROWS.len()
-        && bound
-            .iter()
-            .zip(FOCUS_ARROWS)
-            .map(|(keys, (_, arrow))| held_with(keys, arrow, platform))
-            .collect::<Option<Vec<_>>>()
-            .is_some_and(|all| all.windows(2).all(|pair| pair[0] == pair[1]));
-    match bound.first() {
-        Some(first) if shared => vec![key_label(first, platform).with_key(FOCUS_ARROW_SYMBOLS)],
-        Some(_) | None => bound.iter().map(|keys| key_label(keys, platform)).collect(),
-    }
+    ];
+    rows.into_iter().chain(show_keys).collect()
 }
 
 /// The click that opens a path: with `⌘` on macOS and Ctrl elsewhere, the modifier of

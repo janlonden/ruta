@@ -17,8 +17,8 @@ use crate::command::{Command, Platform};
 use crate::config::KeyLabel;
 use crate::kit;
 use crate::look::{
-    self, BAR_GAP, BOX_SPACING, BRANCH_FLOOR, Button, ButtonWeight, CapsOn, FOLDER_FLOOR, Icon,
-    PADDING, PALETTE_FIELD_WIDTH, TEXT_WEIGHT,
+    self, BAR_GAP, BOX_SPACING, BRANCH_FLOOR, Button, ButtonWeight, CapsOn, FOLDER_FLOOR, GAP,
+    Icon, PADDING, PALETTE_FIELD_WIDTH, TEXT_WEIGHT,
 };
 use crate::status::Mark;
 use crate::toolbar::{self, ButtonForm, ButtonWidths, Field, Sizes, ToolbarPress, Wanted};
@@ -45,14 +45,14 @@ impl RutaWindow {
         let branch = self.branch_label(cx).map(Arc::clone);
         let update_label = updates::offer(cx).map(|offer| SharedString::from(offer.button_label()));
         let palette_key = shown_key(&CommandPalette, &self.focus_handle, window);
+        let sidebar_key = shown_key(&ToggleSidebar, &self.focus_handle, window);
         let offers_notifications = claude_notifications::shows_button(cx);
         let viewport = f32::from(window.viewport_size().width);
         let grid = self.grid_frame(sidebar_width, window, cx).insets();
         let window_buttons_at_left = has_window_buttons_at_left(window);
-        let control = look::control_height(cx);
         let sizes = Sizes {
             grid_middle: (grid.left + viewport - grid.right) / 2.,
-            sidebar_button_end: look::sidebar_button_x(window_buttons_at_left, cx) + control,
+            sidebar_button_end: look::sidebar_button_end(window_buttons_at_left, cx),
             buttons_end: viewport - window_buttons::width() - BOX_SPACING,
             field_width: look::scaled(PALETTE_FIELD_WIDTH, cx),
             spacing: BOX_SPACING,
@@ -99,10 +99,23 @@ impl RutaWindow {
                 }
             })
             .child(
-                self.render_sidebar_button(window, cx)
+                div()
                     .absolute()
                     .top(px(top))
-                    .left(px(look::sidebar_button_x(window_buttons_at_left, cx))),
+                    .left(px(look::sidebar_button_x(window_buttons_at_left, cx)))
+                    .flex()
+                    .items_center()
+                    .gap(px(GAP))
+                    .child(Self::render_sidebar_button(sidebar_key.clone(), cx))
+                    .when_some(
+                        sidebar_key.filter(|_| self.keys_bar.is_shown()),
+                        |button, key| {
+                            button.child(
+                                look::key_caps(&key, CapsOn::Surface, cx)
+                                    .debug_selector(|| "sidebar-button-key".into()),
+                            )
+                        },
+                    ),
             )
             .children(fit.field.map(|field| {
                 Self::render_palette_field(field, shown, &sizes, &wanted, cx)
@@ -117,7 +130,7 @@ impl RutaWindow {
                     .right(px(BOX_SPACING))
                     .flex()
                     .gap(px(BOX_SPACING))
-                    .when(offers_notifications, |buttons| {
+                    .when(fit.notifications, |buttons| {
                         buttons.child(Self::render_notifications_button(cx))
                     })
                     .children(
@@ -140,15 +153,14 @@ impl RutaWindow {
             })
     }
 
-    /// The sidebar button, which shows and hides the sidebar as its key does. Its tooltip names
-    /// the command and its key.
-    fn render_sidebar_button(&self, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
-        let key = shown_key(&ToggleSidebar, &self.focus_handle, window);
+    /// The sidebar button, which shows and hides the sidebar as its `key` does. Its tooltip
+    /// names the command and its key.
+    fn render_sidebar_button(key: Option<KeyLabel>, cx: &mut Context<Self>) -> Stateful<Div> {
         let text: SharedString = match key {
             Some(key) => format!("{}  {}", Command::ToggleSidebar.label(), key.as_str()).into(),
             None => Command::ToggleSidebar.label().into(),
         };
-        Button::icon_only(ButtonWeight::Plain, Icon::Sidebar)
+        look::sidebar_button()
             .render(cx)
             .id("sidebar-button")
             .debug_selector(|| "sidebar-button".into())

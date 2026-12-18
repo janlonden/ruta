@@ -665,3 +665,21 @@ mod screenshots {
         );
     }
 }
+
+#[gpui::test]
+fn a_click_on_the_sidebars_switch_writes_the_open_field(cx: &mut TestAppContext) {
+    let folder = testing::folder("settings-field-switch");
+    let (window, mut cx, path) = open_with_config(&folder, "", cx);
+    // GPUI tells a view that the keyboard left it only while its window is active.
+    window
+        .update(&mut cx, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.simulate_keystrokes(&crate::test_keys("cmd-, down enter"));
+    assert!(is_editing(&window, &mut cx));
+    cx.simulate_input("14");
+    click("sidebar-segment-changes", 1, &mut cx);
+    assert!(!is_editing(&window, &mut cx));
+    wait_for("the font size is written", &mut cx, |_| {
+        std::fs::read_to_string(&path).is_ok_and(|text| text == "[font]\nsize = 14\n")
+    });
+}

@@ -31,6 +31,7 @@ mod paint;
 mod search_row;
 mod selection;
 
+pub(crate) use mouse_events::modifiers;
 use paint::TerminalElement;
 #[cfg(all(test, unix))]
 pub(crate) use search_row::OUTPUT_PAUSE;
