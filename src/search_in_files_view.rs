@@ -20,7 +20,7 @@ use crate::list_view::{
     ListEmitter, QueryField, chosen_on_click, folder_cell, frame, name_and_folder, name_cell, row,
     unselectable_row, with_list_keys, with_wheel,
 };
-use crate::look::{self, FILE_NAME_WEIGHT, MATCH_WEIGHT};
+use crate::look::{self, FILE_NAME_WEIGHT, MATCH_WEIGHT, ROW_HEIGHT};
 use crate::position::Position;
 use crate::search_in_files::{self, Hit, PlainQuery, Row, SearchInFiles};
 
@@ -210,7 +210,7 @@ impl Render for SearchInFilesView {
             .map(SharedString::new_static);
         frame(&self.query, count, rows, notes, &theme, window, cx)
             .map(|search| with_list_keys(search, cx))
-            .map(|search| with_wheel(search, cx))
+            .map(|search| with_wheel(search, ROW_HEIGHT, cx))
     }
 }
 

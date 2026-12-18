@@ -249,12 +249,13 @@ fn a_move_of_the_selection_by_keyboard_scrolls_it_into_view(cx: &mut TestAppCont
 fn the_palette_field_opens_the_command_palette(cx: &mut TestAppContext) {
     let (window, mut cx, _) = window_in_repo("click-commands", cx);
     assert!(!palette_is_open(&window, &mut cx));
+    let field = cx.debug_bounds("palette-field").unwrap().center();
     click("palette-field", 1, &mut cx);
     assert!(palette_is_open(&window, &mut cx));
-    // A second click on the field, which the palette's backdrop covers, closes it.
-    let toolbar = cx.debug_bounds("palette-field").unwrap().center();
-    click_at(toolbar, 1, &mut cx);
-    assert!(!palette_is_open(&window, &mut cx));
+    // A second click lands on the palette's own field, which lies on the Palette field.
+    click_at(field, 1, &mut cx);
+    assert!(palette_is_open(&window, &mut cx));
+    assert!(palette_has_keyboard(&window, &mut cx));
 }
 
 #[gpui::test]
@@ -270,8 +271,9 @@ fn a_click_outside_the_palette_closes_it(cx: &mut TestAppContext) {
 fn a_click_on_a_palette_entry_runs_it(cx: &mut TestAppContext) {
     let (window, mut cx, _) = window_in_repo("click-palette-run", cx);
     click("palette-field", 1, &mut cx);
-    // The first entry is New terminal.
-    click("palette-row-0", 1, &mut cx);
+    // Under the heading "Terminals", the window's terminal, and the heading "Commands", the
+    // first command is New terminal.
+    click("palette-row-3", 1, &mut cx);
     assert!(!palette_is_open(&window, &mut cx));
     assert_eq!(rects(&window, &mut cx).len(), 2);
 }

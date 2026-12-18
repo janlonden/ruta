@@ -185,6 +185,10 @@ actions!(
         Dismiss,
         /// Shows the list of the other appearance in "Choose theme".
         OtherAppearance,
+        /// Shows the next scope of the command palette.
+        NextScope,
+        /// Shows the scope before in the command palette.
+        PreviousScope,
     ]
 );
 
@@ -260,6 +264,8 @@ pub(crate) fn action(command: Command) -> Box<dyn Action> {
         Command::PaletteRun => Box::new(Confirm),
         Command::PaletteDismiss => Box::new(Dismiss),
         Command::PaletteOtherAppearance => Box::new(OtherAppearance),
+        Command::PaletteNextScope => Box::new(NextScope),
+        Command::PalettePreviousScope => Box::new(PreviousScope),
         Command::SidebarSelectNext => Box::new(SelectNextEntry),
         Command::SidebarSelectPrevious => Box::new(SelectPreviousEntry),
         Command::SidebarOpenFolder => Box::new(OpenFolder),

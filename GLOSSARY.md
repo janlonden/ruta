@@ -133,8 +133,12 @@ The **Terminals** of one window: their rectangles on the **Grid**, the **Minimiz
 _Avoid_: Layout, workspace
 
 **Command palette**:
-The list over the **Grid** that finds a command or a **Minimized terminal** by part of its name, and runs the command or restores the terminal.
+The list over the **Toolbar**, opened from the **Palette field**, that finds a **Terminal** or a command by part of its name in one of its **Scopes**. It gives the terminal the keyboard, restoring a **Minimized terminal**, or runs the command.
 _Avoid_: Launcher, command menu
+
+**Scope**:
+Which entries the **Command palette** shows: All, Terminals or Commands. All shows each kind under a heading. Tab and Shift+Tab move between the scopes, and the query stays.
+_Avoid_: Tab, filter, mode
 
 **File search**:
 The list over the **Grid** that finds a file of the **Focused terminal**'s file tree by letters of its path, and opens it in the **Preview**.

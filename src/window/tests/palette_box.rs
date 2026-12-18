@@ -1,0 +1,149 @@
+//! The Command palette's box at font size 12 and 16, from `docs/design.md`, section "Command
+//! palette": it opens over the Toolbar with its field on the Palette field and its middle on the
+//! grid's middle, a row's icon lies under the field's icon and its key ends 12 from the box's
+//! edge, and the box shows at most 12 rows, headings counted.
+
+use gpui::{Bounds, TestAppContext};
+
+use super::system::{SIZES, assert_near, set_font_size};
+use super::*;
+
+/// The palette's box is 580 wide at the default font size.
+const BOX_WIDTH: f32 = 580.;
+
+/// A window 1100 by 700 pixels with the sidebar.
+fn wide_window(name: &str, cx: &mut TestAppContext) -> VisualTestContext {
+    let (_window, cx) = open(&testing::folder(name), cx);
+    cx.simulate_resize(size(px(1100.), px(700.)));
+    cx
+}
+
+fn middle(bounds: Bounds<Pixels>) -> f32 {
+    f32::from(bounds.center().x)
+}
+
+/// The debug selector of the palette's row or heading at `index`, when one shows there.
+fn shown_row(index: usize, cx: &mut VisualTestContext) -> Option<Bounds<Pixels>> {
+    let row: &'static str = format!("palette-row-{index}").leak();
+    let heading: &'static str = format!("palette-heading-{index}").leak();
+    cx.debug_bounds(row).or_else(|| cx.debug_bounds(heading))
+}
+
+#[gpui::test]
+fn the_open_field_takes_the_palette_fields_place_and_the_box_lies_on_the_grids_middle(
+    cx: &mut TestAppContext,
+) {
+    let mut cx = wide_window("palette-box-place", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        let at = format!("at size {font_size}");
+        let field = bounds("palette-field", &mut cx);
+        let grid = bounds("grid", &mut cx);
+        press("cmd-shift-p", &mut cx);
+        let open = bounds("palette-query", &mut cx);
+        assert_eq!(open.top(), field.top(), "the open field's top {at}");
+        assert_eq!(
+            open.size.height, field.size.height,
+            "the open field's height {at}"
+        );
+        assert_near(open.center().x, middle(field), &format!("its middle {at}"));
+        let palette = bounds("palette-box", &mut cx);
+        assert_near(
+            palette.center().x,
+            middle(grid),
+            &format!("the box's middle {at}"),
+        );
+        // The box narrows before it comes within 8 of the window's edges.
+        let room = (middle(grid) - 8.).min(1100. - 8. - middle(grid));
+        assert_near(
+            palette.size.width,
+            (BOX_WIDTH * font_size / 12.).round().min(2. * room),
+            &format!("the box's width {at}"),
+        );
+        assert_near(
+            open.top() - palette.top(),
+            4.,
+            &format!("the box over the field {at}"),
+        );
+        assert_near(
+            open.left() - palette.left(),
+            4.,
+            &format!("the box left of the field {at}"),
+        );
+        assert_near(
+            palette.right() - open.right(),
+            4.,
+            &format!("the box right of the field {at}"),
+        );
+        press("escape", &mut cx);
+    }
+}
+
+/// With an empty query the scope All shows the heading "Terminals", the window's one terminal,
+/// the heading "Commands" and then "New terminal" with its key.
+const NEW_TERMINAL_ROW: usize = 3;
+
+#[gpui::test]
+fn a_rows_icon_lies_under_the_fields_icon_at_12_and_its_key_ends_12_from_the_boxs_edge(
+    cx: &mut TestAppContext,
+) {
+    let mut cx = wide_window("palette-box-row", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        let at = format!("at size {font_size}");
+        press("cmd-shift-p", &mut cx);
+        let palette = bounds("palette-box", &mut cx);
+        let field_icon = bounds("palette-query-icon", &mut cx);
+        assert_near(
+            field_icon.left() - palette.left(),
+            12.,
+            &format!("the field's icon {at}"),
+        );
+        let command_icon: &'static str = format!("palette-lead-{NEW_TERMINAL_ROW}").leak();
+        let terminal_mark = "palette-lead-1";
+        for lead in [command_icon, terminal_mark] {
+            let lead = bounds(lead, &mut cx);
+            assert_eq!(lead.left(), field_icon.left(), "a row's icon {at}");
+            assert_eq!(lead.size.width, field_icon.size.width, "a row's icon {at}");
+        }
+        let key: &'static str = format!("palette-key-{NEW_TERMINAL_ROW}").leak();
+        assert_near(
+            palette.right() - bounds(key, &mut cx).right(),
+            12.,
+            &format!("a row's key {at}"),
+        );
+        let row: &'static str = format!("palette-row-{NEW_TERMINAL_ROW}").leak();
+        assert_near(
+            bounds(row, &mut cx).size.height,
+            (32. * font_size / 12.).round(),
+            &format!("a row's height {at}"),
+        );
+        press("escape", &mut cx);
+    }
+}
+
+#[gpui::test]
+fn the_box_shows_at_most_12_rows_headings_counted(cx: &mut TestAppContext) {
+    let mut cx = wide_window("palette-box-rows", cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        press("cmd-shift-p", &mut cx);
+        let shown: Vec<Bounds<Pixels>> = (0..40)
+            .filter_map(|index| shown_row(index, &mut cx))
+            .collect();
+        assert_eq!(shown.len(), 12, "at size {font_size}");
+        let palette = bounds("palette-box", &mut cx);
+        let footer = bounds("palette-footer", &mut cx);
+        assert!(
+            shown.iter().all(|row| row.bottom() <= footer.top()),
+            "the rows lie above the footer at size {font_size}"
+        );
+        assert!(footer.bottom() <= palette.bottom(), "at size {font_size}");
+        assert_near(
+            footer.size.height,
+            (32. * font_size / 12.).round(),
+            &format!("the footer's height at size {font_size}"),
+        );
+        press("escape", &mut cx);
+    }
+}

@@ -43,8 +43,8 @@ fn restoring_from_the_palette_closes_the_preview_and_the_restored_terminal_has_t
     cx.simulate_keystrokes(&crate::test_keys("cmd-m"));
     open_from_file_search(&window, &mut cx);
 
-    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p"));
-    type_line("restore", &mut cx);
+    // The scope Terminals lists the terminal on the grid, then the minimized one.
+    cx.simulate_keystrokes(&crate::test_keys("cmd-shift-p tab down enter"));
     assert_eq!(preview(&window, &mut cx), None);
     assert_eq!(focused(&window, &mut cx), restored);
     assert!(has_keyboard(&window, restored, &mut cx));

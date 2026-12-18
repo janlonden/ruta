@@ -6,8 +6,8 @@
 use std::rc::Rc;
 
 use super::Arrangement;
-use crate::grid::TerminalId;
-use crate::status::{EndedNotification, Found, MinimizedTerminal, Place, Round, Status};
+use crate::grid::{Rect, TerminalId};
+use crate::status::{EndedNotification, Found, Place, Round, Status, TitledTerminal};
 
 /// A bell that gave a terminal the attention mark.
 #[derive(Clone, Debug, PartialEq)]
@@ -158,18 +158,29 @@ impl Arrangement {
     }
 
     /// The minimized terminals in the order of the Shelf, with their titles and marks.
-    pub(crate) fn minimized_terminals(&self) -> Vec<MinimizedTerminal> {
+    pub(crate) fn minimized_terminals(&self) -> Vec<TitledTerminal> {
         self.minimized
             .iter()
-            .filter_map(|(id, _)| {
-                let status = self.statuses.get(id)?;
-                Some(MinimizedTerminal {
-                    id: *id,
-                    title: status.title().to_string(),
-                    mark: status.mark(),
-                })
-            })
+            .filter_map(|(id, _)| self.titled(*id))
             .collect()
+    }
+
+    /// The terminals on the grid, with their titles, marks and rectangles.
+    pub(crate) fn grid_terminals(&self) -> Vec<(TitledTerminal, Rect)> {
+        self.grid
+            .terminals()
+            .filter_map(|(id, rect)| Some((self.titled(id)?, rect)))
+            .collect()
+    }
+
+    /// Terminal `id` with its title and mark, or `None` before its shell started.
+    fn titled(&self, id: TerminalId) -> Option<TitledTerminal> {
+        let status = self.statuses.get(&id)?;
+        Some(TitledTerminal {
+            id,
+            title: status.title().to_string(),
+            mark: status.mark(),
+        })
     }
 
     /// The focused terminal's title, which the window takes, or `None` while no terminal has

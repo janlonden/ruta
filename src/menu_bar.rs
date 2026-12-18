@@ -6,7 +6,6 @@ use gpui::{App, Global, Menu, MenuItem};
 
 use crate::actions::{MinimizeWindow, RestoreMinimized, ZoomWindow, action};
 use crate::command::Command;
-use crate::palette::restore_label;
 
 /// The titles of the minimized terminals of the window that has the focus, in the order of
 /// its Shelf.
@@ -37,7 +36,7 @@ fn menus(minimized: &[String]) -> Vec<Menu> {
     ]
     .into_iter()
     .chain(minimized.iter().enumerate().map(|(position, title)| {
-        MenuItem::action(restore_label(title), RestoreMinimized(position))
+        MenuItem::action(format!("Restore {title}"), RestoreMinimized(position))
     }))
     .chain([
         MenuItem::separator(),

@@ -1,22 +1,125 @@
-//! What the command palette lists, and what typing and the arrow keys do to the list. This
-//! module is in the pure core.
+//! What the command palette lists in each scope, and what typing, the arrow keys and Tab do to
+//! the list. This module is in the pure core.
 
 use std::ops::Range;
 
 use crate::claude_notifications::offer;
 use crate::command::{Command, PathInView, Platform};
 use crate::config::{Config, KeyLabel};
-use crate::grid::TerminalId;
-use crate::list::{List, Query, Scroll, Selection};
-use crate::status::MinimizedTerminal;
+use crate::grid::{Rect, TerminalId};
+use crate::list::{self, List, Query, Scroll, Selection};
+use crate::status::{Mark, TitledTerminal};
 use crate::update::Offer;
+
+/// The most matches of each group that the scope All shows for a query (`docs/design.md`,
+/// Command palette).
+const MATCHES_PER_GROUP: usize = 5;
+
+/// What the row of a terminal on the grid says after its title while it has the focus.
+const HAS_THE_FOCUS: &str = "has the focus";
+/// What the row of a minimized terminal says after its title.
+const MINIMIZED: &str = "minimized";
+
+/// Which entries the command palette shows. Tab and Shift+Tab move along `Scope::ALL`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Scope {
+    /// Every group under its heading.
+    #[default]
+    All,
+    Terminals,
+    Commands,
+}
+
+impl Scope {
+    /// The scopes in the order of the row of scopes.
+    pub(crate) const ALL: [Scope; 3] = [Scope::All, Scope::Terminals, Scope::Commands];
+
+    /// The scope's name in the row of scopes.
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Scope::All => "All",
+            Scope::Terminals => "Terminals",
+            Scope::Commands => "Commands",
+        }
+    }
+
+    /// What the empty query field says.
+    pub(crate) fn placeholder(self) -> &'static str {
+        match self {
+            Scope::All => "Search terminals and commands",
+            Scope::Terminals => "Search terminals",
+            Scope::Commands => "Run a command",
+        }
+    }
+
+    /// What the box says in place of the rows when nothing matches the query.
+    pub(crate) fn no_match(self) -> &'static str {
+        match self {
+            Scope::All => "Nothing matches",
+            Scope::Terminals => "No terminal matches",
+            Scope::Commands => "No command matches",
+        }
+    }
+
+    /// The groups whose entries the scope shows, in their order.
+    fn groups(self) -> &'static [Group] {
+        match self {
+            Scope::All => &[Group::Terminals, Group::Commands],
+            Scope::Terminals => &[Group::Terminals],
+            Scope::Commands => &[Group::Commands],
+        }
+    }
+
+    /// Whether each group shows under its heading, and a query shows at most
+    /// `MATCHES_PER_GROUP` of its matches.
+    fn shows_headings(self) -> bool {
+        self == Scope::All
+    }
+
+    fn position(self) -> usize {
+        Scope::ALL
+            .iter()
+            .position(|scope| *scope == self)
+            .expect("Scope::ALL holds every scope")
+    }
+
+    /// The scope after this one in the row, which is the first after the last.
+    #[must_use]
+    fn next(self) -> Scope {
+        Scope::ALL[list::next(self.position(), Scope::ALL.len())]
+    }
+
+    /// The scope before this one in the row, which is the last before the first.
+    #[must_use]
+    fn previous(self) -> Scope {
+        Scope::ALL[list::previous(self.position(), Scope::ALL.len())]
+    }
+}
+
+/// A kind of entry, which the scope All shows under a heading.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Group {
+    Terminals,
+    Commands,
+}
+
+impl Group {
+    /// The text of the group's heading.
+    pub(crate) fn heading(self) -> &'static str {
+        match self {
+            Group::Terminals => "Terminals",
+            Group::Commands => "Commands",
+        }
+    }
+}
 
 /// What an entry does when it runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Command(Command),
-    /// Restores this minimized terminal.
-    Minimized(TerminalId),
+    /// Gives this terminal the keyboard: the focus on the grid, or a restore when it is
+    /// minimized.
+    Terminal(TerminalId),
     /// Installs the Update.
     InstallUpdate,
     /// Opens the Update's Release page in the browser.
@@ -30,36 +133,80 @@ pub(crate) enum Target {
 /// One entry of the command palette.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Entry {
-    /// What the entry says, which the query matches.
+    /// What the entry says, which the query matches: a command's label or a terminal's title.
     pub(crate) label: String,
     /// The key as the platform writes it, such as `⌘T`.
     pub(crate) key: Option<KeyLabel>,
     /// What the entry runs or restores.
     pub(crate) target: Target,
+    /// A terminal's mark, which its row shows in place of an icon.
+    pub(crate) mark: Option<Mark>,
+    /// The dim words after the label, such as "has the focus".
+    pub(crate) note: Option<&'static str>,
 }
 
-/// One entry per minimized terminal, in the order given, then the entries of `offer` when there is
-/// one, then one per command that `Command::in_palette` allows with `path`, and last the entry
-/// that turns on Claude Code's notifications when `offers_claude_notifications` holds. An
-/// install offers "Install Ruta 0.4.0", a restart "Restart Ruta", and either one then the
-/// Update's release notes.
-pub(crate) fn entries(
+impl Entry {
+    /// An entry with only a label, a key and a target, as a command has.
+    fn plain(label: String, key: Option<KeyLabel>, target: Target) -> Entry {
+        Entry {
+            label,
+            key,
+            target,
+            mark: None,
+            note: None,
+        }
+    }
+
+    /// Whether the label contains each of the lower case `words`.
+    fn matches(&self, words: &[&str]) -> bool {
+        let label = self.label.to_lowercase();
+        words.iter().all(|word| label.contains(word))
+    }
+}
+
+/// One entry per terminal of the window: those `on_grid` in reading order, by the row and then
+/// the column where each starts, the one that is `focused` noted, then the `minimized` ones in
+/// the Shelf's order with the restore key of their place.
+pub(crate) fn terminals(
     config: &Config,
     platform: Platform,
-    minimized: &[MinimizedTerminal],
+    on_grid: &[(TitledTerminal, Rect)],
+    focused: Option<TerminalId>,
+    minimized: &[TitledTerminal],
+) -> Vec<Entry> {
+    let mut in_reading_order: Vec<&(TitledTerminal, Rect)> = on_grid.iter().collect();
+    in_reading_order.sort_by_key(|(_, rect)| (rect.y, rect.x));
+    let grid = in_reading_order.into_iter().map(|(terminal, _)| Entry {
+        label: terminal.title.clone(),
+        key: None,
+        target: Target::Terminal(terminal.id),
+        mark: Some(terminal.mark),
+        note: (focused == Some(terminal.id)).then_some(HAS_THE_FOCUS),
+    });
+    let shelf = minimized
+        .iter()
+        .enumerate()
+        .map(|(position, terminal)| Entry {
+            label: terminal.title.clone(),
+            key: config.key_label(Command::RestoreMinimized(position), platform),
+            target: Target::Terminal(terminal.id),
+            mark: Some(terminal.mark),
+            note: Some(MINIMIZED),
+        });
+    grid.chain(shelf).collect()
+}
+
+/// The entries of `offer` when there is one, then one per command that `Command::in_palette`
+/// allows with `path`, and last the entry that turns on Claude Code's notifications when
+/// `offers_claude_notifications` holds. An install offers "Install Ruta 0.4.0", a restart
+/// "Restart Ruta", and either one then the Update's release notes.
+pub(crate) fn commands(
+    config: &Config,
+    platform: Platform,
     offer: Option<Offer>,
     path: PathInView,
     offers_claude_notifications: bool,
 ) -> Vec<Entry> {
-    let key = |command: Command| config.key_label(command, platform);
-    let restore = minimized
-        .iter()
-        .enumerate()
-        .map(|(position, terminal)| Entry {
-            label: restore_label(&terminal.title),
-            key: key(Command::RestoreMinimized(position)),
-            target: Target::Minimized(terminal.id),
-        });
     let offered = offer
         .into_iter()
         .flat_map(|offer| {
@@ -68,54 +215,71 @@ pub(crate) fn entries(
                 .map(|found| (found.release_notes_label(), Target::OpenReleaseNotes));
             std::iter::once((offer.entry_label(), offer.target())).chain(release_notes)
         })
-        .map(|(label, target)| Entry {
-            label,
-            key: None,
-            target,
-        });
+        .map(|(label, target)| Entry::plain(label, None, target));
     let commands = Command::ALL
         .into_iter()
         .filter(|command| command.in_palette(path))
-        .map(|command| Entry {
-            label: command.label().to_string(),
-            key: key(command),
-            target: Target::Command(command),
+        .map(|command| {
+            Entry::plain(
+                command.label().to_string(),
+                config.key_label(command, platform),
+                Target::Command(command),
+            )
         });
-    let claude_notifications = offers_claude_notifications.then(|| Entry {
-        label: offer::LABEL.to_string(),
-        key: None,
-        target: Target::TurnOnClaudeNotifications,
+    let claude_notifications = offers_claude_notifications.then(|| {
+        Entry::plain(
+            offer::LABEL.to_string(),
+            None,
+            Target::TurnOnClaudeNotifications,
+        )
     });
-    restore
-        .chain(offered)
+    offered
         .chain(commands)
         .chain(claude_notifications)
         .collect()
 }
 
-/// The name of restoring the minimized terminal with `title`, in the palette and in the
-/// macOS window menu.
-pub(crate) fn restore_label(title: &str) -> String {
-    format!("Restore {title}")
+/// One row of the command palette: a group's heading or an entry.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Row<'a> {
+    Heading(Group),
+    Entry(&'a Entry),
 }
 
-/// The palette's entries, its query and its selection.
+impl Row<'_> {
+    fn is_entry(self) -> bool {
+        matches!(self, Row::Entry(_))
+    }
+}
+
+/// The palette's scope, its entries, its query and its selection.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Palette {
-    entries: Vec<Entry>,
+    scope: Scope,
+    terminals: Vec<Entry>,
+    commands: Vec<Entry>,
     query: String,
-    /// An index into `matches()`, and the rows that show.
+    /// An index into `rows()`, which is always an entry's row while the rows have an entry,
+    /// and the rows that show.
     selection: Selection,
 }
 
 impl Palette {
-    /// A palette of `entries` with an empty query and the first entry selected.
-    pub(crate) fn new(entries: Vec<Entry>) -> Palette {
+    /// A palette on `scope` with an empty query and the first entry selected.
+    pub(crate) fn new(scope: Scope, terminals: Vec<Entry>, commands: Vec<Entry>) -> Palette {
         Palette {
-            entries,
+            scope,
+            terminals,
+            commands,
             query: String::new(),
             selection: Selection::default(),
         }
+        .at_first_entry()
+    }
+
+    /// The scope that shows.
+    pub(crate) fn scope(&self) -> Scope {
+        self.scope
     }
 
     /// The text of the query field.
@@ -124,41 +288,130 @@ impl Palette {
         &self.query
     }
 
-    /// The entries whose label contains every word of the query, ignoring case.
-    pub(crate) fn matches(&self) -> Vec<&Entry> {
+    /// The palette on `scope`, with the query it had and the first entry selected.
+    #[must_use]
+    pub(crate) fn with_scope(self, scope: Scope) -> Palette {
+        Palette { scope, ..self }.at_first_entry()
+    }
+
+    /// The palette on the next scope, as Tab shows it.
+    #[must_use]
+    pub(crate) fn next_scope(self) -> Palette {
+        let scope = self.scope.next();
+        self.with_scope(scope)
+    }
+
+    /// The palette on the scope before, as Shift+Tab shows it.
+    #[must_use]
+    pub(crate) fn previous_scope(self) -> Palette {
+        let scope = self.scope.previous();
+        self.with_scope(scope)
+    }
+
+    fn entries(&self, group: Group) -> &[Entry] {
+        match group {
+            Group::Terminals => &self.terminals,
+            Group::Commands => &self.commands,
+        }
+    }
+
+    /// The rows of the scope: the entries of each of its groups whose label contains every
+    /// word of the query, ignoring case. In All each group that has a match shows under its
+    /// heading, with at most `MATCHES_PER_GROUP` matches for a query.
+    pub(crate) fn rows(&self) -> Vec<Row<'_>> {
         let query = self.query.to_lowercase();
         let words: Vec<&str> = query.split_whitespace().collect();
-        self.entries
+        let headings = self.scope.shows_headings();
+        let most = if headings && !words.is_empty() {
+            MATCHES_PER_GROUP
+        } else {
+            usize::MAX
+        };
+        self.scope
+            .groups()
             .iter()
-            .filter(|entry| {
-                let label = entry.label.to_lowercase();
-                words.iter().all(|word| label.contains(word))
+            .flat_map(|&group| {
+                let found: Vec<Row> = self
+                    .entries(group)
+                    .iter()
+                    .filter(|entry| entry.matches(&words))
+                    .take(most)
+                    .map(Row::Entry)
+                    .collect();
+                let heading = (headings && !found.is_empty()).then_some(Row::Heading(group));
+                heading.into_iter().chain(found)
             })
             .collect()
     }
 
-    /// The selected match, or `None` when nothing matches.
-    pub(crate) fn selected(&self) -> Option<&Entry> {
-        self.matches().get(self.selection.index()).copied()
+    /// The entries in the rows, without the headings.
+    #[cfg(test)]
+    pub(crate) fn matches(&self) -> Vec<&Entry> {
+        self.rows()
+            .into_iter()
+            .filter_map(|row| match row {
+                Row::Entry(entry) => Some(entry),
+                Row::Heading(_) => None,
+            })
+            .collect()
     }
 
-    /// The position of the selected entry in `matches()`.
+    /// The selected entry, or `None` when nothing matches.
+    pub(crate) fn selected(&self) -> Option<&Entry> {
+        match self.rows().get(self.selection.index()) {
+            Some(Row::Entry(entry)) => Some(entry),
+            Some(Row::Heading(_)) | None => None,
+        }
+    }
+
+    /// The position of the selected entry in `rows()`.
     pub(crate) fn selected_index(&self) -> usize {
         self.selection.index()
     }
+
+    /// The palette with the first entry of the rows selected and shown from the top.
+    fn at_first_entry(self) -> Palette {
+        let rows = self.rows();
+        let first = rows.iter().position(|row| row.is_entry()).unwrap_or(0);
+        let selection = selected_at(Selection::default(), first, &rows);
+        Palette { selection, ..self }
+    }
+
+    /// The palette with the selection moved by `step` until it lands on an entry.
+    fn stepped(self, step: fn(usize, usize) -> usize) -> Palette {
+        let rows = self.rows();
+        let count = rows.len();
+        let start = self.selection.index();
+        let found =
+            std::iter::successors(Some(step(start, count)), |&index| Some(step(index, count)))
+                .take(count)
+                .find(|&index| rows.get(index).is_some_and(|row| row.is_entry()));
+        let Some(index) = found else {
+            return self;
+        };
+        let selection = selected_at(self.selection, index, &rows);
+        Palette { selection, ..self }
+    }
+}
+
+/// `selection` on the row at `index` of `rows`, with the heading right above it in view too.
+fn selected_at(selection: Selection, index: usize, rows: &[Row]) -> Selection {
+    let under_heading = index
+        .checked_sub(1)
+        .and_then(|above| rows.get(above))
+        .is_some_and(|row| !row.is_entry());
+    selection.showing_below(index, rows.len(), usize::from(under_heading))
 }
 
 impl List for Palette {
     type Choice = Target;
 
     fn select_next(self) -> Palette {
-        let selection = self.selection.next(self.matches().len());
-        Palette { selection, ..self }
+        self.stepped(list::next)
     }
 
     fn select_previous(self) -> Palette {
-        let selection = self.selection.previous(self.matches().len());
-        Palette { selection, ..self }
+        self.stepped(list::previous)
     }
 
     fn chosen(&self) -> Option<Target> {
@@ -173,19 +426,19 @@ impl Query for Palette {
         text.push_str(query);
         Palette {
             query: text,
-            selection: Selection::default(),
             ..self
         }
+        .at_first_entry()
     }
 }
 
 impl Scroll for Palette {
     fn shown(&self) -> Range<usize> {
-        self.selection.shown(self.matches().len())
+        self.selection.shown(self.rows().len())
     }
 
     fn scrolled(self, rows: f32) -> Palette {
-        let selection = self.selection.scrolled(rows, self.matches().len());
+        let selection = self.selection.scrolled(rows, self.rows().len());
         Palette { selection, ..self }
     }
 }

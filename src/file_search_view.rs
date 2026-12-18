@@ -16,7 +16,7 @@ use crate::git::Location;
 use crate::list::{Scroll, shown_rows};
 use crate::list_view::{ListEmitter, QueryField, chosen_on_click, with_list_keys, with_wheel};
 use crate::list_view::{folder_cell, frame, name_and_folder, name_cell, row};
-use crate::look;
+use crate::look::{self, ROW_HEIGHT};
 
 /// What the file search asks of the window.
 pub(crate) enum FileSearchEvent {
@@ -166,6 +166,6 @@ impl Render for FileSearchView {
             cx,
         )
         .map(|search| with_list_keys(search, cx))
-        .map(|search| with_wheel(search, cx))
+        .map(|search| with_wheel(search, ROW_HEIGHT, cx))
     }
 }

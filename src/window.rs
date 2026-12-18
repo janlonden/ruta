@@ -23,12 +23,12 @@ use crate::command::{Command, PathInView, Platform};
 use crate::grid::{CellShape, Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove};
 use crate::look::{
-    self, BOX_SPACING, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, MIN_WINDOW_HEIGHT,
-    MIN_WINDOW_WIDTH, PADDING, SHEET_MARGIN, TERMINAL_CORNER,
+    self, BOX_SPACING, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, LIST_PADDING,
+    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, PADDING, PALETTE_WIDTH, SHEET_MARGIN, TERMINAL_CORNER,
 };
 use crate::menu::Menu;
 use crate::over_grid::{Opener, OverGrid, Transition};
-use crate::palette::{self, Target};
+use crate::palette::{self, Palette, Scope, Target};
 use crate::palette_view::{PaletteEvent, PaletteView};
 use crate::pointer::Area;
 use crate::preview::{PanelRoom, Place};
@@ -915,18 +915,31 @@ impl RutaWindow {
         }
     }
 
-    pub(super) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let minimized = self.arrangement.minimized_terminals();
-        let entries = palette::entries(
-            settings::config(cx),
+    /// Opens the command palette on `scope`.
+    pub(super) fn open_palette(
+        &mut self,
+        scope: Scope,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let config = settings::config(cx);
+        let terminals = palette::terminals(
+            config,
             Platform::current(),
-            &minimized,
+            &self.arrangement.grid_terminals(),
+            self.arrangement.focused(),
+            &self.arrangement.minimized_terminals(),
+        );
+        let commands = palette::commands(
+            config,
+            Platform::current(),
             crate::updates::offer(cx),
             PathInView::of(self.sidebar_state(cx), self.preview().is_some()),
             crate::claude_notifications::is_offered(cx),
         );
+        let palette = Palette::new(scope, terminals, commands);
         self.open_box(Transition::OpenBox, window, cx, |window, cx| {
-            let view = cx.new(|cx| PaletteView::new(entries, window, cx));
+            let view = cx.new(|cx| PaletteView::new(palette, window, cx));
             OpenBox::Palette(Self::open_subscribed_view(
                 view,
                 window,
@@ -948,7 +961,7 @@ impl RutaWindow {
     fn run(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         match target {
             Target::Command(command) => window.dispatch_action(action(command), cx),
-            Target::Minimized(id) => self.give_keyboard_to(id, window, cx),
+            Target::Terminal(id) => self.give_keyboard_to(id, window, cx),
             Target::InstallUpdate => self.install_update(window, cx),
             Target::OpenReleaseNotes => Self::open_release_notes(cx),
             Target::Restart => window.dispatch_action(Box::new(Restart), cx),
@@ -1117,21 +1130,27 @@ impl RutaWindow {
             .into_any_element()
     }
 
-    /// The palette, the file search, the search in files or the welcome at the place of a list,
-    /// `at_list_place`, in the grid that lies `grid` from the window's edges. A click beside it
-    /// closes it, also a click on the sidebar.
+    /// The command palette over the Toolbar, or the file search, the search in files or the
+    /// welcome at the place of a list, `at_list_place`, in the grid that lies `grid` from the
+    /// window's edges. A click beside it closes it, also a click on the sidebar.
     fn render_list_over_grid(
         &self,
         grid: Edges<f32>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement> {
-        let Drawn::List(view) = self.drawn_box(cx)? else {
-            return None;
+        let layer = match self.drawn_box(cx)? {
+            Drawn::Palette(view) => {
+                let content = at_palette_place(div().child(view), grid, window, cx);
+                Self::backdrop(content, Self::click_outside_box, cx)
+            }
+            Drawn::List(view) => at_list_place(
+                Self::backdrop(div().max_w_full().child(view), Self::click_outside_box, cx),
+                grid,
+            ),
+            Drawn::Sheet(_) | Drawn::ByItsKind => return None,
         };
-        Some(deferred(at_list_place(
-            Self::backdrop(div().max_w_full().child(view), Self::click_outside_box, cx),
-            grid,
-        )))
+        Some(deferred(layer))
     }
 
     /// A layer over the whole window with a box over the grid on it. A press of any mouse
@@ -1273,8 +1292,8 @@ pub(crate) fn shown_sidebar_width(window: &Window, cx: &App) -> Option<f32> {
 
 /// `layer` over the whole window with its child in the middle of the grid that lies `grid` from
 /// the window's edges, the sheet's margin under the toolbar and at least the sheet's margin from
-/// each side of the grid. The grid's top lies a gap above the toolbar's bottom. The palette and
-/// the boxes drawn like it lie here (`docs/design.md`, Look).
+/// each side of the grid. The grid's top lies a gap above the toolbar's bottom. The file search
+/// and the boxes drawn like it lie here (`docs/design.md`, Look).
 pub(crate) fn at_list_place(layer: Div, grid: Edges<f32>) -> Div {
     layer
         .flex()
@@ -1282,6 +1301,31 @@ pub(crate) fn at_list_place(layer: Div, grid: Edges<f32>) -> Div {
         .pt(px(grid.top + GAP + SHEET_MARGIN))
         .pl(px(grid.left + SHEET_MARGIN))
         .pr(px(grid.right + SHEET_MARGIN))
+}
+
+/// `content` where the command palette's box lies: its field on the Palette field, so the box
+/// starts `LIST_PADDING` above the Toolbar's controls, with its middle on the middle of the grid
+/// that lies `grid` from the window's edges, and no lower than `BOX_SPACING` above the window's
+/// bottom edge (`docs/design.md`, Command palette).
+fn at_palette_place(content: Div, grid: Edges<f32>, window: &Window, cx: &App) -> Div {
+    let viewport = window.viewport_size();
+    let width = f32::from(viewport.width);
+    let grid_middle = (grid.left + width - grid.right) / 2.;
+    let across = crate::toolbar::palette_box(
+        grid_middle,
+        width,
+        look::scaled(PALETTE_WIDTH, cx),
+        BOX_SPACING,
+    );
+    let top = toolbar::control_top(cx) - LIST_PADDING;
+    content
+        .absolute()
+        .left(px(across.left))
+        .top(px(top))
+        .w(px(across.width))
+        .max_h(px(f32::from(viewport.height) - top - BOX_SPACING))
+        .flex()
+        .flex_col()
 }
 
 /// Puts the middle of the macOS window buttons on the toolbar's middle, which moves with the
@@ -1433,7 +1477,7 @@ impl Render for RutaWindow {
                             }),
                     ),
             )
-            .children(self.render_list_over_grid(grid_frame.insets(), cx))
+            .children(self.render_list_over_grid(grid_frame.insets(), window, cx))
             .children(self.render_menu(window, cx))
     }
 }
@@ -1566,6 +1610,7 @@ pub(crate) use claude_session::set_claude_sessions_folder;
 #[cfg(test)]
 pub(crate) use edges::tests::drag_sidebar_edge;
 pub(crate) use notifications::start_notifications;
+pub(crate) use titles::render_mark;
 
 mod saving;
 

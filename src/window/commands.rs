@@ -12,6 +12,7 @@ use crate::grid::Split;
 use crate::keyboard::Keyboard;
 use crate::menu::Handoff;
 use crate::over_grid::Transition;
+use crate::palette::Scope;
 use crate::preview::Place;
 use crate::sidebar::{Sidebar, View};
 use crate::themes::ThemeMode;
@@ -100,7 +101,7 @@ impl RutaWindow {
         self.change_over_grid(Transition::Command(command), window, cx);
         let from = from.unwrap_or_else(|| self.keyboard(window, cx));
         match command {
-            Command::CommandPalette => self.open_palette(window, cx),
+            Command::CommandPalette => self.open_palette(Scope::All, window, cx),
             Command::NewTerminal => self.split_focused(self.longer_side(window, cx), window, cx),
             Command::NewTerminalInFolder => Self::new_terminal_in_chosen_folder(window, cx),
             Command::SplitSideBySide => self.split_focused(Split::SideBySide, window, cx),
@@ -204,6 +205,8 @@ impl RutaWindow {
             | Command::PaletteRun
             | Command::PaletteDismiss
             | Command::PaletteOtherAppearance
+            | Command::PaletteNextScope
+            | Command::PalettePreviousScope
             | Command::ClosePreview
             | Command::ToggleMarkdownSource
             | Command::ToggleSideBySideDiff => {}

@@ -177,13 +177,19 @@ fn fill(share: f32, cx: &App) -> Hsla {
 /// what it shows, as the Palette field does.
 pub(crate) fn field(cx: &App) -> Div {
     let hover = fill(STRONG_FILL_SHARE, cx);
+    typing_field(cx)
+        .cursor_pointer()
+        .hover(move |style| style.bg(hover))
+}
+
+/// The box of a field a control high that takes typed text, as the query of the Command
+/// palette: a gray control's fill and its corner.
+pub(crate) fn typing_field(cx: &App) -> Div {
     div()
         .flex_none()
         .h(px(control_height(cx)))
         .rounded(px(CONTROL_CORNER))
-        .cursor_pointer()
         .bg(fill(FILL_SHARE, cx))
-        .hover(move |style| style.bg(hover))
 }
 
 /// The four weights of a button (`docs/design.md`, Look).

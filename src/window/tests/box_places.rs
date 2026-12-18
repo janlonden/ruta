@@ -1,7 +1,8 @@
 //! Where the boxes over the grid and the settings sheet lie in the window, from
 //! `docs/design.md`, sections "Look" and "Settings sheet": in the middle of the grid, at
 //! least the sheet's margin from each side of the grid, and the sheet's margin under the
-//! toolbar. Their query starts where the text of their rows starts.
+//! toolbar. Their query starts where the text of their rows starts. The command palette lies
+//! over the Toolbar, and `palette_box.rs` checks its place.
 
 use gpui::{Bounds, TestAppContext};
 
@@ -67,11 +68,13 @@ fn the_settings_sheet_and_choose_theme_in_its_place_keep_the_sheets_margin_from_
 }
 
 #[gpui::test]
-fn the_palette_and_the_boxes_drawn_like_it_sit_in_the_middle_of_the_grid(cx: &mut TestAppContext) {
+fn the_file_search_and_the_boxes_drawn_like_it_sit_in_the_middle_of_the_grid(
+    cx: &mut TestAppContext,
+) {
     let mut cx = wide_window("box-places-lists", cx);
     for font_size in SIZES {
         set_font_size(font_size, &mut cx);
-        for keys in ["cmd-shift-p", "cmd-p", "cmd-shift-f"] {
+        for keys in ["cmd-p", "cmd-shift-f"] {
             press(keys, &mut cx);
             assert_in_middle_of_grid("list-box", 580., font_size, &mut cx);
             press("escape", &mut cx);
@@ -114,7 +117,7 @@ fn every_box_over_the_grid_and_the_settings_sheet_start_the_sheets_margin_under_
         assert_sheet_margin_under_toolbar("list-box", font_size, &mut cx);
         press("escape escape", &mut cx);
 
-        for keys in ["cmd-shift-p", "cmd-p", "cmd-shift-f"] {
+        for keys in ["cmd-p", "cmd-shift-f"] {
             press(keys, &mut cx);
             assert_sheet_margin_under_toolbar("list-box", font_size, &mut cx);
             press("escape", &mut cx);
@@ -153,12 +156,7 @@ fn row_text_left(selector: &'static str, cx: &mut VisualTestContext) -> Pixels {
 #[gpui::test]
 fn the_query_and_the_explanation_start_where_the_rows_text_starts(cx: &mut TestAppContext) {
     let mut cx = wide_window("box-places-text", cx);
-    press("cmd-shift-p", &mut cx);
-    assert_eq!(
-        bounds("query-field", &mut cx).left(),
-        row_text_left("palette-row-0", &mut cx)
-    );
-    press("escape cmd-,", &mut cx);
+    press("cmd-,", &mut cx);
     let row = row_text_left("setting-font.family", &mut cx);
     assert_eq!(bounds("query-field", &mut cx).left(), row);
     assert_eq!(bounds("settings-explanation", &mut cx).left(), row);
@@ -207,12 +205,12 @@ fn a_query_line_is_as_high_without_a_pill_as_with_one(cx: &mut TestAppContext) {
     let mut cx = wide_window("box-places-query-line", cx);
     for font_size in SIZES {
         set_font_size(font_size, &mut cx);
-        press("cmd-shift-p", &mut cx);
-        let palette = bounds("query-line", &mut cx).size.height;
+        press("cmd-p", &mut cx);
+        let file_search = bounds("query-line", &mut cx).size.height;
         press("escape", &mut cx);
         press("cmd-,", &mut cx);
         let settings = bounds("query-line", &mut cx).size.height;
         press("escape", &mut cx);
-        assert_eq!(palette, settings, "at size {font_size}");
+        assert_eq!(file_search, settings, "at size {font_size}");
     }
 }

@@ -1,6 +1,6 @@
 //! The keys and clicks that the palette, the file search, the search in files, the context menu and
-//! the confirmation share, the wheel of the first three, and the rows and the box that the first
-//! four draw. This module is in the shell. Each of these views holds a `List` from the core, hands
+//! the confirmation share, the wheel of the first three, and the rows and the box that the file
+//! search, the search in files and the context menu draw. This module is in the shell. Each of these views holds a `List` from the core, hands
 //! it a `list::Key`, writes the new list back once and carries out the reply. The palette and the
 //! file search also hand their list the text of their query field, and the search in files searches
 //! again for it. The settings sheet takes the same keys in the same box and carries out a key
@@ -103,18 +103,19 @@ pub(crate) fn with_list_keys<V: ListView>(element: Div, cx: &Context<V>) -> Div 
 }
 
 /// `element` that scrolls the rows of the palette, the file search or the search in files by the
-/// wheel. The layer that the window draws under the box occludes the terminal and the preview, so
-/// the wheel over the box doesn't reach them.
-pub(crate) fn with_wheel<V>(element: Div, cx: &Context<V>) -> Div
+/// wheel, with rows `row_height` high at the default font size. The layer that the window draws
+/// under the box occludes the terminal and the preview, so the wheel over the box doesn't reach
+/// them.
+pub(crate) fn with_wheel<V>(element: Div, row_height: f32, cx: &Context<V>) -> Div
 where
     V: ListEmitter<List: Scroll>,
 {
-    element.on_scroll(cx.listener(|view, event: &ScrollEvent, _, cx| {
+    element.on_scroll(cx.listener(move |view, event: &ScrollEvent, _, cx| {
         // A line of a mouse wheel is one row. A trackpad gives pixels, and its small steps
         // add up in the list. GPUI's delta is positive when the wheel turns toward the top.
         let rows = match event.delta {
             ScrollDelta::Lines(lines) => -lines.y,
-            ScrollDelta::Pixels(pixels) => -pixels.y / px(look::scaled(ROW_HEIGHT, cx)),
+            ScrollDelta::Pixels(pixels) => -pixels.y / px(look::scaled(row_height, cx)),
         };
         // `scrolled` takes the list by value, so the view holds the default in its place
         // during this call, as in `take_key`.
@@ -198,6 +199,18 @@ impl QueryField {
         });
     }
 
+    /// Shows `placeholder` in the empty field, and keeps its text.
+    pub(crate) fn set_placeholder(
+        &self,
+        placeholder: &'static str,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.input.update(cx, |input, cx| {
+            input.set_placeholder(placeholder, window, cx);
+        });
+    }
+
     /// Kit's field, which holds the text.
     #[cfg(all(test, unix))]
     pub(crate) fn input(&self) -> &Entity<InputState> {
@@ -240,7 +253,7 @@ pub(crate) fn confirmed_on_click<V: ListEmitter>(
     )
 }
 
-/// One row of the palette, the file search or the context menu, with a faint fill when it is
+/// One row of the file search or the context menu, with a faint fill when it is
 /// selected or under the pointer.
 pub(crate) fn row(
     id: impl Into<ElementId>,
@@ -318,8 +331,8 @@ pub(crate) fn name_and_folder(name: Div, folder: Option<Div>) -> Div {
         .children(folder)
 }
 
-/// `row` with a command's label on the left and its key on the right, as the palette and the
-/// context menu show a command.
+/// `row` with a command's label on the left and its key on the right, as the context menu shows
+/// a command.
 pub(crate) fn with_label_and_key(
     row: Stateful<Div>,
     label: impl IntoElement,
@@ -335,7 +348,7 @@ pub(crate) fn with_label_and_key(
     .children(key.map(|key| look::key_caps(key, CapsOn::Surface, cx)))
 }
 
-/// The box of the palette, the file search and the search in files: the query field with a dim
+/// The box of the file search and the search in files: the query field with a dim
 /// `count` beside it, then the rows, then dim `notes`. The box has the palette's key context.
 pub(crate) fn frame(
     query: &QueryField,
