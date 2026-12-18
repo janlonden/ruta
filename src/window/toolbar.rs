@@ -15,10 +15,10 @@ use crate::claude_notifications::{self, offer};
 use crate::command::Platform;
 use crate::kit;
 use crate::look::{
-    self, BAR_ITEM_GAP, BAR_PART_PADDING, BRANCH_FLOOR, FOLDER_FLOOR, MARK_SIZE,
-    MINIMIZED_BAR_MAX_WIDTH, MINIMIZED_TITLE_CUT_WIDTH, MINIMIZED_TITLE_MAX_WIDTH,
+    self, BAR_ITEM_GAP, BAR_PART_PADDING, BRANCH_FLOOR, Button, ButtonWeight, FOLDER_FLOOR, Icon,
+    MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH, MINIMIZED_TITLE_CUT_WIDTH, MINIMIZED_TITLE_MAX_WIDTH,
     NOTIFICATIONS_PILL_ICON, PART_GAP, TEXT_WEIGHT, TOOLBAR_END_INSET, TOOLBAR_INSET,
-    TOOLBAR_INSET_MACOS, TOOLBAR_TEXT_END, UPDATE_PILL_ICON,
+    TOOLBAR_INSET_MACOS, TOOLBAR_TEXT_END,
 };
 use crate::status::MinimizedTerminal;
 use crate::toolbar::{self, Commands, Fit, Pill, PillWidths, Sizes, ToolbarPress, Wanted};
@@ -53,7 +53,7 @@ impl RutaWindow {
                 folder: folder.as_deref(),
                 branch: branch.as_deref(),
                 titles,
-                update_label: update_label.as_deref(),
+                update_label: update_label.as_ref(),
                 offers_claude_notifications: claude_notifications::shows_pill(cx),
             },
             room,
@@ -184,24 +184,24 @@ impl RutaWindow {
         Some(Self::opens_palette(label, cx))
     }
 
-    /// A pill at the right end of the toolbar, with `label` or, as `pill` says, `icon` and
-    /// `label` in a tooltip. The caller adds what a click does, which stops the toolbar under
-    /// the pill from moving the window.
+    /// A button at the right end of the toolbar: `buttons` with its label or, as `pill` says,
+    /// with its icon and `label` in a tooltip. The caller adds what a click does, which stops
+    /// the toolbar under the button from moving the window.
     pub(super) fn render_pill(
         id: &'static str,
         label: SharedString,
-        icon: &'static str,
+        buttons: &PillButtons,
         pill: Pill,
         cx: &App,
     ) -> Stateful<Div> {
         let shown = match pill {
-            Pill::Label => label.clone(),
-            Pill::Icon => icon.into(),
+            Pill::Label => &buttons.label,
+            Pill::Icon => &buttons.icon,
         };
         div()
             .id(id)
             .flex_none()
-            .child(look::pill(shown, None, look::theme(cx), cx).debug_selector(move || id.into()))
+            .child(shown.render(cx).debug_selector(move || id.into()))
             .when(pill == Pill::Icon, |element| {
                 element.tooltip(move |window, cx| kit::tooltip(label.clone(), window, cx))
             })
@@ -214,7 +214,7 @@ impl RutaWindow {
         Self::render_pill(
             "notifications-pill",
             offer::LABEL.into(),
-            NOTIFICATIONS_PILL_ICON,
+            &notifications_buttons(),
             pill,
             cx,
         )
@@ -238,6 +238,41 @@ impl RutaWindow {
                 window.dispatch_action(Box::new(CommandPalette), cx);
             }),
         )
+    }
+}
+
+/// The two forms of a button at the right end of the toolbar: with its label, and with only
+/// its icon.
+pub(super) struct PillButtons {
+    pub(super) label: Button<'static>,
+    pub(super) icon: Button<'static>,
+}
+
+impl PillButtons {
+    /// The widths of the two forms.
+    fn widths(&self, window: &Window, cx: &App) -> PillWidths {
+        PillWidths {
+            label: self.label.width(window, cx),
+            icon: self.icon.width(window, cx),
+        }
+    }
+}
+
+/// The update button, tinted with the accent, with `label` such as "Update 0.7.4"
+/// (`docs/design.md`, Updates).
+pub(super) fn update_buttons(label: &SharedString) -> PillButtons {
+    PillButtons {
+        label: Button::new(ButtonWeight::Tinted, label.clone()).with_icon(Icon::Get),
+        icon: Button::icon_only(ButtonWeight::Tinted, Icon::Get),
+    }
+}
+
+/// The notifications button, gray, which shows the dot of the attention mark in place of its
+/// label.
+fn notifications_buttons() -> PillButtons {
+    PillButtons {
+        label: Button::new(ButtonWeight::Gray, offer::LABEL),
+        icon: Button::new(ButtonWeight::Gray, NOTIFICATIONS_PILL_ICON),
     }
 }
 
@@ -320,7 +355,7 @@ struct Shown<'a> {
     branch: Option<&'a str>,
     /// The minimized terminals' titles as the bar shows them.
     titles: &'a [SharedString],
-    update_label: Option<&'a str>,
+    update_label: Option<&'a SharedString>,
     offers_claude_notifications: bool,
 }
 
@@ -344,10 +379,6 @@ fn measured_fit(
         offers_claude_notifications,
     } = shown;
     let width = |text: &str| look::text_box_width(text, TEXT_WEIGHT, window, cx);
-    let pill_widths = |label: &str, icon: &str| PillWidths {
-        label: look::pill_widths(label, None, window, cx).label,
-        icon: look::pill_widths(icon, None, window, cx).label,
-    };
     let key_width =
         |key: Option<crate::config::KeyLabel>| look::key_width(key.as_ref(), window, cx);
     let entries = titles
@@ -365,9 +396,9 @@ fn measured_fit(
         commands_key: key_width(shown_key(&CommandPalette, within, window)),
         entries,
         more: MARK_SIZE + PART_GAP + width(&toolbar::more_label(titles.len())),
-        update: update_label.map(|label| pill_widths(label, UPDATE_PILL_ICON)),
+        update: update_label.map(|label| update_buttons(label).widths(window, cx)),
         claude_notifications: offers_claude_notifications
-            .then(|| pill_widths(offer::LABEL, NOTIFICATIONS_PILL_ICON)),
+            .then(|| notifications_buttons().widths(window, cx)),
     };
     let sizes = Sizes {
         room,

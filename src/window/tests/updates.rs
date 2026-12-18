@@ -311,8 +311,10 @@ mod screenshots {
         follow_appearance(&mut cx, window, appearance(true));
         repaint(&mut cx, window);
         let theme = Theme::dark();
-        let pill = is(rgb(look::selection(&theme, theme.terminal_background)));
-        let (xs, ys) = extent_where(&screenshot(&mut cx, window), 0.0..WIDTH, 0.0..40.0, pill);
+        // The update button is tinted with the accent over the toolbar.
+        let tint = crate::colors::mix(theme.accent, theme.window_background, 0.14);
+        let button = near(look::hsla(tint).to_rgb());
+        let (xs, ys) = extent_where(&screenshot(&mut cx, window), 0.0..WIDTH, 0.0..44.0, button);
         let at = point(
             px((xs.start + xs.end) as f32 / 2. / SCALE),
             px((ys.start + ys.end) as f32 / 2. / SCALE),
@@ -333,8 +335,8 @@ mod screenshots {
     }
 
     #[test]
-    fn the_tooltip_has_a_boxs_color_no_line_and_a_pills_height() {
-        let (image, pill) = tooltip_shot();
+    fn the_tooltip_has_a_boxs_color_no_line_and_a_buttons_height() {
+        let (image, button) = tooltip_shot();
         let theme = Theme::dark();
         let under = 0.0..WIDTH;
         // The rows of device pixels that the tooltip's box fills, more than 20 logical pixels
@@ -350,13 +352,13 @@ mod screenshots {
             })
             .collect();
         let (Some(top), Some(bottom)) = (rows.first(), rows.last()) else {
-            panic!("no box under the pill");
+            panic!("no box under the button");
         };
         let height = (bottom + 1 - top) as f32 / SCALE;
-        let pill = (pill.end - pill.start) as f32 / SCALE;
+        let button = (button.end - button.start) as f32 / SCALE;
         assert!(
-            (height - pill).abs() <= 0.5,
-            "{height} high, the pill {pill}"
+            (height - button).abs() <= 0.5,
+            "{height} high, the button {button}"
         );
         // Kit's own tooltip is white with a light gray line in dark mode too. The box and a
         // pixel around it hold neither.

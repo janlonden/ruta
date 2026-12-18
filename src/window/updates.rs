@@ -5,7 +5,6 @@ use gpui::{App, Context, IntoElement, MouseButton, SharedString, Window, prelude
 
 use super::{RutaWindow, home_folder};
 use crate::command::Platform;
-use crate::look::UPDATE_PILL_ICON;
 use crate::shell_program::Shell;
 use crate::toolbar::Pill;
 use crate::update;
@@ -20,7 +19,8 @@ impl RutaWindow {
         pill: Pill,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        Self::render_pill("update-pill", label.clone(), UPDATE_PILL_ICON, pill, cx)
+        let buttons = super::toolbar::update_buttons(&label);
+        Self::render_pill("update-pill", label.clone(), &buttons, pill, cx)
             .debug_selector(move || format!("update-pill: {label}"))
             .on_mouse_down(
                 MouseButton::Left,

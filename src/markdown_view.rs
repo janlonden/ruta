@@ -23,8 +23,8 @@ use crate::kit;
 use crate::look::{
     self, CODE_BLOCK_PADDING_X, FRONTMATTER_KEY_GAP, INLINE_CODE_MIX, LARGE_HEADING_WEIGHT,
     LOWER_HEADING_WEIGHT, MARKDOWN_BAR_THICKNESS, MARKDOWN_BOX_CORNER, MARKDOWN_BOX_MIX,
-    MARKDOWN_BOX_PADDING_X, MARKDOWN_BOX_PADDING_Y, MARKDOWN_FONT, MARKDOWN_LINE_HEIGHT,
-    MARKDOWN_PADDING, PADDING, QUOTE_BAR_MIX, QUOTE_TEXT_MIX, RULE_MIX, RULE_SPACE, RULE_WIDTH,
+    MARKDOWN_BOX_PADDING_X, MARKDOWN_BOX_PADDING_Y, MARKDOWN_LINE_HEIGHT, MARKDOWN_PADDING,
+    PADDING, QUOTE_BAR_MIX, QUOTE_TEXT_MIX, RULE_MIX, RULE_SPACE, RULE_WIDTH, SYSTEM_FONT,
     TABLE_HEAD_MIX, TABLE_HEAD_WEIGHT,
 };
 use crate::markdown::{self, Heading, Images, Scroll, link};
@@ -634,7 +634,7 @@ impl Render for MarkdownView {
             .px(px(MARKDOWN_PADDING - PADDING))
             // Kit draws the prose in the font and at the size of the element around its text
             // view, and code in the one font that `style` names.
-            .font_family(MARKDOWN_FONT)
+            .font_family(SYSTEM_FONT)
             .text_size(px(look::markdown_body_size(cx)))
             .debug_selector(|| "markdown".into())
             .on_key_down(cx.listener(Self::key_down))

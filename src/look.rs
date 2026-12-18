@@ -16,11 +16,16 @@ use crate::colors::{Theme, mix};
 use crate::config::{self, KeyLabel};
 use crate::markdown::task::Gap;
 use crate::markdown::{Heading, LargeHeading};
-use crate::preview::PillWidths;
 use crate::sidebar::OPEN_FOLDER_MARK;
 use crate::terminal_size::TextInsets;
 use crate::themes::{Appearance, ThemeMode};
 use crate::{font_size, settings, theme_trial};
+
+pub(crate) mod parts;
+
+pub(crate) use parts::{
+    Button, ButtonWeight, CapsOn, Icon, control_height, key_caps, key_caps_width,
+};
 
 /// The height of a line of terminal text, as a multiple of the font size.
 pub(crate) const LINE_HEIGHT: f32 = 1.5;
@@ -120,7 +125,7 @@ pub(crate) const BAR_PART_PADDING: f32 = BAR_ITEM_GAP / 2.;
 pub(crate) const TOOLBAR_END_INSET: f32 = 2. * GAP;
 /// The space after the toolbar's last part while no pill shows. With that part's
 /// `BAR_PART_PADDING`, its last text ends where a pill's text would end.
-pub(crate) const TOOLBAR_TEXT_END: f32 = TOOLBAR_END_INSET + PILL_PADDING_X - BAR_PART_PADDING;
+pub(crate) const TOOLBAR_TEXT_END: f32 = TOOLBAR_END_INSET + PADDING - BAR_PART_PADDING;
 /// The largest part of the toolbar's width right of the sidebar's labels that the minimized
 /// bar takes.
 pub(crate) const MINIMIZED_BAR_MAX_WIDTH: f32 = 0.5;
@@ -252,10 +257,6 @@ pub(crate) const ENTRY_PADDING: f32 = 8.;
 /// each line count of a change. It holds in a terminal's title row, in the minimized bar, in the
 /// toolbar's "Commands" label, in the sidebar's entries and in the preview's actions.
 pub(crate) const PART_GAP: f32 = 6.;
-/// The space after each modifier symbol of a key label on macOS, such as after `⇧` and `⌘` in
-/// `⇧⌘P`, at the default font size: 0.3 times the font size.
-const KEY_SYMBOL_GAP: f32 = 3.6;
-
 /// How opaque the veil over the terminals is while the preview is open: the window's
 /// background at this opacity, so the terminals show through it.
 pub(crate) const VEIL_OPACITY: f32 = 0.72;
@@ -287,25 +288,22 @@ pub(crate) const KIT_HUNK_ROW_PADDING_X: f32 = 12.;
 /// The size of the text of the row at the start of a hunk, at every font size. Kit draws it.
 #[expect(dead_code, reason = "Kit's diff takes no size from Ruta")]
 pub(crate) const KIT_HUNK_TEXT_SIZE: f32 = 12.;
-/// The space between two pills in the row of the preview's actions.
-pub(crate) const PILL_GAP: f32 = 8.;
-/// The space between a pill's left or right edge and its label or key.
-const PILL_PADDING_X: f32 = 10.;
-/// The space between a sheet's right edge and a pill in its top right corner: the Preview's
-/// "Close", the settings sheet's "Close" and the "Back" of "Choose theme". The pill ends its
+/// The space between two buttons in the row of the preview's actions: a box that shows sits
+/// one box spacing from its neighbour.
+pub(crate) const BUTTON_SPACING: f32 = BOX_SPACING;
+/// The space between a sheet's right edge and a button in its top right corner: the Preview's
+/// "Close", the settings sheet's "Close" and the "Back" of "Choose theme". The button ends its
 /// box where the text under it ends. The preview's title row has it at its left too, and its
 /// Search row at its right. Jan picked it, variant Y of prototype 08.
-pub(crate) const CORNER_PILL_INSET: f32 = QUERY_PADDING_X;
-/// The space between a pill's top or bottom edge and its label.
-const PILL_PADDING_Y: f32 = 4.;
+pub(crate) const CORNER_BUTTON_INSET: f32 = QUERY_PADDING_X;
+/// The space between a tooltip's left or right edge and its text.
+const TOOLTIP_PADDING_X: f32 = PADDING;
 /// The space around a tooltip, which keeps it off the pointer. It is Kit's `m_3`, which GPUI
 /// counts from the pointer.
 const TOOLTIP_MARGIN: f32 = 12.;
-/// What the update pill shows in place of its label in a narrow toolbar.
-pub(crate) const UPDATE_PILL_ICON: &str = "↓";
-/// What the notifications pill shows in place of its label in a narrow toolbar: the dot of the
-/// attention mark, which Claude Code's notifications bring. SF Mono has the glyph, and a font
-/// without it gets it from the platform's fallback (`docs/design.md`, Look).
+/// What the notifications button shows in place of its label in a narrow toolbar: the dot of
+/// the attention mark, which Claude Code's notifications bring. SF Mono has the glyph, and a
+/// font without it gets it from the platform's fallback (`docs/design.md`, Look).
 pub(crate) const NOTIFICATIONS_PILL_ICON: &str = "●";
 /// The space between a file's name and its folder: in the preview's title row, in a row of the
 /// file search and in a heading of the search in files. A sidebar entry keeps `PART_GAP`
@@ -318,9 +316,12 @@ pub(crate) const FRONTMATTER_KEY_GAP: f32 = 18.;
 const FRONTMATTER_SCALE: f32 = 0.92;
 /// The space between the sheet's left or right edge and the text of Rendered Markdown.
 pub(crate) const MARKDOWN_PADDING: f32 = 24.;
-/// The font of the prose of Rendered Markdown: GPUI's name for the system's sans-serif. Code
-/// blocks and inline code keep the one font (`docs/design.md`, Look).
-pub(crate) const MARKDOWN_FONT: &str = ".SystemUIFont";
+/// GPUI's name for the system's sans-serif, which draws the labels and the prose of Rendered
+/// Markdown. Everything a user could type, and code blocks and inline code, keep the one font
+/// (`docs/design.md`, Look).
+pub(crate) const SYSTEM_FONT: &str = ".SystemUIFont";
+/// The size of a label, as a multiple of the font size.
+const LABEL_SCALE: f32 = 13. / 12.;
 /// The size of the prose of Rendered Markdown, as a multiple of the font size.
 const MARKDOWN_BODY_SCALE: f32 = 1.15;
 /// The height of a line of Rendered Markdown, as a multiple of its size.
@@ -395,9 +396,6 @@ pub(crate) const BOLD_TEXT_WEIGHT: FontWeight = FontWeight::BOLD;
 pub(crate) const TITLE_WEIGHT: FontWeight = FontWeight::MEDIUM;
 /// The weight of the sidebar's label in the toolbar that names the current view.
 pub(crate) const CURRENT_VIEW_LABEL_WEIGHT: FontWeight = FontWeight::MEDIUM;
-/// The weight of the last key of a key label, such as `P` in `⇧⌘P`, because the eye looks for
-/// the letter.
-pub(crate) const KEY_WEIGHT: FontWeight = FontWeight::MEDIUM;
 /// The weight of the current one of a few options in a row: a value of a selected choice in
 /// the settings sheet, and "Light" or "Dark" in "Choose theme".
 pub(crate) const CURRENT_OPTION_WEIGHT: FontWeight = FontWeight::MEDIUM;
@@ -419,8 +417,9 @@ pub(crate) const LARGE_HEADING_WEIGHT: FontWeight = FontWeight::SEMIBOLD;
 /// The weight of the headings of levels 4 to 6 of Rendered Markdown.
 pub(crate) const LOWER_HEADING_WEIGHT: FontWeight = FontWeight::MEDIUM;
 
-/// How much of the text color a selected entry's background has.
-pub(crate) const SELECTION_STRENGTH: f32 = 0.06;
+/// How much of the text color a selected entry's background has, and the fill of a gray
+/// control (`docs/design.md`, Look).
+pub(crate) const FILL_SHARE: f32 = 0.06;
 
 /// A shadow under a box.
 struct Shadow {
@@ -578,15 +577,20 @@ pub(crate) fn font(cx: &App) -> Font {
 /// The height of a line of a `div`'s text in `window`: GPUI's default line height for the font
 /// size, snapped to device pixels as GPUI snaps it when it lays the text out.
 pub(crate) fn text_line_height(window: &Window, cx: &App) -> f32 {
-    let line_height = gpui::TextStyle::default()
-        .line_height
-        .to_pixels(px(font_size(cx)).into(), window.rem_size());
-    f32::from(window.pixel_snap(line_height))
+    line_height_at(font_size(cx), window)
 }
 
-/// The height of a pill: one line of text with the pill's padding above and below it.
-pub(crate) fn pill_height(window: &Window, cx: &App) -> f32 {
-    text_line_height(window, cx) + 2. * PILL_PADDING_Y
+/// The height of a line of a label, as GPUI draws it.
+pub(crate) fn label_line_height(window: &Window, cx: &App) -> f32 {
+    line_height_at(label_size(cx), window)
+}
+
+/// The height of a line of text at `size`, as GPUI draws it.
+fn line_height_at(size: f32, window: &Window) -> f32 {
+    let line_height = gpui::TextStyle::default()
+        .line_height
+        .to_pixels(px(size).into(), window.rem_size());
+    f32::from(window.pixel_snap(line_height))
 }
 
 /// `element` with the text style of a window's root: the one font, the font size and the text
@@ -748,7 +752,7 @@ pub(crate) fn follow_appearance(appearance: WindowAppearance, cx: &mut App) -> b
 
 /// The background of a selected entry on `base`: a little of the text color over it.
 pub(crate) fn selection(theme: &Theme, base: Rgb) -> Hsla {
-    hsla(mix(theme.foreground, base, SELECTION_STRENGTH))
+    hsla(mix(theme.foreground, base, FILL_SHARE))
 }
 
 /// `share` of the text color over the sheet's background, which is the focused terminal's.
@@ -759,29 +763,6 @@ pub(crate) fn text_mix(theme: &Theme, share: f32) -> Hsla {
 /// The background of selected text in a text field on `base`, the same as in a terminal.
 pub(crate) fn selected_text(theme: &Theme, base: Rgb) -> Hsla {
     hsla(theme.selected_background(base, HIGHLIGHT_SHARE))
-}
-
-/// A key in two tones: the modifiers dim, and the last key in the text color at medium
-/// weight, because the eye looks for the letter. Each modifier symbol on macOS has a gap after
-/// it, so the symbols don't run together.
-pub(crate) fn key_label(label: &KeyLabel, theme: &Theme, cx: &App) -> Div {
-    let gap = px(scaled(KEY_SYMBOL_GAP, cx));
-    div()
-        .flex_none()
-        .flex()
-        .text_color(hsla(theme.dim))
-        .child(SharedString::from(label.plain()))
-        .children(
-            label
-                .symbols()
-                .map(|symbol| div().mr(gap).child(SharedString::from(symbol))),
-        )
-        .child(
-            div()
-                .text_color(hsla(theme.foreground))
-                .font_weight(KEY_WEIGHT)
-                .child(SharedString::from(label.key())),
-        )
 }
 
 /// The height of a character cell: a line of terminal text at the font size, in whole pixels.
@@ -809,9 +790,14 @@ pub(crate) fn sidebar_indent(window: &Window, cx: &App) -> f32 {
 /// The width of `text` in the one font at the font size and `weight`, as a text element draws
 /// it.
 pub(crate) fn text_width(text: &str, weight: FontWeight, window: &Window, cx: &App) -> f32 {
+    text_width_in(text, &Font { weight, ..font(cx) }, font_size(cx), window)
+}
+
+/// The width of `text` in `font` at `size`, as a text element draws it.
+fn text_width_in(text: &str, font: &Font, size: f32, window: &Window) -> f32 {
     let run = TextRun {
         len: text.len(),
-        font: Font { weight, ..font(cx) },
+        font: font.clone(),
         color: Hsla::default(),
         background_color: None,
         underline: None,
@@ -819,8 +805,34 @@ pub(crate) fn text_width(text: &str, weight: FontWeight, window: &Window, cx: &A
     };
     let layout = window
         .text_system()
-        .layout_line(text, px(font_size(cx)), &[run], None);
+        .layout_line(text, px(size), &[run], None);
     f32::from(layout.width)
+}
+
+/// The font of a label at `weight`: the system's sans-serif.
+fn label_font(weight: FontWeight) -> Font {
+    Font {
+        weight,
+        ..gpui::font(SYSTEM_FONT)
+    }
+}
+
+/// The size of a label: 13 pixels at the default font size.
+pub(crate) fn label_size(cx: &App) -> f32 {
+    font_size(cx) * LABEL_SCALE
+}
+
+/// `element` with the text style of a label: the system's sans-serif at a label's size
+/// (`docs/design.md`, Look).
+pub(crate) fn label_text<E: Styled>(element: E, cx: &App) -> E {
+    element
+        .font_family(SYSTEM_FONT)
+        .text_size(px(label_size(cx)))
+}
+
+/// The width of `text` as a label at `weight`, as a text element draws it.
+pub(crate) fn label_width(text: &str, weight: FontWeight, window: &Window, cx: &App) -> f32 {
+    text_width_in(text, &label_font(weight), label_size(cx), window)
 }
 
 /// The width of the box of a text element with `text`, which rounds `text_width` up to a whole
@@ -852,16 +864,6 @@ pub(crate) fn cut_text(text: &str, width: f32, cx: &App) -> SharedString {
     cut
 }
 
-/// The width of what `key_label` draws for `label`.
-pub(crate) fn key_label_width(label: &KeyLabel, window: &Window, cx: &App) -> f32 {
-    let width = |text: &str, weight| text_box_width(text, weight, window, cx);
-    let symbols: f32 = label
-        .symbols()
-        .map(|symbol| width(symbol, TEXT_WEIGHT) + scaled(KEY_SYMBOL_GAP, cx))
-        .sum();
-    width(label.plain(), TEXT_WEIGHT) + symbols + width(label.key(), KEY_WEIGHT)
-}
-
 /// One of a few options in a row, such as "Light" and "Dark" in "Choose theme" or `on` and
 /// `off` in the settings sheet: the current one in the text color and medium weight, and the
 /// others dim.
@@ -878,27 +880,14 @@ pub(crate) fn option_label(is_current: bool, theme: &Theme) -> Div {
     }
 }
 
-/// The widths of a pill with `label` and `key`, as `pill` draws it.
-pub(crate) fn pill_widths(
-    label: &str,
-    key: Option<&KeyLabel>,
-    window: &Window,
-    cx: &App,
-) -> PillWidths {
-    PillWidths {
-        label: text_box_width(label, TEXT_WEIGHT, window, cx) + 2. * PILL_PADDING_X,
-        key: key_width(key, window, cx),
-    }
-}
-
 /// What `key` adds after the label of `action_label`, with the space before it, or zero
 /// without a key.
 pub(crate) fn key_width(key: Option<&KeyLabel>, window: &Window, cx: &App) -> f32 {
-    key.map_or(0., |key| PART_GAP + key_label_width(key, window, cx))
+    key.map_or(0., |key| PART_GAP + key_caps_width(key, window, cx))
 }
 
-/// A label in dim text with its key after it, which a click runs: the toolbar's "Commands"
-/// label and the preview's actions.
+/// A label in dim text with its key caps after it, which a click runs: the toolbar's
+/// "Commands" label and the close of a terminal's search row.
 pub(crate) fn action_label(
     label: impl IntoElement,
     key: Option<&KeyLabel>,
@@ -908,61 +897,28 @@ pub(crate) fn action_label(
     div()
         .flex_none()
         .flex()
+        .items_center()
         .gap(px(PART_GAP))
         .cursor_pointer()
         .text_color(hsla(theme.dim))
         .child(label)
-        .children(key.map(|key| key_label(key, theme, cx)))
+        .children(key.map(|key| key_caps(key, CapsOn::Surface, cx)))
 }
 
-/// A pill of the preview or the toolbar, on the background of a selected entry on the focused
-/// terminal's background, which the preview's sheet has.
-pub(crate) fn pill(
-    label: impl IntoElement,
-    key: Option<&KeyLabel>,
-    theme: &Theme,
-    cx: &App,
-) -> Div {
-    pill_on(theme.terminal_background, label, key, theme, cx)
-}
-
-/// A pill of the settings sheet or of "Choose theme" in its place, on the background of a
-/// selected entry in a box over the grid.
-pub(crate) fn box_pill(
-    label: impl IntoElement,
-    key: Option<&KeyLabel>,
-    theme: &Theme,
-    cx: &App,
-) -> Div {
-    pill_on(theme.box_background, label, key, theme, cx)
-}
-
-/// `action_label` on the background of a selected entry on `base`, with the corner of an entry.
-fn pill_on(
-    base: Rgb,
-    label: impl IntoElement,
-    key: Option<&KeyLabel>,
-    theme: &Theme,
-    cx: &App,
-) -> Div {
-    action_label(label, key, theme, cx)
-        .px(px(PILL_PADDING_X))
-        .py(px(PILL_PADDING_Y))
-        .rounded(px(ROW_CORNER))
-        .bg(selection(theme, base))
-}
-
-/// `tooltip` with the look of a box over the grid and a pill's padding: the box color, the
-/// corner and the shadows of a box, no line, and the one font at the font size
-/// (`docs/design.md`, Look). Kit draws its tooltip in its own colors and sizes first.
+/// `tooltip` with the look of a box over the grid, a control high: the box color, the corner
+/// and the shadows of a box, no line, and a label's font (`docs/design.md`, Look). Kit draws
+/// its tooltip in its own colors and sizes first.
 pub(crate) fn tooltip<E: Styled>(tooltip: E, cx: &App) -> E {
-    root_text(tooltip, cx)
+    label_text(root_text(tooltip, cx), cx)
         .bg(hsla(theme(cx).box_background))
         .rounded(px(CORNER_RADIUS))
         .shadow(box_shadows(&BOX_SHADOWS_DARK, &BOX_SHADOWS_LIGHT, cx))
         .border_0()
-        .px(px(PILL_PADDING_X))
-        .py(px(PILL_PADDING_Y))
+        .flex()
+        .items_center()
+        .h(px(control_height(cx)))
+        .px(px(TOOLTIP_PADDING_X))
+        .py_0()
         .m(px(TOOLTIP_MARGIN))
 }
 

@@ -14,8 +14,8 @@ use crate::list_view::{
     ListEmitter, chosen_on_click, row, unselectable_row, with_label_and_key, with_list_keys,
 };
 use crate::look::{
-    self, CONFIRMATION_WIDTH, LIST_PADDING, PART_GAP, QUERY_PADDING_BOTTOM, QUERY_PADDING_TOP,
-    QUERY_PADDING_X, WELCOME_HEADING_WEIGHT, WELCOME_SPACE,
+    self, CONFIRMATION_WIDTH, CapsOn, LIST_PADDING, PART_GAP, QUERY_PADDING_BOTTOM,
+    QUERY_PADDING_TOP, QUERY_PADDING_X, WELCOME_HEADING_WEIGHT, WELCOME_SPACE,
 };
 use crate::settings;
 use crate::welcome::{self, ActionRow, HEADING, KeyRow, NOTE, Welcome};
@@ -106,7 +106,7 @@ impl Render for WelcomeView {
                             key_row
                                 .keys
                                 .iter()
-                                .map(|key| look::key_label(key, &theme, cx)),
+                                .map(|key| look::key_caps(key, CapsOn::Surface, cx)),
                         ),
                     )
             });
@@ -128,14 +128,14 @@ impl Render for WelcomeView {
                 )
                 .debug_selector(move || format!("welcome-action-{index}"))
                 .map(|row| chosen_on_click(row, action_row, cx))
-                .map(|row| with_label_and_key(row, action_row.label(), key.as_ref(), &theme, cx))
+                .map(|row| with_label_and_key(row, action_row.label(), key.as_ref(), cx))
             })
             .collect::<Vec<_>>();
         let note = unselectable_row("welcome-note", cx)
             .text_color(look::hsla(theme.dim))
             .child(SharedString::new_static(NOTE));
         let space = || div().h(px(WELCOME_SPACE));
-        look::box_over_grid(cx)
+        look::label_text(look::box_over_grid(cx), cx)
             .debug_selector(|| "welcome-box".into())
             .key_context(PALETTE_CONTEXT)
             .track_focus(&self.focus_handle)

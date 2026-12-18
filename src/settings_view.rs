@@ -20,8 +20,8 @@ use crate::list_view::{
     ListView, QueryField, list_box, query_line, rows_column, with_fill, with_list_keys,
 };
 use crate::look::{
-    self, CONFIG_KEY_WEIGHT, LIST_PADDING, QUERY_PADDING_X, ROW_GAP, ROW_HEIGHT, ROW_PADDING,
-    SETTINGS_EXPLANATION_LINES,
+    self, Button, ButtonWeight, CONFIG_KEY_WEIGHT, CapsOn, LIST_PADDING, QUERY_PADDING_X, ROW_GAP,
+    ROW_HEIGHT, ROW_PADDING, SETTINGS_EXPLANATION_LINES,
 };
 use crate::settings::{self, Settings};
 use crate::settings_sheet::{
@@ -236,7 +236,7 @@ impl SettingsView {
             .gap(px(ROW_GAP))
             .h(px(look::scaled(ROW_HEIGHT, cx)))
             .child(
-                div()
+                look::label_text(div(), cx)
                     .debug_selector(move || format!("setting-label-{}", setting.key()))
                     .flex_none()
                     .child(setting.label()),
@@ -285,10 +285,10 @@ impl SettingsView {
     /// The explanation under the list, which names the selected row's key and explains it.
     /// Its room for text, counted in the lines that GPUI draws it with, keeps the sheet's
     /// height as the selection moves. It grows past that room only when the sheet is too
-    /// narrow for the text, so the text never runs under the pill below it.
+    /// narrow for the text, so the text never runs under the button below it.
     fn render_explanation(&self, theme: &Theme, window: &Window, cx: &App) -> Div {
-        let room = look::text_line_height(window, cx) * SETTINGS_EXPLANATION_LINES;
-        let explanation = div()
+        let room = look::label_line_height(window, cx) * SETTINGS_EXPLANATION_LINES;
+        let explanation = look::label_text(div(), cx)
             .flex_none()
             .px(px(QUERY_PADDING_X))
             .pt(px(LIST_PADDING))
@@ -299,8 +299,8 @@ impl SettingsView {
                 div()
                     .debug_selector(|| "settings-explanation".into())
                     .child(
-                        div()
-                            .text_color(look::hsla(theme.foreground))
+                        // The key is what a user types in the config file.
+                        look::root_text(div(), cx)
                             .font_weight(CONFIG_KEY_WEIGHT)
                             .child(setting.key()),
                     )
@@ -345,7 +345,7 @@ fn render_value(value: &Value, selected: bool, theme: &Theme, cx: &App) -> Div {
                     .text_color(color(!value.is_default))
                     .child(SharedString::from(Arc::clone(text))),
             )
-            .children(key.map(|key| look::key_label(&key, theme, cx)))
+            .children(key.map(|key| look::key_caps(&key, CapsOn::Surface, cx)))
         }
     }
 }
@@ -386,20 +386,25 @@ impl Render for SettingsView {
             .map(|(index, drawn)| self.render_row(index, drawn, &theme, window, cx))
             .collect();
         let dismiss = palette_key(Command::PaletteDismiss, cx);
-        let close = look::box_pill("Close", dismiss.as_ref(), &theme, cx)
+        let close = Button::new(ButtonWeight::Gray, "Close")
+            .with_key(dismiss.as_ref())
+            .render(cx)
             .debug_selector(|| "settings-close".into())
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Dismiss)),
             );
-        // The keyboard reaches the pill after the last setting, and the text color shows it
+        // The keyboard reaches the button after the last setting, and the text color shows it
         // there.
         let open_config_selected = self.sheet.selected() == Row::OpenConfig;
-        let open_config = look::box_pill("Open the config file", None, &theme, cx)
+        let open_config_weight = if open_config_selected {
+            ButtonWeight::Gray
+        } else {
+            ButtonWeight::Plain
+        };
+        let open_config = Button::new(open_config_weight, "Open the config file")
+            .render(cx)
             .debug_selector(|| "settings-open-config".into())
-            .when(open_config_selected, |pill| {
-                pill.text_color(look::hsla(theme.foreground))
-            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenConfig)),

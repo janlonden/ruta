@@ -1,0 +1,196 @@
+//! The controls that Ruta draws itself with sizes from the system: the switch, the switch of
+//! segments and the stepper (`docs/design.md`, Look). GPUI Kit's own take no size from Ruta.
+//! This module is in the shell.
+#![cfg_attr(
+    not(all(test, unix)),
+    expect(
+        dead_code,
+        reason = "the settings' rows, the Sidebar and the Preview of the omni spec draw them"
+    )
+)]
+
+use gpui::{
+    App, BoxShadow, Div, FontWeight, IntoElement, ParentElement, Pixels, Styled, div, point,
+    prelude::*, px,
+};
+
+use super::super::{FILL_SHARE, hsla, is_dark, label_text, scaled, theme};
+use super::{CONTROL_CORNER, Icon, STRONG_FILL_SHARE, control_height, fill, icon};
+use crate::colors::mix;
+
+/// The height of a control inside a row at the default font size: the switch of segments in a
+/// row and the stepper.
+const ROW_CONTROL_HEIGHT: f32 = 24.;
+/// The height of the switch at the default font size.
+const SWITCH_HEIGHT: f32 = 20.;
+/// The width of the switch as a multiple of its height.
+const SWITCH_WIDTH_SCALE: f32 = 1.6;
+/// The space between the switch's edge and its knob.
+const SWITCH_INSET: f32 = 2.;
+/// How opaque the shadow under the switch's knob and under the current segment is.
+const RAISED_SHADOW_OPACITY: f32 = 0.3;
+/// How far the shadow under the switch's knob and under the current segment falls, and how
+/// far it blurs.
+const RAISED_SHADOW_DROP: f32 = 1.;
+/// The space between the edge of the switch of segments and its segments.
+const SEGMENTS_INSET: f32 = 2.;
+/// The corner of a segment, concentric with the control's corner at the inset between them.
+const SEGMENT_CORNER: f32 = CONTROL_CORNER - SEGMENTS_INSET;
+/// The space between a segment's left or right edge and its label.
+const SEGMENT_PADDING_X: f32 = 8.;
+/// The weight of the current segment's label.
+const CURRENT_SEGMENT_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// How much of the text color the current segment has over the box color in dark mode. In
+/// light mode it has the box color, which is the brightest there.
+const RAISED_SHARE_DARK: f32 = 0.16;
+/// The weight of the stepper's value.
+const STEPPER_VALUE_WEIGHT: FontWeight = FontWeight::MEDIUM;
+
+/// The height of a control inside a row: the stepper and a switch of segments in a row.
+fn row_control_height(cx: &App) -> f32 {
+    scaled(ROW_CONTROL_HEIGHT, cx)
+}
+
+/// The shadow under something raised over a control: the switch's knob and the current
+/// segment.
+fn raised_shadow() -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: gpui::black().opacity(RAISED_SHADOW_OPACITY),
+        offset: point(Pixels::ZERO, px(RAISED_SHADOW_DROP)),
+        blur_radius: px(RAISED_SHADOW_DROP),
+        spread_radius: Pixels::ZERO,
+        inset: false,
+    }]
+}
+
+/// The switch of an on or off value: the accent while on and a gray while off, with its knob
+/// at the end of its state.
+pub(crate) fn switch(on: bool, cx: &App) -> Div {
+    let theme = theme(cx);
+    let height = scaled(SWITCH_HEIGHT, cx);
+    let width = (height * SWITCH_WIDTH_SCALE).round();
+    let knob = height - 2. * SWITCH_INSET;
+    let knob_left = if on {
+        width - SWITCH_INSET - knob
+    } else {
+        SWITCH_INSET
+    };
+    div()
+        .flex_none()
+        .relative()
+        .w(px(width))
+        .h(px(height))
+        .rounded_full()
+        .cursor_pointer()
+        .bg(if on {
+            hsla(theme.accent)
+        } else {
+            fill(STRONG_FILL_SHARE, cx)
+        })
+        .child(
+            div()
+                .debug_selector(|| "switch-knob".into())
+                .absolute()
+                .top(px(SWITCH_INSET))
+                .left(px(knob_left))
+                .size(px(knob))
+                .rounded_full()
+                .bg(hsla(theme.brightest()))
+                .shadow(raised_shadow()),
+        )
+}
+
+/// How high a switch of segments is: a control high, as at the Sidebar's top, or a control
+/// inside a row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SegmentsHeight {
+    Control,
+    InRow,
+}
+
+/// A switch of segments with `segments` in it, each made by `segment`. The caller adds what a
+/// click on a segment does.
+pub(crate) fn segments(
+    height: SegmentsHeight,
+    segments: impl IntoIterator<Item = Div>,
+    cx: &App,
+) -> Div {
+    let height = match height {
+        SegmentsHeight::Control => control_height(cx),
+        SegmentsHeight::InRow => row_control_height(cx),
+    };
+    label_text(div(), cx)
+        .flex_none()
+        .flex()
+        .h(px(height))
+        .p(px(SEGMENTS_INSET))
+        .rounded(px(CONTROL_CORNER))
+        .bg(fill(FILL_SHARE, cx))
+        .children(segments)
+}
+
+/// A segment with `label`, raised while it is `current`.
+pub(crate) fn segment(label: impl IntoElement, current: bool, cx: &App) -> Div {
+    let theme = theme(cx);
+    let segment = div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .px(px(SEGMENT_PADDING_X))
+        .rounded(px(SEGMENT_CORNER))
+        .cursor_pointer()
+        .child(label);
+    if !current {
+        return segment.text_color(hsla(theme.dim));
+    }
+    let raised = if is_dark(cx) {
+        mix(theme.foreground, theme.box_background, RAISED_SHARE_DARK)
+    } else {
+        theme.box_background
+    };
+    segment
+        .bg(hsla(raised))
+        .text_color(hsla(theme.foreground))
+        .font_weight(CURRENT_SEGMENT_WEIGHT)
+        .shadow(raised_shadow())
+}
+
+/// The stepper of a number: `minus`, `value` and `plus`, each step made by `stepper_step`. The
+/// caller adds what a click on a step does.
+pub(crate) fn stepper(minus: Div, value: impl IntoElement, plus: Div, cx: &App) -> Div {
+    let height = px(row_control_height(cx));
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .h(height)
+        .rounded(px(CONTROL_CORNER))
+        .bg(fill(FILL_SHARE, cx))
+        .child(minus)
+        .child(
+            div()
+                .min_w(height)
+                .flex()
+                .justify_center()
+                .font_weight(STEPPER_VALUE_WEIGHT)
+                .child(value),
+        )
+        .child(plus)
+}
+
+/// A step of the stepper with `shown`, a minus or a plus.
+pub(crate) fn stepper_step(shown: Icon, cx: &App) -> Div {
+    let dim = hsla(theme(cx).dim);
+    let hover = fill(STRONG_FILL_SHARE, cx);
+    let height = px(row_control_height(cx));
+    div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .w(height)
+        .h_full()
+        .rounded(px(CONTROL_CORNER))
+        .cursor_pointer()
+        .hover(move |style| style.bg(hover))
+        .child(icon(shown, dim, cx))
+}

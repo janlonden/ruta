@@ -992,40 +992,36 @@ fn page_up_and_page_down_read_as_the_design_writes_them() {
 }
 
 #[test]
-fn a_key_splits_into_plain_text_the_modifier_symbols_and_the_last_key() {
-    let parts = |keys, platform| {
-        let label = key_label(keys, platform);
-        (
-            label.plain().to_string(),
-            label.symbols().map(str::to_string).collect::<Vec<_>>(),
-            label.key().to_string(),
-        )
+fn a_key_shows_as_one_cap_per_modifier_and_one_for_the_key() {
+    let caps = |keys, platform| {
+        key_label(keys, platform)
+            .caps()
+            .map(str::to_string)
+            .collect::<Vec<_>>()
     };
-    let none = Vec::<String>::new;
+    assert_eq!(caps("cmd-shift-p", Platform::MacOs), ["⇧", "⌘", "P"]);
+    assert_eq!(caps("cmd-alt-left", Platform::MacOs), ["⌥", "⌘", "←"]);
+    assert_eq!(caps("fn-f1", Platform::MacOs), ["fn", "F1"]);
+    assert_eq!(caps("ctrl-k ctrl-s", Platform::MacOs), ["⌃", "K", "⌃", "S"]);
+    assert_eq!(caps("escape", Platform::Linux), ["Escape"]);
     assert_eq!(
-        parts("cmd-shift-p", Platform::MacOs),
-        (String::new(), vec!["⇧".into(), "⌘".into()], "P".into())
+        caps("ctrl-shift-p", Platform::Linux),
+        ["Ctrl", "Shift", "P"]
     );
     assert_eq!(
-        parts("cmd-alt-left", Platform::MacOs),
-        (String::new(), vec!["⌥".into(), "⌘".into()], "←".into())
+        caps("ctrl-shift-super-left", Platform::Windows),
+        ["Ctrl", "Shift", "Win", "Left"]
     );
-    assert_eq!(
-        parts("fn-f1", Platform::MacOs),
-        (String::new(), vec!["fn".into()], "F1".into())
-    );
-    assert_eq!(
-        parts("ctrl-k ctrl-s", Platform::MacOs),
-        ("⌃K ".into(), vec!["⌃".into()], "S".into())
-    );
-    assert_eq!(
-        parts("escape", Platform::Linux),
-        (String::new(), none(), "Escape".into())
-    );
-    assert_eq!(
-        parts("ctrl-shift-p", Platform::Linux),
-        ("Ctrl+Shift+".into(), none(), "P".into())
-    );
+}
+
+#[test]
+fn a_key_with_another_last_key_keeps_its_modifiers_caps() {
+    let label = key_label("cmd-a", Platform::MacOs).with_key("click");
+    assert_eq!(label, "⌘click");
+    assert_eq!(label.caps().collect::<Vec<_>>(), ["⌘", "click"]);
+    let label = key_label("ctrl-a", Platform::Linux).with_key("click");
+    assert_eq!(label, "Ctrl+click");
+    assert_eq!(label.caps().collect::<Vec<_>>(), ["Ctrl", "click"]);
 }
 
 #[test]

@@ -20,21 +20,20 @@ use crate::actions::{
     self, ClosePreview, PREVIEW_CONTEXT, SIDEBAR_CONTEXT, ToggleMarkdownSource,
     ToggleSideBySideDiff,
 };
-use crate::colors::Theme;
 use crate::command::Command;
 use crate::config::KeyLabel;
 use crate::kit;
 use crate::look::{
-    self, CORNER_PILL_INSET, FILE_NAME_WEIGHT, KIT_EDITOR_GUTTER_PADDING, KIT_EDITOR_PADDING_X,
-    NAME_FOLDER_GAP, PADDING, PILL_GAP, ROW_GAP,
+    self, BUTTON_SPACING, Button, ButtonWeight, CORNER_BUTTON_INSET, FILE_NAME_WEIGHT,
+    KIT_EDITOR_GUTTER_PADDING, KIT_EDITOR_PADDING_X, NAME_FOLDER_GAP, PADDING, ROW_GAP,
 };
 use crate::markdown_view::{MarkdownEvent, MarkdownView};
 #[cfg(all(test, unix))]
 use crate::markdown_view::{ScrollPosition, TopBlock};
 use crate::position::Position;
 use crate::preview::{
-    self, BodyChange, Close, DiffForm, Find, ImageSize, MarkdownForm, Preview, Search, SheetFit,
-    Switch,
+    self, BodyChange, Close, DiffForm, Find, ImageSize, MarkdownForm, PillWidths, Preview, Search,
+    SheetFit, Switch,
 };
 use crate::preview_content::{self, ContentEvent, PreviewContent};
 use crate::search;
@@ -584,12 +583,13 @@ impl PreviewView {
 
     fn render_body(&self, cx: &App) -> AnyElement {
         let dim = look::hsla(look::theme(cx).dim);
+        let size = look::label_size(cx);
         match &self.body {
-            Body::Loading => message("Loading…", dim),
-            Body::Message(text) => message(text.clone(), dim),
+            Body::Loading => message("Loading…", dim, size),
+            Body::Message(text) => message(text.clone(), dim, size),
             Body::Image(path) => img(path.clone())
                 .object_fit(ObjectFit::ScaleDown)
-                .with_fallback(move || message("This image can't be shown.", dim))
+                .with_fallback(move || message("This image can't be shown.", dim, size))
                 // Inset on every side, because GPUI keeps the image's own aspect ratio for
                 // the element, and a square image in a full-size element grew past the
                 // bottom of the preview.
@@ -706,10 +706,12 @@ impl TextBody {
     }
 }
 
-/// A message of the preview, such as "The file was deleted.", in dim text in the middle of the
-/// body (`docs/design.md`, Look).
-fn message(text: impl Into<SharedString>, dim: Hsla) -> AnyElement {
+/// A message of the preview, such as "The file was deleted.", in dim text at a label's `size`
+/// in the middle of the body (`docs/design.md`, Look).
+fn message(text: impl Into<SharedString>, dim: Hsla, size: f32) -> AnyElement {
     div()
+        .font_family(look::SYSTEM_FONT)
+        .text_size(px(size))
         .size_full()
         .flex()
         .items_center()
@@ -776,19 +778,20 @@ fn forget_image(path: &Path, window: &mut Window, cx: &mut App) {
     cx.remove_asset::<ImgResourceLoader>(&resource);
 }
 
-/// The pill of a preview's `action`, with `key` after its label.
-fn pill(
+/// The button of a preview's `action`, with `key` after its label.
+fn button(
     preview::Action { command, label }: preview::Action,
     key: Option<&KeyLabel>,
     this: &Entity<PreviewView>,
-    theme: &Theme,
     cx: &App,
 ) -> impl IntoElement + use<> {
-    // The preview closes and switches through its own entity, so these pills work whichever
+    // The preview closes and switches through its own entity, so these buttons work whichever
     // element has the keyboard. A click in the sidebar gives it the keyboard with the preview
     // open, and an action dispatched from there misses the preview.
     let this = this.clone();
-    look::pill(label, key, theme, cx)
+    Button::new(ButtonWeight::Gray, label)
+        .with_key(key)
+        .render(cx)
         .id(label)
         .debug_selector(move || format!("preview-{label}"))
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
@@ -856,7 +859,7 @@ impl Render for PreviewView {
                             .debug_selector(|| "preview-title-row".into())
                             .flex_none()
                             .h(px(look::bar_height(cx)))
-                            .px(px(CORNER_PILL_INSET))
+                            .px(px(CORNER_BUTTON_INSET))
                             .flex()
                             .items_center()
                             .child(div().flex_1())
@@ -888,11 +891,10 @@ impl Render for PreviewView {
                                             .child(folder),
                                     ),
                             )
-                            .child(div().flex_1().flex().justify_end().child(pill(
+                            .child(div().flex_1().flex().justify_end().child(button(
                                 close,
                                 close_key.as_ref(),
                                 &this,
-                                &theme,
                                 cx,
                             ))),
                     )
@@ -904,7 +906,7 @@ impl Render for PreviewView {
                                 // where the box of "Close" above it ends (`docs/design.md`, Look).
                                 row.render(Self::step, Self::close_search, window, cx)
                                     .pl(px(PADDING))
-                                    .pr(px(CORNER_PILL_INSET))
+                                    .pr(px(CORNER_BUTTON_INSET))
                             }),
                     )
                     // Absolute, so an image's own size can't stretch the preview. The rows
@@ -932,19 +934,25 @@ impl Render for PreviewView {
                             .h(px(look::bar_height(cx)))
                             .child(container_query(move |room, window, cx| {
                                 let widths = row.iter().map(|(action, key)| {
-                                    look::pill_widths(action.label, key.as_ref(), window, cx)
+                                    let button = Button::new(ButtonWeight::Gray, action.label);
+                                    let label = button.width(window, cx);
+                                    let key = button.with_key(key.as_ref()).width(window, cx);
+                                    PillWidths {
+                                        label,
+                                        key: key - label,
+                                    }
                                 });
                                 let room = f32::from(room.width) - 2. * PADDING;
-                                let keys = preview::row_shows_keys(widths, PILL_GAP, room);
+                                let keys = preview::row_shows_keys(widths, BUTTON_SPACING, room);
                                 div()
                                     .size_full()
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .gap(px(PILL_GAP))
+                                    .gap(px(BUTTON_SPACING))
                                     .children(row.into_iter().map(|(action, key)| {
                                         let key = key.as_ref().filter(|_| keys);
-                                        pill(action, key, &this, &theme, cx)
+                                        button(action, key, &this, cx)
                                     }))
                             })),
                     ),

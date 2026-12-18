@@ -123,7 +123,7 @@ impl Render for ConfirmationView {
                 .map(|answer| chosen_on_click(answer, index, cx))
                 .child(label.clone())
         });
-        let confirmation = look::box_over_grid(cx)
+        let confirmation = look::label_text(look::box_over_grid(cx), cx)
             .key_context("Confirmation")
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::key_down))

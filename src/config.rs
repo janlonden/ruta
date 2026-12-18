@@ -2,10 +2,11 @@
 //! module is in the pure core, and `config/file.rs` in the edge reads the file. A missing or
 //! empty file gives the defaults, and a setting that is left out keeps its default.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -707,47 +708,52 @@ fn file_path(home: Option<OsString>, config_home: Option<OsString>) -> PathBuf {
     folder.join("ruta").join("config.toml")
 }
 
-/// The key as the palette shows it: `⇧⌘P` on macOS and `Ctrl+Shift+P` on Linux and Windows.
+/// The key as the palette shows it: `⇧⌘P` on macOS and `Ctrl+Shift+P` on Linux and Windows,
+/// with a cap for each modifier and for the key.
 pub(crate) fn key_label(keys: &str, platform: Platform) -> KeyLabel {
     let whole = || KeyLabel {
         text: keys.to_string(),
-        symbols_start: 0,
-        symbol_ends: Vec::new(),
+        caps: std::iter::once(0..keys.len()).collect(),
     };
     let Some(strokes) = parse_keys(keys, platform) else {
         return whole();
     };
-    let Some((last, earlier)) = strokes.split_last() else {
+    if strokes.is_empty() {
         return whole();
-    };
-    let mut text: String = earlier
-        .iter()
-        .map(|stroke| stroke.label(platform) + " ")
-        .collect();
-    // The plus signs between the words on Linux already separate them, so only the symbols on
-    // macOS are drawn apart (`docs/design.md`, Look).
-    let symbols: Vec<&str> = match platform {
-        Platform::MacOs => last.modifier_names(platform).collect(),
-        Platform::Linux | Platform::Windows => {
-            text.extend(last.modifier_names(platform));
-            Vec::new()
-        }
-    };
-    let symbols_start = text.len();
-    let symbol_ends = symbols
-        .iter()
-        .scan(symbols_start, |end, symbol| {
-            *end += symbol.len();
-            Some(*end)
-        })
-        .collect();
-    text.extend(symbols);
-    text.push_str(&last.key_name(platform));
-    KeyLabel {
-        text,
-        symbols_start,
-        symbol_ends,
     }
+    // Each part with whether a space comes before it, which starts a later keystroke of a
+    // sequence, and whether it names a modifier.
+    let parts = strokes.iter().enumerate().flat_map(|(index, stroke)| {
+        let modifiers = stroke
+            .modifier_names(platform)
+            .map(|name| (Cow::Borrowed(name), true));
+        let key = std::iter::once((Cow::Owned(stroke.key_name(platform)), false));
+        modifiers
+            .chain(key)
+            .enumerate()
+            .map(move |(position, (part, is_modifier))| {
+                (index > 0 && position == 0, part, is_modifier)
+            })
+    });
+    let (text, caps) = parts.fold(
+        (String::new(), Vec::new()),
+        |(mut text, mut caps), (after_space, part, is_modifier)| {
+            if after_space {
+                text.push(' ');
+            }
+            let start = text.len();
+            text.push_str(&part);
+            // The plus sign after a modifier on Linux and Windows lies between two caps.
+            let shown = if is_modifier {
+                part.trim_end_matches('+')
+            } else {
+                &part
+            };
+            caps.push(start..start + shown.len());
+            (text, caps)
+        },
+    );
+    KeyLabel { text, caps }
 }
 
 /// What `keys` holds down with its last key when that key is `key`: the modifiers of the last
@@ -764,17 +770,14 @@ pub(crate) fn held_with(keys: &str, key: &str, platform: Platform) -> Option<imp
     Some(strokes)
 }
 
-/// A key as the app writes it, such as `⇧⌘P`. The views draw the last key apart from the text
-/// before it, in two tones, and leave a gap after each modifier symbol on macOS
-/// (`docs/design.md`, Look).
+/// A key as the app writes it, such as `⇧⌘P`. The views draw it as key caps: one cap per
+/// modifier and one for the key (`docs/design.md`, Look).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct KeyLabel {
     text: String,
-    /// Where the modifier symbols of the last keystroke start in `text`. Before them are the
-    /// earlier keystrokes of a sequence and, on Linux, the modifiers.
-    symbols_start: usize,
-    /// Where each modifier symbol ends in `text`. The last key starts where the last one ends.
-    symbol_ends: Vec<usize>,
+    /// Where each cap's text lies in `text`, in the order the caps show. The plus signs of
+    /// Linux and Windows and the space between the keystrokes of a sequence lie between them.
+    caps: Vec<Range<usize>>,
 }
 
 impl KeyLabel {
@@ -785,42 +788,21 @@ impl KeyLabel {
         &self.text
     }
 
-    /// The dim text that the views draw without gaps: the earlier keystrokes of a sequence and,
-    /// on Linux, the modifiers, such as `Ctrl+Shift+`.
-    #[must_use]
-    pub(crate) fn plain(&self) -> &str {
-        &self.text[..self.symbols_start]
-    }
-
-    /// The modifier symbols of the last keystroke on macOS, such as `⇧` and `⌘`. The views draw
-    /// each one with a gap after it. The views draw them on every frame, so they are borrowed.
-    pub(crate) fn symbols(&self) -> impl Iterator<Item = &str> {
-        let starts = std::iter::once(self.symbols_start).chain(self.symbol_ends.iter().copied());
-        starts
-            .zip(self.symbol_ends.iter().copied())
-            .map(|(start, end)| &self.text[start..end])
-    }
-
-    /// The last key, such as `P`.
-    #[must_use]
-    pub(crate) fn key(&self) -> &str {
-        &self.text[self.key_start()..]
+    /// The text of each cap, such as `⇧`, `⌘` and `P`, or `Ctrl`, `Shift` and `P`. The views
+    /// draw them on every frame, so they are borrowed.
+    pub(crate) fn caps(&self) -> impl Iterator<Item = &str> {
+        self.caps.iter().map(|cap| &self.text[cap.clone()])
     }
 
     /// The label with `key` in place of its last key, such as `⌘click` from `⌘A`.
     #[must_use]
     pub(crate) fn with_key(mut self, key: &str) -> KeyLabel {
-        self.text.truncate(self.key_start());
+        let start = self.caps.last().map_or(self.text.len(), |cap| cap.start);
+        self.text.truncate(start);
         self.text.push_str(key);
+        self.caps.pop();
+        self.caps.push(start..self.text.len());
         self
-    }
-
-    /// Where the last key starts in `text`.
-    fn key_start(&self) -> usize {
-        self.symbol_ends
-            .last()
-            .copied()
-            .unwrap_or(self.symbols_start)
     }
 }
 
@@ -994,10 +976,6 @@ fn with_modifier(stroke: Stroke, modifier: &str, platform: Platform) -> Option<S
 }
 
 impl Stroke {
-    fn label(&self, platform: Platform) -> String {
-        self.modifier_names(platform).collect::<String>() + &self.key_name(platform)
-    }
-
     /// Each modifier in the order it comes before the key: `⇧` and `⌘` on macOS, and `Ctrl+`
     /// and `Shift+` on Linux and Windows.
     fn modifier_names(&self, platform: Platform) -> impl Iterator<Item = &'static str> {

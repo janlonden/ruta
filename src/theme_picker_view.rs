@@ -16,7 +16,7 @@ use crate::list_view::{
     ListEmitter, QueryField, confirmed_on_click, frame_with, query_line, row, with_list_keys,
     with_wheel,
 };
-use crate::look::{self, ROW_GAP};
+use crate::look::{self, Button, ButtonWeight, CapsOn, ROW_GAP};
 use crate::settings;
 use crate::theme_picker::{self, Kept, ThemePicker};
 use crate::theme_trial::{self, Change};
@@ -52,7 +52,7 @@ pub(crate) fn keep(kept: &Kept, window_appearance: Appearance, cx: &mut App) {
 }
 
 /// Where "Choose theme" lies: in the palette's place, or in the settings sheet's place, with a
-/// "Back" pill that gives the sheet back (`docs/design.md`, Settings sheet).
+/// "Back" button that gives the sheet back (`docs/design.md`, Settings sheet).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Place {
     Palette,
@@ -128,7 +128,7 @@ impl ThemePickerView {
                 Appearance::Light => "Light",
                 Appearance::Dark => "Dark",
             };
-            look::option_label(appearance == shown, theme)
+            look::label_text(look::option_label(appearance == shown, theme), cx)
                 .id(label)
                 .debug_selector(move || format!("theme-appearance-{}", appearance.name()))
                 .cursor_pointer()
@@ -147,18 +147,20 @@ impl ThemePickerView {
             .items_center()
             .gap(px(ROW_GAP))
             .children(labels)
-            .children(key.map(|key| look::key_label(&key, theme, cx)))
+            .children(key.map(|key| look::key_caps(&key, CapsOn::Surface, cx)))
     }
 
-    /// The pill "Back" at the end of the query line, while the list lies in the settings
+    /// The button "Back" at the end of the query line, while the list lies in the settings
     /// sheet's place.
-    fn render_back(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+    fn render_back(&self, cx: &Context<Self>) -> Option<AnyElement> {
         match self.place {
             Place::Palette => None,
             Place::Sheet => {
                 let dismiss =
                     settings::config(cx).key_label(Command::PaletteDismiss, Platform::current());
-                let pill = look::box_pill("Back", dismiss.as_ref(), theme, cx)
+                let back = Button::new(ButtonWeight::Gray, "Back")
+                    .with_key(dismiss.as_ref())
+                    .render(cx)
                     .id("theme-picker-back")
                     .debug_selector(|| "theme-picker-back".into())
                     .cursor_pointer()
@@ -166,7 +168,7 @@ impl ThemePickerView {
                         MouseButton::Left,
                         cx.listener(|_, _, _, cx| cx.emit(ThemePickerEvent::Dismiss)),
                     );
-                Some(pill.into_any_element())
+                Some(back.into_any_element())
             }
         }
     }
@@ -244,7 +246,7 @@ impl Render for ThemePickerView {
             .is_empty()
             .then_some(SharedString::new_static("No theme matches"));
         let appearances = self.render_appearances(&theme, cx).into_any_element();
-        let back = self.render_back(&theme, cx);
+        let back = self.render_back(cx);
         let query_line = query_line(&self.query, Some(appearances), back, window, cx);
         frame_with(query_line, rows, note, &theme, cx)
             .map(|picker| with_list_keys(picker, cx))

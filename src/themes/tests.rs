@@ -152,11 +152,7 @@ fn dim_text_in_every_built_in_theme_is_as_readable_as_in_the_others() {
                 continue;
             }
             let theme = find(name, appearance, &[]).unwrap();
-            let selected_row = mix(
-                theme.foreground,
-                theme.box_background,
-                look::SELECTION_STRENGTH,
-            );
+            let selected_row = mix(theme.foreground, theme.box_background, look::FILL_SHARE);
             let at = format!("{name} {}", appearance.name());
             let dim = theme.dim;
             assert!(

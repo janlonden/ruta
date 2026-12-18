@@ -3,6 +3,9 @@
 
 use super::*;
 
+#[cfg(unix)]
+mod parts;
+
 /// The font sizes that the tests check: the default, one whose scale has a fraction of a
 /// pixel in each height, and the largest that the window tests check.
 const SIZES: [f32; 3] = [12., 13., 16.];

@@ -86,9 +86,7 @@ impl Render for PaletteView {
                 row(index, index == selected, &theme, cx)
                     .debug_selector(move || format!("palette-row-{index}"))
                     .map(|row| chosen_on_click(row, entry.target, cx))
-                    .map(|row| {
-                        with_label_and_key(row, entry.label.clone(), entry.key.as_ref(), &theme, cx)
-                    })
+                    .map(|row| with_label_and_key(row, entry.label.clone(), entry.key.as_ref(), cx))
             })
             .collect::<Vec<_>>();
         let note = matches

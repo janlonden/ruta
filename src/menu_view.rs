@@ -82,9 +82,9 @@ impl Render for MenuView {
             row(("menu-item", index), index == selected, &theme, cx)
                 .debug_selector(move || format!("menu-item-{index}"))
                 .map(|row| chosen_on_click(row, item.choice.clone(), cx))
-                .map(|row| with_label_and_key(row, item.label, item.key.as_ref(), &theme, cx))
+                .map(|row| with_label_and_key(row, item.label, item.key.as_ref(), cx))
         });
-        look::box_over_grid(cx)
+        look::label_text(look::box_over_grid(cx), cx)
             .debug_selector(|| "menu".into())
             .key_context(PALETTE_CONTEXT)
             .track_focus(&self.focus_handle)

@@ -246,3 +246,19 @@ fn dim_text_has_the_dim_color_and_other_text_the_foreground() {
     assert_eq!(theme.text(true), rgb(0x777777));
     assert_eq!(theme.text(false), rgb(0xeeeeee));
 }
+
+#[test]
+fn the_text_on_the_accent_is_white_in_light_mode_and_the_windows_background_in_dark_mode() {
+    let light = Theme::light();
+    assert_eq!(light.on_accent(), rgb(0xffffff));
+    let dark = Theme::dark();
+    assert_eq!(dark.on_accent(), dark.window_background);
+}
+
+#[test]
+fn the_brighter_of_the_box_and_the_text_draws_a_switchs_knob() {
+    let light = Theme::light();
+    assert_eq!(light.brightest(), light.box_background);
+    let dark = Theme::dark();
+    assert_eq!(dark.brightest(), dark.foreground);
+}

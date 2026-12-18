@@ -18,8 +18,9 @@ use crate::colors::Theme;
 use crate::config::KeyLabel;
 use crate::list::{Key, List, Query, Reply, Scroll};
 use crate::look::{
-    self, CORNER_PILL_INSET, LIST_PADDING, NAME_FOLDER_GAP, PALETTE_WIDTH, QUERY_PADDING_BOTTOM,
-    QUERY_PADDING_TOP, QUERY_PADDING_X, ROW_CORNER, ROW_GAP, ROW_HEIGHT, ROW_PADDING,
+    self, CORNER_BUTTON_INSET, CapsOn, LIST_PADDING, NAME_FOLDER_GAP, PALETTE_WIDTH,
+    QUERY_PADDING_BOTTOM, QUERY_PADDING_TOP, QUERY_PADDING_X, ROW_CORNER, ROW_GAP, ROW_HEIGHT,
+    ROW_PADDING,
 };
 use crate::text_field;
 
@@ -323,11 +324,15 @@ pub(crate) fn with_label_and_key(
     row: Stateful<Div>,
     label: impl IntoElement,
     key: Option<&KeyLabel>,
-    theme: &Theme,
     cx: &App,
 ) -> Stateful<Div> {
-    row.child(div().min_w_0().truncate().child(label))
-        .children(key.map(|key| look::key_label(key, theme, cx)))
+    row.child(
+        look::label_text(div(), cx)
+            .min_w_0()
+            .truncate()
+            .child(label),
+    )
+    .children(key.map(|key| look::key_caps(key, CapsOn::Surface, cx)))
 }
 
 /// The box of the palette, the file search and the search in files: the query field with a dim
@@ -393,18 +398,18 @@ pub(crate) fn rows_column(
         .children(notes.into_iter().map(|note| note_row(note, theme, cx)))
 }
 
-/// The query field of a box over the grid, with `beside` at its right and `pill` after it. A
-/// pill in a sheet's top right corner ends its box where the rows' text ends
+/// The query field of a box over the grid, with `beside` at its right and `button` after it. A
+/// button in a sheet's top right corner ends its box where the rows' text ends
 /// (`docs/design.md`, Look).
 pub(crate) fn query_line(
     query: &QueryField,
     beside: Option<AnyElement>,
-    pill: Option<AnyElement>,
+    button: Option<AnyElement>,
     window: &Window,
     cx: &mut App,
 ) -> Div {
-    let right = if pill.is_some() {
-        CORNER_PILL_INSET
+    let right = if button.is_some() {
+        CORNER_BUTTON_INSET
     } else {
         QUERY_PADDING_X
     };
@@ -418,12 +423,12 @@ pub(crate) fn query_line(
         .pt(px(QUERY_PADDING_TOP))
         .pb(px(QUERY_PADDING_BOTTOM))
         .child(
-            // As high as a pill, so a query line with a "Close" or "Back" pill and one without
-            // are one height, and the rows under them start at one place.
+            // As high as a button, so a query line with a "Close" or "Back" button and one
+            // without are one height, and the rows under them start at one place.
             div()
                 .flex_1()
                 .min_w_0()
-                .h(px(look::pill_height(window, cx)))
+                .h(px(look::control_height(cx)))
                 .flex()
                 .items_center()
                 .child(
@@ -435,12 +440,12 @@ pub(crate) fn query_line(
                 ),
         )
         .children(beside.map(|beside| div().flex_none().whitespace_nowrap().child(beside)))
-        .children(pill.map(|pill| div().flex_none().whitespace_nowrap().child(pill)))
+        .children(button.map(|button| div().flex_none().whitespace_nowrap().child(button)))
 }
 
 /// A dim line with the height of a row in place of the rows, such as "No theme matches".
 fn note_row(note: SharedString, theme: &Theme, cx: &App) -> Div {
-    div()
+    look::label_text(div(), cx)
         .text_color(look::hsla(theme.dim))
         .child(note)
         .h(px(look::scaled(ROW_HEIGHT, cx)))

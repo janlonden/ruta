@@ -300,7 +300,7 @@ fn frontmatter_with_a_long_value_wraps_it_in_its_column_and_its_values_start_at_
     let full = cx.update(|window, cx| {
         let run = gpui::TextRun {
             len: long.trim_end().len(),
-            font: gpui::font(crate::look::MARKDOWN_FONT),
+            font: gpui::font(crate::look::SYSTEM_FONT),
             color: gpui::Hsla::default(),
             background_color: None,
             underline: None,

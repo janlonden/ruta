@@ -153,6 +153,26 @@ impl Theme {
         self.ansi[NamedColor::Green as usize]
     }
 
+    /// The color of text on the accent, as on a filled button: white in light mode, and the
+    /// window's background in dark mode, where the accent is light (`docs/design.md`, Look).
+    pub(crate) fn on_accent(&self) -> Rgb {
+        if luminance(self.window_background) > luminance(self.foreground) {
+            rgb(0x00ff_ffff)
+        } else {
+            self.window_background
+        }
+    }
+
+    /// The brighter of the box color and the text color, which draws a switch's knob on the
+    /// accent and on a gray.
+    pub(crate) fn brightest(&self) -> Rgb {
+        if luminance(self.box_background) >= luminance(self.foreground) {
+            self.box_background
+        } else {
+            self.foreground
+        }
+    }
+
     /// The background of selected text on `background`: `accent_share` of the accent mixed
     /// into it.
     pub(crate) fn selected_background(&self, background: Rgb, accent_share: f32) -> Rgb {
@@ -293,6 +313,19 @@ pub(crate) struct CharacterCellColors {
 /// `color` with each channel at two thirds of its strength.
 pub(crate) fn dim(color: Rgb) -> Rgb {
     color * 0.66
+}
+
+/// The relative luminance of `color`, from 0 for black to 1 for white, as WCAG 2 counts it.
+fn luminance(color: Rgb) -> f32 {
+    let linear = |channel: u8| {
+        let value = f32::from(channel) / 255.;
+        if value <= 0.040_45 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
 }
 
 /// `amount` of `color` over `base`, where 0 gives `base` and 1 gives `color`.

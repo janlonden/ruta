@@ -6,7 +6,7 @@ use gpui::{Bounds, FontWeight, TestAppContext};
 
 use super::super::toolbar::app_with_real_text;
 use super::*;
-use crate::look::CORNER_PILL_INSET;
+use crate::look::CORNER_BUTTON_INSET;
 
 /// A window of 1600 by 800 logical pixels with the sidebar hidden, showing `path`, the one
 /// file of a repo, in the preview.
@@ -32,7 +32,7 @@ fn the_name_is_in_the_middle_of_the_top_row_and_close_ends_at_the_corner_pills_i
         "{title:?} in {row:?}"
     );
     let close = bounds("preview-Close", &mut cx);
-    assert_eq!(f32::from(row.right() - close.right()), CORNER_PILL_INSET);
+    assert_eq!(f32::from(row.right() - close.right()), CORNER_BUTTON_INSET);
 }
 
 #[test]
@@ -78,13 +78,13 @@ fn a_folder_longer_than_the_row_is_cut_short_and_close_stays_inside_the_sheet() 
     assert!(f32::from(shown.size.width) < full, "{shown:?}");
     let close = bounds("preview-Close", &mut cx);
     assert!(shown.right() <= close.left(), "{shown:?} {close:?}");
-    assert_eq!(f32::from(row.right() - close.right()), CORNER_PILL_INSET);
+    assert_eq!(f32::from(row.right() - close.right()), CORNER_BUTTON_INSET);
     assert!(close.right() <= sheet.right() && close.left() >= sheet.left());
     let name = bounds("preview-name", &mut cx);
     let full = cx.update(|window, cx| look::text_width("a.txt", FontWeight::MEDIUM, window, cx));
     assert!(f32::from(name.size.width) >= full.floor(), "{name:?}");
     assert!(
-        name.left() >= row.left() + px(CORNER_PILL_INSET),
+        name.left() >= row.left() + px(CORNER_BUTTON_INSET),
         "{name:?}"
     );
 }
@@ -141,9 +141,10 @@ fn key_widths(cx: &mut VisualTestContext) -> Vec<(&'static str, f32)> {
         .into_iter()
         .map(|(selector, pill)| {
             let label = selector.trim_start_matches("preview-");
-            let label =
-                cx.update(|window, cx| look::text_width(label, FontWeight::NORMAL, window, cx));
-            (selector, f32::from(pill.size.width) - label - 20.)
+            let without_key = cx.update(|window, cx| {
+                look::Button::new(look::ButtonWeight::Gray, label).width(window, cx)
+            });
+            (selector, f32::from(pill.size.width) - without_key)
         })
         .collect()
 }

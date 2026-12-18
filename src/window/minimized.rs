@@ -11,7 +11,7 @@ use super::titles::render_mark;
 use crate::actions::{RestoreMinimized, shown_key};
 use crate::arrangement::Arrangement;
 use crate::grid::TerminalId;
-use crate::look::{self, BAR_ITEM_GAP, BAR_PART_PADDING, PART_GAP};
+use crate::look::{self, BAR_ITEM_GAP, BAR_PART_PADDING, CapsOn, PART_GAP};
 use crate::status::MinimizedTerminal;
 use crate::toolbar;
 
@@ -80,7 +80,7 @@ impl RutaWindow {
                             .whitespace_nowrap()
                             .child(title.clone()),
                     )
-                    .children(key.map(|key| look::key_label(&key, &theme, cx)))
+                    .children(key.map(|key| look::key_caps(&key, CapsOn::Surface, cx)))
                     .cursor_pointer()
                     .on_mouse_down(
                         MouseButton::Left,
