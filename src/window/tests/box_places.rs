@@ -129,6 +129,22 @@ fn every_box_over_the_grid_and_the_settings_sheet_start_the_sheets_margin_under_
     }
 }
 
+#[gpui::test]
+fn the_confirmation_that_ruta_draws_sits_in_the_middle_of_the_grid_the_sheets_margin_under_the_toolbar(
+    cx: &mut TestAppContext,
+) {
+    let mut cx = wide_window("box-places-confirmation", cx);
+    cx.update(|_, cx| crate::confirmation_view::install(cx));
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        press("cmd-shift-p", &mut cx);
+        type_line("about", &mut cx);
+        assert_in_middle_of_grid("confirmation-box", 420., font_size, &mut cx);
+        assert_sheet_margin_under_toolbar("confirmation-box", font_size, &mut cx);
+        press("escape", &mut cx);
+    }
+}
+
 /// Where the text of the row of `selector` starts.
 fn row_text_left(selector: &'static str, cx: &mut VisualTestContext) -> Pixels {
     bounds(selector, cx).left() + px(ROW_PADDING)

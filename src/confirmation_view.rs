@@ -11,9 +11,11 @@ use gpui::{
 use crate::confirmation::Answers;
 use crate::list_view::{ListEmitter, chosen_on_click, take_key, with_selected_fill};
 use crate::look::{
-    self, ANSWER_GAP, ANSWERS_TOP, CONFIRMATION_GAP, CONFIRMATION_MESSAGE_WEIGHT,
-    CONFIRMATION_PADDING, CONFIRMATION_WIDTH, ROW_HEIGHT, ROW_PADDING,
+    self, ANSWER_GAP, CONFIRMATION_GAP, CONFIRMATION_MESSAGE_WEIGHT, CONFIRMATION_WIDTH,
+    LIST_PADDING, QUERY_PADDING_BOTTOM, QUERY_PADDING_TOP, QUERY_PADDING_X, ROW_HEIGHT,
+    ROW_PADDING,
 };
+use crate::window::{at_list_place, grid_insets};
 
 /// Asks before an action that ends a running command or a terminal, with `answer` and Cancel
 /// as the answers. The future gives `true` when the user picks `answer`. GPUI marks the answer named
@@ -102,7 +104,7 @@ impl ConfirmationView {
 }
 
 impl Render for ConfirmationView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = look::theme(cx).clone();
         // The selected answer has a faint fill, and the others are dim.
         let selected = self.answers.selected();
@@ -121,9 +123,16 @@ impl Render for ConfirmationView {
                     answer.text_color(look::hsla(theme.foreground))
                 })
                 .map(|answer| chosen_on_click(answer, index, cx))
-                .child(label.clone())
+                .child(
+                    div()
+                        .debug_selector(move || format!("answer-label-{index}"))
+                        .child(label.clone()),
+                )
         });
+        // The message starts where the answers' text ends, and the answers lie as far inside
+        // the box as the rows of a list.
         let confirmation = look::label_text(look::box_over_grid(cx), cx)
+            .debug_selector(|| "confirmation-box".into())
             .key_context("Confirmation")
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::key_down))
@@ -131,35 +140,43 @@ impl Render for ConfirmationView {
             .max_w_full()
             .flex()
             .flex_col()
-            .gap(px(CONFIRMATION_GAP))
-            .p(px(CONFIRMATION_PADDING))
             .child(
                 div()
-                    .font_weight(CONFIRMATION_MESSAGE_WEIGHT)
-                    .child(self.message.clone()),
-            )
-            .children(
-                self.detail
-                    .clone()
-                    .map(|detail| div().text_color(look::hsla(theme.dim)).child(detail)),
+                    .flex()
+                    .flex_col()
+                    .gap(px(CONFIRMATION_GAP))
+                    .px(px(QUERY_PADDING_X))
+                    .pt(px(QUERY_PADDING_TOP))
+                    .pb(px(QUERY_PADDING_BOTTOM))
+                    .child(
+                        div()
+                            .debug_selector(|| "confirmation-message".into())
+                            .font_weight(CONFIRMATION_MESSAGE_WEIGHT)
+                            .child(self.message.clone()),
+                    )
+                    .children(self.detail.clone().map(|detail| {
+                        div()
+                            .debug_selector(|| "confirmation-detail".into())
+                            .text_color(look::hsla(theme.dim))
+                            .child(detail)
+                    })),
             )
             .child(
                 div()
                     .flex()
                     .justify_end()
                     .gap(px(ANSWER_GAP))
-                    .pt(px(ANSWERS_TOP))
+                    .p(px(LIST_PADDING))
                     .children(answers),
             );
         // The confirmation is drawn apart from the window's own view, so it sets the font
-        // itself. It covers the window, so a click can't take the keyboard away from it.
-        div()
+        // itself. It covers the window, so a click can't take the keyboard away from it. It
+        // lies where the palette lies (`docs/design.md`, Look).
+        at_list_place(div(), grid_insets(window, cx))
+            .items_start()
             .id("confirmation")
             .occlude()
             .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
             .map(|root| look::root_text(root, cx))
             .child(confirmation)
     }

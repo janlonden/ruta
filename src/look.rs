@@ -218,17 +218,12 @@ pub(crate) const MENU_WIDTH: f32 = 340.;
 pub(crate) const MENU_MARGIN: f32 = 2. * GAP;
 /// The width of a confirmation at the default font size.
 pub(crate) const CONFIRMATION_WIDTH: f32 = 420.;
-/// The space between a confirmation's edge and its content.
-pub(crate) const CONFIRMATION_PADDING: f32 = 16.;
-/// The space between a confirmation's message, its detail and its answers.
-pub(crate) const CONFIRMATION_GAP: f32 = 6.;
+/// The space between a confirmation's message and its detail.
+pub(crate) const CONFIRMATION_GAP: f32 = 4.;
 /// The space between two answers of a confirmation.
-pub(crate) const ANSWER_GAP: f32 = 6.;
-/// The extra space above a confirmation's answers.
-pub(crate) const ANSWERS_TOP: f32 = 8.;
-/// The extra space between the welcome's rows to read, its action rows and its note, as above
-/// a confirmation's answers.
-pub(crate) const WELCOME_SPACE: f32 = ANSWERS_TOP;
+pub(crate) const ANSWER_GAP: f32 = 4.;
+/// The extra space between the welcome's rows to read, its action rows and its note.
+pub(crate) const WELCOME_SPACE: f32 = 8.;
 /// The corner of a row of the palette, the file search and the context menu, of a
 /// confirmation's answer, of an entry of the sidebar, of a dragged sidebar entry and of a
 /// button: concentric with a box's corner at the space between the box's edge and its rows.
