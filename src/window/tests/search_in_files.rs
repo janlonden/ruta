@@ -1,4 +1,4 @@
-//! Search in files over the window, in a scratch repo and in a folder outside a repo
+//! Search in files over the grid, in a scratch repo and in a folder outside a repo
 //! (`docs/design.md`, Search in files).
 
 use gpui::TestAppContext;
@@ -135,8 +135,7 @@ fn outside_a_repo_the_walk_of_the_folder_finds_the_line(cx: &mut TestAppContext)
 }
 
 /// Screenshots of the search in files, in the window of 720 by 360 logical pixels with the
-/// sidebar. The palette's box spans x = 264 to 712, and the text of a match's row starts at
-/// x = 331.
+/// sidebar. The text of a match's row starts 67 inside the palette's box.
 mod screenshots {
     use super::*;
     use crate::actions::SearchInFiles;
@@ -160,10 +159,9 @@ mod screenshots {
         dump(&image, "search-in-files");
         let theme = Theme::light();
         // The row of the match, from 100 to 132 under the heading row of the file, in the
-        // palette's box on the window's middle. The box starts at x = 70, or at 84, 8 right
-        // of the macOS window buttons.
-        let left = if cfg!(target_os = "macos") { 84. } else { 70. };
+        // palette's box on the window's middle.
         let row = 108.0..124.0;
+        let left = palette_left_with_sidebar();
         let before_the_match = left + 69.0..left + 212.0;
         let the_match = left + 224.0..left + 264.0;
         assert!(area_has(

@@ -632,7 +632,8 @@ mod screenshots {
     }
 
     #[test]
-    fn the_sidebar_has_its_switch_at_its_top_and_the_toolbar_only_the_sidebar_button_above_it() {
+    fn the_sidebar_has_its_switch_at_its_top_and_the_toolbar_nothing_but_the_sidebar_button_and_the_field_above_it()
+     {
         let repo = testing::repo("shot-heading", &[("a.txt", "a\n")]);
         let (mut cx, window) = screenshot_window_with_sidebar(&repo);
         wait_until("the sidebar finds the root", &mut cx, window, |this, cx| {
@@ -641,9 +642,10 @@ mod screenshots {
         let image = screenshot(&mut cx, window);
         dump(&image, "sidebar-heading");
         let theme = Theme::light();
-        // The Palette field starts right of the sidebar, and the system draws the window
-        // buttons on macOS, which the screenshot leaves out. The sidebar button's box starts
-        // 88 from the left edge on macOS, and elsewhere where its icon sits 12 from the edge.
+        // The system draws the window buttons on macOS, which the screenshot leaves out. The
+        // sidebar button's box starts 88 from the left edge on macOS, and elsewhere where its
+        // icon sits 12 from the edge. The Palette field lies on the window's middle, at least 8
+        // after the button, and may reach over the sidebar.
         let toolbar = 4.0..36.0;
         let button = if cfg!(target_os = "macos") {
             88.0..116.0
@@ -651,7 +653,7 @@ mod screenshots {
             6.0..34.0
         };
         let not_background = |pixel| pixel != theme.window_background;
-        for beside in [SIDEBAR.start..button.start, button.end..SIDEBAR.end] {
+        for beside in [SIDEBAR.start..button.start, button.end..button.end + 8.] {
             assert!(
                 !area_has(&image, beside.clone(), toolbar.clone(), not_background),
                 "{beside:?}"

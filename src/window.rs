@@ -1489,7 +1489,7 @@ impl Render for RutaWindow {
             .map(|root| look::root_text(root, cx))
             .flex()
             .flex_col()
-            .child(self.render_toolbar(sidebar_width, window, cx))
+            .child(self.render_toolbar(window, cx))
             .child(
                 div()
                     .flex_1()

@@ -1,6 +1,6 @@
 //! The Command palette's box at font size 12 and 16, from `docs/design.md`, section "Command
-//! palette": it opens over the Toolbar with its field at the Palette field's top and its middle
-//! on the window's middle, a row's icon lies under the field's icon and its key ends 12 from the box's
+//! palette": it opens over the Toolbar with its field on the Palette field and its middle on the
+//! window's middle, a row's icon lies under the field's icon and its key ends 12 from the box's
 //! edge, and the box shows at most 12 rows, headings counted.
 
 use gpui::{Bounds, TestAppContext};
@@ -18,6 +18,10 @@ fn wide_window(name: &str, cx: &mut TestAppContext) -> VisualTestContext {
     cx
 }
 
+fn middle(bounds: Bounds<Pixels>) -> f32 {
+    f32::from(bounds.center().x)
+}
+
 /// The debug selector of the palette's row or heading at `index`, when one shows there.
 fn shown_row(index: usize, cx: &mut VisualTestContext) -> Option<Bounds<Pixels>> {
     let row: &'static str = format!("palette-row-{index}").leak();
@@ -26,7 +30,7 @@ fn shown_row(index: usize, cx: &mut VisualTestContext) -> Option<Bounds<Pixels>>
 }
 
 #[gpui::test]
-fn the_open_field_takes_the_palette_fields_top_and_the_box_lies_on_the_windows_middle(
+fn the_open_field_takes_the_palette_fields_place_and_the_box_lies_on_the_windows_middle(
     cx: &mut TestAppContext,
 ) {
     let mut cx = wide_window("palette-box-place", cx);
@@ -41,7 +45,7 @@ fn the_open_field_takes_the_palette_fields_top_and_the_box_lies_on_the_windows_m
             open.size.height, field.size.height,
             "the open field's height {at}"
         );
-        assert_near(open.center().x, 550., &format!("its middle {at}"));
+        assert_near(open.center().x, middle(field), &format!("its middle {at}"));
         let palette = bounds("palette-box", &mut cx);
         assert_near(palette.center().x, 550., &format!("the box's middle {at}"));
         assert_near(
@@ -122,6 +126,7 @@ fn in_a_narrow_window_the_box_keeps_8_from_the_window_buttons(cx: &mut TestAppCo
     for font_size in SIZES {
         set_font_size(font_size, &mut cx);
         let at = format!("at size {font_size}");
+        let grid = bounds("grid", &mut cx);
         press("cmd-shift-p", &mut cx);
         let palette = bounds("palette-box", &mut cx);
         let buttons_end = crate::look::window_buttons_end(true);
@@ -130,7 +135,11 @@ fn in_a_narrow_window_the_box_keeps_8_from_the_window_buttons(cx: &mut TestAppCo
             buttons_end + 8.,
             &format!("the box's left {at}"),
         );
-        assert_near(palette.center().x, 300., &format!("the box's middle {at}"));
+        assert_near(
+            palette.center().x,
+            middle(grid),
+            &format!("the box's middle {at}"),
+        );
         press("escape", &mut cx);
     }
 }

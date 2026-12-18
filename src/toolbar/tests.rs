@@ -3,17 +3,15 @@ use super::*;
 /// The window's width in `sizes`.
 const WINDOW: f32 = 1100.;
 
-/// Sizes with round numbers in a window `WINDOW` wide with the sidebar 260 wide: the grid from
-/// 260 to 1092, the sidebar button ending at 116, the buttons ending 8 from the window's right
-/// edge, a field of 400 at most, 8 to a neighbour and between buttons, a folder that keeps 90, a
-/// branch that keeps 120, icons of 16, 8 between the field's parts, 12 of padding and the key 5
-/// from the field's end.
+/// Sizes with round numbers in a window `WINDOW` wide: the sidebar button ending at 116, the
+/// buttons ending 8 from the window's right edge, 8 to a neighbour and between buttons, a folder
+/// that keeps 90, a branch that keeps 120, icons of 16, 8 between the field's parts, 12 of
+/// padding and the key 5 from the field's end.
 fn sizes() -> Sizes {
     Sizes {
-        grid_middle: (260. + WINDOW - 8.) / 2.,
+        window: WINDOW,
         sidebar_button_end: 116.,
         buttons_end: WINDOW - 8.,
-        field_width: 400.,
         spacing: 8.,
         folder_floor: 90.,
         branch_floor: 120.,
@@ -24,18 +22,18 @@ fn sizes() -> Sizes {
     }
 }
 
-/// `sizes` in a window `width` wide, with the sidebar 260 wide or hidden.
-fn sizes_at(width: f32, sidebar: bool) -> Sizes {
-    let grid_left = if sidebar { 260. } else { 8. };
+/// `sizes` in a window `width` wide.
+fn sizes_at(width: f32) -> Sizes {
     Sizes {
-        grid_middle: (grid_left + width - 8.) / 2.,
+        window: width,
         buttons_end: width - 8.,
         ..sizes()
     }
 }
 
 /// A folder of 100, a branch of 120 and a key of 40. With the key, the field wants 16 + 8 +
-/// 100 + 8 + 16 + 8 + 120 = 276 for the folder and the branch, and 53 at each side for the key.
+/// 100 + 8 + 16 + 8 + 120 = 276 for the folder and the branch, and 53 at each side for the key:
+/// `WHOLE` in all.
 fn wanted() -> Wanted {
     Wanted {
         folder: Some(100.),
@@ -45,6 +43,9 @@ fn wanted() -> Wanted {
         notifications: None,
     }
 }
+
+/// The width of the field that shows all of `wanted`.
+const WHOLE: f32 = 276. + 2. * 53.;
 
 /// `wanted` with an Update button of 110 with its label and 28 with its icon alone, and the
 /// Notifications button of 28.
@@ -76,14 +77,58 @@ fn widths() -> impl DoubleEndedIterator<Item = f32> {
     (400_u16..=2400).step_by(3).map(f32::from)
 }
 
+/// Each window width from 1100 down to 400.
+fn narrowing() -> impl Iterator<Item = f32> {
+    (400_u16..=1100).rev().map(f32::from)
+}
+
+/// Where the field may end at the latest in a window `width` wide: 8 before the buttons at the
+/// right end, or at `buttons_end` without them.
+fn field_end(width: f32, wanted: &Wanted, fit: &Fit) -> f32 {
+    let update = wanted.update.and(fit.update);
+    let notifications = wanted.notifications.filter(|_| fit.notifications);
+    let end = buttons_start(
+        width,
+        &Wanted {
+            notifications,
+            ..wanted.clone()
+        },
+        update,
+    );
+    if end < width - 8. { end - 8. } else { end }
+}
+
+#[test]
+fn the_fields_middle_is_the_windows_middle_and_it_keeps_8_from_each_neighbour_from_1100_down_to_400()
+ {
+    for wanted in [wanted(), with_buttons()] {
+        assert!(fit(&wanted, &sizes_at(1100.)).field.is_some());
+        for width in narrowing() {
+            let fit = fit(&wanted, &sizes_at(width));
+            let Some(field) = fit.field else {
+                continue;
+            };
+            assert!(
+                (field.left + field.width / 2. - width / 2.).abs() < 0.01,
+                "at {width}: {fit:?}"
+            );
+            assert!(field.left >= 116. + 8. - 0.01, "at {width}: {fit:?}");
+            assert!(
+                field.left + field.width <= field_end(width, &wanted, &fit) + 0.01,
+                "at {width}: {fit:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_wide_toolbar_shows_the_whole_field_with_its_key_and_the_update_button_with_its_label() {
     assert_eq!(
         fit(&with_buttons(), &sizes()),
         Fit {
             field: Some(Field {
-                left: 676. - 200.,
-                width: 400.,
+                left: 550. - WHOLE / 2.,
+                width: WHOLE,
                 folder: Some(100.),
                 branch: Some(120.),
                 key: true,
@@ -95,58 +140,61 @@ fn a_wide_toolbar_shows_the_whole_field_with_its_key_and_the_update_button_with_
 }
 
 #[test]
-fn the_fields_middle_stays_on_the_grids_middle_at_every_width() {
-    for wanted in [wanted(), with_buttons()] {
-        for sidebar in [true, false] {
-            for width in widths() {
-                let sizes = sizes_at(width, sidebar);
-                let Some(field) = fit(&wanted, &sizes).field else {
-                    continue;
-                };
-                assert!(
-                    (field.left + field.width / 2. - sizes.grid_middle).abs() < 0.01,
-                    "at {width}: {field:?}"
-                );
-            }
-        }
-    }
-}
-
-#[test]
 fn the_field_never_comes_within_8_of_the_sidebar_button_or_the_buttons_at_the_right() {
     for wanted in [wanted(), with_buttons()] {
-        for sidebar in [true, false] {
-            for width in widths() {
-                let fit = fit(&wanted, &sizes_at(width, sidebar));
-                let Some(field) = fit.field else {
-                    continue;
-                };
-                assert!(field.left >= 116. + 8. - 0.01, "at {width}: {fit:?}");
-                let end = buttons_start(width, &wanted, fit.update);
-                let room = if end < width - 8. { end - 8. } else { end };
-                assert!(
-                    field.left + field.width <= room + 0.01,
-                    "at {width}: {fit:?}"
-                );
-            }
+        for width in widths() {
+            let fit = fit(&wanted, &sizes_at(width));
+            let Some(field) = fit.field else {
+                continue;
+            };
+            assert!(field.left >= 116. + 8. - 0.01, "at {width}: {fit:?}");
+            assert!(
+                field.left + field.width <= field_end(width, &wanted, &fit) + 0.01,
+                "at {width}: {fit:?}"
+            );
         }
     }
 }
 
+/// The width of what `field` shows: its folder and branch with their icons in its middle,
+/// and at each side the key caps with their inset or the padding.
+fn shown_width(field: &Field) -> f32 {
+    let parts: Vec<f32> = [field.folder, field.branch]
+        .into_iter()
+        .flatten()
+        .map(|text| 16. + 8. + text)
+        .collect();
+    let content = parts.iter().sum::<f32>() + 8. * parts.len().saturating_sub(1) as f32;
+    let side = if field.key { 5. + 40. + 8. } else { 12. };
+    content + 2. * side
+}
+
 #[test]
-fn the_field_is_400_wide_while_it_has_the_room() {
-    for width in widths() {
-        let sizes = sizes_at(width, true);
-        let field = fit(&with_buttons(), &sizes).field;
-        let room =
-            (sizes.grid_middle - 124.).min(width - 8. - 28. - 8. - 110. - 8. - sizes.grid_middle);
-        if room >= 200. {
-            assert_eq!(field.map(|field| field.width), Some(400.), "at {width}");
-        } else {
+fn the_field_is_as_wide_as_what_it_shows_and_shows_less_only_when_the_whole_doesnt_fit() {
+    for wanted in [wanted(), with_buttons()] {
+        assert_eq!(
+            fit(&wanted, &sizes_at(1100.))
+                .field
+                .map(|field| field.width),
+            Some(WHOLE)
+        );
+        for width in narrowing() {
+            let fit = fit(&wanted, &sizes_at(width));
+            let Some(field) = fit.field else {
+                continue;
+            };
             assert!(
-                field.is_none_or(|field| field.width < 400.),
-                "at {width}: {field:?}"
+                (field.width - shown_width(&field)).abs() < 0.01,
+                "at {width}: {fit:?}"
             );
+            let whole = (field.key, field.folder, field.branch) == (true, Some(100.), Some(120.));
+            if !whole {
+                assert!(
+                    width / 2. - WHOLE / 2. < 116. + 8.
+                        || width / 2. + WHOLE / 2. > field_end(width, &wanted, &fit),
+                    "the whole field fits at {width}: {fit:?}"
+                );
+            }
         }
     }
 }
@@ -194,32 +242,29 @@ fn given_up(fit: &Fit, sizes: &Sizes) -> GivenUp {
 #[test]
 fn the_field_gives_up_its_key_then_its_branch_then_the_folder_down_to_its_floor_and_then_the_update_button_its_label()
  {
-    for sidebar in [true, false] {
-        let seen: Vec<GivenUp> = widths()
-            .rev()
-            .map(|width| {
-                let sizes = sizes_at(width, sidebar);
-                given_up(&fit(&with_buttons(), &sizes), &sizes)
-            })
-            .collect();
-        assert!(
-            seen.is_sorted(),
-            "with the sidebar {sidebar}, the toolbar gives back what it gave up: {seen:?}"
-        );
-        let mut steps = seen.clone();
-        steps.dedup();
-        assert_eq!(
-            steps,
-            [
-                GivenUp::Nothing,
-                GivenUp::Key,
-                GivenUp::Branch,
-                GivenUp::FolderToItsFloor,
-                GivenUp::UpdateLabel
-            ],
-            "with the sidebar {sidebar}"
-        );
-    }
+    let seen: Vec<GivenUp> = widths()
+        .rev()
+        .map(|width| {
+            let sizes = sizes_at(width);
+            given_up(&fit(&with_buttons(), &sizes), &sizes)
+        })
+        .collect();
+    assert!(
+        seen.is_sorted(),
+        "the toolbar gives back what it gave up: {seen:?}"
+    );
+    let mut steps = seen.clone();
+    steps.dedup();
+    assert_eq!(
+        steps,
+        [
+            GivenUp::Nothing,
+            GivenUp::Key,
+            GivenUp::Branch,
+            GivenUp::FolderToItsFloor,
+            GivenUp::UpdateLabel
+        ]
+    );
 }
 
 #[test]
@@ -229,8 +274,9 @@ fn the_branch_and_then_the_folder_shorten_to_their_floors_before_the_key_goes() 
         branch: Some(300.),
         ..with_buttons()
     };
-    let field = fit(&long, &sizes()).field.unwrap();
-    // 400 less 53 at each side less the icons and the gaps leaves 238 of text.
+    // In a window 724 wide the field has 200 from the window's middle to the Update button
+    // less 8, so 400 less 53 at each side less the icons and the gaps leaves 238 of text.
+    let field = fit(&long, &sizes_at(724.)).field.unwrap();
     assert_eq!(
         (field.key, field.folder, field.branch),
         (true, Some(118.), Some(120.))
@@ -238,44 +284,14 @@ fn the_branch_and_then_the_folder_shorten_to_their_floors_before_the_key_goes() 
 }
 
 #[test]
-fn what_the_field_shows_fits_in_it() {
-    for wanted in [wanted(), with_buttons()] {
-        for sidebar in [true, false] {
-            for width in widths() {
-                let sizes = sizes_at(width, sidebar);
-                let fit = fit(&wanted, &sizes);
-                let Some(field) = fit.field else {
-                    continue;
-                };
-                let parts: Vec<f32> = [field.folder, field.branch]
-                    .into_iter()
-                    .flatten()
-                    .map(|text| 16. + 8. + text)
-                    .collect();
-                let content = parts.iter().sum::<f32>() + 8. * parts.len().saturating_sub(1) as f32;
-                let side = if field.key { 5. + 40. + 8. } else { 12. };
-                if fit.update == Some(ButtonForm::Label) {
-                    assert!(
-                        content + 2. * side <= field.width + 0.01,
-                        "at {width}: {fit:?}"
-                    );
-                }
-            }
-        }
-    }
-}
-
-#[test]
 fn the_field_hides_rather_than_show_without_its_folder() {
     for wanted in [wanted(), with_buttons()] {
-        for sidebar in [true, false] {
-            for width in widths() {
-                let fit = fit(&wanted, &sizes_at(width, sidebar));
-                assert!(
-                    fit.field.is_none_or(|field| field.folder.is_some()),
-                    "at {width}: {fit:?}"
-                );
-            }
+        for width in widths() {
+            let fit = fit(&wanted, &sizes_at(width));
+            assert!(
+                fit.field.is_none_or(|field| field.folder.is_some()),
+                "at {width}: {fit:?}"
+            );
         }
     }
 }
@@ -283,7 +299,7 @@ fn the_field_hides_rather_than_show_without_its_folder() {
 /// The buttons at the right end at font size 48 on Windows: a control of 112 for the Update
 /// button's icon and for the Notifications button, and the window buttons of 138 after them.
 /// The sidebar button ends at 72.
-fn large(width: f32, sidebar: bool) -> (Wanted, Sizes) {
+fn large(width: f32) -> (Wanted, Sizes) {
     let wanted = Wanted {
         update: Some(ButtonWidths {
             label: 440.,
@@ -295,31 +311,29 @@ fn large(width: f32, sidebar: bool) -> (Wanted, Sizes) {
     let sizes = Sizes {
         sidebar_button_end: 72.,
         buttons_end: width - 138. - 8.,
-        ..sizes_at(width, sidebar)
+        ..sizes_at(width)
     };
     (wanted, sizes)
 }
 
 #[test]
 fn the_buttons_at_the_right_never_come_within_8_of_the_sidebar_button() {
-    for sidebar in [true, false] {
-        for width in widths() {
-            let (wanted, sizes) = large(width, sidebar);
-            let fit = fit(&wanted, &sizes);
-            let update = wanted
-                .update
-                .zip(fit.update)
-                .map(|(widths, form)| match form {
-                    ButtonForm::Label => widths.label,
-                    ButtonForm::Icon => widths.icon,
-                });
-            let notifications = wanted.notifications.filter(|_| fit.notifications);
-            let shown: Vec<f32> = [notifications, update].into_iter().flatten().collect();
-            let start = sizes.buttons_end
-                - shown.iter().sum::<f32>()
-                - 8. * shown.len().saturating_sub(1) as f32;
-            assert!(start >= 72. + 8. - 0.01, "at {width}: {fit:?}");
-        }
+    for width in widths() {
+        let (wanted, sizes) = large(width);
+        let fit = fit(&wanted, &sizes);
+        let update = wanted
+            .update
+            .zip(fit.update)
+            .map(|(widths, form)| match form {
+                ButtonForm::Label => widths.label,
+                ButtonForm::Icon => widths.icon,
+            });
+        let notifications = wanted.notifications.filter(|_| fit.notifications);
+        let shown: Vec<f32> = [notifications, update].into_iter().flatten().collect();
+        let start = sizes.buttons_end
+            - shown.iter().sum::<f32>()
+            - 8. * shown.len().saturating_sub(1) as f32;
+        assert!(start >= 72. + 8. - 0.01, "at {width}: {fit:?}");
     }
 }
 
@@ -327,7 +341,7 @@ fn the_buttons_at_the_right_never_come_within_8_of_the_sidebar_button() {
 fn the_notifications_button_hides_before_the_update_button_and_after_the_field() {
     let mut hid = false;
     for width in widths().rev() {
-        let (wanted, sizes) = large(width, false);
+        let (wanted, sizes) = large(width);
         let fit = fit(&wanted, &sizes);
         if !fit.notifications {
             hid = true;

@@ -115,8 +115,6 @@ pub(crate) const MINIMIZED_TITLE_MAX_WIDTH: f32 = 179.;
 /// a cut title shows 22 characters and the ellipsis, as Jan chose from variant A of the
 /// terminal chrome prototype.
 pub(crate) const MINIMIZED_TITLE_CUT_WIDTH: f32 = 171.;
-/// The widest the Palette field gets, at the default font size.
-pub(crate) const PALETTE_FIELD_WIDTH: f32 = 400.;
 /// The width the Palette field keeps of the folder, at the default font size:
 /// 12 characters of SF Mono at 12 pixels, which are 89.02 wide.
 pub(crate) const FOLDER_FLOOR: f32 = 90.;

@@ -1,5 +1,6 @@
 //! The Toolbar's parts at font size 12 and 16, with the sidebar shown and hidden: the Palette
-//! field's middle is the grid's middle, the Update button ends where the grid ends, and the
+//! field's middle is the window's middle, the field is as wide as what it shows, the Update
+//! button ends where the grid ends, and the
 //! sidebar button, the field and the Update button share one top and one height with 8 above
 //! and below. No part overlaps another or passes the window's edges at any width, and the
 //! field's key stays while something draws over the window.
@@ -137,34 +138,44 @@ fn the_toolbars_parts_and_both_buttons_fit_at_every_width_at_font_size_48() {
 
 /// Screen check 3 found the folder cut to a part of its ellipsis just before the field hides:
 /// at font size 12 the third dot cut in a window 420 wide and a sliver at 410, and at 16 two
-/// dots at 500. The folder shows at least 12 characters, or the field hides.
+/// dots at 500. The folder shows at least 12 characters, or the field hides, also while the keys
+/// bar's key beside the sidebar button takes room. On the window's middle the field at font
+/// size 12 keeps the room for 12 characters down to the least window width on Linux and
+/// Windows, so only at 16 does every platform reach the width where it hides.
 #[test]
 fn the_field_shows_at_least_12_characters_of_the_folder_or_hides_at_every_width() {
     for font_size in SIZES {
         let mut app = app_with_real_text();
-        let (_window, mut cx) = crowded_window(true, &mut app);
+        let (window, mut cx) = crowded_window(true, &mut app);
         set_font_size(font_size, &mut cx);
         find_update(&mut cx);
         offer_claude_notifications(&mut cx);
         let floor = cx.update(|_, cx| look::scaled(look::FOLDER_FLOOR, cx));
         let mut hid = false;
-        for width in (400..=1100).rev().step_by(2) {
-            let width = f32::from(width as u16);
-            cx.simulate_resize(size(px(width), px(600.)));
-            cx.run_until_parked();
-            let Some(folder) = cx.debug_bounds("palette-field-folder") else {
-                hid = true;
-                continue;
-            };
-            // The layout rounds each edge to a device pixel, half a pixel on the test's screen.
-            assert!(
-                f32::from(folder.size.width) >= floor - 1.,
-                "the folder is {} wide in a window {width} wide at size {font_size}",
-                f32::from(folder.size.width)
-            );
+        for keys_bar in [false, true] {
+            if keys_bar {
+                window.update(&mut cx, RutaWindow::show_keys_bar).unwrap();
+            }
+            for width in (400..=1100).rev().step_by(2) {
+                let width = f32::from(width as u16);
+                cx.simulate_resize(size(px(width), px(600.)));
+                cx.run_until_parked();
+                let Some(folder) = cx.debug_bounds("palette-field-folder") else {
+                    hid = true;
+                    continue;
+                };
+                // The layout rounds each edge to a device pixel, half a pixel on the test's
+                // screen.
+                assert!(
+                    f32::from(folder.size.width) >= floor - 1.,
+                    "the folder is {} wide in a window {width} wide at size {font_size} with \
+                     the keys bar {keys_bar}",
+                    f32::from(folder.size.width)
+                );
+            }
         }
         assert!(
-            hid,
+            hid || font_size < 16.,
             "the field hides in a narrow window at size {font_size}"
         );
     }
@@ -223,13 +234,13 @@ fn assert_close(actual: Pixels, wanted: Pixels, what: &str) {
     );
 }
 
-/// At font size 12 and 16, with the sidebar shown and hidden: the field's middle is the grid's
-/// middle, the Update button ends where the rightmost terminal's box ends, and the sidebar
+/// At font size 12 and 16, with the sidebar shown and hidden: the field's middle is the
+/// window's middle, the Update button ends where the rightmost terminal's box ends, and the sidebar
 /// button, the field and the Update button share one top and one height, 8 under the window's
 /// top and 8 above the Toolbar's bottom. On Windows the window buttons lie between the Update
 /// button and the window's right edge.
 #[gpui::test]
-fn the_field_lies_on_the_grids_middle_and_the_controls_share_one_top_and_height(
+fn the_field_lies_on_the_windows_middle_and_the_controls_share_one_top_and_height(
     cx: &mut TestAppContext,
 ) {
     let (window, mut cx) = open(&testing::folder("toolbar-places"), cx);
@@ -247,13 +258,8 @@ fn the_field_lies_on_the_grids_middle_and_the_controls_share_one_top_and_height(
                 cx.run_until_parked();
             }
             let what = |part: &str| format!("{part} at {font_size} with the sidebar {sidebar}");
-            let grid = bounds("grid", &mut cx);
             let field = bounds("palette-field", &mut cx);
-            assert_close(
-                field.center().x,
-                grid.center().x,
-                &what("the field's middle"),
-            );
+            assert_close(field.center().x, px(550.), &what("the field's middle"));
 
             let terminal_box = bounds(format!("terminal-{}: focused", terminal.0).leak(), &mut cx);
             let update = bounds("update-button", &mut cx);
@@ -286,34 +292,121 @@ fn the_field_lies_on_the_grids_middle_and_the_controls_share_one_top_and_height(
     }
 }
 
-/// With the Preview beside the grid, at font size 12 and 16, the field's middle is the middle
-/// of the grid left of the panel, and the Update button ends where the panel ends.
+/// With the Preview beside the grid, at font size 12 and 16 and with the sidebar shown and
+/// hidden, the field's middle is the window's middle, and the Update button ends where the panel
+/// ends.
 #[gpui::test]
-fn beside_the_preview_the_field_lies_on_the_grids_middle_and_the_update_button_ends_with_the_panel(
+fn beside_the_preview_the_field_lies_on_the_windows_middle_and_the_update_button_ends_with_the_panel(
     cx: &mut TestAppContext,
 ) {
-    let (_window, mut cx, _) = window_with_file(
+    let (window, mut cx, _) = window_with_file(
         "toolbar-beside",
         "a.txt",
         b"a\n",
-        size(px(1400.), px(800.)),
+        size(px(1600.), px(800.)),
         cx,
     );
     click("preview-Move", 1, &mut cx);
     find_update(&mut cx);
-    for font_size in SIZES {
+    for sidebar in [false, true] {
+        let shown = window
+            .read_with(&cx, |this, cx| this.sidebar_state(cx).shown)
+            .unwrap();
+        if shown != sidebar {
+            cx.dispatch_action(ToggleSidebar);
+            cx.run_until_parked();
+        }
+        for font_size in SIZES {
+            set_font_size(font_size, &mut cx);
+            let what = |part: &str| format!("{part} at {font_size} with the sidebar {sidebar}");
+            assert!(
+                cx.debug_bounds("preview-panel").is_some(),
+                "{}",
+                what("the panel shows")
+            );
+            assert_close(
+                bounds("palette-field", &mut cx).center().x,
+                px(800.),
+                &what("the field's middle"),
+            );
+            assert_close(
+                bounds("update-button", &mut cx).right(),
+                bounds("preview-panel", &mut cx).right() - px(window_buttons::width()),
+                &what("the Update button's end"),
+            );
+        }
+    }
+}
+
+/// At font size 12 and 16, with the sidebar shown and hidden, a short folder and branch give a
+/// narrower field than a long folder and branch, both lie on the window's middle, and the short
+/// field shows its folder and branch whole. The folder is in the run's temporary folder, whose
+/// path may leave the long field too little room to show it whole.
+#[test]
+fn a_short_folder_and_branch_give_a_narrower_field_than_long_ones() {
+    let field = |folder: &str, branch: &str, sidebar: bool, font_size: f32, whole: bool| {
+        let mut app = app_with_real_text();
+        let repo = testing::repo(folder, &[("a.txt", "a\n")]);
+        testing::git(&repo, &["switch", "-q", "-c", branch]);
+        let (window, mut cx) = if sidebar {
+            open(&repo, &mut app)
+        } else {
+            open_without_sidebar(&repo, &mut app)
+        };
+        cx.simulate_resize(size(px(1800.), px(700.)));
         set_font_size(font_size, &mut cx);
-        let what = |part: &str| format!("{part} at {font_size}");
+        wait_for("the field shows the branch", &mut cx, |cx| {
+            window
+                .read_with(cx, |this, cx| {
+                    this.branch_label(cx).map(AsRef::as_ref) == Some(branch)
+                })
+                .unwrap()
+        });
+        let at = format!("of {folder} at {font_size} with the sidebar {sidebar}");
+        let field = bounds("palette-field", &mut cx);
         assert_close(
-            bounds("palette-field", &mut cx).center().x,
-            bounds("grid", &mut cx).center().x,
-            &what("the field's middle"),
+            field.center().x,
+            px(900.),
+            &format!("the field's middle {at}"),
         );
-        assert_close(
-            bounds("update-button", &mut cx).right(),
-            bounds("preview-panel", &mut cx).right() - px(window_buttons::width()),
-            &what("the Update button's end"),
-        );
+        if !whole {
+            return field.size.width;
+        }
+        // The field has the room for its whole folder and branch, so neither is cut.
+        let label = window
+            .read_with(&cx, RutaWindow::focused_folder_label)
+            .unwrap()
+            .expect("the field shows a folder");
+        for (part, text) in [
+            ("palette-field-folder", label.as_str()),
+            ("palette-field-branch", branch),
+        ] {
+            let whole =
+                cx.update(|window, cx| look::text_box_width(text, look::TEXT_WEIGHT, window, cx));
+            assert_close(
+                bounds(part, &mut cx).size.width,
+                px(whole),
+                &format!("{part} {at}"),
+            );
+        }
+        field.size.width
+    };
+    for sidebar in [true, false] {
+        for font_size in SIZES {
+            let short = field("f", "b", sidebar, font_size, true);
+            let long = field(
+                "toolbar-a-folder-with-a-longer-name",
+                "feature/a-longer-branch",
+                sidebar,
+                font_size,
+                false,
+            );
+            assert!(
+                short < long,
+                "the short field is {short:?} and the long one {long:?} at {font_size} with the \
+                 sidebar {sidebar}"
+            );
+        }
     }
 }
 
