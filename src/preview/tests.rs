@@ -136,6 +136,26 @@ fn the_switch_has_a_segment_for_each_form_and_raises_the_one_shown() {
     );
 }
 
+#[test]
+fn a_click_on_a_segment_shows_its_form_whatever_the_preview_shows_when_the_click_comes() {
+    let rendered = Switch::Markdown(MarkdownForm::Rendered);
+    let source = Switch::Markdown(MarkdownForm::Source);
+    let [on_rendered, on_source] = rendered.segments().map(|segment| segment.form);
+    assert_eq!((on_rendered, on_source), (rendered, source));
+    assert_eq!(rendered.to(on_source), Some(source));
+    assert_eq!(source.to(on_source), None);
+    assert_eq!(source.to(on_rendered), Some(rendered));
+
+    let unified = Switch::Diff(DiffForm::Unified);
+    let side_by_side = Switch::Diff(DiffForm::SideBySide);
+    let [on_unified, on_side_by_side] = side_by_side.segments().map(|segment| segment.form);
+    assert_eq!((on_unified, on_side_by_side), (unified, side_by_side));
+    assert_eq!(unified.to(on_side_by_side), Some(side_by_side));
+    assert_eq!(side_by_side.to(on_side_by_side), None);
+    // A segment of the Markdown switch does nothing to a diff that replaced the file.
+    assert_eq!(unified.to(on_source), None);
+}
+
 /// The room of a grid 1556 pixels wide, less 28 at each side, whose sheet has a body 600
 /// pixels high with 12 at each side, and a usual width of 700.
 const ROOM: SheetRoom = SheetRoom {

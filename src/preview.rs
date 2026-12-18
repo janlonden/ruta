@@ -446,22 +446,44 @@ pub(crate) struct Segment {
     pub(crate) label: &'static str,
     /// Whether the preview shows this form now. A click on the other segment switches.
     pub(crate) current: bool,
+    /// The form that a click on the segment shows.
+    pub(crate) form: Switch,
 }
 
 impl Switch {
     /// The two segments in order, with the form shown now raised: "Rendered" and "Source" for
     /// Markdown, "Unified" and "Side by side" for a diff (`docs/design.md`, Look).
     pub(crate) fn segments(self) -> [Segment; 2] {
-        let segment = |label, current| Segment { label, current };
+        let segment = |label, form| Segment {
+            label,
+            current: form == self,
+            form,
+        };
         match self {
-            Switch::Markdown(form) => [
-                segment("Rendered", form == MarkdownForm::Rendered),
-                segment("Source", form == MarkdownForm::Source),
+            Switch::Markdown(_) => [
+                segment("Rendered", Switch::Markdown(MarkdownForm::Rendered)),
+                segment("Source", Switch::Markdown(MarkdownForm::Source)),
             ],
-            Switch::Diff(form) => [
-                segment("Unified", form == DiffForm::Unified),
-                segment("Side by side", form == DiffForm::SideBySide),
+            Switch::Diff(_) => [
+                segment("Unified", Switch::Diff(DiffForm::Unified)),
+                segment("Side by side", Switch::Diff(DiffForm::SideBySide)),
             ],
+        }
+    }
+
+    /// The form to show when the preview shows `self` and a segment that shows `clicked` takes
+    /// a click: `clicked`, or `None` when it shows already or belongs to the other kind of
+    /// switch. The click reads the form shown when it comes, so a footer drawn before the last
+    /// switch still shows the clicked form.
+    #[must_use]
+    pub(crate) fn to(self, clicked: Switch) -> Option<Switch> {
+        match (self, clicked) {
+            (Switch::Markdown(_), Switch::Markdown(_)) | (Switch::Diff(_), Switch::Diff(_))
+                if clicked != self =>
+            {
+                Some(clicked)
+            }
+            (Switch::Markdown(_) | Switch::Diff(_), Switch::Markdown(_) | Switch::Diff(_)) => None,
         }
     }
 }

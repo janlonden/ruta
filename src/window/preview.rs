@@ -78,11 +78,7 @@ impl RutaWindow {
     pub(super) fn preview_place(&self, window: &Window, cx: &App) -> Option<Place> {
         self.preview()?;
         let frame = self.grid_frame(self.sidebar_width(window, cx), window, cx);
-        Some(if frame.panel_width.is_some() {
-            Place::Beside
-        } else {
-            Place::Over
-        })
+        Some(frame.preview_place())
     }
 
     /// Moves the preview to `place`, and every preview that opens after it. A preview that

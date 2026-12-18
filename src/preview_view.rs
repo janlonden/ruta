@@ -65,6 +65,8 @@ pub(crate) struct PreviewView {
     body: Body,
     /// Where the window shows it, when the window has room for the panel beside the grid.
     place: Place,
+    /// Where the window shows it now, which the window sets each time it draws.
+    shown_place: Place,
     focus_handle: FocusHandle,
     _content_events: Subscription,
 }
@@ -115,6 +117,7 @@ impl PreviewView {
             content,
             body: Body::Loading,
             place: settings::preview_place(cx),
+            shown_place: settings::preview_place(cx),
             focus_handle: cx.focus_handle(),
             _content_events: content_events,
         }
@@ -167,6 +170,11 @@ impl PreviewView {
     /// Where the window shows the preview when it has room for the panel beside the grid.
     pub(crate) fn place(&self) -> Place {
         self.place
+    }
+
+    /// Takes `shown`, where the window shows the preview now, for the header's move button.
+    pub(crate) fn set_shown_place(&mut self, shown: Place) {
+        self.shown_place = shown;
     }
 
     /// Moves the preview to `place`.
@@ -511,6 +519,26 @@ impl PreviewView {
         self.change_body(&change, window, cx);
     }
 
+    /// Shows a Markdown file in `form`.
+    fn show_markdown(&mut self, form: MarkdownForm, window: &mut Window, cx: &mut Context<Self>) {
+        let change = self
+            .content
+            .update(cx, |content, _| content.show_markdown_form(form));
+        self.change_body(&change, window, cx);
+    }
+
+    /// Shows the form of the segment that took a click, as `Switch::to` decides from the form
+    /// shown when the click comes.
+    fn show_segment(&mut self, clicked: Switch, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(form) = self.switch(cx).and_then(|shown| shown.to(clicked)) else {
+            return;
+        };
+        match form {
+            Switch::Markdown(form) => self.show_markdown(form, window, cx),
+            Switch::Diff(form) => self.show_diff(form, cx),
+        }
+    }
+
     fn toggle_side_by_side_diff(
         &mut self,
         _: &ToggleSideBySideDiff,
@@ -523,10 +551,17 @@ impl PreviewView {
     /// Shows the diff in the form it doesn't show now, and makes that the form every diff opens
     /// in (`docs/design.md`, Look).
     fn switch_diff(&mut self, cx: &mut Context<Self>) {
+        let Some(form) = self.diff_form(cx) else {
+            return;
+        };
+        self.show_diff(form.switched(), cx);
+    }
+
+    /// Shows the diff in `form`, and makes that the form every diff opens in.
+    fn show_diff(&mut self, form: DiffForm, cx: &mut Context<Self>) {
         let Some(diff) = self.diff() else {
             return;
         };
-        let form = form_of(diff.read(cx).mode()).switched();
         diff.update(cx, |diff, cx| diff.set_mode(mode_of(form), cx));
         settings::set_diff_form(form, cx);
         cx.notify();
@@ -862,7 +897,7 @@ impl PreviewView {
         let (name, folder) = (header.name.clone(), header.folder.clone());
         let close_key = self.shown_key(Command::ClosePreview, window);
         let close = Button::icon_only(ButtonWeight::Plain, Icon::Close);
-        let (move_command, move_icon) = match self.place.moved() {
+        let (move_command, move_icon) = match self.shown_place.moved() {
             Place::Beside => (Command::ShowPreviewBeside, Icon::Beside),
             Place::Over => (Command::ShowPreviewOver, Icon::Over),
         };
@@ -942,13 +977,7 @@ impl PreviewView {
                     // button closes it, so they work while the sidebar has the keyboard.
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                         cx.stop_propagation();
-                        if shown.current {
-                            return;
-                        }
-                        this.update(cx, |this, cx| match switch {
-                            Switch::Markdown(_) => this.switch_markdown(window, cx),
-                            Switch::Diff(_) => this.switch_diff(cx),
-                        });
+                        this.update(cx, |this, cx| this.show_segment(shown.form, window, cx));
                     })
             });
             controls::segments(SegmentsHeight::Control, segments, cx)
@@ -975,8 +1004,11 @@ impl PreviewView {
                     };
                     let fit = preview::footer_fit(f32::from(room.width), width);
                     let [copy_path, open_in_editor] = footer_buttons(fit, &keys);
+                    // Narrower than the narrowest form, the buttons are cut at the switch, so
+                    // they never cover it or take its clicks.
                     div()
                         .size_full()
+                        .overflow_hidden()
                         .flex()
                         .items_center()
                         .justify_end()

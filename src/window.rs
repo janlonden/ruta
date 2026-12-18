@@ -1303,6 +1303,13 @@ impl Render for RutaWindow {
         let can_drag = self.arrangement.can_drag();
         let sidebar_width = self.sidebar_width(window, cx);
         let grid_frame = self.grid_frame(sidebar_width, window, cx);
+        if let Some(view) = self.preview().cloned() {
+            // The preview draws after the window in this frame, so its header's move button
+            // offers the place it doesn't show in now.
+            view.update(cx, |view, _| {
+                view.set_shown_place(grid_frame.preview_place());
+            });
+        }
         let grid_padding = grid_frame.padding();
         let shelf_width = f32::from(grid_frame.grid_size(window.viewport_size()).width) - 2. * GAP;
         let shelf_view = self.render_shelf(minimized, shelf_width, window, cx);
@@ -1380,6 +1387,15 @@ struct GridFrame {
 }
 
 impl GridFrame {
+    /// Where an open preview shows: beside the grid while the frame has room for its panel,
+    /// and over the grid otherwise.
+    fn preview_place(&self) -> Place {
+        match self.panel_width {
+            Some(_) => Place::Beside,
+            None => Place::Over,
+        }
+    }
+
     /// The padding around the grid in its column under the toolbar and right of the sidebar:
     /// the gaps at the window's right and bottom edges, and at its left edge while the sidebar
     /// is hidden. The sidebar's own padding separates it from the grid. The top is a gap less,
