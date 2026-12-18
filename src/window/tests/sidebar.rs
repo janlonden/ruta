@@ -621,7 +621,7 @@ fn showing_git_ignored_files_from_the_palette_lists_them(cx: &mut TestAppContext
 }
 
 /// The screenshot window has the light theme. The sidebar is its left 260 pixels under the
-/// toolbar, which is the top 40 pixels.
+/// toolbar, which is the top 44 pixels.
 mod screenshots {
     use super::*;
     use crate::colors::Theme;
@@ -702,11 +702,11 @@ mod screenshots {
         let (mut cx, window) = screenshot_window_with_sidebar(&repo);
         let theme = Theme::light();
         let bottom = 340.0..352.0;
-        let bar = 620.0..712.0;
+        let bar = 590.0..712.0;
         let toolbar = 4.0..36.0;
         let before = screenshot(&mut cx, window);
-        // The last key of the "Commands" label has the text color too, so the test counts the
-        // pixels of that color.
+        // The test counts the pixels of the text color before and after, so whatever of the
+        // "Commands" label lies in the same place doesn't count.
         let commands_label = count(&before, bar.clone(), toolbar.clone(), is(theme.foreground));
 
         dispatch(&mut cx, window, NewTerminal);

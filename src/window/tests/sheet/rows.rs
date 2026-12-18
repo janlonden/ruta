@@ -338,10 +338,10 @@ mod screenshots {
     /// The right end of the top row, where "Close" is.
     const CLOSE: (Range<f32>, Range<f32>) = (560.0..689.0, 68.0..110.0);
 
-    /// Opens the preview of a text file, and checks that each pill has the background of a
+    /// Opens the preview of a text file, and checks that each button has the background of a
     /// selected entry on the sheet: 6 % of the text color over the focused terminal's
-    /// background.
-    fn pills_have_the_background_of_a_selected_entry(name: &str, theme: &Theme, dark: bool) {
+    /// background, within a step of rounding of the blend.
+    fn buttons_have_the_background_of_a_selected_entry(name: &str, theme: &Theme, dark: bool) {
         let repo = testing::repo(name, &[("a.txt", "a\n")]);
         let (mut cx, window) = screenshot_window_with_sidebar(&repo);
         follow_appearance(&mut cx, window, appearance(dark));
@@ -356,23 +356,23 @@ mod screenshots {
         });
         let image = screenshot(&mut cx, window);
         dump(&image, name);
-        let pill = rgb(look::text_mix(theme, 0.06));
-        assert_ne!(pill, theme.terminal_background);
-        // Two pills of at least 20 by 20 pixels, and the pill of "Close".
+        let fill = look::text_mix(theme, 0.06);
+        assert_ne!(rgb(fill), theme.terminal_background);
+        // Two buttons of at least 20 by 20 pixels, and the button "Close".
         let area = 20. * 20. * SCALE * SCALE;
         let (xs, ys) = ACTIONS;
-        assert!(count(&image, xs, ys, is(pill)) > 2 * area as usize);
+        assert!(count(&image, xs, ys, near(fill.to_rgb())) > 2 * area as usize);
         let (xs, ys) = CLOSE;
-        assert!(count(&image, xs, ys, is(pill)) > area as usize);
+        assert!(count(&image, xs, ys, near(fill.to_rgb())) > area as usize);
     }
 
     #[test]
-    fn a_pill_has_the_background_of_a_selected_entry_in_light_mode() {
-        pills_have_the_background_of_a_selected_entry("shot-pills-light", &Theme::light(), false);
+    fn a_button_has_the_background_of_a_selected_entry_in_light_mode() {
+        buttons_have_the_background_of_a_selected_entry("shot-pills-light", &Theme::light(), false);
     }
 
     #[test]
-    fn a_pill_has_the_background_of_a_selected_entry_in_dark_mode() {
-        pills_have_the_background_of_a_selected_entry("shot-pills-dark", &Theme::dark(), true);
+    fn a_button_has_the_background_of_a_selected_entry_in_dark_mode() {
+        buttons_have_the_background_of_a_selected_entry("shot-pills-dark", &Theme::dark(), true);
     }
 }

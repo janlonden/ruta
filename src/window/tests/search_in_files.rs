@@ -163,8 +163,8 @@ mod screenshots {
         // The row of the match, under the heading row of the file. The box runs from 288 to
         // 689, in the middle of the grid beside the sidebar.
         let row = 152.0..174.0;
-        let before_the_match = 348.0..488.0;
-        let the_match = 503.0..543.0;
+        let before_the_match = 333.0..480.0;
+        let the_match = 485.0..528.0;
         assert!(area_has(
             &image,
             before_the_match.clone(),
