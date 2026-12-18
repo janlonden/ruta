@@ -6,15 +6,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    App, ClipboardItem, Context, Div, Entity, Focusable, FontWeight, IntoElement, MouseButton,
-    SharedString, Subscription, Window, div, prelude::*, px,
+    App, ClipboardItem, Context, Entity, Focusable, IntoElement, Subscription, Window, div,
+    prelude::*, px,
 };
 
 use super::RutaWindow;
 use crate::command::{Command, Platform};
 use crate::editor;
 use crate::keyboard;
-use crate::look::{self, CURRENT_VIEW_LABEL_WEIGHT, TEXT_WEIGHT};
 use crate::menu::Handoff;
 use crate::over_grid::{Opener, Transition};
 use crate::position::Position;
@@ -45,32 +44,9 @@ pub(super) struct WindowSidebar {
     listing: Entity<SidebarListing>,
     view: Entity<SidebarView>,
     _sidebar_events: Subscription,
-    /// The toolbar shows the sidebar's view, its number of changes and its folder.
+    /// The toolbar shows the sidebar's folder and branch.
     _sidebar_changes: Subscription,
     _listings: Subscription,
-}
-
-/// The toolbar's label of the file tree.
-pub(super) const FILES_LABEL: &str = "Files";
-
-/// One of the sidebar's two labels in the toolbar.
-pub(super) struct SidebarLabel {
-    /// The view that a click on the label switches to.
-    view: View,
-    pub(super) text: SharedString,
-    selector: &'static str,
-    is_current: bool,
-}
-
-impl SidebarLabel {
-    /// The current view's label has medium weight.
-    pub(super) fn weight(&self) -> FontWeight {
-        if self.is_current {
-            CURRENT_VIEW_LABEL_WEIGHT
-        } else {
-            TEXT_WEIGHT
-        }
-    }
 }
 
 impl WindowSidebar {
@@ -342,60 +318,6 @@ impl RutaWindow {
                 .h_full()
                 .child(self.sidebar.view.clone())
         })
-    }
-
-    /// The sidebar's two labels, which the toolbar shows above the sidebar: "Files", and
-    /// "Changes" with the number of changed files.
-    pub(super) fn sidebar_labels(&self, cx: &App) -> [SidebarLabel; 2] {
-        let sidebar = self.sidebar(cx);
-        let current = sidebar.view();
-        [
-            SidebarLabel {
-                view: View::FileTree,
-                text: SharedString::new_static(FILES_LABEL),
-                selector: "sidebar-label-files",
-                is_current: current == View::FileTree,
-            },
-            SidebarLabel {
-                view: View::ChangesList,
-                text: SharedString::from(sidebar.changes_label()),
-                selector: "sidebar-label-changes",
-                is_current: current == View::ChangesList,
-            },
-        ]
-    }
-
-    /// The sidebar's two labels as the toolbar draws them. The current view's label has the
-    /// text color and the other is dim. A click on the other label switches to its view.
-    pub(super) fn render_sidebar_labels(&self, cx: &mut Context<Self>) -> Vec<Div> {
-        let theme = look::theme(cx).clone();
-        self.sidebar_labels(cx)
-            .into_iter()
-            .map(|label| {
-                let SidebarLabel {
-                    view,
-                    selector,
-                    is_current,
-                    ..
-                } = label;
-                let color = theme.text(!is_current);
-                div()
-                    .flex_none()
-                    .cursor_pointer()
-                    .debug_selector(|| selector.into())
-                    .text_color(look::hsla(color))
-                    .font_weight(label.weight())
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            // The toolbar under the label would start to move the window.
-                            cx.stop_propagation();
-                            this.change_sidebar(|sidebar| sidebar.switch_to(view), cx);
-                        }),
-                    )
-                    .child(label.text)
-            })
-            .collect()
     }
 
     /// The folder of the focused terminal as the toolbar shows it, with `~` for the home

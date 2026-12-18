@@ -43,10 +43,10 @@ pub(crate) struct PillWidths {
 /// font size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Sizes {
-    /// The width right of the sidebar, or right of its labels where they pass its edge.
+    /// The width right of the sidebar.
     pub(crate) room: f32,
-    /// The width over the sidebar between its labels and its right edge, left of `room`, or
-    /// `None` while the sidebar hides. The middle takes it once the folder and the branch are
+    /// The width over the sidebar that the middle may take, left of `room`, or `None` while
+    /// the sidebar hides. The middle takes it once the folder and the branch are
     /// at their floors, before an item hides.
     pub(crate) over_sidebar: Option<f32>,
     /// The width of the window buttons at the right end, which Ruta draws on Windows. It is
@@ -114,7 +114,7 @@ pub(crate) struct Fit {
     /// How far the middle reaches left over the sidebar, up to `Sizes::over_sidebar`, or
     /// `None` while it keeps right of the sidebar and centers its items there. A middle that
     /// reaches starts its items at its left end, so once it reaches all the way, the folder
-    /// starts one gap after the sidebar's labels (`docs/design.md`, Toolbar).
+    /// starts at the toolbar's inset (`docs/design.md`, Toolbar).
     pub(crate) over_sidebar: Option<f32>,
 }
 
@@ -274,7 +274,7 @@ fn fit_items(wanted: &Wanted, sizes: &Sizes) -> Fit {
 enum Reach {
     /// As far as the middle needs once the branch and the folder are at their floors.
     AsNeeded,
-    /// All the way to the sidebar's labels, once the bar leaves out an entry below its cap or
+    /// All the way to the toolbar's inset, once the bar leaves out an entry below its cap or
     /// the middle hides an item.
     All,
 }

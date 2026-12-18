@@ -15,12 +15,23 @@ fn headings(lines: &[Line]) -> Vec<&'static str> {
         .collect()
 }
 
+/// The mark of an entry as one character: a change's status letter, an arrow for a folder and
+/// a space for a file.
+fn mark_text(mark: &EntryMark) -> &str {
+    match mark {
+        EntryMark::Status(status) => status,
+        EntryMark::Folder { open: true } => "▾",
+        EntryMark::Folder { open: false } => "▸",
+        EntryMark::File => " ",
+    }
+}
+
 fn texts(lines: &[Line]) -> Vec<String> {
     lines
         .iter()
         .map(|line| match line {
             Line::Heading(heading) => format!("# {heading}"),
-            Line::Entry { shown, .. } => format!("{} {}", shown.mark, shown.text),
+            Line::Entry { shown, .. } => format!("{} {}", mark_text(&shown.mark), shown.text),
         })
         .collect()
 }
@@ -67,7 +78,7 @@ fn a_renamed_change_shows_both_paths_and_its_line_counts() {
     assert_eq!(&*shown.text, "old.rs → new.rs");
     assert_eq!(&*shown.name, "new.rs");
     assert_eq!(shown.folder_and_old_path.as_deref(), Some("← old.rs"));
-    assert_eq!(&*shown.mark, "R");
+    assert_eq!(shown.mark, EntryMark::Status("R".into()));
     let counts = shown.lines.as_ref().expect("a change has line counts");
     assert_eq!((&*counts.added, &*counts.removed), ("+1", "−0"));
 }
@@ -138,7 +149,7 @@ fn the_file_tree_shows_names_with_a_chevron_on_folders_and_no_headings() {
         panic!("not an entry");
     };
     assert_eq!(shown.depth, 1);
-    assert!(!shown.is_folder);
+    assert_eq!(shown.mark, EntryMark::File);
 }
 
 #[test]
@@ -154,8 +165,7 @@ fn an_open_folder_points_down_and_an_ignored_file_is_dim() {
     let Line::Entry { shown: src, .. } = &lines[0] else {
         panic!("not an entry");
     };
-    assert_eq!(&*src.mark, "▾");
-    assert!(src.is_folder);
+    assert_eq!(src.mark, EntryMark::Folder { open: true });
     let Line::Entry { shown: target, .. } = &lines[1] else {
         panic!("not an entry");
     };

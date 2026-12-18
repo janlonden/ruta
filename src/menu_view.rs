@@ -3,7 +3,8 @@
 //! out after it closes the menu.
 
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, Window, prelude::*, px,
+    App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, Window, div,
+    prelude::*, px,
 };
 
 use crate::actions::PALETTE_CONTEXT;
@@ -82,7 +83,12 @@ impl Render for MenuView {
             row(("menu-item", index), index == selected, &theme, cx)
                 .debug_selector(move || format!("menu-item-{index}"))
                 .map(|row| chosen_on_click(row, item.choice.clone(), cx))
-                .map(|row| with_label_and_key(row, item.label, item.key.as_ref(), cx))
+                .map(|row| {
+                    let label = div()
+                        .debug_selector(move || format!("menu-item-label-{index}"))
+                        .child(item.label);
+                    with_label_and_key(row, label, item.key.as_ref(), cx)
+                })
         });
         look::label_text(look::box_over_grid(cx), cx)
             .debug_selector(|| "menu".into())

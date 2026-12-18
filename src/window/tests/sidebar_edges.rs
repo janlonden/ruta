@@ -1,14 +1,16 @@
-//! The sidebar's rows line up with the grid: the first row starts level with the first
-//! terminal's top, and the entries end as far from the grid as terminals are from each other.
-//! A folder's children start their arrow where its name starts, and a dragged entry has an
-//! entry's height. Where no window buttons sit at the toolbar's left end, the sidebar's labels
-//! start where the text of its entries starts (`docs/design.md`, Look).
+//! The sidebar lines up with the grid: the switch at its top starts level with the first
+//! terminal's top, and the first entry level with the terminals' text. The entries' content
+//! starts where the window buttons start, and their boxes end as far from the grid as terminals
+//! are from each other. A folder's children start their arrow under its icon, a dragged entry
+//! has an entry's height, and a click on a segment of the switch shows its view
+//! (`docs/design.md`, Sidebar).
 
 use gpui::{Bounds, Modifiers, MouseButton, TestAppContext, point};
 
 use super::toolbar::app_with_real_text;
 use super::*;
 use crate::actions::{ShowChangesList, ShowFileTree};
+use crate::sidebar::View;
 use crate::testing::write;
 
 /// A window in a repo with one changed file and two terminals side by side, with the
@@ -36,50 +38,106 @@ fn terminal_bounds(id: TerminalId, focus: &str, cx: &mut VisualTestContext) -> B
     bounds(format!("terminal-{}: {focus}", id.0).leak(), cx)
 }
 
+/// The font sizes that each test checks, as changes of the default 12: 12 and 16.
+const SIZE_CHANGES: [i32; 2] = [0, 4];
+
 #[gpui::test]
-fn the_sidebars_first_row_starts_level_with_the_first_terminal_at_12_and_16(
+fn the_switch_starts_level_with_the_first_terminal_and_the_first_entry_with_its_text_at_12_and_16(
     cx: &mut TestAppContext,
 ) {
     let (_, mut cx, left) = window_with_two_terminals("sidebar-edges-top", cx);
-    for change in [0, 4] {
+    for change in SIZE_CHANGES {
         cx.update(|_, cx| settings::set_font_size_change(change, cx));
         cx.dispatch_action(ShowFileTree);
         let terminal = terminal_bounds(left, "unfocused", &mut cx);
+        let text = bounds("terminal-text", &mut cx);
+        assert_eq!(
+            bounds("sidebar-switch", &mut cx).top(),
+            terminal.top(),
+            "the switch at a change of {change}"
+        );
         assert_eq!(
             bounds("sidebar-entry-0", &mut cx).top(),
-            terminal.top(),
+            text.top(),
             "the file tree at a change of {change}"
         );
         cx.dispatch_action(ShowChangesList);
         assert_eq!(
             bounds("sidebar-heading-0", &mut cx).top(),
-            terminal.top(),
+            text.top(),
             "the changes list at a change of {change}"
         );
     }
 }
 
 #[gpui::test]
-fn a_selected_entry_ends_as_far_from_the_grid_as_terminals_are_from_each_other(
+fn the_entries_content_starts_16_from_the_windows_left_edge_at_12_and_16(cx: &mut TestAppContext) {
+    let (_, mut cx, _) = window_with_two_terminals("sidebar-edges-left", cx);
+    for change in SIZE_CHANGES {
+        cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        cx.dispatch_action(ShowFileTree);
+        assert_eq!(
+            bounds("sidebar-mark-0", &mut cx).left(),
+            px(16.),
+            "the file tree at a change of {change}"
+        );
+        cx.dispatch_action(ShowChangesList);
+        assert_eq!(
+            bounds("sidebar-mark-0", &mut cx).left(),
+            px(16.),
+            "the changes list at a change of {change}"
+        );
+    }
+}
+
+#[gpui::test]
+fn an_entrys_box_ends_8_from_the_grid_and_the_switch_spans_the_entries_at_12_and_16(
     cx: &mut TestAppContext,
 ) {
-    let (window, mut cx, left) = window_with_two_terminals("sidebar-edges-right", cx);
-    let right = focused(&window, &mut cx);
+    let (_, mut cx, left) = window_with_two_terminals("sidebar-edges-right", cx);
     press("cmd-shift-e", &mut cx);
-    assert_eq!(
+    for change in SIZE_CHANGES {
+        cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        let entry = bounds("sidebar-entry-0", &mut cx);
+        let switch = bounds("sidebar-switch", &mut cx);
+        let terminal = terminal_bounds(left, "unfocused", &mut cx);
+        assert_eq!(
+            terminal.left() - entry.right(),
+            px(8.),
+            "at a change of {change}"
+        );
+        assert_eq!(entry.left(), px(8.), "at a change of {change}");
+        assert_eq!(
+            (switch.left(), switch.right()),
+            (entry.left(), entry.right()),
+            "at a change of {change}"
+        );
+    }
+}
+
+#[gpui::test]
+fn a_click_on_a_segment_of_the_switch_shows_its_view_at_12_and_16(cx: &mut TestAppContext) {
+    let (window, mut cx, _) = window_with_two_terminals("sidebar-edges-switch", cx);
+    let view = |cx: &mut VisualTestContext| {
         window
-            .read_with(&cx, |this, cx| this.sidebar(cx).selected())
-            .unwrap(),
-        Some(0)
-    );
-    let entry = bounds("sidebar-entry-0", &mut cx);
-    let first = terminal_bounds(left, "unfocused", &mut cx);
-    let second = terminal_bounds(right, "focused", &mut cx);
-    assert_eq!(first.left() - entry.right(), second.left() - first.right());
+            .read_with(cx, |this, cx| this.sidebar(cx).view())
+            .unwrap()
+    };
+    for change in SIZE_CHANGES {
+        cx.update(|_, cx| settings::set_font_size_change(change, cx));
+        click("sidebar-segment-changes", 1, &mut cx);
+        assert_eq!(view(&mut cx), View::ChangesList, "at a change of {change}");
+        assert!(
+            bounds("sidebar-segment-changes", &mut cx).size.width > px(0.),
+            "at a change of {change}"
+        );
+        click("sidebar-segment-files", 1, &mut cx);
+        assert_eq!(view(&mut cx), View::FileTree, "at a change of {change}");
+    }
 }
 
 #[test]
-fn a_folders_child_starts_its_arrow_where_the_folders_name_starts_at_12_and_16() {
+fn a_folders_child_starts_its_arrow_under_the_folders_icon_at_12_and_16() {
     let mut app = app_with_real_text();
     let repo = testing::repo("sidebar-edges-indent", &[("src/util/lib.rs", "")]);
     let (window, mut cx) = open(&repo, &mut app);
@@ -90,11 +148,11 @@ fn a_folders_child_starts_its_arrow_where_the_folders_name_starts_at_12_and_16()
     wait_for("the folder opens", &mut cx, |cx| {
         entries(&window, cx) == ["src", "src/util"]
     });
-    for change in [0, 4] {
+    for change in SIZE_CHANGES {
         cx.update(|_, cx| settings::set_font_size_change(change, cx));
         assert_eq!(
             bounds("sidebar-arrow-1", &mut cx).left(),
-            bounds("sidebar-name-0", &mut cx).left(),
+            bounds("sidebar-icon-0", &mut cx).left(),
             "at a change of {change}"
         );
     }
@@ -131,27 +189,6 @@ fn a_dragged_entry_is_as_high_as_an_entry_with_its_name_in_the_middle_at_12_and_
         assert!(
             (above - under).abs() <= 0.5,
             "at a change of {change} the name has {above} above it and {under} under it"
-        );
-    }
-}
-
-#[gpui::test]
-fn in_full_screen_the_sidebars_labels_start_where_its_text_starts_at_12_and_16(
-    cx: &mut TestAppContext,
-) {
-    let repo = testing::repo("sidebar-edges-labels", &[("src/a.txt", "a\n")]);
-    let (window, mut cx) = open(&repo, cx);
-    wait_for("the file tree lists the folder", &mut cx, |cx| {
-        entries(&window, cx) == ["src"]
-    });
-    cx.simulate_keystrokes(&crate::test_keys("ctrl-cmd-f"));
-    assert!(cx.update(|window, _| window.is_fullscreen()));
-    for change in [0, 4] {
-        cx.update(|_, cx| settings::set_font_size_change(change, cx));
-        assert_eq!(
-            bounds("sidebar-label-files", &mut cx).left(),
-            bounds("sidebar-arrow-0", &mut cx).left(),
-            "at a change of {change}"
         );
     }
 }
