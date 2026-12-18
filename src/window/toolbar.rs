@@ -1,87 +1,89 @@
-//! The toolbar at the top of the window, from `docs/design.md`, section "Toolbar". This
-//! module is in the shell. It measures the text of the toolbar's items, asks `toolbar::fit`
-//! which of them show and how wide, and draws them.
+//! The Toolbar at the top of the window, from `docs/design.md`, section "Toolbar". This module
+//! is in the shell. It draws the sidebar button, the Palette field and the buttons at the right
+//! end, measures the field's text and the buttons, and asks `toolbar::fit` where the field lies
+//! and what shows.
 
 use std::sync::Arc;
 
 use gpui::{
-    App, Context, Div, FocusHandle, IntoElement, MouseButton, MouseDownEvent, SharedString,
+    AnyElement, App, Context, Div, IntoElement, MouseButton, MouseDownEvent, SharedString,
     Stateful, Window, WindowControlArea, div, prelude::*, px,
 };
 
-use super::{RutaWindow, window_buttons};
-use crate::actions::{CommandPalette, shown_key};
+use super::{RutaWindow, titles, window_buttons};
+use crate::actions::{CommandPalette, ToggleSidebar, shown_key};
 use crate::claude_notifications::{self, offer};
-use crate::command::Platform;
+use crate::command::{Command, Platform};
+use crate::config::KeyLabel;
 use crate::kit;
 use crate::look::{
-    self, BAR_ITEM_GAP, BAR_PART_PADDING, BRANCH_FLOOR, Button, ButtonWeight, FOLDER_FLOOR, Icon,
-    NOTIFICATIONS_PILL_ICON, TEXT_WEIGHT, TOOLBAR_END_INSET, TOOLBAR_INSET, TOOLBAR_INSET_MACOS,
-    TOOLBAR_TEXT_END,
+    self, BAR_GAP, BOX_SPACING, BRANCH_FLOOR, Button, ButtonWeight, CapsOn, FOLDER_FLOOR, Icon,
+    PADDING, PALETTE_FIELD_WIDTH, TEXT_WEIGHT,
 };
-use crate::toolbar::{self, Commands, Fit, Pill, PillWidths, Sizes, ToolbarPress, Wanted};
+use crate::status::Mark;
+use crate::toolbar::{self, ButtonForm, ButtonWidths, Field, Sizes, ToolbarPress, Wanted};
 use crate::updates;
 
 impl RutaWindow {
-    /// The toolbar at the top of the window: the focused terminal's folder in the middle, which
-    /// may reach over the sidebar of `sidebar_width`, and at the right end the update pill, the
-    /// notifications pill and on Windows the window buttons. A press on it moves, maximizes or
-    /// restores the window as `toolbar::press` says.
+    /// The Toolbar at the top of the window: the sidebar button, the Palette field on the
+    /// middle of the grid beside a sidebar of `sidebar_width`, and at the right end the
+    /// Notifications button, the Update button and on Windows the window buttons. A press on
+    /// it moves, maximizes or restores the window as `toolbar::press` says.
     pub(super) fn render_toolbar(
         &self,
         sidebar_width: f32,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let dim = look::hsla(look::theme(cx).dim);
-        let sidebar_shown = self.sidebar_state(cx).shown;
-        let inset = inset(window);
-        // Over the sidebar the middle may reach until its folder starts at the inset.
-        let reach_start = inset - BAR_PART_PADDING;
-        let left_width = if sidebar_shown {
-            sidebar_width.max(reach_start)
-        } else {
-            inset
-        };
         let folder = self.focused_folder_label(cx);
         let branch = self.branch_label(cx).map(Arc::clone);
-        let update_label = updates::offer(cx).map(|offer| SharedString::from(offer.pill_label()));
-        let room = f32::from(window.viewport_size().width) - left_width;
-        let over_sidebar = sidebar_shown.then_some(left_width - reach_start);
-        let fit = measured_fit(
-            Shown {
-                folder: folder.as_deref(),
-                branch: branch.as_deref(),
-                update_label: update_label.as_ref(),
-                offers_claude_notifications: claude_notifications::shows_pill(cx),
-            },
-            room,
-            over_sidebar,
-            &self.focus_handle,
-            window,
-            cx,
-        );
-        // The folder and the branch look alike (`docs/design.md`, Toolbar). `toolbar::fit`
-        // gives each its width, and the flex layout may take a little more off a label whose
-        // measured width is off by a fraction of a pixel.
-        let dim_label = |width: f32| {
-            div()
-                .min_w_0()
-                .max_w(px(width))
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_color(dim)
+        let update_label = updates::offer(cx).map(|offer| SharedString::from(offer.button_label()));
+        let palette_key = shown_key(&CommandPalette, &self.focus_handle, window);
+        let offers_notifications = claude_notifications::shows_button(cx);
+        let viewport = f32::from(window.viewport_size().width);
+        let grid = self.grid_frame(sidebar_width, window, cx).insets();
+        let window_buttons_at_left = has_window_buttons_at_left(window);
+        let control = look::control_height(cx);
+        let sizes = Sizes {
+            grid_middle: (grid.left + viewport - grid.right) / 2.,
+            sidebar_button_end: look::sidebar_button_x(window_buttons_at_left, cx) + control,
+            buttons_end: viewport - window_buttons::width() - BOX_SPACING,
+            field_width: look::scaled(PALETTE_FIELD_WIDTH, cx),
+            spacing: BOX_SPACING,
+            folder_floor: look::scaled(FOLDER_FLOOR, cx),
+            branch_floor: look::scaled(BRANCH_FLOOR, cx),
+            icon: look::icon_size(cx),
+            gap: BAR_GAP,
+            padding: PADDING,
+            key_inset: look::key_caps_inset(cx),
+        };
+        let text_width = |text: &str| look::text_box_width(text, TEXT_WEIGHT, window, cx);
+        let wanted = Wanted {
+            folder: folder.as_deref().map(text_width),
+            branch: branch.as_deref().map(text_width),
+            key: palette_key
+                .as_ref()
+                .map(|key| look::key_caps_width(key, window, cx)),
+            update: update_label
+                .as_ref()
+                .map(|label| update_buttons(label).widths(window, cx)),
+            notifications: offers_notifications.then(|| notifications_button().width(window, cx)),
+        };
+        let fit = toolbar::fit(&wanted, &sizes);
+        let top = (look::toolbar_height(cx) - control) / 2.;
+        let shown = FieldText {
+            folder,
+            branch,
+            key: palette_key.filter(|_| fit.field.is_some_and(|field| field.key)),
         };
         let items = div()
             .flex_1()
             .min_w_0()
             .h_full()
-            .flex()
-            .items_center()
-            .overflow_hidden()
+            .relative()
             // Windows moves the window on a drag of this area and maximizes it on a double
-            // click, where the calls below do nothing. An item that takes a click stops
-            // the event, and Windows leaves that click alone.
+            // click, where the calls below do nothing. A part that takes a click stops the
+            // event, and Windows leaves that click alone.
             .window_control_area(WindowControlArea::Drag)
             .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
                 match toolbar::press(Platform::current(), event.click_count) {
@@ -91,60 +93,35 @@ impl RutaWindow {
                 }
             })
             .child(
-                div()
-                    .flex_none()
-                    .w(px(left_width - fit.over_sidebar.unwrap_or(0.))),
+                self.render_sidebar_button(window, cx)
+                    .absolute()
+                    .top(px(top))
+                    .left(px(look::sidebar_button_x(window_buttons_at_left, cx))),
             )
+            .children(fit.field.map(|field| {
+                Self::render_palette_field(field, shown, &sizes, &wanted, cx)
+                    .absolute()
+                    .top(px(top))
+                    .left(px(field.left))
+            }))
             .child(
                 div()
-                    .flex_1()
-                    .min_w_0()
+                    .absolute()
+                    .top(px(top))
+                    .right(px(BOX_SPACING))
                     .flex()
-                    .items_center()
-                    .map(|middle| match fit.over_sidebar {
-                        Some(_) => middle.justify_start(),
-                        None => middle.justify_center(),
+                    .gap(px(BOX_SPACING))
+                    .when(offers_notifications, |buttons| {
+                        buttons.child(Self::render_notifications_button(cx))
                     })
-                    .gap(px(BAR_ITEM_GAP))
-                    .px(px(BAR_PART_PADDING))
-                    .children(fit.folder.zip(folder).map(|(width, folder)| {
-                        // The end of a path names the folder, so the start gives way.
-                        dim_label(width)
-                            .text_ellipsis_start()
-                            .debug_selector(|| "toolbar-folder".into())
-                            .child(folder)
-                    }))
-                    .children(fit.branch.zip(branch).map(|(width, branch)| {
-                        dim_label(width)
-                            .text_ellipsis()
-                            .debug_selector(|| "toolbar-branch".into())
-                            .child(SharedString::from(branch))
-                    }))
-                    .children(self.render_commands_label(fit.commands, window, cx)),
-            )
-            .when(!fit.shows_pill(), |items| items.pr(px(TOOLBAR_TEXT_END)))
-            .when(fit.shows_pill(), |items| {
-                items.child(
-                    div()
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(px(BAR_ITEM_GAP))
-                        .pl(px(BAR_PART_PADDING))
-                        .mr(px(TOOLBAR_END_INSET))
-                        .children(
-                            update_label
-                                .zip(fit.update)
-                                .map(|(label, pill)| Self::render_update_pill(label, pill, cx)),
-                        )
-                        .children(
-                            fit.claude_notifications
-                                .map(|pill| Self::render_claude_notifications_pill(pill, cx)),
-                        ),
-                )
-            });
-        // The buttons are beside the drag area and not in it, because Windows takes the first
-        // control area under the pointer in the order GPUI paints them.
+                    .children(
+                        update_label
+                            .zip(fit.update)
+                            .map(|(label, form)| Self::render_update_button(label, form, cx)),
+                    ),
+            );
+        // The window buttons are beside the drag area and not in it, because Windows takes the
+        // first control area under the pointer in the order GPUI paints them.
         div()
             .debug_selector(|| "toolbar".into())
             .flex_none()
@@ -157,68 +134,161 @@ impl RutaWindow {
             })
     }
 
-    /// The "Commands" label of the toolbar, with the palette's key while `commands` keeps it.
-    /// A click on it opens the command palette.
-    fn render_commands_label(
-        &self,
-        commands: Commands,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement> {
-        let key = match commands {
-            Commands::WithKey => shown_key(&CommandPalette, &self.focus_handle, window),
-            Commands::WithoutKey => None,
-            Commands::Hidden => return None,
+    /// The sidebar button, which shows and hides the sidebar as its key does. Its tooltip names
+    /// the command and its key.
+    fn render_sidebar_button(&self, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let key = shown_key(&ToggleSidebar, &self.focus_handle, window);
+        let text: SharedString = match key {
+            Some(key) => format!("{}  {}", Command::ToggleSidebar.label(), key.as_str()).into(),
+            None => Command::ToggleSidebar.label().into(),
         };
-        let label = look::action_label("Commands", key.as_ref(), look::theme(cx), cx)
-            .debug_selector(|| "commands-label".into());
-        Some(Self::opens_palette(label, cx))
+        Button::icon_only(ButtonWeight::Plain, Icon::Sidebar)
+            .render(cx)
+            .id("sidebar-button")
+            .debug_selector(|| "sidebar-button".into())
+            .tooltip(move |window, cx| kit::tooltip(text.clone(), window, cx))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, _, window, cx| {
+                    // The toolbar under the button would start to move the window.
+                    cx.stop_propagation();
+                    window.dispatch_action(Box::new(ToggleSidebar), cx);
+                }),
+            )
     }
 
-    /// A button at the right end of the toolbar: `buttons` with its label or, as `pill` says,
+    /// The Palette field as `field` places it: the folder and the branch of `shown` in its
+    /// middle and the palette's key at its right end. A click on it opens the command palette.
+    fn render_palette_field(
+        field: Field,
+        shown: FieldText,
+        sizes: &Sizes,
+        wanted: &Wanted,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let dim = look::hsla(look::theme(cx).dim);
+        // `toolbar::fit` gives each text its width, and the flex layout may take a little more
+        // off a text whose measured width is off by a fraction of a pixel.
+        let text = |width: f32| {
+            div()
+                .min_w_0()
+                .max_w(px(width))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_color(dim)
+        };
+        let part = |shown: Icon, text: Div| {
+            div()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(px(BAR_GAP))
+                .child(look::parts::icon(shown, dim, cx))
+                .child(text)
+        };
+        let side = if field.key {
+            sizes.key_inset + wanted.key.unwrap_or(0.) + sizes.gap
+        } else {
+            sizes.padding
+        };
+        let FieldText {
+            folder,
+            branch,
+            key,
+        } = shown;
+        let field_box = look::parts::field(cx)
+            .debug_selector(|| "palette-field".into())
+            .relative()
+            .w(px(field.width))
+            .overflow_hidden()
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(BAR_GAP))
+            .px(px(side))
+            .children(field.folder.zip(folder).map(|(width, folder)| {
+                // The end of a path names the folder, so the start gives way.
+                part(
+                    Icon::Folder,
+                    text(width)
+                        .text_ellipsis_start()
+                        .debug_selector(|| "palette-field-folder".into())
+                        .child(folder),
+                )
+            }))
+            .children(field.branch.zip(branch).map(|(width, branch)| {
+                part(
+                    Icon::Branch,
+                    text(width)
+                        .text_ellipsis()
+                        .debug_selector(|| "palette-field-branch".into())
+                        .child(SharedString::from(branch)),
+                )
+            }))
+            .children(key.map(|key| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .right(px(sizes.key_inset))
+                    .flex()
+                    .items_center()
+                    .child(
+                        look::key_caps(&key, CapsOn::Surface, cx)
+                            .debug_selector(|| "palette-field-key".into()),
+                    )
+            }));
+        Self::opens_palette(field_box, cx)
+    }
+
+    /// A button at the right end of the Toolbar: `buttons` with its label or, as `form` says,
     /// with its icon and `label` in a tooltip. The caller adds what a click does, which stops
-    /// the toolbar under the button from moving the window.
-    pub(super) fn render_pill(
+    /// the Toolbar under the button from moving the window.
+    pub(super) fn render_toolbar_button(
         id: &'static str,
         label: SharedString,
-        buttons: &PillButtons,
-        pill: Pill,
+        buttons: &ToolbarButtons,
+        form: ButtonForm,
         cx: &App,
     ) -> Stateful<Div> {
-        let shown = match pill {
-            Pill::Label => &buttons.label,
-            Pill::Icon => &buttons.icon,
+        let shown = match form {
+            ButtonForm::Label => &buttons.label,
+            ButtonForm::Icon => &buttons.icon,
         };
         div()
             .id(id)
             .flex_none()
             .child(shown.render(cx).debug_selector(move || id.into()))
-            .when(pill == Pill::Icon, |element| {
+            .when(form == ButtonForm::Icon, |element| {
                 element.tooltip(move |window, cx| kit::tooltip(label.clone(), window, cx))
             })
     }
 
-    /// The notifications pill, which offers to turn on Claude Code's notifications in Ruta. A
-    /// click on it asks the palette command's question (`docs/design.md`, Claude Code's
-    /// notifications).
-    fn render_claude_notifications_pill(pill: Pill, cx: &mut Context<Self>) -> impl IntoElement {
-        Self::render_pill(
-            "notifications-pill",
-            offer::LABEL.into(),
-            &notifications_buttons(),
-            pill,
-            cx,
-        )
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|_, _, window, cx| {
-                cx.stop_propagation();
-                claude_notifications::ask(window, cx);
-            }),
-        )
+    /// The Notifications button, which offers to turn on Claude Code's notifications in Ruta.
+    /// It shows the attention mark, with its label in a tooltip. A click on it asks the palette
+    /// command's question (`docs/design.md`, Claude Code's notifications).
+    fn render_notifications_button(cx: &mut Context<Self>) -> impl IntoElement {
+        let mark: AnyElement = titles::render_mark(Mark::Attention, look::theme(cx));
+        div()
+            .id("notifications-button")
+            .flex_none()
+            .child(
+                notifications_button()
+                    .render(cx)
+                    .debug_selector(|| "notifications-button".into())
+                    .child(mark),
+            )
+            .tooltip(|window, cx| kit::tooltip(offer::LABEL.into(), window, cx))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, _, window, cx| {
+                    cx.stop_propagation();
+                    claude_notifications::ask(window, cx);
+                }),
+            )
     }
 
-    /// `element`, which a click opens the command palette from: the "Commands" label and the
+    /// `element`, which a click opens the command palette from: the Palette field and the
     /// "+N" entry of the Shelf.
     pub(super) fn opens_palette(element: Div, cx: &mut Context<Self>) -> Div {
         element.on_mouse_down(
@@ -232,108 +302,47 @@ impl RutaWindow {
     }
 }
 
-/// The two forms of a button at the right end of the toolbar: with its label, and with only
+/// The text that the Palette field may show: the focused terminal's folder, its branch, and
+/// the palette's key while the field keeps it.
+struct FieldText {
+    folder: Option<String>,
+    branch: Option<Arc<str>>,
+    key: Option<KeyLabel>,
+}
+
+/// The two forms of a button at the right end of the Toolbar: with its label, and with only
 /// its icon.
-pub(super) struct PillButtons {
+pub(super) struct ToolbarButtons {
     pub(super) label: Button<'static>,
     pub(super) icon: Button<'static>,
 }
 
-impl PillButtons {
+impl ToolbarButtons {
     /// The widths of the two forms.
-    fn widths(&self, window: &Window, cx: &App) -> PillWidths {
-        PillWidths {
+    fn widths(&self, window: &Window, cx: &App) -> ButtonWidths {
+        ButtonWidths {
             label: self.label.width(window, cx),
             icon: self.icon.width(window, cx),
         }
     }
 }
 
-/// The update button, tinted with the accent, with `label` such as "Update 0.7.4"
+/// The Update button, tinted with the accent, with `label` such as "Update 0.7.4"
 /// (`docs/design.md`, Updates).
-pub(super) fn update_buttons(label: &SharedString) -> PillButtons {
-    PillButtons {
+pub(super) fn update_buttons(label: &SharedString) -> ToolbarButtons {
+    ToolbarButtons {
         label: Button::new(ButtonWeight::Tinted, label.clone()).with_icon(Icon::Get),
         icon: Button::icon_only(ButtonWeight::Tinted, Icon::Get),
     }
 }
 
-/// The notifications button, gray, which shows the dot of the attention mark in place of its
-/// label.
-fn notifications_buttons() -> PillButtons {
-    PillButtons {
-        label: Button::new(ButtonWeight::Gray, offer::LABEL),
-        icon: Button::new(ButtonWeight::Gray, NOTIFICATIONS_PILL_ICON),
-    }
+/// The Notifications button: a gray square that holds the attention mark.
+fn notifications_button() -> Button<'static> {
+    Button::square(ButtonWeight::Gray)
 }
 
 /// Whether the system draws the window buttons at the toolbar's left end: on macOS, out of
 /// full screen.
 pub(super) fn has_window_buttons_at_left(window: &Window) -> bool {
     cfg!(target_os = "macos") && !window.is_fullscreen()
-}
-
-/// Where the toolbar's content starts from the window's left edge: after the window buttons
-/// on macOS, which full screen hides.
-pub(super) fn inset(window: &Window) -> f32 {
-    if has_window_buttons_at_left(window) {
-        TOOLBAR_INSET_MACOS
-    } else {
-        TOOLBAR_INSET
-    }
-}
-
-/// The toolbar's items that may show.
-#[derive(Clone, Copy)]
-struct Shown<'a> {
-    folder: Option<&'a str>,
-    branch: Option<&'a str>,
-    update_label: Option<&'a SharedString>,
-    offers_claude_notifications: bool,
-}
-
-/// What the toolbar shows of `shown` in `room`, the width right of the sidebar, and
-/// `over_sidebar`, the width over the sidebar that the middle may take or `None` while the
-/// sidebar hides, from the measured widths of its items, with the keys that bind in the
-/// element of `within`.
-fn measured_fit(
-    shown: Shown,
-    room: f32,
-    over_sidebar: Option<f32>,
-    within: &FocusHandle,
-    window: &Window,
-    cx: &Context<RutaWindow>,
-) -> Fit {
-    let Shown {
-        folder,
-        branch,
-        update_label,
-        offers_claude_notifications,
-    } = shown;
-    let width = |text: &str| look::text_box_width(text, TEXT_WEIGHT, window, cx);
-    let key_width =
-        |key: Option<crate::config::KeyLabel>| look::key_width(key.as_ref(), window, cx);
-    let wanted = Wanted {
-        folder: folder.map(width),
-        branch: branch.map(width),
-        commands: width("Commands"),
-        commands_key: key_width(shown_key(&CommandPalette, within, window)),
-        update: update_label.map(|label| update_buttons(label).widths(window, cx)),
-        claude_notifications: offers_claude_notifications
-            .then(|| notifications_buttons().widths(window, cx)),
-    };
-    let sizes = Sizes {
-        room,
-        over_sidebar,
-        window_buttons: window_buttons::width(),
-        folder_floor: look::scaled(FOLDER_FLOOR, cx),
-        branch_floor: look::scaled(BRANCH_FLOOR, cx),
-        gap: BAR_ITEM_GAP,
-        middle_padding: 2. * BAR_PART_PADDING,
-        pill_gap: BAR_ITEM_GAP,
-        pills_start: BAR_PART_PADDING,
-        pills_end: TOOLBAR_END_INSET,
-        text_end: TOOLBAR_TEXT_END,
-    };
-    toolbar::fit(&wanted, &sizes)
 }

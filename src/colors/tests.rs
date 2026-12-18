@@ -255,6 +255,24 @@ fn the_text_on_the_accent_is_white_in_light_mode_and_the_windows_background_in_d
     assert_eq!(dark.on_accent(), dark.window_background);
 }
 
+/// A dark theme with a dark accent, where white reads on the accent and the window's dark
+/// background doesn't, and a light theme with a pale accent, where the window's gray reads
+/// better than white (`docs/design.md`, Look).
+#[test]
+fn the_text_on_the_accent_is_white_or_the_windows_background_whichever_has_more_contrast() {
+    let dark = Theme {
+        accent: rgb(0x0a3069),
+        ..Theme::dark()
+    };
+    assert_eq!(dark.on_accent(), rgb(0xffffff));
+    let light = Theme {
+        window_background: rgb(0x9a9a9a),
+        accent: rgb(0xffffaa),
+        ..Theme::light()
+    };
+    assert_eq!(light.on_accent(), rgb(0x9a9a9a));
+}
+
 #[test]
 fn the_brighter_of_the_box_and_the_text_draws_a_switchs_knob() {
     let light = Theme::light();

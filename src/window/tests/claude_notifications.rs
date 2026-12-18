@@ -1,10 +1,10 @@
-//! The palette's command and the notifications pill that add Ruta's Notification hook to
+//! The palette's command and the Notifications button that add Ruta's Notification hook to
 //! Claude Code's settings, run against a settings file in a scratch folder (`docs/design.md`,
 //! Claude Code's notifications).
 
 use super::*;
 use crate::claude_notifications;
-use crate::claude_notifications::testing::{pill_is_drawn, run_claude, run_program};
+use crate::claude_notifications::testing::{button_is_drawn, run_claude, run_program};
 use crate::claude_settings::{self, Reading};
 
 pub(super) const LABEL: &str = "Turn on Claude Code's notifications in Ruta";
@@ -113,24 +113,24 @@ fn a_value_the_user_chose_gets_no_command(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_bell_set_before_gets_no_command_or_pill_and_the_file_stays_as_it_is(
+fn the_bell_set_before_gets_no_command_or_button_and_the_file_stays_as_it_is(
     cx: &mut TestAppContext,
 ) {
     let text = r#"{"preferredNotifChannel": "terminal_bell"}"#;
     let (window, mut cx, path) = open_with_settings("claude-notifications-bell", text, cx);
     assert!(!palette_offers(&window, &mut cx));
     run_claude(window, &path, &mut cx);
-    assert!(!pill_is_drawn(&mut cx));
+    assert!(!button_is_drawn(&mut cx));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
 }
 
 #[gpui::test]
-fn a_file_with_ruta_s_hook_gets_no_command_or_pill(cx: &mut TestAppContext) {
+fn a_file_with_ruta_s_hook_gets_no_command_or_button(cx: &mut TestAppContext) {
     let text = claude_settings::hooked(Some(r#"{"theme": "dark"}"#)).unwrap();
     let (window, mut cx, path) = open_with_settings("claude-notifications-hooked", &text, cx);
     assert!(!palette_offers(&window, &mut cx));
     run_claude(window, &path, &mut cx);
-    assert!(!pill_is_drawn(&mut cx));
+    assert!(!button_is_drawn(&mut cx));
 }
 
 #[gpui::test]
@@ -204,44 +204,44 @@ fn a_file_that_can_t_be_read_at_launch_shows_in_the_problems_box_and_gets_no_com
 }
 
 #[gpui::test]
-fn the_pill_shows_once_a_terminal_runs_claude_and_the_file_lacks_the_key_and_the_hook(
+fn the_button_shows_once_a_terminal_runs_claude_and_the_file_lacks_the_key_and_the_hook(
     cx: &mut TestAppContext,
 ) {
     let (window, mut cx, path) =
-        open_with_settings("notifications-pill", "{\"theme\": \"dark\"}", cx);
-    assert!(!pill_is_drawn(&mut cx));
+        open_with_settings("notifications-button", "{\"theme\": \"dark\"}", cx);
+    assert!(!button_is_drawn(&mut cx));
     run_claude(window, &path, &mut cx);
-    assert!(pill_is_drawn(&mut cx));
+    assert!(button_is_drawn(&mut cx));
 }
 
 #[gpui::test]
-fn a_value_the_user_chose_gets_no_pill(cx: &mut TestAppContext) {
+fn a_value_the_user_chose_gets_no_button(cx: &mut TestAppContext) {
     let (window, mut cx, path) = open_with_settings(
-        "notifications-pill-chosen",
+        "notifications-button-chosen",
         r#"{"preferredNotifChannel": "iterm2"}"#,
         cx,
     );
     run_claude(window, &path, &mut cx);
-    assert!(!pill_is_drawn(&mut cx));
+    assert!(!button_is_drawn(&mut cx));
 }
 
 #[gpui::test]
-fn the_pill_shows_for_claude_code_named_after_its_version(cx: &mut TestAppContext) {
+fn the_button_shows_for_claude_code_named_after_its_version(cx: &mut TestAppContext) {
     // The installer links `claude` to the program file `claude/versions/<version>`, and macOS
     // names the process after the file (`docs/facts.md`, Claude Code in Ruta and in tests).
-    let (window, mut cx, path) = open_with_settings("notifications-pill-version", "{}", cx);
+    let (window, mut cx, path) = open_with_settings("notifications-button-version", "{}", cx);
     let folder = path.parent().unwrap();
     run_program(window, &folder.join("2.1.335"), &mut cx);
-    assert!(!pill_is_drawn(&mut cx));
+    assert!(!button_is_drawn(&mut cx));
     press("ctrl-c", &mut cx);
     let program = folder.join("share/claude/versions/2.1.336");
     run_program(window, &program, &mut cx);
-    assert!(pill_is_drawn(&mut cx));
+    assert!(button_is_drawn(&mut cx));
 }
 
-/// Clicks the pill and answers its question, which is the palette command's, with `answer`.
-fn click_pill_and_answer(answer: &str, cx: &mut VisualTestContext) {
-    click("notifications-pill", 1, cx);
+/// Clicks the button and answers its question, which is the palette command's, with `answer`.
+fn click_button_and_answer(answer: &str, cx: &mut VisualTestContext) {
+    click("notifications-button", 1, cx);
     assert_eq!(
         cx.pending_prompt().map(|(question, _)| question),
         Some(QUESTION.into())
@@ -251,22 +251,22 @@ fn click_pill_and_answer(answer: &str, cx: &mut VisualTestContext) {
 }
 
 /// A window whose settings file lacks the key, with `claude` running in its focused terminal
-/// and the pill in its toolbar.
-fn window_with_pill(
+/// and the button in its toolbar.
+fn window_with_button(
     name: &str,
     cx: &mut TestAppContext,
 ) -> (WindowHandle<RutaWindow>, VisualTestContext, PathBuf) {
     let (window, mut cx, path) = open_with_settings(name, "{}", cx);
     run_claude(window, &path, &mut cx);
-    assert!(pill_is_drawn(&mut cx));
+    assert!(button_is_drawn(&mut cx));
     (window, cx, path)
 }
 
 #[gpui::test]
-fn not_now_on_the_pill_hides_it_for_good_and_the_command_stays(cx: &mut TestAppContext) {
-    let (window, mut cx, path) = window_with_pill("notifications-pill-not-now", cx);
-    click_pill_and_answer("Not now", &mut cx);
-    assert!(!pill_is_drawn(&mut cx));
+fn not_now_on_the_button_hides_it_for_good_and_the_command_stays(cx: &mut TestAppContext) {
+    let (window, mut cx, path) = window_with_button("notifications-button-not-now", cx);
+    click_button_and_answer("Not now", &mut cx);
+    assert!(!button_is_drawn(&mut cx));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}");
     press("ctrl-c", &mut cx);
     let id = focused(&window, &mut cx);
@@ -274,40 +274,40 @@ fn not_now_on_the_pill_hides_it_for_good_and_the_command_stays(cx: &mut TestAppC
         title(&window, id, cx) != "claude"
     });
     run_claude(window, &path, &mut cx);
-    assert!(!pill_is_drawn(&mut cx));
+    assert!(!button_is_drawn(&mut cx));
     assert!(palette_offers(&window, &mut cx));
 }
 
 #[gpui::test]
-fn turn_on_on_the_pill_hides_it_once_the_file_has_the_hook(cx: &mut TestAppContext) {
-    let (_window, mut cx, path) = window_with_pill("notifications-pill-on", cx);
-    click_pill_and_answer("Turn on", &mut cx);
-    assert!(!pill_is_drawn(&mut cx));
+fn turn_on_on_the_button_hides_it_once_the_file_has_the_hook(cx: &mut TestAppContext) {
+    let (_window, mut cx, path) = window_with_button("notifications-button-on", cx);
+    click_button_and_answer("Turn on", &mut cx);
+    assert!(!button_is_drawn(&mut cx));
     assert_eq!(reading(&path), Reading::Hooked);
 }
 
 #[gpui::test]
-fn a_key_set_by_hand_hides_the_pill_when_a_terminal_next_starts_claude(cx: &mut TestAppContext) {
-    let (window, mut cx, path) = window_with_pill("notifications-pill-by-hand", cx);
+fn a_key_set_by_hand_hides_the_button_when_a_terminal_next_starts_claude(cx: &mut TestAppContext) {
+    let (window, mut cx, path) = window_with_button("notifications-button-by-hand", cx);
     std::fs::write(&path, r#"{"preferredNotifChannel": "terminal_bell"}"#).unwrap();
     press("ctrl-c", &mut cx);
     let id = focused(&window, &mut cx);
     wait_for("claude ends", &mut cx, |cx| {
         title(&window, id, cx) != "claude"
     });
-    assert!(pill_is_drawn(&mut cx));
+    assert!(button_is_drawn(&mut cx));
     run_claude(window, &path, &mut cx);
-    assert!(!pill_is_drawn(&mut cx));
+    assert!(!button_is_drawn(&mut cx));
 }
 
 #[gpui::test]
-fn the_pill_waits_for_the_read_that_claude_code_starts(cx: &mut TestAppContext) {
-    let (_window, mut cx, path) = open_with_settings("notifications-pill-waits", "{}", cx);
+fn the_button_waits_for_the_read_that_claude_code_starts(cx: &mut TestAppContext) {
+    let (_window, mut cx, path) = open_with_settings("notifications-button-waits", "{}", cx);
     std::fs::write(&path, r#"{"preferredNotifChannel": "terminal_bell"}"#).unwrap();
-    // The window would draw the pill from what the read at launch found.
+    // The window would draw the button from what the read at launch found.
     cx.update(|_, cx| {
         claude_notifications::claude_code_started(cx);
-        assert!(!claude_notifications::shows_pill(cx));
+        assert!(!claude_notifications::shows_button(cx));
     });
-    assert!(!pill_is_drawn(&mut cx));
+    assert!(!button_is_drawn(&mut cx));
 }

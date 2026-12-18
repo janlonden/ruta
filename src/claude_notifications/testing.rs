@@ -1,6 +1,6 @@
 //! What the window tests and the tests of the app's windows share about Claude Code's
 //! notifications: a program with Claude Code's name in a terminal, and whether the
-//! notifications pill is drawn. This
+//! Notifications button is drawn. This
 //! module is compiled only for tests.
 
 use std::cell::RefCell;
@@ -64,8 +64,8 @@ pub(crate) fn run_claude(
     run_program(window, &program, cx);
 }
 
-/// Whether the toolbar of the window of `cx` shows the notifications pill.
-pub(crate) fn pill_is_drawn(cx: &mut VisualTestContext) -> bool {
+/// Whether the toolbar of the window of `cx` shows the Notifications button.
+pub(crate) fn button_is_drawn(cx: &mut VisualTestContext) -> bool {
     cx.run_until_parked();
-    cx.debug_bounds("notifications-pill").is_some()
+    cx.debug_bounds("notifications-button").is_some()
 }

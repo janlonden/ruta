@@ -22,8 +22,8 @@ pub(crate) struct Update {
 }
 
 impl Update {
-    /// The update pill's label, such as "Update 0.4.0".
-    pub(crate) fn pill_label(&self) -> String {
+    /// The Update button's label, such as "Update 0.4.0".
+    pub(crate) fn button_label(&self) -> String {
         format!("Update {}", self.version)
     }
 
@@ -48,7 +48,7 @@ impl Update {
     }
 }
 
-/// What the update pill and the palette offer.
+/// What the Update button and the palette offer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Offer<'a> {
     /// The install of this Update.
@@ -59,10 +59,10 @@ pub(crate) enum Offer<'a> {
 }
 
 impl<'a> Offer<'a> {
-    /// The update pill's label, such as "Update 0.4.0" or "Restart Ruta".
-    pub(crate) fn pill_label(&self) -> String {
+    /// The Update button's label, such as "Update 0.4.0" or "Restart Ruta".
+    pub(crate) fn button_label(&self) -> String {
         match self {
-            Offer::Install(update) => update.pill_label(),
+            Offer::Install(update) => update.button_label(),
             Offer::Restart(_) => restart_label(),
         }
     }
@@ -75,7 +75,7 @@ impl<'a> Offer<'a> {
         }
     }
 
-    /// What a click on the update pill or the palette's entry of this offer runs.
+    /// What a click on the Update button or the palette's entry of this offer runs.
     pub(crate) fn target(&self) -> Target {
         match self {
             Offer::Install(_) => Target::InstallUpdate,
@@ -108,7 +108,7 @@ pub(crate) fn offer(
     }
 }
 
-/// The update pill's label and the palette's entry once the program file changed.
+/// The Update button's label and the palette's entry once the program file changed.
 pub(crate) fn restart_label() -> String {
     format!("Restart {APP_NAME}")
 }

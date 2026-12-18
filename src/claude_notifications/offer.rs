@@ -7,10 +7,10 @@ use std::path::Path;
 
 use crate::claude_settings::Reading;
 
-/// The name of the palette's command and the label of the notifications pill.
+/// The name of the palette's command and the label of the Notifications button.
 pub(crate) const LABEL: &str = "Turn on Claude Code's notifications in Ruta";
 
-/// The question that the command and the notifications pill ask before Ruta writes the file.
+/// The question that the command and the Notifications button ask before Ruta writes the file.
 pub(crate) const QUESTION: &str =
     "Claude Code doesn't tell Ruta when it waits for you. Add a hook to its settings so it does?";
 
@@ -22,7 +22,7 @@ pub(crate) const DETAIL: &str = "The hook does nothing outside Ruta.";
 pub(crate) enum Answer {
     /// Writes the file.
     TurnOn,
-    /// Writes nothing and hides the notifications pill for good.
+    /// Writes nothing and hides the Notifications button for good.
     NotNow,
 }
 
@@ -71,7 +71,7 @@ pub(crate) fn is_claude_code(command: &str, program: Option<&Path>) -> bool {
 }
 
 /// What Ruta knows about the offer: what the settings file said, why the hook wasn't added,
-/// and whether the notifications pill may show.
+/// and whether the Notifications button may show.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Offer {
     /// `None` until the first read ends.
@@ -79,9 +79,9 @@ pub(crate) struct Offer {
     /// The line that the problems box shows under `problem_heading`.
     problem: Option<String>,
     /// Whether a terminal has run Claude Code since the launch, which brings the notifications
-    /// pill.
+    /// button.
     claude_code_seen: bool,
-    /// Whether the user answered "Not now", which hides the notifications pill for good.
+    /// Whether the user answered "Not now", which hides the Notifications button for good.
     declined: bool,
 }
 
@@ -169,8 +169,8 @@ impl Offer {
         self.reading == Some(Reading::Offer)
     }
 
-    /// Whether the toolbar shows the notifications pill.
-    pub(crate) fn shows_pill(&self) -> bool {
+    /// Whether the toolbar shows the Notifications button.
+    pub(crate) fn shows_button(&self) -> bool {
         self.claude_code_seen && !self.declined && self.is_offered()
     }
 
