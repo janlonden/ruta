@@ -2,7 +2,8 @@
 //! module is in the pure core. The saved width counts characters, so it keeps its number of
 //! characters when the font size changes.
 
-/// The narrowest sidebar, in characters, unless the toolbar's labels need more.
+/// The narrowest sidebar, in characters, unless the buttons at the toolbar's left end need
+/// more.
 const MIN_CHARACTERS: u16 = 20;
 
 /// What the sidebar's width depends on, in pixels at the font size.
@@ -12,9 +13,9 @@ pub(crate) struct Room {
     pub(crate) character: f32,
     /// The default width.
     pub(crate) default: f32,
-    /// Where the toolbar's two labels above the sidebar end while the number of changed files
-    /// has one digit, from the window's left edge.
-    pub(crate) labels: f32,
+    /// The space that the window buttons and the sidebar button take at the toolbar's left
+    /// end, from the window's left edge.
+    pub(crate) buttons: f32,
     /// The window's width.
     pub(crate) window: f32,
 }
@@ -40,11 +41,10 @@ pub(crate) fn dragged(x: f32, room: Room) -> u16 {
 }
 
 impl Room {
-    /// The least width: 20 characters, or the width the toolbar's labels need. Half the window
-    /// wins over it, so the labels reach over the grid when half the window is narrower than
-    /// they need.
+    /// The least width: 20 characters, or the space the buttons take. Half the window wins
+    /// over it.
     fn narrowest(self) -> f32 {
-        (f32::from(MIN_CHARACTERS) * self.character).max(self.labels)
+        (f32::from(MIN_CHARACTERS) * self.character).max(self.buttons)
     }
 
     /// The most width: half the window.

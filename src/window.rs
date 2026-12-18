@@ -507,7 +507,7 @@ impl RutaWindow {
 
     /// The size of the grid in pixels, as `render` lays it out.
     fn grid_size_on_screen(&self, window: &Window, cx: &App) -> gpui::Size<Pixels> {
-        self.grid_frame(self.sidebar_widths(window, cx).0, cx)
+        self.grid_frame(self.sidebar_width(window, cx), cx)
             .grid_size(window.viewport_size())
     }
 
@@ -1088,10 +1088,9 @@ impl RutaWindow {
             .into_any_element()
     }
 
-    /// The palette, the file search, the search in files or the welcome near the top of the
-    /// grid, in the middle of the grid that lies `grid` from the window's edges. It keeps the
-    /// sheet's margin under the toolbar and from each side of the grid, as the settings sheet
-    /// does. The grid's top lies a gap above the toolbar's bottom. A click beside it closes it, also a click on the sidebar.
+    /// The palette, the file search, the search in files or the welcome at the place of a list,
+    /// `at_list_place`, in the grid that lies `grid` from the window's edges. A click beside it
+    /// closes it, also a click on the sidebar.
     fn render_list_over_grid(
         &self,
         grid: Edges<f32>,
@@ -1100,14 +1099,10 @@ impl RutaWindow {
         let Drawn::List(view) = self.drawn_box(cx)? else {
             return None;
         };
-        Some(deferred(
-            Self::backdrop(div().max_w_full().child(view), Self::click_outside_box, cx)
-                .flex()
-                .justify_center()
-                .pt(px(grid.top + GAP + SHEET_MARGIN))
-                .pl(px(grid.left + SHEET_MARGIN))
-                .pr(px(grid.right + SHEET_MARGIN)),
-        ))
+        Some(deferred(at_list_place(
+            Self::backdrop(div().max_w_full().child(view), Self::click_outside_box, cx),
+            grid,
+        )))
     }
 
     /// A layer over the whole window with a box over the grid on it. A press of any mouse
@@ -1184,6 +1179,31 @@ impl RutaWindow {
     }
 }
 
+/// How far the grid of `window` lies from the window's edges, or no inset for a window that
+/// isn't a Ruta window.
+pub(crate) fn grid_insets(window: &Window, cx: &App) -> Edges<f32> {
+    window
+        .root::<RutaWindow>()
+        .flatten()
+        .map_or_else(Edges::default, |root| {
+            let this = root.read(cx);
+            this.grid_frame(this.sidebar_width(window, cx), cx).insets()
+        })
+}
+
+/// `layer` over the whole window with its child in the middle of the grid that lies `grid` from
+/// the window's edges, the sheet's margin under the toolbar and at least the sheet's margin from
+/// each side of the grid. The grid's top lies a gap above the toolbar's bottom. The palette and
+/// the boxes drawn like it lie here (`docs/design.md`, Look).
+pub(crate) fn at_list_place(layer: Div, grid: Edges<f32>) -> Div {
+    layer
+        .flex()
+        .justify_center()
+        .pt(px(grid.top + GAP + SHEET_MARGIN))
+        .pl(px(grid.left + SHEET_MARGIN))
+        .pr(px(grid.right + SHEET_MARGIN))
+}
+
 /// Puts the middle of the macOS window buttons on the toolbar's middle, which moves with the
 /// font size (`docs/design.md`, Look). The other platforms have no system buttons over the
 /// toolbar.
@@ -1250,7 +1270,7 @@ impl Render for RutaWindow {
             .map(|(id, rect)| self.render_terminal(id, rect, cx))
             .collect();
         let can_drag = self.arrangement.can_drag();
-        let (sidebar_width, labels_width) = self.sidebar_widths(window, cx);
+        let sidebar_width = self.sidebar_width(window, cx);
         let grid_frame = self.grid_frame(sidebar_width, cx);
         let grid_padding = grid_frame.padding();
         let shelf_width = f32::from(grid_frame.grid_size(window.viewport_size()).width) - 2. * GAP;
@@ -1268,7 +1288,7 @@ impl Render for RutaWindow {
             .map(|root| look::root_text(root, cx))
             .flex()
             .flex_col()
-            .child(self.render_toolbar(labels_width, window, cx))
+            .child(self.render_toolbar(sidebar_width, window, cx))
             .child(
                 div()
                     .flex_1()

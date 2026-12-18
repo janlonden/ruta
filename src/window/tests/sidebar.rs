@@ -415,18 +415,6 @@ fn typing_rea_in_the_file_tree_selects_the_readme(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_click_on_a_label_switches_the_view(cx: &mut TestAppContext) {
-    let repo = testing::repo("sidebar-click", &[("a.txt", "a\n")]);
-    let (window, mut cx) = open(&repo, cx);
-    let label = cx.debug_bounds("sidebar-label-changes").unwrap();
-    cx.simulate_click(label.center(), gpui::Modifiers::default());
-    assert_eq!(state(&window, &mut cx).view, View::ChangesList);
-    let label = cx.debug_bounds("sidebar-label-files").unwrap();
-    cx.simulate_click(label.center(), gpui::Modifiers::default());
-    assert_eq!(state(&window, &mut cx).view, View::FileTree);
-}
-
-#[gpui::test]
 fn enter_on_a_change_opens_its_diff_and_esc_walks_back_to_the_terminal(cx: &mut TestAppContext) {
     let repo = testing::repo("files-diff", &[("a.txt", "a\n")]);
     write(&repo, "a.txt", "a\nb\n");
@@ -629,6 +617,10 @@ mod screenshots {
     const SIDEBAR: Range<f32> = 4.0..258.0;
     const GRID: Range<f32> = 266.0..714.0;
     const HEIGHT: Range<f32> = 44.0..354.0;
+    /// The sidebar's switch, a control high at the first terminal's top.
+    const SWITCH: Range<f32> = 44.0..72.0;
+    /// The sidebar's entries, under the switch.
+    const ENTRIES: Range<f32> = 76.0..354.0;
 
     fn has_changes(this: &RutaWindow, cx: &App) -> bool {
         this.sidebar(cx).changed_files() > 0
@@ -640,7 +632,7 @@ mod screenshots {
     }
 
     #[test]
-    fn the_toolbar_has_only_the_two_labels_above_the_sidebar() {
+    fn the_sidebar_has_its_switch_at_its_top_and_the_toolbar_nothing_above_it() {
         let repo = testing::repo("shot-heading", &[("a.txt", "a\n")]);
         let (mut cx, window) = screenshot_window_with_sidebar(&repo);
         wait_until("the sidebar finds the root", &mut cx, window, |this, cx| {
@@ -649,19 +641,13 @@ mod screenshots {
         let image = screenshot(&mut cx, window);
         dump(&image, "sidebar-heading");
         let theme = Theme::light();
-        // "Files" and "Changes 0" end before x = 220 on macOS, where they start right of the
-        // system's three buttons, and earlier on Linux. The folder starts right of the sidebar.
-        let right_end = 225.0..255.0;
+        // The folder starts right of the sidebar, and the system draws the window buttons
+        // on macOS, which the screenshot leaves out.
         let toolbar = 4.0..36.0;
         let not_background = |pixel| pixel != theme.window_background;
-        assert!(!area_has(
-            &image,
-            right_end,
-            toolbar.clone(),
-            not_background
-        ));
-        // The current label has the text color.
-        assert!(area_has(&image, 10.0..200.0, toolbar, is(theme.foreground)));
+        assert!(!area_has(&image, SIDEBAR, toolbar, not_background));
+        // The current segment's label "Files" has the text color.
+        assert!(area_has(&image, SIDEBAR, SWITCH, is(theme.foreground)));
     }
 
     #[test]
@@ -677,7 +663,7 @@ mod screenshots {
         assert!(!area_has(
             &before,
             SIDEBAR,
-            HEIGHT,
+            ENTRIES,
             is(theme.terminal_background)
         ));
         // The file tree shows no line counts.
@@ -687,10 +673,15 @@ mod screenshots {
         let after = screenshot(&mut cx, window);
         dump(&after, "sidebar-changes");
         // With the keyboard in the sidebar, the selected entry has the background of a box.
-        assert!(area_has(&after, SIDEBAR, HEIGHT, is(theme.box_background)));
+        assert!(area_has(&after, SIDEBAR, ENTRIES, is(theme.box_background)));
         // The change is the entry under the "Unstaged" heading. Its background reaches its left
         // edge between its corners, so no line is drawn around it.
-        assert!(area_is(&after, 8.0..10.0, 79.0..87.0, theme.box_background));
+        assert!(area_is(
+            &after,
+            8.0..10.0,
+            112.0..124.0,
+            theme.box_background
+        ));
         assert!(!area_has(&after, SIDEBAR, HEIGHT, is(theme.accent)));
         // "+2" in the changes list.
         assert!(area_has(&after, SIDEBAR, HEIGHT, is(theme.ansi[2])));

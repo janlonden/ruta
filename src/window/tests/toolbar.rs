@@ -12,9 +12,7 @@ const LONG_BRANCH: &str =
     "feature/ABC-1234-make-the-toolbar-handle-very-long-branch-names-gracefully";
 
 /// The debug selectors of the toolbar's items, from left to right.
-const ITEMS: [&str; 7] = [
-    "sidebar-label-files",
-    "sidebar-label-changes",
+const ITEMS: [&str; 5] = [
     "toolbar-folder",
     "toolbar-branch",
     "commands-label",
@@ -153,8 +151,6 @@ fn the_folder_and_the_branch_take_the_room_over_the_sidebar_before_they_hide() {
     assert_eq!(
         shown,
         [
-            "sidebar-label-files",
-            "sidebar-label-changes",
             "toolbar-folder",
             "toolbar-branch",
             "commands-label",
@@ -174,8 +170,7 @@ fn the_folder_and_the_branch_take_the_room_over_the_sidebar_before_they_hide() {
 
 /// In a full toolbar, with the sidebar at its least width and both pills,
 /// two neighbouring items are `BAR_ITEM_GAP` apart, in one part and across two parts
-/// (`docs/design.md`, Toolbar). The 20 characters that the sidebar keeps at least may put its
-/// edge past its labels, and then the folder starts `BAR_PART_PADDING` after that edge.
+/// (`docs/design.md`, Toolbar).
 #[test]
 fn neighbouring_items_of_a_full_toolbar_are_one_gap_apart() {
     let mut app = app_with_real_text();
@@ -188,8 +183,6 @@ fn neighbouring_items_of_a_full_toolbar_are_one_gap_apart() {
     assert_eq!(
         shown,
         [
-            "sidebar-label-files",
-            "sidebar-label-changes",
             "toolbar-folder",
             "toolbar-branch",
             "commands-label",
@@ -197,17 +190,12 @@ fn neighbouring_items_of_a_full_toolbar_are_one_gap_apart() {
             "notifications-pill",
         ]
     );
-    let sidebar_edge = f32::from(cx.debug_bounds("sidebar").unwrap().right());
     for pair in items.windows(2) {
         let [(left_item, left), (right_item, right)] = pair else {
             unreachable!("windows(2) gives pairs");
         };
         let left_end = f32::from(left.right());
-        let expected = if *right_item == "toolbar-folder" {
-            look::BAR_ITEM_GAP.max(sidebar_edge + look::BAR_PART_PADDING - left_end)
-        } else {
-            look::BAR_ITEM_GAP
-        };
+        let expected = look::BAR_ITEM_GAP;
         let gap = f32::from(right.left()) - left_end;
         // The layout rounds each edge to a device pixel, half a pixel on the test's screen.
         assert!(
@@ -360,26 +348,25 @@ fn bounds_of(item: &str, items: &[(&str, Bounds<Pixels>)]) -> Option<Bounds<Pixe
         .find_map(|(shown, bounds)| (*shown == item).then_some(*bounds))
 }
 
-/// Checks that the folder starts `BAR_ITEM_GAP` after the sidebar's labels among the toolbar's
-/// `items` at `width`.
-fn folder_starts_one_gap_after_the_labels(width: u32, items: &[(&str, Bounds<Pixels>)]) {
-    let [Some(labels), Some(folder)] =
-        ["sidebar-label-changes", "toolbar-folder"].map(|item| bounds_of(item, items))
-    else {
-        panic!("the toolbar shows the labels and the folder at {width}: {items:?}");
+/// Checks that the folder starts at the toolbar's inset among the toolbar's `items` at
+/// `width`: on macOS `BAR_ITEM_GAP` after the window buttons, and elsewhere where the content
+/// of the sidebar's entries starts.
+fn folder_starts_at_the_inset(width: u32, items: &[(&str, Bounds<Pixels>)]) {
+    let Some(folder) = bounds_of("toolbar-folder", items) else {
+        panic!("the toolbar shows the folder at {width}: {items:?}");
     };
-    let gap = f32::from(folder.left()) - f32::from(labels.right());
+    let inset = if cfg!(target_os = "macos") { 96. } else { 16. };
     // The layout rounds each edge to a device pixel, half a pixel on the test's screen.
     assert!(
-        (gap - look::BAR_ITEM_GAP).abs() <= 1.,
-        "the folder starts {gap} after the sidebar's labels at {width}: {items:?}"
+        (f32::from(folder.left()) - inset).abs() <= 1.,
+        "the folder starts at {folder:?}, not {inset}, at {width}: {items:?}"
     );
 }
 
 /// At font size 16, with the notifications pill, the toolbar gives up space in the order of
 /// `docs/design.md`, Toolbar. While the folder and the branch show, each keeps its floor or its
-/// whole text. The middle reaches all the way over the sidebar, until the folder starts
-/// `BAR_ITEM_GAP` after the sidebar's labels, before the branch hides. The test's folder is a long path that shows its
+/// whole text. The middle reaches all the way over the sidebar, until the folder starts at the
+/// toolbar's inset, before the branch hides. The test's folder is a long path that shows its
 /// floor.
 #[test]
 fn the_middle_reaches_over_the_sidebar_before_it_cuts_the_folder_or_the_branch() {
@@ -428,7 +415,7 @@ fn the_middle_reaches_over_the_sidebar_before_it_cuts_the_folder_or_the_branch()
             }
             (Some(_), None) => {
                 seen[1] = true;
-                folder_starts_one_gap_after_the_labels(width, &items);
+                folder_starts_at_the_inset(width, &items);
             }
             (None, _) => {}
         }

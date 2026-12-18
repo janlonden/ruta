@@ -52,6 +52,7 @@ mod markdown;
 mod menu;
 mod minimized;
 mod mouse;
+mod other_boxes;
 mod palette;
 mod preview_search;
 mod reload;

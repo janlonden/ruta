@@ -105,7 +105,7 @@ The mark on a **Terminal** whose program asked for attention, until the terminal
 _Avoid_: Alert, bell, badge, urgent, notification
 
 **Toolbar**:
-The row at the top of the window with the **Sidebar**'s two labels, the **Focused terminal**'s folder and branch, and the **Update pill** and the **Notifications pill** while they show. On Windows it ends in the minimize, maximize and close buttons that Ruta draws.
+The row at the top of the window with the **Focused terminal**'s folder and branch, and the **Update pill** and the **Notifications pill** while they show. On Windows it ends in the minimize, maximize and close buttons that Ruta draws.
 _Avoid_: Title bar, header, tab bar
 
 **Shelf**:
@@ -145,7 +145,7 @@ One of twelve things the window draws over the **Grid**. On every platform these
 _Avoid_: Popup, modal, overlay
 
 **Sidebar**:
-The area on the left of the window, under the **Toolbar**, that shows either the file tree or the changes list of the focused terminal's folder.
+The area on the left of the window, under the **Toolbar**, that shows either the file tree or the changes list of the focused terminal's folder, with a switch of the two at its top.
 _Avoid_: Files bar, panel, explorer
 
 **File tree**:

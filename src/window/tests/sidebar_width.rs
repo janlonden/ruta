@@ -1,5 +1,6 @@
 //! A drag of the sidebar's right edge sets its width in every window, between 20 characters or
-//! the width of the toolbar's labels and half the window, and a double click resets it.
+//! the space of the buttons at the toolbar's left end and half the window, and a double click
+//! resets it.
 
 use gpui::{Modifiers, MouseButton, TestAppContext};
 
@@ -42,25 +43,37 @@ fn a_drag_of_the_edge_sets_the_width_in_whole_characters_in_every_window(cx: &mu
 }
 
 #[gpui::test]
-fn a_drag_stops_at_the_labels_and_at_half_the_window(cx: &mut TestAppContext) {
+fn a_drag_stops_at_20_characters_and_at_half_the_window(cx: &mut TestAppContext) {
     let (_, mut cx) = open(&testing::folder("sidebar-width-limits"), cx);
     let character = character(&mut cx);
 
     drag_sidebar_edge(-1000., &mut cx);
-    // The labels keep their part's padding after them (`docs/design.md`, Toolbar).
-    let labels_end =
-        f32::from(bounds("sidebar-label-changes", &mut cx).right()) + look::BAR_PART_PADDING;
-    let width = sidebar_width(&mut cx);
-    assert!(width >= labels_end && width >= 20. * character, "{width}");
-    assert!(
-        width - character < labels_end.max(20. * character),
-        "{width}"
-    );
+    assert_width(&mut cx, 20. * character);
 
     drag_sidebar_edge(2000., &mut cx);
     let half = f32::from(cx.update(|window, _| window.viewport_size().width)) / 2.;
     let width = sidebar_width(&mut cx);
     assert!(width <= half && width > half - character, "{width} {half}");
+}
+
+/// At font size 8, 20 characters are 96 pixels. On macOS the window buttons start at 16 and
+/// take 60, and the sidebar button, a control of 19, starts 12 after them with 8 after it, so
+/// the buttons take 115. Elsewhere the sidebar button's icon sits 12 from the edge, and the 20
+/// characters win.
+#[gpui::test]
+fn a_drag_stops_at_the_space_of_the_buttons_at_the_toolbars_left_end_when_it_is_wider(
+    cx: &mut TestAppContext,
+) {
+    let (_, mut cx) = open(&testing::folder("sidebar-width-buttons"), cx);
+    for _ in 0..4 {
+        cx.simulate_keystrokes(&crate::test_keys("cmd--"));
+    }
+    drag_sidebar_edge(-1000., &mut cx);
+    let least = if cfg!(target_os = "macos") { 115. } else { 96. };
+    // The saved width is in whole characters of 4.8 pixels, so the least width rounds up to
+    // the next one.
+    let width = sidebar_width(&mut cx);
+    assert!(width >= least && width < least + 4.8, "{width}");
 }
 
 #[gpui::test]
@@ -113,7 +126,7 @@ fn the_terminals_give_way_and_their_shells_get_the_new_size_once_the_drag_ends(
     assert_eq!(rects(&window, &mut cx), rect);
 }
 
-/// Adds ten changed files one at a time, so the number in the label "Changes" gets a second
+/// Adds ten changed files one at a time, so the number in the segment "Changes" gets a second
 /// digit, then switches to the changes list. The sidebar must keep its width at each step.
 fn assert_the_contents_keep_the_width(
     repo: &Path,
@@ -140,16 +153,6 @@ fn the_narrowest_sidebar_keeps_its_width_when_the_number_of_changes_gets_a_digit
     let (window, mut cx) = open(&repo, cx);
     drag_sidebar_edge(-1000., &mut cx);
     assert_the_contents_keep_the_width(&repo, &window, &mut cx);
-
-    // In a window where the folder has no room to spare, it starts one gap after the longer
-    // label, which reaches past the sidebar's edge.
-    let width = sidebar_width(&mut cx);
-    cx.simulate_resize(size(px(500.), px(700.)));
-    assert_eq!(sidebar_width(&mut cx), width);
-    let label = bounds("sidebar-label-changes", &mut cx);
-    let folder = bounds("toolbar-folder", &mut cx);
-    let gap = f32::from(folder.left() - label.right());
-    assert!((gap - look::BAR_ITEM_GAP).abs() <= 1., "{gap}");
 }
 
 #[gpui::test]
@@ -158,8 +161,6 @@ fn the_default_width_at_a_small_font_size_stays_when_the_number_of_changes_gets_
 ) {
     let repo = testing::repo("sidebar-width-changes-small", &[]);
     let (window, mut cx) = open(&repo, cx);
-    // At 8 pixels the labels need more than the default width on macOS, where the window
-    // buttons before them keep their size.
     for _ in 0..4 {
         cx.simulate_keystrokes(&crate::test_keys("cmd--"));
     }

@@ -100,14 +100,26 @@ impl Render for WelcomeView {
             .enumerate()
             .map(|(index, key_row)| {
                 unselectable_row(("welcome-key", index), cx)
-                    .child(div().min_w_0().truncate().child(key_row.label))
+                    .debug_selector(move || format!("welcome-key-{index}"))
                     .child(
-                        div().flex_none().flex().gap(px(PART_GAP)).children(
-                            key_row
-                                .keys
-                                .iter()
-                                .map(|key| look::key_caps(key, CapsOn::Surface, cx)),
-                        ),
+                        div()
+                            .debug_selector(move || format!("welcome-key-label-{index}"))
+                            .min_w_0()
+                            .truncate()
+                            .child(key_row.label),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(move || format!("welcome-keys-{index}"))
+                            .flex_none()
+                            .flex()
+                            .gap(px(PART_GAP))
+                            .children(
+                                key_row
+                                    .keys
+                                    .iter()
+                                    .map(|key| look::key_caps(key, CapsOn::Surface, cx)),
+                            ),
                     )
             });
         let selected = self.welcome.selected_index();
@@ -128,12 +140,22 @@ impl Render for WelcomeView {
                 )
                 .debug_selector(move || format!("welcome-action-{index}"))
                 .map(|row| chosen_on_click(row, action_row, cx))
-                .map(|row| with_label_and_key(row, action_row.label(), key.as_ref(), cx))
+                .map(|row| {
+                    let label = div()
+                        .debug_selector(move || format!("welcome-action-label-{index}"))
+                        .child(action_row.label());
+                    with_label_and_key(row, label, key.as_ref(), cx)
+                })
             })
             .collect::<Vec<_>>();
         let note = unselectable_row("welcome-note", cx)
+            .debug_selector(|| "welcome-note".into())
             .text_color(look::hsla(theme.dim))
-            .child(SharedString::new_static(NOTE));
+            .child(
+                div()
+                    .debug_selector(|| "welcome-note-text".into())
+                    .child(SharedString::new_static(NOTE)),
+            );
         let space = || div().h(px(WELCOME_SPACE));
         look::label_text(look::box_over_grid(cx), cx)
             .debug_selector(|| "welcome-box".into())
@@ -151,7 +173,11 @@ impl Render for WelcomeView {
                     .pt(px(QUERY_PADDING_TOP))
                     .pb(px(QUERY_PADDING_BOTTOM))
                     .font_weight(WELCOME_HEADING_WEIGHT)
-                    .child(HEADING),
+                    .child(
+                        div()
+                            .debug_selector(|| "welcome-heading".into())
+                            .child(HEADING),
+                    ),
             )
             .child(
                 div()
