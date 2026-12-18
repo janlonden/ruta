@@ -1,6 +1,6 @@
 //! The Command palette's box at font size 12 and 16, from `docs/design.md`, section "Command
 //! palette": it opens over the Toolbar with its field on the Palette field and its middle on the
-//! grid's middle, a row's icon lies under the field's icon and its key ends 12 from the box's
+//! window's middle, a row's icon lies under the field's icon and its key ends 12 from the box's
 //! edge, and the box shows at most 12 rows, headings counted.
 
 use gpui::{Bounds, TestAppContext};
@@ -30,7 +30,7 @@ fn shown_row(index: usize, cx: &mut VisualTestContext) -> Option<Bounds<Pixels>>
 }
 
 #[gpui::test]
-fn the_open_field_takes_the_palette_fields_place_and_the_box_lies_on_the_grids_middle(
+fn the_open_field_takes_the_palette_fields_place_and_the_box_lies_on_the_windows_middle(
     cx: &mut TestAppContext,
 ) {
     let mut cx = wide_window("palette-box-place", cx);
@@ -38,7 +38,6 @@ fn the_open_field_takes_the_palette_fields_place_and_the_box_lies_on_the_grids_m
         set_font_size(font_size, &mut cx);
         let at = format!("at size {font_size}");
         let field = bounds("palette-field", &mut cx);
-        let grid = bounds("grid", &mut cx);
         press("cmd-shift-p", &mut cx);
         let open = bounds("palette-query", &mut cx);
         assert_eq!(open.top(), field.top(), "the open field's top {at}");
@@ -48,16 +47,10 @@ fn the_open_field_takes_the_palette_fields_place_and_the_box_lies_on_the_grids_m
         );
         assert_near(open.center().x, middle(field), &format!("its middle {at}"));
         let palette = bounds("palette-box", &mut cx);
-        assert_near(
-            palette.center().x,
-            middle(grid),
-            &format!("the box's middle {at}"),
-        );
-        // The box narrows before it comes within 8 of the window's edges.
-        let room = (middle(grid) - 8.).min(1100. - 8. - middle(grid));
+        assert_near(palette.center().x, 550., &format!("the box's middle {at}"));
         assert_near(
             palette.size.width,
-            (BOX_WIDTH * font_size / 12.).round().min(2. * room),
+            (BOX_WIDTH * font_size / 12.).round(),
             &format!("the box's width {at}"),
         );
         assert_near(

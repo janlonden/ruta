@@ -18,7 +18,7 @@ use crate::config::KeyLabel;
 use crate::kit;
 use crate::look::{
     self, BAR_GAP, BOX_SPACING, BRANCH_FLOOR, Button, ButtonWeight, CapsOn, FOLDER_FLOOR, GAP,
-    Icon, PADDING, PALETTE_FIELD_WIDTH, TEXT_WEIGHT,
+    Icon, PADDING, TEXT_WEIGHT,
 };
 use crate::status::Mark;
 use crate::toolbar::{self, ButtonForm, ButtonWidths, Field, Sizes, ToolbarPress, Wanted};
@@ -32,12 +32,11 @@ pub(super) fn control_top(cx: &App) -> f32 {
 
 impl RutaWindow {
     /// The Toolbar at the top of the window: the sidebar button, the Palette field on the
-    /// middle of the grid beside a sidebar of `sidebar_width`, and at the right end the
-    /// Notifications button, the Update button and on Windows the window buttons. A press on
-    /// it moves, maximizes or restores the window as `toolbar::press` says.
+    /// window's middle, and at the right end the Notifications button, the Update button and on
+    /// Windows the window buttons. A press on it moves, maximizes or restores the window as
+    /// `toolbar::press` says.
     pub(super) fn render_toolbar(
         &self,
-        sidebar_width: f32,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
@@ -49,16 +48,14 @@ impl RutaWindow {
         let key_beside_sidebar_button = sidebar_key.clone().filter(|_| self.keys_bar.is_shown());
         let offers_notifications = claude_notifications::shows_button(cx);
         let viewport = f32::from(window.viewport_size().width);
-        let grid = self.grid_frame(sidebar_width, window, cx).insets();
         let window_buttons_at_left = has_window_buttons_at_left(window);
         let sizes = Sizes {
-            grid_middle: (grid.left + viewport - grid.right) / 2.,
+            window: viewport,
             sidebar_button_end: look::sidebar_button_end(window_buttons_at_left, cx)
                 + key_beside_sidebar_button
                     .as_ref()
                     .map_or(0., |key| GAP + look::key_caps_width(key, window, cx)),
             buttons_end: viewport - window_buttons::width() - BOX_SPACING,
-            field_width: look::scaled(PALETTE_FIELD_WIDTH, cx),
             spacing: BOX_SPACING,
             folder_floor: look::scaled(FOLDER_FLOOR, cx),
             branch_floor: look::scaled(BRANCH_FLOOR, cx),

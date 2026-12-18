@@ -828,11 +828,11 @@ mod screenshots {
         dispatch(&mut cx, window, CommandPalette);
         let image = screenshot(&mut cx, window);
         dump(&image, "palette");
-        // The grid runs from 260 to 712, so the palette's box, with its middle on the grid's
-        // and 8 from the window's right edge, runs from 264 to 712, and its field from 268. The
-        // strip between its left edge and its field and rows, from under its corner down past
-        // the field, has only the box color, so no line runs around the box or under the field.
-        assert!(area_is(&image, 265.0..268.0, 20.0..130.0, RED));
+        // The palette's field starts 4 inside its box. The strip between the box's left edge
+        // and its field and rows, from under its corner down past the field, has only the box
+        // color, so no line runs around the box or under the field.
+        let left = palette_left_with_sidebar();
+        assert!(area_is(&image, left + 1.0..left + 4.0, 20.0..130.0, RED));
     }
 
     #[test]

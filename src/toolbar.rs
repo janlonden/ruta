@@ -1,8 +1,8 @@
 //! The layout of the Toolbar from `docs/design.md`, sections "Toolbar", "Updates" and "Claude
 //! Code's notifications": where the Palette field lies, how wide it is and what it shows, and
-//! how the Update button shows, from the widths the parts want and where the grid and the
-//! buttons lie, and what a press on the Toolbar does to the window. This module is in the pure
-//! core.
+//! how the Update button shows, from the widths the parts want and where the window's middle
+//! and the buttons lie, and what a press on the Toolbar does to the window. This module is in
+//! the pure core.
 
 use crate::command::Platform;
 
@@ -36,14 +36,12 @@ pub(crate) struct ButtonWidths {
 /// logical pixels from the window's left edge at the current font size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Sizes {
-    /// The middle of the grid, where the field's middle lies.
-    pub(crate) grid_middle: f32,
+    /// The window's width. The field's middle lies on the window's middle.
+    pub(crate) window: f32,
     /// Where the sidebar button's box ends, or the key caps beside it while the keys bar shows.
     pub(crate) sidebar_button_end: f32,
     /// Where the buttons at the right end end, or the field at the latest without them.
     pub(crate) buttons_end: f32,
-    /// The widest the field gets.
-    pub(crate) field_width: f32,
     /// The least space between the field and a neighbour, and the space between two buttons.
     pub(crate) spacing: f32,
     /// The width a folder that shows keeps at least.
@@ -123,6 +121,11 @@ impl Parts {
 }
 
 impl Sizes {
+    /// The window's middle, where the field's middle lies.
+    fn middle(&self) -> f32 {
+        self.window / 2.
+    }
+
     /// The space at each end of the field outside its text: the key caps with their inset and
     /// a gap while the key shows, and the padding otherwise. The text sits in the field's
     /// middle, so both ends take it.
@@ -136,8 +139,8 @@ impl Sizes {
         self.buttons_end - buttons >= self.sidebar_button_end + self.spacing
     }
 
-    /// The widest the field gets while the buttons at the right end take `buttons`: as wide
-    /// as twice the room from the grid's middle to the nearer neighbour, less the spacing.
+    /// The widest the field gets while the buttons at the right end take `buttons`: twice the
+    /// room from the window's middle to the nearer neighbour, less the spacing.
     fn field_room(&self, buttons: f32) -> f32 {
         let right = if buttons > 0. {
             self.buttons_end - buttons - self.spacing
@@ -145,8 +148,8 @@ impl Sizes {
             self.buttons_end
         };
         let left = self.sidebar_button_end + self.spacing;
-        let half = (self.grid_middle - left).min(right - self.grid_middle);
-        (2. * half).clamp(0., self.field_width)
+        let half = (self.middle() - left).min(right - self.middle());
+        (2. * half).max(0.)
     }
 }
 
@@ -162,8 +165,8 @@ pub(crate) struct Across {
 /// left edge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PaletteRoom {
-    /// The middle of the grid, where the box's middle lies.
-    pub(crate) grid_middle: f32,
+    /// The window's middle, where the box's middle lies.
+    pub(crate) middle: f32,
     /// Where the window buttons end on macOS, and the window's left edge elsewhere. The system
     /// draws its window buttons over the box, and a click there would close the window.
     pub(crate) left_end: f32,
@@ -174,26 +177,25 @@ pub(crate) struct PaletteRoom {
 }
 
 impl PaletteRoom {
-    /// Where the box lies: `width` wide with its middle on the grid's middle, and narrower
-    /// where that would bring it within the spacing of either end (`docs/design.md`, Command
-    /// palette).
+    /// Where the box lies: `width` wide with its middle on `middle`, and narrower where that
+    /// would bring it within the spacing of either end (`docs/design.md`, Command palette).
     #[must_use]
     pub(crate) fn palette_box(&self, width: f32) -> Across {
-        let room = (self.grid_middle - self.left_end - self.spacing)
-            .min(self.right_end - self.spacing - self.grid_middle)
+        let room = (self.middle - self.left_end - self.spacing)
+            .min(self.right_end - self.spacing - self.middle)
             .max(0.);
         let width = width.min(2. * room);
         Across {
-            left: self.grid_middle - width / 2.,
+            left: self.middle - width / 2.,
             width,
         }
     }
 }
 
-/// What the Toolbar shows of `wanted`. The field keeps its middle on the grid's middle and
-/// narrows from both ends before it comes within the spacing of a neighbour. As it narrows,
-/// the branch and then the folder shorten to their floors, and then it gives up the key and
-/// the branch. Once the folder at its floor doesn't fit, the Update button shows its icon, and
+/// What the Toolbar shows of `wanted`. The field is as wide as what it shows, keeps its middle
+/// on the window's middle, and narrows from both ends before it comes within the spacing of a
+/// neighbour. As it narrows, the branch and then the folder shorten to their floors, and then
+/// it gives up the key and the branch. Once the folder at its floor doesn't fit, the Update button shows its icon, and
 /// the field shows the folder alone, down to its floor, or hides. When the buttons at the
 /// right end come within the spacing of the sidebar button, the Notifications button hides,
 /// and then the Update button (`docs/design.md`, Toolbar).
@@ -231,9 +233,9 @@ pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
     }
 }
 
-/// The field `width` wide with the first of `giving_up` whose text fits at its floors, or
-/// `None` when none fits.
-fn fitting_field(wanted: &Wanted, sizes: &Sizes, width: f32, giving_up: &[Parts]) -> Option<Field> {
+/// The field with the first of `giving_up` whose text fits in `room` at its floors, or `None`
+/// when none fits.
+fn fitting_field(wanted: &Wanted, sizes: &Sizes, room: f32, giving_up: &[Parts]) -> Option<Field> {
     giving_up
         .iter()
         .copied()
@@ -249,18 +251,19 @@ fn fitting_field(wanted: &Wanted, sizes: &Sizes, width: f32, giving_up: &[Parts]
                 ],
                 sizes,
             );
-            floors + 2. * sizes.side(key) <= width
+            floors + 2. * sizes.side(key) <= room
         })
-        .map(|parts| place(wanted, sizes, width, parts))
+        .map(|parts| place(wanted, sizes, room, parts))
 }
 
-/// The field `width` wide with `parts`. The branch and then the folder give up what the text
-/// needs beyond the room, down to their floors.
-fn place(wanted: &Wanted, sizes: &Sizes, width: f32, parts: Parts) -> Field {
+/// The field with `parts`, as wide as they want and at most `room`. The branch and then the
+/// folder give up what the text needs beyond the room, down to their floors.
+fn place(wanted: &Wanted, sizes: &Sizes, room: f32, parts: Parts) -> Field {
     let key = wanted.key.filter(|_| parts.key);
     let branch = wanted.branch.filter(|_| parts.branch);
-    let room = width - 2. * sizes.side(key);
-    let excess = (text_width([wanted.folder, branch], sizes) - room).max(0.);
+    let whole = text_width([wanted.folder, branch], sizes) + 2. * sizes.side(key);
+    let width = room.min(whole);
+    let excess = whole - width;
     let branch_cut = branch.map_or(0., |branch| {
         excess.min(branch - branch.min(sizes.branch_floor))
     });
@@ -268,7 +271,7 @@ fn place(wanted: &Wanted, sizes: &Sizes, width: f32, parts: Parts) -> Field {
         (excess - branch_cut).min(folder - folder.min(sizes.folder_floor))
     });
     Field {
-        left: sizes.grid_middle - width / 2.,
+        left: sizes.middle() - width / 2.,
         width,
         folder: wanted
             .folder

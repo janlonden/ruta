@@ -1200,7 +1200,7 @@ impl RutaWindow {
     ) -> Option<impl IntoElement> {
         let layer = match self.drawn_box(cx)? {
             Drawn::Palette(view) => {
-                let content = at_palette_place(div().child(view), grid, window, cx);
+                let content = at_palette_place(div().child(view), window, cx);
                 Self::backdrop(content, Self::click_beside_palette, cx)
             }
             Drawn::List(view) => at_list_place(
@@ -1360,11 +1360,11 @@ pub(crate) fn at_list_place(layer: Div, grid: Edges<f32>) -> Div {
 }
 
 /// `content` where the command palette's box lies: its field on the Palette field, so the box
-/// starts `LIST_PADDING` above the Toolbar's controls, with its middle on the middle of the grid
-/// that lies `grid` from the window's edges, clear of the macOS window buttons
-/// (`docs/design.md`, Command palette). The box sets its own most height in `palette_frame`.
-fn at_palette_place(content: Div, grid: Edges<f32>, window: &Window, cx: &App) -> Div {
-    let across = palette_across(grid, window, cx);
+/// starts `LIST_PADDING` above the Toolbar's controls, with its middle on the window's middle,
+/// clear of the macOS window buttons (`docs/design.md`, Command palette). The box sets its own
+/// most height in `palette_frame`.
+fn at_palette_place(content: Div, window: &Window, cx: &App) -> Div {
+    let across = palette_across(window, cx);
     content
         .absolute()
         .left(px(across.left))
@@ -1374,12 +1374,11 @@ fn at_palette_place(content: Div, grid: Edges<f32>, window: &Window, cx: &App) -
         .flex_col()
 }
 
-/// Where the command palette's box lies across `window`, whose grid lies `grid` from the
-/// window's edges.
-fn palette_across(grid: Edges<f32>, window: &Window, cx: &App) -> Across {
+/// Where the command palette's box lies across `window`.
+fn palette_across(window: &Window, cx: &App) -> Across {
     let width = f32::from(window.viewport_size().width);
     PaletteRoom {
-        grid_middle: (grid.left + width - grid.right) / 2.,
+        middle: width / 2.,
         left_end: look::window_buttons_end(toolbar::has_window_buttons_at_left(window)),
         right_end: width,
         spacing: BOX_SPACING,
@@ -1389,7 +1388,7 @@ fn palette_across(grid: Edges<f32>, window: &Window, cx: &App) -> Across {
 
 /// The width of the command palette's box in `window`, also before the box is laid out.
 pub(crate) fn palette_box_width(window: &Window, cx: &App) -> f32 {
-    palette_across(grid_insets(window, cx), window, cx).width
+    palette_across(window, cx).width
 }
 
 /// Where the command palette's box starts: `LIST_PADDING` above the Toolbar's controls, so its
@@ -1503,7 +1502,7 @@ impl Render for RutaWindow {
             .map(|root| look::root_text(root, cx))
             .flex()
             .flex_col()
-            .child(self.render_toolbar(sidebar_width, window, cx))
+            .child(self.render_toolbar(window, cx))
             .child(
                 div()
                     .flex_1()
