@@ -234,7 +234,7 @@ fn a_shell_that_the_saved_file_doesnt_list_is_placed_as_a_new_terminal_is() {
 }
 
 #[test]
-fn a_shell_with_no_room_on_the_grid_goes_to_the_minimized_bar() {
+fn a_shell_with_no_room_on_the_grid_goes_to_the_shelf() {
     let size = GridSize::new(4, 2).unwrap();
     let restored = Restored::empty(size, Path::new("/home")).with_shells([ShellId(7), ShellId(8)]);
     assert_eq!(
@@ -459,7 +459,7 @@ fn the_saved_file_lists_the_shells_of_every_window() {
 }
 
 #[test]
-fn a_rebuilt_window_has_the_saved_rectangles_focus_folders_names_and_minimized_bar() {
+fn a_rebuilt_window_has_the_saved_rectangles_focus_folders_names_and_shelf() {
     let scratch = testing::folder("rebuild");
     let folder = |id: TerminalId| scratch.join(format!("folder-{}", id.0));
     for id in 1..=3 {
@@ -684,7 +684,7 @@ fn a_minimized_terminal_saved_on_half_the_grid_restores_to_the_same_share() {
 }
 
 #[test]
-fn a_terminal_that_no_longer_fits_goes_to_the_minimized_bar_with_its_rectangle_scaled() {
+fn a_terminal_that_no_longer_fits_goes_to_the_shelf_with_its_rectangle_scaled() {
     let scratch = testing::folder("refused-scaled");
     // Six terminals at the smallest width fill 24 columns and can't scale down to 20, so
     // the grid opens them one by one and has room for five.

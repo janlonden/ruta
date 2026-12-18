@@ -105,12 +105,12 @@ The mark on a **Terminal** whose program asked for attention, until the terminal
 _Avoid_: Alert, bell, badge, urgent, notification
 
 **Toolbar**:
-The row at the top of the window with the **Sidebar**'s two labels, the **Focused terminal**'s folder and branch, and the **Minimized bar**. On Windows it ends in the minimize, maximize and close buttons that Ruta draws.
+The row at the top of the window with the **Sidebar**'s two labels, the **Focused terminal**'s folder and branch, and the **Update pill** and the **Notifications pill** while they show. On Windows it ends in the minimize, maximize and close buttons that Ruta draws.
 _Avoid_: Title bar, header, tab bar
 
-**Minimized bar**:
-The right end of the **Toolbar**, which lists the minimized terminals that fit in it and counts the rest.
-_Avoid_: Dock, tray, taskbar
+**Shelf**:
+The row under the **Grid** that holds one entry per minimized terminal, as many as fit, and counts the rest. It shows only while a terminal is minimized.
+_Avoid_: Minimized bar, dock, tray, taskbar
 
 **Distribute evenly**:
 Giving the terminals equal widths and heights while each one stays where it is.
@@ -177,7 +177,7 @@ A Markdown file in the **Preview** drawn with its headings, lists, links and ima
 _Avoid_: Markdown preview, formatted view, reader mode
 
 **Context menu**:
-The list that opens at the pointer on a right-click of a **Terminal**'s title or text, of a minimized terminal in the **Minimized bar**, or of a **Sidebar** entry, and offers the actions for that target.
+The list that opens at the pointer on a right-click of a **Terminal**'s title or text, of a minimized terminal on the **Shelf**, or of a **Sidebar** entry, and offers the actions for that target.
 _Avoid_: Popup, dropdown, right-click menu
 
 **Menu bar**:

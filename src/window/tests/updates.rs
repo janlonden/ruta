@@ -192,7 +192,7 @@ fn a_terminal_the_user_renamed_update_ruta_is_not_the_install_terminal(cx: &mut 
 }
 
 #[gpui::test]
-fn a_click_restores_the_terminal_update_ruta_from_the_minimized_bar(cx: &mut TestAppContext) {
+fn a_click_restores_the_terminal_update_ruta_from_the_shelf(cx: &mut TestAppContext) {
     let folder = testing::folder("update-install-minimized");
     let (window, mut cx) = open_with_update("update-install-minimized-window", cx);
     install_into(&folder, &mut cx);

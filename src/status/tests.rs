@@ -117,7 +117,7 @@ fn a_command_that_ends_while_minimized_gets_the_ended_mark_until_restored() {
 
     let status = status.update(None).unwrap();
     assert_eq!(status.mark(), Mark::Ended(Ending::Finished));
-    // The title keeps naming the command that ended, so the bar says what stopped.
+    // The title keeps naming the command that ended, so the Shelf says what stopped.
     assert_eq!(status.title(), "bun");
 
     let status = status.restore();

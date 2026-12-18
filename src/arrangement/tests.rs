@@ -269,7 +269,7 @@ fn the_last_terminal_can_be_minimized_and_restored() {
 }
 
 #[test]
-fn closing_a_minimized_terminal_takes_it_off_the_minimized_bar() {
+fn closing_a_minimized_terminal_takes_it_off_the_shelf() {
     let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
     let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
     let arrangement = arrangement.minimize(second, None).unwrap();
@@ -411,7 +411,7 @@ fn thousands_of_random_commands_keep_every_terminal_once_the_focus_on_the_grid_a
     for (seed, (columns, rows)) in sizes.into_iter().enumerate() {
         let mut random = Random(0x2545_F491_4F6C_DD1D ^ (seed as u64 + 1));
         let mut arrangement = Arrangement::new(GridSize::new(columns, rows).unwrap());
-        // The terminals that the commands opened and did not close, and the minimized bar,
+        // The terminals that the commands opened and did not close, and the Shelf,
         // kept apart from the arrangement so the test can compare the two.
         let mut open: BTreeSet<TerminalId> = BTreeSet::new();
         let mut minimized: Vec<TerminalId> = Vec::new();

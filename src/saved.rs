@@ -34,7 +34,7 @@ pub(crate) struct SavedWindow {
     pub(crate) grid: Option<GridSize>,
     /// The terminals on the grid.
     pub(crate) terminals: Vec<SavedTerminal>,
-    /// The minimized terminals in the order of the minimized bar.
+    /// The minimized terminals in the order of the Shelf.
     pub(crate) minimized: Vec<SavedTerminal>,
     /// The position of the focused terminal in `terminals`.
     pub(crate) focused: Option<usize>,
@@ -200,7 +200,7 @@ fn first_launch(size: GridSize, home: &Path) -> Restored {
 /// Opens the terminals as new terminals when a grid of `size` refuses their rectangles,
 /// both scaled from the saved grid and as saved. That happens when the terminals don't fit
 /// `size` at their smallest size, or when a file without a saved grid holds rectangles that
-/// `size` doesn't fit. Once the grid refuses one, it and the rest go to the minimized bar.
+/// `size` doesn't fit. Once the grid refuses one, it and the rest go to the Shelf.
 /// The ids must count up from 1, as `Arrangement::open` gives them.
 fn open_one_by_one(
     size: GridSize,
@@ -279,7 +279,7 @@ impl Restored {
     }
 
     /// The window with a terminal for each of `shells`, placed as a new terminal is, or at
-    /// the end of the minimized bar when the grid has no room.
+    /// the end of the Shelf when the grid has no room.
     #[must_use]
     pub(crate) fn with_shells(self, shells: impl IntoIterator<Item = ShellId>) -> Restored {
         shells.into_iter().fold(self, |restored, shell| {

@@ -47,7 +47,7 @@ pub(crate) enum Command {
     MinimizeTerminal,
     /// Draws the focused terminal over the whole grid, or ends that.
     ZoomTerminal,
-    /// Restores the terminal at a position in the minimized bar, counted from 0. Only the
+    /// Restores the terminal at a position on the Shelf, counted from 0. Only the
     /// positions below `RESTORE_POSITIONS` have a command.
     RestoreMinimized(usize),
     RenameTerminal,
@@ -249,10 +249,10 @@ impl Description {
     }
 }
 
-/// How many positions in the minimized bar have a command that restores the terminal there.
+/// How many positions on the Shelf have a command that restores the terminal there.
 const RESTORE_POSITIONS: usize = 9;
 
-/// The descriptions of restoring each position in the minimized bar. GPUI on Linux turns
+/// The descriptions of restoring each position on the Shelf. GPUI on Linux turns
 /// Ctrl+Shift+1 into `ctrl-!`, which `ctrl-shift-1` never matches, so restoring uses Ctrl+Alt
 /// there. Windows uses Alt alone, because `AltGr` arrives as Ctrl+Alt there.
 #[rustfmt::skip]
@@ -387,7 +387,7 @@ impl Command {
     }
 
     /// Whether the command palette lists the command. It leaves out itself and the commands
-    /// that restore a position in the minimized bar, because the entry of the terminal at that
+    /// that restore a position on the Shelf, because the entry of the terminal at that
     /// position runs the same and shows its key. It leaves out the commands that work only
     /// inside the palette, the sidebar or the preview. The palette closes before an entry runs,
     /// and the entry runs from where the keyboard returns, so these would do nothing unless the

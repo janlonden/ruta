@@ -1,4 +1,4 @@
-//! The mouse in a window: edge drags, title drags, the minimized bar, clicks and drags inside
+//! The mouse in a window: edge drags, title drags, the Shelf, clicks and drags inside
 //! a terminal's text, the edge scroll of a drag past the text, the first click on a terminal that isn't focused, the middle click that pastes the primary selection on Linux, and files and sidebar
 //! entries dropped on a terminal.
 

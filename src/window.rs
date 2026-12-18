@@ -23,8 +23,8 @@ use crate::command::{Command, PathInView, Platform};
 use crate::grid::{CellShape, Direction, Rect, Split, TerminalId};
 use crate::keyboard::{self, FocusMove};
 use crate::look::{
-    self, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,
-    PADDING, SHEET_MARGIN, TERMINAL_CORNER,
+    self, BOX_SPACING, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, GAP, MIN_WINDOW_HEIGHT,
+    MIN_WINDOW_WIDTH, PADDING, SHEET_MARGIN, TERMINAL_CORNER,
 };
 use crate::menu::Menu;
 use crate::over_grid::{Opener, OverGrid, Transition};
@@ -69,8 +69,8 @@ pub(crate) struct RutaWindow {
     /// The title the window last gave the system, so that a render asks the system again only
     /// when the focused terminal's title changed.
     window_title: String,
-    /// The minimized terminals' titles as the minimized bar shows them.
-    shown_titles: toolbar::ShownTitles,
+    /// The minimized terminals' titles as the Shelf shows them.
+    shown_titles: minimized::ShownTitles,
     /// The terminal that this window opened for the install of an Update. A click on the
     /// update pill focuses it while it is open. A terminal with the same rename is not it,
     /// such as one the user renamed or one a launch restored (`docs/design.md`, Updates).
@@ -247,7 +247,7 @@ impl RutaWindow {
             sidebar: sidebar::WindowSidebar::new(window, cx),
             plain_commands: commands::plain_window_commands(),
             window_title: crate::APP_NAME.into(),
-            shown_titles: toolbar::ShownTitles::default(),
+            shown_titles: minimized::ShownTitles::default(),
             focus_handle: cx.focus_handle(),
             _appearance: appearance,
             _bounds: bounds,
@@ -542,11 +542,14 @@ impl RutaWindow {
         character_cell.pty_size(columns, lines)
     }
 
-    /// Where the grid lies in this window, beside a sidebar of `sidebar_width` while it shows.
+    /// Where the grid lies in this window, beside a sidebar of `sidebar_width` while it shows,
+    /// and over the Shelf while a terminal is minimized.
     fn grid_frame(&self, sidebar_width: f32, cx: &App) -> GridFrame {
         GridFrame {
             sidebar_width: self.sidebar_state(cx).shown.then_some(sidebar_width),
             toolbar_height: look::toolbar_height(cx),
+            shelf_height: (!self.arrangement.minimized().is_empty())
+                .then(|| look::control_height(cx)),
         }
     }
 
@@ -1240,7 +1243,6 @@ impl Render for RutaWindow {
         self.follow_window_title(window);
         let minimized = self.arrangement.minimized_terminals();
         self.shown_titles.follow(&minimized, window, cx);
-        let theme = look::theme(cx);
         let sidebar_shown = self.sidebar_state(cx).shown;
         let terminals: Vec<AnyElement> = self
             .arrangement
@@ -1251,6 +1253,9 @@ impl Render for RutaWindow {
         let (sidebar_width, labels_width) = self.sidebar_widths(window, cx);
         let grid_frame = self.grid_frame(sidebar_width, cx);
         let grid_padding = grid_frame.padding();
+        let shelf_width = f32::from(grid_frame.grid_size(window.viewport_size()).width) - 2. * GAP;
+        let shelf_view = self.render_shelf(minimized, shelf_width, window, cx);
+        let theme = look::theme(cx);
         div()
             .size_full()
             .key_context(WINDOW_CONTEXT)
@@ -1263,7 +1268,7 @@ impl Render for RutaWindow {
             .map(|root| look::root_text(root, cx))
             .flex()
             .flex_col()
-            .child(self.render_toolbar(minimized, labels_width, window, cx))
+            .child(self.render_toolbar(labels_width, window, cx))
             .child(
                 div()
                     .flex_1()
@@ -1276,6 +1281,7 @@ impl Render for RutaWindow {
                         div()
                             .flex_1()
                             .min_w_0()
+                            .relative()
                             .pr(px(grid_padding.right))
                             .pb(px(grid_padding.bottom))
                             .pl(px(grid_padding.left))
@@ -1289,7 +1295,14 @@ impl Render for RutaWindow {
                                     .children(self.render_preview(cx))
                                     .children(self.render_settings_sheet(cx))
                                     .children(self.render_problems(cx)),
-                            ),
+                            )
+                            .children(shelf_view.map(|shelf| {
+                                shelf
+                                    .absolute()
+                                    .bottom(px(BOX_SPACING))
+                                    .left(px(grid_padding.left + GAP))
+                                    .right(px(grid_padding.right + GAP))
+                            })),
                     )
                     // A key may hide the sidebar during a drag of its edge, and the edge's
                     // release still ends the drag.
@@ -1303,12 +1316,14 @@ impl Render for RutaWindow {
 }
 
 /// Where the grid lies in a window: under the toolbar, right of the sidebar while it shows,
-/// and inside the gaps at the window's other edges. `render` lays the window out by it, and
-/// the window measures the grid's cells by it.
+/// over the Shelf while it shows, and inside the gaps at the window's other edges. `render`
+/// lays the window out by it, and the window measures the grid's cells by it.
 struct GridFrame {
     /// The sidebar's width, or `None` while it is hidden.
     sidebar_width: Option<f32>,
     toolbar_height: f32,
+    /// The Shelf's height, or `None` while it is hidden.
+    shelf_height: Option<f32>,
 }
 
 impl GridFrame {
@@ -1318,12 +1333,13 @@ impl GridFrame {
     /// because the toolbar's space under its controls is the space above the first terminal,
     /// so the grid's top edge lies a gap above the toolbar's bottom (`docs/design.md`, Look).
     /// The row of the sidebar and the grid moves up by it, so the sidebar's first row stays
-    /// level with the first terminal.
+    /// level with the first terminal. The Shelf lies in the bottom padding, a box's space from
+    /// the window's bottom edge and from the terminals.
     fn padding(&self) -> Edges<f32> {
         Edges {
             top: -GAP,
             right: GAP,
-            bottom: GAP,
+            bottom: GAP + self.shelf_height.map_or(0., |height| height + BOX_SPACING),
             left: if self.sidebar_width.is_some() {
                 0.
             } else {

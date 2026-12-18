@@ -112,11 +112,10 @@ pub(crate) const CLOSE_BUTTON_HOVER: Rgb = crate::colors::rgb(0x00c4_2b1c);
 /// The glyph of the close button under the pointer, white on the red as in Windows 11.
 pub(crate) const CLOSE_BUTTON_HOVER_GLYPH: Rgb = crate::colors::rgb(0x00ff_ffff);
 /// The space between the items of a row at the top: the sidebar's two labels and the items
-/// in the middle of the toolbar, the entries of the minimized bar, and the field and the
-/// labels of a terminal's search row.
+/// in the middle of the toolbar, and the field and the labels of a terminal's search row.
 pub(crate) const BAR_ITEM_GAP: f32 = 20.;
 /// The space at the ends of each part of the toolbar: after the sidebar's labels, and at both
-/// ends of the middle, of the minimized bar and of the pills. Two items of neighbouring parts
+/// ends of the middle and of the pills. Two items of neighbouring parts
 /// are then as far apart as two items of one part (`docs/design.md`, Toolbar).
 pub(crate) const BAR_PART_PADDING: f32 = BAR_ITEM_GAP / 2.;
 /// The space between the last pill's box and the toolbar's right end. It is how far the
@@ -126,11 +125,8 @@ pub(crate) const TOOLBAR_END_INSET: f32 = 2. * GAP;
 /// The space after the toolbar's last part while no pill shows. With that part's
 /// `BAR_PART_PADDING`, its last text ends where a pill's text would end.
 pub(crate) const TOOLBAR_TEXT_END: f32 = TOOLBAR_END_INSET + PADDING - BAR_PART_PADDING;
-/// The largest part of the toolbar's width right of the sidebar's labels that the minimized
-/// bar takes.
-pub(crate) const MINIMIZED_BAR_MAX_WIDTH: f32 = 0.5;
-/// The widest a minimized terminal's title shows whole in the minimized bar at the default
-/// font size: 24 characters of SF Mono at 12 pixels, which are 178.03 wide.
+/// The widest a minimized terminal's title shows whole on the Shelf at the default font
+/// size: 24 characters of SF Mono at 12 pixels, which are 178.03 wide.
 pub(crate) const MINIMIZED_TITLE_MAX_WIDTH: f32 = 179.;
 /// The width that a title wider than `MINIMIZED_TITLE_MAX_WIDTH` is cut to with its ellipsis,
 /// at the default font size: 23 characters of SF Mono at 12 pixels, which are 170.61 wide. So
@@ -254,7 +250,7 @@ pub(crate) const SIDEBAR_RIGHT_INSET: f32 = GAP;
 /// The space between the left or right edge of a sidebar entry or heading and its content.
 pub(crate) const ENTRY_PADDING: f32 = 8.;
 /// The space between the parts of a title, an entry or an action: a mark, a text, a key and
-/// each line count of a change. It holds in a terminal's title row, in the minimized bar, in the
+/// each line count of a change. It holds in a terminal's title row, on the Shelf, in the
 /// toolbar's "Commands" label, in the sidebar's entries and in the preview's actions.
 pub(crate) const PART_GAP: f32 = 6.;
 /// How opaque the veil over the terminals is while the preview is open: the window's

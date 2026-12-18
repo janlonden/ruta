@@ -87,6 +87,7 @@ mod search_row;
 pub mod settings;
 mod settings_sheet;
 mod settings_view;
+mod shelf;
 pub mod shell_host;
 mod shell_host_connection;
 mod shell_integration;

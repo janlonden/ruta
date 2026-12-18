@@ -87,7 +87,7 @@ fn windows_has_the_linux_keys_where_they_dont_use_ctrl_alt_with_a_character() {
     }
 }
 
-/// The minimized bar holds any number of terminals, but only the first nine have a key.
+/// The Shelf holds any number of terminals, but only the first nine have a key.
 #[test]
 fn restoring_a_position_past_the_ninth_has_no_key_and_no_name() {
     for position in [9, 10, 100] {

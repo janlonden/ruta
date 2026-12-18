@@ -120,7 +120,7 @@ enum Notification {
     Posted,
 }
 
-/// A minimized terminal as the minimized bar and the command palette list it.
+/// A minimized terminal as the Shelf and the command palette list it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct MinimizedTerminal {
     /// The terminal.

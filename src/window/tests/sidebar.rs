@@ -697,36 +697,38 @@ mod screenshots {
     }
 
     #[test]
-    fn the_minimized_bar_is_in_the_toolbar_and_the_grid_reaches_the_bottom() {
-        let repo = testing::repo("shot-sidebar-bar", &[("a.txt", "a\n")]);
+    fn the_shelf_lies_under_the_grid_and_not_under_the_sidebar() {
+        let repo = testing::repo("shot-sidebar-shelf", &[("a.txt", "a\n")]);
         let (mut cx, window) = screenshot_window_with_sidebar(&repo);
         let theme = Theme::light();
-        let bottom = 340.0..352.0;
-        let bar = 590.0..712.0;
-        let toolbar = 4.0..36.0;
+        // The Shelf is 28 high and 8 above the window's bottom edge, and the grid ends 8 above
+        // it, at 316.
+        let shelf = 326.0..350.0;
+        let over_shelf = 306.0..314.0;
         let before = screenshot(&mut cx, window);
         // The test counts the pixels of the text color before and after, so whatever of the
-        // "Commands" label lies in the same place doesn't count.
-        let commands_label = count(&before, bar.clone(), toolbar.clone(), is(theme.foreground));
+        // terminal lies in the same place doesn't count.
+        let terminal = count(&before, GRID, shelf.clone(), is(theme.foreground));
 
         dispatch(&mut cx, window, NewTerminal);
         dispatch(&mut cx, window, MinimizeTerminal);
         let after = screenshot(&mut cx, window);
-        dump(&after, "sidebar-and-bar");
-        // The entry's title is at the right end of the toolbar.
-        assert!(count(&after, bar, toolbar, is(theme.foreground)) > commands_label);
-        // The focused terminal still reaches the bottom of the window, and the sidebar under
-        // it has no background.
+        dump(&after, "sidebar-and-shelf");
+        // The entry's title is on the Shelf under the grid.
+        assert!(count(&after, GRID, shelf.clone(), is(theme.foreground)) > terminal);
+        assert!(!area_has(&after, SIDEBAR, shelf, is(theme.foreground)));
+        // The focused terminal reaches 8 above the Shelf, and the sidebar beside it has no
+        // background.
         assert!(area_has(
             &after,
             GRID,
-            bottom.clone(),
+            over_shelf.clone(),
             is(theme.terminal_background)
         ));
         assert!(!area_has(
             &after,
             SIDEBAR,
-            bottom,
+            over_shelf,
             is(theme.terminal_background)
         ));
     }

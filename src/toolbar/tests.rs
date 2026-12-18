@@ -1,10 +1,9 @@
 use super::*;
-use crate::grid::TerminalId;
 
-/// Sizes with round numbers: a gap of 20 between items, 24 of padding around the middle and
-/// 32 around the minimized bar, nothing before the first pill, 16 between two pills and 6
-/// after the last, nothing at the end without a pill, a folder that keeps 90, a branch that
-/// keeps 120, no window buttons and no sidebar.
+/// Sizes with round numbers: a gap of 20 between items, 24 of padding around the middle,
+/// nothing before the first pill, 16 between two pills and 6 after the last, nothing at the end
+/// without a pill, a folder that keeps 90, a branch that keeps 120, no window buttons and no
+/// sidebar.
 fn sizes(room: f32) -> Sizes {
     Sizes {
         room,
@@ -14,41 +13,34 @@ fn sizes(room: f32) -> Sizes {
         branch_floor: 120.,
         gap: 20.,
         middle_padding: 24.,
-        bar_padding: 32.,
         pill_gap: 16.,
         pills_start: 0.,
         pills_end: 6.,
         text_end: 0.,
-        bar_max_width: 0.5,
     }
 }
 
-/// A folder of 300, a branch of 400, a "Commands" label of 60 whose key adds 36, four
-/// minimized entries of 300 and a "+N" entry of 30. The middle wants 860 and the whole bar
-/// 1292.
+/// A folder of 300, a branch of 400 and a "Commands" label of 60 whose key adds 36. The middle
+/// wants 860, and 370 with the folder and the branch at their floors.
 fn wanted() -> Wanted {
     Wanted {
         folder: Some(300.),
         branch: Some(400.),
         commands: 60.,
         commands_key: 36.,
-        entries: vec![300.; 4],
-        more: 30.,
         update: None,
         claude_notifications: None,
     }
 }
 
 #[test]
-fn a_wide_toolbar_shows_everything_but_the_entries_past_the_bars_cap() {
-    // The cap is 1000. Two entries and "+N" take 702, and a third would make 1022.
+fn a_wide_toolbar_shows_everything() {
     assert_eq!(
         fit(&wanted(), &sizes(2000.)),
         Fit {
             folder: Some(300.),
             branch: Some(400.),
             commands: Commands::WithKey,
-            shown_entries: 2,
             update: None,
             claude_notifications: None,
             over_sidebar: None,
@@ -57,16 +49,14 @@ fn a_wide_toolbar_shows_everything_but_the_entries_past_the_bars_cap() {
 }
 
 #[test]
-fn the_branch_truncates_once_the_bar_is_at_its_cap() {
-    // The cap is 550, which holds one entry and "+N" in 382. That leaves the middle 718 of
-    // the 860 it wants, and the branch gives up the 142.
+fn the_branch_truncates_first() {
+    // The room of 718 is 142 less than the middle wants, and the branch gives it up.
     assert_eq!(
-        fit(&wanted(), &sizes(1100.)),
+        fit(&wanted(), &sizes(718.)),
         Fit {
             folder: Some(300.),
             branch: Some(258.),
             commands: Commands::WithKey,
-            shown_entries: 1,
             update: None,
             claude_notifications: None,
             over_sidebar: None,
@@ -76,15 +66,14 @@ fn the_branch_truncates_once_the_bar_is_at_its_cap() {
 
 #[test]
 fn the_folder_truncates_once_the_branch_is_at_its_floor() {
-    // The cap of 450 still holds one entry and "+N" in 382, which leaves the middle 518. The
-    // branch gives up 280 of the 342 and keeps its floor of 120, and the folder gives up 62.
+    // The room of 518 is 342 less than the middle wants. The branch gives up 280 and keeps its
+    // floor of 120, and the folder gives up 62.
     assert_eq!(
-        fit(&wanted(), &sizes(900.)),
+        fit(&wanted(), &sizes(518.)),
         Fit {
             folder: Some(238.),
             branch: Some(120.),
             commands: Commands::WithKey,
-            shown_entries: 1,
             update: None,
             claude_notifications: None,
             over_sidebar: None,
@@ -94,11 +83,11 @@ fn the_folder_truncates_once_the_branch_is_at_its_floor() {
 
 #[test]
 fn the_window_buttons_take_their_width_before_the_other_items() {
-    // Buttons of 138 leave the other items 1100 of the 1238, which gives the toolbar of
-    // `the_branch_truncates_once_the_bar_is_at_its_cap`.
+    // Buttons of 138 leave the other items 718 of the 856, which gives the toolbar of
+    // `the_branch_truncates_first`.
     let sizes = Sizes {
         window_buttons: 138.,
-        ..sizes(1238.)
+        ..sizes(856.)
     };
     assert_eq!(
         fit(&wanted(), &sizes),
@@ -106,7 +95,6 @@ fn the_window_buttons_take_their_width_before_the_other_items() {
             folder: Some(300.),
             branch: Some(258.),
             commands: Commands::WithKey,
-            shown_entries: 1,
             update: None,
             claude_notifications: None,
             over_sidebar: None,
@@ -116,14 +104,14 @@ fn the_window_buttons_take_their_width_before_the_other_items() {
 
 #[test]
 fn the_middle_takes_the_room_over_the_sidebar_once_the_folder_and_the_branch_are_at_their_floors() {
-    // The bar keeps only "+N" in 62, which leaves the middle 338 right of the sidebar. At its
-    // floors the middle takes 370, so it reaches 32 over the sidebar.
+    // At its floors the middle takes 370, so in 338 right of the sidebar it reaches 32 over
+    // the sidebar.
     let over = |over_sidebar| {
         fit(
             &wanted(),
             &Sizes {
                 over_sidebar: Some(over_sidebar),
-                ..sizes(400.)
+                ..sizes(338.)
             },
         )
     };
@@ -133,7 +121,6 @@ fn the_middle_takes_the_room_over_the_sidebar_once_the_folder_and_the_branch_are
             folder: Some(90.),
             branch: Some(120.),
             commands: Commands::WithKey,
-            shown_entries: 0,
             update: None,
             claude_notifications: None,
             over_sidebar: Some(32.),
@@ -147,7 +134,6 @@ fn the_middle_takes_the_room_over_the_sidebar_once_the_folder_and_the_branch_are
             folder: Some(228.),
             branch: None,
             commands: Commands::WithKey,
-            shown_entries: 0,
             update: None,
             claude_notifications: None,
             over_sidebar: Some(30.),
@@ -156,82 +142,15 @@ fn the_middle_takes_the_room_over_the_sidebar_once_the_folder_and_the_branch_are
 }
 
 #[test]
-fn the_middle_reaches_all_the_way_over_the_sidebar_before_the_bar_leaves_out_an_entry() {
-    // The cap of 200 holds one entry and "+N" in 182, which with the 100 over the sidebar
-    // leaves the middle 318, less than the 370 of its floors. "+N" alone leaves it the 338
-    // right of the sidebar and all 100 over it, and the branch and the folder give up the
-    // 422 beyond that 438.
-    let sizes = Sizes {
-        over_sidebar: Some(100.),
-        ..sizes(400.)
-    };
+fn the_branch_hides_once_the_folder_and_the_branch_at_their_floors_dont_fit() {
+    // The room of 338 is less than the 370 of the floors. Without the branch the middle wants
+    // 440, and the folder gives up the 102 beyond 338.
     assert_eq!(
-        fit(&short_entries(), &sizes),
-        Fit {
-            folder: Some(158.),
-            branch: Some(120.),
-            commands: Commands::WithKey,
-            shown_entries: 0,
-            update: None,
-            claude_notifications: None,
-            over_sidebar: Some(100.),
-        }
-    );
-}
-
-/// The items of `wanted` with entries of 100, so the bar takes 32 for its padding, 120 per
-/// entry and 30 for "+N".
-fn short_entries() -> Wanted {
-    Wanted {
-        entries: vec![100.; 4],
-        ..wanted()
-    }
-}
-
-#[test]
-fn the_bar_drops_entries_below_its_cap_until_only_the_more_entry_is_left() {
-    // The middle at its floors takes 370.
-    let wanted = short_entries();
-    // The cap of 325 holds two entries in 302, which leaves the middle 348. One entry
-    // leaves it 468, and the branch and the folder give up the 392 beyond that.
-    assert_eq!(
-        fit(&wanted, &sizes(650.)),
-        Fit {
-            folder: Some(188.),
-            branch: Some(120.),
-            commands: Commands::WithKey,
-            shown_entries: 1,
-            update: None,
-            claude_notifications: None,
-            over_sidebar: None,
-        }
-    );
-    // "+N" alone takes 62 and leaves the middle 438.
-    assert_eq!(
-        fit(&wanted, &sizes(500.)),
-        Fit {
-            folder: Some(158.),
-            branch: Some(120.),
-            commands: Commands::WithKey,
-            shown_entries: 0,
-            update: None,
-            claude_notifications: None,
-            over_sidebar: None,
-        }
-    );
-}
-
-#[test]
-fn the_branch_hides_once_only_the_more_entry_is_left() {
-    // "+N" alone leaves the middle 338, less than the 370 of its floors. Without the branch
-    // the middle wants 440, and the folder gives up the 102 beyond 338.
-    assert_eq!(
-        fit(&short_entries(), &sizes(400.)),
+        fit(&wanted(), &sizes(338.)),
         Fit {
             folder: Some(198.),
             branch: None,
             commands: Commands::WithKey,
-            shown_entries: 0,
             update: None,
             claude_notifications: None,
             over_sidebar: None,
@@ -241,15 +160,13 @@ fn the_branch_hides_once_only_the_more_entry_is_left() {
 
 #[test]
 fn the_folder_hides_after_the_branch() {
-    // "+N" alone leaves the middle 188, less than the 230 it takes with the folder at its
-    // floor.
+    // The room of 188 is less than the 230 the middle takes with the folder at its floor.
     assert_eq!(
-        fit(&short_entries(), &sizes(250.)),
+        fit(&wanted(), &sizes(188.)),
         Fit {
             folder: None,
             branch: None,
             commands: Commands::WithKey,
-            shown_entries: 0,
             update: None,
             claude_notifications: None,
             over_sidebar: None,
@@ -258,58 +175,49 @@ fn the_folder_hides_after_the_branch() {
 }
 
 #[test]
-fn without_a_minimized_terminal_the_bar_takes_no_room() {
-    let wanted = Wanted {
-        entries: Vec::new(),
-        ..wanted()
-    };
+fn without_a_pill_the_end_takes_its_space() {
     // The middle wants 860, and the end without a pill takes 6.
     let sizes = |room| Sizes {
         text_end: 6.,
         ..sizes(room)
     };
-    assert_eq!(fit(&wanted, &sizes(866.)).branch, Some(400.));
-    assert_eq!(fit(&wanted, &sizes(865.)).branch, Some(399.));
+    assert_eq!(fit(&wanted(), &sizes(866.)).branch, Some(400.));
+    assert_eq!(fit(&wanted(), &sizes(865.)).branch, Some(399.));
 }
 
 #[test]
 fn the_commands_label_drops_its_key_and_then_hides() {
-    let commands = |room| fit(&short_entries(), &sizes(room)).commands;
-    // The middle takes 120 with the key and 84 without it, and "+N" takes 62.
-    assert_eq!(commands(182.), Commands::WithKey);
-    assert_eq!(commands(170.), Commands::WithoutKey);
-    assert_eq!(commands(146.), Commands::WithoutKey);
-    assert_eq!(commands(140.), Commands::Hidden);
+    let commands = |room| fit(&wanted(), &sizes(room)).commands;
+    // The middle takes 120 with the key and 84 without it.
+    assert_eq!(commands(120.), Commands::WithKey);
+    assert_eq!(commands(119.), Commands::WithoutKey);
+    assert_eq!(commands(84.), Commands::WithoutKey);
+    assert_eq!(commands(83.), Commands::Hidden);
     assert_eq!(commands(20.), Commands::Hidden);
 }
 
-/// The items of `short_entries` with an Update, whose pill is 94 wide with its label and 24
-/// as an icon. With the 6 after it, it takes 100 and 30.
+/// The items of `wanted` with an Update, whose pill is 94 wide with its label and 24 as an
+/// icon. With the 6 after it, it takes 100 and 30.
 fn with_update() -> Wanted {
     Wanted {
         update: Some(PillWidths {
             label: 94.,
             icon: 24.,
         }),
-        ..short_entries()
+        ..wanted()
     }
 }
 
 #[test]
 fn the_update_pill_takes_its_width_before_the_other_items() {
-    // The pill's 100 leaves the other items 1100 of the 1200, which gives the toolbar of
-    // `the_branch_truncates_once_the_bar_is_at_its_cap`.
-    let wanted = Wanted {
-        entries: vec![300.; 4],
-        ..with_update()
-    };
+    // The pill's 100 leaves the other items 718 of the 818, which gives the toolbar of
+    // `the_branch_truncates_first`.
     assert_eq!(
-        fit(&wanted, &sizes(1200.)),
+        fit(&with_update(), &sizes(818.)),
         Fit {
             folder: Some(300.),
             branch: Some(258.),
             commands: Commands::WithKey,
-            shown_entries: 1,
             update: Some(Pill::Label),
             claude_notifications: None,
             over_sidebar: None,
@@ -318,22 +226,21 @@ fn the_update_pill_takes_its_width_before_the_other_items() {
 }
 
 #[test]
-fn the_update_pill_drops_its_label_once_everything_else_but_the_more_entry_hides() {
+fn the_update_pill_drops_its_label_once_everything_else_hides() {
     let fit = |room| fit(&with_update(), &sizes(room));
-    // The "Commands" label without its key takes 84, "+N" 62 and the pill 100.
-    assert_eq!(fit(246.).commands, Commands::WithoutKey);
-    assert_eq!(fit(246.).update, Some(Pill::Label));
+    // The "Commands" label without its key takes 84 and the pill 100.
+    assert_eq!(fit(184.).commands, Commands::WithoutKey);
+    assert_eq!(fit(184.).update, Some(Pill::Label));
     // The empty middle takes 24.
-    assert_eq!(fit(240.).commands, Commands::Hidden);
-    assert_eq!(fit(186.).update, Some(Pill::Label));
+    assert_eq!(fit(183.).commands, Commands::Hidden);
+    assert_eq!(fit(124.).update, Some(Pill::Label));
     // The icon's 30 would leave room for the "Commands" label, which stays hidden.
     assert_eq!(
-        fit(185.),
+        fit(123.),
         Fit {
             folder: None,
             branch: None,
             commands: Commands::Hidden,
-            shown_entries: 0,
             update: Some(Pill::Icon),
             claude_notifications: None,
             over_sidebar: None,
@@ -358,121 +265,54 @@ fn with_both_pills() -> Wanted {
 #[test]
 fn the_notifications_pill_drops_its_label_and_hides_before_the_update_pill_drops_its_label() {
     let fit = |room| fit(&with_both_pills(), &sizes(room));
-    // The empty middle takes 24, "+N" 62, the update pill 94, the notifications pill 114,
-    // the 16 between the pills and the 6 after them.
-    assert_eq!(fit(316.).commands, Commands::Hidden);
-    assert_eq!(fit(316.).claude_notifications, Some(Pill::Label));
+    // The empty middle takes 24, the update pill 94, the notifications pill 114, the 16
+    // between the pills and the 6 after them.
+    assert_eq!(fit(254.).commands, Commands::Hidden);
+    assert_eq!(fit(254.).claude_notifications, Some(Pill::Label));
     // The notifications pill's icon gives back 90, which the "Commands" label doesn't get.
     assert_eq!(
-        fit(315.),
+        fit(253.),
         Fit {
             folder: None,
             branch: None,
             commands: Commands::Hidden,
-            shown_entries: 0,
             update: Some(Pill::Label),
             claude_notifications: Some(Pill::Icon),
             over_sidebar: None,
         }
     );
     // The notifications pill's icon takes 24 and the 16 before it.
-    assert_eq!(fit(226.).claude_notifications, Some(Pill::Icon));
-    assert_eq!(fit(225.).claude_notifications, None);
-    assert_eq!(fit(225.).update, Some(Pill::Label));
-    assert_eq!(fit(186.).update, Some(Pill::Label));
-    assert_eq!(fit(185.).update, Some(Pill::Icon));
-    assert_eq!(fit(185.).claude_notifications, None);
+    assert_eq!(fit(164.).claude_notifications, Some(Pill::Icon));
+    assert_eq!(fit(163.).claude_notifications, None);
+    assert_eq!(fit(163.).update, Some(Pill::Label));
+    assert_eq!(fit(124.).update, Some(Pill::Label));
+    assert_eq!(fit(123.).update, Some(Pill::Icon));
+    assert_eq!(fit(123.).claude_notifications, None);
     assert_eq!(fit(20.).update, Some(Pill::Icon));
 }
 
 #[test]
-fn the_notifications_pill_alone_drops_its_label_once_everything_else_but_the_more_entry_hides() {
+fn the_notifications_pill_alone_drops_its_label_once_everything_else_hides() {
     let wanted = Wanted {
         update: None,
         ..with_both_pills()
     };
     let fit = |room| fit(&wanted, &sizes(room));
-    assert_eq!(fit(206.).claude_notifications, Some(Pill::Label));
-    assert_eq!(fit(206.).update, None);
-    assert_eq!(fit(205.).claude_notifications, Some(Pill::Icon));
-    assert_eq!(fit(116.).claude_notifications, Some(Pill::Icon));
-    assert_eq!(fit(115.).claude_notifications, None);
+    assert_eq!(fit(144.).claude_notifications, Some(Pill::Label));
+    assert_eq!(fit(144.).update, None);
+    assert_eq!(fit(143.).claude_notifications, Some(Pill::Icon));
+    assert_eq!(fit(54.).claude_notifications, Some(Pill::Icon));
+    assert_eq!(fit(53.).claude_notifications, None);
 }
 
 #[test]
 fn without_an_update_the_toolbar_has_no_pill() {
-    assert_eq!(fit(&short_entries(), &sizes(2000.)).update, None);
-}
-
-/// A minimized terminal with id `id` and `mark`.
-fn minimized(id: u64, mark: Mark) -> MinimizedTerminal {
-    MinimizedTerminal {
-        id: TerminalId(id),
-        title: format!("sh {id}"),
-        mark,
-    }
+    assert_eq!(fit(&wanted(), &sizes(2000.)).update, None);
 }
 
 #[test]
-fn a_terminal_minimized_into_a_full_bar_raises_the_more_entrys_count_and_brings_its_mark() {
-    let mut terminals: Vec<MinimizedTerminal> = [Mark::Idle, Mark::Running, Mark::Idle, Mark::Idle]
-        .into_iter()
-        .zip(1..)
-        .map(|(mark, id)| minimized(id, mark))
-        .collect();
-    // The room of 1100 holds one entry of 300 and "+N".
-    let shown = fit(&wanted(), &sizes(1100.)).shown_entries;
-    assert_eq!(
-        more(&terminals[shown..]),
-        Some(More {
-            count: 3,
-            mark: Mark::Running
-        })
-    );
-
-    terminals.push(minimized(5, Mark::Attention));
-    let wanted = Wanted {
-        entries: vec![300.; 5],
-        ..wanted()
-    };
-    let shown = fit(&wanted, &sizes(1100.)).shown_entries;
-    assert_eq!(shown, 1);
-    assert_eq!(
-        more(&terminals[shown..]),
-        Some(More {
-            count: 4,
-            mark: Mark::Attention
-        })
-    );
-}
-
-#[test]
-fn the_more_entry_shows_attention_then_failed_then_finished_then_running_then_idle() {
-    let mark = |marks: &[Mark]| {
-        let terminals: Vec<MinimizedTerminal> = marks
-            .iter()
-            .zip(1..)
-            .map(|(&mark, id)| minimized(id, mark))
-            .collect();
-        more(&terminals).map(|more| more.mark)
-    };
-    assert_eq!(mark(&[Mark::Idle, Mark::Idle]), Some(Mark::Idle));
-    assert_eq!(mark(&[Mark::Idle, Mark::Running]), Some(Mark::Running));
-    let failed = Mark::Ended(Ending::Failed);
-    let finished = Mark::Ended(Ending::Finished);
-    assert_eq!(mark(&[Mark::Running, finished, Mark::Idle]), Some(finished));
-    // Among ended terminals the cross of a failed command comes before the check.
-    assert_eq!(mark(&[finished, failed, finished]), Some(failed));
-    assert_eq!(
-        mark(&[failed, Mark::Attention, Mark::Running]),
-        Some(Mark::Attention)
-    );
-    assert_eq!(mark(&[]), None);
-}
-
-#[test]
-fn the_items_never_take_more_than_the_room_until_everything_but_the_more_entry_hides() {
-    for wanted in [wanted(), short_entries(), with_update(), with_both_pills()] {
+fn the_items_never_take_more_than_the_room_until_everything_hides() {
+    for wanted in [wanted(), with_update(), with_both_pills()] {
         for window_buttons in [0., 138.] {
             for room in (0..2400).step_by(7).map(|room| room as f32) {
                 let sizes = Sizes {
@@ -482,7 +322,6 @@ fn the_items_never_take_more_than_the_room_until_everything_but_the_more_entry_h
                     ..sizes(room)
                 };
                 let fit = fit(&wanted, &sizes);
-                let bar = bar_width(&wanted, &sizes, fit.shown_entries);
                 let commands = match fit.commands {
                     Commands::WithKey => Some(wanted.commands + wanted.commands_key),
                     Commands::WithoutKey => Some(wanted.commands),
@@ -512,16 +351,11 @@ fn the_items_never_take_more_than_the_room_until_everything_but_the_more_entry_h
                     }
                 };
                 let everything_hidden = fit.commands == Commands::Hidden
-                    && fit.shown_entries == 0
                     && fit.update != Some(Pill::Label)
                     && fit.claude_notifications.is_none();
                 assert!(
-                    middle + bar + pill + window_buttons <= room || everything_hidden,
-                    "{middle} + {bar} + {pill} + {window_buttons} passes {room}: {fit:?}"
-                );
-                assert!(
-                    bar <= (room - window_buttons - pill) * 0.5 || fit.shown_entries == 0,
-                    "{fit:?} at {room} with {window_buttons}"
+                    middle + pill + window_buttons <= room || everything_hidden,
+                    "{middle} + {pill} + {window_buttons} passes {room}: {fit:?}"
                 );
             }
         }

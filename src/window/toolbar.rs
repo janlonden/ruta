@@ -5,34 +5,30 @@
 use std::sync::Arc;
 
 use gpui::{
-    App, Context, Div, FocusHandle, Font, IntoElement, MouseButton, MouseDownEvent, SharedString,
+    App, Context, Div, FocusHandle, IntoElement, MouseButton, MouseDownEvent, SharedString,
     Stateful, Window, WindowControlArea, div, prelude::*, px,
 };
 
 use super::{RutaWindow, window_buttons};
-use crate::actions::{CommandPalette, RestoreMinimized, shown_key};
+use crate::actions::{CommandPalette, shown_key};
 use crate::claude_notifications::{self, offer};
 use crate::command::Platform;
 use crate::kit;
 use crate::look::{
     self, BAR_ITEM_GAP, BAR_PART_PADDING, BRANCH_FLOOR, Button, ButtonWeight, FOLDER_FLOOR, Icon,
-    MARK_SIZE, MINIMIZED_BAR_MAX_WIDTH, MINIMIZED_TITLE_CUT_WIDTH, MINIMIZED_TITLE_MAX_WIDTH,
-    NOTIFICATIONS_PILL_ICON, PART_GAP, TEXT_WEIGHT, TOOLBAR_END_INSET, TOOLBAR_INSET,
-    TOOLBAR_INSET_MACOS, TOOLBAR_TEXT_END,
+    NOTIFICATIONS_PILL_ICON, TEXT_WEIGHT, TOOLBAR_END_INSET, TOOLBAR_INSET, TOOLBAR_INSET_MACOS,
+    TOOLBAR_TEXT_END,
 };
-use crate::status::MinimizedTerminal;
 use crate::toolbar::{self, Commands, Fit, Pill, PillWidths, Sizes, ToolbarPress, Wanted};
 use crate::updates;
 
 impl RutaWindow {
     /// The toolbar at the top of the window: the sidebar's two labels in `labels_width` above the
-    /// sidebar, the focused terminal's folder in the middle, and the minimized bar of
-    /// `minimized` at the right end, with the update pill, the notifications pill and on
-    /// Windows the window buttons after it. A press on it moves, maximizes or restores the
-    /// window as `toolbar::press` says. The caller passes `minimized` to `shown_titles` first.
+    /// sidebar, the focused terminal's folder in the middle, and at the right end the update
+    /// pill, the notifications pill and on Windows the window buttons. A press on it moves,
+    /// maximizes or restores the window as `toolbar::press` says.
     pub(super) fn render_toolbar(
         &self,
-        minimized: Vec<MinimizedTerminal>,
         labels_width: f32,
         window: &Window,
         cx: &mut Context<Self>,
@@ -43,7 +39,6 @@ impl RutaWindow {
         let left_width = if sidebar_shown { labels_width } else { inset };
         let folder = self.focused_folder_label(cx);
         let branch = self.branch_label(cx).map(Arc::clone);
-        let titles = self.shown_titles.titles();
         let update_label = updates::offer(cx).map(|offer| SharedString::from(offer.pill_label()));
         let room = f32::from(window.viewport_size().width) - left_width;
         let over_sidebar =
@@ -52,7 +47,6 @@ impl RutaWindow {
             Shown {
                 folder: folder.as_deref(),
                 branch: branch.as_deref(),
-                titles,
                 update_label: update_label.as_ref(),
                 offers_claude_notifications: claude_notifications::shows_pill(cx),
             },
@@ -130,7 +124,6 @@ impl RutaWindow {
                     }))
                     .children(self.render_commands_label(fit.commands, window, cx)),
             )
-            .child(self.render_minimized_bar(minimized, titles, fit.shown_entries, window, cx))
             .when(!fit.shows_pill(), |items| items.pr(px(TOOLBAR_TEXT_END)))
             .when(fit.shows_pill(), |items| {
                 items.child(
@@ -228,7 +221,7 @@ impl RutaWindow {
     }
 
     /// `element`, which a click opens the command palette from: the "Commands" label and the
-    /// "+N" entry of the minimized bar.
+    /// "+N" entry of the Shelf.
     pub(super) fn opens_palette(element: Div, cx: &mut Context<Self>) -> Div {
         element.on_mouse_down(
             MouseButton::Left,
@@ -286,75 +279,11 @@ pub(super) fn inset(window: &Window) -> f32 {
     }
 }
 
-/// The titles of the minimized terminals as the minimized bar shows them. It keeps a title's
-/// shown text until the title, the font or the font size changes, because the toolbar draws on
-/// every frame and a cut shapes the title again.
-#[derive(Default)]
-pub(super) struct ShownTitles {
-    /// The font and the font size that the titles were measured in.
-    font: Option<(Font, f32)>,
-    /// The minimized terminals' titles, in the bar's order.
-    whole: Vec<String>,
-    /// Each title of `whole` as the bar shows it.
-    shown: Vec<SharedString>,
-}
-
-impl ShownTitles {
-    /// Takes the titles of `minimized`. A title that it has in the same font keeps its shown
-    /// text, and another is measured and cut.
-    pub(super) fn follow(&mut self, minimized: &[MinimizedTerminal], window: &Window, cx: &App) {
-        let font = (look::font(cx), look::font_size(cx));
-        if self.font.as_ref() != Some(&font) {
-            self.whole.clear();
-            self.shown.clear();
-            self.font = Some(font);
-        }
-        let titles = minimized.iter().map(|terminal| terminal.title.as_str());
-        if titles.clone().eq(self.whole.iter().map(String::as_str)) {
-            return;
-        }
-        let shown = titles
-            .clone()
-            .map(|title| {
-                self.whole
-                    .iter()
-                    .position(|whole| whole == title)
-                    .map_or_else(
-                        || shown_title(title, window, cx),
-                        |index| self.shown[index].clone(),
-                    )
-            })
-            .collect();
-        self.whole = titles.map(str::to_owned).collect();
-        self.shown = shown;
-    }
-
-    /// The titles as the bar shows them, in the order of the last `follow`.
-    pub(super) fn titles(&self) -> &[SharedString] {
-        &self.shown
-    }
-}
-
-/// `title` as the minimized bar shows it: whole up to the width of 24 characters, and cut to 22
-/// characters and the ellipsis past it. The bar draws the cut text itself, so a cut title's box
-/// is as wide as its text, and its key is as far from it as from a whole title
-/// (`docs/design.md`, Minimized terminals).
-fn shown_title(title: &str, window: &Window, cx: &App) -> SharedString {
-    if look::text_width(title, TEXT_WEIGHT, window, cx)
-        <= look::scaled(MINIMIZED_TITLE_MAX_WIDTH, cx)
-    {
-        return SharedString::from(title.to_owned());
-    }
-    look::cut_text(title, look::scaled(MINIMIZED_TITLE_CUT_WIDTH, cx), cx)
-}
-
 /// The toolbar's items that may show.
 #[derive(Clone, Copy)]
 struct Shown<'a> {
     folder: Option<&'a str>,
     branch: Option<&'a str>,
-    /// The minimized terminals' titles as the bar shows them.
-    titles: &'a [SharedString],
     update_label: Option<&'a SharedString>,
     offers_claude_notifications: bool,
 }
@@ -374,28 +303,17 @@ fn measured_fit(
     let Shown {
         folder,
         branch,
-        titles,
         update_label,
         offers_claude_notifications,
     } = shown;
     let width = |text: &str| look::text_box_width(text, TEXT_WEIGHT, window, cx);
     let key_width =
         |key: Option<crate::config::KeyLabel>| look::key_width(key.as_ref(), window, cx);
-    let entries = titles
-        .iter()
-        .enumerate()
-        .map(|(position, title)| {
-            let key = shown_key(&RestoreMinimized(position), within, window);
-            MARK_SIZE + PART_GAP + width(title) + key_width(key)
-        })
-        .collect();
     let wanted = Wanted {
         folder: folder.map(width),
         branch: branch.map(width),
         commands: width("Commands"),
         commands_key: key_width(shown_key(&CommandPalette, within, window)),
-        entries,
-        more: MARK_SIZE + PART_GAP + width(&toolbar::more_label(titles.len())),
         update: update_label.map(|label| update_buttons(label).widths(window, cx)),
         claude_notifications: offers_claude_notifications
             .then(|| notifications_buttons().widths(window, cx)),
@@ -408,12 +326,10 @@ fn measured_fit(
         branch_floor: look::scaled(BRANCH_FLOOR, cx),
         gap: BAR_ITEM_GAP,
         middle_padding: 2. * BAR_PART_PADDING,
-        bar_padding: 2. * BAR_PART_PADDING,
         pill_gap: BAR_ITEM_GAP,
         pills_start: BAR_PART_PADDING,
         pills_end: TOOLBAR_END_INSET,
         text_end: TOOLBAR_TEXT_END,
-        bar_max_width: MINIMIZED_BAR_MAX_WIDTH,
     };
     toolbar::fit(&wanted, &sizes)
 }

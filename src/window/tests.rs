@@ -61,6 +61,7 @@ mod search;
 mod search_in_files;
 mod settings_sheet;
 mod sheet;
+mod shelf;
 #[cfg(target_os = "macos")]
 mod shots;
 mod sidebar;

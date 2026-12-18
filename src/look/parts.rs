@@ -239,7 +239,7 @@ impl<'a> Button<'a> {
             BUTTON_PADDING_X
         };
         let right = if self.key.is_some() {
-            (control_height(cx) - key_cap_size(cx)) / 2.
+            key_caps_inset(cx)
         } else {
             BUTTON_PADDING_X
         };
@@ -352,6 +352,12 @@ pub(crate) enum CapsOn {
 /// The height and the least width of a key cap.
 fn key_cap_size(cx: &App) -> f32 {
     scaled(KEY_CAP_SIZE, cx)
+}
+
+/// The space between key caps at the end of a control and the control's end: as much as
+/// above and below them.
+pub(crate) fn key_caps_inset(cx: &App) -> f32 {
+    (control_height(cx) - key_cap_size(cx)) / 2.
 }
 
 /// The size of a key cap's text.

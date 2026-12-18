@@ -90,7 +90,7 @@ pub(crate) struct Swap(pub(crate) Direction);
 #[action(namespace = ruta, no_json)]
 pub(crate) struct Resize(pub(crate) Direction);
 
-/// Restores the terminal at a position in the minimized bar, counted from 0.
+/// Restores the terminal at a position on the Shelf, counted from 0.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = ruta, no_json)]
 pub(crate) struct RestoreMinimized(pub(crate) usize);

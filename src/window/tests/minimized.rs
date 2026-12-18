@@ -118,7 +118,7 @@ fn the_last_terminal_can_be_minimized_and_restored(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_minimized_terminal_whose_shell_exits_leaves_the_bar(cx: &mut TestAppContext) {
+fn a_minimized_terminal_whose_shell_exits_leaves_the_shelf(cx: &mut TestAppContext) {
     let (window, mut cx) = open(&testing::folder("exits"), cx);
     cx.simulate_keystrokes(&crate::test_keys("cmd-t"));
     let second = focused(&window, &mut cx);
@@ -229,49 +229,62 @@ mod screenshots {
         Theme::light().green()
     }
 
-    // The minimized bar is the right end of the toolbar, which is the top 40 pixels. An entry
-    // is wider on Linux, where its key is longer. The folder in the middle of the toolbar is
-    // dim, so it has none of the colors that the tests look for.
-    const BAR_X: Range<f32> = 300.0..470.0;
-    const BAR_Y: Range<f32> = 10.0..30.0;
+    // The Shelf is a control high, 28 pixels, and 8 above the window's bottom edge. Its first
+    // entry starts 8 from the window's left edge, and is wider on Linux, where its key is
+    // longer.
+    const SHELF_X: Range<f32> = 8.0..240.0;
+    const SHELF_Y: Range<f32> = 206.0..230.0;
+    // The grid ends 8 above the Shelf, at 196, and the space between them is the window's.
+    const OVER_SHELF_Y: Range<f32> = 198.0..202.0;
     // The first terminal's mark in its title row is near (22, 58.5).
     const TITLE_ROW_MARK_X: Range<f32> = 16.0..28.0;
     const TITLE_ROW_MARK_Y: Range<f32> = 52.0..65.0;
 
     #[test]
-    fn the_minimized_bar_is_empty_until_a_terminal_is_minimized() {
+    fn the_shelf_shows_while_a_terminal_is_minimized() {
         let (mut cx, window) = screenshot_window(&testing::folder("shot-bar"));
         dispatch(&mut cx, window, NewTerminal);
         let before = screenshot(&mut cx, window);
-        // An entry's title has the text color. The last key of the "Commands" label has it
-        // too, so the test counts the pixels of that color.
-        let commands_label = count(&before, BAR_X, BAR_Y, is(Theme::light().foreground));
+        // An entry's title has the text color, and the bottom of a terminal may have it too,
+        // so the test counts the pixels of that color.
+        let terminals = count(&before, SHELF_X, SHELF_Y, is(Theme::light().foreground));
 
         dispatch(&mut cx, window, MinimizeTerminal);
         let after = screenshot(&mut cx, window);
-        dump(&after, "bar");
-        assert!(count(&after, BAR_X, BAR_Y, is(Theme::light().foreground)) > commands_label);
+        dump(&after, "shelf");
+        assert!(count(&after, SHELF_X, SHELF_Y, is(Theme::light().foreground)) > terminals);
         // An idle terminal's mark is a hollow dot.
-        assert!(!area_has(&after, BAR_X, BAR_Y, is(Theme::light().accent)));
-        assert!(!area_has(&after, BAR_X, BAR_Y, is(red())));
-        // The grid keeps its height: the terminal that is left reaches the bottom.
+        assert!(!area_has(
+            &after,
+            SHELF_X,
+            SHELF_Y,
+            is(Theme::light().accent)
+        ));
+        assert!(!area_has(&after, SHELF_X, SHELF_Y, is(red())));
+        // The grid ends over the Shelf: the terminal that is left reaches 8 above it.
         assert!(area_has(
             &after,
             300.0..400.0,
-            214.0..232.0,
+            188.0..195.0,
+            is(Theme::light().terminal_background)
+        ));
+        assert!(!area_has(
+            &after,
+            300.0..400.0,
+            OVER_SHELF_Y,
             is(Theme::light().terminal_background)
         ));
 
         dispatch(&mut cx, window, RestoreMinimized(0));
         let restored = screenshot(&mut cx, window);
         assert_eq!(
-            count(&restored, BAR_X, BAR_Y, is(Theme::light().foreground)),
-            commands_label
+            count(&restored, SHELF_X, SHELF_Y, is(Theme::light().foreground)),
+            terminals
         );
     }
 
     #[test]
-    fn the_marks_show_running_and_then_ended_in_the_bar() {
+    fn the_marks_show_running_and_then_ended_in_the_shelf() {
         let (mut cx, window) = screenshot_window(&testing::folder("shot-marks"));
         let id = window
             .read_with(&cx, |this, _| this.arrangement().focused())
@@ -314,11 +327,11 @@ mod screenshots {
         dump(&minimized, "minimized");
         assert!(area_has(
             &minimized,
-            BAR_X,
-            BAR_Y,
+            SHELF_X,
+            SHELF_Y,
             is(Theme::light().accent)
         ));
-        assert!(!area_has(&minimized, BAR_X, BAR_Y, is(red())));
+        assert!(!area_has(&minimized, SHELF_X, SHELF_Y, is(red())));
 
         let group = window
             .read_with(&cx, |this, cx| {
@@ -339,13 +352,18 @@ mod screenshots {
         });
         let ended = screenshot(&mut cx, window);
         dump(&ended, "ended");
-        assert!(area_has(&ended, BAR_X, BAR_Y, is(green())));
-        assert!(!area_has(&ended, BAR_X, BAR_Y, is(red())));
-        assert!(!area_has(&ended, BAR_X, BAR_Y, is(Theme::light().accent)));
+        assert!(area_has(&ended, SHELF_X, SHELF_Y, is(green())));
+        assert!(!area_has(&ended, SHELF_X, SHELF_Y, is(red())));
+        assert!(!area_has(
+            &ended,
+            SHELF_X,
+            SHELF_Y,
+            is(Theme::light().accent)
+        ));
     }
 
     #[test]
-    fn the_ended_mark_of_a_failed_command_is_red_in_the_bar() {
+    fn the_ended_mark_of_a_failed_command_is_red_in_the_shelf() {
         let (mut cx, window) = screenshot_window(&testing::folder("shot-failed"));
         let id = window
             .read_with(&cx, |this, _| this.arrangement().focused())
@@ -368,7 +386,7 @@ mod screenshots {
         });
         let failed = screenshot(&mut cx, window);
         dump(&failed, "failed");
-        assert!(area_has(&failed, BAR_X, BAR_Y, is(red())));
-        assert!(!area_has(&failed, BAR_X, BAR_Y, is(green())));
+        assert!(area_has(&failed, SHELF_X, SHELF_Y, is(red())));
+        assert!(!area_has(&failed, SHELF_X, SHELF_Y, is(green())));
     }
 }

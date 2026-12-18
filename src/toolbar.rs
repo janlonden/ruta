@@ -1,10 +1,9 @@
-//! The layout of the toolbar from `docs/design.md`, sections "Toolbar", "Minimized terminals",
-//! "Updates" and "Claude Code's notifications": which items show and how wide each one is,
+//! The layout of the toolbar from `docs/design.md`, sections "Toolbar", "Updates" and "Claude
+//! Code's notifications": which items show and how wide each one is,
 //! from the widths the items want and the room the window gives, and what a press on the
 //! toolbar does to the window. This module is in the pure core.
 
 use crate::command::Platform;
-use crate::status::{Ending, Mark, MinimizedTerminal};
 
 /// The widths the toolbar's items take when they have all the room they want, in logical
 /// pixels.
@@ -19,10 +18,6 @@ pub(crate) struct Wanted {
     /// What the palette's key adds to the "Commands" label, with the space before it. It is
     /// zero when the palette has no key.
     pub(crate) commands_key: f32,
-    /// Each entry of the minimized bar, in the bar's order.
-    pub(crate) entries: Vec<f32>,
-    /// The "+N" entry with the most digits it can have.
-    pub(crate) more: f32,
     /// The update pill, or `None` while there is no Update.
     pub(crate) update: Option<PillWidths>,
     /// The notifications pill, or `None` while Ruta doesn't offer to turn on Claude Code's
@@ -56,24 +51,18 @@ pub(crate) struct Sizes {
     pub(crate) folder_floor: f32,
     /// The width a branch that shows keeps at least.
     pub(crate) branch_floor: f32,
-    /// The space between two items of the middle and between two entries of the bar.
+    /// The space between two items of the middle.
     pub(crate) gap: f32,
     /// The space at the two ends of the middle together.
     pub(crate) middle_padding: f32,
-    /// The space at the two ends of the minimized bar together, which the bar has only while
-    /// it shows an entry.
-    pub(crate) bar_padding: f32,
     /// The space between two pills.
     pub(crate) pill_gap: f32,
     /// The space before the first pill.
     pub(crate) pills_start: f32,
     /// The space after the last pill, which the toolbar has only while a pill shows.
     pub(crate) pills_end: f32,
-    /// The space after the middle or the minimized bar, which the toolbar has only while no
-    /// pill shows.
+    /// The space after the middle, which the toolbar has only while no pill shows.
     pub(crate) text_end: f32,
-    /// The widest the minimized bar gets, as a part of `room` less the window buttons.
-    pub(crate) bar_max_width: f32,
 }
 
 /// How the "Commands" label shows.
@@ -105,8 +94,6 @@ pub(crate) struct Fit {
     pub(crate) branch: Option<f32>,
     /// How the "Commands" label shows.
     pub(crate) commands: Commands,
-    /// How many minimized entries show from the start. A "+N" entry counts the rest.
-    pub(crate) shown_entries: usize,
     /// How the update pill shows, or `None` while there is no Update.
     pub(crate) update: Option<Pill>,
     /// How the notifications pill shows, or `None` while Ruta doesn't offer it.
@@ -188,7 +175,7 @@ impl Pills {
 }
 
 impl Sizes {
-    /// The width the middle and the minimized bar share: `room` less the window buttons.
+    /// The width of the middle: `room` less the window buttons.
     fn items_room(&self) -> f32 {
         self.room - self.window_buttons
     }
@@ -198,16 +185,15 @@ impl Sizes {
         self.over_sidebar.unwrap_or(0.)
     }
 
-    /// Whether the middle at `floor_width` fits beside a minimized bar of `bar_width`, with
-    /// the room over the sidebar.
-    fn middle_fits(&self, floor_width: f32, bar_width: f32) -> bool {
-        floor_width <= self.items_room() - bar_width + self.reach()
+    /// Whether the middle at `floor_width` fits, with the room over the sidebar.
+    fn middle_fits(&self, floor_width: f32) -> bool {
+        floor_width <= self.items_room() + self.reach()
     }
 }
 
 /// The toolbar's items that fit in `sizes.room` beside the window buttons. The pills take
 /// their widths first. They give up their room in the order of `Pills::DROPPING` only when
-/// nothing but the "+N" entry would be left beside them.
+/// nothing would be left beside them.
 #[must_use]
 pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
     let beside = |pills: Pills| Sizes {
@@ -216,57 +202,36 @@ pub(crate) fn fit(wanted: &Wanted, sizes: &Sizes) -> Fit {
     };
     let [labels, dropping @ ..] = Pills::DROPPING;
     let room = beside(labels);
-    if fits_beside_more_entry(wanted, &room) {
+    if empty_middle_fits(wanted, &room) {
         return labels.shown(wanted, fit_items(wanted, &room));
     }
     // The room an icon gives back would bring back items that hid before its label.
     let pills = dropping
         .into_iter()
-        .find(|&pills| fits_beside_more_entry(wanted, &beside(pills)))
+        .find(|&pills| empty_middle_fits(wanted, &beside(pills)))
         .unwrap_or(Pills::FEWEST);
     pills.shown(
         wanted,
-        place(wanted, &beside(pills), Middle::NOTHING, 0, Reach::All),
+        place(wanted, &beside(pills), Middle::NOTHING, Reach::All),
     )
 }
 
-/// Whether the empty middle and the "+N" entry fit in `sizes.room` and the room over the
-/// sidebar.
-fn fits_beside_more_entry(wanted: &Wanted, sizes: &Sizes) -> bool {
-    sizes.middle_fits(
-        Middle::NOTHING.floor_width(wanted, sizes),
-        bar_width(wanted, sizes, 0),
-    )
+/// Whether the empty middle fits in `sizes.room` and the room over the sidebar.
+fn empty_middle_fits(wanted: &Wanted, sizes: &Sizes) -> bool {
+    sizes.middle_fits(Middle::NOTHING.floor_width(wanted, sizes))
 }
 
-/// The items of the middle and the minimized bar that fit in `sizes.room`, beside the window
-/// buttons and the pills.
+/// The items of the middle that fit in `sizes.room`, beside the window buttons and the pills.
 fn fit_items(wanted: &Wanted, sizes: &Sizes) -> Fit {
-    let capped = entries_within(wanted, sizes, sizes.items_room() * sizes.bar_max_width);
-    let fits = |middle: Middle, entries: usize| {
-        sizes.middle_fits(
-            middle.floor_width(wanted, sizes),
-            bar_width(wanted, sizes, entries),
-        )
-    };
-    if let Some(entries) = (0..=capped)
-        .rev()
-        .find(|&entries| fits(Middle::ALL, entries))
-    {
-        // The middle reaches over the sidebar before the bar leaves out an entry below its
-        // cap (`docs/design.md`, Toolbar).
-        let reach = if entries == capped {
-            Reach::AsNeeded
-        } else {
-            Reach::All
-        };
-        return place(wanted, sizes, Middle::ALL, entries, reach);
+    let fits = |middle: Middle| sizes.middle_fits(middle.floor_width(wanted, sizes));
+    if fits(Middle::ALL) {
+        return place(wanted, sizes, Middle::ALL, Reach::AsNeeded);
     }
     let middle = Middle::HIDING
         .into_iter()
-        .find(|&middle| fits(middle, 0))
+        .find(|&middle| fits(middle))
         .unwrap_or(Middle::NOTHING);
-    place(wanted, sizes, middle, 0, Reach::All)
+    place(wanted, sizes, middle, Reach::All)
 }
 
 /// How far the middle reaches over the sidebar.
@@ -274,8 +239,7 @@ fn fit_items(wanted: &Wanted, sizes: &Sizes) -> Fit {
 enum Reach {
     /// As far as the middle needs once the branch and the folder are at their floors.
     AsNeeded,
-    /// All the way to the sidebar's labels, once the bar leaves out an entry below its cap or
-    /// the middle hides an item.
+    /// All the way to the sidebar's labels, once the middle hides an item.
     All,
 }
 
@@ -295,8 +259,7 @@ impl Middle {
         commands: Commands::WithKey,
     };
 
-    /// The middle with fewer and fewer items, in the order the toolbar hides them once the
-    /// minimized bar has only its "+N" entry left.
+    /// The middle with fewer and fewer items, in the order the toolbar hides them.
     const HIDING: [Middle; 4] = [
         Middle {
             folder: true,
@@ -355,11 +318,11 @@ fn middle_width(items: [Option<f32>; 3], sizes: &Sizes) -> f32 {
     sizes.middle_padding + row_width(items.into_iter().flatten(), sizes.gap)
 }
 
-/// The toolbar with the items of `middle` and `entries` minimized entries. The branch and
-/// then the folder give up what the middle needs beyond the room the bar leaves it, each down
-/// to its floor. With `Reach::AsNeeded` the middle then takes the rest from over the sidebar,
-/// and with `Reach::All` that room counts as the middle's from the start.
-fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, entries: usize, reach: Reach) -> Fit {
+/// The toolbar with the items of `middle`. The branch and then the folder give up what the
+/// middle needs beyond its room, each down to its floor. With `Reach::AsNeeded` the middle
+/// then takes the rest from over the sidebar, and with `Reach::All` that room counts as the
+/// middle's from the start.
+fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, reach: Reach) -> Fit {
     let items = middle.wanted(wanted);
     let [folder, branch, _] = items;
     let width = middle_width(items, sizes);
@@ -367,7 +330,7 @@ fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, entries: usize, reach: 
         Reach::AsNeeded => 0.,
         Reach::All => sizes.reach(),
     };
-    let room = sizes.items_room() - bar_width(wanted, sizes, entries) + reached;
+    let room = sizes.items_room() + reached;
     let excess = (width - room).max(0.);
     let branch_cut = branch.map_or(0., |branch| {
         excess.min(branch - branch.min(sizes.branch_floor))
@@ -379,7 +342,6 @@ fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, entries: usize, reach: 
         folder: folder.map(|folder| folder - folder_cut),
         branch: branch.map(|branch| branch - branch_cut),
         commands: middle.commands,
-        shown_entries: entries,
         update: None,
         claude_notifications: None,
         over_sidebar: match reach {
@@ -395,73 +357,12 @@ fn place(wanted: &Wanted, sizes: &Sizes, middle: Middle, entries: usize, reach: 
     }
 }
 
-/// The most entries that show from the start with the minimized bar no wider than `limit`,
-/// or none, which leaves the "+N" entry alone.
-fn entries_within(wanted: &Wanted, sizes: &Sizes, limit: f32) -> usize {
-    (0..=wanted.entries.len())
-        .rev()
-        .find(|&shown| bar_width(wanted, sizes, shown) <= limit)
-        .unwrap_or(0)
-}
-
-/// The width of the minimized bar with `shown` entries from the start, and the "+N" entry
-/// when that leaves some out. Without a minimized terminal the bar takes nothing, so the
-/// middle's neighbour is the first pill or the toolbar's end.
-fn bar_width(wanted: &Wanted, sizes: &Sizes, shown: usize) -> f32 {
-    if wanted.entries.is_empty() {
-        return 0.;
-    }
-    let more = (shown < wanted.entries.len()).then_some(wanted.more);
-    let items = wanted.entries[..shown].iter().copied().chain(more);
-    sizes.bar_padding + row_width(items, sizes.gap)
-}
-
 /// The width of items in a row with `gap` between each two.
 fn row_width(items: impl Iterator<Item = f32>, gap: f32) -> f32 {
     let (count, sum) = items.fold((0_usize, 0.), |(count, sum), width| {
         (count + 1, sum + width)
     });
     sum + gap * count.saturating_sub(1) as f32
-}
-
-/// The "+N" entry at the end of the minimized bar: how many minimized terminals the bar
-/// leaves out, and the most urgent of their marks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct More {
-    /// How many minimized terminals the bar leaves out.
-    pub(crate) count: usize,
-    /// The most urgent mark among them.
-    pub(crate) mark: Mark,
-}
-
-/// The text of the "+N" entry for `count` minimized terminals.
-pub(crate) fn more_label(count: usize) -> String {
-    format!("+{count}")
-}
-
-/// The "+N" entry for the minimized terminals the bar leaves out, or `None` when it shows
-/// them all.
-#[must_use]
-pub(crate) fn more(hidden: &[MinimizedTerminal]) -> Option<More> {
-    let mark = hidden
-        .iter()
-        .map(|terminal| terminal.mark)
-        .max_by_key(|&mark| urgency(mark))?;
-    Some(More {
-        count: hidden.len(),
-        mark,
-    })
-}
-
-/// How much a mark asks for the user, which picks the mark of the "+N" entry.
-fn urgency(mark: Mark) -> u8 {
-    match mark {
-        Mark::Idle => 0,
-        Mark::Running => 1,
-        Mark::Ended(Ending::Finished) => 2,
-        Mark::Ended(Ending::Failed) => 3,
-        Mark::Attention => 4,
-    }
 }
 
 /// What a press of the left button on the toolbar does to the window.

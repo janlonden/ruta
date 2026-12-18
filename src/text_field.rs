@@ -11,7 +11,7 @@ use crate::kit;
 use crate::look;
 
 /// A field that holds `text` and shows `placeholder` while it is empty. The design gives a
-/// context menu only to the title row, the minimized bar and the sidebar, so Kit's
+/// context menu only to the title row, the Shelf and the sidebar, so Kit's
 /// right-click menu is off.
 pub(crate) fn new(
     text: &str,

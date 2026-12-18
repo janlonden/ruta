@@ -18,7 +18,7 @@ pub(crate) struct Arrangement {
     grid: Grid,
     focused: Option<TerminalId>,
     next_id: u64,
-    /// The minimized terminals in the order of the minimized bar, each with the rectangle
+    /// The minimized terminals in the order of the Shelf, each with the rectangle
     /// it covered.
     minimized: Vec<(TerminalId, Rect)>,
     /// Whether the focused terminal covers the whole grid while the others keep their
@@ -69,7 +69,7 @@ impl Arrangement {
         })
     }
 
-    /// Adds minimized terminals to the end of the minimized bar, each with the rectangle it
+    /// Adds minimized terminals to the end of the Shelf, each with the rectangle it
     /// covered, such as those of a saved arrangement.
     #[must_use]
     pub(crate) fn with_minimized(
@@ -166,7 +166,7 @@ impl Arrangement {
         Ok((opened, id))
     }
 
-    /// The arrangement without a terminal of the grid or the minimized bar.
+    /// The arrangement without a terminal of the grid or the Shelf.
     #[must_use]
     pub(crate) fn close(&self, id: TerminalId) -> Option<Arrangement> {
         let closed = if let Some((taken, _)) = self.take_out(id) {
@@ -212,7 +212,7 @@ impl Arrangement {
     }
 
     /// The arrangement with a terminal taken out of the grid and added to the end of the
-    /// minimized bar. Its neighbours share its cells. `command` is the command in its
+    /// Shelf. Its neighbours share its cells. `command` is the command in its
     /// foreground, which a command typed just before minimizing makes newer than the last
     /// poll.
     #[must_use]
@@ -251,7 +251,7 @@ impl Arrangement {
         })
     }
 
-    /// The arrangement with a new terminal at the end of the minimized bar, and its id. Its
+    /// The arrangement with a new terminal at the end of the Shelf, and its id. Its
     /// rectangle is the whole grid, so a restore cuts it out of an empty grid, or else
     /// splits the focused terminal as a new terminal does.
     #[must_use]
@@ -294,7 +294,7 @@ impl Arrangement {
         self.grid.rect(id).or_else(|| self.minimized_rect(id))
     }
 
-    /// The minimized terminals in the order of the minimized bar.
+    /// The minimized terminals in the order of the Shelf.
     pub(crate) fn minimized(&self) -> Vec<TerminalId> {
         self.minimized.iter().map(|(id, _)| *id).collect()
     }
@@ -320,7 +320,7 @@ impl Arrangement {
     }
 
     /// The arrangement with terminal `id` focused, restored first with `cell_shape` when it is in
-    /// the minimized bar. Returns `None` for a terminal that the arrangement doesn't have, or
+    /// the Shelf. Returns `None` for a terminal that the arrangement doesn't have, or
     /// one that doesn't fit back on the grid.
     #[must_use]
     pub(crate) fn show(&self, id: TerminalId, cell_shape: CellShape) -> Option<Arrangement> {
@@ -444,7 +444,7 @@ impl Arrangement {
         Rc::ptr_eq(&self.statuses, &other.statuses)
     }
 
-    /// The minimized bar without terminal `id`.
+    /// The Shelf without terminal `id`.
     fn minimized_without(&self, id: TerminalId) -> Vec<(TerminalId, Rect)> {
         self.minimized
             .iter()

@@ -1,7 +1,7 @@
 //! Each terminal's title and mark in the arrangement, from `docs/design.md`, section "Titles
 //! and marks", and what the window does outside the arrangement when they change. This module
 //! is in the pure core. `Status` decides the title and mark of one terminal, and this module
-//! keeps one per terminal in step with the minimized bar and the focus.
+//! keeps one per terminal in step with the Shelf and the focus.
 
 use std::rc::Rc;
 
@@ -34,7 +34,7 @@ pub(crate) struct Effects {
     /// The terminals whose ended mark with a notification went away, because the user saw
     /// them, a new command started or they closed.
     pub(crate) dismissed_ended_notifications: Vec<TerminalId>,
-    /// What a launch restores changed: the grid, the minimized bar, the focus or a rename.
+    /// What a launch restores changed: the grid, the Shelf, the focus or a rename.
     /// A title that a program set and the zoom aren't saved.
     pub(crate) saves: bool,
     /// Another terminal is the focused terminal, or none is, so the window sees the focused
@@ -45,7 +45,7 @@ pub(crate) struct Effects {
 
 impl Arrangement {
     /// The arrangement once the shell of terminal `id` has started, with the shell's name as
-    /// its title, `name` as its rename, and minimized when it is in the minimized bar.
+    /// its title, `name` as its rename, and minimized when it is on the Shelf.
     /// Returns `None` for a terminal that the arrangement doesn't have.
     #[must_use]
     pub(crate) fn started(&self, id: TerminalId, shell: &str, name: Option<&str>) -> Option<Self> {
@@ -157,7 +157,7 @@ impl Arrangement {
         Some(self.with_status(id, status))
     }
 
-    /// The minimized terminals in the order of the minimized bar, with their titles and marks.
+    /// The minimized terminals in the order of the Shelf, with their titles and marks.
     pub(crate) fn minimized_terminals(&self) -> Vec<MinimizedTerminal> {
         self.minimized
             .iter()

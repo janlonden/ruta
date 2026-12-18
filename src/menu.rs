@@ -142,7 +142,7 @@ impl Menu {
         Menu::new(link_items.chain(copy).chain(rest).collect())
     }
 
-    /// The menu of a minimized terminal, which sits at `position` in the minimized bar.
+    /// The menu of a minimized terminal, which sits at `position` on the Shelf.
     pub(crate) fn for_minimized(
         id: TerminalId,
         position: usize,

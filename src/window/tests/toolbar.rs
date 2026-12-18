@@ -1,38 +1,23 @@
-//! The toolbar's items fit in the window with a long branch and long minimized titles, the
-//! middle reaches over the sidebar before it cuts the folder or the branch, two
-//! neighbouring items of a full toolbar are one gap apart, the last pill ends where the
-//! rightmost terminal ends, and a right-click on the minimized bar goes no further. The window lays out with the real text system, so the text has its real
-//! widths.
+//! The toolbar's items fit in the window with a long branch, the middle reaches over the
+//! sidebar before it cuts the folder or the branch, two neighbouring items of a full toolbar
+//! are one gap apart, and the last pill ends where the rightmost terminal ends. The window lays
+//! out with the real text system, so the text has its real widths.
 
-use gpui::{Bounds, Modifiers, MouseUpEvent, TestAppContext, TestDispatcher};
+use gpui::{Bounds, Modifiers, TestAppContext, TestDispatcher};
 
 use super::*;
-use crate::actions::{MinimizeTerminal, RenameTerminal};
 
 /// A branch longer than any toolbar has room for.
 const LONG_BRANCH: &str =
     "feature/ABC-1234-make-the-toolbar-handle-very-long-branch-names-gracefully";
 
-/// Titles of 30 to 45 characters for the minimized terminals.
-const LONG_TITLES: [&str; 4] = [
-    "npm run dev -- --port 5173 --host 0.0.0.0",
-    "cargo watch -x 'test --all-targets'",
-    "tail -f /var/log/system.log | grep ruta",
-    "ssh deploy@staging.example.com",
-];
-
 /// The debug selectors of the toolbar's items, from left to right.
-const ITEMS: [&str; 12] = [
+const ITEMS: [&str; 7] = [
     "sidebar-label-files",
     "sidebar-label-changes",
     "toolbar-folder",
     "toolbar-branch",
     "commands-label",
-    "minimized-0",
-    "minimized-1",
-    "minimized-2",
-    "minimized-3",
-    "minimized-more",
     "update-pill",
     "notifications-pill",
 ];
@@ -42,7 +27,7 @@ pub(super) fn app_with_real_text() -> TestAppContext {
     TestAppContext::build_with_text_system(TestDispatcher::new(0), None, crate::test_text_system())
 }
 
-/// A window in a repo on `LONG_BRANCH` with four terminals minimized under `LONG_TITLES`.
+/// A window in a repo on `LONG_BRANCH`.
 fn crowded_window(
     sidebar: bool,
     cx: &mut TestAppContext,
@@ -54,14 +39,6 @@ fn crowded_window(
     } else {
         open_without_sidebar(&repo, cx)
     };
-    for title in LONG_TITLES {
-        press("cmd-t", &mut cx);
-        cx.dispatch_action(RenameTerminal);
-        testing::type_at_once(title, &mut cx);
-        cx.simulate_keystrokes("enter");
-        cx.dispatch_action(MinimizeTerminal);
-    }
-    assert_eq!(minimized(&window, &mut cx).len(), LONG_TITLES.len());
     wait_for("the toolbar shows the branch", &mut cx, |cx| {
         window
             .read_with(cx, |this, cx| {
@@ -116,10 +93,6 @@ fn assert_items_fit(sidebar: bool, update: bool, claude_notifications: bool) {
     }
     for width in [400., 800., 1800.] {
         let items = items_at(width, &mut cx);
-        assert!(
-            items.iter().any(|(item, _)| *item == "minimized-more"),
-            "the bar counts the entries it leaves out at {width}: {items:?}"
-        );
         for (item, bounds) in &items {
             assert!(
                 f32::from(bounds.left()) >= 0. && f32::from(bounds.right()) <= width,
@@ -136,95 +109,6 @@ fn assert_items_fit(sidebar: bool, update: bool, claude_notifications: bool) {
             );
         }
     }
-}
-
-/// A title too wide for the minimized bar shows 22 characters and the ellipsis, and its box is
-/// as wide as that text, so its key is as far from it as from a whole title
-/// (`docs/design.md`, Minimized terminals). The first title has a space as its 23rd
-/// character, which the cut leaves out, and the second has none.
-#[test]
-fn a_cut_title_in_the_minimized_bar_is_as_wide_as_its_22_characters_and_the_ellipsis() {
-    let titles = [
-        "A title that a program set which is far too long",
-        "abcdefghijklmnopqrstuvwxyz0123456789",
-    ];
-    let mut app = app_with_real_text();
-    let (_window, mut cx) = open_without_sidebar(&testing::folder("toolbar-cut-title"), &mut app);
-    for title in titles {
-        press("cmd-t", &mut cx);
-        cx.dispatch_action(RenameTerminal);
-        testing::type_at_once(title, &mut cx);
-        cx.simulate_keystrokes("enter");
-        cx.dispatch_action(MinimizeTerminal);
-    }
-    cx.simulate_resize(size(px(1800.), px(600.)));
-    for change in [0, 4] {
-        cx.update(|_, cx| settings::set_font_size_change(change, cx));
-        cx.run_until_parked();
-        for (position, title) in titles.iter().enumerate() {
-            let cut: String = title.chars().take(22).chain(['…']).collect();
-            let width = cx
-                .update(|window, cx| look::text_width(&cut, gpui::FontWeight::NORMAL, window, cx));
-            let shown = cx
-                .debug_bounds(format!("minimized-title-{position}").leak())
-                .unwrap();
-            // The layout rounds a box to whole pixels, and a character is 7.4 or more.
-            assert!(
-                (f32::from(shown.size.width) - width).abs() < 1.,
-                "at a change of {change}, {title:?} is {shown:?} wide, and {cut:?} is {width}"
-            );
-        }
-    }
-}
-
-/// The toolbar draws on every frame, and a cut shapes the title again, so the minimized bar
-/// keeps a cut title while the title and the font stay, also when another terminal is
-/// minimized, and cuts it again at another font size. A cut that ran again would make a new
-/// string.
-#[test]
-fn the_minimized_bar_cuts_a_title_again_only_when_the_font_changes() {
-    let title = "A title that a program set which is far too long";
-    let mut app = app_with_real_text();
-    let (window, mut cx) = open_without_sidebar(&testing::folder("toolbar-kept-cut"), &mut app);
-    let minimize = |title: &str, cx: &mut VisualTestContext| {
-        press("cmd-t", cx);
-        cx.dispatch_action(RenameTerminal);
-        testing::type_at_once(title, cx);
-        cx.simulate_keystrokes("enter");
-        cx.dispatch_action(MinimizeTerminal);
-    };
-    let shown = |cx: &mut VisualTestContext| {
-        let position = minimized(&window, cx)
-            .iter()
-            .position(|terminal| terminal.title == title)
-            .unwrap();
-        window
-            .read_with(cx, |this, _| this.shown_titles.titles()[position].clone())
-            .unwrap()
-    };
-    minimize(title, &mut cx);
-    let cut = shown(&mut cx);
-    assert!(cut.ends_with('…'), "{cut:?} isn't cut");
-    let same = |other: &SharedString| other.as_ptr() == cut.as_ptr();
-    cx.simulate_resize(size(px(1200.), px(600.)));
-    cx.run_until_parked();
-    assert!(
-        same(&shown(&mut cx)),
-        "a frame with the same titles cuts again"
-    );
-    minimize("short", &mut cx);
-    assert_eq!(minimized(&window, &mut cx).len(), 2);
-    assert!(
-        same(&shown(&mut cx)),
-        "another minimized terminal cuts again"
-    );
-    cx.update(|_, cx| settings::set_font_size_change(4, cx));
-    cx.run_until_parked();
-    let bigger = shown(&mut cx);
-    assert!(
-        !same(&bigger) && bigger.ends_with('…'),
-        "a change of the font size keeps {bigger:?}"
-    );
 }
 
 #[test]
@@ -288,7 +172,7 @@ fn the_folder_and_the_branch_take_the_room_over_the_sidebar_before_they_hide() {
     }
 }
 
-/// In a full toolbar, with the sidebar at its least width, a minimized entry and both pills,
+/// In a full toolbar, with the sidebar at its least width and both pills,
 /// two neighbouring items are `BAR_ITEM_GAP` apart, in one part and across two parts
 /// (`docs/design.md`, Toolbar). The 20 characters that the sidebar keeps at least may put its
 /// edge past its labels, and then the folder starts `BAR_PART_PADDING` after that edge.
@@ -309,8 +193,6 @@ fn neighbouring_items_of_a_full_toolbar_are_one_gap_apart() {
             "toolbar-folder",
             "toolbar-branch",
             "commands-label",
-            "minimized-0",
-            "minimized-more",
             "update-pill",
             "notifications-pill",
         ]
@@ -384,7 +266,7 @@ fn the_notifications_pill_drops_its_label_and_hides_before_the_update_pill_drops
 }
 
 #[test]
-fn the_update_pill_keeps_its_label_until_only_the_more_entry_is_left_beside_it() {
+fn the_update_pill_keeps_its_label_until_nothing_else_is_left_beside_it() {
     let mut app = app_with_real_text();
     let (_window, mut cx) = crowded_window(false, &mut app);
     find_update(&mut cx);
@@ -398,9 +280,7 @@ fn the_update_pill_keeps_its_label_until_only_the_more_entry_is_left_beside_it()
     let with_label = pill_width(&items_at(1800., &mut cx));
     for width in (100..1800).step_by(50) {
         let items = items_at(width as f32, &mut cx);
-        let others_show = items
-            .iter()
-            .any(|(item, _)| !matches!(*item, "minimized-more" | "update-pill"));
+        let others_show = items.iter().any(|(item, _)| *item != "update-pill");
         if others_show {
             assert_eq!(pill_width(&items), with_label, "at {width}: {items:?}");
         }
@@ -432,75 +312,6 @@ fn the_last_pills_box_ends_where_the_rightmost_terminals_box_ends(cx: &mut TestA
         bounds("notifications-pill", &mut cx).right(),
         edge,
         "the notifications pill after the update pill"
-    );
-}
-
-/// Sends a press and a release of `button` at the centre of `bounds`, as the platform does for
-/// a quick click, which comes before the window draws again, and gives whether each one went on
-/// past the window's elements. On Windows an event that goes on over the toolbar reaches the
-/// system, which opens its window menu for a right-click on a title bar.
-fn click_goes_on(
-    button: MouseButton,
-    bounds: Bounds<Pixels>,
-    cx: &mut VisualTestContext,
-) -> [bool; 2] {
-    let position = bounds.center();
-    let events = [
-        PlatformInput::MouseDown(MouseDownEvent {
-            button,
-            position,
-            modifiers: Modifiers::default(),
-            click_count: 1,
-            first_mouse: false,
-        }),
-        PlatformInput::MouseUp(MouseUpEvent {
-            button,
-            position,
-            modifiers: Modifiers::default(),
-            click_count: 1,
-        }),
-    ];
-    let results = cx.update(|window, cx| events.map(|event| window.dispatch_event(event, cx)));
-    cx.run_until_parked();
-    results.map(|result| result.propagate)
-}
-
-#[test]
-fn a_right_click_on_the_more_entry_stops_there_and_opens_nothing() {
-    let mut app = app_with_real_text();
-    let (window, mut cx) = crowded_window(false, &mut app);
-    let items = items_at(800., &mut cx);
-    let bounds = |item: &str| {
-        items
-            .iter()
-            .find(|(shown, _)| *shown == item)
-            .map(|(_, bounds)| *bounds)
-            .unwrap()
-    };
-    let has_open_box = |cx: &mut VisualTestContext| {
-        window
-            .read_with(cx, |this, _| this.over_grid.open_box().is_some())
-            .unwrap()
-    };
-    assert_eq!(
-        click_goes_on(MouseButton::Right, bounds("minimized-more"), &mut cx),
-        [false, false]
-    );
-    assert!(!has_open_box(&mut cx));
-
-    // The release of a right-click on an entry stops there too, though its menu opened.
-    assert_eq!(
-        click_goes_on(MouseButton::Right, bounds("minimized-0"), &mut cx),
-        [false, false]
-    );
-    press("escape", &mut cx);
-    assert!(!has_open_box(&mut cx));
-
-    click_goes_on(MouseButton::Left, bounds("minimized-more"), &mut cx);
-    assert!(
-        window
-            .read_with(&cx, |this, _| this.palette().is_some())
-            .unwrap()
     );
 }
 
@@ -565,11 +376,10 @@ fn folder_starts_one_gap_after_the_labels(width: u32, items: &[(&str, Bounds<Pix
     );
 }
 
-/// At font size 16, with two minimized terminals and the notifications pill, the toolbar gives
-/// up space in the order of `docs/design.md`, Toolbar. While the folder and the branch show,
-/// each keeps its floor or its whole text. The middle reaches all the way over the sidebar,
-/// until the folder starts `BAR_ITEM_GAP` after the sidebar's labels, before the bar leaves
-/// out an entry and before the branch hides. The test's folder is a long path that shows its
+/// At font size 16, with the notifications pill, the toolbar gives up space in the order of
+/// `docs/design.md`, Toolbar. While the folder and the branch show, each keeps its floor or its
+/// whole text. The middle reaches all the way over the sidebar, until the folder starts
+/// `BAR_ITEM_GAP` after the sidebar's labels, before the branch hides. The test's folder is a long path that shows its
 /// floor.
 #[test]
 fn the_middle_reaches_over_the_sidebar_before_it_cuts_the_folder_or_the_branch() {
@@ -581,11 +391,6 @@ fn the_middle_reaches_over_the_sidebar_before_it_cuts_the_folder_or_the_branch()
             .read_with(cx, |this, cx| this.branch_label(cx).is_some())
             .unwrap()
     });
-    for _ in 0..2 {
-        press("cmd-t", &mut cx);
-        cx.dispatch_action(MinimizeTerminal);
-    }
-    assert_eq!(minimized(&window, &mut cx).len(), 2);
     cx.update(|_, cx| settings::set_font_size_change(4, cx));
     offer_claude_notifications(&mut cx);
     let (folder, branch) = window
@@ -633,17 +438,4 @@ fn the_middle_reaches_over_the_sidebar_before_it_cuts_the_folder_or_the_branch()
         [true, true],
         "some width shows the folder and the branch, and some the folder alone"
     );
-    // At 1140 on macOS the bar holds an entry within its cap and leaves out both. Linux draws
-    // the toolbar's text in DejaVu Sans Mono with longer key labels, so its widths differ.
-    if cfg!(target_os = "macos") {
-        let items = items_at(1140., &mut cx);
-        let shown: Vec<&str> = items.iter().map(|(item, _)| *item).collect();
-        assert!(
-            shown.contains(&"toolbar-branch")
-                && shown.contains(&"minimized-more")
-                && !shown.contains(&"minimized-0"),
-            "{items:?}"
-        );
-        folder_starts_one_gap_after_the_labels(1140, &items);
-    }
 }

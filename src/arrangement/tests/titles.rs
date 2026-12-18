@@ -36,7 +36,7 @@ fn a_terminal_has_no_title_until_its_shell_starts() {
 }
 
 #[test]
-fn a_terminal_that_starts_in_the_minimized_bar_gets_the_ended_mark_when_its_command_ends() {
+fn a_terminal_that_starts_on_the_shelf_gets_the_ended_mark_when_its_command_ends() {
     let (arrangement, first) = arrangement().open(CellShape::SQUARE).unwrap();
     let (arrangement, second) = arrangement.open(CellShape::SQUARE).unwrap();
     let minimized = arrangement.minimize(second, None).unwrap();
@@ -174,7 +174,7 @@ fn a_minimized_terminal_keeps_the_attention_mark_until_it_is_restored_and_seen()
 }
 
 #[test]
-fn showing_a_terminal_focuses_it_and_restores_it_from_the_minimized_bar() {
+fn showing_a_terminal_focuses_it_and_restores_it_from_the_shelf() {
     let (arrangement, first, _) = two_started();
     let shown = arrangement.show(first, CellShape::SQUARE).unwrap();
     assert_eq!(shown.focused(), Some(first));

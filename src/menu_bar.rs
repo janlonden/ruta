@@ -9,7 +9,7 @@ use crate::command::Command;
 use crate::palette::restore_label;
 
 /// The titles of the minimized terminals of the window that has the focus, in the order of
-/// its minimized bar.
+/// its Shelf.
 #[derive(Default)]
 struct Minimized(Vec<String>);
 
