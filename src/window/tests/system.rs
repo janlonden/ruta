@@ -7,11 +7,11 @@ use gpui::{Bounds, TestAppContext};
 use super::*;
 
 /// The font sizes that each test checks: the default and a larger one, where the heights grow.
-const SIZES: [f32; 2] = [12., 16.];
+pub(super) const SIZES: [f32; 2] = [12., 16.];
 
 /// A control's height at `font_size`: 28 at the default font size, grown with the font size in
 /// whole pixels.
-fn control(font_size: f32) -> f32 {
+pub(super) fn control(font_size: f32) -> f32 {
     (28. * font_size / 12.).round()
 }
 
@@ -22,7 +22,7 @@ fn window_at(name: &str, cx: &mut TestAppContext) -> (WindowHandle<RutaWindow>, 
     (window, cx)
 }
 
-fn set_font_size(font_size: f32, cx: &mut VisualTestContext) {
+pub(super) fn set_font_size(font_size: f32, cx: &mut VisualTestContext) {
     change_config(&format!("[font]\nsize = {font_size}"), cx);
 }
 
@@ -39,7 +39,7 @@ fn terminal_box(
     )
 }
 
-fn assert_near(actual: Pixels, wanted: f32, what: &str) {
+pub(super) fn assert_near(actual: Pixels, wanted: f32, what: &str) {
     let actual = f32::from(actual);
     assert!(
         (actual - wanted).abs() < 0.01,

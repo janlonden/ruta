@@ -14,7 +14,7 @@ use gpui::{Context, EventEmitter, Task, prelude::*};
 
 use crate::markdown::link::{self, Link};
 use crate::position::Position;
-use crate::preview::{self, BodyChange, Load, MarkdownForm, Preview, TitleRow};
+use crate::preview::{self, BodyChange, Header, Load, MarkdownForm, Preview};
 use crate::sidebar::Target;
 use crate::watch;
 
@@ -41,10 +41,10 @@ pub(crate) enum ContentEvent {
 
 /// The file or the change that the preview shows, with the tasks that read it behind it.
 pub(crate) struct PreviewContent {
-    /// The root of the file tree, which the title row shows the path from.
+    /// The root of the file tree, which the header shows the path from.
     root: PathBuf,
     target: Target,
-    title_row: TitleRow,
+    header: Header,
     /// `None` while the file or the diff loads.
     preview: Option<Preview>,
     /// The form that a Markdown file shows in. It lasts while the file is in the preview, also
@@ -90,7 +90,7 @@ impl PreviewContent {
     ) -> PreviewContent {
         let mut content = PreviewContent {
             root: root.to_path_buf(),
-            title_row: TitleRow::of(&target, root),
+            header: Header::of(&target, root),
             target,
             preview: None,
             form: MarkdownForm::opening(at),
@@ -110,8 +110,8 @@ impl PreviewContent {
         self.preview.as_ref()
     }
 
-    pub(crate) fn title_row(&self) -> &TitleRow {
-        &self.title_row
+    pub(crate) fn header(&self) -> &Header {
+        &self.header
     }
 
     /// The line and the column that a link named.
@@ -156,7 +156,7 @@ impl PreviewContent {
 
     /// Shows `target` in place of what the preview shows, once it loads in the background.
     fn open(&mut self, target: Target, cx: &mut Context<Self>) {
-        self.title_row = TitleRow::of(&target, &self.root);
+        self.header = Header::of(&target, &self.root);
         self.target = target;
         self.at = None;
         self.form = MarkdownForm::opening(None);
@@ -273,7 +273,7 @@ impl PreviewContent {
     /// Whether the path is a file or a folder is read in the background.
     pub(crate) fn follow_link(&mut self, written: &str, cx: &mut Context<Self>) {
         let written = written.to_string();
-        let file = self.title_row.path.clone();
+        let file = self.header.path.clone();
         self.following = cx.spawn(async move |this, cx| {
             let link = cx
                 .background_spawn(async move { link::resolve(&written, &file, preview::found) })

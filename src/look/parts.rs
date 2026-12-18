@@ -154,6 +154,13 @@ pub(crate) fn control_height(cx: &App) -> f32 {
     scaled(CONTROL_HEIGHT, cx)
 }
 
+/// The space between a bar's edge and a button without a fill at its end. The button's box
+/// hangs outside the padding by half of what a control is higher than its icon, so its icon
+/// ends one padding from the edge, where text would (`docs/design.md`, Look).
+pub(crate) fn plain_button_inset(cx: &App) -> f32 {
+    PADDING - (control_height(cx) - icon_size(cx)) / 2.
+}
+
 /// `share` of the text color over whatever lies under it: the fill of a gray control.
 fn fill(share: f32, cx: &App) -> Hsla {
     hsla(theme(cx).foreground).opacity(share)
@@ -161,13 +168,6 @@ fn fill(share: f32, cx: &App) -> Hsla {
 
 /// The four weights of a button (`docs/design.md`, Look).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    not(all(test, unix)),
-    expect(
-        dead_code,
-        reason = "the later tickets of the omni spec draw the others"
-    )
-)]
 pub(crate) enum ButtonWeight {
     /// Filled with the accent, for the one main action of a place.
     Filled,
