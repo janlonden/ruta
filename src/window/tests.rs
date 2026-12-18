@@ -56,6 +56,7 @@ mod mouse;
 mod other_boxes;
 mod palette;
 mod palette_box;
+mod palette_files;
 mod panel_width;
 mod preview_search;
 mod reload;
@@ -497,8 +498,8 @@ fn open_from_file_search(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestC
     wait_for("the file search finds the file", cx, |cx| {
         window
             .read_with(cx, |this, cx| {
-                this.file_search()
-                    .is_some_and(|view| view.read(cx).search().matches().count() == 1)
+                this.file_search(cx)
+                    .is_some_and(|search| search.matches().count() == 1)
             })
             .unwrap()
     });

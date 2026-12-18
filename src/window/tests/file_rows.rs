@@ -7,7 +7,9 @@ use gpui::{Font, FontWeight, Hsla, TextRun, TruncateFrom};
 use super::*;
 use crate::actions::{FindFile, SearchInFiles};
 use crate::colors::Theme;
-use crate::look::{self, NAME_FOLDER_GAP, ROW_GAP, ROW_HEIGHT, ROW_PADDING};
+use crate::look::{
+    self, NAME_FOLDER_GAP, PALETTE_PART_GAP, PALETTE_ROW_HEIGHT, PALETTE_ROW_PADDING,
+};
 
 /// A name wider than any box over the grid. GPUI drops the punctuation before the ellipsis of
 /// a cut text, so the name has none where a box can cut it, and the cut is a whole number of
@@ -48,8 +50,8 @@ impl Shown {
             &mut cx,
             window,
             |this, cx| {
-                this.file_search()
-                    .is_some_and(|view| view.read(cx).search().matches().len() == 1)
+                this.file_search(cx)
+                    .is_some_and(|search| search.matches().len() == 1)
             },
         );
         Shown { cx, window }
@@ -63,8 +65,8 @@ impl Shown {
         dispatch(&mut cx, window, SearchInFiles);
         type_field(&mut cx, window, query);
         wait_until("the search finds the line", &mut cx, window, |this, cx| {
-            this.search_in_files()
-                .is_some_and(|view| view.read(cx).search().rows().count() == 2)
+            this.search_in_files(cx)
+                .is_some_and(|search| search.rows().count() == 2)
         });
         Shown { cx, window }
     }
@@ -75,12 +77,16 @@ impl Shown {
         let image = screenshot(&mut self.cx, self.window);
         dump(&image, name);
         let theme = self.cx.update(|cx| look::theme(cx).clone());
-        let row_height = self.cx.update(|cx| look::scaled(ROW_HEIGHT, cx));
+        let row_height = self.cx.update(|cx| look::scaled(PALETTE_ROW_HEIGHT, cx));
+        let text_start = self
+            .cx
+            .update(|cx| PALETTE_ROW_PADDING + look::parts::icon_size(cx) + PALETTE_PART_GAP);
         let character = self.text_width("m", FontWeight::NORMAL);
         Shot {
             image,
             theme,
             row_height,
+            text_start,
             character,
         }
     }
@@ -130,6 +136,9 @@ struct Shot {
     image: RgbaImage,
     theme: Theme,
     row_height: f32,
+    /// How far inside its row a row's text starts: after the padding, the file's icon and
+    /// the gap.
+    text_start: f32,
     character: f32,
 }
 
@@ -210,7 +219,7 @@ impl Shot {
         let run = runs[band.start].clone();
         // A column in the row's left padding, past its corners and before its text, is fill
         // from the row's top to its bottom.
-        let column = run.start + ((ROW_PADDING - 1.) * SCALE) as u32;
+        let column = run.start + ((PALETTE_ROW_PADDING - 1.) * SCALE) as u32;
         let mut top = band.start as u32;
         while self.is_fill(column, top - 1) {
             top -= 1;
@@ -232,7 +241,7 @@ impl Shot {
     fn heading(&self, count_width: f32) -> (Range<f32>, Range<f32>, f32) {
         let (xs, line) = self.selected_row();
         let ys = line.start - self.row_height..line.start;
-        let count = xs.end - ROW_PADDING - count_width;
+        let count = xs.end - PALETTE_ROW_PADDING - count_width;
         (xs, ys, count)
     }
 
@@ -245,12 +254,11 @@ impl Shot {
     /// where a text cut to the rectangle's width ends, `cut` past the rectangle's start. A file
     /// at the root has no folder, so its name has all the room.
     fn fills(&self, xs: Range<f32>, ys: Range<f32>, background: Rgb, cut: f32) -> bool {
-        let (columns, _) = extent_where(
-            &self.image,
-            xs.start..xs.end + self.character,
-            ys,
-            ink_on(background),
-        );
+        // Past the rectangle the scan stops short of the next part, such as a heading's count,
+        // which lies a gap after it.
+        let past = self.character.min(PALETTE_PART_GAP - 1.);
+        let (columns, _) =
+            extent_where(&self.image, xs.start..xs.end + past, ys, ink_on(background));
         let right = columns.end as f32 / SCALE;
         let cut = xs.start + cut;
         (cut - self.character / 2.0..cut + 0.5).contains(&right)
@@ -273,12 +281,12 @@ fn a_long_name_in_the_file_search_ends_in_an_ellipsis_inside_its_row() {
     for (index, look) in LOOKS.into_iter().enumerate() {
         let shot = shown.shot(look, &format!("file-search-long-name-{index}"));
         let (xs, ys) = shot.selected_row();
-        let padding = xs.end - ROW_PADDING + 1.0..xs.end;
+        let padding = xs.end - PALETTE_ROW_PADDING + 1.0..xs.end;
         assert!(
             !shot.has_ink(padding, ys.clone(), shot.fill()),
             "the name runs into the row's padding in the look {look:?}"
         );
-        let text = xs.start + ROW_PADDING..xs.end - ROW_PADDING;
+        let text = xs.start + shot.text_start..xs.end - PALETTE_ROW_PADDING;
         let cut = shown.cut_width(LONG_NAME, text.end - text.start, FontWeight::NORMAL);
         assert!(
             shot.fills(text.clone(), ys.clone(), shot.fill(), cut),
@@ -302,12 +310,12 @@ fn a_long_name_in_a_heading_of_the_search_in_files_ends_in_an_ellipsis_before_it
         let shot = shown.shot(look, &format!("search-in-files-long-name-{index}"));
         let (xs, ys, count) = shot.heading(shown.box_width("1", FontWeight::NORMAL));
         let background = shot.theme.box_background;
-        let name_end = count - ROW_GAP;
+        let name_end = count - PALETTE_PART_GAP;
         assert!(
             !shot.has_ink(name_end + 1.0..count - 1., ys.clone(), background),
             "the name runs into its count in the look {look:?}"
         );
-        let name = xs.start + ROW_PADDING..name_end;
+        let name = xs.start + shot.text_start..name_end;
         let cut = shown.cut_width(LONG_NAME, name.end - name.start, FontWeight::MEDIUM);
         assert!(
             shot.fills(name.clone(), ys.clone(), background, cut),
@@ -331,7 +339,8 @@ fn a_long_folder_in_the_file_search_starts_with_an_ellipsis() {
         let shot = shown.shot(look, &format!("file-search-long-folder-{index}"));
         let name = shown.text_width("inner2.txt", FontWeight::NORMAL);
         let (xs, ys) = shot.selected_row();
-        let folder = xs.start + ROW_PADDING + name + NAME_FOLDER_GAP..xs.end - ROW_PADDING;
+        let folder =
+            xs.start + shot.text_start + name + NAME_FOLDER_GAP..xs.end - PALETTE_ROW_PADDING;
         let ellipsis_at = |end| shot.ellipsis_at(end, folder.clone(), ys.clone(), shot.fill());
         assert!(
             ellipsis_at(End::Start) && !ellipsis_at(End::End),
@@ -351,7 +360,7 @@ fn a_long_folder_in_a_heading_of_the_search_in_files_starts_with_an_ellipsis() {
         let shot = shown.shot(look, &format!("search-in-files-long-folder-{index}"));
         let name = shown.text_width("inner2.txt", FontWeight::MEDIUM);
         let (xs, ys, count) = shot.heading(shown.box_width("1", FontWeight::NORMAL));
-        let folder = xs.start + ROW_PADDING + name + NAME_FOLDER_GAP..count - ROW_GAP;
+        let folder = xs.start + shot.text_start + name + NAME_FOLDER_GAP..count - PALETTE_PART_GAP;
         let background = shot.theme.box_background;
         let ellipsis_at = |end| shot.ellipsis_at(end, folder.clone(), ys.clone(), background);
         assert!(
