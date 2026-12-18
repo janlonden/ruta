@@ -16,7 +16,7 @@ use crate::look::{
 use crate::menu::Handoff;
 use crate::over_grid::{Opener, Transition};
 use crate::position::Position;
-use crate::preview::{Place, SheetRoom};
+use crate::preview::{PanelRoom, Place, SheetRoom};
 use crate::preview_view::{PreviewEvent, PreviewView};
 use crate::settings;
 
@@ -181,7 +181,13 @@ impl RutaWindow {
     }
 }
 
-/// The width of the preview beside the grid. The window lays out the grid and the panel by it.
-pub(super) fn panel_width(cx: &App) -> f32 {
-    look::scaled(PANEL_WIDTH, cx)
+/// The room for the preview beside the grid in `window`, whose grid lies in `frame` without it.
+/// The window lays out the grid and the panel by it.
+pub(super) fn panel_room(frame: &GridFrame, window: &Window, cx: &App) -> PanelRoom {
+    PanelRoom {
+        grid_width: f32::from(frame.grid_size(window.viewport_size()).width),
+        spacing: BOX_SPACING,
+        character: f32::from(look::character_width(window, cx)),
+        default: look::scaled(PANEL_WIDTH, cx),
+    }
 }

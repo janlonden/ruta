@@ -283,6 +283,7 @@ fn saved_windows(windows: Vec<SavedWindow>, font_size_change: i32) -> saved::Sav
         diff_form: DiffForm::Unified,
         preview_place: Place::Over,
         sidebar_width: None,
+        panel_width: None,
         shell_host: None,
         welcome_seen: false,
     }
@@ -489,6 +490,7 @@ fn a_launch_restores_the_sidebar_width_and_quitting_saves_it(cx: &mut TestAppCon
     let path = scratch.join("windows.json");
     let saved = saved::Saved {
         sidebar_width: Some(40),
+        panel_width: None,
         ..saved_windows(two_windows(&scratch), 0)
     };
     saved::save(&path, &saved).unwrap();
@@ -504,6 +506,26 @@ fn a_launch_restores_the_sidebar_width_and_quitting_saves_it(cx: &mut TestAppCon
     window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
     window_cx.run_until_parked();
     assert_eq!(saved::load(&path).sidebar_width, Some(40));
+}
+
+#[gpui::test]
+fn a_launch_restores_the_width_of_the_preview_beside_the_grid_and_quitting_saves_it(
+    cx: &mut TestAppContext,
+) {
+    let scratch = testing::folder("panel-width");
+    let path = scratch.join("windows.json");
+    let saved = saved::Saved {
+        panel_width: Some(60),
+        ..saved_windows(two_windows(&scratch), 0)
+    };
+    saved::save(&path, &saved).unwrap();
+    let windows = start(&path, cx);
+    assert_eq!(cx.update(|cx| settings::panel_width(cx)), Some(60));
+
+    let mut window_cx = VisualTestContext::from_window(windows[0].into(), cx);
+    window_cx.simulate_keystrokes(&crate::test_keys("cmd-q"));
+    window_cx.run_until_parked();
+    assert_eq!(saved::load(&path).panel_width, Some(60));
 }
 
 #[gpui::test]
@@ -2137,6 +2159,7 @@ fn a_launch_from_a_state_file_with_the_answer_not_now_shows_no_pill(cx: &mut Tes
     let saved = saved::Saved {
         claude_notifications_declined: true,
         sidebar_width: None,
+        panel_width: None,
         ..saved_windows(two_windows(&scratch), 0)
     };
     saved::save(&path, &saved).unwrap();
@@ -2156,6 +2179,7 @@ fn a_launch_from_a_state_file_with_the_answer_not_now_to_claude_codes_bell_shows
     let path = scratch.join("windows.json");
     let saved = saved::Saved {
         sidebar_width: None,
+        panel_width: None,
         ..saved_windows(two_windows(&scratch), 0)
     };
     saved::save(&path, &saved).unwrap();

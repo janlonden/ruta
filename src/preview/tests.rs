@@ -442,18 +442,47 @@ fn an_image_that_is_read_again_or_is_gone_drops_its_decode() {
     assert_eq!(reloaded(&image, &deleted()), read_again);
 }
 
+/// A grid of `grid_width` without the panel, at font size 12 in the test text system.
+fn panel_room(grid_width: f32) -> PanelRoom {
+    PanelRoom {
+        grid_width,
+        spacing: 8.,
+        character: 7.2,
+        default: 400.,
+    }
+}
+
 #[test]
 fn the_preview_shows_beside_the_grid_unless_the_grid_beside_it_would_be_narrower_than_the_panel() {
-    let room = |grid_width| PanelRoom {
-        grid_width,
-        panel_width: 400.,
-        spacing: 8.,
-    };
     // Beside the panel the grid loses the panel and the space before it, 408 pixels.
-    assert_eq!(room(808.).shown(Place::Beside), Place::Beside);
-    assert_eq!(room(807.).shown(Place::Beside), Place::Over);
-    assert_eq!(room(2000.).shown(Place::Over), Place::Over);
-    assert_eq!(room(100.).shown(Place::Over), Place::Over);
+    assert_eq!(panel_room(808.).shown(Place::Beside), Place::Beside);
+    assert_eq!(panel_room(807.).shown(Place::Beside), Place::Over);
+    assert_eq!(panel_room(2000.).shown(Place::Over), Place::Over);
+    assert_eq!(panel_room(100.).shown(Place::Over), Place::Over);
+}
+
+#[test]
+fn the_panel_has_its_saved_width_in_characters_between_the_default_and_the_grid_beside_it() {
+    let room = panel_room(1600.);
+    assert_eq!(room.width(None), 400.);
+    assert_eq!(room.width(Some(60)), 432.);
+    assert_eq!(room.width(Some(40)), 400.);
+    // The grid beside the widest panel is as wide as the panel: (1600 - 8) / 2.
+    assert_eq!(room.width(Some(200)), 796.);
+    // A narrower window narrows a dragged panel, down to the default.
+    assert_eq!(panel_room(1000.).width(Some(60)), 432.);
+    assert_eq!(panel_room(860.).width(Some(60)), 426.);
+}
+
+#[test]
+fn a_drag_of_the_panels_edge_sets_whole_characters_between_the_default_and_the_grid_beside_it() {
+    let room = panel_room(1600.);
+    assert_eq!(room.dragged(432.), 60);
+    assert_eq!(room.dragged(435.), 60);
+    // 400 pixels are 55.6 characters.
+    assert_eq!(room.dragged(0.), 56);
+    // 796 pixels hold 110.6 characters.
+    assert_eq!(room.dragged(2000.), 110);
 }
 
 #[test]
