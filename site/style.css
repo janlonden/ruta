@@ -206,7 +206,7 @@ svg.im.fail { stroke: var(--red); }
 .pwin .lights i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; }
 .pwin .lights i:nth-child(2) { background: #febc2e; }
 .pwin .lights i:nth-child(3) { background: #28c840; }
-.pwin .where { position: absolute; top: 7px; right: 14px; display: flex; gap: 14px; color: var(--w-dim); font-size: 11px; white-space: nowrap; }
+.pwin .where { position: absolute; top: 5px; left: 50%; transform: translateX(-50%); height: 20px; padding: 0 14px; border-radius: 6px; background: color-mix(in srgb, var(--w-text) 6%, transparent); display: flex; align-items: center; gap: 14px; color: var(--w-dim); font-size: 11px; white-space: nowrap; }
 .pgrid { position: absolute; inset: 0; }
 .t { position: absolute; background: var(--w-term); border-radius: 8px; overflow: hidden; contain: layout style; }
 .t::before { content: ""; position: absolute; inset: 0; background: var(--w-focus); opacity: 0; transition: opacity 0.25s; }
