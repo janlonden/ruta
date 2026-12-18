@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::dragged_width::Limits;
 use crate::git;
 use crate::markdown::Images;
 use crate::position::Position;
@@ -409,26 +410,57 @@ impl Place {
     }
 }
 
-/// The room in a window for the panel beside the grid.
+/// The room in a window for the panel beside the grid, in pixels at the font size. A drag of
+/// its left edge sets its width in whole characters (`docs/design.md`, Look).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PanelRoom {
     /// The grid's width without the panel.
     pub(crate) grid_width: f32,
-    pub(crate) panel_width: f32,
     /// The space between the grid and the panel.
     pub(crate) spacing: f32,
+    /// The width of one character of the one font.
+    pub(crate) character: f32,
+    /// The panel's default width, which is also its least.
+    pub(crate) default: f32,
 }
 
 impl PanelRoom {
     /// Where a preview in `place` shows. Beside the grid it shows only while the grid beside
-    /// it would be at least as wide as the panel, and over the grid otherwise.
+    /// it would be at least as wide as a panel of the default width, and over the grid
+    /// otherwise.
     #[must_use]
     pub(crate) fn shown(self, place: Place) -> Place {
-        let grid_beside = self.grid_width - self.panel_width - self.spacing;
         match place {
-            Place::Beside if grid_beside >= self.panel_width => Place::Beside,
+            Place::Beside if self.widest() >= self.default => Place::Beside,
             Place::Beside | Place::Over => Place::Over,
         }
+    }
+
+    /// The panel's width when its saved width is `characters`, or the default with `None`.
+    #[must_use]
+    pub(crate) fn width(self, characters: Option<u16>) -> f32 {
+        self.limits().shown(characters)
+    }
+
+    /// The saved width, in whole characters, after a drag that makes the panel `width` pixels
+    /// wide.
+    #[must_use]
+    pub(crate) fn dragged(self, width: f32) -> u16 {
+        self.limits().dragged(width)
+    }
+
+    fn limits(self) -> Limits {
+        Limits {
+            character: self.character,
+            default: self.default,
+            least: self.default,
+            most: self.widest(),
+        }
+    }
+
+    /// The widest panel, which leaves the grid beside it as wide as the panel.
+    fn widest(self) -> f32 {
+        (self.grid_width - self.spacing) / 2.
     }
 }
 

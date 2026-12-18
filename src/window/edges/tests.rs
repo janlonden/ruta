@@ -1,5 +1,6 @@
-//! What the tests of the sidebar's edge share on every platform: the window tests of the
-//! sidebar's width, and the tests of `windows` that save the width.
+//! What the tests of the edges that drag share on every platform: the window tests of the
+//! sidebar's width and of the width of the preview beside the grid, and the tests of `windows`
+//! that save the sidebar's width.
 
 use gpui::{Modifiers, MouseButton, Pixels, Point, VisualTestContext, point, px};
 
@@ -20,6 +21,21 @@ pub(crate) fn sidebar_edge(cx: &mut VisualTestContext) -> Point<Pixels> {
 /// letting go.
 pub(crate) fn press_and_move_sidebar_edge(by: f32, cx: &mut VisualTestContext) -> Point<Pixels> {
     let from = sidebar_edge(cx);
+    press_and_move(from, by, cx)
+}
+
+/// Drags the sidebar's edge `by` pixels sideways.
+pub(crate) fn drag_sidebar_edge(by: f32, cx: &mut VisualTestContext) {
+    let to = press_and_move_sidebar_edge(by, cx);
+    release(to, cx);
+}
+
+/// Presses at `from` and moves the pointer `by` pixels sideways, in steps, without letting go.
+pub(crate) fn press_and_move(
+    from: Point<Pixels>,
+    by: f32,
+    cx: &mut VisualTestContext,
+) -> Point<Pixels> {
     let none = Modifiers::default();
     cx.simulate_mouse_move(from, None, none);
     cx.simulate_mouse_down(from, MouseButton::Left, none);
@@ -32,9 +48,8 @@ pub(crate) fn press_and_move_sidebar_edge(by: f32, cx: &mut VisualTestContext) -
     to
 }
 
-/// Drags the sidebar's edge `by` pixels sideways.
-pub(crate) fn drag_sidebar_edge(by: f32, cx: &mut VisualTestContext) {
-    let to = press_and_move_sidebar_edge(by, cx);
-    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+/// Lets go of the button at `at`, which ends a drag.
+pub(crate) fn release(at: Point<Pixels>, cx: &mut VisualTestContext) {
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
     cx.run_until_parked();
 }

@@ -12,7 +12,7 @@ use super::*;
 use crate::actions::{ShowChangesList, ShowFileTree};
 use crate::sidebar::View;
 use crate::testing::write;
-use crate::window::sidebar_edge::tests::drag_sidebar_edge;
+use crate::window::edges::tests::drag_sidebar_edge;
 
 /// A window in a repo with one changed file and two terminals side by side, with the
 /// sidebar's file tree drawn. It returns the left terminal.

@@ -5,7 +5,7 @@
 use gpui::{Modifiers, MouseButton, TestAppContext};
 
 use super::*;
-use crate::window::sidebar_edge::tests::{
+use crate::window::edges::tests::{
     drag_sidebar_edge, press_and_move_sidebar_edge, sidebar_edge, sidebar_width,
 };
 

@@ -3,7 +3,7 @@
 //!
 //! - The pure core has no GPUI types and no I/O: `arrangement`, `bench/line.rs`, `character_cells`,
 //!   `claude_notifications/offer.rs`, `claude_session`, `claude_settings`, `closed_terminals`,
-//!   `colors`, `command`, `config`, `confirmation`, `cursor`, `editor`, `ending`, `file_search`,
+//!   `colors`, `command`, `config`, `confirmation`, `cursor`, `dragged_width`, `editor`, `ending`, `file_search`,
 //!   `file_tree`, `font_size`, `git/parse.rs`, `grid`, `images` except `images/file.rs`,
 //!   `joining_characters`, `keyboard`, `keys`, `links`, `list`, `markdown`, `menu`, `mouse`,
 //!   `notification_sequence`, `osc`, `output_reader`, `over_grid`, `palette`, `percent_decoding`,
@@ -37,6 +37,7 @@ pub mod config;
 mod confirmation;
 pub mod confirmation_view;
 mod cursor;
+mod dragged_width;
 mod editor;
 mod ending;
 mod file_search;
