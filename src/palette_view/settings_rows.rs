@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use gpui::{
     App, Context, Div, Entity, Focusable, MouseButton, MouseDownEvent, SharedString, Stateful,
-    Subscription, Window, div, prelude::*, px,
+    Subscription, TextAlign, Window, div, prelude::*, px,
 };
 use gpui_kit::component::input::InputState;
 
@@ -256,21 +256,33 @@ impl PaletteView {
                 .child(SharedString::from(Arc::clone(text)))
         };
         let control = match (&drawn.value.shown, field) {
-            // The field takes the value's place between minus and plus, as wide as its text. A
+            // The field takes the value's place between minus and plus, as wide as its text and
+            // at least as wide as the stepper's value, with the text in its middle as the stepper
+            // shows the value. It narrows to the room beside the label, and its text scrolls. A
             // press on a step goes to the row, which writes the field.
             (Shown::Number(_), Some(field)) => {
                 let typed = field.input.read(cx).value();
-                let width = controls::stepper_value_width(&typed, window, cx);
+                let text = controls::stepper_value_width(&typed, window, cx);
+                let least = controls::row_control_height(cx);
+                let (width, align) = if text < least {
+                    (least, TextAlign::Center)
+                } else {
+                    (text, TextAlign::Right)
+                };
                 controls::stepper(
-                    controls::stepper_step(Icon::Minus, cx),
-                    Self::render_setting_field(field, theme, window, cx).w(px(width)),
-                    controls::stepper_step(Icon::Plus, cx),
+                    controls::stepper_step(Icon::Minus, cx).flex_none(),
+                    Self::render_setting_field(field, align, theme, window, cx)
+                        .flex_shrink_1()
+                        .w(px(width)),
+                    controls::stepper_step(Icon::Plus, cx).flex_none(),
                     cx,
                 )
+                .flex_shrink_1()
+                .min_w_0()
             }
             // The text keeps to the right, where the row showed the value.
             (_, Some(field)) => controls::value_box(
-                Self::render_setting_field(field, theme, window, cx).flex_1(),
+                Self::render_setting_field(field, TextAlign::Right, theme, window, cx).flex_1(),
                 false,
                 cx,
             )
@@ -314,10 +326,11 @@ impl PaletteView {
         control.debug_selector(move || format!("setting-control-{key}"))
     }
 
-    /// The open text field `field` with its value right-aligned, which the caller places where
-    /// the row showed the value.
+    /// The open text field `field` with its value aligned as `align` says, which the caller
+    /// places where the row showed the value.
     fn render_setting_field(
         field: &Field,
+        align: TextAlign,
         theme: &Theme,
         window: &Window,
         cx: &mut Context<Self>,
@@ -329,7 +342,7 @@ impl PaletteView {
             .capture_any_mouse_down(cx.listener(Self::press_in_field))
             // Kit's field lets a click through to the row, which would close the field.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(text_field::input(&field.input, window, cx).text_right())
+            .child(text_field::input(&field.input, window, cx).text_align(align))
     }
 
     /// `element` on which a left press acts on `part` of the control of `setting`, and not on

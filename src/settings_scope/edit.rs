@@ -165,10 +165,22 @@ impl SettingsScope {
             .filter(|(refused, _)| *refused != setting)
             .chain(problem)
             .collect();
-        // The field's number replaces what the stepper wrote, so the next step starts there.
-        let stepped = self
-            .stepped
-            .filter(|stepped| written.is_none() || stepped.setting != setting);
+        // The field's number replaces what the stepper wrote, so the next step starts there,
+        // also before the reload of the file shows it.
+        let number = match &written {
+            Some((_, Written::Integer(number))) => Some(*number as f64),
+            Some((_, Written::Float(number))) => Some(*number),
+            Some((_, Written::Text(_) | Written::Bool(_) | Written::Words(_))) | None => None,
+        };
+        let stepped = match number {
+            Some(number) => Some(Stepped {
+                setting,
+                written: vec![number],
+            }),
+            None => self
+                .stepped
+                .filter(|stepped| written.is_none() || stepped.setting != setting),
+        };
         let scope = SettingsScope {
             editing: None,
             refused,

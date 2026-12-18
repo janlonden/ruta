@@ -616,19 +616,18 @@ fn enter_on_a_text_or_a_number_opens_its_field_with_the_value_where_the_row_show
             press("enter", &mut cx);
             assert!(is_editing(&window, &mut cx), "{key}");
             let field = bounds("setting-field", &mut cx);
-            let ends = if matches!(setting, Setting::FontSize | Setting::NotifyAfterSeconds) {
-                vec![(value.left(), field.left()), (value.right(), field.right())]
-            } else {
-                vec![(value.right(), field.right())]
-            };
-            for (shown, edited) in ends {
-                // The layout rounds each edge to a device pixel, half a pixel on the test's
-                // screen.
-                assert!(
-                    (f32::from(edited - shown)).abs() <= 0.5,
-                    "the value of {key} at size {font_size} moves from {value:?} to {field:?}"
-                );
-            }
+            // A number's field holds its text in its middle, and a text's field at its right end.
+            let (shown, edited) =
+                if matches!(setting, Setting::FontSize | Setting::NotifyAfterSeconds) {
+                    (value.center().x, field.center().x)
+                } else {
+                    (value.right(), field.right())
+                };
+            // The layout rounds each edge to a device pixel, half a pixel on the test's screen.
+            assert!(
+                (f32::from(edited - shown)).abs() <= 0.5,
+                "the value of {key} at size {font_size} moves from {value:?} to {field:?}"
+            );
             press("escape", &mut cx);
         }
         press("escape", &mut cx);
@@ -654,6 +653,80 @@ fn a_numbers_field_widens_with_the_typed_text_between_minus_and_plus(cx: &mut Te
         (f32::from(control.right() - field.right()) - step).abs() <= 1.,
         "{field:?} ends a step before {control:?}"
     );
+}
+
+/// The first press of a double click on plus while a number's field is open writes the field,
+/// and the second lands on plus before the file shows the field's number. The bug review of
+/// omni-fixes-8 found it stepping from 12, so it wrote 13 over the typed 20.
+#[gpui::test]
+fn a_double_click_on_plus_while_a_numbers_field_is_open_steps_from_the_typed_number(
+    cx: &mut TestAppContext,
+) {
+    let (_, mut cx, path) = tall_window("settings-field-plus-twice", cx);
+    write_font_size(&path, 12., &mut cx);
+    press("cmd-, down enter", &mut cx);
+    cx.simulate_input("20");
+    let control = bounds("setting-control-font.size", &mut cx);
+    let step = cx.update(|_, cx| look::parts::controls::row_control_height(cx));
+    let plus = gpui::point(control.right() - px(step / 2.), control.center().y);
+    click_at(plus, 2, &mut cx);
+    wait_for("a font size past the typed one", &mut cx, |_| {
+        std::fs::read_to_string(&path)
+            .is_ok_and(|text| text != "[font]\nsize = 12\n" && text != "[font]\nsize = 20\n")
+    });
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "[font]\nsize = 21\n"
+    );
+}
+
+/// The bug review of omni-fixes-8 found a long number pushing the stepper over the row's label,
+/// because the field grew with its text.
+#[gpui::test]
+fn a_long_number_in_its_field_stays_between_minus_and_plus_right_of_the_label(
+    cx: &mut TestAppContext,
+) {
+    let (_, mut cx, _) = tall_window("settings-field-long", cx);
+    press("cmd-, down enter", &mut cx);
+    cx.simulate_input(&"1".repeat(120));
+    cx.run_until_parked();
+    let label = bounds("setting-label-font.size", &mut cx);
+    let control = bounds("setting-control-font.size", &mut cx);
+    let field = bounds("setting-field", &mut cx);
+    let step = cx.update(|_, cx| look::parts::controls::row_control_height(cx));
+    assert!(
+        control.left() >= label.right(),
+        "the stepper {control:?} covers the label {label:?}"
+    );
+    assert!(
+        field.left() >= control.left() + px(step) - px(0.5)
+            && field.right() <= control.right() - px(step) + px(0.5),
+        "the field {field:?} lies outside the stepper {control:?}"
+    );
+}
+
+/// The bug review of omni-fixes-8 found an emptied number field 0 pixels wide, without a caret
+/// and without room for a click.
+#[gpui::test]
+fn an_emptied_numbers_field_keeps_the_values_least_width_and_takes_a_click(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, path) = tall_window("settings-field-empty", cx);
+    press("cmd-, down enter backspace", &mut cx);
+    let field = bounds("setting-field", &mut cx);
+    let step = cx.update(|_, cx| look::parts::controls::row_control_height(cx));
+    assert!(
+        (f32::from(field.size.width) - step).abs() <= 0.5,
+        "the empty field is {field:?}"
+    );
+    let control = bounds("setting-control-font.size", &mut cx);
+    assert!(
+        (f32::from(field.center().x - control.center().x)).abs() <= 0.5,
+        "the empty field {field:?} lies in the middle of {control:?}"
+    );
+    click_at(field.center(), 1, &mut cx);
+    assert!(is_editing(&window, &mut cx));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "");
 }
 
 #[gpui::test]
