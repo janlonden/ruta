@@ -309,9 +309,10 @@ impl RutaWindow {
     pub(super) fn opens_palette(element: Div, cx: &mut Context<Self>) -> Div {
         element.on_mouse_down(
             MouseButton::Left,
-            cx.listener(|_, _, window, cx| {
+            cx.listener(|this, event: &MouseDownEvent, window, cx| {
                 // The toolbar under the element would start to move the window.
                 cx.stop_propagation();
+                this.press_opening_palette = Some(event.click_count);
                 window.dispatch_action(Box::new(CommandPalette), cx);
             }),
         )

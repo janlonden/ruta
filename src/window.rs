@@ -77,6 +77,12 @@ pub(crate) struct RutaWindow {
     shown_titles: minimized::ShownTitles,
     /// Whether the keys bar shows, and why.
     keys_bar: crate::keys_bar::KeysBar,
+    /// The click count of a press on the Palette field or the Shelf whose command palette
+    /// hasn't opened yet. The command that it dispatches opens the palette later.
+    press_opening_palette: Option<usize>,
+    /// The click count of the press on the Palette field or the Shelf that opened the open
+    /// palette, until the next press while the palette is open.
+    palette_opening_press: Option<usize>,
     /// The wait for the hold of `⌘` while `keys_bar` is `Waiting`.
     keys_bar_wait: Option<Task<()>>,
     /// The terminal that this window opened for the install of an Update. A click on the
@@ -265,6 +271,8 @@ impl RutaWindow {
             window_title: crate::APP_NAME.into(),
             shown_titles: minimized::ShownTitles::default(),
             keys_bar: crate::keys_bar::KeysBar::default(),
+            press_opening_palette: None,
+            palette_opening_press: None,
             keys_bar_wait: None,
             focus_handle: cx.focus_handle(),
             _appearance: appearance,
@@ -980,6 +988,7 @@ impl RutaWindow {
         // The shell and the editor without a key in the config file are the ones a new
         // terminal and "Open in editor" run.
         let defaults = Defaults::new(self.shell.clone(), &default_editor());
+        self.palette_opening_press = self.press_opening_palette.take();
         self.open_box(Transition::OpenBox, window, cx, |window, cx| {
             let view = cx
                 .new(|cx| PaletteView::new(palette, location, show_ignored, defaults, window, cx));
@@ -1200,7 +1209,12 @@ impl RutaWindow {
     ) -> Option<impl IntoElement> {
         let layer = match self.drawn_box(cx)? {
             Drawn::Palette(view) => {
-                let content = at_palette_place(div().child(view), window, cx);
+                let content = div()
+                    .capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, _| {
+                        this.palette_opening_press = None;
+                    }))
+                    .child(view);
+                let content = at_palette_place(content, window, cx);
                 Self::backdrop(content, Self::click_beside_palette, cx)
             }
             Drawn::List(view) => at_list_place(
@@ -1217,16 +1231,20 @@ impl RutaWindow {
     }
 
     /// Closes the palette for a click beside it, after its open field writes, as the
-    /// keyboard leaving the field writes it. The second press of a double click leaves it open:
-    /// the first press opened it from the Palette field or the Shelf, which the box leaves
-    /// uncovered, so the second lands beside the box.
+    /// keyboard leaving the field writes it. The press that follows the one that opened the
+    /// palette from the Palette field or the Shelf, in the same double click, leaves it open:
+    /// the box leaves those uncovered, so that press lands beside the box.
     fn click_beside_palette(
         &mut self,
         event: &MouseDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if event.click_count > 1 {
+        let follows_opening_press = self
+            .palette_opening_press
+            .take()
+            .is_some_and(|opening| event.click_count == opening + 1);
+        if follows_opening_press {
             return;
         }
         self.write_palettes_field(window, cx);

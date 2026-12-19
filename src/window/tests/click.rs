@@ -283,6 +283,61 @@ fn a_double_click_on_the_palette_field_leaves_the_palette_open(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn a_triple_click_on_the_palette_field_closes_the_palette_on_its_third_press(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, _) = window_in_repo("click-palette-triple", cx);
+    click("palette-field", 3, &mut cx);
+    assert!(!palette_is_open(&window, &mut cx));
+}
+
+/// Presses the left button at `position` as the press `click_count` of a multiple click.
+fn press_at(position: gpui::Point<Pixels>, click_count: usize, cx: &mut VisualTestContext) {
+    cx.simulate_mouse_move(position, None, Modifiers::default());
+    cx.simulate_event(gpui::MouseDownEvent {
+        position,
+        modifiers: Modifiers::default(),
+        button: gpui::MouseButton::Left,
+        click_count,
+        first_mouse: false,
+    });
+    cx.simulate_mouse_up(position, gpui::MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn the_second_press_of_a_double_click_beside_the_palette_closes_it_unless_the_first_opened_it(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx, _) = window_in_repo("click-palette-double-beside", cx);
+    // A press in the box near its edge, then one just beside the box.
+    press("cmd-shift-p", &mut cx);
+    let scope = bounds("palette-scope-All", &mut cx);
+    let palette = bounds("palette-box", &mut cx);
+    press_at(scope.center(), 1, &mut cx);
+    assert!(palette_is_open(&window, &mut cx));
+    press_at(point(palette.left() - px(4.), scope.center().y), 2, &mut cx);
+    assert!(
+        !palette_is_open(&window, &mut cx),
+        "after a press in the box"
+    );
+
+    // The palette opened by its key, and a double click beside it.
+    press("cmd-shift-p", &mut cx);
+    click_at(point(px(5.), px(500.)), 2, &mut cx);
+    assert!(!palette_is_open(&window, &mut cx), "opened by its key");
+
+    // The press on the Palette field opened it, and a press in the box came between.
+    click("palette-field", 1, &mut cx);
+    press_at(scope.center(), 2, &mut cx);
+    press_at(bounds("palette-field", &mut cx).center(), 3, &mut cx);
+    assert!(
+        !palette_is_open(&window, &mut cx),
+        "after the field and the box"
+    );
+}
+
+#[gpui::test]
 fn a_click_outside_the_palette_closes_it(cx: &mut TestAppContext) {
     let (window, mut cx, _) = window_in_repo("click-palette", cx);
     click("palette-field", 1, &mut cx);
