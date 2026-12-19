@@ -265,13 +265,15 @@ fn matching<'a>(entries: &'a [Entry], words: &[&str], most: usize) -> Vec<Row<'a
         .collect()
 }
 
-/// `selection` on the row at `index` of `rows`, with the heading right above it in view too.
+/// `selection` on the row at `index` of `rows`, with the heading right above it in view too,
+/// except where only one row shows, which is then the entry.
 fn selected_at(selection: Selection, index: usize, rows: &[Row]) -> Selection {
     let under_heading = index
         .checked_sub(1)
         .and_then(|above| rows.get(above))
         .is_some_and(|row| !row.is_entry());
-    selection.showing_below(index, rows.len(), usize::from(under_heading))
+    let covered = usize::from(under_heading && selection.rows() > 1);
+    selection.showing_below(index, rows.len(), covered)
 }
 
 impl List for Palette {

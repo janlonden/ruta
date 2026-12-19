@@ -846,3 +846,27 @@ fn in_all_a_box_with_room_for_one_row_shows_the_selected_entry_under_its_heading
     let shown = palette.shown();
     assert_eq!(&rows(&palette)[shown], ["# Commands", "Split side by side"]);
 }
+
+#[test]
+fn in_all_a_box_with_room_for_no_row_shows_the_selected_entry_alone_after_the_arrows_and_wraps() {
+    let palette = palette_on(Scope::All).fitting(0);
+    let count = rows(&palette).len();
+    let shows_only_the_selection = |palette: &Palette| {
+        assert_eq!(
+            palette.shown(),
+            palette.selected_index()..palette.selected_index() + 1
+        );
+    };
+    shows_only_the_selection(&palette);
+    // Down through every entry wraps to the first, and up from the first wraps to the last.
+    let palette = (0..count).fold(palette, |palette, _| {
+        let palette = palette.select_next();
+        shows_only_the_selection(&palette);
+        palette
+    });
+    (0..count).fold(palette, |palette, _| {
+        let palette = palette.select_previous();
+        shows_only_the_selection(&palette);
+        palette
+    });
+}
