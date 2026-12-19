@@ -615,10 +615,12 @@ impl Render for PaletteView {
             .child(self.render_scopes(cx))
             .child(
                 rows_part()
-                    // Settings keeps a row where the box has no room for its footer, which
-                    // the box then cuts at its bottom.
+                    // Settings keeps a row under its notes, which lie above its rows, where the
+                    // box has no room for its footer, which the box then cuts at its bottom.
                     .when(self.palette.scope() == Scope::Settings, |part| {
-                        part.min_h(px(look::scaled(PALETTE_ROW_HEIGHT, cx) + LIST_PADDING))
+                        part.min_h(px(look::scaled(PALETTE_ROW_HEIGHT, cx)
+                            + notes_height
+                            + LIST_PADDING))
                     })
                     .children(notes_above)
                     .children(shown)

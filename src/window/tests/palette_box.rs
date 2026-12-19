@@ -714,3 +714,28 @@ fn with_room_for_one_row_all_and_in_files_show_their_heading_only_where_it_ends_
         press("escape", &mut cx);
     }
 }
+
+#[gpui::test]
+fn in_the_shortest_window_settings_shows_its_selected_row_under_the_note_that_no_setting_matches(
+    cx: &mut TestAppContext,
+) {
+    let (_window, mut cx) = open(&testing::folder("palette-box-shortest-no-match"), cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        cx.simulate_resize(size(px(1100.), px(crate::look::MIN_WINDOW_HEIGHT)));
+        cx.run_until_parked();
+        let at = format!("at size {font_size}");
+        press("cmd-,", &mut cx);
+        cx.simulate_input("zzzz");
+        cx.run_until_parked();
+        let open_config = bounds("palette-row-0", &mut cx);
+        let footer = bounds("palette-footer", &mut cx);
+        assert!(
+            open_config.bottom() <= footer.top(),
+            "\"Open the config file\" ends at {:?} under the footer's top {:?} {at}",
+            open_config.bottom(),
+            footer.top()
+        );
+        press("escape", &mut cx);
+    }
+}
