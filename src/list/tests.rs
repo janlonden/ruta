@@ -191,3 +191,12 @@ fn a_selection_that_shows_stays_in_view_when_the_room_shrinks() {
     assert_eq!(selection.fitting(5, 20).shown(20), 6..11);
     assert_eq!(selection.fitting(50, 20).shown(20), 0..12);
 }
+
+#[test]
+fn a_box_with_room_for_no_row_shows_one_also_of_a_list_with_headings() {
+    let under_headings = Selection::default().with_headings(true);
+    assert_eq!(under_headings.fitting(1, 20).shown(20), 0..2);
+    assert_eq!(under_headings.fitting(0, 20).shown(20), 0..1);
+    let selection = (0..6).fold(Selection::default(), |selection, _| selection.next(20));
+    assert_eq!(selection.fitting(0, 20).shown(20), 6..7);
+}

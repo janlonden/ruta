@@ -22,7 +22,7 @@ use crate::list_view::{
 use crate::look::parts::{controls, icon};
 use crate::look::{
     self, BOX_SPACING, CapsOn, GAP, GROUP_HEADING_WEIGHT, Icon, LIST_PADDING, PADDING,
-    PALETTE_FOOTER_HEIGHT, PALETTE_PART_GAP, PALETTE_ROW_HEIGHT, PALETTE_ROW_PADDING,
+    PALETTE_FOOTER_HEIGHT, PALETTE_PART_GAP, PALETTE_ROW_HEIGHT, PALETTE_ROW_PADDING, SHEET_MARGIN,
 };
 use crate::over_grid::Opener;
 use crate::palette::{Choice, Entry, Palette, Row, Scope, Target};
@@ -315,14 +315,24 @@ pub(crate) fn under_field_row() -> Div {
     div().flex_none().flex().mx(px(LIST_PADDING)).my(px(GAP))
 }
 
-/// How many rows fit in the palette's box in `window`, at least one: the box's room under the
-/// field and the row of scopes, less `beside` for what the box shows beside the rows, in rows
-/// of a palette's row height. A heading is lower than a row, so the rows that show fit with it
-/// too.
+/// How many rows fit in the palette's box in `window`: the box's room under the field and the
+/// row of scopes, less `beside` for what the box shows beside the rows, in rows of a palette's
+/// row height. A heading is lower than a row, so the rows that show fit with it too. It is none
+/// where not even two rows fit with the box's bottom margin given up, so a list with headings
+/// shows its entry alone (`docs/design.md`, Command palette).
 fn rows_that_fit(beside: f32, window: &Window, cx: &App) -> usize {
     let row = look::scaled(PALETTE_ROW_HEIGHT, cx);
-    (room_for_rows(beside, window, cx) / row).floor().max(1.) as usize
+    let room = room_for_rows(beside, window, cx);
+    if room + MARGIN_GIVEN_UP < 2. * row {
+        return 0;
+    }
+    (room / row).floor().max(1.) as usize
 }
+
+/// How much lower the palette's box may reach than `palette_box_height` to show the rows that a
+/// list must show: down to the spacing of a box above the window's bottom edge, from the
+/// sheet's margin.
+const MARGIN_GIVEN_UP: f32 = SHEET_MARGIN - BOX_SPACING;
 
 /// The height that the palette's box in `window` has for its rows under the field and the row
 /// of scopes, less `beside` for what the box shows beside the rows.
@@ -335,10 +345,11 @@ fn room_for_rows(beside: f32, window: &Window, cx: &App) -> f32 {
 /// The most height of the palette's box in `window` that shows `rows` rows beside what takes
 /// `beside` of its height. It reaches lower than `palette_box_height` when the list shows more
 /// rows than fit, as a heading and one entry do in a box with room for one row, so the box
-/// holds every row that shows.
+/// holds every row that shows, but never by more than `MARGIN_GIVEN_UP`. Where not even one row
+/// fits, the box cuts the row at its bottom.
 fn box_height(rows: usize, beside: f32, window: &Window, cx: &App) -> f32 {
     let rows_height = rows as f32 * look::scaled(PALETTE_ROW_HEIGHT, cx);
-    let overflow = (rows_height - room_for_rows(beside, window, cx)).max(0.);
+    let overflow = (rows_height - room_for_rows(beside, window, cx)).clamp(0., MARGIN_GIVEN_UP);
     crate::window::palette_box_height(window, cx) + overflow
 }
 
@@ -604,6 +615,11 @@ impl Render for PaletteView {
             .child(self.render_scopes(cx))
             .child(
                 rows_part()
+                    // Settings keeps a row where the box has no room for its footer, which
+                    // the box then cuts at its bottom.
+                    .when(self.palette.scope() == Scope::Settings, |part| {
+                        part.min_h(px(look::scaled(PALETTE_ROW_HEIGHT, cx) + LIST_PADDING))
+                    })
                     .children(notes_above)
                     .children(shown)
                     .children(notes_below),

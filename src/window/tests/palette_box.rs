@@ -520,96 +520,6 @@ fn in_a_narrow_short_window_the_rows_of_settings_fit_above_an_explanation_that_w
     }
 }
 
-/// Resizes the window, from 400 high, until the palette's box has room for one row, and 24
-/// pixels shorter, so the room holds well under two rows.
-fn shorten_to_room_for_one_row(
-    window: &WindowHandle<RutaWindow>,
-    at: &str,
-    cx: &mut VisualTestContext,
-) {
-    let room = |cx: &mut VisualTestContext| {
-        window
-            .read_with(cx, |this, cx| {
-                crate::list::Fit::room(this.palette().unwrap().read(cx).palette())
-            })
-            .unwrap()
-    };
-    let mut height = 400.;
-    while room(cx) > 1 {
-        assert!(height > 0., "the box has room for more than one row {at}");
-        height -= 4.;
-        cx.simulate_resize(size(px(1100.), px(height)));
-        cx.run_until_parked();
-    }
-    cx.simulate_resize(size(px(1100.), px(height - 24.)));
-    cx.run_until_parked();
-}
-
-/// Asserts that the selected entry at `row` and the footer lie inside the box, with the entry
-/// above the footer.
-fn assert_the_entry_shows(row: &'static str, at: &str, cx: &mut VisualTestContext) {
-    let palette = bounds("palette-box", cx);
-    let footer = bounds("palette-footer", cx);
-    let entry = bounds(row, cx);
-    assert!(
-        entry.bottom() <= footer.top(),
-        "the selected entry ends at {:?} under the footer's top {:?} {at}",
-        entry.bottom(),
-        footer.top()
-    );
-    assert!(entry.top() >= palette.top(), "the selected entry {at}");
-    assert!(
-        footer.bottom() <= palette.bottom(),
-        "the footer ends at {:?} under the box's bottom {:?} {at}",
-        footer.bottom(),
-        palette.bottom()
-    );
-}
-
-#[gpui::test]
-fn with_room_for_one_row_the_box_holds_the_heading_and_the_selected_entry_of_all_and_in_files(
-    cx: &mut TestAppContext,
-) {
-    let folder = testing::folder("palette-box-one-row");
-    testing::write(&folder, "a.txt", "needle\nneedle\n");
-    let (window, mut cx) = open(&folder, cx);
-    cx.simulate_resize(size(px(1100.), px(400.)));
-    wait_for("the sidebar follows the folder", &mut cx, |cx| {
-        super::sidebar::root(&window, cx).as_deref() == Some(folder.as_path())
-    });
-    for font_size in SIZES {
-        set_font_size(font_size, &mut cx);
-        cx.simulate_resize(size(px(1100.), px(400.)));
-        let at = format!("at size {font_size}");
-        press("cmd-shift-p", &mut cx);
-        shorten_to_room_for_one_row(&window, &at, &mut cx);
-        assert!(
-            cx.debug_bounds("palette-heading-0").is_some(),
-            "in All {at}"
-        );
-        assert_the_entry_shows("palette-row-1", &format!("in All {at}"), &mut cx);
-        press("escape", &mut cx);
-
-        press("cmd-shift-f", &mut cx);
-        cx.simulate_input("needle");
-        wait_for("the search counts the lines", &mut cx, |cx| {
-            window
-                .read_with(cx, |this, cx| {
-                    this.palette().unwrap().read(cx).palette().count()
-                })
-                .unwrap()
-                .as_deref()
-                == Some("2 in 1 file")
-        });
-        assert!(
-            cx.debug_bounds("search-in-files-name-0").is_some(),
-            "the heading in In files {at}"
-        );
-        assert_the_entry_shows("palette-row-1", &format!("in In files {at}"), &mut cx);
-        press("escape", &mut cx);
-    }
-}
-
 #[gpui::test]
 fn in_a_short_window_problems_of_rows_out_of_view_take_no_room_from_the_rows_of_settings(
     cx: &mut TestAppContext,
@@ -638,6 +548,168 @@ fn in_a_short_window_problems_of_rows_out_of_view_take_no_room_from_the_rows_of_
         assert!(
             left < row,
             "{left} pixels under the box have room for another row {at}"
+        );
+        press("escape", &mut cx);
+    }
+}
+
+#[gpui::test]
+fn in_the_shortest_window_the_box_ends_8_above_the_windows_bottom_and_shows_a_row(
+    cx: &mut TestAppContext,
+) {
+    let height = crate::look::MIN_WINDOW_HEIGHT;
+    let (_window, mut cx) = open(&testing::folder("palette-box-shortest"), cx);
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        cx.simulate_resize(size(px(1100.), px(height)));
+        cx.run_until_parked();
+        for (shown, keys, typed) in OPENED {
+            let at = format!("in {shown} at size {font_size}");
+            open_palette(keys, typed, &mut cx);
+            let palette = bounds("palette-box", &mut cx);
+            let footer = bounds("palette-footer", &mut cx);
+            assert!(
+                f32::from(palette.bottom()) <= height - 8. + 0.01,
+                "the box ends at {:?} {at}",
+                palette.bottom()
+            );
+            let field = bounds("palette-query", &mut cx);
+            assert_near(
+                field.size.height,
+                (28. * font_size / 12.).round(),
+                &format!("the field's height {at}"),
+            );
+            // The footer of Settings, with its explanation and its row of keys, is too high
+            // for this window, so the box cuts it and keeps the selected row.
+            if shown == "Settings" {
+                let row = bounds("palette-row-0", &mut cx);
+                assert!(row.bottom() <= footer.top(), "the selected row {at}");
+                assert!(footer.top() < palette.bottom(), "the footer {at}");
+            } else {
+                assert!(
+                    footer.bottom() <= palette.bottom(),
+                    "the footer ends at {:?} under the box's bottom {:?} {at}",
+                    footer.bottom(),
+                    palette.bottom()
+                );
+            }
+            for index in 0..40 {
+                if let Some(row) = shown_row(index, &mut cx) {
+                    assert!(row.top() < footer.top(), "row {index} {at}");
+                }
+            }
+            press("escape escape", &mut cx);
+        }
+    }
+}
+
+/// How many rows the box of the open palette has room for.
+fn room(window: &WindowHandle<RutaWindow>, cx: &mut VisualTestContext) -> usize {
+    window
+        .read_with(cx, |this, cx| {
+            crate::list::Fit::room(this.palette().unwrap().read(cx).palette())
+        })
+        .unwrap()
+}
+
+/// Shortens the window from the height where the open palette's box has room for one row down
+/// to the shortest window, and asserts at each height that the box ends 8 above the window's
+/// bottom, that the selected entry shows, and that the heading `heading` shows only with the
+/// entry wholly under it. The entry is the row `under_heading` under the heading, and the row
+/// `alone` without it. Returns whether the heading shows in the shortest window.
+fn assert_the_heading_shows_only_with_room(
+    window: &WindowHandle<RutaWindow>,
+    [heading, under_heading, alone]: [&'static str; 3],
+    at: &str,
+    cx: &mut VisualTestContext,
+) -> bool {
+    let shortest = crate::look::MIN_WINDOW_HEIGHT;
+    let mut height = 400.;
+    let resize = |height: f32, cx: &mut VisualTestContext| {
+        cx.simulate_resize(size(px(1100.), px(height)));
+        cx.run_until_parked();
+    };
+    resize(height, cx);
+    while room(window, cx) > 1 {
+        height -= 2.;
+        resize(height, cx);
+    }
+    loop {
+        let at = format!("in a window {height} high {at}");
+        let palette = bounds("palette-box", cx);
+        let footer = bounds("palette-footer", cx);
+        assert!(
+            f32::from(palette.bottom()) <= height - 8. + 0.01,
+            "the box ends at {:?} {at}",
+            palette.bottom()
+        );
+        let shows_heading = cx.debug_bounds(heading).is_some();
+        let entry = bounds(if shows_heading { under_heading } else { alone }, cx);
+        assert!(entry.top() < footer.top(), "the entry {at}");
+        if shows_heading {
+            assert!(
+                entry.bottom() <= footer.top(),
+                "the entry under the heading {at}"
+            );
+            assert!(footer.bottom() <= palette.bottom(), "the footer {at}");
+        }
+        if height <= shortest {
+            return shows_heading;
+        }
+        height = (height - 2.).max(shortest);
+        resize(height, cx);
+    }
+}
+
+#[gpui::test]
+fn with_room_for_one_row_all_and_in_files_show_their_heading_only_where_it_ends_8_above_the_bottom(
+    cx: &mut TestAppContext,
+) {
+    let folder = testing::folder("palette-box-one-row");
+    testing::write(&folder, "a.txt", "needle\nneedle\n");
+    let (window, mut cx) = open(&folder, cx);
+    cx.simulate_resize(size(px(1100.), px(400.)));
+    wait_for("the sidebar follows the folder", &mut cx, |cx| {
+        super::sidebar::root(&window, cx).as_deref() == Some(folder.as_path())
+    });
+    for font_size in SIZES {
+        set_font_size(font_size, &mut cx);
+        let at = format!("at size {font_size}");
+        // At size 12 the heading and the entry end 10 above the shortest window's bottom, and
+        // at size 16 even the entry alone would end lower than 8 above it.
+        let in_the_shortest = font_size < 14.;
+        cx.simulate_resize(size(px(1100.), px(400.)));
+        press("cmd-shift-p", &mut cx);
+        let all = ["palette-heading-0", "palette-row-1", "palette-row-1"];
+        assert_eq!(
+            assert_the_heading_shows_only_with_room(&window, all, &format!("in All {at}"), &mut cx),
+            in_the_shortest,
+            "the heading of All in the shortest window {at}"
+        );
+        press("escape", &mut cx);
+
+        cx.simulate_resize(size(px(1100.), px(400.)));
+        press("cmd-shift-f", &mut cx);
+        cx.simulate_input("needle");
+        wait_for("the search counts the lines", &mut cx, |cx| {
+            window
+                .read_with(cx, |this, cx| {
+                    this.palette().unwrap().read(cx).palette().count()
+                })
+                .unwrap()
+                .as_deref()
+                == Some("2 in 1 file")
+        });
+        let in_files = ["search-in-files-name-0", "palette-row-1", "palette-row-0"];
+        assert_eq!(
+            assert_the_heading_shows_only_with_room(
+                &window,
+                in_files,
+                &format!("in In files {at}"),
+                &mut cx
+            ),
+            in_the_shortest,
+            "the heading of In files in the shortest window {at}"
         );
         press("escape", &mut cx);
     }

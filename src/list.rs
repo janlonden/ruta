@@ -89,6 +89,7 @@ pub(crate) trait Fit: Sized {
     fn room(&self) -> usize;
 
     /// The list in a box with room for `rows` rows. A selected row that showed stays in view.
+    /// With room for no row, the selected row shows alone, without its heading.
     #[must_use]
     fn fitting(self, rows: usize) -> Self;
 }
@@ -124,8 +125,9 @@ pub(crate) struct Selection {
     /// The part of a row that the wheel turned and that no scroll has used yet, so the small
     /// steps of a trackpad add up.
     remainder: f32,
-    /// The most rows that show, from 1 to `VISIBLE_ROWS`: fewer where a short window or a large
-    /// font size leaves the box no room for `VISIBLE_ROWS`.
+    /// The most rows that show, from 0 to `VISIBLE_ROWS`: fewer where a short window or a large
+    /// font size leaves the box no room for `VISIBLE_ROWS`. With room for no row, one row shows
+    /// alone.
     room: usize,
     /// The least rows that show whatever the room: 1, or 2 in a list whose entries lie under
     /// headings, so the selected entry shows with its heading.
@@ -157,7 +159,8 @@ impl Selection {
     }
 
     /// The selection of a list whose entries lie under headings when `headings` holds. Such a
-    /// list shows at least a heading and one entry, also in a box with room for one row.
+    /// list shows at least a heading and one entry, also in a box with room for one row, and
+    /// the entry alone in a box with room for no row.
     #[must_use]
     pub(crate) fn with_headings(self, headings: bool) -> Selection {
         Selection {
@@ -167,9 +170,13 @@ impl Selection {
     }
 
     /// The most rows that show: the room, and at least the heading and one entry of a list
-    /// with headings.
-    fn rows(self) -> usize {
-        self.room.max(self.least)
+    /// with headings, or one row in a box with room for none.
+    pub(crate) fn rows(self) -> usize {
+        if self.room == 0 {
+            1
+        } else {
+            self.room.max(self.least)
+        }
     }
 
     /// The rows that show from a list of `count` rows.
@@ -178,11 +185,11 @@ impl Selection {
         first..(first + self.rows()).min(count)
     }
 
-    /// The selection in a box with room for `rows` rows of a list of `count`, at least one and
-    /// at most `VISIBLE_ROWS`. A selected row that showed stays in view.
+    /// The selection in a box with room for `rows` rows of a list of `count`, at most
+    /// `VISIBLE_ROWS`. A selected row that showed stays in view.
     #[must_use]
     pub(crate) fn fitting(self, rows: usize, count: usize) -> Selection {
-        let room = rows.clamp(1, VISIBLE_ROWS);
+        let room = rows.min(VISIBLE_ROWS);
         let showed = self.shown(count).contains(&self.index);
         let fitting = Selection { room, ..self };
         if showed {

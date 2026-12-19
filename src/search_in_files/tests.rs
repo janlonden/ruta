@@ -393,6 +393,16 @@ fn a_search_in_a_repo_finds_the_lines_of_a_repo_inside_it() {
 }
 
 #[test]
+fn a_box_with_room_for_no_row_shows_the_selected_match_without_its_heading() {
+    let search = one_file(3).fitting(0);
+    assert_eq!(rows(&search), [">  1 x"]);
+    let search = search.select_next();
+    assert_eq!(rows(&search), [">  2 x"]);
+    let search = search.fitting(1);
+    assert_eq!(rows(&search), ["a.rs 3", ">  2 x"]);
+}
+
+#[test]
 fn a_box_with_room_for_one_row_still_shows_the_heading_and_the_selected_match() {
     let search = one_file(3).fitting(1);
     assert_eq!(rows(&search), ["a.rs 3", ">  1 x"]);

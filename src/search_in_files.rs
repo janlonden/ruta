@@ -354,13 +354,13 @@ impl SearchInFiles {
     }
 
     /// The search in a box with room for `rows` rows. The heading of the top file covers the
-    /// first row, so it shows the heading and a match also with room for one row.
+    /// first row, so it shows the heading and a match also with room for one row. With room for
+    /// no row it shows the selected match alone.
     #[must_use]
     pub(crate) fn fitting(self, rows: usize) -> SearchInFiles {
-        let selection = self
-            .selection
-            .with_headings(true)
-            .fitting(rows, self.row_count());
+        let count = self.row_count();
+        let selection = self.selection.with_headings(true).fitting(rows, count);
+        let selection = selection.uncovered(false, count, covered(selection));
         SearchInFiles { selection, ..self }
     }
 
@@ -369,7 +369,7 @@ impl SearchInFiles {
     pub(crate) fn at_first_match(self) -> SearchInFiles {
         let cleared = self.selection.cleared();
         let selection = if self.hit_count > 0 {
-            cleared.showing_below(1, self.row_count(), COVERED)
+            cleared.showing_below(1, self.row_count(), covered(cleared))
         } else {
             cleared
         };
@@ -387,11 +387,11 @@ impl SearchInFiles {
             .max()
             .unwrap_or(0)
             .max(LINE_NUMBER_DIGITS);
-        let top = shown.start;
+        let top = shown.start..shown.start + covered(self.selection);
         shown.filter_map(move |row| {
             let file = self.file_at(row)?;
             match self.hit_at(row) {
-                Some((index, hit)) if row != top => Some(Row::Hit {
+                Some((index, hit)) if !top.contains(&row) => Some(Row::Hit {
                     index,
                     path: &file.path,
                     width,
@@ -443,7 +443,9 @@ impl SearchInFiles {
         };
         let row = self.row_of(step(index, self.hit_count));
         SearchInFiles {
-            selection: self.selection.showing_below(row, self.row_count(), COVERED),
+            selection: self
+                .selection
+                .showing_below(row, self.row_count(), covered(self.selection)),
             ..self
         }
     }
@@ -458,8 +460,11 @@ const SEARCHING: &str = "Searching";
 /// What the box says when the search found nothing.
 pub(crate) const NO_MATCH: &str = "No match";
 
-/// The rows at the top that the heading of the top file covers.
-const COVERED: usize = 1;
+/// The rows at the top that the heading of the top file covers with `selection`: one, or none
+/// where only one row shows, which is then the selected match.
+fn covered(selection: Selection) -> usize {
+    usize::from(selection.rows() > 1)
+}
 
 /// The least digits that the column of line numbers has room for.
 const LINE_NUMBER_DIGITS: usize = 3;
@@ -502,10 +507,11 @@ impl Scroll for SearchInFiles {
     /// files).
     fn scrolled(self, rows: f32) -> SearchInFiles {
         let count = self.row_count();
-        let selection = self
-            .selection
-            .scrolled(rows, count)
-            .uncovered(rows > 0., count, COVERED);
+        let selection = self.selection.scrolled(rows, count).uncovered(
+            rows > 0.,
+            count,
+            covered(self.selection),
+        );
         SearchInFiles { selection, ..self }
     }
 }
