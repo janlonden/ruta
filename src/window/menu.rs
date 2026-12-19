@@ -197,6 +197,10 @@ impl RutaWindow {
             .left(px(at.x))
             .top(px(at.y))
             .child(view.clone());
-        Some(deferred(Self::backdrop(menu, Self::click_outside_box, cx)))
+        Some(deferred(Self::backdrop(
+            menu,
+            |this, _, window, cx| this.click_outside_box(window, cx),
+            cx,
+        )))
     }
 }

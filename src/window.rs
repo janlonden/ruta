@@ -1204,7 +1204,11 @@ impl RutaWindow {
                 Self::backdrop(content, Self::click_beside_palette, cx)
             }
             Drawn::List(view) => at_list_place(
-                Self::backdrop(div().max_w_full().child(view), Self::click_outside_box, cx),
+                Self::backdrop(
+                    div().max_w_full().child(view),
+                    |this, _, window, cx| this.click_outside_box(window, cx),
+                    cx,
+                ),
                 cx,
             ),
             Drawn::ByItsKind => return None,
@@ -1213,8 +1217,18 @@ impl RutaWindow {
     }
 
     /// Closes the palette for a click beside it, after its open field writes, as the
-    /// keyboard leaving the field writes it.
-    fn click_beside_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// keyboard leaving the field writes it. The second press of a double click leaves it open:
+    /// the first press opened it from the Palette field or the Shelf, which the box leaves
+    /// uncovered, so the second lands beside the box.
+    fn click_beside_palette(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if event.click_count > 1 {
+            return;
+        }
         self.write_palettes_field(window, cx);
         self.click_outside_box(window, cx);
     }
@@ -1233,13 +1247,15 @@ impl RutaWindow {
     /// (`docs/design.md`, Mouse).
     fn backdrop(
         content: Div,
-        close: fn(&mut Self, &mut Window, &mut Context<Self>),
+        close: fn(&mut Self, &MouseDownEvent, &mut Window, &mut Context<Self>),
         cx: &Context<Self>,
     ) -> Div {
         occluding_layer()
-            .on_any_mouse_down(cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                close(this, window, cx);
-            }))
+            .on_any_mouse_down(
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    close(this, event, window, cx);
+                }),
+            )
             .child(content.on_any_mouse_down(|_, _, cx| cx.stop_propagation()))
     }
 

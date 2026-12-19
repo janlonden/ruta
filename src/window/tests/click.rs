@@ -273,6 +273,16 @@ fn the_palette_field_opens_the_command_palette(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_double_click_on_the_palette_field_leaves_the_palette_open(cx: &mut TestAppContext) {
+    let (window, mut cx, _) = window_in_repo("click-palette-double", cx);
+    // The second press lands on the backdrop over the Palette field, which the box leaves
+    // uncovered.
+    click("palette-field", 2, &mut cx);
+    assert!(palette_is_open(&window, &mut cx));
+    assert!(palette_has_keyboard(&window, &mut cx));
+}
+
+#[gpui::test]
 fn a_click_outside_the_palette_closes_it(cx: &mut TestAppContext) {
     let (window, mut cx, _) = window_in_repo("click-palette", cx);
     click("palette-field", 1, &mut cx);
