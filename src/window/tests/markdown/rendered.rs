@@ -144,6 +144,57 @@ fn a_click_on_a_button_of_the_previews_header_or_footer_selects_no_text() {
     }
 }
 
+/// The header's keep region registers only where the window has its selection state, which the
+/// selection layer makes. A pointer that rests on Move while the file switches from Source to
+/// Rendered draws no second frame, so the click comes on the first frame with the layer.
+#[test]
+fn a_click_on_move_on_the_first_frame_after_the_switch_to_rendered_selects_no_text() {
+    let mut app = app_with_real_text();
+    let text = format!(
+        "# Omni fixture\n\n{}\n",
+        "A paragraph of words. ".repeat(80)
+    );
+    let repo = testing::repo("markdown-first-frame-move", &[("a.md", &text)]);
+    let (window, mut cx) = open(&repo, &mut app);
+    cx.simulate_resize(size(px(1100.), px(700.)));
+    open_rendered(&window, &["a.md"], &mut cx);
+    press("cmd-shift-v", &mut cx);
+    let position = bounds("preview-Move", &mut cx).center();
+    cx.simulate_mouse_move(position, None, Modifiers::default());
+    press("cmd-shift-v", &mut cx);
+    cx.simulate_mouse_down(position, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_up(position, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("preview-panel").is_some(),
+        "Move moved the preview"
+    );
+    assert_eq!(cx.update(TextSelection::selected_text), "");
+}
+
+/// A press on the header outside its buttons keeps the selection, so it leaves the keyboard in
+/// the text, where the copy key copies the selection that still shows.
+#[test]
+fn after_a_press_on_the_previews_file_name_the_copy_key_copies_the_selection() {
+    let mut app = app_with_real_text();
+    let repo = testing::repo(
+        "markdown-name-press-copy",
+        &[("a.md", "Plain words here.\n")],
+    );
+    let (window, mut cx) = open(&repo, &mut app);
+    open_rendered(&window, &["a.md"], &mut cx);
+    let (from, to) = first_line(&mut cx);
+    cx.simulate_mouse_move(from, None, Modifiers::default());
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    click_with_frames_between(bounds("preview-name", &mut cx).center(), &mut cx);
+    press("cmd-c", &mut cx);
+    let copied = cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("Plain words here."));
+}
+
 #[test]
 fn the_text_lies_24_pixels_inside_each_edge_of_the_sheet() {
     let mut app = app_with_real_text();

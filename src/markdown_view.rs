@@ -11,7 +11,6 @@ use gpui::{
     KeyDownEvent, ListOffset, Render, ScrollEvent, SharedString, SharedUri, StyleRefinement, Task,
     WeakEntity, Window, div, prelude::*, px, relative, rems,
 };
-use gpui_kit::base::TextSelectionLayer;
 use gpui_kit::base::text::{
     InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
     MarkdownPlugin, TextView, TextViewState, TextViewStyle, markdown_ast,
@@ -639,9 +638,6 @@ impl Render for MarkdownView {
             .debug_selector(|| "markdown".into())
             .on_key_down(cx.listener(Self::key_down))
             .on_scroll(cx.listener(Self::wheel))
-            // The mouse selects text in Kit's text view only under a selection layer, and
-            // no other view of the window needs one.
-            .child(TextSelectionLayer)
             .child(self.scroll_keeper(cx))
             .child(
                 div()

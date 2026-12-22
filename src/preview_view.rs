@@ -13,7 +13,7 @@ use gpui::{
     SMOOTH_SVG_SCALE_FACTOR, SharedString, Subscription, Window, container_query, div, img,
     prelude::*, px,
 };
-use gpui_kit::base::ElementExt;
+use gpui_kit::base::{ElementExt, TextSelectionLayer};
 use gpui_kit::component::diff::{Diff, DiffFile, DiffMode, DiffState};
 use gpui_kit::component::input::{self, Editor, EditorState, Enter, GutterStyle};
 
@@ -914,6 +914,9 @@ impl PreviewView {
             // A press on a button here moves or switches the body under the held pointer, and
             // Kit's selection layer would select the text that comes to lie under it.
             .keep_text_selection("preview-header")
+            // A press here keeps the selection, so it leaves the keyboard where it was, and the
+            // copy key still reaches the text that shows selected.
+            .on_any_mouse_down(|_, window, _| window.prevent_default())
             .flex_none()
             .h(px(look::bar_height(cx)))
             .pl(px(PADDING))
@@ -995,6 +998,7 @@ impl PreviewView {
         div()
             .debug_selector(|| "preview-footer".into())
             .keep_text_selection("preview-footer")
+            .on_any_mouse_down(|_, window, _| window.prevent_default())
             .flex_none()
             .h(px(look::bar_height(cx)))
             .px(px(BOX_SPACING))
@@ -1076,6 +1080,13 @@ impl Render for PreviewView {
                     .flex()
                     .flex_col()
                     .overflow_hidden()
+                    // The mouse selects text in Kit's text view only under a selection layer,
+                    // and only Rendered Markdown needs one. The layer makes the window's
+                    // selection state in its prepaint, and the header registers its keep region
+                    // only where that state exists, so the layer comes first.
+                    .when(self.rendered().is_some(), |preview| {
+                        preview.child(TextSelectionLayer)
+                    })
                     .child(self.render_header(window, cx))
                     .children(
                         self.text()
