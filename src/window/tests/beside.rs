@@ -6,7 +6,7 @@ use gpui::{Modifiers, TestAppContext};
 
 use super::system::{SIZES, assert_near, set_font_size};
 use super::*;
-use crate::actions::{MinimizeTerminal, ShowPreviewBeside, ShowPreviewOver};
+use crate::actions::{MinimizeTerminal, RenameTerminal, ShowPreviewBeside, ShowPreviewOver};
 
 /// The panel's width at `font_size`: 400 at the default font size, grown with the font size in
 /// whole pixels.
@@ -210,6 +210,45 @@ fn focus_right_on_the_grids_right_edge_moves_the_keyboard_to_the_preview_and_foc
     press("cmd-alt-left", &mut cx);
     assert!(has_keyboard(&window, right, &mut cx));
     assert!(preview(&window, &mut cx).is_some());
+}
+
+/// A press on the preview's header or footer keeps the keyboard where it is, except from an
+/// open rename field, which the press ends as a press elsewhere does.
+#[gpui::test]
+fn beside_the_grid_a_press_on_the_previews_header_or_footer_cancels_the_rename_field(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = window_beside("beside-rename", 1600., cx);
+    // GPUI tells a view that the keyboard left it only while its window is active.
+    window
+        .update(&mut cx, |_, window, _| window.activate_window())
+        .unwrap();
+    let terminal = focused(&window, &mut cx);
+    click_at(focused_box(&window, &mut cx).center(), 1, &mut cx);
+    let footer = bounds("preview-footer", &mut cx);
+    for (part, at) in [
+        ("the file name", bounds("preview-name", &mut cx).center()),
+        (
+            "the footer's empty part",
+            gpui::point(footer.left() + px(4.), footer.center().y),
+        ),
+    ] {
+        cx.dispatch_action(RenameTerminal);
+        assert!(cx.debug_bounds("rename-field").is_some());
+        cx.simulate_input("renamed");
+        cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        assert!(
+            cx.debug_bounds("rename-field").is_none(),
+            "after a press on {part}"
+        );
+        assert_eq!(
+            title(&window, terminal, &mut cx),
+            "sh",
+            "after a press on {part}"
+        );
+    }
 }
 
 /// Screen check 8 typed "echo left" 0.4 s after a click in a terminal beside the preview, and

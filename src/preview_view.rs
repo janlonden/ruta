@@ -9,9 +9,9 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
-    ImgResourceLoader, IntoElement, ListOffset, MouseButton, ObjectFit, Render, Resource,
-    SMOOTH_SVG_SCALE_FACTOR, SharedString, Subscription, Window, container_query, div, img,
-    prelude::*, px,
+    ImgResourceLoader, IntoElement, ListOffset, MouseButton, MouseDownEvent, ObjectFit, Render,
+    Resource, SMOOTH_SVG_SCALE_FACTOR, SharedString, Subscription, Window, container_query, div,
+    img, prelude::*, px,
 };
 use gpui_kit::base::{ElementExt, TextSelectionLayer};
 use gpui_kit::component::diff::{Diff, DiffFile, DiffMode, DiffState};
@@ -872,6 +872,15 @@ fn button(
         })
 }
 
+/// A press on the header or the footer keeps the selection, so it leaves the keyboard where it
+/// is, and the copy key still reaches the text that shows selected. From an open field the
+/// window takes the keyboard, so the field writes or cancels.
+fn keep_keyboard(_: &MouseDownEvent, window: &mut Window, cx: &mut App) {
+    if !crate::window::field_has_keyboard(window, cx) {
+        window.prevent_default();
+    }
+}
+
 /// "Copy path" and "Open in editor" in the form `fit` of the footer, with `keys` when the
 /// form shows them.
 fn footer_buttons(fit: FooterFit, keys: &[Option<KeyLabel>; 2]) -> [Button<'_>; 2] {
@@ -914,9 +923,7 @@ impl PreviewView {
             // A press on a button here moves or switches the body under the held pointer, and
             // Kit's selection layer would select the text that comes to lie under it.
             .keep_text_selection("preview-header")
-            // A press here keeps the selection, so it leaves the keyboard where it was, and the
-            // copy key still reaches the text that shows selected.
-            .on_any_mouse_down(|_, window, _| window.prevent_default())
+            .on_any_mouse_down(keep_keyboard)
             .flex_none()
             .h(px(look::bar_height(cx)))
             .pl(px(PADDING))
@@ -998,7 +1005,7 @@ impl PreviewView {
         div()
             .debug_selector(|| "preview-footer".into())
             .keep_text_selection("preview-footer")
-            .on_any_mouse_down(|_, window, _| window.prevent_default())
+            .on_any_mouse_down(keep_keyboard)
             .flex_none()
             .h(px(look::bar_height(cx)))
             .px(px(BOX_SPACING))
