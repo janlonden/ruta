@@ -212,6 +212,50 @@ fn focus_right_on_the_grids_right_edge_moves_the_keyboard_to_the_preview_and_foc
     assert!(preview(&window, &mut cx).is_some());
 }
 
+/// Screen check 8 typed "echo left" 0.4 s after a click in a terminal beside the preview, and
+/// the terminal lost its first letter. Here the keys follow the click with no time between,
+/// once on a terminal that isn't focused and once on the focused one.
+#[gpui::test]
+fn beside_the_grid_keys_typed_at_once_after_a_click_in_a_terminal_all_reach_it(
+    cx: &mut TestAppContext,
+) {
+    let (window, mut cx) = window_beside("beside-type-at-once", 1600., cx);
+    window
+        .update(&mut cx, |_, window, _| window.activate_window())
+        .unwrap();
+    let left = focused(&window, &mut cx);
+    click_at(focused_box(&window, &mut cx).center(), 1, &mut cx);
+    press("cmd-d", &mut cx);
+    let right = focused(&window, &mut cx);
+    let right_center = focused_box(&window, &mut cx).center();
+    press("cmd-alt-left", &mut cx);
+    let left_center = focused_box(&window, &mut cx).center();
+    // Each time the keyboard goes from the left terminal through the right one to the preview,
+    // which leaves the right one focused.
+    for (id, center, presses, line) in [
+        (
+            left,
+            left_center,
+            "cmd-alt-right cmd-alt-right",
+            "echo left",
+        ),
+        (
+            right,
+            right_center,
+            "cmd-alt-right cmd-alt-right",
+            "echo right",
+        ),
+    ] {
+        press(presses, &mut cx);
+        assert!(preview_has_keyboard(&window, &mut cx));
+        click_at(center, 1, &mut cx);
+        type_line(line, &mut cx);
+        wait_for(line, &mut cx, |cx| {
+            screen_text(&window, id, cx).contains(line)
+        });
+    }
+}
+
 /// Screen check 8 found the preview beside a grid 392 wide in a window 816 wide, where the
 /// panel is 400.
 #[gpui::test]

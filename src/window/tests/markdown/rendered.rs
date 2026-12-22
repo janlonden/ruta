@@ -7,6 +7,7 @@ use super::*;
 use crate::colors::Theme;
 use crate::command::Command;
 use crate::markdown_view::ScrollPosition;
+use gpui_kit::base::TextSelection;
 
 #[gpui::test]
 fn a_readme_from_the_file_tree_shows_as_rendered_markdown(cx: &mut TestAppContext) {
@@ -104,6 +105,43 @@ fn the_mouse_selects_text_and_the_copy_key_copies_it_as_plain_text() {
     press("cmd-c", &mut cx);
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
     assert_eq!(copied.as_deref(), Some("Plain bold and code text."));
+}
+
+/// Presses and releases the left button at `position` with the frames between them drawn, as a
+/// click by hand arrives.
+fn click_with_frames_between(position: Point<Pixels>, cx: &mut VisualTestContext) {
+    cx.simulate_mouse_move(position, None, Modifiers::default());
+    cx.simulate_mouse_down(position, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_up(position, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+}
+
+/// The screen check of the Preview beside the grid found "Omni fixtu" selected after a click on
+/// the move button: the panel moved under the pointer, and the rest of the click selected the
+/// heading that came to lie under it.
+#[test]
+fn a_click_on_a_button_of_the_previews_header_or_footer_selects_no_text() {
+    let mut app = app_with_real_text();
+    let text = format!(
+        "# Omni fixture\n\n{}\n",
+        "A paragraph of words. ".repeat(80)
+    );
+    let repo = testing::repo("markdown-button-click", &[("a.md", &text)]);
+    let (window, mut cx) = open(&repo, &mut app);
+    cx.simulate_resize(size(px(1100.), px(700.)));
+    open_rendered(&window, &["a.md"], &mut cx);
+    for button in [
+        "preview-Move",
+        "preview-Move",
+        "preview-Copy path",
+        "preview-Source",
+        "preview-Rendered",
+    ] {
+        click_with_frames_between(bounds(button, &mut cx).center(), &mut cx);
+        let selected = cx.update(TextSelection::selected_text);
+        assert_eq!(selected, "", "after a click on {button}");
+    }
 }
 
 #[test]

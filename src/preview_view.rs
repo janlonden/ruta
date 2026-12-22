@@ -13,6 +13,7 @@ use gpui::{
     SMOOTH_SVG_SCALE_FACTOR, SharedString, Subscription, Window, container_query, div, img,
     prelude::*, px,
 };
+use gpui_kit::base::ElementExt;
 use gpui_kit::component::diff::{Diff, DiffFile, DiffMode, DiffState};
 use gpui_kit::component::input::{self, Editor, EditorState, Enter, GutterStyle};
 
@@ -910,6 +911,9 @@ impl PreviewView {
         let move_button = Button::icon_only(ButtonWeight::Plain, move_icon);
         div()
             .debug_selector(|| "preview-header".into())
+            // A press on a button here moves or switches the body under the held pointer, and
+            // Kit's selection layer would select the text that comes to lie under it.
+            .keep_text_selection("preview-header")
             .flex_none()
             .h(px(look::bar_height(cx)))
             .pl(px(PADDING))
@@ -990,6 +994,7 @@ impl PreviewView {
         });
         div()
             .debug_selector(|| "preview-footer".into())
+            .keep_text_selection("preview-footer")
             .flex_none()
             .h(px(look::bar_height(cx)))
             .px(px(BOX_SPACING))
